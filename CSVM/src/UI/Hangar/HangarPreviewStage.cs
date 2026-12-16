@@ -163,7 +163,7 @@ public sealed partial class HangarPreviewStage : SubViewport
 
     /// <summary>What the camera sees in the shown plane's frame, for painting on it, or null without a plane.</summary>
     public PaintView? View => _model == null ? null
-        : PaintView.Of(_model.Transform.AffineInverse() * _camera.Transform, Projection.CreatePerspective(FieldOfView, Aspect, _camera.Near, _camera.Far, false), Size);
+        : PaintView.Of(_model.Transform.AffineInverse() * _camera.Transform, Projection.CreatePerspective(_camera.Fov, Aspect, _camera.Near, _camera.Far, false), Size);
 
     /// <summary>How many times the paint went on without a rebuild.</summary>
     public int Repaints { get; private set; }
@@ -177,7 +177,7 @@ public sealed partial class HangarPreviewStage : SubViewport
     private float Aspect => Size.Y > 0 ? Size.X / (float)Size.Y : 1f;
 
     // Half the view's width and height as tangents.
-    private Vector2 Half => new Vector2(Aspect, 1f) * MathF.Tan(Mathf.DegToRad(FieldOfView / 2f));
+    private Vector2 Half => new Vector2(Aspect, 1f) * (MathF.Tan(Mathf.DegToRad(FieldOfView / 2f)) * Orbit.Lens);
 
     /// <summary>The stage over <paramref name="data"/>'s planes and its first chapter's skins and
     /// rocket, or null without planes. The first open decodes that chapter's archives, which is what
@@ -584,7 +584,8 @@ public sealed partial class HangarPreviewStage : SubViewport
         float narrow = MathF.Min(half, MathF.Atan(MathF.Tan(half) * Aspect));
         float distance = Orbit.Still ? Orbit.Distance(Orbit.Fit(_points, Half.X, Half.Y)) : _radius / MathF.Sin(narrow) * Snug;
         var at = Orbit.Back * distance;
-        _camera.Transform = new Transform3D(Basis.LookingAt(-at, Vector3.Up), Orbit.Pivot + at);
+        _camera.Transform = new Transform3D(Orbit.Axes, Orbit.Pivot + at);
+        _camera.Fov = Orbit.Lens == 1f ? FieldOfView : Mathf.RadToDeg(2f * MathF.Atan(Half.Y));
 
         _camera.Near = MathF.Max(0.05f, distance - (_radius * 2f));
         _camera.Far = distance + (_radius * 2f);

@@ -14,6 +14,7 @@ namespace CSVM.UI.Paint;
 /// <summary>
 /// The 3D view: the plane in the open document's paint, its lights and camera the hangar's <see cref="HangarPreviewStage"/> held
 /// still. The middle or right button and the arrow keys turn it, and the wheel zooms about the mouse. It paints nothing.
+/// A click on <see cref="Gizmo"/> looks straight at a side.
 /// The left button comes out as <see cref="Pressed"/>, <see cref="Moved"/> and <see cref="Released"/>, and
 /// <see cref="Drawing"/> lets a tool draw over it.
 /// </summary>
@@ -43,6 +44,18 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
 
         AddChild(_over);
+        if (_stage != null)
+        {
+            Gizmo = new PaintGizmo(_stage.Orbit);
+            Gizmo.Picked += side =>
+            {
+                // As after a press on the view, so the next key is no letter of a text.
+                _frame.GrabFocus();
+                Look(side);
+            };
+            AddChild(Gizmo);
+        }
+
         _over.Draw += () =>
         {
             DrawLines();
@@ -117,6 +130,9 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>Gets the labels of the plane's sides, or null without a plane.</summary>
+    public PaintGizmo? Gizmo { get; }
+
     internal Control Frame => _frame;
 
     /// <summary>Gets what <see cref="Drawing"/> draws on, in the view's pixels.</summary>
@@ -178,6 +194,17 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>Turns the camera straight to a side, without perspective, and shows the whole plane. Nothing while the
+    /// plane is <see cref="Held"/>.</summary>
+    public void Look(HangarPreviewSide side)
+    {
+        if (!Held)
+        {
+            _stage?.Orbit.Look(side);
+            Redraw();
+        }
+    }
+
     /// <summary>Shows the whole plane again.</summary>
     public void Fit()
     {
@@ -185,7 +212,11 @@ internal sealed partial class PaintPlaneView : PanelContainer
         Redraw();
     }
 
-    public void Redraw() => _over.QueueRedraw();
+    public void Redraw()
+    {
+        _over.QueueRedraw();
+        Gizmo?.QueueRedraw();
+    }
 
     /// <summary>Zooms about the middle.</summary>
     public void Zoom(float steps) => Zoom(_frame.Size / 2f, steps);

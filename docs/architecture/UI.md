@@ -162,7 +162,12 @@ The middle or right button and the arrow keys turn it, the wheel zooms about the
 events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame. `Ring` is the brush's edge on
 the surface. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
 and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
-another thread.
+another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
+
+## src/UI/Paint/PaintGizmo.cs
+The labels of the plane's six sides in the 3D view's corner, over everything else there. They follow
+`HangarPreviewCamera.Axes`, and one that would lie over a nearer one steps aside. The control keeps every press on its
+disc, so nothing is painted under it. `SideOf` is the number pad's key for a side, which `PaintHand` asks. Suite `paint-sides`.
 
 ## src/UI/Paint/PaintLayerPanel.cs
 The right column: a colour picker per default colour, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
@@ -188,7 +193,9 @@ The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840
 The live picture's orbit, engine-free: the turntable, a focus swing that holds and then eases back
 into the turn, and a drag or stick orbit that does the same after an idle. `Aim` is where each
 `HangarPreviewFocus` looks from. A `Still` one, the paint editor's, stands where `Fit` shows every vertex from its
-angle, and `ZoomAt` brings it nearer to a place that stays put. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
+angle, and `ZoomAt` brings it nearer to a place that stays put. Its `Look` swings to a `HangarPreviewSide` and narrows
+the `Lens` to a twentieth from twenty times as far, so a side shows next to no perspective. `Orbit` eases the lens back.
+⚠ Its zoom is kept in the normal lens's metres, so a change of lens keeps the size. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
 ## src/UI/Hangar/HangarPreviewStage.cs
 The Godot half of the live picture: a transparent `SubViewport` with its own world, the plane built

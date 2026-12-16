@@ -605,7 +605,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
 - `src/UI/Hangar/DecalFolder.cs`, the player's `Mods/Decals` folder: its PNG and JPG files scaled to fit a transparent 256x256 square, centred, the hangar picker's tiles after the stock fifty.
-- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing and drag orbit; engine-free.
+- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing, drag orbit and straight views of six sides; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
 - `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
 - `src/UI/Hangar/ModPlaneArt.cs`, each plane mod's menu pictures: its portrait, else a cached three-quarter render, and plan and head-on silhouettes.
@@ -630,6 +630,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
 - `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
 - `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
 - `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.

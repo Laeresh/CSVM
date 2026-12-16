@@ -11,6 +11,11 @@ namespace CSVM.Tests;
 /// swings the camera, and the camera's hold-then-resume timing.</summary>
 public class HangarPreviewTests
 {
+    // Half the view's width and height as tangents, and some ends of a plane.
+    private const float Across = 0.5f;
+    private const float Up = 0.36f;
+    private static readonly Vector3[] Plane = { new(-6f, 0f, 1f), new(6f, 0f, 1f), new(0f, 2f, 5f), new(0f, -1f, -4f) };
+
     private static readonly HangarPreviewPose Plain = new(
         7, 0, 0, 4, new PaintColour(1, 2, 3), new PaintColour(4, 5, 6), new PaintColour(7, 8, 9), 10, 11, 12);
 
@@ -105,29 +110,101 @@ public class HangarPreviewTests
     public void AStillCameraShowsAllFromEveryAngleAndZoomsAboutAPoint()
     {
         var camera = new HangarPreviewCamera { Still = true };
-        var points = new Vector3[] { new(-6f, 0f, 1f), new(6f, 0f, 1f), new(0f, 2f, 5f), new(0f, -1f, -4f) };
-        const float Across = 0.5f, Up = 0.36f;
-        Vector2 Seen(Vector3 at)
-        {
-            var view = Basis.LookingAt(-camera.Back, Vector3.Up);
-            var from = at - camera.Pivot - (camera.Back * camera.Distance(camera.Fit(points, Across, Up)));
-            return new Vector2(from.Dot(view.X) / Across, from.Dot(view.Y) / Up) / -from.Dot(view.Z);
-        }
-
         for (int i = 0; i < 40; i++)
         {
             camera.Orbit(0.37f, i % 2 == 0 ? 0.4f : -0.5f);
-            float farthest = points.Max(p => Math.Max(MathF.Abs(Seen(p).X), MathF.Abs(Seen(p).Y)));
+            float farthest = Plane.Max(p => Farthest(Seen(camera, p)));
             Assert.InRange(farthest, 0.9f, 0.951f);
         }
 
         var on = new Vector3(2f, 0.2f, 0.5f);
-        var was = Seen(on);
-        camera.ZoomAt(on, 0.7f, camera.Fit(points, Across, Up), 7f);
-        Assert.True(Seen(on).DistanceTo(was) < 1e-3f && camera.Distance(100f) < 100f);
-        camera.ZoomAt(on, 10f, camera.Fit(points, Across, Up), 7f);
+        var was = Seen(camera, on);
+        camera.ZoomAt(on, 0.7f, Fit(camera), 7f);
+        Assert.True(Seen(camera, on).DistanceTo(was) < 1e-3f && camera.Distance(100f) < 100f);
+        camera.ZoomAt(on, 10f, Fit(camera), 7f);
         Assert.Equal(Vector3.Zero, camera.Pivot);
     }
+
+    [Theory]
+    [InlineData(HangarPreviewSide.Left, -1f, 0f, 0f, 0f, 1f, 0f)]
+    [InlineData(HangarPreviewSide.Right, 1f, 0f, 0f, 0f, 1f, 0f)]
+    [InlineData(HangarPreviewSide.Front, 0f, 0f, -1f, 0f, 1f, 0f)]
+    [InlineData(HangarPreviewSide.Back, 0f, 0f, 1f, 0f, 1f, 0f)]
+    [InlineData(HangarPreviewSide.Top, 0f, 1f, 0f, 0f, 0f, -1f)]
+    [InlineData(HangarPreviewSide.Bottom, 0f, -1f, 0f, 0f, 0f, -1f)]
+    public void AStillCameraStandsStraightInFrontOfASideWithAllOfThePlane(HangarPreviewSide side, float x, float y, float z, float upX, float upY, float upZ)
+    {
+        var camera = new HangarPreviewCamera { Still = true };
+        camera.Orbit(1.9f, -0.8f);
+        camera.ZoomAt(new Vector3(3f, 0f, 1f), 0.4f, Fit(camera), 7f);
+        camera.Look(side);
+        Step(camera, HangarPreviewCamera.SwingSeconds + 0.02f);
+
+        Assert.Equal(side, camera.Side);
+        Assert.Equal(HangarPreviewCamera.LongLens, camera.Lens);
+        Assert.InRange(camera.Back.DistanceTo(new Vector3(x, y, z)), 0f, 1e-6f);
+        Assert.InRange(camera.Axes.Y.DistanceTo(new Vector3(upX, upY, upZ)), 0f, 1e-6f);
+        Assert.InRange(camera.Axes.Determinant(), 0.99999f, 1.00001f);
+        Assert.Equal(Vector3.Zero, camera.Pivot);
+        Assert.InRange(Plane.Max(p => Farthest(Seen(camera, p))), 0.94f, 0.951f);
+
+        // As large wherever it stands: two points on one line to the eye show at one place.
+        var away = camera.Back * 3f;
+        Assert.InRange(Seen(camera, Plane[0] + away).DistanceTo(Seen(camera, Plane[0] - away)), 0f, 0.03f);
+
+        // The wheel comes nearer and leaves the side as it is.
+        var was = Seen(camera, Plane[2]);
+        camera.ZoomAt(Plane[2], 0.5f, Fit(camera), 7f);
+        Step(camera, 1f);
+        Assert.Equal(side, camera.Side);
+        Assert.InRange(Seen(camera, Plane[2]).DistanceTo(was), 0f, 1e-3f);
+    }
+
+    [Fact]
+    public void AWayToASideAndBackToTheNormalLensHasNoJump()
+    {
+        var camera = new HangarPreviewCamera { Still = true };
+        camera.ZoomAt(new Vector3(2f, 0f, 0f), 0.5f, Fit(camera), 7f);
+        void Smooth(float seconds, float most)
+        {
+            for (float t = 0f; t < seconds; t += 0.005f)
+            {
+                var before = Plane.Select(p => Seen(camera, p)).ToArray();
+                camera.Advance(0.005f);
+                Assert.InRange(Plane.Select((p, i) => Seen(camera, p).DistanceTo(before[i])).Max(), 0f, most);
+            }
+        }
+
+        camera.Look(HangarPreviewSide.Top);
+        Smooth(0.4f, 0.12f);
+        camera.ZoomAt(Vector3.Zero, 0.5f, Fit(camera), 7f);
+        float size = Seen(camera, new Vector3(1f, 0f, 0f)).DistanceTo(Seen(camera, new Vector3(-1f, 0f, 0f)));
+        camera.Orbit(0.02f, -0.02f);
+        Assert.Null(camera.Side);
+        Assert.InRange(camera.Pitch, 1.54f, 1.56f);
+        Smooth(0.4f, 0.03f);
+        Assert.Equal(1f, camera.Lens);
+        Assert.InRange(Seen(camera, new Vector3(1f, 0f, 0f)).DistanceTo(Seen(camera, new Vector3(-1f, 0f, 0f))) / size, 0.99f, 1.01f);
+
+        // A drag on the way ends it there.
+        camera.Look(HangarPreviewSide.Left);
+        Step(camera, 0.1f);
+        camera.Orbit(0.1f, 0f);
+        float yaw = camera.Yaw;
+        Step(camera, 1f);
+        Assert.Equal((yaw, 1f, (HangarPreviewSide?)null), (camera.Yaw, camera.Lens, camera.Side));
+    }
+
+    // The place of a point as a share of half the view.
+    private static Vector2 Seen(HangarPreviewCamera camera, Vector3 at)
+    {
+        var from = at - camera.Pivot - (camera.Back * camera.Distance(Fit(camera)));
+        return new Vector2(from.Dot(camera.Axes.X) / Across, from.Dot(camera.Axes.Y) / Up) / (-from.Dot(camera.Axes.Z) * camera.Lens);
+    }
+
+    private static float Farthest(Vector2 at) => MathF.Max(MathF.Abs(at.X), MathF.Abs(at.Y));
+
+    private static float Fit(HangarPreviewCamera camera) => camera.Fit(Plane, Across * camera.Lens, Up * camera.Lens);
 
     private static void Step(HangarPreviewCamera camera, float seconds)
     {

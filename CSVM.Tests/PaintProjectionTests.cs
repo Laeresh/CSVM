@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Mech3;
+using CSVM.UI.Hangar;
 using Godot;
 using Xunit;
 
@@ -234,6 +235,86 @@ public class PaintProjectionTests
         var answers = new byte[16][];
         Parallel.For(0, answers.Length, i => answers[i] = Ask());
         Assert.All(answers, a => Assert.Equal(answers[0], a));
+    }
+
+    [Fact]
+    public void ACircleThroughTheLongLensStaysRoundOnALeaningSide()
+    {
+        // The wing leans towards the eye at one end, which a near eye shows larger.
+        var plane = Plane(Quad(Wing, new(0f, 0f, -1f), new(0f, 0f, 2f), new(3.2f, 2.4f, 0f)));
+        foreach (var (view, round) in new[] { (Far(new Vector3(1.6f, 1.2f, 0f)), true), (Look(new Vector3(1.6f, 11.2f, 0.01f), new Vector3(1.6f, 1.2f, 0f)), false) })
+        {
+            float scale = view.PixelsPerMetre(new Vector3(1.6f, 1.2f, 0f));
+            var circle = Enumerable.Range(0, 64).Select(i => (view.Size / 2f) + (Vector2.FromAngle(MathF.Tau * i / 64f) * 0.8f * scale)).ToArray();
+            var mask = PaintProjection.Polygon(plane, view, circle).Single().Value;
+            var painted = Enumerable.Range(0, 256 * 64).Where(i => At(mask, i % 256, i / 256) >= 128).ToArray();
+
+            // In metres: along the lean as it shows from above, and across it.
+            float low = painted.Min(i => i % 256) / 80f, high = (painted.Max(i => i % 256) + 1) / 80f, wide = (painted.Max(i => i / 256) - painted.Min(i => i / 256) + 1) / 32f;
+            float egg = (high - 1.6f) / (1.6f - low);
+            Assert.Equal(round, MathF.Abs(egg - 1f) < 0.02f && MathF.Abs(((high - low) / wide) - 1f) < 0.03f);
+        }
+    }
+
+    [Fact]
+    public void AFarEyeLooksThroughNoSeamAndPicksWhatItShows()
+    {
+        // Points of the wing behind the very seams of a plate of small uneven faces.
+        const int Side = 24, Points = 1000, Rounds = 6;
+        const float Span = 0.083f;
+        var random = new Random(3);
+        float Some(float most) => (float)random.NextDouble() * most;
+        int open = 0, missed = 0;
+        for (int round = 0; round < Rounds; round++)
+        {
+            var eye = new Vector3(1.7f, 0.1f, 0.2f) + (new Vector3(Some(1f) - 0.5f, 3f, Some(1f) - 0.5f).Normalized() * 320f);
+            var p = new Vector3[Side + 1, Side + 1];
+            for (int i = 0; i <= Side; i++)
+            {
+                for (int j = 0; j <= Side; j++)
+                    p[i, j] = new Vector3(0.7f + ((i + Some(0.5f)) * Span), 0.5f + Some(0.05f), -1f + ((j + Some(0.5f)) * Span));
+            }
+
+            DrawnTriangle Face(Vector3 a, Vector3 b, Vector3 c) => new(new PaintTriangle(a, b, c, default, default, default, "/plate", true), default, string.Empty);
+            var plate = from i in Enumerable.Range(0, Side) from j in Enumerable.Range(0, Side) from d in new[] { Face(p[i, j], p[i, j + 1], p[i + 1, j + 1]), Face(p[i, j], p[i + 1, j + 1], p[i + 1, j]) } select d;
+            var plane = Plane(Fuselage().Concat(plate), divide: false);
+            for (int k = 0; k < Points; k++)
+            {
+                int i = random.Next(1, Side - 1), j = random.Next(1, Side - 1);
+                var seam = p[i, j].Lerp(random.Next(3) switch { 0 => p[i + 1, j + 1], 1 => p[i, j + 1], _ => p[i + 1, j] }, Some(1f));
+                double along = eye.Y / ((double)eye.Y - seam.Y);
+                var at = new System.Numerics.Vector3((float)(eye.X + ((seam.X - (double)eye.X) * along)), 0f, (float)(eye.Z + ((seam.Z - (double)eye.Z) * along)));
+                open += PaintProjection.Seen(plane, eye.Plain(), at) ? 1 : 0;
+
+                // What hides a patch's corner is among the faces said to hide some of it.
+                var patch = new[] { at, at + new System.Numerics.Vector3(0f, 0f, 0.04f), at + new System.Numerics.Vector3(0.04f, 0f, 0.04f), at + new System.Numerics.Vector3(0.04f, 0f, 0f) };
+                var between = new List<int>();
+                plane.Tree.Between(eye.Plain(), patch, System.Numerics.Vector3.UnitY, between);
+                var (from, ray) = PaintProjection.Way(eye.Plain(), at + new System.Numerics.Vector3(1e-4f, 0f, 1e-4f));
+                missed += Enumerable.Range(0, plane.Faces.Length).Except(between).Count(f => plane.Tree.Hides(f, from, ray, 0.999f));
+            }
+        }
+
+        Assert.True(open < Points * Rounds / 500 && missed == 0, $"{open} seams open, {missed} faces missed");
+
+        var wing = Plane(Fuselage());
+        var view = Far(new Vector3(1.8f, 0f, 0f));
+        for (int i = 0; i < 200; i++)
+        {
+            var on = new Vector2((i * 37 % 160 * 10f) + 3.3f, (i * 53 % 100 * 10f) + 4.7f);
+            if (wing.Pick(view, on) is { } hit)
+                Assert.InRange(view.Project(hit.At)!.Value.DistanceTo(on), 0f, 0.05f);
+        }
+    }
+
+    // Straight from above through the lens the editor looks at a side with.
+    internal static PaintView Far(Vector3 at)
+    {
+        float lens = MathF.Tan(Mathf.DegToRad(15f)) * HangarPreviewCamera.LongLens;
+        var (yaw, pitch) = HangarPreviewCamera.Aim(HangarPreviewSide.Top);
+        var camera = new HangarPreviewCamera { Still = true };
+        camera.Orbit(yaw - camera.Yaw, pitch);
+        return PaintView.Of(new Transform3D(camera.Axes, at + (camera.Back * 320f)), Projection.CreatePerspective(Mathf.RadToDeg(2f * MathF.Atan(lens)), 1.6f, 306f, 334f, false), new Vector2(1600f, 1000f));
     }
 
     internal static Vector2 On(Vector3 at) => View.Project(at)!.Value;

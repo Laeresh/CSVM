@@ -161,13 +161,14 @@ internal sealed class FaceTree
     /// <see cref="Hides"/>.</summary>
     public void Between(Vector3 eye, ReadOnlySpan<Vector3> corners, Vector3 normal, ICollection<int> into)
     {
-        // The sides of the pyramid from the eye to the patch, each looking inwards.
+        // The sides of the pyramid from the eye to the patch, each looking inwards. They count from the patch, since a far
+        // eye leaves a float too little of it.
         Span<Vector3> sides = stackalloc Vector3[4];
         var middle = (corners[0] + corners[2]) / 2f;
         for (int i = 0; i < 4; i++)
         {
-            var side = Vector3.Normalize(Vector3.Cross(corners[i] - eye, corners[(i + 1) & 3] - eye));
-            sides[i] = Vector3.Dot(side, middle - eye) < 0f ? -side : side;
+            var side = Vector3.Normalize(Vector3.Cross(corners[i] - eye, corners[(i + 1) & 3] - corners[i]));
+            sides[i] = Vector3.Dot(side, middle - corners[i]) < 0f ? -side : side;
         }
 
         Span<int> todo = stackalloc int[64];
@@ -178,7 +179,7 @@ internal sealed class FaceTree
         {
             int at = todo[--left];
             var box = _boxes[at];
-            if (!InFront(box.Low, box.High, eye, sides, normal, middle))
+            if (!InFront(box.Low, box.High, corners, sides, normal, middle))
                 continue;
             if (box.Count == 0)
             {
@@ -192,7 +193,7 @@ internal sealed class FaceTree
                 var face = _faces[_order[i]];
                 var (low, high) = BoxOf(face);
                 float above = MathF.Max(Vector3.Dot(face.A - middle, normal), MathF.Max(Vector3.Dot(face.A + face.AB - middle, normal), Vector3.Dot(face.A + face.AC - middle, normal)));
-                if (face.Hides && above > Flush && Vector3.Dot(face.Normal, eye - face.A) > 0f && InFront(low, high, eye, sides, normal, middle))
+                if (face.Hides && above > Flush && Vector3.Dot(face.Normal, eye - face.A) > 0f && InFront(low, high, corners, sides, normal, middle))
                     into.Add(_order[i]);
             }
         }
@@ -202,14 +203,14 @@ internal sealed class FaceTree
     public bool Hides(int f, Vector3 from, Vector3 ray, float reach) => Meets(_faces[f], from, ray, reach, out _, out _, out _);
 
     // Whether some of a box can lie over the patch and between the sides.
-    private static bool InFront(Vector3 low, Vector3 high, Vector3 eye, ReadOnlySpan<Vector3> sides, Vector3 normal, Vector3 middle)
+    private static bool InFront(Vector3 low, Vector3 high, ReadOnlySpan<Vector3> corners, ReadOnlySpan<Vector3> sides, Vector3 normal, Vector3 middle)
     {
         Vector3 centre = (low + high) / 2f, half = (high - low) / 2f;
         if (Vector3.Dot(centre - middle, normal) + Vector3.Dot(half, Vector3.Abs(normal)) < 0f)
             return false;
-        foreach (var side in sides)
+        for (int i = 0; i < sides.Length; i++)
         {
-            if (Vector3.Dot(centre - eye, side) + Vector3.Dot(half, Vector3.Abs(side)) < -1e-4f)
+            if (Vector3.Dot(centre - corners[i], sides[i]) + Vector3.Dot(half, Vector3.Abs(sides[i])) < -1e-4f)
                 return false;
         }
 

@@ -25,6 +25,10 @@ public static class PaintProjection
     // their skin, and which of the two draws is up to the depth bias.
     private const float Lies = 0.02f;
 
+    // Metres from a place past which a ray to it starts nearer, beyond the far end of any plane. Along a longer one a float
+    // loses more than the seam between two faces, and what lies behind would show through.
+    private const float Sight = 40f;
+
     // Pixels between two points of a stroke at first, and where a step between two surfaces is taken for a gap.
     private const float Step = 4f;
     private const float Least = 0.25f;
@@ -55,10 +59,21 @@ public static class PaintProjection
         PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> corners, PaintRaster picture, bool linked = false, CancellationToken cancel = default) =>
         Cover(plane, view.Eye.Plain(), new Print(plane, view, corners.Select(c => c.Plain()).ToArray(), picture), linked, cancel);
 
+    /// <summary>The way from the eye to a place, from where nothing on the plane lies before it.</summary>
+    internal static (Vector3 From, Vector3 Ray) Way(Vector3 eye, Vector3 at)
+    {
+        var ray = at - eye;
+        float far = ray.Length();
+        if (far <= Sight)
+            return (eye, ray);
+        ray *= Sight / far;
+        return (at - ray, ray);
+    }
+
     /// <summary>Whether nothing on the plane hides a place on it from the eye.</summary>
     internal static bool Seen(PaintedPlane plane, Vector3 eye, Vector3 at)
     {
-        var ray = at - eye;
+        (eye, var ray) = Way(eye, at);
         float reach = 1f - (Lies / ray.Length());
         return plane.Tree.Hit(eye, ray, ref reach, any: true, out _, out _) < 0;
     }
@@ -207,11 +222,11 @@ public static class PaintProjection
                         byte amount = shape.Amount(f, at);
                         if (amount <= job.On.Amounts[to + x])
                             continue;
-                        var ray = at - eye;
+                        var (from, ray) = Way(eye, at);
                         float reach = 1f - (Lies / ray.Length());
                         bool seen = true;
                         for (int i = 0; seen && i < before.Count; i++)
-                            seen = !plane.Tree.Hides(before[i], eye, ray, reach);
+                            seen = !plane.Tree.Hides(before[i], from, ray, reach);
                         if (!seen)
                             continue;
                         job.On.Amounts[to + x] = amount;

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Extraction;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.UI.Hangar;
 using CSVM.UI.Paint;
 using CSVM.Utils;
 using Godot;
@@ -94,6 +96,162 @@ internal static class PaintPlaneSuites
         CheckFlat(ctx, hand, at);
         CheckNames(ctx);
     }, flat: false);
+
+    [Suite("paint-sides",
+        "the six sides in the corner of the paint editor's 3D view, clicked and by key, with the flat view hidden and shown: the camera "
+        + "stands straight before each with the whole Devastator in view. A stroke, the brush's edge and every tool work there. A "
+        + "press on the labels paints nothing and keeps a picked item, and a side asked for in a stroke waits for none. An item "
+        + "placed there comes back from a save and moves from elsewhere, and turning away brings the normal lens without a jump")]
+    internal static void SidesOf(TestContext ctx) => PaintToolSuites.Open(ctx, "paint-sides", 4, flat =>
+    {
+        var hand = new PlaneHand(flat);
+        CheckSides(ctx, hand);
+        CheckGizmo(ctx, hand);
+        CheckLens(ctx, hand);
+        hand.Look(HangarPreviewSide.Top);
+        var (from, to) = hand.Seam();
+        CheckStroke(ctx, hand, from, to);
+        CheckEdge(ctx, hand, to);
+        CheckTools(ctx, hand, to);
+        CheckSideItem(ctx, hand);
+        hand.Bench.Layers.Texture.ButtonPressed = true;
+        hand.Step();
+        CheckSides(ctx, hand);
+    }, flat: false);
+
+    private static void CheckSides(TestContext ctx, PlaneHand hand)
+    {
+        var orbit = hand.Bench.Plane.Stage!.Orbit;
+        foreach (var side in Enum.GetValues<HangarPreviewSide>())
+        {
+            hand.Turn(new Vector2(70f, 40f));
+            hand.Look(side);
+            var view = hand.View;
+            var (yaw, pitch) = HangarPreviewCamera.Aim(side);
+            var seen = hand.Bench.Plane.Faces!.Faces.Where(f => f.Own != null).Select(f => view.Project(f.A.Godot())!.Value / view.Size).ToList();
+            float most = seen.Max(p => MathF.Max(MathF.Abs(p.X - 0.5f), MathF.Abs(p.Y - 0.5f))) * 2f;
+            ctx.Check(orbit.Side == side && view.Ray(view.Size / 2f).DistanceTo(-HangarPreviewCamera.Toward(yaw, pitch)) < 1e-4f && most is > 0.85f and < 0.96f, $"{side}: the camera stands straight before it and the plane fills {most:0.00} of the view (flat view {hand.Bench.ShowsTexture})");
+        }
+
+        hand.Look(HangarPreviewSide.Left);
+        var pylon = Loadout.CollectMarkers(hand.Bench.Plane.Stage.Model!)[$"pylon{Loadout.LeftWingPylons[0]}"];
+        ctx.Check(hand.View.Eye.X < 0f && (hand.Bench.Plane.Stage.Model!.GlobalTransform.AffineInverse() * pylon.GlobalTransform).Origin.X < 0f, $"Left is the side of the left wing");
+        ctx.Check(!hand.Document.CanUndo || hand.Document.Items.Count > 0, $"and none of it paints");
+    }
+
+    private static void CheckGizmo(TestContext ctx, PlaneHand hand)
+    {
+        var plane = hand.Bench.Plane;
+        var gizmo = plane.Gizmo!;
+        ctx.Check(gizmo.GetIndex() > plane.Frame.GetIndex() && gizmo.MouseFilter == Control.MouseFilterEnum.Stop && gizmo.IsVisibleInTree(), $"the labels lie over the view and keep the mouse");
+        hand.Look(HangarPreviewSide.Left);
+        var view = hand.View;
+        var ends = gizmo.Ends().ToList();
+        ctx.Check(ends.Count == 5 && ends.All(e => e.Side != HangarPreviewSide.Left) && ends.Any(e => e.Side == HangarPreviewSide.Right && e.At.DistanceTo(gizmo.CustomMinimumSize / 2f) < 0.1f), $"on the left, its label gives way to the right's");
+        var front = ends.Single(e => e.Side == HangarPreviewSide.Front).At;
+        ctx.Check(front.X < gizmo.CustomMinimumSize.X / 2f, $"and the nose points left, as it shows");
+        hand.Gizmo(front, gizmo.CustomMinimumSize / 2f);
+        ctx.Check(hand.View == view, $"a drag from one label to another is no click");
+        ctx.Check(gizmo._GetTooltip(front).EndsWith('1') && gizmo._GetTooltip(new Vector2(2f, 2f)).Length == 0 && !gizmo._HasPoint(new Vector2(2f, 2f)), $"a label names its key ({gizmo._GetTooltip(front)})");
+
+        hand.Bench.Items.Text.EmitSignal(BaseButton.SignalName.Pressed);
+        hand.Bench.Settle();
+        var item = hand.Bench.ItemHand.Picked;
+        hand.Look(HangarPreviewSide.Front);
+        ctx.Check(item != null && hand.Bench.ItemHand.Picked == item && hand.View != view, $"a click keeps the picked item");
+        hand.Flat.Key(Key.Delete);
+        hand.Flat.Key(Key.Z, ctrl: true);
+        hand.Flat.Key(Key.Z, ctrl: true);
+
+        foreach (var (key, ctrl, side) in new[]
+        {
+            (Key.Kp1, true, HangarPreviewSide.Back), (Key.Kp1, false, HangarPreviewSide.Front), (Key.Kp3, true, HangarPreviewSide.Left),
+            (Key.Kp3, false, HangarPreviewSide.Right), (Key.Kp7, true, HangarPreviewSide.Bottom), (Key.Kp7, false, HangarPreviewSide.Top),
+        })
+        {
+            hand.Flat.Key(key, ctrl: ctrl);
+            hand.Swing();
+            ctx.Check(plane.Stage!.Orbit.Side == side, $"{(ctrl ? "Ctrl+" : string.Empty)}{key} looks at the {side}");
+        }
+    }
+
+    // Turning away from a side, and a side asked for while the mouse holds the plane.
+    private static void CheckLens(TestContext ctx, PlaneHand hand)
+    {
+        hand.Look(HangarPreviewSide.Left);
+        var middle = hand.View.Size / 2f;
+        var at = hand.Hit(middle)?.At ?? hand.Bench.Plane.Faces!.Middle;
+        hand.Send(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Position = middle });
+        hand.Send(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Position = middle });
+        hand.Step();
+        float size = hand.View.PixelsPerMetre(at), far = hand.View.Eye.DistanceTo(at), last = size, jump = 0f;
+        hand.Send(new InputEventMouseMotion { ButtonMask = MouseButtonMask.Middle, Position = middle, Relative = new Vector2(2f, 1f) });
+        for (int i = 0; i < 40; i++)
+        {
+            hand.Step();
+            float now = hand.View.PixelsPerMetre(at);
+            (last, jump) = (now, MathF.Max(jump, MathF.Abs((now / last) - 1f)));
+        }
+
+        ctx.Check(hand.Bench.Plane.Stage!.Orbit.Lens == 1f && hand.View.Eye.DistanceTo(at) < far / 10f && jump < 0.02f && MathF.Abs((last / size) - 1f) < 0.1f, $"a drag brings the normal lens back, {far:0} m to {hand.View.Eye.DistanceTo(at):0} m, {size:0.0} to {last:0.0} pixels a metre and at most {jump:0.000} of it a frame");
+
+        hand.Look(HangarPreviewSide.Top);
+        var (from, to) = hand.Seam();
+        hand.Ink(10, 200, 90, 24);
+        hand.Press(from);
+        hand.Move(from.Lerp(to, 0.5f));
+        var view = hand.View;
+        hand.Flat.Key(Key.Kp3);
+        hand.Gizmo(hand.Bench.Plane.Gizmo!.Ends().First(e => e.Side == HangarPreviewSide.Left).At);
+        hand.Step();
+        hand.Move(to);
+        ctx.Check(hand.View == view, $"in a stroke neither a key nor a label moves the plane");
+        hand.Release(to);
+        hand.Bench.Settle();
+        hand.Swing();
+        ctx.Check(hand.View == view && hand.On(from.Lerp(to, 0.5f)) && hand.On(to), $"nor does it after, and the stroke is whole");
+        hand.Flat.Key(Key.Z, ctrl: true);
+
+        // A press while the camera is on its way holds it there.
+        hand.Flat.Key(Key.Kp1);
+        hand.Step();
+        hand.Step();
+        view = hand.View;
+        hand.Press(new Vector2(2f, 2f));
+        hand.Swing();
+        bool held = hand.View == view;
+        hand.Release(new Vector2(2f, 2f));
+        hand.Swing();
+        ctx.Check(held && hand.Bench.Plane.Stage.Orbit.Side == HangarPreviewSide.Front && hand.View != view, $"a press on the way holds the camera until the release");
+    }
+
+    private static void CheckSideItem(TestContext ctx, PlaneHand hand)
+    {
+        var (bench, editor) = (hand.Bench, hand.Flat.Editor);
+        hand.Look(HangarPreviewSide.Left);
+        hand.Ink(250, 240, 20, 12);
+        bench.Items.Text.EmitSignal(BaseButton.SignalName.Pressed);
+        bench.Settle();
+        var (view, placed) = (hand.View, bench.ItemHand.Placing!);
+        ctx.Check(placed.View == view && hand.Document.Items[^1].Drawn.Count > 0, $"a text placed on the left keeps that view");
+        ctx.Check(editor.Save(), $"the job is saved");
+        var back = PaintPlacing.Read(new PaintJobStore(PaintJobs.Current.Folder!).Load(editor.Session!.Id).Planes[Devastator].Items[^1]);
+        ctx.Check(back?.View == view && back with { Image = null } == placed with { Image = null }, $"and comes back with it");
+        var again = PaintStamp.Draw(back!, bench.Plane.Faces, default);
+        var first = PaintStamp.Draw(placed, bench.Plane.Faces, default);
+        ctx.Check(again.Count == first.Count && first.All(m => again[m.Key].Amounts.SequenceEqual(m.Value.Amounts)), $"to cover the same texels");
+
+        hand.Turn(new Vector2(40f, 20f));
+        hand.Swing();
+        var at = bench.ItemHand.FrameOn(false)?.Show(new[] { placed.At })?[0];
+        ctx.Check(at != null, $"its frame shows from elsewhere");
+        hand.Drag(at!.Value, at.Value + new Vector2(30f, 0f));
+        var moved = bench.ItemHand.Placing!;
+        ctx.Check(moved.View == view && moved.At.X - placed.At.X is > 15f and < 60f && MathF.Abs(moved.At.Y - placed.At.Y) < 10f, $"where the mouse moves it along ({placed.At} to {moved.At})");
+        hand.Look(HangarPreviewSide.Left);
+        ctx.Check(bench.ItemHand.FrameOn(false)!.Corners()![0].DistanceTo(moved.Corners()[0]) < 0.5f, $"and back on the left the frame stands as it did");
+        hand.Flat.Key(Key.Enter);
+    }
 
     private static void CheckUnlinked(TestContext ctx, PlaneHand hand, Vector2 at)
     {
@@ -646,6 +804,40 @@ internal static class PaintPlaneSuites
         }
 
         public void Step() => Flat.Editor.Step(Dt);
+
+        // The frames a way to a side takes.
+        public void Swing()
+        {
+            for (float t = 0f; t < HangarPreviewCamera.SwingSeconds + Dt; t += Dt)
+            {
+                Step();
+            }
+        }
+
+        // Turns the plane by the middle button.
+        public void Turn(Vector2 by)
+        {
+            Send(new InputEventMouseMotion { ButtonMask = MouseButtonMask.Middle, Position = View.Size / 2f, Relative = by });
+            Step();
+        }
+
+        // A press on the labels of the sides, and the release there or elsewhere on them.
+        public void Gizmo(Vector2 from, Vector2? to = null)
+        {
+            Bench.Plane.Gizmo!.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton { ButtonIndex = MouseButton.Left, ButtonMask = MouseButtonMask.Left, Pressed = true, Position = from });
+            Bench.Plane.Gizmo.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = to ?? from });
+        }
+
+        // Clicks a side's label. The camera may already be there.
+        public void Look(HangarPreviewSide side)
+        {
+            if (Bench.Plane.Gizmo!.Ends().FirstOrDefault(e => e.Side == side) is { Text: not null } end)
+            {
+                Gizmo(end.At);
+            }
+
+            Swing();
+        }
 
         public void Send(InputEvent @event) => Bench.Plane.Frame.EmitSignal(Control.SignalName.GuiInput, @event);
 

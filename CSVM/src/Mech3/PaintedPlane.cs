@@ -185,7 +185,8 @@ public sealed class PaintedPlane
     public PaintHit? Pick(PaintView view, Vector2 point)
     {
         float reach = float.MaxValue;
-        int f = Tree.Hit(view.Eye.Plain(), view.Ray(point).Plain(), ref reach, any: false, out float b, out float c);
+        var (from, ray) = PaintProjection.Way(view.Eye.Plain(), (view.Eye + (view.Ray(point) * view.Eye.DistanceTo(Middle))).Plain());
+        int f = Tree.Hit(from, ray, ref reach, any: false, out float b, out float c);
         if (f < 0)
             return null;
         var face = Faces[f];

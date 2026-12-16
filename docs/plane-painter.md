@@ -45,6 +45,16 @@ Texture View puts the flat texture with its UV outline beside the plane, with th
 view's buttons. It is off until the player turns it on, and every tool works on the plane without it. The editor
 remembers the choice for the next visit, in the player's options and not in the paint job.
 
+**Views.** A small compass in the corner of the 3D view names the plane's six sides and turns with the camera. A click on a
+label looks straight at that side, with the whole plane in view.
+
+| | Rule |
+|---|---|
+| Perspective | Next to none on a side, so a circle stays round and text keeps its proportions. Turning the plane away brings the usual perspective back at the same size. |
+| Up | From above and from below the nose is up, so text across the wings is upright, its top at the leading edge. Text along the fuselage is placed from the left or the right, or turned a quarter. |
+| Keys | Number pad 1 front, 3 right, 7 top. With Ctrl the opposite side: back, left, bottom. |
+| While the mouse holds the plane | A stroke or a drag of an item goes on in the view it began in. |
+
 | Tool | Where it works |
 |---|---|
 | Brush, eraser, fill, colour picker | Flat texture and 3D plane |

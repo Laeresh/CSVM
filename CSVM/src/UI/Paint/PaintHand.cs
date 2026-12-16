@@ -127,6 +127,10 @@ internal sealed partial class PaintHand : Node
                 Items.Drop();
             }
         }
+        else if (PaintGizmo.SideOf(key) is { } side)
+        {
+            _bench.Plane.Look(side);
+        }
         else if (!(key.IsCommandOrControlPressed() ? Command(key) : Plain(key)))
         {
             return;

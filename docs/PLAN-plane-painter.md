@@ -136,6 +136,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, placed items and the polygon tool
 
 9. ☑ Images, text, lines, rectangles and ellipses as movable items
+   - C9b ☑ Straight views of the plane's six sides
 10. ☐ The polygon tool on the 3D plane
 11. ☐ Rivet, panel-line, wear and smoothing brushes
 
@@ -900,6 +901,41 @@ item. A logo placed across the fuselage and wing looks right in one capture.
 
 **⚠ Traps.** Text is stored as text plus font. The fonts must be ones CSVM ships, or a job changes its
 look on another machine; the saved job therefore also keeps the drawn result. Check each font's licence.
+
+## C9b ☑ Straight views of the plane's six sides
+
+**Landed.** A gizmo in the corner of the 3D view (`PaintGizmo`) names Left, Right, Front, Back, Top and Bottom, and turns with the
+camera. A click, or number pad 1, 3 and 7 with Ctrl for the opposite side, swings there in 0.3 s and fits the plane.
+
+- **A long lens, no orthographic camera.** `HangarPreviewCamera.Lens` goes to 0.05, a field of view of about 1.5 degrees from twenty
+  times as far, 268 m to 355 m on the Devastator. `PaintView` and `PaintProjection` keep their eye point. Over 6 m of depth the
+  size changes by about 2.4 %. Turning away eases back to the 30 degree lens without a jump.
+- **Up.** Top and bottom have the nose up, so letters across the wings stand with their heads to the leading edge. Text along the
+  fuselage is placed from a side, or turned a quarter. A still camera's pitch now reaches exactly 90 degrees. The hangar's
+  turntable keeps its limit.
+- **The side looked at has no label**, so the one behind it can be clicked in the middle. A label that would lie over a nearer one
+  steps aside. Near labels are bright and far ones dim.
+- **Float precision needed two changes.** From 320 m the ray tests let 10 % of the sight lines through the seams between faces
+  (1200 of 12,000 aimed exactly at seams, 4 after the change, 0 from 16 m). `PaintProjection.Way` starts a ray at most 40 m before its
+  place. `FaceTree.Between` missed 14 of 12,000 hiding faces, and now counts from the patch instead of the eye.
+- **Safe while the mouse works.** The gizmo takes every press on its disc. A key or click during a stroke or an item's drag is
+  dropped. A press during the swing holds the camera until the release.
+- **Items** placed on a side keep that view through save and reload and move from other views.
+
+Not built: turning the plane by dragging the gizmo, and a way back to the view an item was placed through. The second is small:
+`PaintPlacing.View` holds the eye and axes, and a job made before this item has such views too.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** The user's words: "Can you add a Navigation tool to get the view from the main axis? Could be better for placing text
+and images."
+
+**Approach.** A small axis gizmo with six clickable ends in the 3D view's corner, the number pad keys Blender uses, and a view with
+next to no perspective, so proportions hold. A very long lens is tried before an orthographic camera.
+
+**Verify.** Unit tests for the six views and for a circle on a flat side. A suite clicks each end through input events.
 
 ## C10 ☐ The polygon tool on the 3D plane
 

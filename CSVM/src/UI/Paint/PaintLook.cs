@@ -16,11 +16,13 @@ internal static class PaintLook
     public const float WheelStep = 1.2f;
 
     private static readonly Color Ink = new(0.9f, 0.9f, 0.9f);
-    private static readonly Color Accent = new(0.36f, 0.62f, 0.9f);
 
     public static Color Desk { get; } = new(0.13f, 0.14f, 0.15f);
 
     public static Color Panel { get; } = new(0.19f, 0.2f, 0.215f);
+
+    /// <summary>What has the focus or the mouse.</summary>
+    public static Color Accent { get; } = new(0.36f, 0.62f, 0.9f);
 
     /// <summary>The outline of a surface or a place on the plane.</summary>
     public static Color Place { get; } = new(1f, 0.85f, 0.2f);

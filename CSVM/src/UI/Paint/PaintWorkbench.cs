@@ -243,6 +243,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Layers.CustomMinimumSize = new Vector2(200f * scale, 0f);
         Layers.Fit(scale);
         Items.Fit(scale);
+        Plane.Gizmo?.Fit(scale);
         ItemHand.Fit(scale);
     }
 
