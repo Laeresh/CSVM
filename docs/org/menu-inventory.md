@@ -363,7 +363,8 @@ constants rather than reading a layout.
   Restrict Number of Teams at two and grey it, and Capture the Flag also greys Above the Clouds and
   NW Lighthouse and shows an Own Flag Home to Capture checkbox beside the Teams heading, the
   remake's own option drawn in the checkbox art, its label a pixel under its siblings' so it ends
-  inside the page, standing on the heading's baseline with the box ending on it. A Stunt Race in a
+  inside the page, standing on the heading's baseline with the box ending on it. Allow Custom Decals stands beside
+  the Planes heading in the same way, and Allow Custom Paint on a line of its own above it. A Stunt Race in a
   chapter with authored courses shows a Course box, the remake's own, at the Type box's pitch under
   it (+25, +153, 175 wide) in the race description's place, titled "Course" in Mission Type's face:
   the Danger Zones, then the chapter's courses by title, live on the host. A guest's box stands for

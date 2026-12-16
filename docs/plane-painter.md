@@ -88,6 +88,11 @@ factions, and lists the new paint jobs as patterns.
 
 - A plane's custom paint is sent once, compressed, and kept by its content hash. A player who already
   has it downloads nothing.
-- The host allows or forbids custom paint, as with custom decals, and Hide Others' Decals hides it too.
-- A player who cannot show a paint job sees Fortune in the same three colours.
+- The host allows custom paint with the lobby's Allow Custom Paint, off at first, and Hide Others' Decals hides it too.
+- A player who cannot show a paint job sees Fortune in the same three colours. A job that arrives in flight is
+  put on the plane then.
+- A plane's part of a job crosses up to 8 MB packed. Others see a heavier one as Fortune.
+- The job itself, its name and the pictures it was made from stay with the player: only the finished layers of the flown
+  plane are sent.
+- In co-op a paint job shows only on the machine that has it.
 - A player's faction repaints show only on that player's machine.

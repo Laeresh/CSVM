@@ -2,11 +2,11 @@ namespace CSVM.Net;
 
 /// <summary>
 /// Which transport channel a message rides. A sequenced payload is discarded per (sender,
-/// channel), and the host relays every guest's stream under its own peer id. Two guests sharing
-/// one channel would discard each other by sequence number. A seat's own channel keeps its stream
-/// ordered against itself alone. A seat's fire has a channel apart from its state, so a burst is
+/// channel). The host relays every guest's stream under its own peer id, so two guests sharing
+/// one channel would discard each other. A seat's fire has a channel apart from its state, so a burst is
 /// never judged against the pose samples sent around it. Everything reliable stays on
-/// <see cref="Events"/>, where nothing is discarded and the order across seats does not matter.
+/// <see cref="Events"/>, where nothing is discarded and the order across seats does not matter. Only the
+/// parts of a paint job have a reliable channel apart, so a long transfer keeps no event waiting in order.
 /// </summary>
 public static class NetChannels
 {
@@ -22,9 +22,13 @@ public static class NetChannels
     /// </summary>
     public const int FirstFire = FirstSeat + NetSeats.SeatCapacity;
 
-    /// <summary>How many channels the layout uses, 0 to one below this: the events channel, one
-    /// state channel and one fire channel per seat.</summary>
-    public const int Count = FirstFire + NetSeats.SeatCapacity;
+    /// <summary>The channel a paint job's parts and the requests for them ride. ⚠ Only a peer that said it
+    /// wants paint hears on it: an older build never opened it.</summary>
+    public const int Paint = FirstFire + NetSeats.SeatCapacity;
+
+    /// <summary>How many channels the layout uses: the events channel, one state channel and one
+    /// fire channel per seat, and the paint channel.</summary>
+    public const int Count = Paint + 1;
 
     /// <summary>The channel seat <paramref name="seat"/>'s unreliable stream rides. A seat outside
     /// the roster's ceiling falls back to <see cref="Events"/>, which costs ordering rather than

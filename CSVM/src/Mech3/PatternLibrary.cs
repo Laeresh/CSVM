@@ -221,12 +221,17 @@ public sealed class PatternLibrary
     public PaintBitmap? Skin(string pattern, string skinName)
     {
         var key = (pattern, skinName);
-        if (_cache.TryGetValue(key, out var cached))
-            return cached;
-        PaintBitmap? bm = null;
-        if (_patterns.TryGetValue(pattern, out var skins) && skins.TryGetValue(skinName, out var path))
-            bm = PaintBitmap.Load(_rof.Read(path));
-        _cache[key] = bm;
-        return bm;
+
+        // A received paint job's skins are composed on another thread while planes are built on this one.
+        lock (_cache)
+        {
+            if (_cache.TryGetValue(key, out var cached))
+                return cached;
+            PaintBitmap? bm = null;
+            if (_patterns.TryGetValue(pattern, out var skins) && skins.TryGetValue(skinName, out var path))
+                bm = PaintBitmap.Load(_rof.Read(path));
+            _cache[key] = bm;
+            return bm;
+        }
     }
 }

@@ -116,6 +116,10 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// decal pictures.</summary>
     public const string DecalsKey = "MPL_C_DECALS";
 
+    /// <summary>Allow Custom Paint, the host's switch the original lacks, which shows everyone the
+    /// paint jobs the others fly.</summary>
+    public const string PaintKey = "MPL_C_PAINT";
+
     /// <summary>The prefix of a team count box's arrows: <c>MIN+</c>, <c>MIN-</c>, <c>MAX+</c> and
     /// <c>MAX-</c> follow it.</summary>
     public const string TeamArrowPrefix = "MPL_B_TEAMS_";
@@ -504,7 +508,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _host.Screen == OriginalScreen.Lobby && !_host.DialogOpen && _open == null
         && (_teamBox.IsOpen ? _teamBox.CapturingText : IsBox(_host.FocusedKey));
 
-
     private DogfightLobby? Lobby => _net()?.Dogfight;
 
     // The chat line face's size, and the pane's pitch a line and the COPY row stand on.
@@ -516,6 +519,9 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     private float TeamsBaseline => TeamsY + (_text.Regular(10099)?.Pixels ?? MultiplayerBoardText.TextFallback);
 
     private float PlanesBaseline => PageY + 227f + (_text.Regular(10101)?.Pixels ?? MultiplayerBoardText.TextFallback);
+
+    // Allow Custom Paint stands in the gap over Allow Custom Decals, clear of the Lives box.
+    private float PaintBaseline => PlanesBaseline - 12f;
 
     // The lobby while the outlaw list stands over its tab page, else null.
     private DogfightLobby? Outlawing => _outlaw.IsOpen ? Lobby : null;
@@ -921,6 +927,9 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
                 return null;
             case DecalsKey:
                 lobby?.SetAllowCustomDecals(!lobby.Rules.AllowDecals);
+                return null;
+            case PaintKey:
+                lobby?.SetAllowCustomPaint(!lobby.Rules.AllowPaint);
                 return null;
             case TeamKey:
                 PressTeam(lobby);
@@ -1849,20 +1858,19 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         var seats = new List<MenuSeatChoice>
         {
             new(lobby.Mods.NodeOf(lobby.Airframe), _pads(0), CampaignLoadout.For(lobby.LaunchFit, _stock()),
-                CSVM.Flight.Hangar.CustomPlaneWire.Def(lobby.Build, lobby.Mods)),
+                CSVM.Flight.Hangar.CustomPlaneWire.Def(lobby.Build?.Copy(paint: lobby.Rules.AllowPaint), lobby.Mods)),
         };
         for (int local = 1; local < lobby.SeatsFlown; local++)
         {
             var (airframe, fit, build) = lobby.SeatPick(local);
             seats.Add(new MenuSeatChoice(lobby.Mods.NodeOf(airframe), _pads(local), CampaignLoadout.For(lobby.Rules.Enforce(fit), _stock()),
-                CSVM.Flight.Hangar.CustomPlaneWire.Def(build, lobby.Mods)));
+                CSVM.Flight.Hangar.CustomPlaneWire.Def(build?.Copy(paint: lobby.Rules.AllowPaint), lobby.Mods)));
         }
 
         return new LaunchExit(
             DogfightLobby.ChapterOf(options.Environment), seats, DogfightLobby.LaunchMode(options),
             Match: DogfightLobby.RulesOf(options), Net: net.BuildLaunch(), Course: lobby.LaunchCourse);
     }
-
 
     // The COPY control over the first pinned Network row, where the code or the address with the
     // copy mark stands. Null while the host shows nothing to copy, while the master server is still
@@ -1995,6 +2003,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         LivesRows(rows, options, BoxText(LivesKey, lobby), rules);
         rows.Add(Check(CustomPlanesKey, CheckArt, PageX + 241f, PageY + 247f, 150f, 11f, rules));
         rows.Add(Check(DecalsKey, CheckArt, PageX + 293f, PlanesBaseline - 11f, 165f, 11f, live));
+        rows.Add(Check(PaintKey, CheckArt, PageX + 293f, PaintBaseline - 11f, 165f, 11f, live));
         rows.Add(Check(OutlawKey, CheckArt, PageX + 265f, PageY + 262f, 150f, 11f, rules));
         // Live on either end while the tick stands and greyed while it is clear, a Ready host's
         // included. The mission script's refresh 1015 mails 2 or 1 to it on that alone.
@@ -2119,7 +2128,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _text.Word(10565, "Stock") + " " + (ModName(Lobby?.Mods ?? NetModSet.None, airframe) is { Length: > 0 } mod
             ? mod
             : ShortNames[Math.Clamp(airframe, 0, ShortNames.Length - 1)]);
-
 
     // The bot's lists: Random then every airframe row (the stock planes, then the session's plane
     // mods), the three tiers, no team then each standing team. Null for any other key.
@@ -2539,6 +2547,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             CustomPlanesKey => lobby?.Rules.AllowCustom == true,
             DecalsKey => lobby?.Rules.AllowDecals == true,
+            PaintKey => lobby?.Rules.AllowPaint == true,
             OutlawKey => lobby?.Rules.Outlawing == true,
             ReadyKey => lobby?.Ready == true,
             _ => lobby != null && Ticked(key, lobby.Options),
@@ -2558,6 +2567,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             // No langui row words it, so the fallback is always what shows.
             FlagHomeKey => (-1, Lines.Text("lobby.flag_home")),
             DecalsKey => (-1, Lines.Text("lobby.custom_decals")),
+            PaintKey => (-1, Lines.Text("lobby.custom_paint")),
             LimitedLivesKey => (10110, "Limited Lives"),
             AutoRespawnKey => (10111, "Auto Respawn"),
             CustomPlanesKey => (10112, "Allow Custom Planes"),
@@ -2575,7 +2585,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             float lift = row.Key == AutoRespawnKey ? 3f : 2f;
             var line = _text.Line(id, word, row.X + (row.Key is TimeRadioKey or ScoreRadioKey ? 25f : 20f), row.Y - lift, 0f,
-                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey or CustomPlanesKey or OutlawKey or DecalsKey
+                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey or CustomPlanesKey or OutlawKey or DecalsKey or PaintKey
                     ? Black
                     : TabDisabled);
 
@@ -2585,6 +2595,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             {
                 FlagHomeKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = TeamsBaseline - line.Size + 1f },
                 DecalsKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = PlanesBaseline - line.Size + 1f },
+                PaintKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = PaintBaseline - line.Size + 1f },
                 _ => line,
             });
         }

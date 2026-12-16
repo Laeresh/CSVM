@@ -1426,8 +1426,13 @@ session.
 | `0x54` | Dogfight roster | reliable, host to each guest | round at 4, row count at 5, the reading guest's own row at 6, how many seats its machine was given at 7 (its rows side by side from its own, 0 from a host a patch older reading as one), then sixteen rows of 60 bytes: flags (bit 0 Ready, bit 1 host, bit 2 team captain, bit 3 a host's bot, bits 4 and 5 its tier: novice 0, veteran 1, ace 2), airframe row ("Plane mods" above; `0xFF` a bot's Random plane, drawn by the host at launch, or a person whose pick the host has not heard), team number (0 for none), one reserved byte, the name in 40 bytes, the picked custom plane's name in 16 bytes (empty on a stock plane), which the host has from the guest's plane build (968 bytes). A reader refuses a tier of 3, tier bits on a person's row, and a bot row marked host or captain |
 | `0x55` | Lobby chat | reliable, guest to host and host to each guest | the speaker's name in 40 bytes at 4, the line in 84 bytes at 44 (128 bytes) |
 | `0x5D` | Plane build | reliable, guest to host (each of its seats' picks) and host to each guest (every seat, at launch) | seat at 4 (a guest's own seat from `0xFF` for its first down to `0xFC` for its fourth, a launch seat below `0xFC`), flags at 5 (bit 0 custom), then 26 bytes: airframe (a mod's parent), engine, four armour presses (nose, tail, left, right), left and right hardpoints, four gun calibres (5 empty), twin mask, paint pattern, three colours, three shades, three decals, the plane mod's airframe row (0 for none), two spare; the name in 16 bytes (48 bytes) |
-| `0x5E` | Plane rules | reliable, host to each guest | round at 4, flags at 5 (bit 0 Allow Custom Planes, bit 1 Outlaw Components, bit 2 the remake's Allow Custom Decals, clear by default), the outlaw list in the original's five-byte packing at 6, one reserved byte (12 bytes) |
+| `0x5E` | Plane rules | reliable, host to each guest | round at 4, flags at 5 (bit 0 Allow Custom Planes, bit 1 Outlaw Components, bit 2 the remake's Allow Custom Decals and bit 3 its Allow Custom Paint, both clear by default), the outlaw list in the original's five-byte packing at 6, one reserved byte (12 bytes) |
 | `0x70` | Plane decal | reliable, beside `0x5D`: guest to host (its own seats only) and host to each guest (every seat, at launch, under Allow Custom Decals) | seat at 4 as `0x5D` spells it, decal slot at 5 (nose 0, tail 1, wing 2), part at 6, part count at 7 (1 to 5), then up to 60,000 bytes of the slot's deflated 256x256 RGBA8 pixels. The parts precede the slot's `0x5D`, which takes the whole picture; one that is out of order, oversized or does not inflate to exactly 262,144 bytes drops that slot to its stock decal, logged once per peer. Co-op sends none (`Net/NetDecalMessages.cs`) |
+| `0x71` | Plane paint | reliable, before `0x5D`, under Allow Custom Paint | the seat byte of the `0x5D` it precedes at 4, the paint job's content hash at 5 (32 bytes). `0x5D` takes it as its paint job |
+| `0x72` | Paint wanted | reliable, guest to host | 1 or 0 at 4: whether the guest takes paint. It is sent after rules that allow paint, and again when the guest hides or shows others' decals |
+| `0x73` | Paint offer | reliable, either way | a hash at 4 (32 bytes), the packed size at 36 (32-bit, 1 to 8,388,608) |
+| `0x74` | Paint ask | reliable, on the paint channel, either way | a hash at 4, the part at 36 (16-bit) |
+| `0x75` | Paint part | reliable, on the paint channel, either way | a hash at 4, the part at 36, then 4096 bytes of the job's zip, fewer in the last part |
 | `0x6D` | Stunt Race course | reliable, host to each guest | round at 4, then four strings, each a 16-bit byte count and that many bytes of UTF-8: the chapter, the name (the file's stem, empty for the Danger Zones), `Course.Hash` and the course file's JSON (at most 65535 bytes in all) |
 
 Any option change advances the round and clears every Ready, the host's own included, so a player
@@ -1477,6 +1482,33 @@ the original does not. An outlawed
 ammunition or rocket refuses Ready once and resets the fit, as the original does; the hardpoint
 counts are kept, since the pylons stay empty either way. A co-op launch sends the host's own custom
 planes, and its guests fly stock.
+
+**Paint jobs** (`Net/NetPaintShare.cs`, `Mech3/ReceivedPaint.cs`). Under Allow Custom Paint a guest offers its own
+jobs to the host, and the host offers each job being flown to each guest that wants paint. The receiver
+asks part by part for what neither its memory nor its cache holds, so a job crosses each link once,
+whoever flies it, and an offer for a job already there is dropped. Parts ride a channel of their own,
+the highest in `Net/NetChannels.cs`, with at most eight asked for at a time. One machine sends
+512 KB a second in the lobby and 64 KB a second in flight, to all its peers together.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Packed size | 8 MB | the offer is not read |
+| Texels, names, hash, pictures | [paint-jobs.md](../formats/paint-jobs.md#evidence--limits) | the job is refused |
+| Refused jobs of one peer | 3 | it is asked for no more |
+| Bytes taken from one guest, from a host | 64 MB, 256 MB | it is asked for no more |
+| Silence during a job | 15 s, three times | the source is given up, and another with the same job is asked |
+| A guest's pace to its host | 15 s plus the size at 8 KB a second | as above |
+| Bytes sent to one peer for one job | about three times its size | later asks are dropped |
+
+A host takes an offer only for a job that guest's own seats wear, and a guest hears paint from its host
+alone. A part that is out of turn, of another length or not asked for is dropped.
+
+`0x5D` itself is unchanged, and a host names jobs only to a guest that sent `0x72`. A build without
+these messages never sends it and never sets the rules' bit, so the two ends share a lobby and the
+planes wear their stand-ins. The messages ship in a minor release.
+
+A host in flight sends the plane rules to a guest that joins meanwhile. The guest waits in the lobby as before, and takes the jobs
+being flown while it waits. A co-op launch names no paint job, so one shows only on the machine that has it.
 
 The original weighs a build only on the hangar's purchase screen, so a custom plane over its
 airframe's weight capacity is refused at Ready by a remake-only rule (`PlaneRefusal.Overweight`),

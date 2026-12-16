@@ -331,6 +331,13 @@ the paint editor replaces with `Reopen` after each change on disk.
 it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
 Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.
 
+## src/Mech3/ReceivedPaint.cs
+The paint jobs a lobby game shows, by content hash, the player's own (`Own`) among them. `Find` looks in memory, then in
+`PaintCache` under user data; `Take` checks a received zip whole, writes it anew and keeps it. Both work on another
+thread, one job at a time. ⚠ Every byte is a stranger's, and only a hash names a file. Received jobs never enter
+`PaintJobs.Current`, so no list, editor or export shows them. Limits:
+[../formats/paint-jobs.md](../formats/paint-jobs.md#evidence--limits). Tests: `CSVM.Tests/NetPaintShareTests.cs`.
+
 ## src/Mech3/DecalPixels.cs
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
 for the wire and the saved plane, cached per array. `TryInflate` refuses anything over `MaxDeflated`
@@ -365,7 +372,8 @@ them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the bo
 stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
 differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
 has copies. `PaintScheme.DividesSurfaces` divides every surface at the build, so a copy can come and go in the editor
-without new meshes. A divided mesh keeps the whole one under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
+without new meshes, and `PlaneBuilder.ReserveCopies` does it for a job that arrives in flight. A divided mesh keeps the whole one
+under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
 `Drawn` collects the body's triangles for `PaintedPlane.cs`. Suites: `plane-surface-copies`, `plane-paint-view`.
 
 ## src/Mech3/MilitiaFits.cs

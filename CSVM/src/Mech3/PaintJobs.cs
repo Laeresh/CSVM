@@ -108,6 +108,10 @@ public sealed class PaintJobs
         return new(jobs, skipped, patterns, folder);
     }
 
+    /// <summary>A list over <paramref name="jobs"/>, which another thread may add to and take from meanwhile.</summary>
+    public static PaintJobs Over(IReadOnlyDictionary<string, PaintJob> jobs, Func<string, string, PaintBitmap?> patterns) =>
+        new(jobs, Array.Empty<SkippedPaintJob>(), patterns);
+
     /// <summary>The same folder read again, for <see cref="Current"/> after a job in it changed.</summary>
     public PaintJobs Reopen() => Folder == null ? this : Open(Folder, _patterns);
 
@@ -135,12 +139,11 @@ public sealed class PaintJobs
     public PaintScheme Wear(PaintScheme scheme, string? id, string plane)
     {
         ArgumentNullException.ThrowIfNull(scheme);
-        if (Covering(id, plane) is not { } known)
+        if (Covering(id, plane) is not { } known || !Jobs.TryGetValue(known, out var job))
         {
             return scheme;
         }
 
-        var job = Jobs[known];
         var part = job.Planes[plane];
         scheme.Pattern = part.Base;
         scheme.WhereMissing = "FORTUNE";
@@ -181,12 +184,11 @@ public sealed class PaintJobs
     /// thread. The task ends when a build would wait for none, at once for a job not here.</summary>
     public Task Prepare(string? id, string plane)
     {
-        if (Covering(id, plane) is not { } known)
+        if (Covering(id, plane) is not { } known || !Jobs.TryGetValue(known, out var job))
         {
             return Task.CompletedTask;
         }
 
-        var job = Jobs[known];
         var part = job.Planes[plane];
         return Task.WhenAll(part.Skins.SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
             .Concat(Repaints(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())

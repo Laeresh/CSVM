@@ -69,8 +69,33 @@ public static class PaintJobFile
         return new Reader(Open, Open).Read();
     }
 
-    /// <summary>The job in a zip held in memory, checked as <see cref="Load"/> checks one on disk.</summary>
-    public static PaintJob FromZip(byte[] zip) => ReadZip(() => new ZipArchive(new MemoryStream(zip, writable: false)));
+    /// <summary>The job in a zip held in memory, checked as <see cref="Load"/> checks one on disk, with at most
+    /// <paramref name="maxTexels"/> where <see cref="MaxPlaneTexels"/> is the limit there.</summary>
+    public static PaintJob FromZip(byte[] zip, int maxTexels = MaxPlaneTexels) =>
+        ReadZip(() => new ZipArchive(new MemoryStream(zip, writable: false)), maxTexels);
+
+    /// <summary>The one plane of <paramref name="job"/> as another machine may have it: what a rebuild of its skins
+    /// reads. The job's name, colours and decals stay behind, and so do its items' source pictures and own fields.</summary>
+    public static PaintJob Flown(PaintJob job, string plane)
+    {
+        var part = job.Planes[plane];
+        var flown = new PaintJob { Name = "flown", Scale = job.Scale };
+        var copy = new PaintJobPlane { Base = part.Base, Blank = part.Blank };
+        foreach (var (name, skin) in part.Skins)
+        {
+            copy.Skins.Add(name, skin);
+        }
+
+        foreach (var item in part.Items)
+        {
+            var drawn = new PaintItem { Kind = item.Kind, Layer = item.Layer };
+            drawn.Drawn.AddRange(item.Drawn);
+            copy.Items.Add(drawn);
+        }
+
+        flown.Planes.Add(plane, copy);
+        return flown;
+    }
 
     /// <summary>Writes the job to <paramref name="path"/>, a zip when it ends in <c>.zip</c> and else a folder.
     /// A failure at any point leaves the version before it whole. A job <see cref="Load"/> would refuse throws
@@ -149,6 +174,14 @@ public static class PaintJobFile
     public static bool IsSurfaceName(string name) =>
         name.Length is > 0 and <= MaxText && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-');
 
+    /// <summary>Every picture <paramref name="plane"/> names, one named twice also twice.</summary>
+    internal static IEnumerable<PaintImage> ImagesOf(PaintJobPlane plane)
+    {
+        var layers = plane.Skins.Values.SelectMany(s => s.Surfaces.Values.Prepend(s.Layers)).SelectMany(l => l.Values);
+        var drawn = plane.Items.SelectMany(i => i.Drawn).Select(d => d.Image);
+        return layers.Concat(drawn).Concat(plane.Items.Select(i => i.Image).OfType<PaintImage>());
+    }
+
     private static bool IsFileName(string name) =>
         name.Length == SHA256.HashSizeInBytes * 2 && name.All(c => c is (>= 'a' and <= 'f') or (>= '0' and <= '9'));
 
@@ -166,7 +199,7 @@ public static class PaintJobFile
         }
     }
 
-    private static PaintJob ReadZip(Func<ZipArchive> open)
+    private static PaintJob ReadZip(Func<ZipArchive> open, int maxTexels = MaxPlaneTexels)
     {
         using var archive = open();
         string top = TopOf(archive);
@@ -178,7 +211,7 @@ public static class PaintJobFile
             return Entry(again, top + name, most);
         }
 
-        return new Reader((name, most) => Entry(archive, top + name, most), Later).Read();
+        return new Reader((name, most) => Entry(archive, top + name, most), Later, maxTexels).Read();
     }
 
     // A zip written on Windows may name its entries with backslashes.
@@ -253,13 +286,6 @@ public static class PaintJobFile
             files.TryGetValue(name, out byte[]? bytes) ? bytes[..Math.Min(bytes.Length, most)] : null;
         new Reader(Open, Open).Read();
         return files;
-    }
-
-    private static IEnumerable<PaintImage> ImagesOf(PaintJobPlane plane)
-    {
-        var layers = plane.Skins.Values.SelectMany(s => s.Surfaces.Values.Prepend(s.Layers)).SelectMany(l => l.Values);
-        var drawn = plane.Items.SelectMany(i => i.Drawn).Select(d => d.Image);
-        return layers.Concat(drawn).Concat(plane.Items.Select(i => i.Image).OfType<PaintImage>());
     }
 
     private static byte[] Json(Action<Utf8JsonWriter> write, bool indented = false)
@@ -412,7 +438,7 @@ public static class PaintJobFile
     }
 
     // One read of one job. Files open through `now` during it, and through `later` when a picture is asked for.
-    private sealed class Reader(Opener now, Opener later)
+    private sealed class Reader(Opener now, Opener later, int maxTexels = MaxPlaneTexels)
     {
         private readonly Dictionary<string, (int Width, int Height)> _sizes = new(StringComparer.Ordinal);
         private int _scale;
@@ -513,8 +539,8 @@ public static class PaintJobFile
         private static string SurfaceName(string name, string at) =>
             IsSurfaceName(name) ? name : throw new InvalidDataException($"{at} {name} is not 1 to {MaxText} of a-z, 0-9, _ and -");
 
-        private static long Within(long sum, long more, string what) =>
-            sum + more <= MaxPlaneTexels ? sum + more : throw new InvalidDataException($"{what} hold more than {MaxPlaneTexels} texels");
+        private long Within(long sum, long more, string what) =>
+            sum + more <= maxTexels ? sum + more : throw new InvalidDataException($"{what} hold more than {maxTexels} texels");
 
         private PaintJob Job(JsonElement root)
         {

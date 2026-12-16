@@ -44,7 +44,7 @@
   "ground_cover_detail": "Rich vegetation only: grass and crops near you, drawn as Cards or Shells. Applies at once.",
   "ground_cover_original": "Enhanced Graphics only: the original world draws no grass.",
   "head_tracking_detail": "Aim your head in the cockpit with opentrack.",
-  "others_decals_detail": "Show other players' planes with stock decals.",
+  "others_decals_detail": "Show other players' planes with stock decals and paint.",
   "post_processing_detail": "Raise the contrast and colour of the lit world. Applies at once.",
   "post_processing_original": "Enhanced Graphics only: the original world is not graded.",
   "reduce_flashing_detail": "Turn off the lights that flash with gunfire: the muzzles, the rounds in flight and the gun hits.",

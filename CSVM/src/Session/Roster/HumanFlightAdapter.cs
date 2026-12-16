@@ -53,6 +53,9 @@ internal sealed class HumanFlightAdapter
     // hand-over gives wingman_4 the aeroplane the player is LEAVING, and nothing else records it.
     private readonly Dictionary<int, FlyingAirframe> _flying = new();
 
+    // The seats whose paint job had not arrived when their plane was built.
+    private readonly Dictionary<int, LatePaint> _late = new();
+
     // Every player's start, resolved in one call (see Assemble).
     private IReadOnlyList<FlightStart>? _starts;
 
@@ -140,6 +143,23 @@ internal sealed class HumanFlightAdapter
     public FlyingAirframe? Flying(int rigIndex) =>
         _flying.TryGetValue(rigIndex, out var flying) ? flying : null;
 
+    /// <summary>Goes on with the paint jobs still owed, once a frame.</summary>
+    public void StepLatePaint()
+    {
+        if (_late.Count == 0)
+        {
+            return;
+        }
+
+        foreach (int pi in _late.Keys.ToList())
+        {
+            if (_late[pi].Step())
+            {
+                _late.Remove(pi);
+            }
+        }
+    }
+
     /// <summary>Builds player <paramref name="pi"/>'s aircraft into <paramref name="rig"/> and
     /// adds it to the session world. Call once per rig in ascending player order (see the class
     /// note on the shared rng streams). <paramref name="swap"/> is a mid-mission airframe swap
@@ -214,9 +234,13 @@ internal sealed class HumanFlightAdapter
         bool xrInterior = _policy.XrInterior && !paneless;
         var vrCockpit = xrInterior ? _policy.XrCockpits.For(planeName) : VrCockpit.Default;
         bool ghostSelf = _policy.DebugRaceGhost && !paneless;
+        bool paintOwed = custom?.PaintHash is { } hash && !_liveries.PaintRequested && !ReceivedPaint.Current.Has(hash);
         var planeBuilder = new PlaneBuilder(_aircraft.PlanesGamez, _aircraft.Textures, spinningProps: true,
             scheme: scheme, patterns: _liveries.Patterns, cockpitInterior: true, dockingHook: true,
-            raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor);
+            raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
+        {
+            ReserveCopies = paintOwed,
+        };
         var planeModel = planeBuilder.Build(planeName);
         var bodyCockpit = planeBuilder.Cockpit;
         // ponytail: none under the stereo path, whose lift draws the copies' flat shaders at the world
@@ -581,6 +605,12 @@ internal sealed class HumanFlightAdapter
         controller.PilotName = seat is not { Callsign.Length: > 0 } ? null
             : seat.Unnamed ? _aircraft.WeaponMessages?.Get(HudMessages.UnknownKey) ?? HudMessages.UnknownKey
             : seat.Callsign;
+        _late.Remove(pi);
+        if (paintOwed)
+        {
+            _late[pi] = new LatePaint(planeBuilder, controller, custom!, planeName);
+        }
+
         rig.Controller = controller;
         _worldRoot.AddChild(controller);
         // ⚠ Hide a remote seat's pilot HUD the frame it enters the tree. A human-piloted rig

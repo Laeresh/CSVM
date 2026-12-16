@@ -44,7 +44,7 @@
   "ground_cover_detail": "植生「豊か」専用：近くの草や作物をカードまたはシェルで描く。すぐに反映。",
   "ground_cover_original": "拡張グラフィック専用：オリジナルの世界に草は描かれない。",
   "head_tracking_detail": "opentrackでコックピット内の視線を動かす。",
-  "others_decals_detail": "他のプレイヤーの機体を標準デカールで表示する。",
+  "others_decals_detail": "他のプレイヤーの機体を標準のデカールと塗装で表示する。",
   "post_processing_detail": "世界のコントラストと色彩を強める。すぐに反映。",
   "post_processing_original": "拡張グラフィック専用：オリジナルの世界は色調補正されない。",
   "reduce_flashing_detail": "銃撃に伴う閃光（銃口、飛翔中の弾、命中）を消す。",

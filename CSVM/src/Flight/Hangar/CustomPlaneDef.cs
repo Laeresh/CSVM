@@ -139,6 +139,10 @@ public sealed class CustomPlaneDef
     /// a file or another machine: only <see cref="Mech3.PaintJobs"/> looks it up, and no path comes from it.</summary>
     public string? PaintJob { get; set; }
 
+    /// <summary>The paint job of a plane read off the wire, by content hash (<see cref="Mech3.ReceivedPaint"/>),
+    /// or null. Worn in place of <see cref="PaintJob"/> and never saved.</summary>
+    public string? PaintHash { get; set; }
+
     /// <summary>The three paint slots' swatch rows, 0-26 (record +0x44..+0x4c). Slot 0 is the
     /// identity/body colour, 1 the dark trim, 2 the light trim.</summary>
     public int[] PaintColours { get; } = new int[HangarPaintTables.Slots];

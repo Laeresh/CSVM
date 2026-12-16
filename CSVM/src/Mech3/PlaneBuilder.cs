@@ -152,6 +152,10 @@ public sealed class PlaneBuilder
         _withDockingHook = dockingHook;
     }
 
+    /// <summary>Whether the plane's surfaces are divided from the start, for one whose paint job may arrive
+    /// while it flies (<see cref="Wear"/>).</summary>
+    public bool ReserveCopies { get; init; }
+
     /// <summary>The paint applied to this build, once <see cref="Build"/> has resolved the
     /// aircraft's skin prefix, null when built unpainted.</summary>
     public PlanePainter? Painter => _painter;
@@ -408,23 +412,16 @@ public sealed class PlaneBuilder
     public void Repaint(PaintScheme? scheme)
     {
         _scheme = scheme;
-        _painter = scheme != null && _skinPrefix != null
+        Apply(scheme != null && _skinPrefix != null
             ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery)
-            : null;
-        _scene.Repaint();
-        _interiorScene?.Repaint();
-        _stereoBodyScene?.Repaint();
-        _copies?.Repaint(_painter);
-        foreach (var (original, copy) in _flatCopies)
-        {
-            copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
-        }
+            : null);
+    }
 
-        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
-        {
-            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
-                BodyTwins.Dress(twin, original, _flatCopies);
-        }
+    /// <summary>The same with a painter whose skins are made already (<see cref="PlanePainter.Successor"/>).</summary>
+    public void Wear(PlanePainter painter)
+    {
+        _scheme = painter.Scheme;
+        Apply(painter);
     }
 
     /// <summary>Takes an area of a skin, or of a surface's copy, from <see cref="PaintScheme.SurfacePaint"/> again, for a paint
@@ -442,6 +439,9 @@ public sealed class PlaneBuilder
     /// anything turns a propeller or a rudder. They do not depend on the paint, so once per build will do.
     /// ⚠ Main thread. It reads textures back from the renderer.</summary>
     public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
+
+    /// <summary>The surfaces a paint can have a copy for, none before <see cref="Build"/>.</summary>
+    public IReadOnlyList<(string Texture, string Surface)> Surfaces() => _copies?.All() ?? Array.Empty<(string, string)>();
 
     // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
     internal static bool LeavesOutside(string name) =>
@@ -481,6 +481,25 @@ public sealed class PlaneBuilder
         name.EndsWith("_h", StringComparison.OrdinalIgnoreCase)
         && IsDamagePanel(name[..^2], out bool cockpit) && !cockpit;
 
+    private void Apply(PlanePainter? painter)
+    {
+        _painter = painter;
+        _scene.Repaint();
+        _interiorScene?.Repaint();
+        _stereoBodyScene?.Repaint();
+        _copies?.Repaint(_painter);
+        foreach (var (original, copy) in _flatCopies)
+        {
+            copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
+        }
+
+        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
+        {
+            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
+                BodyTwins.Dress(twin, original, _flatCopies);
+        }
+    }
+
     // The painter can only be built once the aircraft's root is known, its skin prefix is
     // read off the model's own material names. Built on the first Build/BuildDestroyed call
     // and reused, so both share one painted-texture cache.
@@ -499,7 +518,7 @@ public sealed class PlaneBuilder
         Log.Info("world", $"[paint] {root.Name} ({_skinPrefix}): {_scheme}{(_painter.PatternMissesAircraft ? $", pattern '{_scheme.FolderName}' ships no {_skinPrefix} skins, decals only" : "")}");
     }
 
-    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root);
+    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root) { Reserved = ReserveCopies };
 
     // The airframe's builder, and a stereo body cockpit's second one, whose twins the stereo interior lifts.
     private SceneBuilder AirframeScene(bool raceGhost, bool stereo) =>

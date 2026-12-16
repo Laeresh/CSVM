@@ -118,7 +118,8 @@ public static class CustomPlaneBuild
     public static PaintScheme PaintOn(CustomPlaneDef def, string node)
     {
         ArgumentNullException.ThrowIfNull(def);
-        return PaintJobs.Current.Wear(PaintFor(def, PatternName(def.PaintPattern)), def.PaintJob, node);
+        var scheme = PaintFor(def, PatternName(def.PaintPattern));
+        return def.PaintHash is { } hash ? ReceivedPaint.Current.Wear(scheme, hash, node) : PaintJobs.Current.Wear(scheme, def.PaintJob, node);
     }
 
     /// <summary>The <see cref="PaintFor(CustomPlaneDef, string)"/> livery from the record's resolved

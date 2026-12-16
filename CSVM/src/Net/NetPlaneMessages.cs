@@ -144,6 +144,10 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
     /// the host relays none and every seat flown elsewhere wears its stock decal.</summary>
     public bool AllowDecals { get; init; }
 
+    /// <summary>Remake-only rule: whether players' own paint jobs reach the other machines. Off, every
+    /// plane in one wears Fortune Hunters' pattern in its three colours.</summary>
+    public bool AllowPaint { get; init; }
+
     /// <summary>Whether flag <paramref name="flag"/> is set on the list, ticked or not.</summary>
     public bool Has(int flag) => flag is >= 0 and < Flags && (Outlawed & (1UL << flag)) != 0;
 
@@ -316,7 +320,7 @@ public readonly record struct LobbyPlaneRulesMessage(byte Epoch, NetPlaneRules R
         }
 
         message = new LobbyPlaneRulesMessage(epoch,
-            new NetPlaneRules((flags & 1) != 0, (flags & 2) != 0, NetPlaneRules.UnpackList(list)) { AllowDecals = (flags & 4) != 0 });
+            new NetPlaneRules((flags & 1) != 0, (flags & 2) != 0, NetPlaneRules.UnpackList(list)) { AllowDecals = (flags & 4) != 0, AllowPaint = (flags & 8) != 0 });
         return true;
     }
 
@@ -325,7 +329,7 @@ public readonly record struct LobbyPlaneRulesMessage(byte Epoch, NetPlaneRules R
     {
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Epoch);
-        writer.WriteByte((byte)((Rules.AllowCustom ? 1 : 0) | (Rules.Outlawing ? 2 : 0) | (Rules.AllowDecals ? 4 : 0)));
+        writer.WriteByte((byte)((Rules.AllowCustom ? 1 : 0) | (Rules.Outlawing ? 2 : 0) | (Rules.AllowDecals ? 4 : 0) | (Rules.AllowPaint ? 8 : 0)));
         Span<byte> list = stackalloc byte[NetPlaneRules.ListBytes];
         Rules.PackList(list);
         for (int i = 0; i < list.Length; i++)
@@ -421,6 +425,11 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
     /// null. They cross as <see cref="PlaneDecalMessage"/> parts, never inside the build's bytes.</summary>
     public byte[]?[] CustomDecals { get; } = new byte[]?[PaintSlots];
 
+    /// <summary>The content hash of the paint job worn over <see cref="PaintPattern"/>, lower-case hex
+    /// (<see cref="Mech3.ReceivedPaint"/>), or null. It crosses as a <see cref="PlanePaintMessage"/>, never
+    /// inside the build's bytes.</summary>
+    public string? PaintJob { get; set; }
+
     /// <summary>The build a stock airframe flies: the stock engine and the template's guns. The
     /// lobby's gate reads a stock pick through this, as the original checks a stock record.</summary>
     public static NetPlaneBuild Stock(int airframe)
@@ -447,7 +456,8 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
         Span<byte> theirs = stackalloc byte[Bytes];
         Pack(mine);
         other.Pack(theirs);
-        if (!mine.SequenceEqual(theirs) || !string.Equals(Name, other.Name, StringComparison.Ordinal))
+        if (!mine.SequenceEqual(theirs) || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || !string.Equals(PaintJob, other.PaintJob, StringComparison.Ordinal))
         {
             return false;
         }
@@ -468,16 +478,17 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
     public override bool Equals(object? obj) => Equals(obj as NetPlaneBuild);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Airframe, Engine, Guns[0], PaintPattern, Name);
+    public override int GetHashCode() => HashCode.Combine(Airframe, Engine, Guns[0], PaintPattern, Name, PaintJob);
 
     /// <summary>A field-for-field copy, sharing the custom decals' pixels unless
-    /// <paramref name="decals"/> is false.</summary>
-    public NetPlaneBuild Copy(bool decals = true)
+    /// <paramref name="decals"/> is false, and without its paint job when <paramref name="paint"/> is.</summary>
+    public NetPlaneBuild Copy(bool decals = true, bool paint = true)
     {
         Span<byte> body = stackalloc byte[Bytes];
         Pack(body);
         var copy = Unpack(body);
         copy.Name = Name;
+        copy.PaintJob = paint ? PaintJob : null;
         if (decals)
         {
             CustomDecals.CopyTo(copy.CustomDecals, 0);

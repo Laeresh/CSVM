@@ -457,10 +457,10 @@ Whether a Capture the Flag pane marks the flags and bases that matter beside its
 reads `Drawn` every frame. The GAME OPTIONS page shows it as the Flag Markers checkbox under Keep Camera Zoom.
 
 ## src/Utils/OthersDecalsSetting.cs
-Whether other players' own decal pictures are drawn: `show` or `hide`, a remake-only option. It resolves as
+Whether other players' own decal pictures and paint jobs are drawn: `show` or `hide`, a remake-only option. It resolves as
 `FlagMarksSetting` does: `--others-decals=`, the saved `othersDecals` word, the `net.othersDecals` key, then
 `show`. `Launch/SeatFields.SeatBuildFor` reads `Hidden` as it builds another seat's plane, which then wears
-its stock decals. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
+its stock decals and the Fortune pattern. `Net/NetPaintShare.cs` then fetches no paint for this player. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
 
 ## src/Utils/InstrumentsSetting.cs
 Which heading tape, cockpit compass and cockpit horizon are drawn: `new` (CSVM's own) or `original`, a remake-only

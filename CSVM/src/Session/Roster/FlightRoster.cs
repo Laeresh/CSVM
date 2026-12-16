@@ -300,6 +300,7 @@ public sealed class FlightRoster
     /// (<see cref="CrashRig.Ensure"/>).</summary>
     public void PumpDeferredCrashRigs()
     {
+        _players?.StepLatePaint();
         _crashRigs.GoLive();
         // ⚠ Read before the pump, not after: the pump's last step finishes a rig, so a count read
         // after it says "quiet" on the very frame that just carried one and puts both builds on it.

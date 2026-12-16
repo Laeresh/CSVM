@@ -616,6 +616,11 @@ under its seat index as `PlayerIndex`, its far-field plant measured against `Per
 It reads only the roster's copied policy plus the grouped aircraft, world and human-session contracts; player order decides the paint and spawn draws. An airframe swap lays its captured scheme and own build over
 that assembly, the one path a bought plane takes. A racer, in Instant Action too, joins the `Race` with its run followed, its solo score key and its network seat's callsign; a seat with no pane here runs no course and joins no local race, and every stunt seat outside `--det` carries the rerun count and opens on its first count; `BuildDamageVisuals` opens AI damage too. Under the race flag a seat is built with no loadout, ordnance or carried turret, a ghost-keyed airframe stamped by `RaceGhost` with its own first-person layer (a pane-less seat with `CullLayers.EveryCameraLayer`), and `TargetHud.RaceMarks` on. `--debug-race-ghost` (`FlightRosterPolicy.DebugRaceGhost`) builds every local seat ghost-keyed and stamps it with `EveryCameraLayer`, so its own cameras draw it as a ghost, race or no race. Read `FlightRoster.cs` next.
 
+## src/Session/Roster/LatePaint.cs
+The paint job of a plane built before the job arrived. `HumanFlightAdapter.cs` makes one for such a seat, and
+`FlightRoster.cs` steps it on each frame that builds no crash rig. Another thread makes the skins, one is uploaded per frame, and the plane takes them
+together. Suite: `net-paint-jobs`.
+
 ## src/Session/World/WorldEffectsFactory.cs
 Builds the two effect stages a session needs and the runtimes bound to them: the world-effects
 runtime for impacts and destruction, and the per-plane crash runtime, which despite its name binds

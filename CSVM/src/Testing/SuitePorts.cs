@@ -49,6 +49,9 @@ internal static class SuitePorts
     /// <summary>enet-quit-close's host left open to the process's quit.</summary>
     internal const int QuitOpen = 90;
 
+    /// <summary>net-paint-pace's two hosts.</summary>
+    internal const int PaintPace = 95;
+
     /// <summary>How far above its host's port a guest that names its own source port sends from.
     /// Lands the stable-reply guests on offsets 80 to 89.</summary>
     internal const int GuestSource = 20;

@@ -151,7 +151,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, multiplayer
 
-16. ☐ Send, cache and gate paint jobs
+16. ☑ Send, cache and gate paint jobs
 
 ### Wave G, more planes
 
@@ -1004,7 +1004,35 @@ mods.
 
 # Wave F, multiplayer
 
-## F16 ☐ Send, cache and gate paint jobs
+## F16 ☑ Send, cache and gate paint jobs
+
+**Landed.** In a lobby game whose host ticks Allow Custom Paint, every player sees the others' paint jobs, and each job crosses
+each link once. The messages and limits are in [org/multiplayer-messages.md](org/multiplayer-messages.md), the cache in
+[formats/paint-jobs.md](formats/paint-jobs.md).
+
+- **What crosses** is the flown plane's part, named by its content hash, without the job's name or its items' sources. The receiver
+  asks for it in 4 KB parts through the host, at 512 KB a second in the lobby and 64 KB a second in flight, for all peers together.
+  At the flight rate an 8 MB job takes over two minutes to one guest, and longer to several.
+- **Received jobs** are checked whole, written anew and kept in `PaintCache` in the user data folder, 256 MB in all. They enter no
+  list, editor or export.
+- **Until a job is there** the plane wears Fortune in the job's colours. On arrival another thread makes the skins, one is uploaded
+  per frame, and no mesh changes. A plane waiting for a job is therefore built with every surface divided.
+- **The lobby rule** is off by default. With it on the pilot's own plane wears its job from the first round. With it off the pilot
+  sees Fortune too. Hide Others' Decals leaves received paint off and downloads none.
+- **A late joiner** waits in the lobby as before. It gets the rules and the jobs being flown while it waits.
+- **Co-op is unchanged.** A host's job shows on the host's machine alone, and a guest is offered none.
+- **Versions.** The build message is unchanged, and a host sends the new messages only to a guest that said it wants paint. An older
+  build of the same version line plays on and sees stand-ins. This ships in a minor release.
+- **Game messages keep their pace.** Over two real links on localhost, 40 ms added each way, a message beside a transfer lands within 0.1 ms
+  of its twin on an idle link at the median, in six runs, and within 1.6 ms in 95 of 100. Transfers ran at 48 to 62 KB a second.
+  ⚠ Localhost has no narrow line, so this does not show a host whose upload is slower than the flight rate.
+- **⚠ The changeover is not shown free of a hitch.** Its longest frame, headless and with a small 2x job, was 2 to 6 ms in four of six
+  runs and 41 and 217 ms in two, on a machine busy with other work. The 200 frames before it peaked at 26 to 81 ms. Uploads of a 4x job on a
+  graphics card and a session over two machines are not measured.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** With the host's permission, every player sees the paint jobs the others fly, and nobody
 downloads the same one twice.

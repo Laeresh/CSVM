@@ -434,6 +434,20 @@ seat bytes only. Whether pictures fly is the host's `NetPlaneRules.AllowDecals`,
 `Launch/SeatFields.cs` strips them otherwise, and from every co-op build. Tests: `CSVM.Tests/CustomDecalTests.cs`,
 the `net-custom-planes` suite.
 
+## src/Net/NetPaintMessages.cs
+The five paint-job messages: the job a seat's build wears, whether a guest takes paint, an offer, an ask for one part and the
+part. `PaintHash` turns the 32 raw bytes of a content hash into text and back. Layout and limits:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
+## src/Net/NetPaintShare.cs
+Moves paint jobs between the machines of one `NetLobby`, which owns it as `Paint` and steps it in the lobby and in flight.
+Machines offer what they fly, and the receiver asks for what `Mech3/ReceivedPaint.cs` lacks. ⚠ Every peer is a
+stranger: nothing is taken that was not asked for, and each limit bounds what one peer costs the others. A host names
+jobs only to a guest that said it wants them, so an older build hears no message it does not know. `Launch/SeatFields.cs`
+strips the job where the rules, co-op or Hide Others' Decals say so. Protocol:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, the
+`net-paint-jobs` and `net-paint-pace` suites.
+
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns
 and paint as the saved record holds them, and `PlaneBuildMessage` carries one: a guest seat's pick under
@@ -551,7 +565,7 @@ discard each other by sequence number: `ForSeat` gives every seat its own, and `
 the join and everything reliable, where nothing is discarded. `ForFire` gives each seat's fire a
 channel above the whole state range, since a burst judged against the pose samples around it
 would be discarded as overtaken. `Count` is the layout's width. A seat past the roster's ceiling
-falls back to `Events`, which costs ordering rather than delivery.
+falls back to `Events`, which costs ordering rather than delivery. `Paint`, the last, carries paint jobs.
 
 ## src/Net/NetSession.cs
 The one object a session owns to talk to its peers: it holds the transport, sends a typed message

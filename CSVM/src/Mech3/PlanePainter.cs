@@ -58,6 +58,9 @@ public sealed class PlanePainter
     // baseName -> the archive texture a painted skin copied its alpha from.
     private readonly Dictionary<string, ImageTexture?> _originals = new(StringComparer.OrdinalIgnoreCase);
 
+    // What SkinImage reads of the archive for each skin, taken on the main thread for Compose, else empty.
+    private readonly Dictionary<string, (TextureImage? Source, bool Nibble)> _ahead = new(StringComparer.OrdinalIgnoreCase);
+
     /// <param name="skinPrefix">The aircraft's skin-texture prefix without the underscore
     /// ("blo", "kes", …). <see cref="PrefixFor"/> derives it from the model's own materials.</param>
     /// <param name="livery">The airframe's own paint (<see cref="AirframeLivery.For"/>), null for none.</param>
@@ -272,13 +275,56 @@ public sealed class PlanePainter
         return other;
     }
 
+    /// <summary>A painter in <paramref name="scheme"/> for the plane this one painted, with no skin made yet.
+    /// <see cref="Compose"/> and <see cref="Take"/> make them before the plane changes over.</summary>
+    internal PlanePainter Successor(PaintScheme scheme)
+    {
+        var next = new PlanePainter(_textures, _library, scheme, _prefix, _livery);
+        foreach (var (name, original) in _originals)
+        {
+            next._originals[name] = original;
+            next._ahead[name] = (_textures.Lookup(name), _textures.TruncatesAlpha(name));
+        }
+
+        return next;
+    }
+
+    /// <summary>The pictures of every skin the followed painter was asked for, and of each surface in
+    /// <paramref name="surfaces"/>. One this paint leaves alone is null. Off the main thread, as a
+    /// paint job's skins take long. A decal and a mod's tint are left to <see cref="Substitute"/>.</summary>
+    internal List<(string Skin, string? Surface, Image? Picture)> Compose(IReadOnlyList<(string Texture, string Surface)> surfaces)
+    {
+        var made = new List<(string, string?, Image?)>();
+        foreach (var (name, original) in _originals)
+        {
+            if (!DecalSuffixes.Any(s => name.EndsWith(s, StringComparison.OrdinalIgnoreCase)) && TintOf(name) == null)
+                made.Add((name, null, SkinImage(name, original)));
+        }
+
+        foreach (var (texture, surface) in surfaces)
+            made.Add((texture, surface, HasCopies ? SkinImage(texture, _originals.GetValueOrDefault(texture), surface) : null));
+        _ahead.Clear();
+        return made;
+    }
+
+    /// <summary>Uploads one picture of <see cref="Compose"/>, on the main thread.</summary>
+    internal void Take(string skin, string? surface, Image? picture)
+    {
+        var texture = picture == null ? null : TextureUpload.Create(picture);
+        PaintedSkins += texture == null ? 0 : 1;
+        if (surface == null)
+            _cache[skin] = texture;
+        else
+            _copies[(skin.ToLowerInvariant(), surface)] = texture;
+    }
+
     private static int ToByte(float c) => Mathf.Clamp((int)((c * 255f) + 0.5f), 0, 255);
 
-    private void CopyAlphaFrom(string baseName, ImageTexture? original, byte[] data, int w, int h)
+    private static void CopyAlphaFrom(TextureImage? archived, ImageTexture? original, byte[] data, int w, int h)
     {
         // ⚠ The archive's own pixels, never original.GetImage(). Under an HD pack that reads the
         // replacement back off the GPU, mipmaps and all, only to shrink it to this size.
-        if (original == null || _textures.Lookup(baseName) is not { HasAlphaChannel: true } src)
+        if (original == null || archived is not { HasAlphaChannel: true } src)
             return;
         // The texture's size is the original skin's, also under an HD replacement (HdArt).
         if (original.GetWidth() != src.Width || original.GetHeight() != src.Height)
@@ -395,12 +441,13 @@ public sealed class PlanePainter
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
         // A size that is no whole multiple of it (rof.md) comes back opaque rather than mis-sampled.
-        CopyAlphaFrom(baseName, original, data, w, h);
+        var (source, nibble) = _ahead.TryGetValue(baseName, out var ahead) ? ahead : (_textures.Lookup(baseName), _textures.TruncatesAlpha(baseName));
+        CopyAlphaFrom(source, original, data, w, h);
 
         var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
         img.GenerateMipmaps();
         // The copied base alpha is already truncated; the box-filtered levels below it are not.
-        if (_textures.TruncatesAlpha(baseName))
+        if (nibble)
             TextureArchive.TruncateAlphaToNibble(img);
         return img;
     }
