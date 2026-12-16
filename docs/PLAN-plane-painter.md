@@ -1035,7 +1035,7 @@ it changes.
 - **Limits.** Rivets and panel lines show on worn metal only as a trace, also when stamped later. Erasing worn metal takes the free
   paint and the original's artwork under it along. At 1x a flake is made of whole texels of 2 cm.
 
-**Verified, wear as bare metal.** <pending orchestrator run>
+**Verified, wear as bare metal.** Complete battery on c592303b4: PASS, 11194 units (6 skipped), 622 engine suites (5 skipped), 13 goldens identical.
 
 **Verified.** The complete `RunTests.ps1` passes on the plan branch with C11, D13, E14 and E15 in it: 11177 units, 621 engine
 suites, 13 goldens identical. The release tier was not run. ⚠ It took 405 s beside other sessions' builds, so the five-minute limit is
@@ -1377,7 +1377,7 @@ the job. The rules are in [formats/paint-jobs.md](formats/paint-jobs.md), "The l
 that a pack's author keeps names and UVs between versions. Its checks need the look of the package's Devastator after the pack is gone:
 the wing is Fortune, and the wing's edge keeps its paint, since that small skin has the original's layout.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on c592303b4: PASS, 11194 units (6 skipped), 622 engine suites (5 skipped), 13 goldens identical. A real pack in flight, and export and Edit Outside on a real pack, are checks at the controls.
 
 **Original approach (kept for reference).**
 
