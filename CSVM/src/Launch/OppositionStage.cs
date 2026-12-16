@@ -273,6 +273,7 @@ internal sealed class OppositionStage
 
         // zeppelin-travel decision 26, living-sky B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
         zeppelins.OwnTeamRefused = held.Count > 0;
+        zeppelins.BroadsideSparesAircraft = held.Count > 0;
 
         // Only traffic flies neutral. A player's fire turns that one hull to the enemy team.
         foreach (var traffic in held.Where(h => h.Team == AimAssist.NeutralTeam))

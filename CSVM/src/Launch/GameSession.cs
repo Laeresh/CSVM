@@ -2893,7 +2893,7 @@ public partial class GameSession : Node3D
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
             _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
                 ?? opposition.TrafficHulls(state, _sessionTextures, _masterSeed, ownZeppelins: iaZeppelinRun));
-        _labs!.BuildZeppelinLab(state, _rigs, _zeppelins?.NodeAt(0), _restartSession);
+        _labs!.BuildZeppelinLab(state, _rigs, _zeppelins, _restartSession);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched

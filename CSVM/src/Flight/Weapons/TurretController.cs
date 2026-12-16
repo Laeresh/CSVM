@@ -115,6 +115,7 @@ public sealed class TurretController
     private float _fireIn;       // s until the next shot is allowed
     private float _refireMin;    // the refire window, Def's FIRE_RATE until ArmFromLoadout
     private float _refireMax;
+    private float _scatter = 1f; // the crew's factor on Def's INACCURACY
     private int _fpNext;         // round-robin firepoint cursor
     private double _losNext;     // game-time s the cached line-of-sight verdict expires
     private bool _losBlocked;
@@ -175,6 +176,9 @@ public sealed class TurretController
 
     /// <summary>Seconds between shots, redrawn uniform in this window after each one.</summary>
     public (float Min, float Max) RefireWindow => (_refireMin, _refireMax);
+
+    /// <summary>The half-angle of this gun's shot-scatter cone, degrees.</summary>
+    public float ScatterDeg => Def.InaccuracyDeg * _scatter;
 
     /// <summary>The traverse ring (<c>PARTS[0]</c> of the 3-element form), null on the
     /// 2-element form, where <see cref="PitchNode"/> takes the combined rotation.</summary>
@@ -605,6 +609,15 @@ public sealed class TurretController
         _refireMax /= barrels;
     }
 
+    /// <summary>Fires <paramref name="rate"/> times as often, at <paramref name="scatter"/> times the scatter. <see cref="Def"/> is
+    /// every gun of the row's, so the factors stay this gun's own.</summary>
+    public void Crew(float rate, float scatter)
+    {
+        _refireMin /= rate;
+        _refireMax /= rate;
+        _scatter *= scatter;
+    }
+
     /// <summary>One gunner tick: duty cycle, acquire, aim, slew, pose, fire. A dormant
     /// emplacement takes no tick at all, <c>ACTIVATED</c> gates tracking as well as fire.</summary>
     public void SimStep(float dt)
@@ -697,7 +710,7 @@ public sealed class TurretController
         _fpNext = (_fpNext + 1) % Firepoints.Length; // round-robin, one muzzle per shot
         // INACCURACY perturbs the SHOT after the pose is written: the turret aims true and the
         // rounds spread. Same uniform-polar cone as the player assist's launch scatter.
-        var dir = AimAssist.Scatter(aimWorld, Mathf.DegToRad(Def.InaccuracyDeg), _rng);
+        var dir = AimAssist.Scatter(aimWorld, Mathf.DegToRad(ScatterDeg), _rng);
         // ⚠ Pass team explicitly. A world emplacement has no seat's shooter id, so the shooter-id default
         // reads its rounds as neutral in the aim assist's ordnance candidate list. Its own mount
         // rides along as the round's owner: the flak must not strike or splash the gun firing it.

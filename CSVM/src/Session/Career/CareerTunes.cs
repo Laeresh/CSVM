@@ -322,7 +322,7 @@ public sealed record CareerTunes
     /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the port's crew is unaffected.</summary>
     public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
 
-    /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
+    /// <summary>The gun deck's factor on the turrets' rate of fire per level, which the base defence applies.</summary>
     public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
 
     /// <summary>The gas cells' factor on the gas bags' hp per level, which the base defence applies
@@ -1296,16 +1296,12 @@ public sealed record CareerTunes
     /// 300 m and flies 900, so the gang gets part of its flight to shoot it down. Provisional.</summary>
     public float RaiderTorpedoMinRangeM { get; init; } = 600f;
 
-    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is inside its
-    /// broadside's 3,000 m reach and clear of the gang's hull. Provisional, the user to confirm.</summary>
+    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is clear of
+    /// the gang's hull. Provisional, the user to confirm.</summary>
     public float HuntStandoff { get; init; } = 1000f;
 
-    /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
-    /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
-    public float GunDeckScatterDeg { get; init; } = 10f;
-
-    /// <summary>The share of that scatter each point of the best gunner's skill takes off (decision
-    /// 20), so skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
+    /// <summary>The share of the gang's turrets' scatter each point of the best gunner's skill takes off on a base defence
+    /// (decision 20). Skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
     public double GunnerScatterCutPerSkill { get; init; } = 0.1;
 
     /// <summary>A bounty's fee over the board's band at its threat (phase 4 B15). Provisional, the user to confirm.</summary>

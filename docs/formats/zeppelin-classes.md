@@ -173,9 +173,11 @@ rigger writes in the original's shape:
 - A round is the original's cannonball `wep_28`, fired with `siege_damage_factor` times its damage.
   The factor is the hull's own; every original hull's rounds keep the entry as read.
 
-A broadside fires only once engaged and only at a resolved target. The career engages its hulls itself.
-A `--zeppelin=` hull is engaged from the start and aimed at `player`, since the record it borrows
-authors no `targets`.
+A broadside fires only once engaged and only at a resolved target. On a hull CSVM places itself (a career's, traffic,
+`--zeppelin=`, the zeppelin lab) it fires at another zeppelin alone, the user's rule
+(`ZeppelinRuntime.BroadsideSparesAircraft`): at a plane in its arc it runs its guns out, where they can be shot, and holds
+its fire. The original's missions never engage one on a plane either. An assault's hull, hostile traffic and a
+`--zeppelin=` hull are engaged this way, aimed at `player`, since the record they borrow authors no `targets`.
 
 ### `shape`
 
@@ -709,7 +711,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   at each engine, three under the car, flak at the nose and on the spine, and six broadside guns a flank, two to a gas bag.
   Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. The journal's length for Altsoba
   ("7 Hexes?") does not fit its lift, so its 620 ft is a guess; its double mounts are pods in stacked pairs.
-  Paladin's length, engines, speed, lift, broadside and rocket turrets are its journal entry's. Its envelope is fuller than
+  Paladin's speed is its entry's "Full", 64 mph, the user's choice over the 85 mph maximum, since the entry calls the hull
+  too slow to escort transports. Its length, engines, lift, broadside and rocket turrets are its journal entry's. Its envelope is fuller than
   the entry's 215 ft: 84 m across, curving from bow to stern, the user's choice, since the entry calls the hull almost
   round and the original's hulls look alike. Its fittings follow the Promised Land, the Paladin of the original's C1/M04 (`hk_zep`, 419 m long and 73 m high, moored, with no zeppelin
   record): the upright fins, the two small cars, the gun ports between the engines and the rocket turret on

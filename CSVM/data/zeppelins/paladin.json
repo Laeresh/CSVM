@@ -7,7 +7,7 @@
     "length_ft": 1560,
     "engines": 10,
     "engine_note": "425 hp each",
-    "mph": 85,
+    "mph": 64,
     "lift_tons": 258,
     "turrets": [
       { "count": 10, "kind": "gun", "place": "engine", "calibre": ".70" },

@@ -167,8 +167,8 @@ internal static class CareerZeppelinContent
                 new[] { Utils.Lines.Format("career_zeppelin.mechanics_hours", Factor(t.MachineShopFactors)) }),
             ZeppelinModule.CrewQuarters => (new[] { Utils.Lines.Text("career_zeppelin.bunks_for_the_crew"), Utils.Lines.Text("career_zeppelin.better_berths_sweeter_paydays") },
                 new[] { Count(t.CrewQuartersCaps, "career_zeppelin.next_bunk", "career_zeppelin.next_bunks"), Utils.Lines.Format("career_zeppelin.morale_a_payday", t.MoralePerQuartersLevel) }),
-            ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_broadside_that_greets"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
-                new[] { Utils.Lines.Format("career_zeppelin.broadside_fire", Factor(t.GunDeckFactors)) }),
+            ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_turrets_that_greet"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
+                new[] { Utils.Lines.Format("career_zeppelin.turret_fire", Factor(t.GunDeckFactors)) }),
             ZeppelinModule.GasCells => (new[] { Utils.Lines.Text("career_zeppelin.what_keeps_her_aloft"), Utils.Lines.Text("career_zeppelin.shot_up_cells_and") },
                 new[]
                 {

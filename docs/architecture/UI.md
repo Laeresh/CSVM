@@ -932,6 +932,7 @@ The zeppelin lab (Shift+F7), built by `InspectionLabs.BuildZeppelinLab` over the
 The flag grafts an empty node of C1 onto the empty stage (`WorldSpec`), so the stage has the world runtime a hull's pools and effects need. `OppositionStage.FlaggedZeppelin` seats the hull still and neutral, as `LabZeppelin` picks it: `Asked`, what the last `Respawn` wanted, else the flag.
 `Respawn` reads the class files again, drops the cached models (`GeneratedModels.Forget`, `CargoHull.Forget`) and restarts the session, carrying the free camera's pose. A class file that does not parse is refused and nothing is rebuilt.
 `Step` works the hooks on the physics tick by the rules a boarding uses (`ZeppelinHooks`, `Boarding.InApproach`) and holds the plane on the hook. The hook just left takes none until the plane is out of its volume. `Parts` are the pools standing on the hull; `Destroy` spends one through `AnimRuntime.DamageAt`.
+`Fight` moves the hull to the enemy team and engages its broadside, which runs out and spares the plane, through `ZeppelinRuntime.SetTeam` and `SetCannonsEngaged`, the two writes a player's fire makes.
 Read `Session/World/ZeppelinHooks.cs` next.
 
 ## src/UI/Labs/CourseLab.cs

@@ -1056,13 +1056,13 @@ internal static class CareerSuites
     [Suite("career-defence",
         "a base defence flown the menu's way on C3 (B15): a scratch gang ambushed on its way to Kapuai takes the defence as its contract "
         + "of no fee, with a gunner of skill 6, the gun deck at level 2 and the gas cells at level 3. The gang's Pandora stands at the mooring "
-        + "on the player's team, its broadside engaged on the raiders' team at the gunner's scatter and the gun deck's re-fire, its gas bags "
+        + "on the player's team, its turrets awake at the gunner's scatter and the gun deck's rate of fire and its broadside stowed, its gas bags "
         + "at the cells' hp and self-sealing, which level 2 lacks; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. The "
-        + "broadside holds its fire on the captain hanging on the trapeze while a dented bag seals back to its maximum and no further, "
-        + "and fires on a raider held in its arc; the second wave holds until half the first is down; every "
+        + "turrets hold their fire on the captain hanging on the trapeze while a dented bag seals back to its maximum and no further, "
+        + "and fire on a raider held off the hull's side; the second wave holds until half the first is down; every "
         + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
-        + "The broadside engaging is photographed for the user. The same defence from a save on Stonewall moors Stonewall in the "
-        + "Pandora's place painted in the save's Black Hat livery, its trapeze deployed, its wingmen dropping from its hangar bay, its broadside engaged "
+        + "The turrets engaging are photographed for the user. The same defence from a save on Stonewall moors Stonewall in the "
+        + "Pandora's place painted in the save's Black Hat livery, its trapeze deployed, its wingmen dropping from its hangar bay, its turrets awake "
         + "and its gas bags at the cells' hp, photographed at the mooring")]
     internal static void CareerDefence(TestContext ctx)
     {
@@ -1095,7 +1095,7 @@ internal static class CareerSuites
     [Suite("career-hunt",
         "the law's heat-100 hunt flown the menu's way on C3 (phase 5 B15): a scratch gang at heat 100 takes the hunt at Kapuai as its contract. "
         + "IA1's multiplayer1zep holds off the mooring on the enemy team as the navy's hull, its damage pools on that team and its "
-        + "broadside engaged on the gang's team once in range, beside the gang's Pandora; the Kingdom of Hawaii's law ace, minted on the "
+        + "broadside engaged once the gang is in range, where it runs out and spares aircraft, beside the gang's Pandora; the Kingdom of Hawaii's law ace, minted on the "
         + "career's roster, leads the first raider wave with its name, skills and an objective marker. Every raider down wins it with the "
         + "navy hull still flying, and the debrief settles the law ace as killed or captured")]
     internal static void CareerHunt(TestContext ctx)
@@ -1430,7 +1430,7 @@ internal static class CareerSuites
         "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): Kyritz, the class the seed picks (HullChoice) on "
         + "IA1's multiplayer1zep record, is shown and flies its IAZep route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
-        + "once a gang plane is within its cannon_fire_range. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
+        + "once a gang plane is within its cannon_fire_range, and runs its guns out without firing at a plane. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
         + "down meets the secondary and the sortie flies on; its whole escort down holds its colours while its engines run (#433); every "
         + "engine dead then strikes its colours (B13): the hull holds on its route, its broadside disengaged and its guns off, every "
         + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight on seed 32 "
@@ -1560,7 +1560,7 @@ internal static class CareerSuites
         "a C3 client defence flown with --traffic under --det builds two neutral class hulls after the job's hulls, each named "
         + "traffic<index>_<class>, on chapter routes no slot or mooring flies, each a different route; their gas bags, engines and turrets stand "
         + "on the neutral team; an enemy round on the first turns nothing; a player's gun round on it moves that hull's pools and turrets to the "
-        + "enemy team and engages its broadside, while the second stays neutral; C3/M01 flown as a campaign mission with --traffic builds no "
+        + "enemy team, wakes its guns and engages its broadside, while the second stays neutral; C3/M01 flown as a campaign mission with --traffic builds no "
         + "traffic hull. Each traffic hull is photographed")]
     internal static void CareerTraffic(TestContext ctx)
     {
@@ -3183,10 +3183,12 @@ internal static class CareerSuites
         var parts = new List<HullPart>();
         hulls?.CollectHullParts(0, parts);
         var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
         float hp = (def?.Gasbags.FirstOrDefault().Hp ?? 0f) * (float)defence.GasCellsHullFactor;
-        ctx.Check(career.Defence && career.GangClass != null && def?.Node == CareerDirector.GangNodePrefix + career.GangClass.Name && broadside is { CannonsEngaged: true }
+        ctx.Check(career.Defence && career.GangClass != null && def?.Node == CareerDirector.GangNodePrefix + career.GangClass.Name && broadside is { CannonsEngaged: false }
+                && guns.Count == career.GangClass.Turrets.Count && guns.All(g => g.Activated && g.Team == AimAssist.PlayerTeam)
                 && bags.Count == career.GangClass.GasBags && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp)),
-            $"the base defence defends the save's {career.GangClass?.Name} ({def?.Node}), its broadside engaged {broadside?.CannonsEngaged}, {bags.Count} gas bags at the cells' {hp:0} hp");
+            $"the base defence defends the save's {career.GangClass?.Name} ({def?.Node}), its {guns.Count(g => g.Activated)} of {guns.Count} turrets awake and its broadside engaged {broadside?.CannonsEngaged}, {bags.Count} gas bags at the cells' {hp:0} hp");
         var painted = session.WorldRuntime?.FindNodes(def?.Node ?? string.Empty).FirstOrDefault();
         string? owner = painted?.GetMeta(CargoHull.OwnerMeta, string.Empty).AsString();
         ctx.Check(owner == DefenceLivery && CargoHull.Livery(CargoHull.Wearing(owner), HangarPaintTables.Default) != null,
@@ -4000,12 +4002,13 @@ internal static class CareerSuites
         }
 
         var tunes = CareerTunes.Default;
-        float delay = CareerSorties.BroadsideDelay(def.CannonFireDelay ?? ZeppelinBroadside.FallbackFireDelaySeconds, defence.GunDeckFactor);
-        ctx.Check(broadside.CannonsEngaged && hulls.BroadsideOnHostiles
-                && Mathf.IsEqualApprox(broadside.FireDelaySeconds, delay) && Mathf.IsEqualApprox(hulls.BroadsideInaccuracyDeg ?? -1f, CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes)),
-            $"the broadside is engaged on every hostile team ({hulls.BroadsideOnHostiles}), re-firing every {broadside.FireDelaySeconds:0.##} s (record {def.CannonFireDelay} s over x{defence.GunDeckFactor}), scatter {hulls.BroadsideInaccuracyDeg:0.#} deg for gunner skill {defence.GunnerSkill}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(0, parts);
+        var turrets = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        float aim = CareerSorties.GunnerScatter(defence.GunnerSkill, tunes);
+        ctx.Check(turrets.Count > 0 && !broadside.CannonsEngaged && turrets.All(t => t.Activated && t.Team == AimAssist.PlayerTeam
+                && Mathf.IsEqualApprox(t.ScatterDeg, t.Def.InaccuracyDeg * aim) && Mathf.IsEqualApprox(t.RefireWindow.Max, t.Def.FireRateMax / (float)defence.GunDeckFactor)),
+            $"{turrets.Count(t => t.Activated)} of {turrets.Count} turrets are awake, firing x{defence.GunDeckFactor:0.##} as often at x{aim:0.##} the scatter for gunner skill {defence.GunnerSkill} ({string.Join(", ", turrets.Take(2).Select(t => $"{t.Def.FireRateMax:0.##} to {t.RefireWindow.Max:0.##} s, {t.Def.InaccuracyDeg:0.#} to {t.ScatterDeg:0.#} deg"))}), the broadside engaged {broadside.CannonsEngaged}");
         var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         float hp = def.Gasbags.FirstOrDefault().Hp * (float)defence.GasCellsHullFactor;
         ctx.Check(bags.Count > 0 && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp) && Mathf.IsEqualApprox(b.Health, hp)),
@@ -4014,15 +4017,15 @@ internal static class CareerSuites
         ctx.Check(raiders.All(r => r.Weapons.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true && r.Pilot?.Gunner?.PrimaryTargetName == null),
             $"every raider carries {tunes.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Weapons.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
 
-        // The captain hangs on the trapeze inside the broadside's range, the raiders kilometres out.
+        // The captain hangs on the trapeze among the turrets, the raiders kilometres out.
         // A bag hit for 15 hp meanwhile seals back to its maximum after the quiet spell, and no further.
         var hull = hulls.HullPositionAt(0)!.Value;
         var dented = bags.FirstOrDefault();
         world.DamageAt(dented?.Anchor, 15f);
         float hit = dented?.Health ?? -1f;
         FlyLive(session, 3f);
-        ctx.Check(hulls.BroadsideShotsOf(def.Node) == 0,
-            $"no shot at the gang: {hulls.BroadsideShotsOf(def.Node)} fired with the captain {captain.WorldPosition.DistanceTo(hull):0} m off and the nearest raider {raiders.Min(r => r.WorldPosition.DistanceTo(hull)):0} m");
+        ctx.Check(turrets.All(t => t.ShotsFired == 0),
+            $"no shot at the gang: {turrets.Sum(t => t.ShotsFired)} fired with the captain {captain.WorldPosition.DistanceTo(hull):0} m off and the nearest raider {raiders.Min(r => r.WorldPosition.DistanceTo(hull)):0} m");
         var bagSet = bags.Cast<object>().ToHashSet();
         var opening = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
         ctx.Check(opening.All(r => r.Pilot?.Gunner?.Target is { } t && bagSet.Contains(t)),
@@ -4034,39 +4037,34 @@ internal static class CareerSuites
         var pandora = world.FindNodes(def.Node).First();
         var guns = Broadside(world, pandora, def);
         ctx.Check(guns.Count == def.LeftCannons.Count + def.RightCannons.Count && guns.All(g => g.Stowed),
-            $"engaged with nothing in its arc, the broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
+            $"the broadside stands stowed: {guns.Count(g => g.Stowed)} of {guns.Count} cannons with the gun in and the hatch shut");
 
-        // A raider held 350 m off the starboard broadside, flying along the hull.
+        // A raider held 350 m off the starboard side, flying along the hull.
         var target = raiders[0];
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
         float along = Mathf.RadToDeg(motion.YawRad);
-        for (float t = 0f; t < 15f && hulls.BroadsideShotsOf(def.Node) == 0; t += GameClock.FixedDt)
+        for (float t = 0f; t < 15f && target.InPlay && turrets.All(g => g.ShotsFired == 0); t += GameClock.FixedDt)
         {
             target.WarpTo(hull + (side * 350f), along, 40f);
             StepLive(session);
         }
 
-        var volley = hulls.LastVolleyOf(def.Node);
-        var toRaider = (target.WorldPosition - hull).Normalized();
-        ctx.Check(hulls.BroadsideShotsOf(def.Node) > 0 && volley.Count > 0 && volley.All(d => d.Dot(toRaider) > 0.8f),
-            $"the broadside fires on the raider in its arc: {hulls.BroadsideShotsOf(def.Node)} round(s), the volley's {volley.Count} within {(volley.Count > 0 ? Mathf.RadToDeg(volley.Max(d => d.AngleTo(toRaider))) : -1f):0} deg of it");
         guns = Broadside(world, pandora, def);
-        var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        ctx.Check(guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed),
-            $"engaging, the starboard cannons deploy out of their hatches ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}) and port stays stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)} of {guns.Count(g => !starboard.Contains(g.Node))})");
+        ctx.Check(turrets.Any(t => t.ShotsFired > 0) && hulls.BroadsideShotsOf(def.Node) == 0 && guns.All(g => g.Stowed),
+            $"the turrets fire {turrets.Sum(t => t.ShotsFired)} round(s) at the raider off the hull's side, and the broadside stays in, {hulls.BroadsideShotsOf(def.Node)} fired");
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-defence");
         System.IO.Directory.CreateDirectory(dir);
-        // From beyond the raider, so the hull's side, the volley and the raider share the frame.
+        // From beyond the raider, so the hull's side, the turrets' fire and the raider share the frame.
         var eye = Transform3D.Identity.Translated(hull + (side * 900f) + (motion.Forward * 250f) + (Vector3.Up * 150f)).LookingAt(hull + (side * 175f), Vector3.Up);
         if (Photograph(ctx, session, eye, 60f) is { } shot)
         {
-            string png = System.IO.Path.Combine(dir, "broadside.png");
+            string png = System.IO.Path.Combine(dir, "turrets.png");
             shot.SavePng(png);
-            ctx.Note($"the broadside engaging: {png}");
+            ctx.Note($"the turrets engaging: {png}");
         }
         else
         {
-            ctx.Note($"the broadside shot: no image, the process draws nothing");
+            ctx.Note($"the turrets' shot: no image, the process draws nothing");
         }
 
         // Downed over the hull, on land, by the captain, so the win's salvage is the raiders'.
@@ -4076,7 +4074,7 @@ internal static class CareerSuites
             raider.DebugForceCrash(captain.PlayerIndex);
         }
 
-        // Half is the fewest downs whose double reaches the wave; the broadside may have taken some.
+        // Half is the fewest downs whose double reaches the wave; the turrets may have taken some.
         var wave = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
         int half = (wave.Count + 1) / 2;
         int Downed() => wave.Count(a => !a.InPlay);
@@ -4380,8 +4378,8 @@ internal static class CareerSuites
         var parts = new List<HullPart>();
         hulls.CollectHullParts(Math.Max(0, index), parts);
         var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
-        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == InstantActionRuntime.EnemyTeam) && hulls.BroadsideOnHostiles && hulls.BroadsideOf(def.Node) != null,
-            $"its {pools.Count} damage pools are on the enemy team {InstantActionRuntime.EnemyTeam}, its broadside on every hostile team ({hulls.BroadsideOnHostiles})");
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == InstantActionRuntime.EnemyTeam) && hulls.BroadsideSparesAircraft && hulls.BroadsideOf(def.Node) != null,
+            $"its {pools.Count} damage pools are on the enemy team {InstantActionRuntime.EnemyTeam}, its broadside sparing aircraft ({hulls.BroadsideSparesAircraft})");
         CheckAce(ctx, session, career);
         for (float t = 0f; t < 15f && hulls.BroadsideOf(def.Node)?.CannonsEngaged != true; t += GameClock.FixedDt)
         {
@@ -5859,8 +5857,8 @@ internal static class CareerSuites
         ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
             $"the client's {pools.Count} damage pools and {guns.Count} guns are on the player's team {AimAssist.PlayerTeam}");
         FriendlyFire(ctx, session, captain, def.Node, index);
-        ctx.Check(hulls.BroadsideOnHostiles && (hulls.BroadsideOf(def.Node) is not { } broadside || broadside.CannonsEngaged),
-            $"the client's broadside: {(hulls.BroadsideOf(def.Node) is { } b ? $"{b.Cannons.Count} cannons, engaged {b.CannonsEngaged}" : "none on its record")}, on every hostile team {hulls.BroadsideOnHostiles}");
+        ctx.Check(guns.All(g => g.Activated) && hulls.BroadsideOf(def.Node) is not { CannonsEngaged: true },
+            $"{guns.Count(g => g.Activated)} of the client's {guns.Count} guns are awake, its broadside engaged {hulls.BroadsideOf(def.Node)?.CannonsEngaged.ToString() ?? "(none)"}");
         var raiders = career.Opposition.Enemies.Select(e => e.Aircraft).ToList();
         ctx.Check(raiders.All(r => r.Weapons.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true && r.Pilot?.Gunner?.PrimaryTargetName == null),
             $"every raider carries {CareerTunes.Default.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Weapons.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
@@ -6798,7 +6796,7 @@ internal static class CareerSuites
 
         float range = def.CannonFireRange ?? 0f;
         bool near = career.GangFlight.Gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition) <= range);
-        ctx.Check(def.Targets.SequenceEqual(new[] { "player" }) && !hulls.BroadsideOnHostiles && broadside.CannonsEngaged == near,
+        ctx.Check(def.Targets.SequenceEqual(new[] { "player" }) && hulls.BroadsideSparesAircraft && broadside.CannonsEngaged == near,
             $"its broadside aims at [{string.Join(",", def.Targets)}], engaged {broadside.CannonsEngaged} with the nearest gang plane {career.GangFlight.Gang.Min(g => g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition)):0} m off (range {range:0} m)");
 
         FlyLive(session, 3f);
@@ -6810,6 +6808,15 @@ internal static class CareerSuites
         plane.WarpTo(host.GlobalPosition + new Vector3(range * 0.5f, 0f, 0f), 0f, 40f);
         StepLive(session);
         ctx.Check(broadside.CannonsEngaged, $"{plane.Name} within {range * 0.5f:0} m engages the broadside on [{string.Join(",", def.Targets)}]");
+        for (int i = 0; i < 60 * 8; i++)
+        {
+            var beam = ZeppelinBroadside.SideNormal(hulls.MotionFor(def.Node)!.YawRad, hulls.MotionFor(def.Node)!.PitchRad, BroadsideSide.Right, broadside.RightSign);
+            captain.WarpTo(host.GlobalPosition + (beam * range * 0.5f), 0f, 40f);
+            StepLive(session);
+        }
+
+        ctx.Check(broadside.Cannons.Any(c => c.State == ZeppelinCannonState.Ready) && hulls.BroadsideShotsOf(def.Node) == 0,
+            $"its guns run out to be shot at ({broadside.Cannons.Count(c => c.State == ZeppelinCannonState.Ready)} of {broadside.Cannons.Count}) and fire {hulls.BroadsideShotsOf(def.Node)} round(s) at a plane abeam");
         PhotographTarget(ctx, session, host, plane);
         PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_ZEP_ENEMY");
 
@@ -7930,17 +7937,18 @@ internal static class CareerSuites
         if (traffic.Count < 2 || session.ZeppelinHulls is not { } hulls || session.Projectiles?.WorldDamageGate is not { } gate)
             return;
 
-        (List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) Teams(string node)
+        (List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part, int Awake) Teams(string node)
         {
             var parts = new List<HullPart>();
             hulls.CollectHullParts(Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == node, -1), parts);
             var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
-            return (pools.Select(p => p.Team ?? -1).ToList(), parts.Select(p => p.Source).OfType<TurretController>().Select(t => t.Team).ToList(), pools.FirstOrDefault(p => !p.Gasbag));
+            return (pools.Select(p => p.Team ?? -1).ToList(), parts.Select(p => p.Source).OfType<TurretController>().Select(t => t.Team).ToList(), pools.FirstOrDefault(p => !p.Gasbag),
+                parts.Select(p => p.Source).OfType<TurretController>().Count(t => t.Activated));
         }
 
-        string Show((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) t) =>
+        string Show((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part, int Awake) t) =>
             $"{t.Pools.Count} pool(s) on team(s) {string.Join(",", t.Pools.Distinct())}, {t.Guns.Count} gun(s) on {string.Join(",", t.Guns.Distinct())}";
-        bool On((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part) t, int team) => t.Pools.Count > 0 && t.Pools.All(p => p == team) && t.Guns.All(g => g == team);
+        bool On((List<int> Pools, List<int> Guns, DestructibleRegistry.Instance? Part, int Awake) t, int team) => t.Pools.Count > 0 && t.Pools.All(p => p == team) && t.Guns.All(g => g == team);
 
         string first = traffic[0].Hull.Def.Node;
         string second = traffic[1].Hull.Def.Node;
@@ -7958,8 +7966,8 @@ internal static class CareerSuites
         ctx.Check(On(Teams(first), AimAssist.NeutralTeam), $"an enemy round on {first} leaves it neutral: {Show(Teams(first))}");
         bool passed = gate(before.Part.DamageNode, gun, captain.Team);
         var after = Teams(first);
-        ctx.Check(passed && captain.Team == AimAssist.PlayerTeam && On(after, InstantActionRuntime.EnemyTeam) && hulls.BroadsideOf(first) is not { CannonsEngaged: false },
-            $"the captain's {gun.Id} on {first} deals its damage and turns it to the enemy team {InstantActionRuntime.EnemyTeam}: {Show(after)}, broadside engaged {hulls.BroadsideOf(first)?.CannonsEngaged.ToString() ?? "(none)"}");
+        ctx.Check(passed && captain.Team == AimAssist.PlayerTeam && On(after, InstantActionRuntime.EnemyTeam) && after.Awake == after.Guns.Count && hulls.BroadsideOf(first) is not { CannonsEngaged: false },
+            $"the captain's {gun.Id} on {first} deals its damage and turns it to the enemy team {InstantActionRuntime.EnemyTeam}, {after.Awake} of its {after.Guns.Count} guns awake: {Show(after)}, broadside engaged {hulls.BroadsideOf(first)?.CannonsEngaged.ToString() ?? "(none)"}");
         ctx.Check(On(Teams(second), AimAssist.NeutralTeam), $"{second} stays neutral: {Show(Teams(second))}");
 
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-traffic");

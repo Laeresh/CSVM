@@ -575,15 +575,10 @@ public static class CareerSorties
             : CareerPorts.All.FirstOrDefault(p => p.Region == heatRegion && Heat.Lawful(p, Factions.Shipped))?.Nation;
     }
 
-    /// <summary>The gang's broadside scatter in degrees on a base defence: the tunes' scatter at
-    /// gunner skill 0, cut by <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
-    public static float BroadsideScatter(int gunnerSkill, CareerTunes tunes) =>
-        tunes.GunDeckScatterDeg * (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
-
-    /// <summary>The broadside's re-fire delay on a base defence: the record's over the gun deck's
-    /// factor. A better deck fires its same guns more often.</summary>
-    public static float BroadsideDelay(float recordDelay, double gunDeckFactor) =>
-        recordDelay / (float)Math.Max(1e-3, gunDeckFactor);
+    /// <summary>The gang's gunner's factor on its turrets' scatter on a base defence: 1 at skill 0, cut by
+    /// <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
+    public static float GunnerScatter(int gunnerSkill, CareerTunes tunes) =>
+        (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>

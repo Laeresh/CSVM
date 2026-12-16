@@ -334,7 +334,7 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Hangar deck | Number of aircraft carried | 3 / 5 / 8 |
 | Machine shop | Repair speed and the part quality the crew can fit | basic / skilled / master |
 | Crew quarters | Number of crew aboard, and morale while aboard | 6 / 10 / 16 |
-| Gun deck | Number and calibre of the zeppelin's cannons and turrets | from the decoded broadside |
+| Gun deck | The rate of fire of the zeppelin's turrets in a base defence | from the decoded turrets |
 | Gas cells | Each gas bag's hp in a base defence | x1 / x1.75 (survives one torpedo) / x1.75 and self-sealing |
 | Engines | Travel speed and fuel cost | |
 | Radio room | A contract's negotiation points, and with a radio operator aboard the most hidden items (ambush, bonus objectives) the board reveals | 2 / 3 / 4 points; reveals none / one / all |
@@ -375,7 +375,7 @@ pick the hull wears its owner's paint job, else its kind's first
 | Sealth | Average | $80,000 | 6 / 10 / 16 | 5 / 10 / 18 | x1.26 / x1.07 / x0.88 |
 | Chicago, Stonewall | Large | $150,000 | 16 / 27 / 43 | 7 / 14 / 24 | x1.89 / x1.61 / x1.32 |
 | Kyritz | Large | $150,000 | 6 / 10 / 16 | 8 / 17 / 29 | x1.26 / x1.07 / x0.88 |
-| Paladin | Large | $150,000 | 18 / 30 / 48 | 7 / 15 / 26 | x0.89 / x0.76 / x0.63 |
+| Paladin | Large | $150,000 | 18 / 30 / 48 | 7 / 15 / 26 | x1.19 / x1.01 / x0.83 |
 | Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
 | Legacy | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.89 / x1.61 / x1.32 |
 
@@ -390,18 +390,18 @@ the Pandora, whose launch and hookup films play as below.
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
 with whatever pilots are fit, while the gun deck fights with the crew assigned to it. The fight
-uses the zeppelin systems CSVM already flies (`ZeppelinBroadside`, `ZeppelinDamage`,
+uses the zeppelin systems CSVM already flies (`TurretController`, `ZeppelinDamage`,
 `ZeppelinMotion`), with the player's hull on team id `1`. Gas cells lost in the fight must be
 repaired before the zeppelin can travel at full speed.
 
 As built in phase 3, the only trigger is a travel ambush. The skip plaque reads FIGHT THE
 RAIDERS and opens the briefing for the defence, a contract of no fee at the destination's
-threat floor. The gang's Pandora holds at the mooring with its broadside engaged on the raiders
-alone, and the flight launches from it. Two raider waves, bought as a contract's opposition and
+threat floor. The gang's zeppelin holds at the mooring with its turrets awake and its broadside stowed,
+and the flight launches from it. Two raider waves, bought as a contract's opposition and
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
 here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
 does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
-guns the hull's cannons, turrets and engines. On a client defence or an escort a raider with a torpedo
+guns the hull's turrets and engines. On a client defence or an escort a raider with a torpedo
 ready presses its run on a gas bag past any plane on its tail, so drawing the raiders off does not keep
 the client's hull safe; left alone, a threat 3 raid brings C3's escorted `cargozep1` down in about two
 minutes. Every
@@ -625,7 +625,7 @@ offer expires.
 | Job | Sortie | Built on |
 |---|---|---|
 | **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C3's `cargozep1`, and on every other world a Cargo class ([Hulls in job slots](#hulls-in-job-slots)) on the route of the hull that world offers: C2's `cargozep2`, C5's `cargozep3`, else `multiplayer1zep` (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours. The cargo zeppelin has eight engines that can die, four turrets and five gas bags, of which three must survive; Chicago has sixteen engines, no turret and four gas bags; Liberty twelve engines, no turret and three gas bags, of which two must survive. Then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
-| **Zeppelin assault** | Bring down a warship on Instant Action's `multiplayer1zep` record, which every world's `IA1` authors with three cannons a side: that hull itself or a warship class ([Hulls in job slots](#hulls-in-job-slots)), flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. The hull is marked as Instant Action labels it ("Enemy Zeppelin", "Disable Engines"). Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded at its crane hook, or at its cargo bay where it has none, once it strikes its colours (every engine dead, any gun, or its escort down with half its engines; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | `zeppelin_run`'s target, the decoded zeppelin systems |
+| **Zeppelin assault** | Bring down a warship on Instant Action's `multiplayer1zep` record, which every world's `IA1` authors with three cannons a side: that hull itself or a warship class ([Hulls in job slots](#hulls-in-job-slots)), flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its gun ports open once a gang plane is within its `cannon_fire_range` (3,000 m): the broadside runs out, so its cannons can be shot, and holds its fire, since a broadside fires at zeppelins alone. Its turrets are awake from the start. The hull is marked as Instant Action labels it ("Enemy Zeppelin", "Disable Engines"). Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded at its crane hook, or at its cargo bay where it has none, once it strikes its colours (every engine dead, any gun, or its escort down with half its engines; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a client's zeppelin alive as it flies its record's route on the player's team, against the client defence's two raider waves on torpedoes. The hull is picked as the client defence's is, flying its record's route. Won when the hull is still flying 4 minutes in, or once every raider of both waves is down; lost unpaid when it falls at half its gas bags down, rounded up, or the captain is down with no relaunch. Pays the fee band times 1.3. No train: C1's and C4's trains run on an authored track animation the career does not drive | the client defence's raid and hull rule, the hull flying its own net |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
@@ -669,7 +669,7 @@ nation of the port the contract is offered at, on that nation's classes where it
 wear another nation's or a corporation's colours. Both shares are provisional tunes. A traffic hull
 is a complete class hull on the shared runtimes, named `traffic<index>_<class>`, and flies on the
 neutral team: nobody targets it and it targets nobody. The first damage a player's round deals it
-moves that hull, its pools and its turrets to the enemy team and engages its broadside for the rest
+moves that hull, its pools and its turrets to the enemy team, wakes its turrets and engages its broadside for the rest
 of the flight; the other traffic stays neutral. Its hangar bays launch nothing. Shooting traffic
 costs no reputation and raises no bounty. A co-op sortie carries no traffic, since the turn to
 hostile is not sent to a guest, and a `--det` sortie carries it only with `--traffic`. Free flight
@@ -872,7 +872,7 @@ retracted), and the boarding counts once the crane lets go. A sortie that ends d
 film still counts it. A transport or a client's hull from a mission other than the world's Instant
 Action one is posed by that mission's quiet-stage resets on every machine, a co-op guest's too. A
 record its data deactivates (C3's cargozep1) is woken on every machine at the same point, while
-the host alone arms it with its guns, its broadside and the job's fate, and decides its damage.
+the host alone arms it with its turrets, an assault's broadside and the job's fate, and decides its damage.
 Any part that mission's definitions only switch on in place of a healthy twin starts hidden, so
 it shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
@@ -1358,8 +1358,8 @@ hundred weeks) and then at the controls.
 | Ferry fee | $50 a plane flown per skull of the contract's threat, on a near sortie that ends other than on the hook |
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
-| Gunner | the best fit one's skill aims the gun deck in a base defence: 10 degrees of scatter at skill 0, a tenth less per skill point; with none aboard it fires at skill 0 |
-| Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
+| Gunner | the best fit one's skill aims the zeppelin's turrets in a base defence: each gun's own scatter at skill 0, a tenth less per skill point; with none aboard they fire at skill 0 |
+| Base defence | the gun deck makes the zeppelin's turrets fire 1.0 / 1.35 / 1.7 times as often, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each; sold in packages, one fill each: a twin gun's full load of rounds (2,800 a .30 to 1,200 a .70), one rack of rockets (1 to 6); a shelf stocks up to three of each |
 | Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); every plane, new or used, carries the trader's markup, a whole percent from 20 to 40 drawn per port per week (`PlaneMarkupMin`, `PlaneMarkupMax`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
@@ -1532,7 +1532,7 @@ says so.
 | 17 | Losing a base defence | **Crippled, not lost**: a fallen hull, or the captain down with no relaunch, loses; the attackers plunder about 25 % of the cash; the gas cells are wrecked and the zeppelin travels at half speed until they are repaired at a shipyard or by the mechanic. The career-ending fall waits for phase 5's collectors and phase 6's Ironman |
 | 18 | The gang's hull | **The Pandora**, the Fortune Hunters' zeppelin; where a world cannot load it, that world's own friendly or cargo zeppelin stands in |
 | 19 | The broker | The user: "3. But only available by chance rolled by the weekly change": **any port can have a broker this week**, by a chance rolled at that port's weekly restock; the broker pays 60 % for salvage-marked parts in the hold; bought parts sell at 40 % everywhere |
-| 20 | Gunner and navigator | **The best fit one counts**, as with the quartermaster: the gunner's skill sets the gun deck's aim (with none aboard the deck fires at skill 0); the navigator cuts trip days by 5 % per skill point (rounded, never below 1) and the ambush chance by 1 point per skill point; both join the recruit pool on the ground-crew wage band |
+| 20 | Gunner and navigator | **The best fit one counts**, as with the quartermaster: the gunner's skill sets the aim of the zeppelin's turrets in a base defence (with none aboard they fire at skill 0); the navigator cuts trip days by 5 % per skill point (rounded, never below 1) and the ambush chance by 1 point per skill point; both join the recruit pool on the ground-crew wage band |
 | 21 | Wingmen when the captain is out | **The sortie ends at once, on partial pay**: the surviving wingmen count as withdrawn (no more damage, no injury roll), and the debrief pays the objectives met so far |
 | 22 | The ambush fight | **Raider waves, won when all are down**: fighters drawn like a contract's opposition at the destination's threat floor, in two waves, the second arriving when the first is half gone; gas cells lost stay lost even in a win, and slow travel until repaired |
 | 23 | The map's ground | **Natural Earth under the nations**: the public-domain Natural Earth raster (Cross-blended Hypsometric Tints with Shaded Relief, 1:10m) cropped to the mainland and a Hawaii box, scaled to about 2048 px wide and committed; the nations are drawn semi-transparent over it. The projection is open (see C21) |

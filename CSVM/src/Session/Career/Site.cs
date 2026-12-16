@@ -461,26 +461,22 @@ internal sealed class Site
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
-    // A base defence's hull (zeppelin-travel decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
-    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp and sealing.
+    // A base defence's hull (zeppelin-travel decision 20, A4's factors): its turrets awake, its broadside stowed, since raiders
+    // are planes. The gunner sets the turrets' scatter, the gun deck their rate and the gas cells the gas bags' hp and sealing.
     internal void ArmDefence(Node3D hull)
     {
         FindHulls(hull);
         if (Zeppelins == null || _director.GangHull == null)
         {
-            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its broadside and cannot be lost to the hull");
+            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its turrets and cannot be lost to the hull");
             return;
         }
 
         var tunes = CareerTunes.Default;
         var defence = _session.World.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
-        Zeppelins.BroadsideOnHostiles = true;
-        Zeppelins.BroadsideInaccuracyDeg = CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes);
-        var broadside = Zeppelins.BroadsideOf(_director.GangHull.Node);
-        if (broadside != null)
-        {
-            broadside.FireDelaySeconds = CareerSorties.BroadsideDelay(broadside.FireDelaySeconds, defence.GunDeckFactor);
-        }
+        float scatter = CareerSorties.GunnerScatter(defence.GunnerSkill, tunes);
+        Zeppelins.WakeTurrets(_director.GangHull.Node, "the base defence");
+        int guns = Zeppelins.CrewTurrets(_director.GangHull.Node, (float)defence.GunDeckFactor, scatter);
 
         int bags = Zeppelins.ScaleGasbags(_director.GangHull.Node, (float)defence.GasCellsHullFactor);
         if (defence.GasCellsSealRate > 0)
@@ -488,11 +484,10 @@ internal sealed class Site
             Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
         }
 
-        bool engaged = Zeppelins.SetCannonsEngaged(_director.GangHull.Node, true, "the base defence");
-        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on every team hostile to its own, gunner skill {defence.GunnerSkill} scatter {Zeppelins.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
+        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
-    // B16: the client's own broadside, where its record has one, on every hostile team at the record's scatter.
+    // B16: the client's own turrets, where its hull has any, on every hostile team.
     internal void ArmClient(Node3D hull)
     {
         FindHulls(hull);
@@ -504,10 +499,9 @@ internal sealed class Site
 
         // C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.ClientHull.Node);
-        Zeppelins.BroadsideOnHostiles = true;
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
-        bool engaged = Zeppelins.SetCannonsEngaged(_director.ClientHull.Node, true, "the " + job);
-        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? "its broadside engaged on every team hostile to its own" : "no broadside")}, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
+        int guns = Zeppelins.WakeTurrets(_director.ClientHull.Node, "the " + job);
+        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {guns} gun(s) woken, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
     }
 
     // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective
@@ -854,8 +848,8 @@ internal sealed class Site
         Log.Info("core", $"career: team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s) and {ClientTrain?.Cars.Count ?? 0} train car(s)");
     }
 
-    /// <summary>An assault's broadside opens once a gang plane among <paramref name="gang"/> is within the target's
-    /// <c>cannon_fire_range</c>, unless it has struck its colours.</summary>
+    /// <summary>An assault's broadside runs out once a gang plane among <paramref name="gang"/> is within the target's
+    /// <c>cannon_fire_range</c>, unless it has struck its colours. The guns can be shot then.</summary>
     internal void StepBroadside(IEnumerable<FlightController> gang)
     {
         if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))

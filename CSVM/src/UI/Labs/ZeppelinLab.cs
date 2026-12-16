@@ -5,9 +5,11 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Career;
+using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -18,8 +20,8 @@ namespace CSVM.UI.Labs;
 
 /// <summary>
 /// The zeppelin lab (Shift+F7), built over the one still hull <c>--zeppelin-lab</c> stands on the empty stage and open at
-/// launch. A panel down the right edge picks the hull, plays its animations, destroys its parts and works its hooks. They
-/// take the flown plane as a boarding's do. Respawn rebuilds the session and reads the class files and baked models again,
+/// launch. A panel down the right edge picks the hull, plays its animations, destroys its parts, works its hooks and sets
+/// it fighting. The hooks take the flown plane as a boarding's do. Respawn rebuilds the session and reads the class files and baked models again,
 /// so it shows a bake made while the game runs.
 /// Module entry: docs/architecture/UI.md on src/UI/Labs/ZeppelinLab.cs.
 /// </summary>
@@ -52,6 +54,7 @@ public sealed partial class ZeppelinLab : Node
     private readonly FlightController _plane;
     private readonly Camera3D _camera;
     private readonly Action _restart;
+    private readonly ZeppelinRuntime? _zeppelins;
     private readonly ZeppelinHooks? _hooks;
     private readonly ModelAnimations? _animations;
     private readonly HashSet<string> _atEnd = new(StringComparer.Ordinal);
@@ -64,18 +67,21 @@ public sealed partial class ZeppelinLab : Node
     private OptionButton? _paint;
     private Label? _readout;
     private CheckBox? _freeCamera;
+    private CheckBox? _fight;
     private SpectatorCamera? _spectator;
     private HullHook? _left;
     private Vector3 _heldVelocity;
     private float _heldThrottle;
+    private PlaneDamage? _heldDamage;
     private float _readoutTimer;
     private string _note = "";
 
     /// <summary>A lab over <paramref name="hull"/> as <paramref name="built"/> names it, null where that hull could not be
-    /// built, with <paramref name="plane"/> and its <paramref name="camera"/>. <paramref name="restart"/> rebuilds the session.</summary>
-    public ZeppelinLab(AnimRuntime world, Node3D? hull, Choice built, FlightController plane, Camera3D camera, Action restart)
+    /// built, with <paramref name="plane"/> and its <paramref name="camera"/>. <paramref name="restart"/> rebuilds the session.
+    /// <paramref name="zeppelins"/> runs the hull's guns.</summary>
+    public ZeppelinLab(AnimRuntime world, Node3D? hull, Choice built, FlightController plane, Camera3D camera, Action restart, ZeppelinRuntime? zeppelins = null)
     {
-        (_world, _hull, _plane, _camera, _restart) = (world, hull, plane, camera, restart);
+        (_world, _hull, _plane, _camera, _restart, _zeppelins) = (world, hull, plane, camera, restart, zeppelins);
 
         // A flag may name a class or an owner there is none of. The pickers then stand on their first.
         _pick = built with
@@ -114,6 +120,9 @@ public sealed partial class ZeppelinLab : Node
 
     /// <summary>Whether the free camera has the view, the plane held where it was.</summary>
     public bool Looking => _spectator != null;
+
+    /// <summary>Whether the hull fights the plane, by <see cref="Fight"/> or turned by the plane's own fire.</summary>
+    public bool Fighting => Parts.Any(p => p.Team == InstantActionRuntime.EnemyTeam);
 
     /// <summary>The hull's hooks, empty where it shows none.</summary>
     public IReadOnlyList<HullHook> Hooks => _hooks?.All ?? Array.Empty<HullHook>();
@@ -196,6 +205,19 @@ public sealed partial class ZeppelinLab : Node
         Log.Info("ui", $"zeppelin lab: {_names[part]} {part.Status}");
     }
 
+    /// <summary>Sets the hull on the enemy team with its broadside engaged, or neutral with it stowed, where the plane's fire
+    /// turns it again.</summary>
+    public void Fight(bool on)
+    {
+        if (_hull == null || _zeppelins?.NodeAt(0) is not { } node)
+            return;
+        _zeppelins.SetTeam(node, on ? InstantActionRuntime.EnemyTeam : AimAssist.NeutralTeam);
+        _zeppelins.SetCannonsEngaged(node, on, "the zeppelin lab");
+        if (!on)
+            _zeppelins.TurnOnFire(node, InstantActionRuntime.EnemyTeam);
+        Log.Info("ui", $"zeppelin lab: {node} {(on ? "fights" : "holds its fire")}");
+    }
+
     /// <summary>Swings <paramref name="hook"/>'s crane out and keeps it out, or lets it stow.</summary>
     public void Swing(HullHook hook)
     {
@@ -232,7 +254,7 @@ public sealed partial class ZeppelinLab : Node
     }
 
     /// <summary>Gives the view to a free camera at most <paramref name="from"/> metres off the hull and holds the plane where it is,
-    /// or gives both back.</summary>
+    /// or gives both back. The held plane is unhurt by fire, so a fighting hull can be watched.</summary>
     public void Look(bool on, float from = LookFromM)
     {
         if (on == Looking)
@@ -246,6 +268,7 @@ public sealed partial class ZeppelinLab : Node
                 _plane.PlaceHeld(_plane.WorldPosition, _plane.WorldPosition - _plane.Attitude.Z);
             }
 
+            (_heldDamage, _plane.Damage) = (_plane.Damage, null);
             _plane.CameraOwned = true;
             _plane.SetViewedFromOutside(true);
             var at = _hull?.GlobalPosition ?? _plane.WorldPosition;
@@ -256,6 +279,7 @@ public sealed partial class ZeppelinLab : Node
 
         _spectator!.QueueFree();
         _spectator = null;
+        _plane.Damage = _heldDamage;
         _plane.CameraOwned = false;
         _plane.SetViewedFromOutside(false);
         if (HookedOn == null)
@@ -363,7 +387,7 @@ public sealed partial class ZeppelinLab : Node
         return items;
     }
 
-    // look[:<metres>] | close | hook:<kind> | play:<animation> | destroy:<part>, which takes every part whose name starts so.
+    // look[:<metres>] | close | fight | hook:<kind> | play:<animation> | destroy:<part>, which takes every part whose name starts so.
     private void Run(string script)
     {
         foreach (string token in script.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -374,6 +398,8 @@ public sealed partial class ZeppelinLab : Node
                 Look(true, what.Length > 0 ? what.ToFloat() : LookFromM);
             else if (verb == "close")
                 Toggle();
+            else if (verb == "fight")
+                Fight(true);
             else if (verb == "hook" && Hooks.FirstOrDefault(h => h.Kind == what) is { } hook)
                 PutOnApproach(hook);
             else if (verb == "play" && Animations.Contains(what))
@@ -405,6 +431,7 @@ public sealed partial class ZeppelinLab : Node
         Check(rows, "Strafe wires", _pick.Wires, on => _pick = _pick with { Wires = on });
         Btn(rows, "Respawn", () => Respawn(_pick));
         _freeCamera = Check(rows, "Free camera", Looking, on => Look(on));
+        _fight = Check(rows, "Fight", Fighting, Fight);
 
         if (Hooks.Count > 0)
         {
@@ -466,6 +493,7 @@ public sealed partial class ZeppelinLab : Node
         }
 
         _freeCamera!.SetPressedNoSignal(Looking);
+        _fight!.SetPressedNoSignal(Fighting);
         _readout.Text = _note.Length > 0 ? _note
             : _hull == null ? $"{_pick.Class}: no hull"
             : HookedOn is { } hook ? $"On the {hook.Kind}"

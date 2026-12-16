@@ -414,7 +414,7 @@ internal static class NetCoopCareerSuites
         + "cargozep1 (HullChoice), each on cargozep1's record; the cargozep1 stands posed by M01's resets on the host and on "
         + "the guest, no destroyed-state part drawing beside its healthy twin; its record, deactivated, is woken on both, and a hit "
         + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "
-        + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone at a raider held "
+        + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone with its captain held "
         + "off its starboard side, the guest's copy deploys the starboard cannons its host deploys, keeps port stowed and fires nothing; "
         + "Chicago's cargo bay doors, opened and shut by the host's hooks, open and shut on the guest")]
     internal static void ECoopCareerHulls(TestContext ctx)
@@ -950,7 +950,7 @@ internal static class NetCoopCareerSuites
         return body.DistanceTo(slot) > plane.WorldPosition.DistanceTo(slot) ? body : plane.WorldPosition;
     }
 
-    // The host's broadside engaged on a raider held in its starboard arc, as a base defence's is. The guest's machine stays
+    // The host's broadside engaged on its captain held in its starboard arc, where it runs out and holds its fire. The guest's machine stays
     // disengaged, so every gun it shows out is one its host's deploy word moved.
     private static void BroadsideFollowed(TestContext ctx, CareerDirector host, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
     {
@@ -968,11 +968,10 @@ internal static class NetCoopCareerSuites
         ctx.Check(before.Count == cannons && before.All(g => g.Stowed) && CareerSuites.Broadside(hostWorld, hostHull, def).All(g => g.Stowed),
             $"the patrol's Pandora stands stowed on both ends: the guest's {before.Count(g => g.Stowed)} of {cannons} cannons in");
 
-        hostHulls.BroadsideOnHostiles = true;
         hostHulls.SetCannonsEngaged(def.Node, true, "the suite");
-        var target = host.Opposition.Enemies[0].Aircraft;
+        var target = hostEnd.Session.Rigs[0].Controller!;
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
-        for (int i = 0; i < 60 * 15 && hostHulls.BroadsideShotsOf(def.Node) == 0; i++)
+        for (int i = 0; i < 60 * 15 && !broadside.Cannons.Any(c => c.State == ZeppelinCannonState.Ready); i++)
         {
             target.WarpTo(hostHull.GlobalPosition + (side * 350f), Mathf.RadToDeg(motion.YawRad), 40f);
             FlyOnce(ends, doors);
@@ -988,9 +987,9 @@ internal static class NetCoopCareerSuites
 
         var starboard = def.RightCannons.Select(c => c.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var guns = CareerSuites.Broadside(guestWorld, guestHull, def);
-        ctx.Check(hostHulls.BroadsideShotsOf(def.Node) > 0 && guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed)
+        ctx.Check(hostHulls.BroadsideShotsOf(def.Node) == 0 && guns.Where(g => starboard.Contains(g.Node)).All(g => g.Out) && guns.Where(g => !starboard.Contains(g.Node)).All(g => g.Stowed)
                 && guestHulls.BroadsideOf(def.Node)?.CannonsEngaged == false && guestHulls.BroadsideShotsOf(def.Node) == 0,
-            $"the host's broadside fires {hostHulls.BroadsideShotsOf(def.Node)} round(s) and the guest's copy shows its starboard guns out ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}), port stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)}), firing {guestHulls.BroadsideShotsOf(def.Node)} of its own");
+            $"the host's broadside runs out, fires {hostHulls.BroadsideShotsOf(def.Node)} round(s) at a plane, and the guest's copy shows its starboard guns out ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}), port stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)}), firing {guestHulls.BroadsideShotsOf(def.Node)} of its own");
     }
 
     // Both ends stepped, each hull's own animations by hand as the engine's frames step them in play.

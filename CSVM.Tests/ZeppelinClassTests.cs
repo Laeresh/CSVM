@@ -160,7 +160,7 @@ public sealed class ZeppelinClassTests
 
         Assert.Equal((286, 2, 6, 34f, 6, 18), Of("ridgerunner"));
         Assert.Equal((249, 2, 8, 34f, 10, 0), Of("altsoba"));
-        Assert.Equal((628, 5, 10, 85 * 0.44704f, 15, 54), Of("paladin"));
+        Assert.Equal((628, 5, 10, 64 * 0.44704f, 15, 54), Of("paladin"));
         Assert.Equal((644, 4, 16, 34f, 4, 0), Of("lorain"));
         Assert.Equal((708, 5, 8, 18f, 0, 0), Of("stratoliner"));
         Assert.Equal((563, 6, 8, 18f, 2, 0), Of("cleveland"));

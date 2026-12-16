@@ -2228,7 +2228,7 @@ row.
 - **Paint.** Imperial's `caledonia` and Liberty's `liberty` leave the canvas bare where the journal's
   pictures are white and grey.
 
-- **Lab.** `--zeppelin-lab` stands one hull on the empty stage to pick, animate, shoot apart, dock on and respawn
+- **Lab.** `--zeppelin-lab` stands one hull on the empty stage to pick, animate, shoot apart, fight, dock on and respawn
   from the files on disk (`docs/controls.md`).
 - **Effects.** A class hull's parts die in their fireballs, fires and smoke in a shipped chapter too.
 - **Approaches.** Each crane stands out before a plane at the boarding band's top speed arrives.
@@ -2240,6 +2240,8 @@ row.
   the cargo zeppelin's seed never pairs the crane with its long tail.
 - **Broadside guns.** A dead gas bag takes the guns standing on it, with their casemates. It also takes every
   turret that stands off the keel line.
+- **Broadside targets.** A broadside fires at zeppelins alone. At a plane it runs out and holds its fire. The turrets defend
+  a career's hull, and the Gun Deck module and the gunner's skill work on them.
 - **Liberty's weapons.** Liberty is the Pandora's class and carries its weapons. Its twelve side turrets stand on a new
   mount, `outrigger`: a railed gangway from an engine's nacelle out to a small platform, as the Pandora's do.
 - **Built size.** A class's hull is 1.32 times its journal length, the factor between the original's hulls and the journal:
@@ -2268,7 +2270,7 @@ measured: 13.0 m by 3.8 m on most hulls, 15.5 m by 7.4 m on the Pandora.
 - **Patrols.** Ridgerunner (Appalachian Territory: six engines with a light gun each, a reserve of 18, for sale) and
   Altsoba (Navajo Nation: eight engines in stacked pairs near the tail, ten light guns, no reserve). Both stand beside
   Echo for a threat 1 assault.
-- **Carrier.** Paladin (Blake Aviation: 1,560 ft long and 84 m across at journal size, the user's choice over the entry's 215 ft, ten engines, 85 mph, twelve .70 guns, three rocket turrets, six
+- **Carrier.** Paladin (Blake Aviation: 1,560 ft long and 84 m across at journal size, the user's choice over the entry's 215 ft, ten engines, 64 mph, twelve .70 guns, three rocket turrets, six
   6 inch guns a flank, two hangar bays, a reserve of 54), fitted out after the original's Promised Land (`hk_zep`, C1/M04). No career job asks for the Carrier role, so it flies in traffic and is for sale.
 - **Freight deck.** A gondola form any class file can ask for: an open deck on braced frames, a control car under its
   fore end, and loads along it, `tanks` or a `shed`. Lorain carries it (sixteen engines in stacked pairs, Fast).

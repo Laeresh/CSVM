@@ -1578,7 +1578,8 @@ internal static class ZeppelinSuites
         "--zeppelin-lab=chicago stands Chicago alone on the empty stage, neutral, with the lab's panel open over it: a hook's crane swings "
         + "out for a plane put on its approach, takes it in the hook-on volume and lets it go without taking it straight back, an animation "
         + "plays to its end and back, a destroyed part's pool is spent, the free camera holds the plane and hands it back its speed, and what a "
-        + "respawn asked for outranks the flag's class in the next session")]
+        + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
+        + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, and holds it again once the lab ends the fight")]
     internal static void ZeppelinLabFlag(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
@@ -1587,6 +1588,37 @@ internal static class ZeppelinSuites
         var asked = new UI.Labs.ZeppelinLab.Choice("imperial", "black-hat", Wires: true);
         try
         {
+            FlyFlag(ctx, "--zeppelin-lab=paladin", session =>
+            {
+                var zeps = session.ZeppelinHulls;
+                var hull = session.WorldRuntime?.FindNodes("paladin").FirstOrDefault();
+                ctx.Check(LabOf(session) != null && hull != null && zeps?.BroadsideOf("paladin") != null, $"the lab stands over Paladin with its broadside");
+                if (LabOf(session) is not { } lab || hull == null || zeps == null)
+                    return;
+                var turrets = Turrets(zeps);
+                int Shots() => turrets.Sum(t => t.ShotsFired);
+                bool RunOut() => zeps.BroadsideOf("paladin")!.Cannons.Any(c => c.State == ZeppelinCannonState.Ready);
+                Vector3 Abeam() => hull.GlobalPosition + (hull.GlobalBasis.X.Normalized() * 450f);
+                Hold(session, hull, Abeam, 15f);
+                ctx.Check(!lab.Fighting && turrets.Count > 0 && Shots() == 0 && !RunOut(), $"neutral, its {turrets.Count} turret(s) fire {Shots()} round(s) at a plane abeam, its broadside run out {RunOut()}");
+                lab.Fight(true);
+                Hold(session, hull, Abeam, 30f, () => Shots() > 0 && RunOut());
+                ctx.Check(lab.Fighting && Shots() > 0 && RunOut(), $"fighting, its turrets fire {Shots()} round(s) and its broadside runs out ({RunOut()})");
+                var plane = session.Rigs[0].Controller!;
+                plane.Respawn();
+                lab.Look(true);
+                int seen = Shots();
+                Hold(session, hull, Abeam, 25f);
+                ctx.Check(plane.InPlay && Shots() > seen && zeps.BroadsideShotsOf("paladin") == 0,
+                    $"under the free camera the held plane takes {Shots() - seen} more round(s)' fire and stays in play ({plane.InPlay}), the broadside firing {zeps.BroadsideShotsOf("paladin")} at it");
+                lab.Look(false);
+                ctx.Check(plane.Damage != null, $"the view given back, the plane can be hurt again");
+                lab.Fight(false);
+                Hold(session, hull, Abeam, 2f);
+                int spent = Shots();
+                Hold(session, hull, Abeam, 15f);
+                ctx.Check(!lab.Fighting && Shots() == spent && zeps.BroadsideOf("paladin")!.CannonsEngaged == false, $"the fight ended, it fires {Shots() - spent} more round(s)");
+            });
             FlyFlag(ctx, "--zeppelin-lab=chicago", session =>
             {
                 var world = session.WorldRuntime;
@@ -2377,8 +2409,8 @@ internal static class ZeppelinSuites
             TurretFires(ctx, session, host, nose, "wep_27");
     }
 
-    // A class's batteries on its flagged hull, engaged at the player from the start. The facing flank deploys through its
-    // model's own action on the sim clock and volleys wep_28 at the class's factor while the other stays stowed. A gun shot
+    // A class's batteries on its flagged hull, engaged from the start. The facing flank deploys through its model's own
+    // action on the sim clock while the other stays stowed, and spares the player. Let to fire, it volleys wep_28 at the class's factor. A gun shot
     // dead drops out, and the battery retracts once the player is out of range.
     private static void BatteryVolleys(TestContext ctx, Launch.GameSession session, Node3D host, ZeppelinClass cls)
     {
@@ -2430,6 +2462,13 @@ internal static class ZeppelinSuites
         ctx.Check(anims.Finished(action) && Mathf.IsEqualApprox(cannons[0].DeploySeconds, anims.LengthOf(action) ?? 0f) && run is > 3.4f and < 3.8f && swung is > 95f and < 105f
                 && stowedGun.Position.IsEqualApprox(otherRest),
             $"{action} reaches its end pose in {cannons[0].DeploySeconds:0.#} sim s: the gun ran out {run:0.##} m, the door swung {swung:0} deg, the far flank's gun moved {(stowedGun.Position - otherRest).Length():0.##} m");
+        Hold(session, host, () => Abeam(1500f), 3f);
+        ctx.Check(zeps.BroadsideSparesAircraft && cannons.All(c => c.State == ZeppelinCannonState.Ready) && zeps.BroadsideShotsOf(node) == 0,
+            $"run out at a plane, the flank holds its fire ({zeps.BroadsideShotsOf(node)} round(s))");
+
+        // The volley itself is the original's routine, which any target in the arc drives.
+        zeps.BroadsideSparesAircraft = false;
+        Hold(session, host, () => Abeam(1500f), 0.5f);
         var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, facing, bs.RightSign);
         var volley = zeps.LastVolleyOf(node);
         ctx.Check(zeps.BroadsideShotsOf(node) == flank && volley.Count == flank && volley.All(d => d.Normalized().Dot(side) > 0.5f),

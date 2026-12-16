@@ -472,6 +472,11 @@ public sealed partial class ZeppelinRuntime : Node
         return woken;
     }
 
+    /// <summary>Divides the refire window of every gun standing on the hull <paramref name="node"/> by <paramref name="rate"/> and
+    /// multiplies its scatter by <paramref name="scatter"/>, its crew's doing. Returns how many it touched.</summary>
+    public int CrewTurrets(string node, float rate, float scatter) =>
+        Find(node) is { } zep ? Turrets()?.CrewUnder(zep.Host, rate, scatter) ?? 0 : 0;
+
     /// <summary>Hands every hull's path to the host: from here each is a <see cref="ZeppelinReplica"/>
     /// started where it stands, and its follower and steer law no longer run. A zeppelin is named
     /// by its index in placement order, which both ends build from the same records. Idempotent.
@@ -669,6 +674,7 @@ public sealed partial class ZeppelinRuntime : Node
             && _turnOnFire.Remove(struckHull.Def.Node, out int turned))
         {
             SetTeam(struckHull.Def.Node, turned);
+            WakeTurrets(struckHull.Def.Node, "a player's fire");
             SetCannonsEngaged(struckHull.Def.Node, true, "a player's fire");
         }
 
@@ -713,7 +719,7 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the
-    /// first damage a player's round deals it, and engages its broadside then.</summary>
+    /// first damage a player's round deals it. That wakes its guns and engages its broadside.</summary>
     public void TurnOnFire(string node, int team) => _turnOnFire[node] = team;
 
     /// <summary>The same gate for a COLLISION (<c>AnimRuntime.CollideDamageGate</c>): a ram cannot
