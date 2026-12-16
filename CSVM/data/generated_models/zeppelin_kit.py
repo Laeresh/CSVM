@@ -7,8 +7,10 @@ envelope's middle. A script calls nothing here before importing it; the material
 """
 
 import argparse
+import json
 import math
 import os
+import struct
 import sys
 import zlib
 
@@ -181,10 +183,12 @@ class Body:
 class Hull:
     """An envelope of half-length L, half-beam RX and half-height RY round prof(z), the radius at z as a share
     of the greatest. sect holds the sections' ends, bow first; each section is lofted through rings + 1 rings
-    (rings is one count, or one per section), a main frame and its tape on every sixth of them."""
+    (rings is one count, or one per section), a main frame on every sixth of them. tapes
+    and seams are the canvas lines paint() draws."""
 
-    def __init__(self, L, RX, RY, sect, prof, sides=36, rings=12):
+    def __init__(self, L, RX, RY, sect, prof, sides=36, rings=12, tapes=18, seams=False):
         self.L, self.RX, self.RY, self.sect, self.prof, self.sides, self.rings = L, RX, RY, sect, prof, sides, rings
+        self.tapes, self.seams = tapes, seams
 
     def hull(self, th, z, s=1.0, off=0.0):
         k = self.prof(z) * s
@@ -253,10 +257,6 @@ class Hull:
                 for i in range(len(r)):
                     j = (i + 1) % len(r)
                     poly(m, [o[2 * i], o[2 * i + 1], o[(2 * i + 2) % len(o)], r[j], r[i]], BAG, (0, 0, -d))
-        # A doped tape over every other ring, where the canvas is laced to a main frame.
-        for z in zs[0::self.section_rings(si) // 6]:
-            if prof(z) > 0.12 and (si == 0 or z > zs[0]):
-                skin(m, ring(z - 0.6, s=1.003), ring(z + 0.6, s=1.003), TP)
         return m
 
     def frame(self, si):
@@ -321,13 +321,16 @@ RUDDER_GAP = 0.25    # the hairline slot along the chord between a fin and its r
 RUDDER_THIN = 0.4    # the rudder's thickness at its hinge as a share of the fin's there, so the fin's end stands as a lit step
 RUDDER_SHARE = 0.5   # the most of a fin's chord its rudder takes
 RUDDER_MIN = 1.5     # the narrowest rudder chord drawn
+STRAP = 2.2          # how far a hinge strap reaches each way over the slot
 
 
-def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0, start=0.0):
+def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0, start=0.0, line=None):
     """One fin lofted through its stations on a symmetric section, flat over its middle, closed at both ends.
     spec is (origin, span axis, thickness axis, stations), a station (span, leading z, trailing z, thickness).
     hinge builds a rudder of up to that chord along the trailing edge, over the stations broad enough and from start
-    (a share of the span) out: a thinner surface tapering to the trailing edge, a tone darker than the fin, set off by a hairline slot and a step on every side."""
+    (a share of the span) out: a thinner surface tapering to the trailing edge, a tone darker than the fin, set off by a hairline slot and a step on every side.
+    Its hinge is one straight line, whatever the trailing edge does, since a surface turns about nothing else: through
+    line's two (span, z) points and over their span, or without line through the chord's places at the rudder's two ends."""
     o, d, p, stations = spec
     if coarse:
         sec = [(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]
@@ -357,7 +360,7 @@ def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0, start=0.0):
 
     # Where the rudder may stand: broad enough, out from start, and short of the root so its inboard end shows.
     ok = [hinge and not coarse and n > 0 and h >= start * stations[-1][0] and min(hinge, RUDDER_SHARE * (te - le)) >= RUDDER_MIN
-          for n, (h, le, te, t) in enumerate(stations)]
+          and (line is None or line[0][0] - 1e-6 <= h <= line[1][0] + 1e-6) for n, (h, le, te, t) in enumerate(stations)]
     run, best = [], []
     for i, good in enumerate(ok):
         run = run + [i] if good else []
@@ -366,9 +369,9 @@ def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0, start=0.0):
         loft([loop(s, sec, (1, 1)) for s in stations], k)
         return
     i0, i1 = best[0], best[-1]
-    # The rudder keeps a constant chord where the fin is broad and narrows with it toward the tip, so its hinge runs
-    # parallel to the trailing edge and the panel follows the fin's own sweep.
-    cuts = {i: 1.0 - min(hinge, RUDDER_SHARE * (te - le)) / (te - le) for i, (h, le, te, t) in enumerate(stations) if i0 <= i <= i1}
+    if line is None:
+        line = [(h, te - min(hinge, RUDDER_SHARE * (te - le))) for h, le, te, t in (stations[i0], stations[i1])]
+    cuts = {i: (float(np.interp(h, *zip(*line))) - le) / (te - le) for i, (h, le, te, t) in enumerate(stations) if i0 <= i <= i1}
     # The fin outside the rudder's span, its end faces toward the rudder lit as the frame round the panel.
     if i0 > 0:
         loft([loop(s, sec, (1, 1)) for s in stations[:i0 + 1]], k)
@@ -390,6 +393,12 @@ def fin(m, spec, k, coarse=False, sec=SECTION, hinge=0.0, start=0.0):
                 poly(m, [end[0], end[1], end[3], end[2]], shade, p * sign)
     loft(fixed, k, caps=(k if i0 == 0 else None, k if i1 == len(stations) - 1 else None))
     loft(rudder, shade, caps=(shade, shade))
+    # Two hinge straps across the slot on each face.
+    (h0, z0), (h1, z1) = line
+    for u in (0.25, 0.75):
+        c, w = o + d * (h0 + (h1 - h0) * u) + V((0.0, 0.0, z0 + (z1 - z0) * u)), 0.5 * stations[i0][3] + 0.12
+        for sign in (1, -1):
+            beam(m, c + p * (sign * w) - V((0.0, 0.0, STRAP)), c + p * (sign * w) + V((0.0, 0.0, STRAP)), ST, 0.5)
     # A web down the slot's middle, so the slot reads as shade and never as sky.
     for a, b in zip(web, web[1:]):
         for sign in (1, -1):
@@ -415,7 +424,7 @@ TAILS = {
     "fins_arc": lambda f, e: (222.0 + 55.0 * (1 - e), 320.0),              # a flat top over a rounded leading edge
     "fins_raked": lambda f, e: (236.0 + 80.0 * f, 322.0 + 30.0 * f),       # large, raked hard, its tip trailing past the stern
     "fins_low": lambda f, e: (234.0 + 10.0 * f, 304.0 + 4.0 * f),          # long and low, nearly rectangular, clear of the tail cone
-    "fins_fish": lambda f, e: (270.0 + 72.0 * f ** 5, 324.0 - 8.0 * f + 26.0 * f ** 4),  # a fish tail: crescent lobes swept to tips past the stern
+    "fins_fish": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in FISH),   # a fish tail: crescent lobes swept to tips past the stern
     "fins_tri_y": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in TRI_Y),   # swept blades, the tip past the stern
     "fins_star": lambda f, e: (float(np.interp(f, (0.0, 0.5, 1.0), (190.0, 190.0, 352.0))), 362.0),  # long raked vanes past the stern
 }
@@ -423,9 +432,16 @@ TAILS = {
 # off the hull, a shallower middle, and the tip raked back past the stern. The leading edge's first point is inside the hull.
 TRI_Y = (((0.0, 240.0), (0.48, 282.2), (0.6, 306.0), (0.86, 317.3), (0.92, 321.8), (0.978, 331.1), (1.0, 339.9)),
          ((0.0, 336.0), (0.176, 335.8), (0.419, 327.0), (0.844, 333.1), (1.0, 339.9)))
+# fins_fish's edges the same way, through the journal's drawing of the Imperial's upper fin: a toe run forward along the
+# hull, a full leading edge and a hollow trailing edge.
+FISH = (((0.0, 262.0), (0.2, 270.0), (0.26, 278.0), (0.32, 284.5), (0.42, 290.5), (0.52, 295.5), (0.65, 301.0), (0.77, 307.0), (0.87, 314.0), (0.95, 324.0), (0.985, 332.5), (1.0, 341.0)),
+        ((0.0, 324.5), (0.13, 324.5), (0.3, 322.3), (0.42, 322.6), (0.57, 324.7), (0.7, 328.6), (0.8, 332.6), (0.9, 337.4), (1.0, 342.5)))
+# The rudder's hinge where a form's trailing edge is bowed: its inner and outer end as (span share, z).
+HINGES = {"fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0))}
 # A fin form's span shares where it is drawn through more stations than the cross tails' seven.
-STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998)}
-SPANS = {"fins_raked": 86.0, "fins_fish": 76.0, "fins_tri_y": 102.0, "fins_star": 81.0}   # a cross tail's span where it is not TIP
+STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998),
+            "fins_fish": (0.05, 0.2, 0.26, 0.32, 0.36, 0.42, 0.52, 0.65, 0.77, 0.84, 0.9, 0.95, 0.985, 0.998)}
+SPANS = {"fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0}   # a cross tail's span where it is not TIP
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
 # is an inverted Y, one fin under the keel and two raised 30 degrees off the waist; fins_star five vanes 72 degrees apart,
 # one on the spine.
@@ -468,7 +484,8 @@ def fins(kind, sz=1.0, sr=1.0):
     m = Mesh()
     for spec in fin_specs(kind, sz, sr):
         if kind in TAILS:
-            fin(m, spec, CV, sec=SLAB, hinge=RUDDER * sz, start=RUDDER_FROM.get(kind, 0.0))
+            line = [(f * SPANS[kind] * sr, z * sz) for f, z in HINGES[kind]] if kind in HINGES else None
+            fin(m, spec, CV, sec=SLAB, hinge=RUDDER * sz, start=RUDDER_FROM.get(kind, 0.0), line=line)
         else:
             fin(m, spec, CV)
     return m
@@ -483,19 +500,32 @@ def logo_fin(side, kind, sz=1.0, sr=1.0, form=None):
     inverted Y's lower fin ("y"), or the H tail's end plate ("h")."""
     x, y, z = {"cross": (1.9, 33.0 * sr, LOGO_Z.get(form, 293.4) * sz), "y": (1.9, -51.0 * sr, 303.0 * sz)}.get(kind, (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz))
     half = (9.0 if kind == "h" else 8.0) * min(sz, sr)       # inside the flat every cross tail shares
+    if form == "fins_fish":
+        z, half = 301.5 * sz, 5.8 * min(sz, sr)              # the crescent is narrower, between its leading edge and its hinge
     return logo_square(side, x, y, z, half)
 
 
 # ---- the engines: a pusher nacelle on an outrigger off the flank, its middle at at
 
 ENG_HALF = 9.0
+ENG_OUT = 14.0      # a nacelle's middle out from the flank, as drawn
+# An engine's size: its nacelle's width, its length, and its propeller and outrigger, as shares of the sizes the functions
+# below draw. The large one is the length of the Pandora's, 15.5 m, and the medium one of the original's plain nacelle,
+# 13 m by 3.8 m with a propeller of 9.6 m; the small one is the journal's drawing of the Imperial's.
+ENGINE_SIZES = {"large": (0.8, 0.8, 0.8), "medium": (0.48, 0.68, 0.68), "small": (0.36, 0.45, 0.45)}
+
+
+def sized(m, at, f):
+    """Mesh m, drawn round at, with its width and height at the share f[0] and its length at f[1]."""
+    S = np.diag((f[0], f[0], f[1]))
+    return K.moved(m, S, pivot=at)
 
 
 def engine_name(side, n):
     return "%seng%d" % ("l" if side < 0 else "r", n + 1)
 
 
-def nacelle(H, at, side, seat=False):
+def nacelle(H, at, side, seat=False, size="large"):
     """An engine nacelle at at; with seat, its back rises aft into the deck a turret's seat stands in (nacelle_body)."""
     m = Mesh()
     x, y, z = at
@@ -512,20 +542,26 @@ def nacelle(H, at, side, seat=False):
         beam(m, (x + 1.2, y + 3.5, z - 7.0 + i * 1.3), (x + 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
     box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, FS, bottom=True)  # the radiator
     K.face_on(m, (x, y - 5.2, z - 8.0), (0, 0, -1), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
-    outrigger(m, H, at, side, FS, FG)
+    f = ENGINE_SIZES[size]
+    m = sized(m, at, f)
+    outrigger(m, H, at, side, FS, FG, f)
     return m
 
 
-def outrigger(m, H, at, side, k, lace):
-    """Two struts from the flank to a pod at at, one up to the envelope, and a walkway along the lower one."""
+def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
+    """Two struts from the envelope to a pod at at from below, one from above, and a walkway along the lower pair. They
+    meet the envelope a pod's reach under and over the pod, so they stand out from the flank and do not climb it."""
     x, y, z = at
-    p = H.prof(z)
-    x0, y0 = side * H.RX * p * 0.86, -H.RY * p * 0.5
-    beam(m, (x0, y0, z - 5.0), (x - side * 3.0, y, z - 4.0), k, 0.8)
-    beam(m, (x0, y0, z + 5.0), (x - side * 3.0, y, z + 4.0), k, 0.8)
-    yu = y0 + 34.0   # the upper strut meets the envelope above the waist
-    beam(m, (side * H.RX * p * 0.985 * math.sqrt(1.0 - (yu / (H.RY * p)) ** 2), yu, z), (x - side * 1.0, y + 3.0, z), k, 0.6)   # ends inside the pod, which is 4 m in radius here
-    lattice(m, [(x0, y0, z - 5.0), (x0, y0, z + 5.0)], [(x - side * 3.0, y, z - 4.0), (x - side * 3.0, y, z + 4.0)], lace, 6, t=0.2, lace=0.2)
+    w, l, r = f
+    skin = lambda h, zz: side * H.RX * H.prof(zz) * 0.985 * math.sqrt(max(0.0, 1.0 - (h / (H.RY * H.prof(zz))) ** 2))
+    edge = 0.94 * H.RY * H.prof(z)
+    y0, yu = max(y - ENG_OUT * r, -edge), min(y + 0.8 * ENG_OUT * r, edge)
+    feet = [(skin(y0, z + s * 5.0 * l), y0, z + s * 5.0 * l) for s in (-1, 1)]
+    pod = [(x - side * 3.0 * w, y, z + s * 4.0 * l) for s in (-1, 1)]
+    for a, b in zip(feet, pod):
+        beam(m, a, b, k, 0.8 * r)
+    beam(m, (skin(yu, z), yu, z), (x - side * 1.0 * w, y + 3.0 * w, z), k, 0.6 * r)   # ends inside the pod
+    lattice(m, feet, pod, lace, 6, t=0.2 * r, lace=0.2 * r)
 
 
 # A turret on an engine stands this far over, and aft of, the nacelle's middle; the nacelle's back rises into a deck round it.
@@ -540,6 +576,43 @@ def nacelle_body(at):
     top = ENGINE_SEAT[1] + TURRET_AT - DECK_SHOW
     return Body(x, y, [(z - 2.0, 4.3, 4.3, 2.0), (z + 0.5, 4.75, top - 0.15, 3.5), (z + 1.2, 4.95, top, 6.0), (z + 4.5, 4.85, top, 6.0),
                        (z + 6.6, 4.4, top - 0.35, 4.0), (z + 8.1, 3.3, 3.5, 2.8), (z + ENG_HALF, 1.6, 1.6, 2.0)])
+
+
+# ---- the outrigger turret, after the Pandora's: a railed gangway from an engine's nacelle out to a small platform
+
+OUTRIGGER = 11.5         # the platform's middle out from the nacelle's, so a gun swung inboard clears the engine
+OUTRIGGER_TURRET = 0.6   # its turret's size, a share of the kit's
+OUTRIGGER_DECK = 2.7     # the platform's radius
+
+
+def outrigger_at(at, side):
+    """The platform's middle, its deck's height, off the nacelle at at."""
+    return V(at) + V((side * OUTRIGGER, 0.0, 0.0))
+
+
+def outrigger_walk(m, at, side, w):
+    """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side."""
+    x, y, z = at
+    px = x + side * OUTRIGGER
+    a, b = x + side * 3.6 * w, px - side * (OUTRIGGER_DECK - 0.3)
+    lo = lambda t: y - 0.3 - 1.9 * (1.0 - t)
+    for q, k, o in (([(a, y, z - 0.8), (b, y, z - 0.8), (b, y, z + 0.8), (a, y, z + 0.8)], DE, UP), ([(a, y - 0.15, z - 0.8), (b, y - 0.15, z - 0.8), (b, y - 0.15, z + 0.8), (a, y - 0.15, z + 0.8)], FS, -UP)):
+        poly(m, q, k, o)
+    n = 7
+    for s in (-0.8, 0.8):
+        rail(m, (a, y, z + s), (b, y, z + s), FS, step=1.2)
+        beam(m, (a, y - 0.1, z + s), (b, y - 0.1, z + s), FS, 0.16)
+    # One deep keel truss under the deck's middle, shallow at the platform.
+    beam(m, (a, lo(0.0), z), (b, lo(1.0), z), FS, 0.2)
+    for i in range(n):
+        u, v = i / n, (i + 1) / n
+        for s in (-0.8, 0.8):
+            beam(m, (a + (b - a) * u, lo(u), z), (a + (b - a) * v, y - 0.1, z + s), FS, 0.1)
+    # The doorway in the nacelle's side the gangway starts at.
+    K.obox(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.65, 0.65, 0, 1.9, -2.0 * w, 0.35, PL)
+    K.face_on(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.45, 0.45, 0.0, 1.7, DK, lift=0.37)
+    A.frustum(m, px, z, 1.5, OUTRIGGER_DECK, y - 0.8, y, 12, FS, top=DE)
+    poly(m, [(px + 1.5 * math.cos(math.pi * i / 6), y - 0.8, z + 1.5 * math.sin(math.pi * i / 6)) for i in range(12)], FS, -UP)
 
 
 # ---- the gun pod: a nacelle's body with no engine, on the same outrigger, its back a deck for a turret
@@ -620,7 +693,7 @@ def tail_housing(m, H, housing):
         poly(m, [inner[i], inner[j], outer[j], outer[i]], CV, (0, 0, -1))
 
 
-def propeller(at):
+def propeller(at, size="large"):
     m = Mesh()
     x, y, z = at
     zh = z + ENG_HALF
@@ -629,35 +702,39 @@ def propeller(at):
         b = Mesh()
         box(b, -0.55, 0.55, 0.9, 7.4, -0.12, 0.12, FS, top=True, bottom=True)
         put(m, b, rot(rz=120.0 * i) @ rot(ry=18.0), (x, y, zh + 0.6))
-    return m
+    _, l, r = ENGINE_SIZES[size]
+    return K.moved(m, np.eye(3) * r, hub(at, size) - V(hub(at)), hub(at))
 
 
-def nacelle_wreck(H, at, side, rng, seat=False):
-    m = A.charred(nacelle(H, at, side, seat), rng, 0.8)
+def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
+    m = A.charred(nacelle(H, at, side, seat, size), rng, 0.8)
     x, y, z = at
+    blades = Mesh()
     b = Mesh()
     box(b, -0.5, 0.5, 0.9, 5.0, -0.12, 0.12, CH, top=True, bottom=True)
-    put(m, b, rot(rz=200.0) @ rot(rx=35.0), (x, y, z + ENG_HALF + 0.4))
-    put(m, b, rot(rz=75.0) @ rot(rx=-20.0), (x, y, z + ENG_HALF + 0.4))
-    return m
+    put(blades, b, rot(rz=200.0) @ rot(rx=35.0), (x, y, z + ENG_HALF + 0.4))
+    put(blades, b, rot(rz=75.0) @ rot(rx=-20.0), (x, y, z + ENG_HALF + 0.4))
+    return put(m, blades, np.eye(3) * ENGINE_SIZES[size][2], hub(at, size) - V(hub(at)), hub(at))
 
 
-def hub(at):
+def hub(at, size="large"):
     """The propeller's hub empty."""
-    return tuple(at + V((0.0, 0.0, ENG_HALF + 0.6)))
+    return tuple(at + V((0.0, 0.0, (ENG_HALF + 0.6) * ENGINE_SIZES[size][1])))
 
 
-def nacelle_stand_in(m, H, at, side):
+def nacelle_stand_in(m, H, at, side, size="large"):
     """A nacelle and its outrigger as a box and a beam, for the mid stand-in."""
     x, y, z = at
-    box(m, x - 3.4, x + 3.4, y - 3.4, y + 3.4, z - ENG_HALF, z + ENG_HALF, ST, top=True, bottom=True)
+    w, l, r = ENGINE_SIZES[size]
+    box(m, x - 3.4 * w, x + 3.4 * w, y - 3.4 * w, y + 3.4 * w, z - ENG_HALF * l, z + ENG_HALF * l, ST, top=True, bottom=True)
     k = H.prof(z)
-    beam(m, (side * H.RX * k * 0.86, -H.RY * k * 0.5, z), (x - side * 3.0, y, z), ST, 1.2)
+    y0 = max(y - ENG_OUT * r, -0.94 * H.RY * k)
+    beam(m, (side * H.RX * k * math.sqrt(1.0 - (y0 / (H.RY * k)) ** 2), y0, z), (x - side * 3.0 * w, y, z), ST, 1.2 * r)
 
 
-def nacelle_collision(at):
+def nacelle_collision(at, size="large"):
     x, y, z = at
-    return K.col_box(x - 4.4, x + 4.4, y - 6.4, y + 5.0, z - ENG_HALF - 1.6, z + ENG_HALF + 2.0)
+    return sized(K.col_box(x - 4.4, x + 4.4, y - 6.4, y + 5.0, z - ENG_HALF - 1.6, z + ENG_HALF + 2.0), at, ENGINE_SIZES[size])
 
 
 # ---- the turrets: a seat, a cupola that traverses about the seat's axis, and guns or a rocket rack that elevate.
@@ -834,7 +911,7 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
 # takes the mesh whole; swing() then parts the arm and the hoist off it.
 # Each kind's motion, deployed (as drawn) to stowed: the path, the seconds it takes and its end. TUNE.
 
-SWINGS = {"side": ("rotation", 4.0, (0.0, -90.0, 0.0)), "trapeze": ("rotation", 3.0, (-90.0, 0.0, 0.0)),
+SWINGS = {"side": ("rotation", 4.0, (0.0, -90.0, 0.0)), "trapeze": ("rotation", 3.0, (-90.0, 0.0, 0.0)), "lift": ("location", 3.0, (0.0, 14.3, 0.0)),
           "stern": ("location", 5.0, (0.0, 0.0, -75.0))}
 
 
@@ -856,11 +933,12 @@ def hook_block(m, at, top):
 
 
 # A side crane's jib stands in a car's wall behind a door, measured from the car: its mast this far inboard of the wall, the
-# jib's top this far under the roof, the jib's depth at its root and its tip and its half-width there. The hoist reels in over
+# jib's top this far under the roof, the jib's depth at its root and its tip, a man's height over the gangway, and its
+# half-width at each. The hoist reels in over
 # SIDE_REEL's seconds to its share of the drop before the jib swings in, so nothing hangs below the car when it is stowed.
 SIDE_INSET = 2.5
 SIDE_HEAD = 1.2
-SIDE_JIB = (4.6, 1.2, 1.6, 0.5)
+SIDE_JIB = (4.6, 2.5, 1.6, 0.7)
 SIDE_REEL = (1.0, 0.02)
 
 
@@ -885,8 +963,9 @@ def stow_seconds(kind, hoist):
 def crane_side(hook, gx, gy1, flank=1):
     """A lattice jib on a mast inside a car's wall, gx out from the middle under a roof at gy1, swung out through the wall's
     door with its hoist hanging from its tip to the hook at hook. Drawn to starboard; flank -1 turns it about the station to
-    port. To stow, the hoist reels up to the tip and the jib swings aft about the mast into the car. Returns (mesh, arm,
-    pivot, col, hoist), hoist the faces that reel."""
+    port. To stow, the hoist reels up to the tip and the jib swings aft about the mast into the car. The pilot climbs a
+    rope ladder beside the hoist's cable, walks the gangway in the jib and leaves by a door in the well's back wall.
+    Returns (mesh, arm, pivot, col, hoist), hoist the faces that reel."""
     m = Mesh()
     x, y, z = hook
     mx, top = gx - SIDE_INSET, gy1 - SIDE_HEAD
@@ -897,6 +976,9 @@ def crane_side(hook, gx, gy1, flank=1):
     # The mast from the well's floor to its ceiling, and the slewing ring under the jib's root.
     lattice(m, square(yb), square(yt), FG, 4, t=0.3)
     A.frustum(m, mx, z, 1.9, 1.9, top - root - 0.3, top - root, 14, FS, top=FS)
+    back = (side_back(gx), yb + 0.05, z + 3.6)
+    K.obox(m, back, (1, 0, 0), -0.85, 0.85, 0, 2.35, 0.0, 0.12, FS)
+    K.face_on(m, back, (1, 0, 0), -0.65, 0.65, 0.1, 2.15, PL, lift=0.14)
     first = len(m.faces)
     y0, y1 = top - root, top - 0.3 - tipd
     lattice(m, [(mx - 1.0, top, z - rw), (mx - 1.0, top, z + rw), (mx - 1.0, y0, z + rw), (mx - 1.0, y0, z - rw)],
@@ -906,6 +988,7 @@ def crane_side(hook, gx, gy1, flank=1):
     poly(m, walk, FS, (0, 1, 0))
     poly(m, walk, FS, (0, -1, 0))
     rail(m, walk[0], walk[3], FS, step=4.0)
+    rail(m, walk[1], walk[2], FS, step=4.0)
     K.spoked(m, (x, (top - 0.3 + y1) / 2, z), 0.5, FS, n=12, spokes=4, t=0.14)
     arm = range(first, len(m.faces))
     first = len(m.faces)
@@ -915,6 +998,9 @@ def crane_side(hook, gx, gy1, flank=1):
     box(m, x - 0.5, x + 0.5, apex, apex + 1.0, z - 0.4, z + 0.4, FS, bottom=True)
     for a, b in (((0.0, apex), (1.6, y)), ((1.6, y), (-1.6, y)), ((-1.6, y), (0.0, apex))):
         beam(m, (x + a[0], a[1], z), (x + b[0], b[1], z), FS, 0.24)
+    ladder(m, (tip - 2.2, y + 1.6, z), (tip - 2.2, under(tip - 2.0), z), CA, (1, 0, 0), w=0.7)
+    for yy in np.arange(y + 3.0, y1, 4.0):
+        beam(m, (tip - 2.2, yy, z), (x, yy, z), CA, 0.08)
     hoist = range(first, len(m.faces))
     col = K.col_box(mx - 1.0, tip + 0.3, y0, top, z - rw, z + rw)
     pivot = (mx, y1, z)
@@ -938,18 +1024,23 @@ TRAPEZE_DOOR = (4.0, 26.0)
 TRAPEZE_HEAD = 7.0
 
 
-def crane_trapeze(hook, py, top, well=None):
-    """A girder trapeze: a telescoped lattice boom hinged at py over its hook, hung on a base plate that a scissor frame each
-    side holds up to top(x, z), the skin or the ceiling it hangs from. well, a hull door's dark well, joins the base. The boom
-    folds aft about its hinge to stow."""
-    m = Mesh() if well is None else K.moved(well)
-    x, y, z = hook
-    drop, stages, hw, base = TRAPEZE_BOOM
-    span = py - y
-    s = max(1.0, span / drop)
-    w0, d0 = stages[0][2] * s, stages[0][3] * s
-    bx, by, bz = w0 / 2 + 0.7, py + d0 / 2 + 0.3, z + base * s
-    # The base plate clear over the folded boom, its cheeks down to the hinge pin, and the scissors up to top.
+def trapeze_hatch(m, z, face, half=0.75, ahead=1.5):
+    """An open hatch in a skin or ceiling at y face(z), over a ladder at z: its dark opening in a plate frame, and its
+    leaf hung down from the forward edge."""
+    za, zb = z - ahead, z + 0.5
+    flat = lambda x0, x1, z0, z1, lift, k: poly(m, [(x0, face(z0) - lift, z0), (x1, face(z0) - lift, z0), (x1, face(z1) - lift, z1), (x0, face(z1) - lift, z1)], k, (0, -1, 0))
+    flat(-half, half, za, zb, 0.06, DK)
+    for x0, x1, z0, z1 in ((-half - 0.2, -half, za - 0.2, zb + 0.2), (half, half + 0.2, za - 0.2, zb + 0.2), (-half, half, za - 0.2, za), (-half, half, zb, zb + 0.2)):
+        yb = min(face(z0), face(z1))
+        box(m, x0, x1, yb - 0.16, yb + 0.3, z0, z1, FS, bottom=True)
+    yh = face(za)
+    box(m, -half, half, yh - ahead - 0.4, yh - 0.1, za - 0.1, za, PL, bottom=True)
+
+
+def trapeze_mount(m, py, top, lz, s, plate, w0, z, well):
+    """An open trapeze's fixed part: the base plate clear over the folded boom, its cheeks down to the hinge pin, the scissors
+    up to top, and over the boom's ladder at lz a ladder on to the hatch."""
+    bx, by, bz = plate
     box(m, -bx, bx, by, by + 0.3, z - 1.0, bz, FS, bottom=True)
     for sx in (-1, 1):
         box(m, min(sx * (w0 / 2 + 0.1), sx * (w0 / 2 + 0.4)), max(sx * (w0 / 2 + 0.1), sx * (w0 / 2 + 0.4)), py - 0.6, by, z - 0.8, z + 0.8, FS, bottom=True)
@@ -958,7 +1049,37 @@ def crane_trapeze(hook, py, top, well=None):
         beam(m, (sx * bx, by + 0.3, bz), (sx * bx, ya, z - 1.0), FS, 0.3 * s)
         beam(m, (sx * bx, ya, z - 1.0), (sx * bx, yb, bz), FS, 0.3 * s)
     beam(m, (-bx, py, z), (bx, py, z), FS, 0.35 * s)
+    face = lambda zz: top(0.0, zz) - (0.45 if well is None else 0.05)
+    trapeze_hatch(m, lz, face)
+    ladder(m, (0.0, py - 0.2, lz), (0.0, face(lz), lz), FS, (0, 0, -1), w=0.7)
+
+
+def crane_trapeze(hook, py, top=None, well=None, bay=None):
+    """A girder trapeze: a telescoped lattice boom hinged at py over its hook, hung on a base plate that a scissor frame each
+    side holds up to top(x, z), the skin or the ceiling it hangs from. well, a hull door's dark well, joins the base. The boom
+    folds aft about its hinge to stow. The pilot climbs a ladder up the boom's forward face, and one over it to a hatch that
+    stands open in the skin or the ceiling. In a hangar bay, its opening bay metres either side of the middle, the boom runs
+    between two guide beams instead, rises through them into the hull to stow, and its ladder leads into the hangar."""
+    m = Mesh() if well is None else K.moved(well)
+    x, y, z = hook
+    drop, stages, hw, base = TRAPEZE_BOOM
+    span = py - y
+    s = max(1.0, span / drop)
+    w0, d0 = stages[0][2] * s, stages[0][3] * s
+    bx, by, bz = w0 / 2 + 0.7, py + d0 / 2 + 0.3, z + base * s
+    lz = z - max(d0 / 2 + 0.5, 1.4)
+    if bay:
+        for zz in (lz - 0.7, z + d0 / 2 + 0.5):
+            box(m, -bay, bay, py, py + 0.6, zz - 0.25, zz + 0.25, FS, bottom=True)
+    else:
+        trapeze_mount(m, py, top, lz, s, (bx, by, bz), w0, z, well)
     first = len(m.faces)
+    # From over the pilot's head up to the fixed ladder's foot, held off each stage, all narrower than the first.
+    ladder(m, (0.0, y + 1.6, lz), (0.0, py - 0.3, lz), FS, (0, 0, -1), w=0.7)
+    for a, b, w, d in stages:
+        for sx in (-0.35, 0.35):
+            for u in (a + 0.04, min(b - 0.04, 1.0 - 1.8 / span)):
+                beam(m, (sx, py - u * span, lz), (sx * min(1.0, w * s), py - u * span, z - d * s / 2), FS, 0.1)
     for a, b, w, d in stages:
         w, d, ya, yb = w * s, d * s, py - a * span, py - b * span
         corners = lambda yy: [(-w / 2, yy, z - d / 2), (w / 2, yy, z - d / 2), (w / 2, yy, z + d / 2), (-w / 2, yy, z + d / 2)]
@@ -972,15 +1093,36 @@ def crane_trapeze(hook, py, top, well=None):
     return m, range(first, len(m.faces)), (0.0, py, z), col, ()
 
 
-def crane_stern(hook):
+STERN_WALK = (7.0, 2.9)     # the gangway's height at its root, 81 m forward of the hook, and at the platform, 2 m forward
+
+
+def stern_door(z, skin):
+    """Where a stern crane hooked at z has its doorway on a cone of radius skin(z): (the door's z, its housing's forward end,
+    the gangway's height there)."""
+    walk = lambda zz: STERN_WALK[0] + (STERN_WALK[1] - STERN_WALK[0]) * (zz - z + 81.0) / 79.0
+    door = next((zz for zz in np.arange(z - 75.0, z - 9.0, 0.5) if skin(zz) < walk(zz)), z - 75.0) + 2.5
+    back = next((zz for zz in np.arange(door, z - 81.0, -0.5) if skin(zz) > walk(door) + 2.5), z - 81.0)
+    return door, back, walk(door)
+
+
+def stern_door_fin(kind, door, walk, sz=1.0, sr=1.0):
+    """How far a tail's spine fin reaches aft of a stern crane's doorway at the doorway's height; under -2 m it stands clear."""
+    reach = [-1e9]
+    for _, d, _, st, *_ in fin_specs(kind, sz, sr):
+        if d[1] > 0.99 and kind in TAILS:
+            reach += [float(np.interp(y, [s[0] for s in st], [s[2] for s in st])) - door for y in np.arange(0.0, walk + 2.6, 0.5)]
+    return max(reach)
+
+
+def crane_stern(hook, skin):
     """A three-chord lattice boom out of the tail cone, 75 m forward of its hook, with a planked gangway along its
     top chord, a platform at its end and a ladder down beside the cable. The boom draws forward into the hull to
-    stow; the hatch it leaves by stays."""
+    stow. The doorway the gangway leaves by stays, a plated housing where the gangway meets the cone, skin(z) its radius."""
     m = Mesh()
     x, y, z = hook
     z0, z1 = z - 75.0, z + 1.0
     lattice(m, [(0, 6.0, z0), (5.0, -4.0, z0), (-5.0, -4.0, z0)], [(0, 2.4, z1), (0.9, 0.6, z1), (-0.9, 0.6, z1)], FG, 12, t=0.6, lace=0.3)
-    gy0, gy1 = 7.0, 2.9
+    gy0, gy1 = STERN_WALK
     n = 12
     for i in range(n):
         za, zb = z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * i / n, z0 - 6.0 + (z1 - 3.0 - (z0 - 6.0)) * (i + 1) / n
@@ -991,9 +1133,10 @@ def crane_stern(hook):
         for s in (-1, 1):
             rail(m, (s * 1.1, ya, za), (s * 1.1, yb, zb), FS, step=3.2)
     hatch = len(m.faces)
-    # The hatch the gangway starts at, where it leaves the cone.
-    K.obox(m, (0, gy0, z0 - 6.0), (0, 0, 1), -1.0, 1.0, 0, 2.2, -0.3, 0.3, FS)
-    K.face_on(m, (0, gy0, z0 - 6.0), (0, 0, 1), -0.8, 0.8, 0.1, 2.0, DK, lift=0.32)
+    door, back, walk = stern_door(z, skin)
+    box(m, -1.5, 1.5, walk - 1.6, walk + 2.5, back, door, PL, bottom=True)
+    K.obox(m, (0, walk - 0.1, door), (0, 0, 1), -1.3, 1.3, 0, 2.4, 0.0, 0.15, FS)
+    K.face_on(m, (0, walk - 0.1, door), (0, 0, 1), -1.05, 1.05, 0.0, 2.15, DK, lift=0.17)
     first = len(m.faces)
     box(m, -2.6, 2.6, gy1 - 0.3, gy1 - 0.1, z1 - 3.0, z1 + 3.0, FS, top=False, bottom=True)
     poly(m, [(-2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 - 3.0), (2.6, gy1 - 0.1, z1 + 3.0), (-2.6, gy1 - 0.1, z1 + 3.0)], DE, (0, 1, 0))
@@ -1258,7 +1401,8 @@ def door_well(ring, za, zb, first, last, top, axis=1):
 def door_motion(o, name, hinge_at, side, hold=0.0):
     """Hinges a door leaf and keys it into the action name of the part behind it: open from 0 s to hold, while that part
     moves, then shut over DOOR_SWING. Played backward, the door opens before the part comes out."""
-    hinge(o, hinge_at)
+    if hinge_at is not None:
+        hinge(o, hinge_at)
     seconds, angle = DOOR_SWING
     open_ = (0.0, 0.0, angle * side)
     action(o, name, "rotation", [(0.0, open_), (hold, open_), (hold + seconds, (0.0, 0.0, 0.0))])
@@ -1409,8 +1553,9 @@ DEPLOY = (2.5, (1.0, 4.0))   # the doors swing from 0 s to the first; the guns r
 
 
 def battery(H, side, z, y, guns):
-    """A battery of guns on the flank side (+1 starboard) about z, its ports at height y. Returns its casemate and,
-    per gun bow first, (gun, door, gun hull, muzzle, door hinge): the gun and its hull drawn stowed, the door shut."""
+    """A battery of guns on the flank side (+1 starboard) about z, its ports at height y. Returns per gun bow first
+    (gun, door, gun hull, muzzle, door hinge, casemate): the gun and its hull drawn stowed, the door shut, and the gun's own
+    stretch of the casemate, which goes with the gas bag it stands on."""
     zs = [z + GUN_PITCH * (i - (guns - 1) / 2) for i in range(guns)]
     z0, z1 = zs[0] - DOOR[0] - 2.3, zs[-1] + DOOR[0] + 2.3
 
@@ -1420,10 +1565,11 @@ def battery(H, side, z, y, guns):
 
     reach = [flank(yy, zz) for yy in (y - 4.2, y + 4.2) for zz in (z0, z1)]
     face, back = max(reach) + 0.6, min(reach) - 1.5
-    casemate = Mesh()
-    box(casemate, min(side * back, side * face), max(side * back, side * face), y - 4.2, y + 4.2, z0, z1, PL, bottom=True)
     out = []
     for zg in zs:
+        casemate = Mesh()
+        za, zb = z0 if zg == zs[0] else zg - GUN_PITCH / 2, z1 if zg == zs[-1] else zg + GUN_PITCH / 2
+        box(casemate, min(side * back, side * face), max(side * back, side * face), y - 4.2, y + 4.2, za, zb, PL, bottom=True)
         K.face_on(casemate, (side * face, y, zg), (side, 0, 0), -PORT[0], PORT[0], -PORT[1], PORT[1], DK, lift=0.03)
         muzzle = V((side * (face - 0.4), y, zg))
         # Drawn along +Z from the breech to the muzzle at the origin, then turned so +Z points out of the flank.
@@ -1436,8 +1582,8 @@ def battery(H, side, z, y, guns):
         x0, x1 = side * face, side * (face + DOOR[2])
         box(door, min(x0, x1), max(x0, x1), y - DOOR[1], y + DOOR[1], zg - DOOR[0], zg + DOOR[0], FP, bottom=True)
         out.append((K.moved(g, R, muzzle), door, K.col_box(-0.9, 0.9, -1.0, 0.6, -8.0, 0.0, R, muzzle), tuple(muzzle),
-                    (side * (face + DOOR[2] / 2), y + DOOR[1], zg)))
-    return casemate, out
+                    (side * (face + DOOR[2] / 2), y + DOOR[1], zg), casemate))
+    return out
 
 
 def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
@@ -1681,49 +1827,28 @@ def debris(rng, r=48.0):
 
 # ---- the paint masks
 
-def emit_material(name, mode):
-    """A bake material whose emission is the object-space position over 1000 plus a half (position), or colour."""
+def emit_material(name, colour):
+    """A bake material that gives off colour."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
-    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     em = nt.nodes.new("ShaderNodeEmission")
-    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-    if mode == "position":
-        geo = nt.nodes.new("ShaderNodeNewGeometry")
-        mapping = nt.nodes.new("ShaderNodeVectorMath")
-        mapping.operation = "MULTIPLY_ADD"
-        mapping.inputs[1].default_value = (0.001, 0.001, 0.001)
-        mapping.inputs[2].default_value = (0.5, 0.5, 0.5)
-        nt.links.new(geo.outputs["Position"], mapping.inputs[0])
-        nt.links.new(mapping.outputs["Vector"], em.inputs["Color"])
-    else:
-        em.inputs["Color"].default_value = (*mode, 1.0)
-    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
-    nt.nodes.remove(bsdf)
+    em.inputs["Color"].default_value = (*colour, 1.0)
+    nt.links.new(em.outputs["Emission"], next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
+    nt.nodes.remove(next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"))
     return mat
 
 
-def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin, size=2048, is_car=None, raw=False):
-    """Bakes each atlas texel's position and whether it is canvas (canvas_faces: per object, per polygon), then
-    writes <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour 1 to 3
-    (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
-    texels is_fin(x, y, z) finds on a fin. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
-    is_car(x, y, z) finds on a gallery. z and a wander with the position; with raw, a layout also takes raw=(z, a)
-    before the wander."""
+def bake_canvas(B, objs, canvas_faces, out_dir, everything, name, size=2048):
+    """Bakes which atlas texels are canvas (canvas_faces: per object, per polygon) into <name>_canvas.jpg.bin, what paint()
+    needs beside the model file."""
     atlas_mat = objs[0].data.materials[0]
-    pos_mat = emit_material("mask_position", "position")
-    kind_mats = [emit_material("mask_other", (0.0, 0.0, 0.0)), emit_material("mask_canvas", (1.0, 0.0, 0.0))]
-    imgs = {k: bpy.data.images.new("mask_" + k, size, size, alpha=True, float_buffer=True) for k in ("position", "kind")}
-    for img in imgs.values():
-        img.colorspace_settings.name = "Non-Color"
+    kind_mats = [emit_material("mask_other", (0.0, 0.0, 0.0)), emit_material("mask_canvas", (1.0, 1.0, 1.0))]
+    img = bpy.data.images.new("mask_kind", size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
     scene = bpy.context.scene
     keep = scene.cycles.samples
     scene.cycles.samples = 1
-    for o in objs:
-        o.data.materials.clear()
-        o.data.materials.append(pos_mat)
-    B._bake([objs], everything, imgs["position"], "EMIT")
     for o in objs:
         o.data.materials.clear()
         for mat in kind_mats:
@@ -1732,7 +1857,7 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin
         if len(flags) != len(o.data.polygons):
             raise SystemExit("%s: %d faces built, %d in the mesh" % (o.name, len(flags), len(o.data.polygons)))
         o.data.polygons.foreach_set("material_index", [1 if f else 0 for f in flags])
-    B._bake([objs], everything, imgs["kind"], "EMIT")
+    B._bake([objs], everything, img, "EMIT")
     scene.cycles.samples = keep
     for o in everything:
         o.hide_render = False
@@ -1740,12 +1865,109 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin
         o.data.materials.clear()
         o.data.materials.append(atlas_mat)
         o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
-    pos = (B._pixels(imgs["position"])[:, :, :3] - 0.5) * 1000.0
-    kind = B._pixels(imgs["kind"])
-    covered = kind[:, :, 3] > 0.5
-    painted = kind[:, :, 0] > 0.5
-    # Blender's (X, Y, Z) is the gamez (X, -Z, Y).
-    x, y, z = pos[:, :, 0], pos[:, :, 2], -pos[:, :, 1]
+    px = B._pixels(img)
+    bpy.data.images.remove(img)
+    B._write_jpeg(os.path.join(out_dir, name + "_canvas.jpg.bin"), B._dilate(px[:, :, :3], px[:, :, 3] > 0.5, steps=6), 90)
+
+
+def places(path, stem, size, wanted):
+    """Where each texel of atlas stem lies on the hull, read off the model file at path for its nodes named by wanted: the
+    place (x, y, z) in the gamez frame, the texel's side in metres (0 where no face covers it) and whether its node is a
+    stand-in. Row 0 is the bottom, as B._write_jpeg takes it."""
+    with open(path, "rb") as f:
+        data = f.read()
+    n = struct.unpack_from("<I", data, 12)[0]
+    doc, blob = json.loads(data[20:20 + n]), data[28 + n:]
+
+    def read(i):
+        a = doc["accessors"][i]
+        v = doc["bufferViews"][a["bufferView"]]
+        kind = {5126: np.float32, 5123: np.uint16, 5125: np.uint32}[a["componentType"]]
+        wide = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]]
+        if v.get("byteStride", wide * kind().nbytes) != wide * kind().nbytes:
+            raise SystemExit("%s: interleaved vertices" % path)
+        return np.frombuffer(blob, kind, a["count"] * wide, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, wide)
+
+    at, side, coarse = np.zeros((size, size, 3), np.float32), np.zeros((size, size), np.float32), np.zeros((size, size), bool)
+    for node in doc["nodes"]:
+        if "mesh" not in node or not wanted(node["name"]):
+            continue
+        if "rotation" in node or "scale" in node:
+            raise SystemExit("%s: %s is turned or scaled, its place is not read" % (path, node["name"]))
+        for prim in doc["meshes"][node["mesh"]]["primitives"]:
+            if doc["materials"][prim["material"]]["name"] != stem:
+                continue
+            tri = read(prim["indices"]).reshape(-1, 3)
+            points = read(prim["attributes"]["POSITION"])[tri].astype(float) + np.array(node.get("translation", (0.0, 0.0, 0.0)))
+            uv = read(prim["attributes"]["TEXCOORD_0"])[tri].astype(float) * (size, -size) + (0.0, size)
+            for p, q in zip(points, uv):
+                e, f = q[1] - q[0], q[2] - q[0]
+                area = e[0] * f[1] - e[1] * f[0]
+                if abs(area) < 1e-9:
+                    continue
+                x0, y0 = np.maximum(np.floor(q.min(axis=0)).astype(int) - 1, 0)
+                x1, y1 = np.minimum(np.ceil(q.max(axis=0)).astype(int) + 1, size)
+                dx, dy = np.meshgrid(np.arange(x0, x1) + 0.5 - q[0][0], np.arange(y0, y1) + 0.5 - q[0][1])
+                u, v = (dx * f[1] - dy * f[0]) / area, (e[0] * dy - e[1] * dx) / area
+                # Half a texel over each edge, so two faces that share one leave no gap.
+                reach = 0.5 * max(np.hypot(*e), np.hypot(*f), np.hypot(*(f - e))) / abs(area)
+                inside = (u >= -reach) & (v >= -reach) & (u + v <= 1.0 + reach)
+                box_ = (slice(y0, y1), slice(x0, x1))
+                at[box_][inside] = (p[0] + u[..., None] * (p[1] - p[0]) + v[..., None] * (p[2] - p[0]))[inside]
+                side[box_][inside] = math.sqrt(np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0])) / abs(area))
+                coarse[box_][inside] = node["name"] in ("mid", "far")
+    return at, side, coarse
+
+
+LINE_HALF = 0.6     # half a canvas line's width, metres
+LINE_SHADE = 0.68   # a line's brightness over the canvas's
+
+
+def line_shade(H, at, side, coarse):
+    """The canvas lines as a brightness over each texel: H.tapes from bow to stern, spaced evenly from the waist and narrowing
+    where they draw together, and with H.seams a ring between each two gas bags."""
+    x, y, z = at[:, :, 0], at[:, :, 1], at[:, :, 2]
+    along = np.linspace(-H.L, H.L, 4001)
+    k = np.interp(z, along, [H.prof(float(v)) for v in along])
+    safe = np.maximum(k, 1e-3)
+    th = np.arctan2(y / H.RY, x / H.RX)
+    step = 2 * math.pi / H.tapes
+    metres = np.hypot(H.RX * np.sin(th), H.RY * np.cos(th)) * safe
+    texel = np.maximum(side, 1e-3)
+    half = np.minimum(LINE_HALF, 0.25 * math.pi / H.tapes * H.RX * k)
+    cover = np.clip((half - np.abs(th - np.round(th / step) * step) * metres) / texel + 0.5, 0.0, 1.0)
+    for seam in H.sect[1:-1] if H.seams else ():
+        cover = np.maximum(cover, np.clip((LINE_HALF - np.abs(z - seam)) / texel + 0.5, 0.0, 1.0))
+    # Only the envelope's own skin: a gas bag's dome lies inside it, and a stand-in is a coarser polygon round it.
+    skin = (side > 0) & (k > 0.03) & (np.hypot(x / H.RX, y / H.RY) / safe > np.where(coarse, 0.95, 0.985))
+    return 1.0 - (1.0 - LINE_SHADE) * cover * skin
+
+
+def paint(H, name, out_dir, layouts, is_fin, is_car=None, raw=False, size=2048, line_size=4096):
+    """Draws the hull's paint files off its model file and canvas map, with no bake: the canvas lines (line_shade) into
+    <name>_lines.jpg.bin, and <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour
+    1 to 3 (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
+    texels is_fin(x, y, z) finds on a fin. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
+    is_car(x, y, z) finds on a gallery. z and a wander with the position; with raw, a layout also takes raw=(z, a)
+    before the wander."""
+    import model_bake as B
+    path = os.path.join(out_dir, name + ".glb.bin")
+    at, side, coarse = places(path, name, line_size, lambda n: n.startswith("envelope") or n in ("mid", "far"))
+    shade = line_shade(H, at, side, coarse)
+    drawn = float((shade < 0.9).sum()) / max(1, int((side > 0).sum()))
+    if not 0.005 < drawn < 0.25:
+        raise SystemExit("%s: the canvas lines cover %.1f%% of the envelope" % (name, 100 * drawn))
+    B._write_jpeg(os.path.join(out_dir, name + "_lines.jpg.bin"), B._dilate(np.repeat(shade[:, :, None], 3, axis=2), side > 0, steps=6), 90)
+
+    at, side, _ = places(path, name, size, lambda n: not n.startswith("frame"))
+    covered = side > 0
+    img = bpy.data.images.load(os.path.join(out_dir, name + "_canvas.jpg.bin"))
+    img.colorspace_settings.name = "Non-Color"
+    if tuple(img.size) != (size, size):
+        raise SystemExit("%s_canvas.jpg.bin is %d by %d, %d expected" % (name, img.size[0], img.size[1], size))
+    painted = covered & (B._pixels(img)[:, :, 0] > 0.5)
+    bpy.data.images.remove(img)
+    x, y, z = (at[:, :, i].astype(float) for i in range(3))
     fin = painted & is_fin(x, y, z)
     a = np.degrees(np.arctan2(y, np.abs(x)))
     th = np.arctan2(y, x)
@@ -1757,10 +1979,7 @@ def bake_masks(B, objs, canvas_faces, out_dir, everything, name, layouts, is_fin
     for layout, fn in layouts.items():
         slot = np.where(painted, fn(zz, aa, th, fin, **extra) if car is None else fn(zz, aa, th, fin, car, **extra), 0)
         rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
-        rgb = B._dilate(rgb, covered, steps=6)
-        B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), rgb, 90)
-    for img in imgs.values():
-        bpy.data.images.remove(img)
+        B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), B._dilate(rgb, covered, steps=6), 90)
 
 
 def bake_plate_mask(B, objs, plate_faces, out_path, everything, size=2048):
@@ -1859,6 +2078,7 @@ def arg_parser():
     p.add_argument("--render", help="folder for the review cells (a folder named for the model is made in it)")
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
     p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--paint-only", action="store_true", help="draw the canvas lines and the paint masks again off the model file, with no bake")
     p.add_argument("--hull-size", type=int, default=4096, help="the hull atlas's side in texels")
     p.add_argument("--fit-size", type=int, default=2048, help="the fittings atlas's side in texels")
     p.add_argument("--chapter")

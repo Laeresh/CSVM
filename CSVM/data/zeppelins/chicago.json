@@ -15,23 +15,23 @@
   "shape": {
     "beam": 80,
     "height": 78,
-    "bow": 0.07,
+    "bow": 0.13,
+    "nose": "fair",
     "stern": 0.32,
     "stern_power": 1.8,
     "stern_tip": 0,
     "fins": "fins_raked",
     "gondolas": [
-      { "from": 0.04, "to": 0.11, "width": 11, "height": 7 },
+      { "from": 0.07, "to": 0.14, "width": 11, "height": 7 },
       { "from": 0.36, "to": 0.80, "width": 18, "height": 7 }
     ],
     "engine_rows": [
-      { "from": 0.13, "to": 0.37, "count": 4, "height": -0.2 },
-      { "from": 0.57, "to": 0.81, "count": 4, "height": -0.2 }
+      { "from": 0.13, "to": 0.37, "count": 4, "height": -0.2, "size": "medium" },
+      { "from": 0.57, "to": 0.81, "count": 4, "height": -0.2, "size": "medium" }
     ],
     "logo": { "at": 0.47, "half": 14, "above": 8 },
     "hooks": [
-      { "kind": "side", "at": 0.55, "flank": "starboard" },
-      { "kind": "stern", "at": 1.08 }
+      { "kind": "side", "at": 0.55, "flank": "starboard" }
     ],
     "bay_doors": [ 0.66 ],
     "hangars": [

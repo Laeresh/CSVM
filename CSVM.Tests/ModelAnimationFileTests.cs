@@ -40,7 +40,7 @@ public class ModelAnimationFileTests
     /// each on its hinge. Every other part stands at the model's origin.</summary>
     [Theory]
     [InlineData("cargo_hull", "crane_side", "crane_stern", "crane_trapeze")]
-    [InlineData("chicago", "bay_doors", "crane_side", "crane_stern", "open_hangar0")]
+    [InlineData("chicago", "bay_doors", "crane_side", "open_hangar0")]
     [InlineData("echo", "crane_trapeze", "open_hangar0")]
     [InlineData("imperial", "crane_trapeze", "open_hangar0", "open_hangar1")]
     public void AZeppelinCarriesOneActionPerCrane(string model, params string[] actions)
@@ -80,6 +80,23 @@ public class ModelAnimationFileTests
                 .Max(s => doc.RootElement.GetProperty("accessors")[s.GetProperty("input").GetInt32()].GetProperty("max")[0].GetSingle());
             Assert.Equal(4f, end, 0.01f);
         }
+    }
+
+    /// <summary>A trapeze in a hangar bay rises straight into it, and the one action shuts that bay's own leaves after it.</summary>
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("san_jacinto")]
+    public void ATrapezeInAHangarBayShutsItsLeaves(string model)
+    {
+        using var doc = Json(model);
+        var nodes = doc.RootElement.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("name").GetString()).ToList();
+        string[] Moved(string action) => doc.RootElement.GetProperty("animations").EnumerateArray()
+            .Single(a => a.GetProperty("name").GetString() == action).GetProperty("channels").EnumerateArray()
+            .Select(c => $"{nodes[c.GetProperty("target").GetProperty("node").GetInt32()]} {c.GetProperty("target").GetProperty("path").GetString()}")
+            .Order(StringComparer.Ordinal).ToArray();
+        string[] leaves = { "hangar1_door_l rotation", "hangar1_door_r rotation" };
+        Assert.Equal(leaves.Prepend("crane_trapeze_arm translation"), Moved("crane_trapeze"));
+        Assert.Equal(leaves, Moved("open_hangar1"));
     }
 
     /// <summary>A model that authors no action writes no animation, and every node stands at the model's origin.</summary>

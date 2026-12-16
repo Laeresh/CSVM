@@ -8,13 +8,21 @@
     "engines": 12,
     "engine_note": "Dynometric V16 440Hp",
     "mph": 84,
-    "lift_tons": 192.7
+    "lift_tons": 192.7,
+    "turrets": [
+      { "count": 12, "kind": "gun", "place": "outrigger", "calibre": ".30" },
+      { "count": 3, "kind": "gun", "place": "gondola", "calibre": ".30" },
+      { "count": 1, "kind": "flak", "place": "nose" },
+      { "count": 1, "kind": "flak", "place": "dorsal" }
+    ],
+    "siege_guns": { "sets": 2, "calibre": "4in" }
   },
   "shape": {
     "beam": 55.5,
     "height": 55.5,
-    "bow": 0.13,
-    "stern": 0.32,
+    "bow": 0.18,
+    "nose": "fair",
+    "stern": 0.36,
     "stern_power": 1.5,
     "stern_tip": 0,
     "fins": "fins_fish",
@@ -22,20 +30,26 @@
       { "from": 0.15, "to": 0.47, "width": 14, "height": 7, "form": "streamlined" }
     ],
     "engine_rows": [
-      { "from": 0.22, "to": 0.55, "count": 3, "height": 0.5 },
-      { "from": 0.27, "to": 0.6, "count": 3, "height": -0.55 }
+      { "from": 0.22, "to": 0.55, "count": 3, "height": 0.5, "size": "medium" },
+      { "from": 0.27, "to": 0.6, "count": 3, "height": -0.55, "size": "medium" }
     ],
     "hooks": [
       { "kind": "trapeze", "at": 0.11 },
       { "kind": "side", "at": 0.22, "flank": "starboard" }
+    ],
+    "batteries": [
+      { "at": [0.27, 0.3, 0.435], "height": -0.05 },
+      { "at": [0.485, 0.7, 0.73], "height": -0.05 }
     ],
     "bay_doors": [0.38],
     "logo": { "at": 0.16, "half": 11, "above": 6 },
     "masks": {
       "nation": [
         {
-          "name": "liberty", "owners": ["Empire State"], "base": 1, "fins": 1,
-          "areas": []
+          "name": "liberty", "owners": ["Empire State"], "base": 0, "fins": 0,
+          "areas": [
+            { "colour": 1, "stations": [0.0, 1.0], "above": [-16, -16], "below": [16, 16], "clean": true }
+          ]
         },
         {
           "name": "appalachia", "base": 1, "fins": 2,

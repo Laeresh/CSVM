@@ -32,6 +32,9 @@ internal sealed class OppositionStage
     // How far ahead of P1 a --zeppelin= hull starts, metres: the whole hull in view at the start.
     internal const float FlaggedZeppelinAheadM = 1200f;
 
+    // The same for the zeppelin lab's, near enough that the haze leaves its paint clear.
+    internal const float LabZeppelinAheadM = 600f;
+
     // The faction a --zeppelin= hull wears without an owner: a pirate gang, the side a hull is shot at for.
     internal const string FlaggedZeppelinOwner = "black-hat";
 
@@ -282,7 +285,7 @@ internal sealed class OppositionStage
             zeppelins.WireCannons(projectiles, weaponDefs);
 
             // No script engages a --zeppelin= hull's broadside, so it is engaged from the start.
-            if (_flaggedHull != null)
+            if (_flaggedHull != null && !spec.World.ZeppelinLab)
                 zeppelins.SetCannonsEngaged(held[0].Def.Node, true, "--zeppelin=");
         }
         // B14: the zeppelin sub-parts are the one thing that makes a structure selectable. The
@@ -296,14 +299,16 @@ internal sealed class OppositionStage
     /// <summary><c>--zeppelin=</c>'s hull for <see cref="BuildZeppelins"/>, built in its owner's colours on the enemy team.
     /// It flies the route of the flown mission's first zeppelin record whose net resolves. It starts
     /// 1200 m ahead of P1 at P1's height, broadside on. Null, with one log line, where
-    /// it cannot fly; the session flies on without it.</summary>
+    /// it cannot fly; the session flies on without it. The zeppelin lab's hull stands half as far, neutral, with no planes to launch.</summary>
     public IReadOnlyList<CareerHull>? FlaggedZeppelin(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals, bool ownZeppelins)
     {
         var spec = _in.Spec;
-        if (spec.World.ZeppelinClass is not { } name)
+        var lab = spec.World.ZeppelinLab ? LabZeppelin(spec.World) : null;
+        if ((lab?.Class ?? spec.World.ZeppelinClass) is not { } name)
             return null;
         string model = $"{GeneratedModels.Folder}/{name}.glb.bin";
-        var owner = Factions.Shipped.Of(spec.World.ZeppelinOwner ?? FlaggedZeppelinOwner);
+        string ownerId = lab?.Owner ?? spec.World.ZeppelinOwner ?? FlaggedZeppelinOwner;
+        var owner = Factions.Shipped.Of(ownerId);
         var classes = ZeppelinCatalogue.Shipped.Classes;
         List<ZeppelinDef> records;
         List<AiNet> nets;
@@ -318,10 +323,10 @@ internal sealed class OppositionStage
         }
 
         var borrowed = records.FirstOrDefault(d => AiNets.ByName(nets, d.Net) != null);
-        string? refused = ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || spec.World.Zep != null ? "this session places zeppelins of its own"
+        string? refused = ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || (spec.World.Zep != null && lab == null) ? "this session places zeppelins of its own"
             : !classes.TryGetValue(name, out var cls) ? $"'{name}' is no zeppelin class (known: {string.Join(", ", classes.Keys.Order(StringComparer.Ordinal))})"
             : !Godot.FileAccess.FileExists(model) ? $"{name} has no model, {model} does not exist"
-            : owner == null ? $"'{spec.World.ZeppelinOwner}' is no faction id"
+            : owner == null ? $"'{ownerId}' is no faction id"
             : borrowed == null ? $"{spec.World.Chapter}/{spec.World.Mission} has no zeppelin record on a net to borrow a route from"
             : rigs.Count == 0 || rigs[0].Controller == null ? "there is no player to put it ahead of"
             : null;
@@ -336,7 +341,7 @@ internal sealed class OppositionStage
         var bow = ahead.Cross(Vector3.Up);
         var def = ZeppelinRigger.Record(classes[name], borrowed!) with
         {
-            Position = lead.WorldPosition + (ahead * FlaggedZeppelinAheadM),
+            Position = lead.WorldPosition + (ahead * (lab == null ? FlaggedZeppelinAheadM : LabZeppelinAheadM)),
             YawDeg = Mathf.RadToDeg(Mathf.Atan2(-bow.X, -bow.Z)),
             PitchDeg = 0f,
             Deactivated = false,
@@ -346,10 +351,16 @@ internal sealed class OppositionStage
         };
         // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
         _flaggedHull = _in.World is not { } world ? null
-            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals)
-            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals));
+            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, paint: lab?.Paint)
+            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), wires: lab?.Wires == true, paint: lab?.Paint);
         if (_flaggedHull == null)
             return null;
+        if (lab != null)
+        {
+            Log.Info("world", $"--zeppelin-lab={name}: in {owner!.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}), neutral");
+            return new[] { new CareerHull(def, AimAssist.NeutralTeam, def.Position) };
+        }
+
         _flaggedBays = ZeppelinRigger.Bays(classes[name], def, FlaggedBayMaxActive);
         _flaggedReserve = classes[name].Reserve;
         _flaggedPlanes = Factions.Shipped.AirframesOf(owner!.Id).Select(StockAirframes.Node).ToArray();
@@ -594,6 +605,10 @@ internal sealed class OppositionStage
         }
         return turrets;
     }
+
+    /// <summary>The hull the zeppelin lab stands: what its Respawn asked for, else <c>--zeppelin-lab=</c>'s.</summary>
+    internal static UI.Labs.ZeppelinLab.Choice LabZeppelin(WorldSpec world) =>
+        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner);
 
     // One placement slot per side on a ring about the grid origin, each squadron facing the centre.
     // Two sides therefore start 2 * SquadronRingRadiusM apart, which is AiModeMachine's decoded

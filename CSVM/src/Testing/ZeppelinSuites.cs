@@ -1574,11 +1574,85 @@ internal static class ZeppelinSuites
         };
     }
 
+    [Suite("zeppelin-lab",
+        "--zeppelin-lab=chicago stands Chicago alone on the empty stage, neutral, with the lab's panel open over it: a hook's crane swings "
+        + "out for a plane put on its approach, takes it in the hook-on volume and lets it go without taking it straight back, an animation "
+        + "plays to its end and back, a destroyed part's pool is spent, the free camera holds the plane and hands it back its speed, and what a "
+        + "respawn asked for outranks the flag's class in the next session")]
+    internal static void ZeppelinLabFlag(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        UI.Labs.ZeppelinLab? LabOf(Launch.GameSession session) => session.FindChild("zeppelin_lab", recursive: true, owned: false) as UI.Labs.ZeppelinLab;
+        var asked = new UI.Labs.ZeppelinLab.Choice("imperial", "black-hat", Wires: true);
+        try
+        {
+            FlyFlag(ctx, "--zeppelin-lab=chicago", session =>
+            {
+                var world = session.WorldRuntime;
+                var hull = world?.FindNodes("chicago").FirstOrDefault();
+                ctx.Check(LabOf(session) != null && hull != null && session.ZeppelinHulls?.LiveCount == 1, $"the lab stands over one hull, Chicago");
+                if (LabOf(session) is not { } lab || hull == null || session.Rigs[0].Controller is not { } plane)
+                    return;
+                var hook = lab.Hooks[0];
+                var hooks = ZeppelinHooks.Of(hull, world!)!;
+                var animations = ModelAnimations.Of(hull)!;
+                lab.PutOnApproach(hook);
+                lab.Step();
+                ctx.Check(!animations.Finished(hook.Animation!) && lab.HookedOn == null, $"a plane put on the {hook.Kind}'s approach swings its crane out and is not taken yet");
+                Steps(animations, hooks.LengthOf(hook) + 0.1f);
+                var dock = hooks.Frame(hook);
+                plane.Activate(dock.Origin + (dock.Basis.Z * 10f), dock.Origin, -dock.Basis.Z * 45f);
+                lab.Step();
+                float under = hook.Point.GlobalPosition.Y - plane.WorldPosition.Y;
+                ctx.Check(lab.HookedOn == hook && plane.Held && under is > 1f and < 2f && plane.WorldPosition.DistanceTo(hook.Point.GlobalPosition) < 2f, $"in the hook-on volume the plane hangs on the hook, {under:0.0} m under its point");
+                lab.Release();
+                lab.Step();
+                ctx.Check(lab.HookedOn == null && !plane.Held && plane.WorldVelocity.Length() > 40f, $"released, it flies off at {plane.WorldVelocity.Length():0} m/s and is not taken straight back");
+
+                float speed = plane.WorldVelocity.Length();
+                lab.Look(true);
+                bool held = plane.Held && plane.CameraOwned;
+                lab.Look(false);
+                ctx.Check(held && !plane.Held && !plane.CameraOwned && Mathf.Abs(plane.WorldVelocity.Length() - speed) < 1f, $"the free camera holds the plane and gives it back at its speed");
+
+                string played = lab.Animations[0];
+                lab.Play(played);
+                Steps(animations, animations.LengthOf(played)!.Value + 0.1f);
+                float atEnd = animations.Off(played);
+                lab.Play(played);
+                Steps(animations, animations.LengthOf(played)!.Value + 0.1f);
+                ctx.Check(atEnd < 0.01f && animations.Off(played, backward: true) < 0.01f, $"{played} plays to its end and back");
+
+                int before = lab.Parts.Count(p => p.Status == DestructibleRegistry.State.Destroyed);
+                var part = lab.Parts.First(p => p.DamageNode.Name.ToString().Contains("eng", System.StringComparison.OrdinalIgnoreCase));
+                lab.Destroy(part);
+                ctx.Check(before == 0 && part.Status == DestructibleRegistry.State.Destroyed, $"{part.DamageNode.Name} of {lab.Parts.Count} part(s) is destroyed");
+
+                var effects = session.FindChild("world_effects", recursive: true, owned: false);
+                int Staged(string effect) => effects?.FindChildren($"*{effect}*", owned: false).Count ?? 0;
+                ctx.Check(Staged(GeneratedEffects.SmallBlast) > 0 && Staged(GeneratedEffects.LargeBlast) > 0,
+                    $"a shipped chapter's effects hold the blasts a hull's parts die in ({Staged(GeneratedEffects.SmallBlast)} small, {Staged(GeneratedEffects.LargeBlast)} large)");
+
+                bool restarted = false;
+                var other = new UI.Labs.ZeppelinLab(world!, hull, asked, plane, session.Rigs[0].Camera, () => restarted = true);
+                ctx.Check(other.Respawn(asked) && restarted && UI.Labs.ZeppelinLab.Asked == asked, $"a respawn restarts the session on its pick");
+                other.Free();
+            });
+            FlyFlag(ctx, "--zeppelin-lab=chicago", session =>
+                ctx.Check(session.ZeppelinHulls?.NodeAt(0) == "imperial" && LabOf(session)?.Hooks.Count > 0, $"the next session stands the hull asked for ({session.ZeppelinHulls?.NodeAt(0) ?? "none"})"));
+        }
+        finally
+        {
+            UI.Labs.ZeppelinLab.Asked = null;
+        }
+    }
+
     [Suite("zeppelin-class-flag",
         "--zeppelin=cargo_hull in C1's free flight builds the cargo zeppelin 1200 m ahead of the player on the enemy team, "
         + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live, firing the chapter's AA gun; "
         + "--zeppelin=echo builds Echo with six double .50 turrets that fire wep_150 at a hostile in arc and go quiet when their pool is spent; "
-        + "Echo's trapeze and Chicago's side and stern cranes stand stowed, swing out to where their approach's hook-on volume hangs, "
+        + "Echo's trapeze and Chicago's side crane stand stowed, swing out to where their approach's hook-on volume hangs, "
         + "their hook points carried with them, and stow again, and Chicago's bay doors open while a plane hangs and shut after; "
         + "--zeppelin=stonewall builds Stonewall with its broadside engaged at the player: the facing flank's battery runs its own deploy action to its end pose on the sim clock and volleys wep_28 at the class's calibre factor while the far flank stays stowed, a gun shot dead leaves the next volley a round short, the battery retracts once the player is out of range, and its nose flak turret fires wep_27 at the player ahead of it; "
         + "an unknown class builds no hull and the session flies on")]
@@ -1652,7 +1726,7 @@ internal static class ZeppelinSuites
                 return;
             }
 
-            HooksSwing(ctx, session, host, "side", "stern");
+            HooksSwing(ctx, session, host, "side");
             var animations = ModelAnimations.Of(host);
             var hooks = ZeppelinHooks.Of(host, session.WorldRuntime);
             var leaves = new[] { "bay_door0_l", "bay_door0_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
@@ -1861,6 +1935,15 @@ internal static class ZeppelinSuites
             var drones = Loops("snd_zepengine");
             ctx.Check(drones.Count == cls.Engines && drones.All(d => System.Text.RegularExpressions.Regex.IsMatch(AnimRuntime.NameOf(d.Host!), @"^[lr]eng\d+_prop$") && d.Playing),
                 $"each of Echo's {cls.Engines} engines plays snd_zepengine on its propeller: {string.Join(", ", drones.Select(d => $"{AnimRuntime.NameOf(d.Host!)} {(d.Playing ? "playing" : "silent")}"))}");
+
+            var discs = drones.Select(d =>
+            {
+                var blur = d.Host!.GetNode<MeshInstance3D>("blur");
+                var blades = d.Host.GetChildren().OfType<MeshInstance3D>().First(m => m.Name != "blur");
+                float reach = blades.Mesh.GetFaces().Max(v => ((blades.Transform * v) - blur.Position) is var off ? new Vector2(off.X, off.Y).Length() : 0f);
+                return (Disc: ((QuadMesh)blur.Mesh).Size.X, Reach: reach);
+            }).ToList();
+            ctx.Check(discs.All(d => Mathf.Abs(d.Disc - (2f * d.Reach)) < 0.05f * d.Disc), $"each propeller's blur disc is as wide as its blades reach: {string.Join(", ", discs.Select(d => $"{d.Disc:0.0} m over blades {d.Reach:0.0} m from the hub"))}");
 
             var nacelle = (Node3D)host.FindChild("leng1", recursive: false, owned: false);
             session.WorldRuntime!.DamageAt(nacelle, 1e6f, player.PlayerIndex);
@@ -2128,17 +2211,17 @@ internal static class ZeppelinSuites
             $"{host.Name}'s {turret.Site?.GetMeta("part")} fires {turret.ShotsFired} round(s) of {turret.Weapon.Id} ({weapon} wanted) at the player in its arc (gate {turret.Gate})");
     }
 
-    // The hull's shared reserve is spent down to keep. Its first bay's doors then open on the sim clock, and its owner's
-    // planes drop from the bay's origin on the enemy team. Never more than max_active fly at once, and none past the reserve.
+    // The hull's shared reserve is spent down to keep. Its bays' doors then open on the sim clock, and its owner's
+    // planes drop from a bay's origin on the enemy team. Never more than max_active fly at once, and none past the reserve.
     private static void BayLaunches(TestContext ctx, Launch.GameSession session, Node3D host, AiGeneratorRuntime generators, LaunchReserve reserve, int keep)
     {
         const int MaxActive = 2;
         var anims = ModelAnimations.Of(host);
-        var origin = host.FindChild("hangar0_origin", recursive: true, owned: false) as Node3D;
+        var origins = Enumerable.Range(0, 4).Select(i => host.FindChild($"hangar{i}_origin", recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
         var leaves = new[] { "hangar0_door_l", "hangar0_door_r" }.Select(n => host.FindChild(n, recursive: true, owned: false) as Node3D).OfType<Node3D>().ToList();
-        if (anims == null || origin == null || leaves.Count != 2)
+        if (anims == null || origins.Count == 0 || leaves.Count != 2)
         {
-            ctx.Check(false, $"the bay's origin ({origin != null}), leaves ({leaves.Count}) and animations ({anims != null}) are built");
+            ctx.Check(false, $"the bays' origins ({origins.Count}), leaves ({leaves.Count}) and animations ({anims != null}) are built");
             return;
         }
 
@@ -2153,7 +2236,7 @@ internal static class ZeppelinSuites
         {
             launched.Add(plane);
             plane.Downed += (_, _) => down.Add(plane);
-            offOrigin = Mathf.Max(offOrigin, launch.Position.DistanceTo(origin.GlobalPosition));
+            offOrigin = Mathf.Max(offOrigin, origins.Min(o => launch.Position.DistanceTo(o.GlobalPosition)));
         };
         float opened = 0f;
         int aloft = 0;
@@ -2170,7 +2253,7 @@ internal static class ZeppelinSuites
         int held = launched.Count;
         int enemy = Session.InstantAction.InstantActionRuntime.EnemyTeam;
         ctx.Check(held == first && opened > 85f && offOrigin < 1f && launched.All(p => p.Team == enemy && planes.Any(n => p.Name.ToString().StartsWith(n, System.StringComparison.Ordinal))),
-            $"the doors open {opened:0} deg and {first} plane(s) drop from the bay's origin ({offOrigin:0.00} m off) on the enemy team as {FlagOwner}'s planes: {string.Join(", ", launched.Select(p => $"{p.Name} team {p.Team}"))}; the bay then holds ({held} launched after 15 s more, {reserve.Remaining} of the reserve left)");
+            $"the doors open {opened:0} deg and {first} plane(s) drop from a bay's origin ({offOrigin:0.00} m off) on the enemy team as {FlagOwner}'s planes: {string.Join(", ", launched.Select(p => $"{p.Name} team {p.Team}"))}; the bay then holds ({held} launched after 15 s more, {reserve.Remaining} of the reserve left)");
         if (keep <= MaxActive || launched.Count == 0)
         {
             ctx.Check(reserve.Remaining == 0, $"with the reserve spent ({reserve.Remaining} left) and {MaxActive - held} more allowed aloft, none follows");
@@ -2237,6 +2320,9 @@ internal static class ZeppelinSuites
             hooks.Swing(hook, false);
             Steps(animations, hooks.LengthOf(hook) + 0.1f);
             float back = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
+            float lead = hook.Approach.StartM / hooks.LengthOf(hook);
+            ctx.Check(lead >= Session.Career.Boarding.Approach.MaxSpeedMps,
+                $"{host.Name}'s {hook.Kind} crane stands out in time for a plane at {lead:0} m/s, the boarding band's {Session.Career.Boarding.Approach.MaxSpeedMps:0} m/s or more");
             ctx.Check(shut && onApproach && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
                 $"{host.Name}'s {hook.Kind} crane stands stowed, swings out for a plane on its approach ({onApproach}) in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
         }
@@ -2333,6 +2419,19 @@ internal static class ZeppelinSuites
         ctx.Check(live.All(c => c.State == ZeppelinCannonState.Stowed) && anims.Finished(action) && gun.Position.DistanceTo(rest) < 0.05f && Mathf.Abs(door.Rotation.Z) < 0.02f
                 && zeps.BroadsideShotsOf(node) == before,
             $"with the player out of range the battery holds fire and retracts: {string.Join(",", live.Select(c => $"{c.Record.Node} {c.State}"))}, the gun {gun.Position.DistanceTo(rest):0.##} m off its rest");
+
+        // The gas bag under the watched gun dies and takes the gun standing on it, casemate and door, and no other bag's.
+        var bags = world.Destructibles.All.Where(d => d.Gasbag && host.IsAncestorOf(d.DamageNode)).ToList();
+        int BagOf(Node3D part) => bags.Select((b, i) => (Off: Mathf.Abs(host.ToLocal(b.Centre).Z - part.Position.Z), i)).Min().i;
+        bool Stands(string name) => new[] { name + "_case", name + "_door" }.All(n => Part(n) is { Visible: true }) && Part(name)!.FindChild("skin", recursive: false, owned: false) is Node3D { Visible: true };
+        bool Gone(string name) => new[] { name + "_case", name + "_door" }.All(n => Part(n) is { Visible: false }) && Part(name)!.FindChild("skin", recursive: false, owned: false) is Node3D { Visible: false };
+        int bag = BagOf(gun);
+        var names = bs.Cannons.Select(c => c.Record.Node).Where(n => n != lead.Name.ToString()).ToList();
+        bool stood = names.All(Stands);
+        world.DamageAt(bags[bag].DamageNode, 1e6f, player.PlayerIndex);
+        Hold(session, host, () => Abeam(5000f), 1.5f);
+        ctx.Check(stood && names.All(n => BagOf(Part(n)!) == bag ? Gone(n) : Stands(n)),
+            $"gas bag {bag} dead takes its guns with their casemates and doors, the rest stand: {string.Join(", ", names.Select(n => $"{n} on bag {BagOf(Part(n)!)} {(Gone(n) ? "gone" : "stands")}"))}");
     }
 
     // Long enough for the dock glide's exponential to close whatever the hold latched at: 40 s

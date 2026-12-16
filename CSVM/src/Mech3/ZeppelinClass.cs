@@ -139,7 +139,7 @@ public sealed record ZeppelinClass
         var siege = Opt("siege_guns") is { } sg ? Fields(sg, $"{at}.siege_guns", "sets", "calibre", "guns") : (JsonElement?)null;
         var numbers = new Dictionary<string, double?>(StringComparer.Ordinal)
         {
-            ["length_m"] = Opt("length_ft") is { } ft ? Feet(ft, $"{at}.length_ft") * rules.FeetToM : null,
+            ["length_m"] = Opt("length_ft") is { } ft ? Feet(ft, $"{at}.length_ft") * rules.FeetToM * rules.JournalScale : null,
             ["max_speed"] = Speed(Opt("speed"), Opt("mph"), template, rules, at),
             ["gas_bags"] = Opt("lift_tons") is { } tons
                 ? Math.Floor((Tons(tons, $"{at}.lift_tons") / rules.TonsPerGasBag) + 1 - rules.GasBagRoundUpFrom)

@@ -20,9 +20,10 @@
   "shape": {
     "beam": 54,
     "height": 54,
-    "bow": 0.16,
-    "stern": 0.3,
-    "stern_power": 1.6,
+    "bow": 0.21,
+    "nose": "fair",
+    "stern": 0.38,
+    "stern_power": 1.8,
     "stern_tip": 0,
     "fins": "fins_star",
     "wires": true,
@@ -30,7 +31,7 @@
       { "from": 0.38, "to": 0.62, "width": 18, "height": 7, "form": "streamlined" }
     ],
     "engine_rows": [
-      { "from": 0.17, "to": 0.73, "count": 6, "height": 0.1 }
+      { "from": 0.17, "to": 0.73, "count": 6, "height": 0.1, "size": "medium" }
     ],
     "batteries": [
       { "at": [0.225, 0.565], "height": -0.35 }

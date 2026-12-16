@@ -2461,6 +2461,14 @@ public partial class GameSession : Node3D
         AnimRuntime? worldEffects = null;
         if (state.WorldScene != null && state.WorldRuntime != null)
         {
+            // A class hull's parts die in effects of our own, whose roots and sprites a shipped chapter does not hold.
+            if (_career != null || _spec.World.ZeppelinClass != null || _spec.World.Traffic)
+            {
+                GeneratedEffects.Stage(state.Gamez);
+                state.Gamez.TablesGrew();
+                GeneratedModels.AddTextures(state.Textures, GeneratedEffects.Stems);
+            }
+
             worldEffects = _worldEffectsFactory.EnsureWorldEffects(state.Gamez, state.WorldScene,
                 state.Textures, state.CrashProgram!, state.WorldRuntime, projectiles); // the rigs' graze reaction plays through the same runtime
         }
@@ -2885,6 +2893,7 @@ public partial class GameSession : Node3D
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
             _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
                 ?? opposition.TrafficHulls(state, _sessionTextures, _masterSeed, ownZeppelins: iaZeppelinRun));
+        _labs!.BuildZeppelinLab(state, _rigs, _zeppelins?.NodeAt(0), _restartSession);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched

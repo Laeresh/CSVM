@@ -47,6 +47,7 @@ public class CargoHullModelTests
         Assert.InRange(drawn.Count(d => d.Deck), 70, 130);
         Assert.All(drawn, d => Assert.Equal(d.Deck, d.Tail == "fins_h"));
         Assert.Equal(7, drawn.Select(d => d.Tail).Distinct().Count());
+        Assert.DoesNotContain(drawn, d => d.Crane == "stern" && d.Tail == "fins_long");
     }
 
     /// <summary>On a borrowed chapter record the cargo hull keeps the route, pose and motion and brings its own parts.</summary>
@@ -139,6 +140,8 @@ public class CargoHullModelTests
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, stem + "_n.jpg.bin")), stem);
         }
         Assert.Contains("logo", materials);
+        Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + "_lines.jpg.bin")));
+        Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + "_canvas.jpg.bin")));
         foreach (string layout in Layouts)
         {
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, $"{Name}_mask_{layout}.jpg.bin")), layout);

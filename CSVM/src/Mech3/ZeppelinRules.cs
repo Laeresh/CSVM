@@ -46,7 +46,7 @@ public sealed record ZeppelinRules
 {
     private static readonly string[] Keys =
     {
-        "speed_bands", "mph_to_mps", "feet_to_m", "tons_per_gas_bag", "gas_bag_round_up_from", "armor_words", "base_hp",
+        "speed_bands", "mph_to_mps", "feet_to_m", "journal_scale", "tons_per_gas_bag", "gas_bag_round_up_from", "armor_words", "base_hp",
         "armor_hp_factor", "penetration_tiers", "gun_weapons", "flak_weapon", "turret_places", "siege_damage_factor",
         "battery_guns", "squadron_aircraft", "size_classes", "lift_bands", "roles", "hooks",
     };
@@ -56,6 +56,9 @@ public sealed record ZeppelinRules
     public required float MphToMps { get; init; }
 
     public required float FeetToM { get; init; }
+
+    /// <summary>How much longer a hull is built than its journal figure, the factor the original's own hulls have.</summary>
+    public required float JournalScale { get; init; }
 
     public required float TonsPerGasBag { get; init; }
 
@@ -118,6 +121,7 @@ public sealed record ZeppelinRules
             SpeedBands = speedBands,
             MphToMps = Number(Get("mph_to_mps"), $"{file} mph_to_mps"),
             FeetToM = Number(Get("feet_to_m"), $"{file} feet_to_m"),
+            JournalScale = Number(Get("journal_scale"), $"{file} journal_scale"),
             TonsPerGasBag = Number(Get("tons_per_gas_bag"), $"{file} tons_per_gas_bag"),
             GasBagRoundUpFrom = Number(Get("gas_bag_round_up_from"), $"{file} gas_bag_round_up_from"),
             ArmorWords = Map(Get("armor_words"), $"{file} armor_words", (v, at) => v.ValueKind == JsonValueKind.Null ? (ArmorGrade?)null : Grade(Text(v, at), at)),

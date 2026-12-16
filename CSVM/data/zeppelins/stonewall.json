@@ -37,19 +37,20 @@
   "shape": {
     "beam": 82,
     "height": 80,
-    "bow": 0.06,
-    "stern": 0.22,
-    "stern_power": 1.5,
+    "bow": 0.28,
+    "nose": "fair",
+    "stern": 0.5,
+    "stern_power": 2.2,
     "stern_tip": 0,
     "fins": "fins_low",
     "gondolas": [
-      { "from": 0.07, "to": 0.13, "width": 9, "height": 6 }
+      { "from": 0.14, "to": 0.2, "width": 9, "height": 6 }
     ],
     "engine_rows": [
-      { "from": 0.26, "to": 0.38, "count": 2, "height": 0.2 },
-      { "from": 0.29, "to": 0.41, "count": 2, "height": -0.4 },
-      { "from": 0.56, "to": 0.68, "count": 2, "height": 0.2 },
-      { "from": 0.59, "to": 0.71, "count": 2, "height": -0.4 }
+      { "from": 0.26, "to": 0.38, "count": 2, "height": 0.2, "size": "medium" },
+      { "from": 0.29, "to": 0.41, "count": 2, "height": -0.4, "size": "medium" },
+      { "from": 0.56, "to": 0.68, "count": 2, "height": 0.2, "size": "medium" },
+      { "from": 0.59, "to": 0.71, "count": 2, "height": -0.4, "size": "medium" }
     ],
     "batteries": [
       { "at": [0.13, 0.47, 0.8], "height": -0.1 }

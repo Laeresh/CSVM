@@ -27,6 +27,10 @@ public sealed class ZeppelinHooks
     // An original hull's hook point, which a cargo raid boards on as a side crane's.
     private const string OriginalPoint = "hookpoint";
 
+    // How far under a hook point a plane's origin hangs. The original's films end 1.23 m under the Pandora's trapeze
+    // (pzhookup_player) and 1.34 m under the cargo zeppelin's crane (cghookup1), the airframe's own offset apart.
+    private const float HangM = 1.3f;
+
     private readonly Node3D _hull;
     private readonly ZeppelinRuntime? _zeppelins;
 
@@ -78,6 +82,14 @@ public sealed class ZeppelinHooks
     /// <summary>The frame <paramref name="hook"/>'s hook-on volume (<see cref="CSVM.Session.Career.Boarding.Approach"/>) and
     /// its approach hang in, from where its hook point stands deployed.</summary>
     public Transform3D Frame(HullHook hook) => hook.Approach.Frame(_hull.GlobalTransform * _deployed[hook]);
+
+    /// <summary>Where a plane hangs on <paramref name="hook"/> deployed, its nose along the hull's. The plane's own hook,
+    /// swung out (<see cref="CSVM.Session.Career.Mooring.SwingHook"/>), closes the gap and sets the airframe's offset.</summary>
+    public Transform3D Hung(HullHook hook)
+    {
+        var frame = Frame(hook);
+        return new Transform3D(frame.Basis, (_hull.GlobalTransform * _deployed[hook]).Origin - (frame.Basis.Y.Normalized() * HangM));
+    }
 
     /// <summary>Whether <paramref name="plane"/> is on <paramref name="hook"/>'s approach.</summary>
     public bool OnApproach(HullHook hook, Vector3 plane) => hook.Approach.Holds(Frame(hook), plane);

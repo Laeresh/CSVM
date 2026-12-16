@@ -44,10 +44,14 @@ public sealed class ZeppelinClassTests
     public void ImperialCarriesNineGasBags() => Assert.Equal((9, Rules.BaseBagHp), (Shipped("imperial").GasBags, Shipped("imperial").BagHp));
 
     [Fact]
-    public void SeventeenSixtyFeetIs536Metres() => Assert.Equal(536, Math.Round(Shipped("stonewall").LengthM));
+    public void SeventeenSixtyFeetIsBuilt708MetresLong() => Assert.Equal(708, Math.Round(Shipped("stonewall").LengthM));
 
     [Fact]
-    public void APrintedRangeOfFeetTakesItsMiddle() => Assert.Equal(290, Math.Round(Shipped("echo").LengthM));
+    public void APrintedRangeOfFeetTakesItsMiddle() => Assert.Equal(382, Math.Round(Shipped("echo").LengthM));
+
+    /// <summary>The cargo hull is the original's own size already, so the journal's scale does not touch it.</summary>
+    [Fact]
+    public void TheCargoHullKeepsItsOwnLength() => Assert.Equal(666f, Shipped("cargo_hull").LengthM);
 
     [Fact]
     public void AnMphMarkedWithAQuestionMarkIsIgnored() => Assert.Equal(34f, Shipped("echo").MaxSpeed);
@@ -75,7 +79,7 @@ public sealed class ZeppelinClassTests
     public void ImperialFliesTheAverageBandAndOneTrapeze()
     {
         var imperial = Shipped("imperial");
-        Assert.Equal((27f, 561, 18, ArmorGrade.None, 0, 0), (imperial.MaxSpeed, (int)Math.Round(imperial.LengthM), imperial.Engines, imperial.ArmorGrade, imperial.Turrets.Count, imperial.BatteriesPerFlank));
+        Assert.Equal((27f, 740, 18, ArmorGrade.None, 0, 0), (imperial.MaxSpeed, (int)Math.Round(imperial.LengthM), imperial.Engines, imperial.ArmorGrade, imperial.Turrets.Count, imperial.BatteriesPerFlank));
         Assert.Equal(new[] { ("trapeze", 0.54f) }, imperial.Hooks.Select(h => (h.Kind, h.At)));
     }
 
@@ -111,10 +115,10 @@ public sealed class ZeppelinClassTests
     public void TheFrigateAndTheDestroyerResolveTheirJournalFigures()
     {
         var frigate = Shipped("san_jacinto");
-        Assert.Equal((457, 5, 6, ArmorGrade.Average, 8, 2, 3, 1.25f, 18), ((int)Math.Round(frigate.LengthM), frigate.GasBags, frigate.Engines, frigate.ArmorGrade, frigate.Turrets.Count, frigate.BatteriesPerFlank, frigate.BatteryGuns, frigate.BatteryDamageFactor, frigate.Reserve));
+        Assert.Equal((604, 5, 6, ArmorGrade.Average, 8, 2, 3, 1.25f, 18), ((int)Math.Round(frigate.LengthM), frigate.GasBags, frigate.Engines, frigate.ArmorGrade, frigate.Turrets.Count, frigate.BatteriesPerFlank, frigate.BatteryGuns, frigate.BatteryDamageFactor, frigate.Reserve));
         Assert.Equal(45 * 0.44704, frigate.MaxSpeed, 3);
         var destroyer = Shipped("kyritz");
-        Assert.Equal((463, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
+        Assert.Equal((612, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
         Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal(("engine", ".40", 2), (t.Place, t.Calibre, t.Barrels)));
         Assert.Equal(new (string, string?)[] { ("nose", ".70"), ("tail", ".70") }, destroyer.Turrets.Skip(16).Select(t => (t.Place, t.Calibre)));
     }
@@ -125,20 +129,20 @@ public sealed class ZeppelinClassTests
     public void SealthAndLegacyResolveTheirJournalFigures()
     {
         var sealth = Shipped("sealth");
-        Assert.Equal((408, 3, 12, ArmorGrade.Average, 27f, 14, 1, 2, 0.5f, 18, true), ((int)Math.Round(sealth.LengthM), sealth.GasBags, sealth.Engines, sealth.ArmorGrade, sealth.MaxSpeed, sealth.Turrets.Count, sealth.BatteriesPerFlank, sealth.BatteryGuns, sealth.BatteryDamageFactor, sealth.Reserve, sealth.Wires));
+        Assert.Equal((539, 3, 12, ArmorGrade.Average, 27f, 14, 1, 2, 0.5f, 18, true), ((int)Math.Round(sealth.LengthM), sealth.GasBags, sealth.Engines, sealth.ArmorGrade, sealth.MaxSpeed, sealth.Turrets.Count, sealth.BatteriesPerFlank, sealth.BatteryGuns, sealth.BatteryDamageFactor, sealth.Reserve, sealth.Wires));
         var legacy = Shipped("legacy");
-        Assert.Equal((610, 7, 18, ArmorGrade.Average, 18f, 21, 1, 3, 1.5f, 72, false), ((int)Math.Round(legacy.LengthM), legacy.GasBags, legacy.Engines, legacy.ArmorGrade, legacy.MaxSpeed, legacy.Turrets.Count, legacy.BatteriesPerFlank, legacy.BatteryGuns, legacy.BatteryDamageFactor, legacy.Reserve, legacy.Wires));
+        Assert.Equal((805, 7, 18, ArmorGrade.Average, 18f, 21, 1, 3, 1.5f, 72, false), ((int)Math.Round(legacy.LengthM), legacy.GasBags, legacy.Engines, legacy.ArmorGrade, legacy.MaxSpeed, legacy.Turrets.Count, legacy.BatteriesPerFlank, legacy.BatteryGuns, legacy.BatteryDamageFactor, legacy.Reserve, legacy.Wires));
         Assert.Equal((9, 9), (legacy.Turrets.Count(t => t.Calibre == ".40"), legacy.Turrets.Count(t => t.Calibre == ".60")));
         Assert.Equal(new[] { "nose", "tail", "gondola" }, legacy.Turrets.Skip(18).Select(t => t.Place));
     }
 
-    /// <summary>Liberty prints 84 mph, faster than any band. It prints no weapons, armor or aircraft, so its Cargo role
-    /// sets the armor and it keeps no reserve.</summary>
+    /// <summary>Liberty prints 84 mph, faster than any band. It prints no armor or aircraft, so its Cargo role
+    /// sets the armor and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak, six a flank.</summary>
     [Fact]
     public void LibertyResolvesItsJournalFigures()
     {
         var liberty = Shipped("liberty");
-        Assert.Equal((423, 3, 12, ArmorGrade.Light, 0, 0, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
+        Assert.Equal((559, 3, 12, ArmorGrade.Light, 17, 2, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
         Assert.Equal(84 * 0.44704, liberty.MaxSpeed, 3);
         Assert.Equal(new[] { ("trapeze", 0.11f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
     }
@@ -201,14 +205,14 @@ public sealed class ZeppelinClassTests
     {
         Assert.Equal(new[] { "side", "stern", "trapeze" }, Rules.Hooks.Keys.Order(StringComparer.Ordinal));
         var side = Rules.Hooks["side"];
-        Assert.Equal((new Godot.Vector3(0f, 2.7f, 0f), 400f, 120f), (side.Offset, side.StartM, side.RadiusM));
+        Assert.Equal((new Godot.Vector3(0f, 2.7f, 0f), 700f, 120f), (side.Offset, side.StartM, side.RadiusM));
         Assert.Equal(new Godot.Vector3(0f, -0.3f, 1f), Rules.Hooks["trapeze"].From);
 
         // On a hook point at the origin, the approach runs astern from the offset to its start and holds its radius.
         var frame = side.Frame(Godot.Transform3D.Identity);
         Assert.True(side.Holds(frame, new Godot.Vector3(0f, 2.7f, 300f)));
         Assert.True(side.Holds(frame, new Godot.Vector3(100f, 2.7f, 10f)));
-        Assert.False(side.Holds(frame, new Godot.Vector3(0f, 2.7f, 410f)));
+        Assert.False(side.Holds(frame, new Godot.Vector3(0f, 2.7f, 710f)));
         Assert.False(side.Holds(frame, new Godot.Vector3(0f, 2.7f, -10f)));
         Assert.False(side.Holds(frame, new Godot.Vector3(130f, 2.7f, 10f)));
     }
@@ -224,7 +228,7 @@ public sealed class ZeppelinClassTests
     public void ThreeShippedClassesListTheirHooks()
     {
         Assert.Equal(new[] { ("side", "starboard"), ("trapeze", (string?)null), ("stern", null) }, Shipped("cargo_hull").Hooks.Select(h => (h.Kind, h.Flank)));
-        Assert.Equal(new[] { 0.55f, 1.08f }, Shipped("chicago").Hooks.Select(h => h.At));
+        Assert.Equal(new[] { 0.55f }, Shipped("chicago").Hooks.Select(h => h.At));
         Assert.Equal(new[] { ("trapeze", 0.62f) }, Shipped("stonewall").Hooks.Select(h => (h.Kind, h.At)));
     }
 
@@ -235,6 +239,18 @@ public sealed class ZeppelinClassTests
         string json = Journal(string.Empty);
         json = json.Insert(json.LastIndexOf('}'), ", \"shape\": { \"hangars\": { \"at\": 0.5 } }");
         Assert.StartsWith("test.json shape.hangars:", Assert.Throws<InvalidDataException>(() => Resolve(json)).Message);
+    }
+
+    [Theory]
+    [InlineData("--zeppelin-lab", "imperial", null)]
+    [InlineData("--zeppelin-lab=chicago", "chicago", null)]
+    [InlineData("--zeppelin-lab=legacy,medusa", "legacy", "medusa")]
+    public void TheLabFlagFliesItsHullOnTheEmptyStage(string flag, string cls, string? owner)
+    {
+        var spec = CSVM.Spec.SessionSpec.Parse(new[] { flag });
+        Assert.True(spec.Kind.Fly && spec.World.EmptyStage && spec.World.ZeppelinLab);
+        Assert.Equal((cls, owner), (spec.World.ZeppelinClass, spec.World.ZeppelinOwner));
+        Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin=echo" }).World.ZeppelinLab);
     }
 
     [Fact]

@@ -18,11 +18,13 @@
     "aircraft": 18
   },
   "shape": {
+    "tapes": 12,
     "beam": 64,
     "height": 62,
-    "bow": 0.09,
-    "stern": 0.22,
-    "stern_power": 1.2,
+    "bow": 0.15,
+    "nose": "fair",
+    "stern": 0.32,
+    "stern_power": 1.6,
     "stern_tip": 0,
     "fins": "fins_fish",
     "gondolas": [
@@ -30,8 +32,8 @@
       { "from": 0.67, "to": 0.79, "width": 12, "height": 7, "form": "streamlined" }
     ],
     "engine_rows": [
-      { "from": 0.2, "to": 0.54, "count": 2, "height": 0.5 },
-      { "from": 0.6, "to": 0.6, "count": 1, "height": -0.5 }
+      { "from": 0.2, "to": 0.54, "count": 2, "height": 0.5, "size": "medium" },
+      { "from": 0.6, "to": 0.6, "count": 1, "height": -0.5, "size": "medium" }
     ],
     "batteries": [
       { "at": [0.241, 0.329, 0.442], "height": -0.17 },
@@ -42,7 +44,7 @@
       { "at": 0.724 }
     ],
     "hooks": [
-      { "kind": "trapeze", "at": 0.46 }
+      { "kind": "trapeze", "at": 0.724 }
     ],
     "logo": { "at": 0.12, "half": 18, "above": 2 },
     "masks": {

@@ -177,6 +177,22 @@ The keyboard's twin, in the debug block from `F13`: `F24` marks the next row of 
 card (plane, scale, aft, up), `F22` / `F23` step the marked row down / up (repeating
 while held), Shift+`F24` saves and Ctrl+`F24` resets.
 
+### The zeppelin lab (`--zeppelin-lab`)
+
+A development lab, off unless `--zeppelin-lab` is on the command line (`docs/cli.md`).
+It opens with the flight, and Shift+`F7` hides or shows its panel down the right edge.
+`F7` alone stays the flyby camera.
+
+**Class**, **Owner**, **Paint job** and **Strafe wires** take effect on **Respawn**,
+which rebuilds the session and reads the class files and baked models from disk again.
+**Free camera** holds the plane where it is and flies the view with the spectator
+camera's keys; a respawn keeps that view. Each hook has **Swing**, which keeps its crane
+out until pressed again, and **Plane to approach**, which puts the plane in flight on the
+hook's approach. With **Take the plane** on, a crane swings out for a plane on its
+approach and takes it in the hook-on volume; **Release plane** drops it. The buttons
+under **Animations** play each one to its end and back, and those under **Destroy**
+spend that part's hit points. A player's fire turns the hull hostile, as it does traffic.
+
 ### The sound lab (`--sound-lab`)
 
 A development lab, off unless `--sound-lab` is on the command line (`docs/cli.md`).

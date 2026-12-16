@@ -624,6 +624,14 @@ public sealed partial class GeneratedModels : Node
     internal static AnimationLibrary? AnimationLibraryOf(string model) =>
         Read(model) != null && Animated.TryGetValue(FileOf(model), out var animated) ? animated.Library : null;
 
+    /// <summary>Drops every file read, so the next build reads the models as they stand on disk now.</summary>
+    internal static void Forget()
+    {
+        Files.Clear();
+        Marks.Clear();
+        Animated.Clear();
+    }
+
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
         && char.IsDigit(node[^1]);
 

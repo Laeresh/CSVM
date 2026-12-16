@@ -14,7 +14,8 @@
 # start with that name in capitals. -Species zeppelin builds the class -Class names ("Zeppelin classes"), or the class
 # file -Class gives the path of, into .scratch/zeppelin_scratch/; -Fins <form>
 # builds it with another fin form into .scratch/zeppelin_fins/ instead of models/, -Flak with every turret a flak
-# turret into .scratch/zeppelin_flak/. -Species hinge_box writes the model-animation test fixture. All but farm_town
+# turret into .scratch/zeppelin_flak/. -PaintOnly (cargo_hull and zeppelin) draws the canvas lines and paint masks
+# again off the model file, with no bake. -Species hinge_box writes the model-animation test fixture. All but farm_town
 # and hinge_box read the Poly Haven photos named in its MATERIALS.md.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 #
@@ -33,6 +34,7 @@ param(
     [string]$Class,
     [string]$Fins,
     [switch]$Flak,
+    [switch]$PaintOnly,
     [ValidateSet('vegetation_models', 'city_models', 'generated_models', 'ordnance_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
@@ -59,6 +61,7 @@ if (-not $NoRender) { $pyArgs += @('--render', $scratch) }
 if ($Class) { $pyArgs += @('--class', $Class) }
 if ($Fins) { $pyArgs += @('--fins', $Fins) }
 if ($Flak) { $pyArgs += @('--flak') }
+if ($PaintOnly) { $pyArgs += @('--paint-only') }
 $log = Join-Path $scratch "$Species$(if ($Class) { "_$([IO.Path]::GetFileNameWithoutExtension($Class))" }).log"
 
 # Blender writes to stderr; under Stop, PowerShell 5.1 turns a redirected stderr line into a throw.

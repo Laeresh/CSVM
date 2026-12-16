@@ -42,7 +42,7 @@ public sealed class ZeppelinModelTests
                 Assert.Contains(node, nodes);
             }
 
-            foreach (string stem in new[] { cls.Name, cls.Name + "_fit" }.Concat(new[] { "nation", "corporation", "security", "pirate" }.Select(k => $"{cls.Name}_mask_{k}")))
+            foreach (string stem in new[] { cls.Name, cls.Name + "_fit", cls.Name + "_lines", cls.Name + "_canvas" }.Concat(new[] { "nation", "corporation", "security", "pirate" }.Select(k => $"{cls.Name}_mask_{k}")))
             {
                 Assert.True(File.Exists(Path.Combine(Models, stem + ".jpg.bin")), stem);
             }
@@ -127,7 +127,7 @@ public sealed class ZeppelinModelTests
     [Fact]
     public void EachModelHoldsItsClassesHooks()
     {
-        Assert.Equal(new[] { "side", "stern" }, Class("chicago").Hooks.Select(h => h.Kind));
+        Assert.Equal(new[] { "side" }, Class("chicago").Hooks.Select(h => h.Kind));
         Assert.Equal(new[] { "trapeze" }, Class("echo").Hooks.Select(h => h.Kind));
         foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
         {

@@ -13,19 +13,22 @@
     "comfort": "High"
   },
   "shape": {
+    "tapes": 8,
+    "seams": true,
     "beam": 58.5,
     "height": 58.5,
-    "bow": 0.076,
-    "stern": 0.076,
+    "bow": 0.13,
+    "nose": "fair",
+    "stern": 0.092,
     "stern_power": 1.7,
-    "stern_tip": 0.35,
+    "stern_tip": 0.1,
     "fins": "fins_tri_y",
     "gondolas": [
       { "from": 0.161, "to": 0.936, "width": 38, "height": 23, "decks": [[0.161, 0.392], [0.749, 0.936]] }
     ],
     "engine_rows": [
-      { "from": 0.134, "to": 0.875, "count": 8, "height": 0.03 },
-      { "from": 0.785, "to": 0.785, "count": 1, "height": -0.75 }
+      { "from": 0.134, "to": 0.875, "count": 8, "height": 0.03, "size": "small" },
+      { "from": 0.785, "to": 0.785, "count": 1, "height": -0.75, "size": "small" }
     ],
     "logo": { "at": 0.21, "half": 14, "above": 6 },
     "hangars": [
@@ -44,10 +47,9 @@
           ]
         },
         {
-          "name": "caledonia", "owners": ["Empire State"], "base": 1, "fins": 2, "gallery": 3,
+          "name": "caledonia", "owners": ["Empire State"], "base": 0, "fins": 2, "gallery": 2,
           "areas": [
-            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] },
-            { "colour": 2, "stations": [0.15, 0.92], "below": [-35, -35] }
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
           ]
         },
         {
@@ -66,10 +68,9 @@
           ]
         },
         {
-          "name": "caledonia", "base": 1, "fins": 2, "gallery": 3,
+          "name": "caledonia", "base": 0, "fins": 2, "gallery": 2,
           "areas": [
-            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] },
-            { "colour": 2, "stations": [0.15, 0.92], "below": [-35, -35] }
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
           ]
         },
         {

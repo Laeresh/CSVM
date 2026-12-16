@@ -21,7 +21,8 @@
   "shape": {
     "beam": 48,
     "height": 46,
-    "bow": 0.14,
+    "bow": 0.22,
+    "nose": "fair",
     "stern": 0.4,
     "stern_power": 1.7,
     "stern_tip": 0.04,
@@ -30,7 +31,7 @@
       { "from": 0.1, "to": 0.19, "width": 8, "height": 5 }
     ],
     "engine_rows": [
-      { "from": 0.34, "to": 0.62, "count": 2, "height": -0.3 }
+      { "from": 0.34, "to": 0.62, "count": 2, "height": -0.3, "size": "medium" }
     ],
     "logo": { "at": 0.45, "half": 10, "above": 10 },
     "hangars": [

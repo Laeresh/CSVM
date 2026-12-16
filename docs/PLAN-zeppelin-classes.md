@@ -182,6 +182,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 39. ☑ Sealth and Legacy classes
 40. ☑ A narrow painted band keeps a clean edge
 41. ☑ Liberty class
+42. ◐ Lean bows, straight rudder hinges, engine sizes
 
 ## Dependency and parallelism notes
 
@@ -693,7 +694,8 @@ frame, so a hook point rides its crane. Provisional lists: Chicago a side crane 
 stern crane and one bay door pair; Echo a trapeze; the cargo zeppelin keeps its three fittings, one
 shown per seed.
 
-First values of the approaches, for the user to judge at the controls: every kind starts 400 m out; the
+First values of the approaches, for the user to judge at the controls: the trapeze
+starts 450 m out, the side crane 700 m and the stern crane 560 m, each its swing at the boarding band's top speed; the
 trapeze takes a plane from astern and 0.3 below within 80 m, the two cranes from dead astern within
 120 m; the hook-on volume hangs 2.7 m above the deployed hook point. Swings: side crane 90 degrees in
 4 s, trapeze 90 degrees in 3 s, stern crane 75 m of travel in 5 s.
@@ -2202,8 +2204,57 @@ areas stay bit identical. Rebake the classes with narrow bands.
 figures; pictures in the game from the side and from ahead and below, in every paint job.
 
 **Still open.** The user's look verdict. Its size class (Average) is a judgement by length. It is the
-fastest hull, above the Fast band. The upper engine row's outriggers stand on the hull like ladders in a
-side view. A career hull that launches planes from a trapeze yet is not for sale may want a shipyard
+fastest hull, above the Fast band. A career hull that launches planes from a trapeze yet is not for sale may want a shipyard
 row.
 
 **Evidence (confidence: lead-only).** The journal's stat block and picture of the Liberty.
+
+## I42 ☑ Lean bows, straight rudder hinges, engine sizes
+
+**Landed.**
+
+- **Bows and sterns.** `shape.nose` names the bow's form, `round`, `fair` or `pointed`. Every class wears the
+  `fair` bow over a longer share of its length; Stonewall, San Jacinto, Sealth, Legacy and Liberty taper over a longer
+  stern, and Imperial closes nearly to a point. A nose turret stands where the lean bow has flattened.
+- **Rudders.** Every rudder turns on one straight hinge with two straps a face. The fish tail is redrawn
+  through the Imperial's pictured fin, with its hinge slanted across the crescent; the inverted Y has the
+  same hinge.
+- **Engines.** An engine row's `size`: `small` (Imperial), `medium` (the other classes) and `large` (the cargo
+  zeppelin). A turret on an engine scales with it. The outrigger's struts meet the
+  envelope beside their pod, so an upper row's no longer climb the hull. The spinning disc takes its
+  width from the model's blades.
+- **Paint.** Imperial's `caledonia` and Liberty's `liberty` leave the canvas bare where the journal's
+  pictures are white and grey.
+
+- **Lab.** `--zeppelin-lab` stands one hull on the empty stage to pick, animate, shoot apart, dock on and respawn
+  from the files on disk (`docs/controls.md`).
+- **Effects.** A class hull's parts die in their fireballs, fires and smoke in a shipped chapter too.
+- **Approaches.** Each crane stands out before a plane at the boarding band's top speed arrives.
+- **Ways aboard.** A docked plane hangs under the hook by its own, as the original's does. A ladder and a door lead from
+  every hook into the hull. Legacy's and San Jacinto's trapezes stand in their second hangar bay; a hull with one bay keeps
+  its trapeze beside it, since its wingmen drop out of that bay while the captain hangs. Imperial's comes through a door of
+  its own in the gallery's floor.
+- **Stern cranes.** Only a tail whose spine fin clears the doorway takes one, so Chicago carries its side crane alone and
+  the cargo zeppelin's seed never pairs the crane with its long tail.
+- **Broadside guns.** A dead gas bag takes the guns standing on it, with their casemates. It also takes every
+  turret that stands off the keel line.
+- **Liberty's weapons.** Liberty is the Pandora's class and carries its weapons. Its twelve side turrets stand on a new
+  mount, `outrigger`: a railed gangway from an engine's nacelle out to a small platform, as the Pandora's do.
+- **Built size.** A class's hull is 1.32 times its journal length, the factor between the original's hulls and the journal:
+  the Pandora is 556 m against Liberty's 423, the Workers Voyage 740 m against Imperial's 561. The envelope, fins and
+  gondolas grow; engines, turrets, cranes and bays keep their size. The cargo zeppelin stays at 666 m.
+- **Canvas lines.** The canvas's lines run from bow to stern as the journal draws them, 18 round the hull, 12 on San Jacinto
+  and 8 on Imperial. Only Imperial and Kyritz also carry a ring at each gas bag seam.
+  They are a picture of their own over the hull's atlas (`<class>_lines`), drawn with the paint masks off the finished model,
+  so a change to either needs no bake.
+- **Tail at a distance.** The stand-ins a hull draws past 4 km hold no fins, so the fins stay drawn at every distance.
+
+**Verified.** The complete battery passes with all ten hulls baked at their built size. `zeppelin`, `career-hookup` and
+`model-animations` pass, with `zeppelin-class-live-*` for every hull and `zeppelin-lab`. Every hull's lines read in the game from
+430 m and 700 m. The wire ring table in `docs/formats/zeppelin-classes.md` matches the models. The paint on the stand-ins past
+4 km is not judged, since the empty stage's fog covers it there.
+
+**Still open.** The user's look verdict.
+
+**Evidence (confidence: direction-sound).** The journal's side views and the original's nacelles,
+measured: 13.0 m by 3.8 m on most hulls, 15.5 m by 7.4 m on the Pandora.

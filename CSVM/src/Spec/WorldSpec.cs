@@ -18,6 +18,9 @@ namespace CSVM.Spec;
 /// </summary>
 public sealed record WorldSpec
 {
+    // The hull --zeppelin-lab stands when it names none.
+    private const string LabZeppelin = "imperial";
+
     // The sim frame a bare `--crash` (no `=frame`) fires at, early enough that
     // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
     private const int DefaultCrashFrame = 5;
@@ -177,6 +180,9 @@ public sealed record WorldSpec
     public string? ZeppelinClass { get; private set; }
     /// <summary>The faction id <c>--zeppelin=</c> paints its hull in; null for the default.</summary>
     public string? ZeppelinOwner { get; private set; }
+    /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
+    /// under the zeppelin lab (Shift+F7, docs/cli.md).</summary>
+    public bool ZeppelinLab { get; private set; }
     /// <summary><c>--traffic</c>, or the menu's Free Flight: free flight carries neutral zeppelin traffic, and a career sortie
     /// carries it under <c>--det</c> too (docs/cli.md).</summary>
     public bool Traffic { get; private set; }
@@ -333,6 +339,14 @@ public sealed record WorldSpec
         {
             var parts = arg["--zeppelin=".Length..].Split(',', 2);
             (ZeppelinClass, ZeppelinOwner) = (parts[0], parts.Length > 1 ? parts[1] : null);
+        }
+        else if (arg == "--zeppelin-lab" || arg.StartsWith("--zeppelin-lab="))
+        {
+            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 2) : new[] { LabZeppelin };
+            (ZeppelinLab, ZeppelinClass, ZeppelinOwner, Stage) = (true, parts[0], parts.Length > 1 ? parts[1] : null, "empty");
+
+            // An empty node of C1, so the stage builds a world runtime for the hull's pools and effects and nothing to see.
+            Zep = new ZepStageSpec("C1", "IA1", "pt11");
         }
         else if (arg == "--traffic") { Traffic = true; }
         else if (arg == "--wake-turrets") { WakeTurrets = true; }

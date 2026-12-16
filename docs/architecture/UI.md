@@ -927,6 +927,13 @@ values, Revert to saved, and Save, which writes every amount through `EnhancedSo
 file and is off in an exported build. The sliders and buttons take no keyboard focus, so the flight keeps its keys.
 Under a sound pack's override the lab starts and saves as `EnhancedSoundTuning.SaveTargetFor` says: the override alone.
 
+## src/UI/Labs/ZeppelinLab.cs
+The zeppelin lab (Shift+F7), built by `InspectionLabs.BuildZeppelinLab` over the one hull `--zeppelin-lab` stands and nowhere else, open at launch.
+The flag grafts an empty node of C1 onto the empty stage (`WorldSpec`), so the stage has the world runtime a hull's pools and effects need. `OppositionStage.FlaggedZeppelin` seats the hull still and neutral, as `LabZeppelin` picks it: `Asked`, what the last `Respawn` wanted, else the flag.
+`Respawn` reads the class files again, drops the cached models (`GeneratedModels.Forget`, `CargoHull.Forget`) and restarts the session, carrying the free camera's pose. A class file that does not parse is refused and nothing is rebuilt.
+`Step` works the hooks on the physics tick by the rules a boarding uses (`ZeppelinHooks`, `Boarding.InApproach`) and holds the plane on the hook. The hook just left takes none until the plane is out of its volume. `Parts` are the pools standing on the hull; `Destroy` spends one through `AnimRuntime.DamageAt`.
+Read `Session/World/ZeppelinHooks.cs` next.
+
 ## src/UI/Labs/CourseLab.cs
 The course editor lab (Shift+F3), built by `InspectionLabs.BuildCourseLab` in `--freecam` over a chapter world, open at launch
 under `--course-edit`. A right-edge panel lists (a titled course as "title [name]"), opens, starts (its start at the camera) and saves courses to `CourseLab.Target`, a course opened from the game folder back there and any other to the build's `CourseDraft.SaveTarget`, the name field giving the file name, the title field (`course_title`) the title and a menu of checkable stock airframes (`course_planes`) the planes it admits.

@@ -167,7 +167,10 @@ internal static class CargoHull
         ulong dice = (seed + 0x9E3779B97F4A7C15UL) * 0xBF58476D1CE4E5B9UL;
         dice ^= dice >> 31;
         bool deck = (dice >> 8) % 4 == 0;
-        return (Cranes[(int)(dice % (ulong)Cranes.Length)], deck, deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)]);
+        string crane = Cranes[(int)(dice % (ulong)Cranes.Length)], tail = deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)];
+
+        // The long tail's upper fin stands in the stern crane's doorway, the one tail that does.
+        return (crane, deck, crane == "stern" && tail == "fins_long" ? "fins_swept" : tail);
     }
 
     /// <summary>The mask and paint job <paramref name="cls"/>'s hull <paramref name="node"/> wears under <paramref name="owner"/>.
@@ -278,6 +281,32 @@ internal static class CargoHull
         return Image.CreateFromData(atlas.GetWidth(), atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
     }
 
+    // The hull's atlas under its canvas lines, a brightness over each texel in a file of its own.
+    private static Image Lined(string model, Image atlas)
+    {
+        if (GeneratedModels.Picture(model + "_lines") is not { } lines)
+        {
+            Log.Warn("core", $"zeppelin: no canvas lines for {model}, its canvas is plain");
+            return atlas;
+        }
+
+        atlas.Convert(Image.Format.Rgb8);
+        lines.Convert(Image.Format.L8);
+        if (lines.GetSize() != atlas.GetSize())
+            lines.Resize(atlas.GetWidth(), atlas.GetHeight());
+        byte[] pixels = atlas.GetData(), shade = lines.GetData();
+        int width = atlas.GetWidth();
+        System.Threading.Tasks.Parallel.For(0, atlas.GetHeight(), y =>
+        {
+            for (int i = y * width; i < (y + 1) * width; i++)
+            {
+                for (int c = 0; c < 3; c++)
+                    pixels[(i * 3) + c] = (byte)(pixels[(i * 3) + c] * shade[i] / 255);
+            }
+        });
+        return Image.CreateFromData(width, atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
+    }
+
     private static SupplyDump.Kit? Own(string model, Faction? owner, (string Mask, string? Name)? job, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
     {
         var gamez = new GameZ();
@@ -285,8 +314,12 @@ internal static class CargoHull
         if (builder.AddNamed(model, model, shown, hullOf, ZeppelinRigger.ParentOf) is not { } root)
             return null;
         var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) => owner == null || job is not { } paint ? image
-            : stem == model ? Painted(model, image, owner, paint.Mask, paint.Name ?? KindOf(owner)) : stem == model + "_fit" ? Painted(model, image, owner, model + "_fit_mask") : image);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) =>
+        {
+            if (stem == model)
+                image = Lined(model, image);
+            return owner == null || job is not { } paint ? image : stem == model ? Painted(model, image, owner, paint.Mask, paint.Name ?? KindOf(owner)) : stem == model + "_fit" ? Painted(model, image, owner, model + "_fit_mask") : image;
+        });
         if (logo != null)
         {
             // The panels' v runs up and a picture's rows run down. A decal is 64 pixels, so it is drawn up smoothly.

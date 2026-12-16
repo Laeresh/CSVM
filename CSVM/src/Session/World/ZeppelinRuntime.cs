@@ -60,6 +60,9 @@ public sealed partial class ZeppelinRuntime : Node
     // The original's gas bag scripts call their section's destroy definitions half a second in.
     private const float SectionDelay = 0.5f;
 
+    // A part further than this off the keel line, in metres, stands on the flank and not under the gallery.
+    private const float OffKeel = 8f;
+
     // A sinking hull sheds one piece this often. A piece falls no faster than DebrisFall and is aloft DebrisSeconds at most.
     private const float ShedSeconds = 1f;
     private const float DebrisFall = 30f;
@@ -1269,7 +1272,7 @@ public sealed partial class ZeppelinRuntime : Node
         _runtime?.SetSubtreeOpacity(zep.Host, dormant ? 0f : 1f);
     }
 
-    // A dead gas bag of a hull of our own takes its section's engines and dorsal turrets with it.
+    // A dead gas bag of a hull of our own takes its section's engines, broadside guns and dorsal turrets with it.
     // An original gas bag's destruction script does the same. A part belongs to the bag nearest it along the hull.
     private void DoomSection(LiveZeppelin zep, DestructibleRegistry.Instance bag)
     {
@@ -1282,9 +1285,12 @@ public sealed partial class ZeppelinRuntime : Node
         float Along(DestructibleRegistry.Instance inst) => (toHull * inst.Centre).Z;
         foreach (var part in _runtime.Destructibles.All)
         {
-            // A turret under the hull hangs on the gallery, which does not burn, so it is spared.
-            bool burns = zep.EngineZones.ContainsValue(part) || (toHull * part.Centre).Y > 0f;
-            if (burns && ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
+            // A turret under the keel hangs on the gallery, which does not burn, so it is spared.
+            // A gun already shot dead still leaves its casemate for the bag to take.
+            bool cannon = zep.IsCannon(part);
+            var at = toHull * part.Centre;
+            bool burns = cannon || zep.EngineZones.ContainsValue(part) || at.Y > 0f || Mathf.Abs(at.X) > OffKeel;
+            if (burns && (cannon || ZoneIsAlive(part)) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
                 && zep.GasbagInstances.MinBy(b => Mathf.Abs(Along(b) - Along(part))) == bag)
             {
                 zep.Doomed.Add((SectionDelay, part, bag.LastShooter));
@@ -1356,7 +1362,18 @@ public sealed partial class ZeppelinRuntime : Node
             zep.Doomed.RemoveAt(i);
             if (ZoneIsAlive(part))
             {
-                _runtime?.DamageAt(part.DamageNode, part.MaxHealth, shooter);
+                // Past the pool, since a broadside gun dies only below zero.
+                _runtime?.DamageAt(part.DamageNode, part.MaxHealth + 1f, shooter);
+            }
+
+            // The gun's casemate and its port's door stood on the burnt canvas.
+            if (zep.IsCannon(part))
+            {
+                foreach (string mount in new[] { "_case", "_door" })
+                {
+                    if (zep.Host.FindChild(AnimRuntime.NameOf(part.DamageNode) + mount, recursive: true, owned: false) is Node3D node)
+                        AnimRuntime.SetSubtreeActive(node, false);
+                }
             }
         }
     }
@@ -1612,6 +1629,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// ⚠ Never the pool alone: a script that burns a gasbag switches the node off with no
         /// damage at all, and the hull then flies its net through its own crash.</summary>
         public Func<string, bool> ZoneAlive { get; }
+
+        /// <summary>Whether <paramref name="part"/> is one of the hull's broadside guns.</summary>
+        public bool IsCannon(DestructibleRegistry.Instance part) => CannonZones.Exists(c => c.Instance == part);
 
         private static bool StateActive(Node3D? node) =>
             node == null || !GodotObject.IsInstanceValid(node) || node.Visible;

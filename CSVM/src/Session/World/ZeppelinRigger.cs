@@ -38,9 +38,6 @@ public static class ZeppelinRigger
     // How long a dead gas bag's canvas takes to burn off its frame.
     private const float BurnSeconds = 5f;
 
-    // cargo_hull.py's propeller(): the blades reach 7.4 m from the hub.
-    private const float BladeRadius = 7.4f;
-
     // A borrowed route that authors no broadside keys lends a battery the original's multiplayer zeppelins' cadence and reach.
     private const float BatteryFireDelay = 10f;
     private const float BatteryFireRange = 3000f;
@@ -424,7 +421,8 @@ public static class ZeppelinRigger
         };
     }
 
-    // Far off the hull draws its stand-ins: mid past MidRange, far past FarRange. They show no damage.
+    // Far off the hull draws its stand-ins: mid past MidRange, far past FarRange. They show no damage. They hold no tail, so the
+    // fins stay drawn.
     private static void Ranged(Node3D hull)
     {
         // Godot ranges a mesh from its own box's middle. Every mesh takes the hull's box, so the whole hull switches at once.
@@ -434,7 +432,7 @@ public static class ZeppelinRigger
         {
             mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
             string top = hull.GetPathTo(mesh).GetName(0);
-            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : (0f, MidRange);
+            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : top.StartsWith("fins", StringComparison.Ordinal) ? (0f, 0f) : (0f, MidRange);
         }
     }
 
@@ -514,11 +512,17 @@ public static class ZeppelinRigger
     }
 
     // A running engine shows a blur disc on its hub in place of its blades, as a plane's propeller does. The disc
-    // hangs under the propeller's node, so the engine's death hides it with the blades.
+    // hangs under the propeller's node, so the engine's death hides it with the blades. One blade points straight up, so
+    // the blades' box gives their reach.
     private static void Spin(Node3D prop, Vector3 hub)
     {
+        float reach = 0f;
         foreach (var blades in prop.GetChildren().OfType<MeshInstance3D>())
+        {
+            reach = Mathf.Max(reach, (blades.Transform * blades.GetAabb()).End.Y - hub.Y);
             blades.Visible = false;
+        }
+
         _disc ??= new ShaderMaterial
         {
             Shader = new Shader
@@ -539,7 +543,7 @@ public static class ZeppelinRigger
         prop.AddChild(new MeshInstance3D
         {
             Name = "blur",
-            Mesh = new QuadMesh { Size = new Vector2(BladeRadius * 2f, BladeRadius * 2f) },
+            Mesh = new QuadMesh { Size = new Vector2(reach * 2f, reach * 2f) },
             MaterialOverride = _disc,
             Position = hub,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

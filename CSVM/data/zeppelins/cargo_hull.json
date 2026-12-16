@@ -26,6 +26,7 @@
   },
   "route_motion": true,
   "overrides": {
+    "length_m": 666,
     "bag_hp": 120,
     "engine_hp": 70,
     "turret_hp": 60,

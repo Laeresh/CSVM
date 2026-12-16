@@ -217,7 +217,7 @@ engine_name = Z.engine_name
 def engine_at(side, n):
     """The nacelle's middle: side -1 port (l), 1 starboard (r); n from 0 at the bow."""
     z = ENG_Z[n]
-    return V((side * (RX * prof(z) + 14.0), ENG_Y, z))
+    return V((side * (RX * prof(z) + Z.ENG_OUT * Z.ENGINE_SIZES["large"][2]), ENG_Y, z))
 
 
 def nacelle(side, n):
@@ -268,7 +268,7 @@ DECKPOINT = (0.0, DECK_Y + 0.6, 80.0)
 # Each fitting's crane as the kit draws it: (mesh, the arm's faces, its hinge, its hull).
 CRANES = {"crane_side": Z.crane_side(HOOK_SIDE, GAL["x"], GAL["y1"]),
           "crane_trapeze": Z.crane_trapeze(HOOK_TRAPEZE, HOLD["y0"] - Z.TRAPEZE_HANG, lambda x, z: HOLD["y0"] + 0.4),
-          "crane_stern": Z.crane_stern(HOOK_STERN)}
+          "crane_stern": Z.crane_stern(HOOK_STERN, lambda z: RY * prof(z))}
 # The side crane stows in the gallery behind a door in its starboard wall: (z0, z1, bottom, top).
 SIDE_DOOR = Z.side_doorway(HOOK_SIDE, GAL["x"], GAL["y1"])
 SIDE_LEAF = "crane_side_door_r"
@@ -520,6 +520,10 @@ def wire_fouls(hull_set, fit, logos):
 
 def main():
     args = Z.arg_parser().parse_args(Z.argv())
+    if args.paint_only:
+        Z.paint(H, NAME, args.out, LAYOUTS, is_fin)
+        print("CARGO_HULL %s: lines and masks drawn" % NAME)
+        return
     B, mats, col_mat, logo_mat = Z.scene(args)
 
     hull_set, fit, logos, cols, marks, door = build()
@@ -536,7 +540,7 @@ def main():
     # The frame shows only through a burnt section, so it takes a stand-in's share of the atlas and leaves the canvas the rest.
     B.bake(NAME, [solid, [obj["fins_h"]]] + [[t] for t in tails] + [frames, [obj["mid"]], [obj["far"]]], args.hull_size, args.out, everything, Z.look, shrink=stand + frames)
     canvas_faces = {n: [k in (CV, TP) for _, _, k in hull_set[n].faces] for n in hull_set}
-    Z.bake_masks(B, solid + [obj["fins_h"]] + tails + stand, canvas_faces, args.out, everything, NAME, LAYOUTS, is_fin)
+    Z.bake_canvas(B, solid + [obj["fins_h"]] + tails + stand, canvas_faces, args.out, everything, NAME)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris") and n != "mid_deck"]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
@@ -547,6 +551,7 @@ def main():
         Z.swing(obj, name, name[len("crane_"):], arm, pivot, hoist=hoist)
     Z.door_motion(obj[SIDE_LEAF], "crane_side", door[1], door[2], Z.stow_seconds("side", CRANES["crane_side"][4]))
     path = Z.export(obj, marks, args.out, NAME)
+    Z.paint(H, NAME, args.out, LAYOUTS, is_fin)
     count = {n: m.triangles() for n, m in list(hull_set.items()) + list(fit.items())}
     group = lambda pre: sum(v for k, v in count.items() if k.startswith(pre))
     engines = sum(v for k, v in count.items() if k[1:4] == "eng" and not k.endswith("_wreck"))

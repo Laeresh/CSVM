@@ -81,7 +81,7 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 |---|---|---|
 | `count` | whole number 1 to 99 | how many turrets the line lists |
 | `kind` | `gun` or `flak` | a gun turret has a calibre; "rocket pods" and "AA Defence" are flak turrets |
-| `place` | a `turret_places` entry | where the journal places it: `engine`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
+| `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
 
@@ -99,8 +99,9 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | Place | On the model |
 |---|---|
 | `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod, in the rigger's pod order: `leng1` to `leng<m>`, then `reng1` to `reng<m>`; more than the pods is refused |
+| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod in the same order, at 0.6 of the other mounts' size, after the Pandora's; more than the pods is refused (Liberty) |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
-| `nose` | on the bow's back at 4% of the length, looking ahead; one at most |
+| `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
 | `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point |
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
 | `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
@@ -181,17 +182,18 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks`, the count of `hangars`, `wires` and each mask's `name` and `owners` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, an engine row's `size`, `nose`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
 |---|---|---|
-| `beam`, `height` | metres | the envelope's greatest width and height |
-| `bow` | share of the length | the elliptic bow; a short bow is a blunt one |
+| `beam`, `height` | metres | the envelope's greatest width and height, at the journal's size as every metre here (`journal_scale`) |
+| `bow` | share of the length | the bow's taper; a short bow is a blunt one |
+| `nose` | `round`, `fair` or `pointed` | the bow's form: over the bow the radius is (1 − u²)^e, u the way from the shoulder to the tip; `round` is an ellipse (e 0.5), `fair` a lean bow with a small round tip (0.75), `pointed` a bow whose sides meet at an angle (1); default `round` |
 | `stern`, `stern_power`, `stern_tip` | share, exponent, share of the radius | the stern's taper: over the last `stern` of the length the radius falls as 1 − u^`stern_power` to `stern_tip` (0 for a point) |
 | `fins` | a fin form, below | the class's one tail, written as the node `fins` |
 | `gondolas` | list of `{from, to, width, height, decks, form}` | a car under the envelope from station `from` to `to`, metres wide and tall, its top at the envelope's lowest point over its length; `form` is a plain car's form, below; with `decks` it is a gallery, below, and takes no `form`; the cars, a gallery counting once per deck, must number the journal's `gondolas` where printed |
-| `engine_rows` | list of `{from, to, count, height}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines |
+| `engine_rows` | list of `{from, to, count, height, size}` | `count` pods a side spaced evenly from station `from` to `to`, at `height` × half the envelope's height (negative below the waist); the counts of a side add up to half the class's engines; `size` is the row's engine size, below, default `large` |
 | `batteries` | list of `{at, height}` | one entry per battery a flank, mirrored to both: its middle gun's station, or a list of a station for each gun, and its ports' `height` × half the envelope's height; the count must equal the journal's `sets`, and no gas bag may hold more of a flank's guns than an even spread puts under it |
 | `logo` | `{at, half, above}` | the flank logo's station, half its side in metres, and degrees above the waist |
 | `masks` | `nation`, `corporation`, `security`, `pirate` | each owner kind's paint jobs: one mask, or a list of named masks, below |
@@ -199,14 +201,26 @@ except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
+| `tapes` | 4, 6, 8, 12, 18, 24 or 36 | how many lines run along the canvas from bow to stern, spaced evenly round it from the waist, as the journal's side views draw them; default 18 |
+| `seams` | `true` or `false` | a line also runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
 
-**A battery on the model.** Each battery is a plated casemate `lbattery<i>` or `rbattery<i>` standing proud
-of the flank, a gun port in it for each gun, 9 m apart along the hull, or a casemate of one gun at each of the
-battery's stations, all in the one node. Behind each port is a gun `lbroad<n>`
-with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
+**Engine sizes.** A row's `size` scales its nacelles, propellers, outriggers, wrecks and collision hulls, and a turret
+in a nacelle's deck with its nacelle (`ENGINE_SIZES` in the kit). The original's nacelles run from 13.0 m by 3.8 m, on
+most hulls, to 15.5 m by 7.4 m on the Pandora.
+
+| `size` | Nacelle, length by width | Propeller | Middle off the envelope | Classes |
+|---|---|---|---|---|
+| `small` | 8.8 m by 3.1 m | 6.7 m | 6.3 m | Imperial |
+| `medium` | 13.3 m by 4.1 m | 10.1 m | 9.5 m | Every other class |
+| `large` | 15.7 m by 6.9 m | 11.8 m | 11.2 m | the cargo zeppelin |
+
+**A battery on the model.** Each battery is a mark `lbattery<i>` or `rbattery<i>` at its guns' middle. Each gun has its
+own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it, 9 m apart along the hull so they join
+into one, or one at each of the battery's stations. A dead gas bag takes the guns standing on it, each with its casemate
+and door. Behind each port is a gun `lbroad<n>` with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
 
 **A plain car.** A gondola without `decks` is a plated car: a straight stretch with a flat floor and straight walls,
@@ -265,7 +279,9 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 
 Every form but `fins_h` carries a rudder along each fin's trailing edge (`fin` in the kit): a panel of up to 18 m
 chord, scaled with the hull, and at most half the fin's chord, so it narrows with the fin toward its tip and ends where
-it would be under 1.5 m. It starts short of the root, and further out on a form in `RUDDER_FROM`, past the fin logo. It
+it would be under 1.5 m. Its hinge is one straight line whatever the trailing edge does, between the chord's places at
+the panel's two ends, or where `HINGES` puts it on a form with a hollow trailing edge (`fins_fish`, `fins_tri_y`), with two
+hinge straps across the slot on each face. It starts short of the root, and further out on a form in `RUDDER_FROM`, past the fin logo. It
 is four tenths of the fin's thickness at its hinge and tapers to the trailing edge, so the fin's end stands as a step
 round it, and a slot 0.25 m wide parts the two along the hinge and at both ends. The rudder and the slot are the fins'
 canvas a tone darker (`hull_tape`), so the panel takes the fins' colour and reads by its shade. The rudders do not move.
@@ -279,6 +295,14 @@ form never joins its roll.
 **Masks.** A mask is one paint job: it gives each canvas texel an owner colour from 1 to 3, or 0 for bare canvas. An
 owner kind holds one mask, or a list of masks with names of their own, each a paint job of the class. The generator bakes
 a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<class>_mask_<kind>_<name>.jpg.bin`.
+
+**A hull's paint files.** The hull's atlas holds bare canvas with its weathering and shadows. The game lays two pictures on the
+same UV over it as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`, `seams`) as a brightness from black
+to white, and the paint job's mask, whose red, green and blue are how much of each texel takes the owner's colours 1 to 3.
+`<class>_canvas.jpg.bin` marks in white which texels are canvas; the generator reads it, the game does not. `-PaintOnly`
+([tooling.md](../tooling.md), "Zeppelin classes") draws the lines and the masks again off the written model in seconds, so a
+change to `tapes`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
+fit the next.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -314,7 +338,7 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `echo` | pirate | `sanjacinto`: the whole hull in colour 2, fins 3 | San Jacinto | Black Swan |
 | `chicago` | corporation | `schaumburg`: a stripe in colour 2 from 18° to 36° over the waist from the bow to the stern, sweeping down aft of 0.64 into a belly in colour 2, fins 2 | Schaumburg Freight | |
 | `stonewall` | nation, pirate | `bullrun`: 220 blocks in colours 2 and 3 over colour 1, the caps and fins in colour 2 | Bull Run | Confederation of Dixie (nation) |
-| `imperial` | nation, corporation | `caledonia`: a waistband of ±4° and the flanks under 35° below the waist from 0.15 to 0.92 in colour 2, the gallery 3, fins 2 | Caledonia | Empire State (nation) |
+| `imperial` | nation, corporation | `caledonia`: the bare canvas, a waistband of ±4° in colour 2, the gallery 2, fins 2 | Caledonia | Empire State (nation) |
 | `imperial` | nation, corporation | `worker`: a waistband of ±7° in colour 2, the gallery 3, fins 2 | Worker | Russian (nation) |
 | `san_jacinto` | nation | `legacy`: the flanks under 35° below the waist in colour 2, fins 3 | Legacy | |
 | `kyritz` | nation | `doppelganger`: colour 2 over 6° above the waist, the band from 0.145 to 0.18 in colour 3, fins 2 | the journal's account of the Doppelganger's black and grey skin | |
@@ -329,7 +353,7 @@ by their nations: `sanjacinto`, the whole hull in colour 1 and the fins 2 (Repub
 band round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 from 0.155 to 0.17 under the logo, the
 fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2,
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
-fins 3 (Republic of Texas); and `liberty`, the whole hull and the fins in colour 1 (Empire State).
+fins 3 (Republic of Texas); and `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State).
 
 The pictures are the journal's; a paint job takes only the placement of its bands and blocks, never their colours,
 lettering or emblems.
@@ -347,16 +371,17 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 
 | Kind | On the model | Stowed |
 |---|---|---|
-| `trapeze` | a girder boom after the Pandora's hookup crane: three square lattice stages, each slimmer than the one above, down to a triangular hoop, hinged under a base plate on a girder scissor mount; the mount stands on the envelope's skin, or on the floor of a plain car under its station, with the hinge 3.5 m under it, the hook point 13.5 m under the skin or floor; over a gallery, the hinge is 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it | folded aft under the mount, 90 degrees about its hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
-| `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 72 m off the car's flank and 11 m under its floor | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
-| `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root | drawn 75 m forward into the hull, over 5 s |
+| `trapeze` | a girder boom after the Pandora's hookup crane: three square lattice stages, each slimmer than the one above, down to a triangular hoop, hinged under a base plate on a girder scissor mount; the mount stands on the envelope's skin, or on the floor of a plain car under its station, with the hinge 3.5 m under it, the hook point 13.5 m under the skin or floor; over a gallery, the hinge is 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it; a ladder climbs the boom's forward face and goes on from its hinge to a hatch standing open in the skin, the floor or the well's ceiling | folded aft under the mount, 90 degrees about its hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
+| `trapeze` at a hangar bay's own station | the same boom, 13.5 m under the bay's opening, between two guide beams across it, its ladder leading into the hangar (Legacy, San Jacinto) | raised 14.3 m into the hull over 3 s, the bay's own leaves then shut over 1.5 s |
+| `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 72 m off the car's flank and 11 m under its floor; a rope ladder beside the cable leads up to a railed gangway in the jib, and that to a door in the well's back wall | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
+| `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root; a ladder beside the cable leads to a platform and a railed gangway along the boom, and that to a doorway in a plated housing where it meets the cone. A hull whose spine fin reaches within 2 m of that doorway is refused | drawn 75 m forward into the hull, over 5 s |
 
 The generator names the first hook of a kind `crane_<kind>` and the next `crane_<kind>1` and so on.
 Each is a fixed base, its moving arm `crane_<kind>_arm` with the arm's hull `col_crane_<kind>_arm`, and the
 mark `hookpoint_<kind>` at the hook. The action `crane_<kind>` swings the arm from deployed, as drawn, to
 stowed. A side crane's hoist is the node `<crane>_hoist`, keyed in the same action. A crane behind a door keys the
 door's leaves into the same action too: open while the arm moves, shut
-once it has stowed, so a deploy opens the door before the arm comes out and a co-op guest replays both by the one
+once it has stowed (a trapeze in a hangar bay keys that bay's leaves), so a deploy opens the door before the arm comes out and a co-op guest replays both by the one
 name. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
 stows it once none is. A side crane or a bay door needs a gondola under its station, and the generator
 refuses one without, as it refuses an unknown kind. A side crane also needs a plain car, not a gallery, tall enough to
@@ -430,15 +455,15 @@ has none, and the three nearest parts.
 
 | Model | Seams | Strung | Nearest part to a strung ring |
 |---|---|---|---|
-| `echo` | 0.5 | 0.5 | the logos, 3.1 m |
-| `chicago` | 0.25, 0.5, 0.75 | 0.25; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 9 m aft, clear of an engine pod | `leng3`, 3.8 m; the logos, 2.0 m; `leng7_prop`, 2.6 m |
-| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 5.5 m; `leng8_prop`, 2.7 m |
-| `imperial` | eight | the first slid 8 m forward and the third 14 m forward, each clear of its engine pod; the others meet a pod within their reach | `leng1`, 2.4 m; `leng3`, 2.5 m |
-| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.8 (0.2 and 0.6 cross an engine pod within their reach) | the second siege guns' line of fire, 10.2 m; the trapeze's approach, 18.5 m |
-| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m forward and 0.6 slid 7 m aft, between its engine groups; 0.8 slid 14 m forward, clear of the fins (0.2 crosses an engine pod within its reach) | `leng5`, 2.4 m; `leng8`, 2.4 m; the fins, 2.9 m |
-| `sealth` | 1/3, 2/3 | both at the seam | `leng5`, 4.2 m; `leng2`, 5.3 m |
-| `legacy` | six | the first five slid 4 to 21 m along the hull, between its engine pods; the last meets the trapeze's approach within its reach | `leng1`, 2.1 m; `leng5`, 2.1 m |
-| `liberty` | 1/3, 2/3 | both at the seam | `leng3`, 3.2 m; the side crane's swing, 4.8 m |
+| `echo` | 0.5 | 0.5 | the logos, 4.1 m |
+| `chicago` | 0.25, 0.5, 0.75 | 0.25 at the seam; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 4 m aft, clear of an engine pod | `leng2_prop`, 12.6 m; the logos, 2.1 m; `leng7_prop`, 2.9 m |
+| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 at the seam (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 7.2 m; `leng8_prop`, 10.7 m |
+| `imperial` | eight | the first at the seam; the third, fourth, fifth and seventh slid 3 to 19 m forward and the sixth 10 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `leng1`, 7.1 m; `leng3`, 2.4 m; `leng4`, 2.5 m; `leng5`, 2.6 m; `leng6_prop`, 2.9 m; `leng7`, 2.8 m |
+| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.8 at the seam; 0.2 slid 11 m aft and 0.6 slid 11 m forward, each clear of an engine pod | `leng1_prop`, 2.4 m; the first siege guns' line of fire, 13.3 m; `leng3`, 2.8 m; the aft gondola, 27.7 m |
+| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 22 m aft and 0.6 slid 1 m aft, between its engine pods; 0.8 slid 16 m forward, clear of the fins | `leng1_prop`, 2.7 m; `leng5`, 9.0 m; `leng8_prop`, 2.7 m; the fins, 2.6 m |
+| `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 15.2 m; `leng5_prop`, 13.8 m |
+| `legacy` | six | the first three slid 1 to 14 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1`, 2.1 m; `leng3_prop`, 2.8 m; `leng5_prop`, 2.2 m; `leng7_prop`, 8.3 m; `leng9_prop`, 15.5 m |
+| `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.0 m and 7.7 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
@@ -497,7 +522,8 @@ class's own replace them. Any other value is refused.
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
-`keel_m`. A count must be a whole number. An override is for a fact a derivation cannot express; of the
+`keel_m`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
+hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
 journal classes only Imperial sets any: its `max_speed`, and `gas_bags` 9, the original hull's count, where its 420 tons
 derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
 five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
@@ -512,6 +538,7 @@ Every key is required, and an unknown key is refused.
 |---|---|
 | `speed_bands` | top speed in m/s per band, the band's upper mph converted: Slow 18, Average 27, Fast 34 |
 | `mph_to_mps`, `feet_to_m` | 0.44704 and 0.3048 |
+| `journal_scale` | 1.32: how much larger than its journal figure a hull is built. The original builds the Pandora, a Liberty, 556 m long against the journal's 420 to 427, and the Workers Voyage, an Imperial, 740 m against 561. The generator applies it to the length and to the shape's metres (`beam`, `height`, a gondola's `width` and `height`, the logo's `half`); engines, turrets, cranes and bays keep their size |
 | `tons_per_gas_bag` | 60 tons of lift per gas bag |
 | `gas_bag_round_up_from` | the fraction of a gas bag's tonnage past which a part bag counts as a whole one |
 | `armor_words` | journal armor word to armor grade; `null` records the word with no effect ("Hardened Prow", "Strafing Wire") |
@@ -520,7 +547,7 @@ Every key is required, and an unknown key is refused.
 | `penetration_tiers` | weapon id to penetration tier 0 to 3 |
 | `gun_weapons` | gun calibre to the weapon id a gun turret fires |
 | `flak_weapon` | the weapon id a flak turret fires |
-| `turret_places` | the places a turret may be listed at: `engine`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
+| `turret_places` | the places a turret may be listed at: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal`, `pod` |
 | `siege_damage_factor` | siege gun calibre to the cannonball's damage factor, 4in being 1 and the others in proportion to their bore (2in 0.5, 5in 1.25, 6in 1.5) |
 | `battery_guns` | guns in a battery where none is printed, 3 |
 | `squadron_aircraft` | aircraft in a squadron, 18 |
@@ -538,9 +565,13 @@ stands deployed. The game and the generator read the same table, whose first val
 
 | Kind | `offset` | `from` | `start_m` | `radius_m` |
 |---|---|---|---|---|
-| `trapeze` | [0, 2.7, 0] | [0, −0.3, 1] | 400 | 80 |
-| `side` | [0, 2.7, 0] | [0, 0, 1] | 400 | 120 |
-| `stern` | [0, 2.7, 0] | [0, 0, 1] | 400 | 120 |
+| `trapeze` | [0, 2.7, 0] | [0, −0.3, 1] | 450 | 80 |
+| `side` | [0, 2.7, 0] | [0, 0, 1] | 700 | 120 |
+| `stern` | [0, 2.7, 0] | [0, 0, 1] | 560 | 120 |
+
+Each `start_m` is at least the crane's swing time at 98 m/s, the top of the boarding speed band, so the crane
+stands out before the fastest plane it takes arrives. The swings take 6.5 s (side), 5 s (stern), and 3 s (trapeze)
+or 4.5 s where the trapeze hangs behind doors.
 
 The penetration tiers are: 0 for the .30 and .40 calibre guns, 1 for .50 and .60, 2 for .70 and
 the armor-piercing rocket (`wep_05`), 3 for the aerial torpedo (`wep_14`) and the cannonball
@@ -563,7 +594,8 @@ engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gond
 `route_motion`, so it flies the borrowed route's speed and limits. Its `shape` holds `masks`, which names its paint
 jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a layout by its mask's suffix), and `hooks`, the three
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
-0.5 and the stern crane at 1.0631. Its `overrides` keep the hit points
+0.5 and the stern crane at 1.0631. A seed never draws the stern crane with the `fins_long` tail, whose upper fin would
+stand in the crane's doorway. Its `overrides` keep the hit points
 at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only.
@@ -574,7 +606,7 @@ their calibre and barrels are recorded only.
 
 | Number | Rule |
 |---|---|
-| length | `length_ft` × `feet_to_m` |
+| length | `length_ft` × `feet_to_m` × `journal_scale` |
 | top speed | `mph` × `mph_to_mps`, else the band of `speed`, else the role's speed band |
 | gas bags | ⌊ lift / `tons_per_gas_bag` + 1 − `gas_bag_round_up_from` ⌋ |
 | armor grade | the grade of `armor`, else the role's armor (also when the word has no effect) |
@@ -625,10 +657,16 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Liberty's beam and height are the 182 ft its journal entry prints, the one class that prints its diameter; its bow, its
   stern's taper, its fish tail, its car's place, its two engine rows and its trapeze under the bow are measured off its
   side view. Its picture's car runs from 0.15 to 0.40; the model's runs to 0.47, since a side crane's jib stows along a
-  car's straight stretch. The picture shows no crane, cargo bay or gun; the side crane and the bay door follow Chicago.
+  car's straight stretch. The picture shows no crane, cargo bay or gun and the entry lists none; the side
+  crane and the bay door follow Chicago. Its weapons are the Pandora's, read off the original's hull: a light gun on an outrigger
+  at each engine, three under the car, flak at the nose and on the spine, and six broadside guns a flank, two to a gas bag.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.
+- The bows and sterns follow the journal's side views: each bow share and nose form starts from its picture's outline, and
+  Chicago's, San Jacinto's, Kyritz's and Sealth's bows are drawn longer and leaner than their pictures by choice. Echo's is by
+  eye. The `small` engine is the size the journal draws on the Imperial, and `fins_fish`'s outline and its hinge are
+  read off the Imperial's upper fin.
 - The paint jobs are covered by `ZeppelinModelTests` (the reader lists each kind's jobs and owners, and a baked mask
   lies beside each class model for every job its file names), `CareerZeppelinClassTests` (a named job wins, then the
   owner's, then a draw that repeats for the same owner and node; the save keeps the gang's pick and a new livery clears

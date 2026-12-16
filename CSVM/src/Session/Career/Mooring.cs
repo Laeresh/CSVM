@@ -185,8 +185,8 @@ internal sealed class Mooring
     internal void Begin(AnimRuntime? world) => _world = world;
 
     /// <summary>Takes the gang's <paramref name="hull"/> built from <paramref name="def"/>: stows it whole and finds its
-    /// trapeze and cargo bay. A class hull (<paramref name="classed"/>) deploys its trapeze at once with its carriage at the
-    /// hook-on volume. Its wingmen drop from its first hangar bay, and its hook arms the hookup. Called before the carried
+    /// trapeze and cargo bay. A class hull (<paramref name="classed"/>) deploys its trapeze at once with its carriage where a
+    /// plane hangs. Its wingmen drop from its first hangar bay, and its hook arms the hookup. Called before the carried
     /// damage goes on, since a launch respawns the plane.</summary>
     internal void Moor(Node3D hull, ZeppelinDef def, bool classed = false)
     {
@@ -211,7 +211,7 @@ internal sealed class Mooring
         _hooks!.Swing(_hook, deploy: true, atOnce: true);
         var carriage = new Node3D { Name = LaunchCarriage };
         hull.AddChild(carriage);
-        carriage.GlobalPosition = _hooks.Frame(_hook).Origin;
+        carriage.GlobalPosition = _hooks.Hung(_hook).Origin;
         Trapeze = carriage;
         DockHook = _hook.Point;
         HookArmed = true;
@@ -241,7 +241,9 @@ internal sealed class Mooring
         if (!plane.RemoteOwned)
         {
             plane.Held = true;
-            plane.PlaceHeld(frame.Origin, frame.Origin - frame.Basis.Z);
+            var hung = _hooks.Hung(_hook);
+            plane.PlaceHeld(hung.Origin, hung.Origin - hung.Basis.Z);
+            SwingHook(_world!, true);
         }
 
         Log.Info("core", $"career: {plane.Name} hooks on the gang's {_hull!.Name} at {_elapsed():0.0} s, on its {_hook.Kind}");
@@ -326,6 +328,8 @@ internal sealed class Mooring
         {
             plane.Held = true;
             plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
+            if (_hooks != null)
+                SwingHook(_world!, true);
         }
 
         TrapezeHang = hang;
@@ -433,6 +437,8 @@ internal sealed class Mooring
         {
             plane.PlaceHeld(hook, hook + leave);
             plane.ReleaseHeld(leave);
+            if (_hooks != null)
+                SwingHook(_world!, false);
         }
 
         Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed():0.0} s, {(skipped ? "the launch skipped" : Log.Format($"the trapeze falling at {(hook - at).Length() / dt:0} m/s"))}");

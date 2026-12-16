@@ -39,9 +39,10 @@
   "shape": {
     "beam": 108,
     "height": 108,
-    "bow": 0.28,
-    "stern": 0.4,
-    "stern_power": 1.6,
+    "bow": 0.42,
+    "nose": "fair",
+    "stern": 0.54,
+    "stern_power": 2,
     "stern_tip": 0,
     "fins": "fins_long",
     "gondolas": [
@@ -49,8 +50,8 @@
       { "from": 0.416, "to": 0.64, "width": 24, "height": 8, "form": "streamlined" }
     ],
     "engine_rows": [
-      { "from": 0.152, "to": 0.687, "count": 5, "height": 0.445 },
-      { "from": 0.222, "to": 0.633, "count": 4, "height": -0.46 }
+      { "from": 0.152, "to": 0.687, "count": 5, "height": 0.445, "size": "medium" },
+      { "from": 0.222, "to": 0.633, "count": 4, "height": -0.46, "size": "medium" }
     ],
     "batteries": [
       { "at": [0.346, 0.499, 0.653], "height": 0 }
@@ -60,7 +61,7 @@
       { "at": 0.5623 }
     ],
     "hooks": [
-      { "kind": "trapeze", "at": 0.71 }
+      { "kind": "trapeze", "at": 0.5623 }
     ],
     "logo": { "at": 0.254, "half": 14, "above": 8 },
     "masks": {

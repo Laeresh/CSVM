@@ -1182,7 +1182,7 @@ occlusion reaches 30 m, and its grime ramp is soot that deepens from the waist t
 
 The hull is painted at run time. `cargo_hull_mask_<layout>.jpg.bin` (2K, on the `cargo_hull` atlas's UV) holds
 how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue); black is bare canvas or
-structure. The four layouts are `LAYOUTS` in the script, functions of a canvas texel's baked position:
+structure. The layouts are `LAYOUTS` in the script, functions of a canvas texel's place on the hull:
 `nation` (flag bands), `corporation` (a waist stripe and a logo panel), `security` (bow, tail and fins) and
 `pirate` (dazzle). `--hull-size` and `--fit-size` set the atlases' sides for a quick trial. `--render` writes
 review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one section burnt to its frame, and
@@ -1190,7 +1190,7 @@ each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_
 and one of the marks' positions.
 
 The envelope loft, frames, nacelles, fin forms, stand-ins, collision hulls, debris, logo squares, the three hook
-parts, mask bake and review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator
+parts, paint step and review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator
 below shares. The cargo hull builds its cranes with the kit's `crane_side`, `crane_trapeze` and `crane_stern`, each
 parted into `crane_<kind>` and its moving `crane_<kind>_arm` after the bake. The
 kit's fin forms are drawn at this hull's size, so the cargo hull builds them unscaled; it rolls its tail from
@@ -1219,7 +1219,9 @@ guns and doors into the one action `deploy_<side>battery<i>` (see "Moving parts"
 their hinges) and the empty `hangar<i>_origin`; the kit's `hangar()` draws one and `hangar_motion()` keys each leaf into
 the action `open_hangar<i>`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
-which the class file's `shape.masks` draws on the hull atlas's UV.
+which the class file's `shape.masks` draws on the hull atlas's UV, and `<class>_lines` and `<class>_canvas`
+([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines and the masks
+again off the written model, with no bake; the cargo hull takes it too.
 
 `-Fins <form>` builds the class with another fin form into
 `.scratch/zeppelin_fins/` for a look, and `-Flak` builds it with every turret a flak turret into
