@@ -882,9 +882,10 @@ public partial class Launcher : Node3D
                 boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
                     ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
             AddChild(_theater);
-            // The hand controllers' laser pointer on it, since the desktop mouse cannot reach the
-            // eye-size layout a stereo root lays its 2D out in.
-            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true));
+            // The hand controllers' laser pointer on it, or the mouse held in the window. Its own
+            // cursor cannot reach across the eye-size layout a stereo root lays its 2D out in.
+            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true,
+                holdMouse: MouseCapture.HoldForTheater));
             // Every cut the headset sees lands on black, and the optional vignette closes in on turns.
             rig.Fade = new XrFade();
             var theater = _theater;

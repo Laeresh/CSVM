@@ -401,8 +401,10 @@ public sealed partial class LoadBoard : Control
     // authored board, the left button's press a click. Nothing behind the box hears either.
     private void ReadPointer()
     {
-        var at = GetViewport().GetMousePosition();
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left);
+        // Not ScreenPointer.Read, which answers nothing while this board holds the load gate closed.
+        bool stands = UI.Boards.ScreenPointer.Overrides(out var stand);
+        var at = stands ? stand?.At ?? _pointerAt : GetViewport().GetMousePosition();
+        bool down = stands ? stand is { Pressed: true } : Input.IsMouseButtonPressed(MouseButton.Left);
         bool click = down && !_clickDown;
         _clickDown = down;
         if (at == _pointerAt && !click)
