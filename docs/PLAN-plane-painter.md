@@ -880,7 +880,8 @@ move of the drag takes 0.02 ms and the slowest 1.1 ms. The item lies on the skin
 `PaintShapeTool` no longer paints at once, so a shape is no part of a stroke's undo step. C10 places an image in its area with
 `PaintSpot.Place` and `PaintAim.Place`, and needs a mask on `PaintPlacing` for that.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C9, C9b and F16 in it: 11083 units, 614 engine suites,
+13 goldens identical. The release tier was not run. A 4x job on a graphics card was not timed as it lands.
 
 **Original approach (kept for reference).**
 
@@ -925,7 +926,8 @@ camera. A click, or number pad 1, 3 and 7 with Ctrl for the opposite side, swing
 Not built: turning the plane by dragging the gizmo, and a way back to the view an item was placed through. The second is small:
 `PaintPlacing.View` holds the eye and axes, and a job made before this item has such views too.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C9, C9b and F16 in it: 11083 units, 614 engine suites,
+13 goldens identical. The release tier was not run. Planes other than the Devastator were not looked at from the sides.
 
 **Original approach (kept for reference).**
 
@@ -1145,7 +1147,8 @@ each link once. The messages and limits are in [org/multiplayer-messages.md](org
 - ⚠ The repaint holds one frame of the load screen. A small 2x job took 66 ms headless, and 438 ms on a machine busy with other work. A 4x job on
   a graphics card and a session over two machines are not measured.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with C9, C9b and F16 in it: 11083 units, 614 engine suites,
+13 goldens identical. The release tier was not run. No session over two machines was flown.
 
 **Original approach (kept for reference).**
 
