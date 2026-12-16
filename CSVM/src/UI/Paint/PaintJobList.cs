@@ -15,6 +15,7 @@ internal sealed partial class PaintJobList : PanelContainer
     private readonly HBoxContainer _buttons = new();
     private readonly List<Button> _forPicked = new();
     private List<string> _ids = new();
+    private bool _held;
 
     public PaintJobList()
     {
@@ -27,6 +28,8 @@ internal sealed partial class PaintJobList : PanelContainer
         Button(Lines.Text("paint.duplicate"), () => Act(DuplicatePressed), true);
         Button(Lines.Text("paint.rename"), () => Act(RenamePressed), true);
         Button(Lines.Text("paint.remove"), () => Act(RemovePressed), true);
+        Assign = Button(Lines.Text("paint.assign"), () => Act(AssignPressed), true);
+        Assign.Visible = false;
         _list.ItemActivated += _ => Act(OpenPressed);
         _list.ItemSelected += _ => Enable();
     }
@@ -40,6 +43,11 @@ internal sealed partial class PaintJobList : PanelContainer
     public event Action<string>? RenamePressed;
 
     public event Action<string>? RemovePressed;
+
+    public event Action<string>? AssignPressed;
+
+    /// <summary>Gets the button that gives a job to a faction, hidden where the game cannot.</summary>
+    public Button Assign { get; }
 
     /// <summary>Gets the button that makes a job, which takes the focus while the list is empty.</summary>
     public Button New { get; }
@@ -71,6 +79,13 @@ internal sealed partial class PaintJobList : PanelContainer
         }
     }
 
+    /// <summary>Holds every button and the list while the editor is at work on a job.</summary>
+    public void Hold(bool held)
+    {
+        _held = New.Disabled = held;
+        Enable();
+    }
+
     private Button Button(string text, Action press, bool forPicked)
     {
         var button = PaintLook.Press(text, press);
@@ -83,11 +98,11 @@ internal sealed partial class PaintJobList : PanelContainer
         return button;
     }
 
-    private void Enable() => _forPicked.ForEach(b => b.Disabled = Picked == null);
+    private void Enable() => _forPicked.ForEach(b => b.Disabled = _held || Picked == null);
 
     private void Act(Action<string>? press)
     {
-        if (Picked is { } id)
+        if (!_held && Picked is { } id)
         {
             press?.Invoke(id);
         }

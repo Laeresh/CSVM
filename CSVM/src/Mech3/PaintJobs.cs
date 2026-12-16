@@ -11,8 +11,8 @@ namespace CSVM.Mech3;
 public readonly record struct SkippedPaintJob(string Id, string Source, string Reason);
 
 /// <summary>
-/// The paint jobs under <c>&lt;dataRoot&gt;/Mods/Paint</c>. Each subfolder and each <c>.zip</c> directly in it
-/// is one job. Its id is the folder or zip name, matched without case. A job that fails a check is left out,
+/// The paint jobs under <c>&lt;dataRoot&gt;/Mods/Paint</c> (<see cref="Current"/>), and those the game ships for its factions
+/// (<see cref="Shipped"/>). Each subfolder and each <c>.zip</c> directly in <c>Mods/Paint</c> is one job. Its id is the folder or zip name, matched without case. A job that fails a check is left out,
 /// logged and listed in <see cref="Skipped"/>, so paint never stops a plane from building.
 /// ⚠ An id can come from another machine, so it is only ever looked up here and never becomes a path.
 /// Engine-free, format in docs/formats/paint-jobs.md.
@@ -27,12 +27,21 @@ public sealed class PaintJobs
     /// name holds a colon, so a job named after a pattern stays apart from it.</summary>
     public const string Prefix = "job:";
 
+    /// <summary>What marks a shipped job's id wherever the player's ids are named too. ⚠ The two lists may hold one id, so a
+    /// scheme's <see cref="PaintScheme.PaintJob"/> carries this: painters are shared by it.</summary>
+    public const string ShippedPrefix = "shipped:";
+
+    /// <summary>The shipped jobs' folder, read through Godot so it reaches the pck in an exported build.</summary>
+    public const string ShippedFolder = "res://data/paint_jobs";
+
     private readonly Func<string, string, PaintBitmap?> _patterns;
+    private readonly bool _ships;
     private readonly Dictionary<(string Id, string Plane, string Skin, string? Surface), Rebuilt> _rebuilt = new();
     private long _uses;
 
-    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns, string? folder = null)
+    private PaintJobs(IReadOnlyDictionary<string, PaintJob> jobs, IReadOnlyList<SkippedPaintJob> skipped, Func<string, string, PaintBitmap?>? patterns, string? folder = null, bool ships = false)
     {
+        _ships = ships;
         Jobs = jobs;
         Skipped = skipped;
         Folder = folder;
@@ -42,6 +51,9 @@ public sealed class PaintJobs
     /// <summary>The jobs the game offers, none until the launcher opens the folder. A list opened again starts
     /// without the old one's rebuilt skins.</summary>
     public static PaintJobs Current { get; set; } = new(new Dictionary<string, PaintJob>(), Array.Empty<SkippedPaintJob>(), null);
+
+    /// <summary>The jobs a faction's paint names, none until the launcher opens them. No list of the player's shows them.</summary>
+    public static PaintJobs Shipped { get; set; } = new(new Dictionary<string, PaintJob>(), Array.Empty<SkippedPaintJob>(), null, ships: true);
 
     /// <summary>The jobs that loaded, by id, in id order.</summary>
     public IReadOnlyDictionary<string, PaintJob> Jobs { get; }
@@ -75,45 +87,31 @@ public sealed class PaintJobs
     /// <see cref="PatternLibrary.Skin"/>'s, asked one call at a time. Without it every job wears its base.</summary>
     public static PaintJobs Open(string folder, Func<string, string, PaintBitmap?>? patterns = null)
     {
-        var jobs = new SortedDictionary<string, PaintJob>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<SkippedPaintJob>();
-        if (!Directory.Exists(folder))
-        {
-            return new(jobs, skipped, patterns, folder);
-        }
-
-        var sources = Directory.EnumerateFileSystemEntries(folder)
+        var sources = !Directory.Exists(folder) ? Enumerable.Empty<(string, string)>() : Directory.EnumerateFileSystemEntries(folder)
             .Where(s => Directory.Exists(s) || s.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
-        foreach (string source in sources)
-        {
-            string id = Directory.Exists(source) ? Path.GetFileName(source) : Path.GetFileNameWithoutExtension(source);
-            try
-            {
-                if (jobs.ContainsKey(id))
-                {
-                    throw new InvalidDataException($"id {id} is taken by an earlier paint job");
-                }
-
-                jobs.Add(id, PaintJobFile.Load(source));
-            }
-            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                skipped.Add(new SkippedPaintJob(id, source, e.Message));
-                Log.Warn("world", $"[paint] paint job {id} skipped: {e.Message} ({source})");
-            }
-        }
-
-        Log.Info("world", $"[paint] paint jobs: {jobs.Count} loaded, {skipped.Count} skipped from {folder}");
-        return new(jobs, skipped, patterns, folder);
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+            .Select(s => (Directory.Exists(s) ? Path.GetFileName(s) : Path.GetFileNameWithoutExtension(s), s));
+        return Read(sources, PaintJobFile.Load, patterns, folder, ships: false);
     }
+
+    /// <summary>The jobs the game ships, each a folder in <paramref name="folder"/>, checked as a player's are.</summary>
+    public static PaintJobs OpenShipped(Func<string, string, PaintBitmap?>? patterns = null, string folder = ShippedFolder)
+    {
+        var ids = IsRes(folder) ? ResFolders(folder) : Directory.Exists(folder) ? Directory.GetDirectories(folder).Select(d => Path.GetFileName(d)!) : Array.Empty<string>();
+        return Read(ids.OrderBy(i => i, StringComparer.OrdinalIgnoreCase).Select(i => (i, $"{folder}/{i}")), s => PaintJobFile.Shipped(ReaderOf(s)), patterns, folder, ships: true);
+    }
+
+    /// <summary>The list <paramref name="name"/> means and the id in it: a shipped job's after <see cref="ShippedPrefix"/>, else
+    /// the player's.</summary>
+    public static (PaintJobs Jobs, string Id) Named(string name) => name.StartsWith(ShippedPrefix, StringComparison.OrdinalIgnoreCase)
+        ? (Shipped, name[ShippedPrefix.Length..]) : (Current, name);
 
     /// <summary>A list over <paramref name="jobs"/>, which another thread may add to and take from meanwhile.</summary>
     public static PaintJobs Over(IReadOnlyDictionary<string, PaintJob> jobs, Func<string, string, PaintBitmap?> patterns) =>
         new(jobs, Array.Empty<SkippedPaintJob>(), patterns);
 
     /// <summary>The same folder read again, for <see cref="Current"/> after a job in it changed.</summary>
-    public PaintJobs Reopen() => Folder == null ? this : Open(Folder, _patterns);
+    public PaintJobs Reopen() => Folder == null ? this : _ships ? OpenShipped(_patterns, Folder) : Open(Folder, _patterns);
 
     /// <summary>A pattern's skin as <see cref="PatternLibrary.Skin"/> answers, safe to ask from any thread.</summary>
     public PaintBitmap? Pattern(string pattern, string skin)
@@ -147,7 +145,7 @@ public sealed class PaintJobs
         var part = job.Planes[plane];
         scheme.Pattern = part.Base;
         scheme.WhereMissing = "FORTUNE";
-        scheme.PaintJob = known;
+        scheme.PaintJob = _ships ? ShippedPrefix + known : known;
         scheme.CopiesSurfaces = part.Skins.Values.Any(s => s.Surfaces.Count > 0);
 
         // A skin the job leaves alone answers null, so it is painted as its base pattern's is, a texture pack's included.
@@ -196,6 +194,65 @@ public sealed class PaintJobs
         return Task.WhenAll(part.Skins.SelectMany(s => s.Value.Surfaces.Keys.Select(name => (string?)name)
             .Concat(Repaints(part, s.Key) ? new string?[] { null } : Array.Empty<string?>())
             .Select(surface => Rebuild(known, job, plane, s.Key, surface))));
+    }
+
+    /// <summary>Reads the files in a shipped job's folder, in the game's data or on disk.</summary>
+    internal static PaintJobFile.Opener ReaderOf(string folder) => (name, most) =>
+    {
+        string file = $"{folder}/{name}";
+        if (IsRes(file))
+        {
+            return ResBytes(file, most);
+        }
+
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        using var stream = File.OpenRead(file);
+        byte[] bytes = new byte[Math.Min(stream.Length, most)];
+        stream.ReadExactly(bytes);
+        return bytes;
+    };
+
+    private static bool IsRes(string path) => path.StartsWith("res://", StringComparison.Ordinal);
+
+    // The Godot calls sit in their own members, so a unit test over a folder on disk never reaches the engine.
+    private static string[] ResFolders(string folder) =>
+        Godot.DirAccess.DirExistsAbsolute(folder) ? Godot.DirAccess.GetDirectoriesAt(folder) : Array.Empty<string>();
+
+    private static byte[]? ResBytes(string path, int most)
+    {
+        using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
+        return file?.GetBuffer(Math.Min((long)file.GetLength(), most));
+    }
+
+    // One bad job never stops the others.
+    private static PaintJobs Read(IEnumerable<(string Id, string Source)> sources, Func<string, PaintJob> load, Func<string, string, PaintBitmap?>? patterns, string folder, bool ships)
+    {
+        var jobs = new SortedDictionary<string, PaintJob>(StringComparer.OrdinalIgnoreCase);
+        var skipped = new List<SkippedPaintJob>();
+        foreach (var (id, source) in sources)
+        {
+            try
+            {
+                if (jobs.ContainsKey(id))
+                {
+                    throw new InvalidDataException($"id {id} is taken by an earlier paint job");
+                }
+
+                jobs.Add(id, load(source));
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                skipped.Add(new SkippedPaintJob(id, source, e.Message));
+                Log.Warn("world", $"[paint] paint job {id} skipped: {e.Message} ({source})");
+            }
+        }
+
+        Log.Info("world", $"[paint] paint jobs: {jobs.Count} loaded, {skipped.Count} skipped from {folder}");
+        return new(jobs, skipped, patterns, folder, ships);
     }
 
     // Whether the job paints the skin its surfaces share.

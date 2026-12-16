@@ -129,8 +129,17 @@ A paint job can be assigned to a career faction. In a source checkout the assign
 game's shipped data. In a player's install it is saved as a mod that repaints the faction in that
 player's game. Planes the job does not cover wear Fortune in the faction's colours.
 
+In a source checkout the job list has an Assign button, which asks for the faction.
+
+| | Rule |
+|---|---|
+| What it writes | A copy of the job into `CSVM/data/paint_jobs`, and the faction's `paint` in `CSVM/data/career_factions.json`: the job's id, its colours and its decals. A job without decals leaves the faction's. Nothing else in that file changes. |
+| Painting on | The player's own job stays the one to edit. Assigning it again replaces the shipped copy, and the dialog opens on the faction that wears it. |
+| In the running game | The next sortie flies it. |
+| Refused | A job that shows an original skin, and an id that is the name of an original pattern. |
+
 `scripts/livery-editor.html` stays as the quick way to set pattern, colours and decals across all
-factions, and lists the new paint jobs as patterns.
+factions, and lists the new paint jobs as patterns. Assign also draws the pictures that page shows of the job.
 
 ## Multiplayer
 

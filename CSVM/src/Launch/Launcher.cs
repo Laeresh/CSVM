@@ -589,12 +589,13 @@ public partial class Launcher : Node3D
         }
         // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
         // BindGameData grafts each into planes.zbd.
+        // The patterns load at the first paint job worn, after BindGameData has bound the game files.
+        var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
+        PaintJobs.Shipped = PaintJobs.OpenShipped((pattern, skin) => patterns.Value.Skin(pattern, skin));
         string? modsFolder = _spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder);
         if (modsFolder is { Length: > 0 })
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
-            // The patterns load at the first job worn, after BindGameData has bound the game files.
-            var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
             PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(dataRoot, modsFolder), (pattern, skin) => patterns.Value.Skin(pattern, skin));
         }
         // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
@@ -2753,7 +2754,7 @@ public partial class Launcher : Node3D
             {
                 BlankAndQuit();
             }
-        }, _spec.Det ? null : OptionsStore.UserOptions()));
+        }, _spec.Det ? null : OptionsStore.UserOptions(), _exported ? null : Session.Career.ShippedPaint.In(Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..")))));
         AddChild(_painting);
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }

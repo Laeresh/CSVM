@@ -28,8 +28,8 @@ public sealed partial class LiveryLab : Node
     // per plane (the Fury has four, the Balmoral two). Stepping is over this, not the
     // vehicle.json catalog, because a pattern the plane lacks would paint nothing.
     private readonly IReadOnlyList<string> _patterns;
-    // The ids of the paint jobs that cover the plane, stepped after the patterns: _patternIndex runs on
-    // over both lists.
+    // The names of the paint jobs that cover the plane (PaintJobs.Named), the player's before the shipped. They are stepped
+    // after the patterns, and _patternIndex runs on over all of them.
     private readonly IReadOnlyList<string> _jobs;
     private readonly string _plane;
     private readonly TextureArchive _textures;
@@ -53,7 +53,7 @@ public sealed partial class LiveryLab : Node
         TextureArchive textures, PaintScheme? initial, IReadOnlyList<string>? patterns = null, string plane = "")
     {
         _plane = plane;
-        _jobs = PaintJobs.Current.For(plane);
+        _jobs = PaintJobs.Current.For(plane).Concat(PaintJobs.Shipped.For(plane).Select(id => PaintJobs.ShippedPrefix + id)).ToList();
         _builder = builder;
         _catalog = catalog;
         _patterns = patterns ?? Array.Empty<string>();
@@ -105,6 +105,12 @@ public sealed partial class LiveryLab : Node
 
     private static string Rgb(Color c) =>
         $"{Mathf.RoundToInt(c.R * 255f)},{Mathf.RoundToInt(c.G * 255f)},{Mathf.RoundToInt(c.B * 255f)}";
+
+    private static string JobName(string name)
+    {
+        var (jobs, id) = PaintJobs.Named(name);
+        return jobs.Jobs[id].Name;
+    }
 
     private static Button StepButton(string text, Action pressed)
     {
@@ -197,8 +203,11 @@ public sealed partial class LiveryLab : Node
     }
 
     // A paint job in its own colours and decals, over Fortune's as --paint=job: dresses it.
-    private PaintScheme JobLivery(string id) =>
-        PaintJobs.Current.WearItsOwn((CatalogFor("FORTUNE") ?? new PaintScheme { Pattern = "FORTUNE" }).Copy(), id, _plane);
+    private PaintScheme JobLivery(string name)
+    {
+        var (jobs, id) = PaintJobs.Named(name);
+        return jobs.WearItsOwn((CatalogFor("FORTUNE") ?? new PaintScheme { Pattern = "FORTUNE" }).Copy(), id, _plane);
+    }
 
     private void SetColor(int slot, Color c)
     {
@@ -265,7 +274,7 @@ public sealed partial class LiveryLab : Node
         _paintedToggle.ButtonPressed = painted;
         _patternLabel.Text = !painted
             ? "unpainted (shipped skin)"
-            : $"{(Job is { } id ? PaintJobs.Current.Jobs[id].Name : _scheme!.Label)}{(_patternIndex >= 0 ? $"   [{_patternIndex + 1}/{PaintCount}]" : "   (not for this plane)")}";
+            : $"{(Job is { } id ? JobName(id) : _scheme!.Label)}{(_patternIndex >= 0 ? $"   [{_patternIndex + 1}/{PaintCount}]" : "   (not for this plane)")}";
 
         for (int slot = 0; slot < 3; slot++)
         {

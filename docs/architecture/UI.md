@@ -73,7 +73,7 @@ it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
 `PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
 `PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
-An export runs on another thread (`PaintExport`); Close waits for it, and leaving the tree stops it.
+An export runs on another thread (`PaintExport`), and so does giving a job to a faction (`ShippedPaint`); Close waits for both.
 The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
 recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 
@@ -186,7 +186,15 @@ The refusal at the window's foot, or where an export went. The next step that wo
 
 ## src/UI/Paint/PaintDialogs.cs
 One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
-`Export` around a `PaintExportForm`.
+`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job.
+
+## src/UI/Paint/PaintPagePictures.cs
+Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for
+`scripts/livery-editor.html`. ⚠ The pictures hold original art and stay in a folder git ignores. Suite `paint-assign`.
+
+## src/UI/Paint/PaintPlates.cs
+Four pictures of a plane, in black and with each colour white, as the paint screen's own art is built: a mask for each colour and
+a plate. The page then puts any colours on. Tests: `CSVM.Tests/ShippedPaintTests.cs`.
 
 ## src/UI/Paint/PaintExportForm.cs
 The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the

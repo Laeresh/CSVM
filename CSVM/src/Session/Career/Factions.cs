@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Utils;
 
@@ -27,8 +28,9 @@ public enum FactionKind
 public sealed record Faction(string Id, string Name, FactionKind Kind, string? Livery, IReadOnlyList<string> Enemies, IReadOnlyList<JobType> Jobs,
     IReadOnlyList<string>? RivalNations = null, FactionPaint? Paint = null);
 
-/// <summary>A faction's own livery (#489): a pattern, three 0-255 colours (body, dark trim, light trim) and three
-/// stock decals (nose, tail, wing). A plane the pattern ships no skins for wears <see cref="WhereMissing"/>.
+/// <summary>A faction's own livery (#489): a pattern or a shipped paint job's id, with colours and decals. The three
+/// 0-255 colours are body, dark trim and light trim, the three stock decals nose, tail and wing.
+/// A plane the pattern or job has no skins for wears <see cref="WhereMissing"/>.
 /// A slot's <see cref="Pictures"/> name is a picture of the player's decal folder worn over its decal where
 /// that file exists. Its aces wear their own militia's paint or decals where the flags say so.</summary>
 public sealed class FactionPaint
@@ -75,13 +77,18 @@ public sealed class FactionPaint
         return scheme;
     }
 
-    /// <summary>The scheme a plane of the faction wears, each named picture looked up through <paramref name="picture"/>.</summary>
-    public PaintScheme Scheme(Func<string, byte[]?> picture)
+    /// <summary>Whether <paramref name="pattern"/> is one of the original's fourteen, which no shipped job can take the name of.</summary>
+    public static bool IsPattern(string pattern) => CustomPlaneBuild.Patterns.Contains(pattern, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The scheme the faction's <paramref name="plane"/>, a model node, wears. Each named picture is looked up through
+    /// <paramref name="picture"/>. ⚠ Ask for each plane: a paint job covers some and leaves the rest to
+    /// <see cref="WhereMissing"/>.</summary>
+    public PaintScheme Scheme(string plane, Func<string, byte[]?> picture)
     {
         ArgumentNullException.ThrowIfNull(picture);
         var pictures = Enumerable.Range(0, 3).Select(i => Pictures?.ElementAtOrDefault(i) is { Length: > 0 } name ? picture(name) : null)
             .Select((p, i) => p ?? (Decal(i) == NoDecal ? DecalPixels.Blank : null)).ToArray();
-        return new PaintScheme
+        var scheme = new PaintScheme
         {
             Pattern = Pattern,
             Color1 = Color(0),
@@ -93,6 +100,7 @@ public sealed class FactionPaint
             CustomDecals = pictures.Any(p => p != null) ? pictures : null,
             WhereMissing = WhereMissing,
         };
+        return IsPattern(Pattern) ? scheme : PaintJobs.Shipped.Wear(scheme, Pattern, plane);
     }
 
     private int Decal(int slot) => slot < Decals.Count ? Decals[slot] : NoDecal;

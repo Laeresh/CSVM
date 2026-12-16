@@ -14,6 +14,7 @@ pixel and refuses it with a reason.
   [placed items](#placed-items)
 - [Rebuilding a skin](#rebuilding-a-skin)
 - [Exported files](#exported-files)
+- [Shipped jobs](#shipped-jobs)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases)
 - [Evidence & limits](#evidence--limits)
 
@@ -251,6 +252,36 @@ taken. It holds every texture the base pattern paints, edited or not.
   process leaves such a folder behind.
 - A folder in a git working tree is refused, also through a link, so that original art never gets into a repository.
 
+## Shipped jobs
+
+The game ships paint jobs for the career's factions in `CSVM/data/paint_jobs`. A faction's `paint.pattern` in
+`CSVM/data/career_factions.json` names one by its id.
+
+| | |
+|---|---|
+| Files | `<id>/job.json` and `<id>/images/<sha-256>.png.bin`. A picture is the same PNG as in a player's job, and its name is the hash of its bytes. Godot imports every `.png`, so the ending keeps it as it is. No zips. |
+| Checks | Those of a player's job. A job that fails one is left out and logged, and its faction flies Fortune. |
+| What a faction flies | The job on the planes it covers, in the three colours and decals of the faction's `paint`. Fortune in the same colours on every other plane, as for a pattern the plane lacks. |
+| Items | Finished layers alone. The pictures and fields an item was made from stay in the author's own job, which is the one to paint on. |
+
+**Who an id belongs to.** Shipped jobs and the player's are two lists, so neither hides the other.
+
+- A faction looks in the shipped list alone. A player's job of the same id changes no faction.
+- The hangar, the refit and the paint editor list the player's jobs alone.
+- A name of an original pattern always means that pattern. The editor refuses to ship a job under one.
+- `--paint=job:shipped:<id>` and the livery lab reach a shipped job, and `job:<id>` the player's.
+
+**Only the painter's own work.** A shipped job is committed, so it must hold no original texel. Three checks guard that:
+
+| Where | What it refuses |
+|---|---|
+| Assign in the paint editor | A picture that shows an original skin: its shading, zones or artwork, or its look in the job's colours, at the job's scale. At least 64 pairs of neighbouring texels, and a quarter of those where the skin itself changes, have to match. |
+| `scripts/CheckPaintJobs.ps1`, before each commit | A file that is not the job's, a picture whose name is not its hash or that `job.json` does not name, a PNG with more than its pixels, an item with its source. |
+| `CSVM.Tests/ShippedPaintTests.cs`, over the committed jobs | The same, and a `job.json` the writer would not write, a picture that does not decode, and colour under a transparent texel. With the game's files at hand, also what Assign refuses. |
+
+⚠ An original skin that was resized, turned or recoloured before it was painted in passes all three. A person has to look
+at a job before committing it.
+
 ## Reader rules and edge cases
 
 - **A job that breaks a rule is left out whole**, logged with its reason. A key no table here lists is
@@ -291,6 +322,7 @@ taken. It holds every texture the base pattern paints, edited or not.
 | Finding the jobs, and the skins a plane in one wears | `CSVM/src/Mech3/PaintJobs.cs`, `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite |
 | Folder names, renaming and removing | `CSVM/src/Mech3/PaintJobStore.cs`, `CSVM.Tests/PaintSessionTests.cs` |
 | The editor's items | `CSVM/src/Mech3/PaintPlacing.cs`, `CSVM.Tests/PaintItemTests.cs`, `CSVM.Tests/PaintClipTests.cs`, the `paint-items`, `paint-part` and `paint-polygon` suites |
+| Shipped jobs | `CSVM/src/Mech3/ShippedPaintCheck.cs`, `CSVM/src/Session/Career/ShippedPaint.cs`, `CSVM.Tests/ShippedPaintTests.cs`, the `paint-assign` and `career-faction-job` suites |
 | Exported files | `CSVM/src/Mech3/PaintExport.cs`, `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite |
 | The three smaller `.BM`s | [rof.md](rof.md#known-limits) |
 

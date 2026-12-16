@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # The content gate every harness's pre-commit hook calls: encoding, item IDs, golden prose,
-# comment caps, doc entries, Godot .uid sidecars, and the form of any Waiver: line in the commit's own message (read
+# comment caps, doc entries, Godot .uid sidecars, shipped paint jobs, and the form of any Waiver: line in the commit's own message (read
 # off the command's -m and -F arguments; CheckWaiver.ps1 says what that check cannot know).
 #
 # THE ROOT IS THE WHOLE POINT. A hook runs as its own process in whatever directory the session
@@ -65,7 +65,8 @@ $checks = @(
     @{ Name = 'golden prose';    Script = 'CheckGoldenProse.ps1' },
     @{ Name = 'comment caps';    Script = 'CheckCommentCaps.ps1' },
     @{ Name = 'doc entries';     Script = 'CheckDocEntries.ps1' },
-    @{ Name = 'uid sidecars';    Script = 'CheckUidSidecars.ps1' }
+    @{ Name = 'uid sidecars';    Script = 'CheckUidSidecars.ps1' },
+    @{ Name = 'paint jobs';      Script = 'CheckPaintJobs.ps1' }
 )
 
 # THE GATE IS ONLY AS GOOD AS ITS TRIGGER. What follows is what a git commit INVOCATION looks like
@@ -472,6 +473,43 @@ function Invoke-SelfTest {
             ('## src/Test/Thing.cs' + [char]10 + [char]10 + $withinCapBody + [char]10)))
         Assert-Row 'row 11 a within-cap architecture split passes' (
             (@(Invoke-Checks -Roots @($fxDoc)) | Where-Object { $_.Check -eq 'doc entries' }).Count -eq 0)
+
+        # Row 15: a shipped paint job holds the painter's files alone. The picture is one texel.
+        $fxP = Join-Path $base 'fxpaint'
+        New-Item -ItemType Directory -Path $fxP -Force | Out-Null
+        git -C $fxP init -q 2>&1 | Out-Null
+        $jobDir = Join-Path $fxP 'CSVM/data/paint_jobs/stripes'
+        New-Item -ItemType Directory -Path (Join-Path $jobDir 'images') -Force | Out-Null
+        $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+        # The same picture with a text chunk before its end.
+        $tEXt = [byte[]](0, 0, 0, 1, 0x74, 0x45, 0x58, 0x74, 0x61, 0, 0, 0, 0)
+        $noted = [byte[]]($png[0..($png.Length - 13)] + $tEXt + $png[($png.Length - 12)..($png.Length - 1)])
+        function Write-PaintJob {
+            param([byte[]]$Picture, [string]$Item = '"kind": "text", "layer": "paint", "drawn": []', [string]$Name)
+            Get-ChildItem -LiteralPath (Join-Path $jobDir 'images') | Remove-Item -Force
+            $real = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($Picture) | ForEach-Object { $_.ToString('x2') })
+            if (-not $Name) { $Name = $real }
+            [IO.File]::WriteAllBytes((Join-Path $jobDir ('images/' + $Name + '.png.bin')), $Picture)
+            [IO.File]::WriteAllText((Join-Path $jobDir 'job.json'), ('{ "planes": { "p": { "skins": { "s": { "paint": { "file": "' + $Name + '" } } }, "items": [{ ' + $Item + ' }] } } }'), $utf8)
+        }
+        function Get-PaintFaults {
+            return (@(Invoke-Checks -Roots @($fxP) | Where-Object { $_.Check -eq 'paint jobs' } | ForEach-Object { $_.Output }) -join [char]10)
+        }
+        Write-PaintJob -Picture $png
+        Assert-Row 'row 15 a shipped paint job passes' ((Get-PaintFaults) -eq '')
+        [IO.File]::WriteAllBytes((Join-Path $jobDir 'dev_wing.png'), $png)
+        Assert-Row 'row 15 a loose picture beside it blocks' ((Get-PaintFaults) -match 'dev_wing\.png  is no file of')
+        Remove-Item -LiteralPath (Join-Path $jobDir 'dev_wing.png') -Force
+        [IO.File]::WriteAllBytes((Join-Path $jobDir ('images/' + ('0' * 64) + '.png.bin')), $png)
+        Assert-Row 'row 15 a picture job.json does not name blocks' ((Get-PaintFaults) -match 'is not named in')
+        Write-PaintJob -Picture $png -Name ('a' * 64)
+        Assert-Row 'row 15 a picture under another hash blocks' ((Get-PaintFaults) -match 'its name is the hash of')
+        Write-PaintJob -Picture $noted
+        Assert-Row 'row 15 a picture with a text chunk blocks' ((Get-PaintFaults) -match 'more than its pixels')
+        Write-PaintJob -Picture ([byte[]]($png + $png))
+        Assert-Row 'row 15 a picture with bytes after its end blocks' ((Get-PaintFaults) -match 'more than its pixels')
+        Write-PaintJob -Picture $png -Item '"kind": "decal", "layer": "paint", "image": { "file": "x" }, "drawn": []'
+        Assert-Row 'row 15 an item with its source picture blocks' ((Get-PaintFaults) -match 'fields it was made from')
 
         # Row 12: the waiver form. The check reads a message, so these rows drive the message
         # extraction from every commit form accepted, then the validator against every form refused.

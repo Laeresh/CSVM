@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu;
 using CSVM.Utils;
@@ -27,6 +28,7 @@ public sealed partial class PaintEditor : Control
     private const string NewAid = ":new";
     private const string LeaveAid = ":leave:";
     private const string ExportAid = ":export:";
+    private const string AssignAid = ":assign:";
 
     private readonly string? _aid;
     private readonly Action _leave;
@@ -47,7 +49,14 @@ public sealed partial class PaintEditor : Control
     private readonly Button _export;
     private readonly Button _close;
     private readonly CancellationTokenSource _gone = new();
+    private readonly GameData _data;
+    private readonly string _dataRoot;
+
+    // The source checkout whose factions take jobs, or null in an installed game.
+    private readonly ShippedPaint? _shipped;
     private Task<string>? _exporting;
+    private (Task<string> Work, string Faction)? _assigning;
+    private PaintPagePictures? _pictures;
     private PaintSession? _session;
     private string? _last;
     private float _scale;
@@ -58,10 +67,11 @@ public sealed partial class PaintEditor : Control
     /// <param name="open">The job to open, or null for the list.</param>
     /// <param name="leave">Called once the player is done, to free the editor.</param>
     /// <param name="options">The player's settings, or null for the defaults, which a deterministic run takes.</param>
-    public PaintEditor(GameData data, string dataRoot, string folder, string recovery, PaintVisit? visit, string? open, Action leave, OptionsStore? options = null)
+    public PaintEditor(GameData data, string dataRoot, string folder, string recovery, PaintVisit? visit, string? open, Action leave, OptionsStore? options = null, ShippedPaint? shipped = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         Name = "paint_editor";
+        (_data, _dataRoot, _shipped) = (data, dataRoot, shipped);
         (_visit, _aid, _leave) = (visit, open ?? visit?.Job, leave);
         _store = new PaintJobStore(folder);
         _recovery = new PaintRecovery(recovery);
@@ -113,6 +123,12 @@ public sealed partial class PaintEditor : Control
             Log.Info("ui", $"paint editor: closed during an export ({running.Status})");
         }
 
+        // So the job is not shipped without the faction that wears it.
+        if (_assigning is { } assigning)
+        {
+            Task.WaitAny(assigning.Work);
+        }
+
         _gone.Dispose();
     }
 
@@ -143,6 +159,7 @@ public sealed partial class PaintEditor : Control
             EndExport();
         }
 
+        StepAssign();
         if (_session is not { } session)
         {
             return;
@@ -170,10 +187,10 @@ public sealed partial class PaintEditor : Control
         return true;
     }
 
-    /// <summary>Closes the window, asking first where work is unsaved. It stays open until a running export is done.</summary>
+    /// <summary>Closes the window, asking first where work is unsaved. It stays open until a running export or assignment is done.</summary>
     public void Leave()
     {
-        if (_exporting != null)
+        if (_exporting != null || _assigning != null || _pictures != null)
         {
             return;
         }
@@ -183,6 +200,19 @@ public sealed partial class PaintEditor : Control
             _leave();
             _visit?.Done(PaintJobs.Current.Covering(_last, _visit.Plane));
         });
+    }
+
+    // The page says itself where a picture is missing, so a failure here takes nothing from the assignment.
+    private static void TryDraw(Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("ui", $"paint editor: no pictures for the faction page: {e.Message}");
+        }
     }
 
     private static void Reread() => PaintJobs.Current = PaintJobs.Current.Reopen();
@@ -224,6 +254,8 @@ public sealed partial class PaintEditor : Control
         _jobs.DuplicatePressed += Duplicate;
         _jobs.RenamePressed += Rename;
         _jobs.RemovePressed += Remove;
+        _jobs.AssignPressed += Assign;
+        _jobs.Assign.Visible = _shipped != null;
     }
 
     private void Fit()
@@ -303,6 +335,14 @@ public sealed partial class PaintEditor : Control
             if (Open(_aid[ExportAid.Length..]) && !_export.Disabled)
             {
                 Export();
+            }
+        }
+        else if (_aid?.StartsWith(AssignAid, StringComparison.Ordinal) == true)
+        {
+            ShowList(_aid[AssignAid.Length..]);
+            if (_shipped != null && _jobs.Picked is { } picked)
+            {
+                Assign(picked);
             }
         }
         else if (_aid == NewAid || (_aid == null && _visit != null))
@@ -485,6 +525,66 @@ public sealed partial class PaintEditor : Control
             _store.Remove(id);
             return null;
         }));
+
+    // Opens on the faction that wears the job already, so a job painted on goes to it again.
+    private void Assign(string id)
+    {
+        IReadOnlyList<Faction> factions = Array.Empty<Faction>();
+        if (!Try(() => factions = Factions.Load(_shipped!.FactionsFile).All, "paint.not_assigned"))
+        {
+            return;
+        }
+
+        string ships = _shipped!.IdFor(id);
+        int wears = factions.ToList().FindIndex(f => string.Equals(f.Paint?.Pattern, ships, StringComparison.OrdinalIgnoreCase));
+        string? note = _shipped.Ships(id) == null ? null : Lines.Text("paint.replaces");
+        _dialogs.Faction(Lines.Text("paint.assign"), factions.Select(f => f.Name).ToList(), wears, note, at =>
+        {
+            PaintJob? job = null;
+            if (Try(() => job = _store.Load(id), "paint.not_assigned"))
+            {
+                var (faction, jobs, shipped) = (factions[at], PaintJobs.Current, _shipped);
+                Hold(true);
+                _assigning = (Task.Run(() => shipped.Assign(id, job!, faction.Id, jobs.Pattern)), faction.Name);
+            }
+        });
+    }
+
+    // Once the files are written, the running game takes them, and the faction page's pictures are drawn one plane a frame.
+    private void StepAssign()
+    {
+        if (_assigning is { Work.IsCompleted: true } done)
+        {
+            _assigning = null;
+            string id = string.Empty;
+            if (Try(() => id = done.Work.GetAwaiter().GetResult(), "paint.not_assigned"))
+            {
+                PaintJobs.Shipped = PaintJobs.Shipped.Reopen();
+                Factions.Shipped = Factions.Load(_shipped!.FactionsFile);
+                _messages.Tell(Lines.Format("paint.assigned", done.Faction));
+                TryDraw(() => AddChild(_pictures = new PaintPagePictures(_data, _dataRoot, id, Path.Combine(_shipped.Pictures, id))));
+            }
+
+            Hold(_pictures != null);
+        }
+        else if (_pictures is { } pictures)
+        {
+            bool more = false;
+            TryDraw(() => more = !pictures.Step());
+            if (!more)
+            {
+                _pictures = null;
+                pictures.QueueFree();
+                Hold(false);
+            }
+        }
+    }
+
+    private void Hold(bool held)
+    {
+        _close.Disabled = held;
+        _jobs.Hold(held);
+    }
 
     // A change of the list's files, with the job it answers picked after it.
     private void Change(Func<string?> change)

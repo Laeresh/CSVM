@@ -39,10 +39,13 @@ public static class PaintJobFile
     private const int PngHeaderBytes = 33;
     private const string ImageFolder = "images";
 
+    // What Godot's importer passes over, after the name of a picture in the game's own data.
+    private const string ShippedEnding = ".bin";
+
     private static readonly string[] LayerNames = { "zones", "erase", "paint", "shading" };
 
-    // The first `most` bytes of the file of that name inside a job, or null when there is none.
-    private delegate byte[]? Opener(string name, int most);
+    /// <summary>The first <paramref name="most"/> bytes of the file <paramref name="name"/> inside a job, or null when there is none.</summary>
+    public delegate byte[]? Opener(string name, int most);
 
     /// <summary>The job in the folder or zip at <paramref name="path"/>. Throws
     /// <see cref="InvalidDataException"/> with the reason for a job that breaks a rule, and an
@@ -74,26 +77,32 @@ public static class PaintJobFile
     public static PaintJob FromZip(byte[] zip, int maxTexels = MaxPlaneTexels) =>
         ReadZip(() => new ZipArchive(new MemoryStream(zip, writable: false)), maxTexels);
 
+    /// <summary>A job of the game's own data, checked as <see cref="Load"/> checks one. <paramref name="open"/> reads its files,
+    /// whose pictures end in <c>.png.bin</c>.</summary>
+    public static PaintJob Shipped(Opener open)
+    {
+        byte[]? Open(string name, int most) => open(name == DefinitionFile ? name : name + ShippedEnding, most);
+        return new Reader(Open, Open).Read();
+    }
+
+    /// <summary>The job as the game ships it: what a plane shows, without the pictures and fields its items were made from.</summary>
+    public static PaintJob ToShip(PaintJob job)
+    {
+        var shipped = new PaintJob { Name = job.Name, Colors = job.Colors, Decals = job.Decals, Scale = job.Scale };
+        foreach (var (node, plane) in job.Planes)
+        {
+            shipped.Planes.Add(node, Finished(plane));
+        }
+
+        return shipped;
+    }
+
     /// <summary>The one plane of <paramref name="job"/> as another machine may have it: what a rebuild of its skins
     /// reads. The job's name, colours and decals stay behind, and so do its items' source pictures and own fields.</summary>
     public static PaintJob Flown(PaintJob job, string plane)
     {
-        var part = job.Planes[plane];
         var flown = new PaintJob { Name = "flown", Scale = job.Scale };
-        var copy = new PaintJobPlane { Base = part.Base, Blank = part.Blank };
-        foreach (var (name, skin) in part.Skins)
-        {
-            copy.Skins.Add(name, skin);
-        }
-
-        foreach (var item in part.Items)
-        {
-            var drawn = new PaintItem { Kind = item.Kind, Layer = item.Layer };
-            drawn.Drawn.AddRange(item.Drawn);
-            copy.Items.Add(drawn);
-        }
-
-        flown.Planes.Add(plane, copy);
+        flown.Planes.Add(plane, Finished(job.Planes[plane]));
         return flown;
     }
 
@@ -110,32 +119,15 @@ public static class PaintJobFile
             return;
         }
 
-        // ⚠ Pictures first, job.json last, the sweep after it: until job.json is replaced, the one on disk
-        // still finds every picture it names.
-        var files = Pack(job);
-        string images = Path.Combine(path, ImageFolder);
-        Directory.CreateDirectory(images);
-        foreach (var (name, bytes) in files.Where(f => f.Key != DefinitionFile))
-        {
-            string file = Path.Combine(path, name);
-            if (!File.Exists(file) || !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
-            {
-                AtomicFile.WriteAllBytes(file, bytes);
-            }
-        }
-
-        AtomicFile.WriteAllBytes(Path.Combine(path, DefinitionFile), files[DefinitionFile]);
-        foreach (string file in Directory.GetFiles(images))
-        {
-            // Only names this writer gives, so a file of the player's own stays.
-            string name = Path.GetFileName(file);
-            string png = name.EndsWith(".tmp", StringComparison.Ordinal) ? name[..^4] : name;
-            if (png.EndsWith(".png", StringComparison.Ordinal) && IsFileName(png[..^4]) && !files.ContainsKey($"{ImageFolder}/{name}"))
-            {
-                Discard(file);
-            }
-        }
+        SaveFolder(Pack(job), path);
     }
+
+    /// <summary>Writes the job <see cref="Shipped"/> reads from the folder <paramref name="path"/>, as <see cref="Save"/> writes one.</summary>
+    public static void SaveShipped(PaintJob job, string path) => SaveFolder(ShippedFiles(job), path);
+
+    /// <summary>Every file <see cref="SaveShipped"/> writes, by its name in the folder.</summary>
+    public static Dictionary<string, byte[]> ShippedFiles(PaintJob job) =>
+        Pack(job).ToDictionary(f => f.Key == DefinitionFile ? f.Key : f.Key + ShippedEnding, f => f.Value, StringComparer.Ordinal);
 
     /// <summary>The job as the bytes of one zip, under the rules of <see cref="Save"/>.</summary>
     public static byte[] ToZip(PaintJob job)
@@ -184,6 +176,52 @@ public static class PaintJobFile
 
     private static bool IsFileName(string name) =>
         name.Length == SHA256.HashSizeInBytes * 2 && name.All(c => c is (>= 'a' and <= 'f') or (>= '0' and <= '9'));
+
+    private static PaintJobPlane Finished(PaintJobPlane part)
+    {
+        var copy = new PaintJobPlane { Base = part.Base, Blank = part.Blank };
+        foreach (var (name, skin) in part.Skins)
+        {
+            copy.Skins.Add(name, skin);
+        }
+
+        foreach (var item in part.Items)
+        {
+            var drawn = new PaintItem { Kind = item.Kind, Layer = item.Layer };
+            drawn.Drawn.AddRange(item.Drawn);
+            copy.Items.Add(drawn);
+        }
+
+        return copy;
+    }
+
+    // ⚠ Pictures first, job.json last, the sweep after it: until job.json is replaced, the one on disk
+    // still finds every picture it names.
+    private static void SaveFolder(Dictionary<string, byte[]> files, string path)
+    {
+        string images = Path.Combine(path, ImageFolder);
+        Directory.CreateDirectory(images);
+        foreach (var (name, bytes) in files.Where(f => f.Key != DefinitionFile))
+        {
+            string file = Path.Combine(path, name);
+            if (!File.Exists(file) || !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes))
+            {
+                AtomicFile.WriteAllBytes(file, bytes);
+            }
+        }
+
+        AtomicFile.WriteAllBytes(Path.Combine(path, DefinitionFile), files[DefinitionFile]);
+        foreach (string file in Directory.GetFiles(images))
+        {
+            // Only names this writer gives, so a file of the player's own stays.
+            string name = Path.GetFileName(file);
+            int end = name.IndexOf(".png", StringComparison.Ordinal);
+            if (end > 0 && IsFileName(name[..end]) && name[(end + 4)..] is "" or ".tmp" or ShippedEnding or ShippedEnding + ".tmp" && !files.ContainsKey($"{ImageFolder}/{name}"))
+            {
+                Discard(file);
+            }
+        }
+    }
 
     private static string ImagePath(string file) => $"{ImageFolder}/{file}.png";
 

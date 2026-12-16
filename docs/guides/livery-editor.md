@@ -19,6 +19,10 @@ The preview needs the paint screen's art from your game files. From the reposito
 This writes the game files into `.scratch/dump/`, the paint screen's art into `.scratch/dump/ui/`,
 and quits. Run it once per checkout. The art comes from your own install and stays out of commits.
 
+The preview of a [shipped paint job](../formats/paint-jobs.md#shipped-jobs) needs a picture of each plane the job covers. The
+paint editor draws them into `.scratch/paint-previews/` when it assigns the job to a faction. They show original art and stay
+out of commits too, so a fresh checkout has none until the job is assigned there again.
+
 The editor needs Chrome or Edge, since it saves through the browser's folder access.
 
 ## Opening the editor
@@ -35,7 +39,8 @@ A faction without a paint shows what its planes wear now: its militia's paint, o
 for a faction with no militia. **Add paint** starts from that militia's paint, or from FORTUNE's
 defaults.
 
-- **Pattern** picks the paint scheme. Picking one loads its default colours and decals.
+- **Pattern** picks the paint scheme. Picking one loads its default colours and decals. Below the original patterns stand the
+  paint jobs of `CSVM/data/paint_jobs`. A job without decals of its own keeps the faction's.
 - **Colours** sets the Body, Dark trim and Light trim colours.
 - **Decals** sets the Nose, Tail and Wing decals. Click a decal to open the picker: None, the fifty
   stock decals, then the pictures in the repository's `Mods/Decals` folder. Click it again to close it.
@@ -57,6 +62,9 @@ decals.
 
 Patterns are per aircraft, and only FORTUNE covers all eleven planes. A plane the pattern has no
 skin for carries a FORTUNE badge: the game paints it with FORTUNE in the faction's colours.
+
+A plane in a paint job is shown from the front and above instead of flat, and follows the colours too. Without its picture it
+carries a **No picture** badge and shows the pattern the job is painted over. The game still flies the job.
 
 **Copy launch** under a plane copies a command line that opens it in the model viewer with the paint
 and decals. Run it from the repository root:

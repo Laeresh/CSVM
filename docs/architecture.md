@@ -72,7 +72,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
 - `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
 - `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
-- `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint`, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
 - `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
 - `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
 - `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
@@ -616,7 +617,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 **`UI.Paint`**, the paint editor's window, a plain tool window over the hangar or in the menu's place.
 - `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
 - `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
-- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs with New, Open, Duplicate, Rename and Remove.
+- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs with New, Open, Duplicate, Rename, Remove and, in a source checkout, Assign.
 - `src/UI/Paint/PaintHand.cs`, the mouse on the flat view and the keys of both: one undo step from press to release.
 - `src/UI/Paint/PaintPlaneHand.cs`, the mouse on the 3D view: one undo step from press to release, however late its projections come.
 - `src/UI/Paint/PaintItemHand.cs`, the mouse and keys on placed items: place, pick, move, turn, resize, reorder, flatten, import and paste.
@@ -637,7 +638,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
-- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, and the export.
+- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, a faction, and the export.
+- `src/UI/Paint/PaintPagePictures.cs`, draws the pictures by which the faction page shows a shipped paint job.
+- `src/UI/Paint/PaintPlates.cs`, a plane's picture as a mask for each colour and a plate over them, engine-free.
 - `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
 - `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
@@ -1182,6 +1185,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
+- `src/Session/Career/ShippedPaint.cs`, gives a faction a paint job in a source checkout: the shipped copy, and one field of the faction table.
 - `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
 - `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
 - `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.

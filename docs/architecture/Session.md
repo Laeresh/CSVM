@@ -952,6 +952,12 @@ A nation's offer may then turn on a rival nation (F51, #477): an offer whose `Em
 `AirframesOf` is a faction's stock airframes, its livery's Instant Action group's aircraft (`InstantAction.Militias`), empty for a faction with no livery.
 `CareerSorties.SortieOf` puts the target on `CareerSortieSpec.Target`, which the launch's contract carries back to the generator, and its livery on `CareerSortieSpec.Livery`; the director paints every enemy but the ace in it (`MilitiaPaint`, as an Instant Action wave is painted); an ace keeps its own militia's paint.
 
+## src/Session/Career/ShippedPaint.cs
+What the paint editor's Assign does in a source checkout; `In` answers null anywhere else. `Assign` ships the job through
+`PaintJobFile.SaveShipped`, then replaces the faction's `paint` in `career_factions.json` by its place in the bytes, so line ends and
+order stay. ⚠ Its text is the one `scripts/livery-editor.html` writes. Change both together.
+Tests: `CSVM.Tests/ShippedPaintTests.cs`, the `paint-assign` suite.
+
 ## src/Session/Career/Scenario.cs
 An authored mission as a record: a chapter's world or a generated biome at a seed, the job, briefing and placement, the gang's seats (a null plane is the player's pick), markers, enemy and allied `ScenarioFlight`s with a tier or an `AiSkillVector` (a hostile one's patrol a `ring` radius, `DefaultRing` when unset and 0 for none, or a world `net` by name, and with one an `engage` range and `leash`, `DefaultEngage` and `DefaultLeash` when unset), the later waves' `ReserveTrigger`, and the zeppelins. It holds nothing the career pays out.
 `Read` takes a file's text to a `ScenarioRead`: the scenario, or every fault by its path. Maps, planes and militias are checked against `ZbdManifest.Chapters`, `BiomeProfile.Known` and `Mech3.InstantAction`'s airframes and militias, a militia only with a plane it flies. A plane may also name a plane mod in the `ModPlanes` the caller passes, which a militia flies as it flies the parent. A marker carries a target `id`, a compass `heading` and `height` (start and entry) and an entry's `wave`; the reader refuses a kind the job does not read (`Reads`), a second start, drop or entry for one wave, an entry for a wave no flight flies, and a strike whose placed targets are all flak. An unknown job skips the marker checks. `Write` gives text that reads back to the same text. The format is `docs/formats/scenarios.md`.

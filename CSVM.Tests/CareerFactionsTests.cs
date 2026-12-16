@@ -257,14 +257,14 @@ public class CareerFactionsTests
             """);
         var paint = table.Of("texas")!.Paint!;
         var star = new byte[4];
-        var scheme = paint.Scheme(name => name == "star" ? star : null);
+        var scheme = paint.Scheme("player_fury", name => name == "star" ? star : null);
 
         Assert.Equal("british", scheme.Pattern);
         Assert.Equal(PaintScheme.FromBytes(40, 50, 60), scheme.Color2);
         Assert.Equal((21, 7, 8), (scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal));
         Assert.Equal(new byte[]?[] { null, star, null }, scheme.CustomDecals);
         Assert.Equal(FactionPaint.WhereMissing, scheme.WhereMissing);
-        var bare = new FactionPaint { Decals = { 21, FactionPaint.NoDecal, 7 } }.Scheme(_ => null);
+        var bare = new FactionPaint { Decals = { 21, FactionPaint.NoDecal, 7 } }.Scheme("player_fury", _ => null);
         Assert.Equal(new[] { false, true, false }, bare.CustomDecals!.Select(d => d != null && d.Length == DecalPixels.Bytes && d.All(b => b == 0)));
         Assert.False(paint.AceOwnPaint);
         Assert.True(paint.AceOwnDecals);
@@ -290,9 +290,10 @@ public class CareerFactionsTests
     }
 
     [Fact]
-    public void EveryShippedPaint_NamesAPattern_ThreeColours_AndStockDecals()
+    public void EveryShippedPaint_NamesAPatternOrAShippedJob_ThreeColours_AndStockDecals()
     {
         string[] patterns = { "fortune", "blake", "hughes", "medusas", "blckswan", "studio", "british", "broadway", "blackhat", "sactrust", "german", "itstaxi", "hollywd", "cccp" };
+        patterns = patterns.Concat(PaintJobs.OpenShipped(folder: ShippedPaintTests.Repository).Jobs.Keys).ToArray();
         Assert.All(Table.All.Where(f => f.Paint != null), f =>
         {
             var paint = f.Paint!;

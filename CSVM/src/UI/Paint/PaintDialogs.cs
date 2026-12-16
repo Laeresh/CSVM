@@ -115,6 +115,33 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         }
     }
 
+    /// <summary>Asks which of <paramref name="factions"/> wears a job, opening on <paramref name="pick"/>, with
+    /// <paramref name="note"/> under the list where there is one. Answers its place in the list.</summary>
+    public void Faction(string title, IReadOnlyList<string> factions, int pick, string? note, Action<int> done)
+    {
+        var list = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        foreach (string faction in factions)
+        {
+            list.AddItem(faction);
+        }
+
+        list.Selected = factions.Count == 0 ? -1 : Math.Clamp(pick, 0, factions.Count - 1);
+        var dialog = Made(title, () => done(list.Selected));
+        dialog.GetOkButton().Disabled = factions.Count == 0;
+        var column = new VBoxContainer();
+        var row = new HBoxContainer();
+        row.AddChild(new Label { Text = Lines.Text("paint.faction") });
+        row.AddChild(list);
+        column.AddChild(row);
+        if (note != null)
+        {
+            column.AddChild(new Label { Text = note });
+        }
+
+        dialog.AddChild(column);
+        Pop(dialog, list);
+    }
+
     /// <summary>Asks what to export and where.</summary>
     public void Export(PaintExportForm form, Action done)
     {

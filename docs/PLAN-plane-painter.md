@@ -147,7 +147,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, factions
 
-14. ☐ A shipped paint job on a faction, and the faction page's pattern list
+14. ☑ A shipped paint job on a faction, and the faction page's pattern list
 15. ☐ A player's faction repaint as a mod
 
 ### Wave F, multiplayer
@@ -1091,7 +1091,37 @@ transparent pixels.
 
 # Wave E, factions
 
-## E14 ☐ A shipped paint job on a faction, and the faction page's pattern list
+## E14 ☑ A shipped paint job on a faction, and the faction page's pattern list
+
+**Landed.** In a source checkout the job list has an Assign button. It asks for a faction, ships a copy of the job into
+`CSVM/data/paint_jobs` and names it in the faction's `paint`. The rules are in [formats/paint-jobs.md](formats/paint-jobs.md),
+"Shipped jobs". No real job is shipped and no real faction is repainted.
+
+- **Where a faction flies.** Every reader of `paint.pattern` is in `Opposition.cs`: the target faction's enemies, third parties and
+  aces. Each flight now asks for its own airframe. The gang's cargo hull takes only a faction's colours and decals.
+- **Ids.** Shipped jobs and the player's are two lists. A faction looks in the first alone, the hangar in the second alone. An
+  original pattern's name always means the pattern.
+- **One field.** Assign replaces the bytes of that faction's `paint`, or adds it as the row's last line. Putting the old paint back gives
+  the old file for each of the nineteen rows, with both line ends.
+- **What ships.** The finished layers without the sources of placed items. The author's own job in `Mods/Paint` stays the one to
+  paint on.
+- **Source checkout.** `ShippedPaint.In`: not an exported game, the faction table is there, and the folder is in a git working tree.
+- **The page's pictures.** Assign draws each covered plane four times, in black and with each colour white, and writes them as the
+  paint screen's own art is built. The page puts its colours on live. Against the plane drawn in three other colours the result is off by
+  1.7 of 255 on average. They lie in `.scratch/paint-previews`, which git ignores. Without them the page shows the base pattern with
+  a "No picture" badge.
+- **The page's save.** It wrote a second `paint` into a row of a table with Windows line ends, which is how a Windows checkout has it.
+  It keeps the file's own line ends now.
+- **No original art.** Assign refuses a job that shows an original skin, `CheckPaintJobs.ps1` checks the files before each commit, and a
+  unit test checks the committed jobs. ⚠ A copy that was resized or recoloured first passes, so a person looks at each job.
+
+**For later items.** E15 takes `PaintDialogs.Faction`, which knows no file. `PaintJobs.Shipped` is the one list a faction's paint looks in,
+so a player's repaint needs its own answer there. The painter cannot open a shipped job, and it removes no assignment; the page does
+the second.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** In a source checkout the painter saves a job into CSVM's shipped data and assigns it to a
 faction, whose planes fly it. The faction page lists it as a pattern.
@@ -1104,8 +1134,7 @@ already falls back to Fortune through `PaintScheme.WhereMissing`.
 **Approach.** Shipped jobs live in a data folder beside the factions file and load through A2's reader.
 `pattern` names a job by id. The painter's Assign writes that one field and leaves the rest of the file
 alone. The page reads the job folder for its list and the job's default colours. Its previews use the
-original's flat art, so a new job needs another picture.
-<TODO: how the page previews a new job, for example a picture the painter renders on save>
+original's flat art, so a new job needs another picture. The painter renders one on Assign.
 
 **Model recommendation.** Medium.
 

@@ -44,6 +44,9 @@ public static class CustomPlaneBuild
         "medusas", "cccp", "sactrust", "german", "studio", "broadway", "itstaxi",
     };
 
+    /// <summary>Gets the names of the original's fourteen patterns, by index.</summary>
+    public static IReadOnlyList<string> Patterns => PatternNames;
+
     /// <summary>The archive folder / table name for a pattern index, or "" outside 0-13.</summary>
     public static string PatternName(int pattern) =>
         pattern >= 0 && pattern < PatternNames.Length ? PatternNames[pattern] : string.Empty;

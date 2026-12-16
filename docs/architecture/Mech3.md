@@ -345,10 +345,16 @@ It refuses a git working tree, since the files hold original texels. `LeftOut` n
 `LayerPng` is one layer of a finished skin, rows top-down. Files: [../formats/paint-jobs.md](../formats/paint-jobs.md),
 "Exported files". Tests: `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite.
 
+## src/Mech3/ShippedPaintCheck.cs
+Keeps original art out of the paint jobs under `CSVM/data/paint_jobs`. `Faults` needs the job's folder alone and runs over the
+committed jobs in the unit tests. `OriginalPicture` compares a job with the player's `crimson.rof`, for `ShippedPaint.cs`. ⚠ It
+finds no resized or recoloured copy. `scripts/CheckPaintJobs.ps1` is the commit's part. Rules:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "Shipped jobs". Tests: `CSVM.Tests/ShippedPaintTests.cs`.
+
 ## src/Mech3/PaintJobs.cs
 The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
-stops the others. It opens each through `PaintJobFile.cs`. `Current` is the game's list, which the launcher opens and
-the paint editor replaces with `Reopen` after each change on disk.
+stops the others. `Current` is the game's list, which the launcher opens and the paint editor replaces with `Reopen`
+after each change on disk. `Shipped` holds the jobs of `CSVM/data/paint_jobs`, which factions alone wear; `Named` tells them apart.
 `Wear` puts a job on a `PaintScheme` for one plane, or leaves the scheme alone, so a missing job shows the pattern under
 it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
 Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.

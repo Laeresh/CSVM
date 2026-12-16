@@ -124,6 +124,21 @@ public static class PaintExport
         return channels == 4 ? PngWriter.EncodeRgba(bm.Width, bm.Height, into) : PngWriter.EncodeRgb(bm.Width, bm.Height, into);
     }
 
+    /// <summary>Whether <paramref name="folder"/> lies in a git working tree. A worktree's <c>.git</c> is a file. A folder above
+    /// may be a link into a tree as well, but a drive's root has none to ask for.</summary>
+    internal static bool InGitTree(string folder)
+    {
+        for (var at = new DirectoryInfo(folder); at != null; at = at.Parent)
+        {
+            if (Path.Exists(Path.Combine(at.FullName, ".git")) || (at.Parent != null && at.ResolveLinkTarget(returnFinalTarget: true) is { } target && InGitTree(target.FullName)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Each file's path and content, made one at a time: all of a plane's copies at 4x take hundreds of MB.
     private static IEnumerable<(string Name, byte[] Bytes)> Files(PaintJob job, PaintExportKind kind, PaintExportPlane plane, string pattern, Func<string, string, PaintBitmap?> patterns)
     {
@@ -173,19 +188,5 @@ public static class PaintExport
         }
 
         return free;
-    }
-
-    // A worktree's .git is a file. A folder above may be a link into a tree as well, but a drive's root has none to ask for.
-    private static bool InGitTree(string folder)
-    {
-        for (var at = new DirectoryInfo(folder); at != null; at = at.Parent)
-        {
-            if (Path.Exists(Path.Combine(at.FullName, ".git")) || (at.Parent != null && at.ResolveLinkTarget(returnFinalTarget: true) is { } target && InGitTree(target.FullName)))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

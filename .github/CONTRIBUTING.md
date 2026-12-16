@@ -87,6 +87,8 @@ The content gate runs these checks, each also a script of its own:
 - `CheckDocEntries.ps1`: the size and coverage of the module entries in `docs/architecture/`.
 - `CheckUidSidecars.ps1`: every `.cs` and `.gdshaderinc` under `CSVM/` has the `.uid` file
   Godot writes beside it; a headless import of the project writes the missing ones.
+- `CheckPaintJobs.ps1`: a paint job under `CSVM/data/paint_jobs` holds the files the paint editor
+  writes and nothing else.
 
 Unit tests that need an extracted install report as skipped rather than failing, so a
 checkout without the game passes them.

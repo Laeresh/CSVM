@@ -134,10 +134,10 @@ public sealed class LiveryResolver
         // A paint job in its own colours, over the Fortune livery a plane it lacks wears.
         if (plane != null && name.StartsWith(PaintJobs.Prefix, StringComparison.OrdinalIgnoreCase))
         {
-            string id = name[PaintJobs.Prefix.Length..];
-            if (PaintJobs.Current.Covering(id, plane) == null)
-                Log.Info("world", $"[paint] no paint job '{id}' for {plane}, it has: {string.Join(", ", PaintJobs.Current.For(plane))}; flying Fortune");
-            return WithOverrides(PaintJobs.Current.WearItsOwn((CatalogScheme(zrdr, DefaultPattern) ?? new PaintScheme { Pattern = DefaultPattern }).Copy(), id, plane));
+            var (jobs, id) = PaintJobs.Named(name[PaintJobs.Prefix.Length..]);
+            if (jobs.Covering(id, plane) == null)
+                Log.Info("world", $"[paint] no paint job '{id}' for {plane}, it has: {string.Join(", ", jobs.For(plane))}; flying Fortune");
+            return WithOverrides(jobs.WearItsOwn((CatalogScheme(zrdr, DefaultPattern) ?? new PaintScheme { Pattern = DefaultPattern }).Copy(), id, plane));
         }
 
         PaintScheme scheme;
