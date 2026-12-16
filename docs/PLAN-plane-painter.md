@@ -129,7 +129,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the editor
 
 5. ☑ The editor window: entry points, job list, saving and recovery
-6. ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
+6. ☑ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 7. ◐ 3D view: live preview, picking, and painting on the plane
 8. ☐ The linked-places switch, and showing where else paint lands
 
@@ -555,17 +555,15 @@ shows to a co-op guest on the refit page, in a headset, without a paint folder o
 
 | Item | Class |
 |---|---|
-| B6 flat view, zoom, outline, cursor | `PaintTextureView`, which replaces its whole-texture upload by a changed area's |
-| B6, C9, C11 tool buttons and options | `PaintToolBar.Add` |
-| B6 layer views, the brush's zone or colour | `PaintLayerPanel.Add` |
+| C9, C11 tools, buttons and options | a `PaintTool` of their own, handed to `PaintToolBar.Add`; a new option goes into `PaintPen` and `PaintOptions` |
 | B7 live 3D view, picking, painting | `PaintPlaneView`, over the `HangarPreviewStage` it holds; `PaintSkinList.Pick` opens the clicked texture |
 | B8 surface picker, Reset to shared, linked places | a list beside `PaintSkinList`, the outlines in both views |
 | C10 outline and selection | `PaintPlaneView`; the selection belongs on `PaintWorkbench`, which every tool sees |
 | D12, D13 | `PaintJobList` buttons for whole jobs, `PaintEditor`'s header for the open one |
 
-A tool draws into `PaintSession.Document` and calls `PaintWorkbench.Painted` after each finished stroke. That paints every
-texture again, so a stroke under way uploads its `PaintChange` areas itself. Where `CanPaint` answers false, the reason goes
-to `PaintWorkbench.Messages`.
+A tool draws into `PaintSession.Document`. Its `PaintChange`s go to `PaintWorkbench.Painting`, and `Painted` follows
+after each finished stroke and paints every texture of the 3D view again. Where `CanPaint` answers false, the reason goes
+to `PaintWorkbench.Messages`. `PaintHand` does all of this for a tool of the flat view.
 
 **Verified.** The complete `RunTests.ps1` passes on the plan branch with B5 in it: 10967 units, 601 engine suites, 13 goldens
 identical. The release tier was not run. The German and Japanese texts were not looked at on screen.
@@ -593,9 +591,36 @@ picked. A recovery copy survives a killed run. A capture at 16:9, 16:10 and 4:3 
 **⚠ Traps.** The layout is the user's call, so show captures before polishing. Never write the player's
 real folders from a test.
 
-## B6 ◐ Flat view: the three layers, brush, eraser, fill, colour picker, undo
+## B6 ☑ Flat view: the three layers, brush, eraser, fill, colour picker, undo
 
-**The document is in, nothing on screen uses it.** `PaintDocument` (`src/Mech3/PaintDocument.cs`, engine-free) holds
+**Landed.** The flat view paints. The wheel zooms about the mouse, the middle or right button pans, and Fit shows the whole
+texture. The UV outline draws where a surface's faces end and can be turned off.
+
+- **Tools**: brush, eraser, line, rectangle, ellipse (filled or outlined), fill and colour picker, with size, hardness,
+  strength and the fill's tolerance. A line or a shape stands under the mouse until the release, and Escape drops it.
+  The cursor is the brush's true size. Keys: B, E, L, R, O, G, I, the two keys right of P for the size, + and - for the
+  zoom, Ctrl+0, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z.
+- **What the brush paints**: zone 1, 2 or 3, free paint in a colour of its own, light or dark. Views: finished, zones, free
+  paint, surface. Paint on a layer the open view hides brings the finished view back.
+- **One stroke is one undo step**, also when the mouse leaves the view or the window loses the focus. Undo reaches past a save
+  and marks the job unsaved.
+- **A fill** stays on its UV island and takes the 8-texel margin with it. A click on texels the plane never shows does nothing.
+- **Upload.** `PaintPicture.Update` tints the changed area, works out its mip levels and sends the whole chain. The flat
+  view does it once a frame. B7 binds one to each texture the plane wears. The 3D view follows at the end of a stroke.
+- **Hex colours.** Every picker has Godot's own hex field. It takes 3, 4, 6 or 8 digits with or without `#`, in either case
+  and with spaces around, by Enter or by closing the picker, and never makes a colour transparent. Four and eight digits
+  lose their alpha. A text of 1, 2, 5 or 7 digits gave some other colour, and now changes nothing.
+- **Cost** of one 256x256 step with composite, mipmaps and upload, optimised build, 300 steps a layer, twice, the CPU at 12 to
+  26 % before each run and busier after it. On 1024x512 the median is 1.3 to 1.7 ms, and 95 % stay under 4.2 ms but for one
+  layer of one run (7.0 ms). On 4096x1024 the median is 7.5 to 8.0 ms, but 95 % only stay under 20 to 25 ms, so the limit of
+  10 ms holds for the median alone. The main thread's own part stays under 9.1 ms there in 95 %. The rest is the wait for
+  the renderer to take the whole chain (22 MB), which no frame of the editor waits for. Single steps reached 69 ms.
+- **Left out.** Shift for straight lines and squares, Alt for a passing colour picker, and typing a slider's figure.
+
+**Verified.** The complete `RunTests.ps1` passes on the plan branch with B6 in it: 10979 units, 604 engine suites, 13 goldens
+identical. The release tier was not run, and nobody has painted with a real mouse yet.
+
+**The document below it.** `PaintDocument` (`src/Mech3/PaintDocument.cs`, engine-free) holds
 one plane while it is painted and gives it back for the save. Between `Begin(brush)` and `End()`, `Dab`, `Line`, `Cover`
 (any mask, for B7 and C10) and `Fill` are one undo step over any number of skins and copies, each with an
 optional selection. Every call answers with one area per changed skin or copy.
@@ -613,14 +638,9 @@ optional selection. Every call answers with one area per changed skin or copy.
   finished artwork keeps its colour and loses the eraser's share. It makes no copy where it takes nothing away.
 - **Cost** of one 256x256 step with the finished texels, optimised build, other work loading the machine to 55 to 77 %:
   median 0.4 to 0.8 ms, nine in ten under 1.4 ms, both on 1024x512 and on 4096x1024. A1's tint, mipmaps and upload
-  add about 2.8 ms and 7 ms, which leaves both inside the limits below. The sum was not measured in one run.
+  add about 2.8 ms and 7 ms. The whole step, measured in one run, is above.
 - Slower single actions: a fill of a whole skin 40 ms (4096x1024: 220 ms), opening a skin 20 to 35 ms, packing four
   full layers for a save 65 ms (650 ms).
-
-**The second half owes** the flat view with zoom, pan and UV outline, the tools and layer views on screen, the cursor,
-and the tinted upload of a changed area. `PaintBitmap.Tinted` is the tint of one texel, which the fill and the picker
-use, and `PlanePainter.Tinted` is that of a whole skin. Its timing on screen is
-the Verify line's open part.
 
 **For later items.** B8's "Reset to shared" is a step that drops a copy's tiles and its `Listed` mark. C9 edits the
 items, which pass through today, and needs them in the undo step. C11's panel line and wear are brushes with a dark
@@ -689,7 +709,7 @@ to the preview, and the check that the finished view equals the flown plane's sk
 **For later items.** Collect once after `Build`, before anything animates, from a build without a cockpit interior.
 Make the `PaintedPlane` off the main thread. `linked: true` gives the masks for the shared skins, and `Places` with the hit
 under the cursor as `except` gives B8's outlines. `Island` is the fill tool's limit. Its mask holds the margin
-too, but a fill stops at another colour, so it may leave the margin bare. A dab reaches every surface in its radius: keep only
+too, but a fill stops at another colour and may leave the margin bare, so fill through `PaintedPlane.Fill`. A dab reaches every surface in its radius: keep only
 the hit's target to paint one surface. C9 can keep a `PaintView` with an item, as it is a plain value.
 
 **Verified.** The complete `RunTests.ps1` passes on the plan branch with A1 to A4, A20 and the first halves of B6 and

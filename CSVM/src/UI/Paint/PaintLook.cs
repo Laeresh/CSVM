@@ -49,6 +49,13 @@ internal static class PaintLook
             theme.SetColor("font_disabled_color", type, new Color(Ink, 0.35f));
         }
 
+        theme.SetStylebox("hover_pressed", "Button", Box(new Color(0.24f, 0.42f, 0.62f), Accent));
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" })
+        {
+            theme.SetStylebox(state, "CheckBox", Box(Colors.Transparent, Colors.Transparent, 0f));
+        }
+
+        theme.SetStylebox("focus", "CheckBox", focus);
         theme.SetStylebox("normal", "LineEdit", Box(field, edge));
         theme.SetStylebox("focus", "LineEdit", focus);
         theme.SetStylebox("panel", "ItemList", Box(field, edge, 4f));
@@ -56,6 +63,7 @@ internal static class PaintLook
         theme.SetStylebox("panel", "PanelContainer", Box(Panel, Panel, 8f, 8f, 0f));
         theme.SetStylebox("panel", "AcceptDialog", Box(Panel, Panel, 14f, 12f, 0f));
         theme.SetStylebox("panel", "PopupMenu", Box(Panel, edge, 6f));
+        theme.SetStylebox("panel", "PopupPanel", Box(Panel, edge, 8f, 8f));
         theme.SetConstant("v_separation", "ItemList", Px(5f));
         theme.SetConstant("v_separation", "PopupMenu", Px(6f));
         theme.SetConstant("separation", "VBoxContainer", Px(6f));
@@ -70,6 +78,7 @@ internal static class PaintLook
         {
             ("arrow", "OptionButton"), ("close", "Window"), ("close_pressed", "Window"),
             ("radio_checked", "PopupMenu"), ("radio_unchecked", "PopupMenu"),
+            ("grabber", "HSlider"), ("grabber_highlight", "HSlider"), ("checked", "CheckBox"), ("unchecked", "CheckBox"),
         })
         {
             // A theme's base scale leaves the engine's own icons at their size. The headless renderer has no picture to give.

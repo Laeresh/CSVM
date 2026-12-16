@@ -265,7 +265,8 @@ Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the br
 A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
-and past propellers. `Island` is a UV island as a mask, and `Places` finds every other place that shows some texels.
+and past propellers. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
+shows some texels.
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 
 ## src/Mech3/PaintProjection.cs
@@ -274,6 +275,19 @@ and past propellers. `Island` is a UV island as a mask, and `Places` finds every
 seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
 off the main thread and can cancel it. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
 `analysis/plane-painter/FINDINGS.md`.
+
+## src/Mech3/PaintPicture.cs
+A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and
+hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. It binds a texture that exists, such
+as one a built plane wears, or makes one. Suites `paint-upload`, `paint-tools`.
+
+## src/Mech3/PaintShapes.cs
+`Rectangle` and `Ellipse` as soft-edged masks for `PaintDocument.Cover`, filled or outlined.
+Tests: `CSVM.Tests/PaintFlatViewTests.cs`.
+
+## src/Mech3/PaintOutline.cs
+The edges where a surface's faces end in the texture of one skin, as point pairs in texels, from a `PaintedPlane.cs`.
+Edges inside a piece are left out, and a texture that repeats comes back inside the skin.
 
 ## src/Mech3/FaceTree.cs
 The one-sided faces of a `PaintedPlane.cs` (`PaintFace`) in a tree of boxes. `Hit` is a ray, `Near` a box, and `Between`

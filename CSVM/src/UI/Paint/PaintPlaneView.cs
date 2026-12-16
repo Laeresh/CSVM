@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Paint;
@@ -20,6 +22,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
     private readonly HangarPreviewStage? _stage;
     private PaintSession? _session;
     private Vector2 _drag;
+    private Task<PaintedPlane>? _faces;
 
     public PaintPlaneView(GameData data, string dataRoot)
     {
@@ -37,6 +40,28 @@ internal sealed partial class PaintPlaneView : PanelContainer
     /// <summary>Gets the stage the plane stands on, or null without plane data.</summary>
     public HangarPreviewStage? Stage => _stage;
 
+    /// <summary>Gets a value indicating whether <see cref="Faces"/> answers at once.</summary>
+    public bool FacesReady => _faces?.IsCompleted != false;
+
+    /// <summary>Gets the plane made ready for painting, or null without one. ⚠ It waits up to some tenths of a second where
+    /// the plane has only just opened.</summary>
+    public PaintedPlane? Faces
+    {
+        get
+        {
+            try
+            {
+                return _faces?.GetAwaiter().GetResult();
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or AggregateException)
+            {
+                Log.Warn("ui", $"paint editor: the plane has no outline and no islands: {e.Message}");
+                _faces = null;
+                return null;
+            }
+        }
+    }
+
     /// <summary>The textures of a plane that can take paint.</summary>
     public IReadOnlyList<PaintSkinSize> Skins(string plane) => _stage?.Skins(plane) ?? Array.Empty<PaintSkinSize>();
 
@@ -53,6 +78,8 @@ internal sealed partial class PaintPlaneView : PanelContainer
         {
             _stage?.Show(new HangarPreviewPose(StockAirframes.IdOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1));
             _stage?.Repaint();
+            _faces = session.Document is { } document
+                ? _stage?.Painted(document.Targets.Where(t => t.Surface == null).ToDictionary(t => t.Skin, t => (document.Finished(t).Width, document.Finished(t).Height))) : null;
         }
     }
 

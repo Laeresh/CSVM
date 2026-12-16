@@ -78,27 +78,49 @@ recovery copy. No painting tool belongs in here. Suite `paint-editor`.
 
 ## src/UI/Paint/PaintWorkbench.cs
 The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
-not know each other. A tool draws into the session's document and calls `Painted`. That shows every texture again,
-so a brush under way needs an upload of the changed area instead.
+not know each other. Each change of the document goes to `Painting`, whose area the flat view takes on the next
+`Step`. `Painted` follows at the end of a stroke and shows every texture of the 3D view again. Suite `paint-tools`.
 
 ## src/UI/Paint/PaintJobList.cs
 The list page. It raises an event per button and changes no file; `PaintEditor` acts on them.
 
+## src/UI/Paint/PaintHand.cs
+Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
+closes, and a release outside the view counts. It says in `PaintMessageBar` when the plane has no room for more paint.
+It also takes the keys for tools, undo, redo, brush size and zoom. A text field with the focus keeps its own.
+
+## src/UI/Paint/PaintTool.cs
+`PaintTool` and the flat view's tools. A tool gets texel points and changes the document; `Options` names the `PaintPen`
+values it uses and `Draw` shows what a release would paint. A new tool is a class handed to `PaintToolBar.Add`.
+
+## src/UI/Paint/PaintPen.cs
+What every tool paints with, engine-free. `Brush` makes the document's brush of it. Tests:
+`CSVM.Tests/PaintFlatViewTests.cs`, for `PaintFraming.cs` and `PaintViews.cs` too.
+
 ## src/UI/Paint/PaintToolBar.cs
-The left column's tools. `Add` takes one tool's controls, and the column shows once it holds any.
+Undo, redo, a button per tool in the order of `Add`, and the controls of the picked tool's `Options`.
 
 ## src/UI/Paint/PaintSkinList.cs
 The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.
 
 ## src/UI/Paint/PaintTextureView.cs
-The flat view: `PlanePainter.Tinted`'s texels, fitted to its half.
+The flat view over a `PaintPicture`: the wheel zooms about the mouse, the middle or right button pans. It raises the left
+button as texel points and paints nothing. `Drawing` lets a tool draw over the picture. `Refresh` takes a changed area.
+
+## src/UI/Paint/PaintFraming.cs
+Zoom and place of the flat view's picture, engine-free. The texel under the mouse stays there through a zoom.
+
+## src/UI/Paint/PaintViews.cs
+The four views. Each is a `PaintBitmap` that shares the skin's texels, so `PlanePainter` tints them all by its one formula.
 
 ## src/UI/Paint/PaintPlaneView.cs
 The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
-A drag or the arrow keys turn it. `Skins` lists a plane's textures and their sizes for `PaintSession`.
+A drag or the arrow keys turn it. `Skins` lists a plane's textures and their sizes for `PaintSession`. `Faces` is the
+`PaintedPlane`, made on another thread.
 
 ## src/UI/Paint/PaintLayerPanel.cs
-The right column: a colour picker per default colour, and `Add` for the sections below them.
+The right column: a colour picker per default colour, what the brush paints, the free paint's colour and the view shown.
+A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
 ## src/UI/Paint/PaintMessageBar.cs
 The refusal at the window's foot, cleared by the next step that works.

@@ -113,6 +113,24 @@ limit. The HD Devastator comes from a copy of its pack in `.scratch/b7/packs/v10
 - An early version stopped once and ended once with exit code 0xC0000409 in a long stroke on the Hellhound. The cause was
   not found. The present code drew 24,000 such strokes there without either.
 
+## One brush step on the flat view (measured)
+
+`PaintStepProbe.cs` times a 256x256 dab into a `PaintDocument`, then `PaintPicture.Update`, then the wait until the renderer took
+the texture. It is not part of the build. Copy it into `CSVM/src/Testing/`, rebuild with `-t:Rebuild -p:Optimize=true`, run
+`RunProbe.ps1 "--run-tests=suite:probe-paint-step"` and delete the copy. It uses noise, so it needs no game data.
+
+| Skin | Dab | With tint, mipmaps and hand-over | With the upload done |
+|---|---|---|---|
+| 1024x512 | 0.2 / 0.2 to 1.2 | 1.1 to 1.4 / 1.5 to 5.1 | 1.3 to 1.7 / 1.9 to 7.0 |
+| 4096x1024 | 0.2 / 0.3 to 0.6 | 5.4 to 5.8 / 7.3 to 9.1 | 7.5 to 8.0 / 20.5 to 24.8 |
+
+Milliseconds, median / 95 % of 300 steps, the range over three layers and two runs. The CPU stood at 12 to 26 % before each
+run and at 40 to 99 % after it, so other work fell into both. Runs on a machine at 80 to 97 % were up to three times slower.
+The slowest steps wait for the render thread. What it does in that time was not traced.
+
+- Each dab has to be a stroke of its own. In one long stroke the small skin is soon painted over, and the dabs that change
+  nothing cost nothing.
+
 ## Limits
 
 - **Measured:** every figure above and in the plan. Cost ran on a quiet machine, twice, optimised both

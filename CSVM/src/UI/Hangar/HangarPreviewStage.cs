@@ -269,6 +269,20 @@ public sealed partial class HangarPreviewStage : SubViewport
         return skins;
     }
 
+    /// <summary>The shown plane made ready for painting on it, worked out on another thread from the triangles read here.
+    /// <paramref name="sizes"/> is <see cref="PaintedPlane"/>'s. Null without a plane.</summary>
+    public Task<PaintedPlane>? Painted(IReadOnlyDictionary<string, (int Width, int Height)> sizes)
+    {
+        if (_builder == null || Shown is not { } pose || _planes.FindByName(pose.Node) is not { } root)
+        {
+            return null;
+        }
+
+        var drawn = _builder.DrawnTriangles();
+        var surfaces = PlaneSurfaces.For(_planes, root);
+        return Task.Run(() => new PaintedPlane(drawn, surfaces.Of, sizes));
+    }
+
     /// <summary>One step: <paramref name="dragX"/> and <paramref name="dragY"/> are this frame's drag
     /// in authored pixels, and every pad's right stick orbits too. The camera then takes its pose.</summary>
     public void Step(float dt, float dragX, float dragY)

@@ -174,6 +174,18 @@ public sealed class PaintedPlane
     /// where the plane shows nothing. On a shared skin, islands that lie over each other are one.</summary>
     public PaintMask? Island(PaintTarget target, int x, int y) => _sheets.GetValueOrDefault(target)?.Island(x, y);
 
+    /// <summary>Fills <paramref name="document"/>'s texels of one colour around a texel, as far as its UV island goes, and the
+    /// margin beside them. Nothing happens on a texel the plane never shows. A skin with no face on the plane fills
+    /// by colour alone.</summary>
+    public IReadOnlyList<PaintChange> Fill(PaintDocument document, PaintTarget target, int x, int y, int tolerance, PaintMask? selection = null)
+    {
+        if (_sheets.GetValueOrDefault(target) is not { } sheet)
+            return document.Fill(target, x, y, tolerance, selection: selection);
+        (x, y) = sheet.Repeated(x, y);
+        return sheet.Island(x, y, margin: false) is { } island && document.Region(target, x, y, tolerance, island, selection) is { } found
+            ? document.Cover(target, sheet.WithMargin(found), selection) : Array.Empty<PaintChange>();
+    }
+
     /// <summary>Every place on the plane that shows texels of <paramref name="area"/> of a skin, but for the one under
     /// <paramref name="except"/>. That is where paint on the shared skin lands.</summary>
     public IReadOnlyList<PaintPlace> Places(string skin, PaintArea area, PaintHit? except = null)

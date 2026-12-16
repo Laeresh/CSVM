@@ -72,6 +72,9 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint`, what a plane in one wears, and the ones left out, with reasons.
 - `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
 - `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
+- `src/Mech3/PaintShapes.cs`, rectangles and ellipses as masks for a paint document.
+- `src/Mech3/PaintOutline.cs`, the UV outline of a plane's surfaces on one skin.
 - `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
 - `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
 - `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
@@ -608,11 +611,16 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
 - `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
 - `src/UI/Paint/PaintJobList.cs`, the page of paint jobs with New, Open, Duplicate, Rename and Remove.
-- `src/UI/Paint/PaintToolBar.cs`, the tools' column, hidden while empty.
+- `src/UI/Paint/PaintHand.cs`, the mouse and the keys on the flat view: one undo step from press to release.
+- `src/UI/Paint/PaintTool.cs`, the tools of the flat view: brush, eraser, line, rectangle, ellipse, fill, colour picker.
+- `src/UI/Paint/PaintPen.cs`, what every tool paints with: zone, free paint or light and dark, size, hardness, strength.
+- `src/UI/Paint/PaintToolBar.cs`, the tools' column: undo, redo, a button per tool and the picked tool's options.
 - `src/UI/Paint/PaintSkinList.cs`, the open plane's textures, one picked.
-- `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, finished.
+- `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, with zoom, UV outline and cursor.
+- `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
+- `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
 - `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint.
-- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, and the place for the layers.
+- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints and which view shows.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal stands.
 - `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, and what to start a job or a plane with.
 - `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.

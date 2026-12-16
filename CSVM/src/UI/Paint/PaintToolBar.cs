@@ -1,23 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>The painting tools' column at the window's left. A tool adds its own buttons and options. The column takes no room
-/// while it holds none.</summary>
+/// <summary>The column at the window's left: undo and redo, one button a tool, and the picked tool's options, which are
+/// <see cref="PaintPen"/>'s values.</summary>
 internal sealed partial class PaintToolBar : PanelContainer
 {
-    private readonly VBoxContainer _tools = new();
+    private readonly PaintPen _pen;
+    private readonly GridContainer _buttons = new() { Columns = 2 };
+    private readonly ButtonGroup _group = new();
+    private readonly List<(PaintTool Tool, Button Button)> _tools = new();
+    private readonly List<(PaintOptions Option, Control Row, Action Show)> _options = new();
+    private readonly VBoxContainer _column = new();
 
-    public PaintToolBar()
+    public PaintToolBar(PaintPen pen)
     {
-        Visible = false;
-        AddChild(_tools);
+        _pen = pen;
+        AddChild(_column);
+        var steps = new HBoxContainer();
+        Undo = Wide(PaintLook.Press(Lines.Text("paint.undo"), () => UndoPressed?.Invoke()));
+        Redo = Wide(PaintLook.Press(Lines.Text("paint.redo"), () => RedoPressed?.Invoke()));
+        (Undo.TooltipText, Redo.TooltipText) = ("Ctrl+Z", "Ctrl+Y");
+        steps.AddChild(Undo);
+        steps.AddChild(Redo);
+        _column.AddChild(steps);
+        _column.AddChild(_buttons);
+        Slide(PaintOptions.Size, Lines.Text("paint.size"), 1, PaintPen.MostSize, () => _pen.Size, v => _pen.Size = v, curved: true);
+        Slide(PaintOptions.Hardness, Lines.Text("paint.hardness"), 0, 100, () => _pen.Hardness, v => _pen.Hardness = v);
+        Slide(PaintOptions.Strength, Lines.Text("paint.strength"), 1, 100, () => _pen.Strength, v => _pen.Strength = v);
+        Slide(PaintOptions.Tolerance, Lines.Text("paint.tolerance"), 0, 255, () => _pen.Tolerance, v => _pen.Tolerance = v);
+        var filled = new CheckBox { Text = Lines.Text("paint.filled") };
+        filled.Toggled += on => _pen.Filled = on;
+        _column.AddChild(filled);
+        _options.Add((PaintOptions.Filled, filled, () => filled.SetPressedNoSignal(_pen.Filled)));
+        _pen.Changed += ShowOptions;
     }
 
-    /// <summary>Adds one tool's controls below the ones before.</summary>
-    public void Add(Control tool)
+    public event Action? UndoPressed;
+
+    public event Action? RedoPressed;
+
+    /// <summary>Raised when a tool is picked.</summary>
+    public event Action? Picked;
+
+    public Button Undo { get; }
+
+    public Button Redo { get; }
+
+    public IEnumerable<PaintTool> Tools => _tools.Select(t => t.Tool);
+
+    /// <summary>Gets the picked tool, the first one added until another is.</summary>
+    public PaintTool? Tool { get; private set; }
+
+    /// <summary>Adds a tool's button after the ones before.</summary>
+    public void Add(PaintTool tool)
     {
-        _tools.AddChild(tool);
-        Visible = true;
+        var button = Wide(PaintLook.Press(tool.Name, () => Pick(tool)));
+        (button.ToggleMode, button.ButtonGroup, button.TooltipText) = (true, _group, OS.GetKeycodeString(tool.Key));
+        _buttons.AddChild(button);
+        _tools.Add((tool, button));
+        if (Tool == null)
+        {
+            Pick(tool);
+        }
+    }
+
+    public void Pick(PaintTool tool)
+    {
+        Tool = tool;
+        foreach (var (other, button) in _tools)
+        {
+            button.SetPressedNoSignal(other == tool);
+        }
+
+        ShowOptions();
+        Picked?.Invoke();
+    }
+
+    private static Button Wide(Button button)
+    {
+        button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        return button;
+    }
+
+    private void Slide(PaintOptions option, string label, int low, int high, Func<int> get, Action<int> set, bool curved = false)
+    {
+        var row = new VBoxContainer();
+        var head = new HBoxContainer();
+        var figure = new Label();
+        var slider = new HSlider { MinValue = low, MaxValue = high, Step = 1, ExpEdit = curved };
+        head.AddChild(new Label { Text = label, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        head.AddChild(figure);
+        row.AddChild(head);
+        row.AddChild(slider);
+        _column.AddChild(row);
+        slider.ValueChanged += value => set((int)value);
+        _options.Add((option, row, () =>
+        {
+            figure.Text = get().ToString(CultureInfo.InvariantCulture);
+            slider.SetValueNoSignal(get());
+        }
+        ));
+    }
+
+    private void ShowOptions()
+    {
+        var used = Tool?.Options(_pen) ?? PaintOptions.None;
+        foreach (var (option, row, show) in _options)
+        {
+            row.Visible = used.HasFlag(option);
+            show();
+        }
     }
 }

@@ -188,17 +188,22 @@ public sealed class PaintDocument
     public IReadOnlyList<PaintChange> Cover(PaintTarget target, PaintMask cover, PaintMask? selection = null) =>
         Put(target, cover.Area, selection, (x, y, into) => cover.Row(x, y)[..into.Length].CopyTo(into));
 
-    /// <summary>Fills the connected texels around one whose finished colour differs from its own by at most
-    /// <paramref name="tolerance"/> in each channel. The fill never leaves <paramref name="within"/>, the UV
-    /// island, nor the selection.</summary>
-    public IReadOnlyList<PaintChange> Fill(PaintTarget target, int x, int y, int tolerance, PaintMask? within = null, PaintMask? selection = null)
+    /// <summary>Fills the <see cref="Region"/> of a texel. On a plane's UV islands use <see cref="PaintedPlane.Fill"/>, which
+    /// takes their margin along.</summary>
+    public IReadOnlyList<PaintChange> Fill(PaintTarget target, int x, int y, int tolerance, PaintMask? within = null, PaintMask? selection = null) =>
+        Region(target, x, y, tolerance, within, selection) is { } found ? Cover(target, found, selection) : Array.Empty<PaintChange>();
+
+    /// <summary>The connected texels around one whose finished colour differs from its own by at most
+    /// <paramref name="tolerance"/> in each channel, or null for a texel outside. They never leave
+    /// <paramref name="within"/> nor the selection.</summary>
+    public PaintMask? Region(PaintTarget target, int x, int y, int tolerance, PaintMask? within = null, PaintMask? selection = null)
     {
         var sheet = Find(target);
         var bm = sheet.Finished;
         var area = sheet.Area.And(within?.Area ?? sheet.Area).And(selection?.Area ?? sheet.Area);
         if (!area.Has(x, y))
         {
-            return Array.Empty<PaintChange>();
+            return null;
         }
 
         var seed = bm.Tinted(bm.At(x, y), Colors);
@@ -253,7 +258,7 @@ public sealed class PaintDocument
             }
         }
 
-        return Cover(target, new PaintMask(area, found), selection);
+        return new PaintMask(area, found);
     }
 
     /// <summary>What lies at a texel, or null outside the skin.</summary>

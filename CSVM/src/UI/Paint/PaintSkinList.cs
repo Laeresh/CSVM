@@ -10,7 +10,7 @@ namespace CSVM.UI.Paint;
 /// <summary>The textures of the open plane, one of them picked. Surface copies of a texture are not listed here.</summary>
 internal sealed partial class PaintSkinList : PanelContainer
 {
-    private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
+    private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowSearch = false };
     private List<string> _skins = new();
 
     public PaintSkinList()

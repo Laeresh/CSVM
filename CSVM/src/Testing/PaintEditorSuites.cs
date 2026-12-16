@@ -245,7 +245,7 @@ internal static class PaintEditorSuites
         var document = editor.Session!.Document!;
         var target = document.Targets.First(t => t.Surface == null && t.Skin == editor.Bench.Skins.Skin);
         document.Begin(new PaintBrush(PaintLayer.Paint, 220, 30, 30));
-        document.Line(target, 20, 20, 200, 60);
+        editor.Bench.Painting(document.Line(target, 20, 20, 200, 60));
         document.End();
         editor.Bench.Painted();
     }

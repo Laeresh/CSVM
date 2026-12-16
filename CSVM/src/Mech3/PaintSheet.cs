@@ -69,8 +69,26 @@ internal sealed class PaintSheet
         }
     }
 
-    /// <summary>255 on every texel of the island at a texel and on its margin, or null where no island is.</summary>
-    public PaintMask? Island(int x, int y)
+    /// <summary>The texel itself, or for one of the margin the island's texel it repeats.</summary>
+    public (int X, int Y) Repeated(int x, int y) =>
+        Area.Has(x, y) && Map[((y - Area.Y) * Area.Width) + x - Area.X] is >= InMargin and var way
+            ? (x + ((way & 0x7f) - Bias), y + (((way >> 7) & 0x7f) - Bias)) : (x, y);
+
+    /// <summary>A mask of islands' texels with the margin around them added.</summary>
+    public PaintMask WithMargin(PaintMask mask)
+    {
+        var held = mask.Area;
+        var area = new PaintArea(held.X - Margin, held.Y - Margin, held.Width + (2 * Margin), held.Height + (2 * Margin)).And(Area);
+        var amounts = new byte[area.Width * area.Height];
+        var part = held.And(area);
+        for (int y = part.Y; y < part.Bottom; y++)
+            mask.Row(part.X, y)[..part.Width].CopyTo(amounts.AsSpan(((y - area.Y) * area.Width) + part.X - area.X));
+        Bleed(area, amounts);
+        return new PaintMask(area, amounts);
+    }
+
+    /// <summary>255 on every texel of the island at a texel and, unless left out, on its margin. Null where no island is.</summary>
+    public PaintMask? Island(int x, int y, bool margin = true)
     {
         var map = Map;
         if (!Area.Has(x, y) || IslandAt(map, ((y - Area.Y) * Area.Width) + x - Area.X) is not (> 0 and var island))
@@ -79,7 +97,7 @@ internal sealed class PaintSheet
         int left = Area.Width, right = 0, top = Area.Height, bottom = 0;
         for (int at = 0; at < map.Length; at++)
         {
-            if (IslandAt(map, at) != island)
+            if (IslandAt(map, at) != island || (!margin && map[at] >= InMargin))
                 continue;
             amounts[at] = 255;
             int col = at % Area.Width, row = at / Area.Width;

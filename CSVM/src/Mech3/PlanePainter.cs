@@ -201,22 +201,27 @@ public sealed class PlanePainter
     /// top-down.</summary>
     internal static byte[] Tinted(PaintBitmap bm, byte[][] colors)
     {
-        int w = bm.Width, h = bm.Height;
-        var data = new byte[w * h * 4];
+        var data = new byte[bm.Width * bm.Height * 4];
+        Array.Fill(data, (byte)255);
+        TintArea(bm, colors, new PaintArea(0, 0, bm.Width, bm.Height), data);
+        return data;
+    }
 
+    /// <summary>Writes those colours for one area of the skin into <paramref name="rgba"/>, which starts with the whole skin's
+    /// RGBA8 texels, rows top-down. The alpha stays as it is.</summary>
+    internal static void TintArea(PaintBitmap bm, byte[][] colors, PaintArea area, byte[] rgba)
+    {
         // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source texel through
         // PaintBitmap.At or the livery mirrors along V (docs/formats/rof.md).
         // On every core: a paint job's skin holds sixteen times the original's texels.
-        System.Threading.Tasks.Parallel.For(0, h, y =>
+        System.Threading.Tasks.Parallel.For(area.Y, area.Bottom, y =>
         {
-            for (int x = 0; x < w; x++)
+            for (int x = area.X; x < area.Right; x++)
             {
-                int d = ((y * w) + x) * 4;
-                (data[d], data[d + 1], data[d + 2]) = bm.Tinted(bm.At(x, y), colors);
-                data[d + 3] = 255;
+                int d = ((y * bm.Width) + x) * 4;
+                (rgba[d], rgba[d + 1], rgba[d + 2]) = bm.Tinted(bm.At(x, y), colors);
             }
         });
-        return data;
     }
 
     // The original loader's integer arithmetic, bit for bit (docs/formats/paint.md). Div255 is one

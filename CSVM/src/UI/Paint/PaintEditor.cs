@@ -113,7 +113,7 @@ public sealed partial class PaintEditor : Control
         }
     }
 
-    /// <summary>One frame of the open job: the 3D view and the recovery copy.</summary>
+    /// <summary>One frame of the open job: its two views and the recovery copy.</summary>
     public void Step(double delta)
     {
         if (_session is not { } session)
@@ -121,7 +121,7 @@ public sealed partial class PaintEditor : Control
             return;
         }
 
-        _bench.Plane.Step((float)delta);
+        _bench.Step((float)delta);
         _save.Disabled = !session.Unsaved;
         if (session.Step(delta) is { } failed)
         {

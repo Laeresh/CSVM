@@ -1,0 +1,128 @@
+using System;
+using CSVM.Mech3;
+
+namespace CSVM.UI.Paint;
+
+/// <summary>What the brush puts down: a colour zone, the free colour, or light or dark on the surface.</summary>
+internal enum PaintInk
+{
+    Zone1,
+    Zone2,
+    Zone3,
+    Paint,
+    Light,
+    Dark,
+}
+
+/// <summary>What the tools paint with. The tool bar and the layer panel set it. Engine-free.</summary>
+internal sealed class PaintPen
+{
+    public const int MostSize = 512;
+
+    private PaintInk _ink;
+    private (byte R, byte G, byte B) _colour = (200, 30, 30);
+    private int _size = 24;
+    private int _hardness = 80;
+    private int _strength = 100;
+    private int _tolerance = 24;
+    private bool _filled = true;
+
+    /// <summary>Raised when any value is set.</summary>
+    public event Action? Changed;
+
+    public PaintInk Ink
+    {
+        get => _ink;
+        set => Set(ref _ink, value);
+    }
+
+    /// <summary>Gets or sets the free paint's colour.</summary>
+    public (byte R, byte G, byte B) Colour
+    {
+        get => _colour;
+        set => Set(ref _colour, value);
+    }
+
+    /// <summary>Gets or sets the brush's diameter in painted texels, which is also the width of a line.</summary>
+    public int Size
+    {
+        get => _size;
+        set => Set(ref _size, Math.Clamp(value, 1, MostSize));
+    }
+
+    /// <summary>Gets or sets the hardness in percent.</summary>
+    public int Hardness
+    {
+        get => _hardness;
+        set => Set(ref _hardness, Math.Clamp(value, 0, 100));
+    }
+
+    /// <summary>Gets or sets the strength in percent.</summary>
+    public int Strength
+    {
+        get => _strength;
+        set => Set(ref _strength, Math.Clamp(value, 1, 100));
+    }
+
+    /// <summary>Gets or sets how far a channel may differ from the texel a fill starts on.</summary>
+    public int Tolerance
+    {
+        get => _tolerance;
+        set => Set(ref _tolerance, Math.Clamp(value, 0, 255));
+    }
+
+    /// <summary>Gets or sets a value indicating whether a rectangle or an ellipse is filled, or its outline alone.</summary>
+    public bool Filled
+    {
+        get => _filled;
+        set => Set(ref _filled, value);
+    }
+
+    public PaintLayer Layer => Ink switch
+    {
+        PaintInk.Paint => PaintLayer.Paint,
+        PaintInk.Light or PaintInk.Dark => PaintLayer.Shading,
+        _ => PaintLayer.Zones,
+    };
+
+    public PaintBrush Brush(bool erases = false)
+    {
+        byte grey = Ink == PaintInk.Light ? (byte)255 : (byte)0;
+        var brush = Layer switch
+        {
+            PaintLayer.Paint => new PaintBrush(PaintLayer.Paint, Colour.R, Colour.G, Colour.B),
+            PaintLayer.Shading => new PaintBrush(PaintLayer.Shading, grey, grey, grey),
+            _ => PaintBrush.Zone(Ink - PaintInk.Zone1),
+        };
+        return brush with { Erases = erases, Size = Size, Hardness = Hardness / 100.0, Strength = Strength / 100.0 };
+    }
+
+    /// <summary>The colour the ink shows on the plane under the job's three <paramref name="colours"/>.</summary>
+    public (byte R, byte G, byte B) Shown(byte[][] colours) => Ink switch
+    {
+        PaintInk.Paint => Colour,
+        PaintInk.Light => (255, 255, 255),
+        PaintInk.Dark => (0, 0, 0),
+        _ => (colours[Ink - PaintInk.Zone1][0], colours[Ink - PaintInk.Zone1][1], colours[Ink - PaintInk.Zone1][2]),
+    };
+
+    /// <summary>Takes what the colour picker found: the zone while the brush paints zones, else the colour as free paint.</summary>
+    public void Take(PaintPick pick)
+    {
+        if (Layer != PaintLayer.Zones)
+        {
+            Colour = pick.Finished;
+            Ink = PaintInk.Paint;
+        }
+        else if (pick.Zone >= 0)
+        {
+            Ink = PaintInk.Zone1 + pick.Zone;
+        }
+    }
+
+    private void Set<T>(ref T held, T value)
+    {
+        held = value;
+        Changed?.Invoke();
+    }
+}
