@@ -283,7 +283,7 @@ internal sealed class Mooring
     }
 
     /// <summary>The fighters' hangar launch, the generator's: each of <paramref name="wingmen"/> drops out of the bay at
-    /// the drop attitude with the launch's downward speed. The hull holds its mooring, so it adds no velocity.</summary>
+    /// the drop attitude with the launch's downward speed. The hull has no way on yet, so it adds no velocity.</summary>
     internal void LaunchFromCargoBay(IReadOnlyList<FlightController> wingmen)
     {
         if (CargoBay == null)
@@ -344,9 +344,10 @@ internal sealed class Mooring
         }
 
         var hook = Trapeze.GlobalPosition;
-        if (drop != null && own)
+        if (own)
         {
-            plane.PlaceHeld(hook, hook - Trapeze.GlobalBasis.Z);
+            // Without the scripts too: the hull can drift on under the hang.
+            plane.PlaceHeld(hook, drop == null ? hook + leave : hook - Trapeze.GlobalBasis.Z);
         }
 
         if (t < hang)

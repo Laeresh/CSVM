@@ -196,8 +196,9 @@ public sealed class CareerDirector
     /// plane's hook pair (<see cref="Mooring.HookAnims"/>) and a near sortie's hookup from. Null on a world with no zeppelin record.</summary>
     public string? HookMission { get; private init; }
 
-    /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first at its mooring
-    /// seat and a client's holds at its record. An escort's client flies its net, as an assault's target does on the enemy team.</summary>
+    /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first, at its mooring
+    /// seat or drifting round a generated world's loop. A client's holds at its record.
+    /// An escort's client flies its net, as an assault's target does on the enemy team.</summary>
     public IReadOnlyList<CareerHull> Hulls
     {
         get
@@ -205,7 +206,8 @@ public sealed class CareerDirector
             var hulls = new List<CareerHull>();
             if (GangHull != null)
             {
-                hulls.Add(Placed(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position, Mission.Zeppelin));
+                hulls.Add(GangLoop is { } loop ? Placed(GangHull, AimAssist.PlayerTeam, null, loop)
+                    : Placed(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position, Mission.Zeppelin));
             }
 
             if (ClientHull != null)
@@ -225,6 +227,13 @@ public sealed class CareerDirector
             return hulls;
         }
     }
+
+    // The mooring on its generated route, level at the mooring's height. Null where the gang's hull holds its seat: a chapter's
+    // world, or a scenario's own spot off the loop. A base defence holds it too, the navy's hull standing at broadside range.
+    private ZeppelinSite? GangLoop => !Defence && Mission.Zeppelin is { Route: { } route } site
+        && route.Points.Any(p => new Vector2(p.X - site.Position.X, p.Z - site.Position.Z).Length() < 1f)
+            ? site with { Route = route with { Points = route.Points.Select(p => p with { Y = site.Position.Y }).ToList() } }
+            : null;
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
@@ -792,30 +801,14 @@ public sealed class CareerDirector
             projectiles?.ScoredShooters.Add(shooter.PlayerIndex);
         }
 
-        // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
-        // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
-        if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
+        var hull = GangHull == null ? null : world?.FindNodes(GangHull.Node).FirstOrDefault();
+        if (hull != null)
         {
-            Mooring.Moor(hull, GangHull);
+            Mooring.Moor(hull, GangHull!);
             if (Defence && !Replicated)
             {
                 Site.ArmDefence(hull);
             }
-
-            if (!Replicated)
-            {
-                Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
-            }
-
-            // G64: a guest plays the captain's launch on its copy too, both films starting at their machine's release.
-            if (_rigs.Count > 0 && (Replicated ? SeatAircraft?.Invoke(0) : _rigs[0].Controller) is { } hanging)
-            {
-                Mooring.HangOnTrapeze(hanging);
-            }
-
-            // Once the launch has hidden the hookup crane: the floor is the hull as drawn while the guests wait, the same on every machine.
-            _hullFloor = LowestCollision(hull, live: true)?.At.Y ?? float.PositiveInfinity;
-            HoldGuests();
         }
 
         // A hull borrowed from another mission is posed and woken here on every machine, a guest's copy too; the host alone arms it.
@@ -850,6 +843,28 @@ public sealed class CareerDirector
         }
 
         ClearRoutes(world);
+
+        // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
+        // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
+        // After the routes are cleared, which raises a flown mooring and the trapeze with it.
+        if (hull != null)
+        {
+            if (!Replicated)
+            {
+                Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
+            }
+
+            // G64: a guest plays the captain's launch on its copy too, both films starting at their machine's release.
+            if (_rigs.Count > 0 && (Replicated ? SeatAircraft?.Invoke(0) : _rigs[0].Controller) is { } hanging)
+            {
+                Mooring.HangOnTrapeze(hanging);
+            }
+
+            // Once the launch has hidden the hookup crane: the floor is the hull as drawn while the guests wait, the same on every machine.
+            _hullFloor = LowestCollision(hull, live: true)?.At.Y ?? float.PositiveInfinity;
+            HoldGuests();
+        }
+
         GangFlight.PrepareAll();
 
         foreach (var objective in Mission.Objectives)
@@ -1171,7 +1186,7 @@ public sealed class CareerDirector
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
     // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
-    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude.
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude. The gang's flown hull takes its drift here.
     // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
     private void ClearRoutes(AnimRuntime? world)
     {
@@ -1193,6 +1208,11 @@ public sealed class CareerDirector
             if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)
             {
                 continue;
+            }
+
+            if (node == GangHull?.Node)
+            {
+                motion.Drift = Tunes.HullDriftSpeed;
             }
 
             var box = KeelClearance.HullBox(host);

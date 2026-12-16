@@ -1242,6 +1242,10 @@ public sealed record CareerTunes
     /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
     public float MooringMinAltitude { get; init; } = 400f;
 
+    /// <summary>TUNE: the crawl, in m/s, of a surrendered prize and of the gang's zeppelin on a generated world's loop. A
+    /// plane docks or boards at 22 m/s or more, so it still catches the hull up. Provisional, the user to confirm.</summary>
+    public float HullDriftSpeed { get; init; } = 5f;
+
     /// <summary>The least air, in metres, a flown hull's keel keeps over the tallest ground, water or building under its
     /// route, on every world (<see cref="KeelClearance.Rise"/>). A route is raised to it, never lowered. It leaves room
     /// under a transport's crane for the boarding approach. Provisional, the user to confirm.</summary>
