@@ -1556,6 +1556,13 @@ public sealed class OriginalPresentation : IMenuPresentation
             rules.SetOutlawed(NetPlaneRules.AllRocketsFlag, true);
         }
 
+        if (tab == "plane-settings" && host.Dogfight is { } planes)
+        {
+            // Before the pose too. One of the remake's two boxes stands ticked beside a clear one.
+            planes.SetOutlawComponents(true);
+            planes.SetAllowCustomPaint(true);
+        }
+
         NetDoorAid.PoseDogfight(host, guests);
         if (tab is "bots" or "bot" or "bot-scores" or "race" && host.Dogfight is { } field)
         {
@@ -1606,6 +1613,13 @@ public sealed class OriginalPresentation : IMenuPresentation
         if (outlaw)
         {
             _shell.Lobby.ShowOutlawList(tab == "outlaw-rockets" ? OutlawPage.Rockets : OutlawPage.Airframes);
+            _shell.StepNet(0.0);
+            return;
+        }
+
+        if (tab == "plane-settings")
+        {
+            _shell.Lobby.ShowPlaneSettings();
             _shell.StepNet(0.0);
             return;
         }

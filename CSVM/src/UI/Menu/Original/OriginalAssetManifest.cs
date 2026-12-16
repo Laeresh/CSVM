@@ -107,7 +107,7 @@ public sealed class OriginalAssetManifest
     /// <summary>The manifest schema. Bump it when the derivation changes what Original needs: the
     /// composed-section table, the rows Original does not draw or draws optionally, the
     /// script-named files, or what <see cref="Check"/> accepts as a readable file.</summary>
-    public const int Schema = 12;
+    public const int Schema = 13;
 
     /// <summary>The layout sections Original composes screens from. Every other section's art is
     /// optional, since nothing Original draws reads it.</summary>
@@ -133,6 +133,7 @@ public sealed class OriginalAssetManifest
         "MP_LOBBY_AMMO.PNG", "MP_LOBBY_STATSCREEN.PNG", "MP_LOBBY_TABLARGE.PNG", "MP_LOBBY_TABSMALL.PNG",
         "MP_B_RADIO8STATESSM.PNG", "MP_B_CHECKBOX8STATES.PNG", "MP_B_CHECKBOX.PNG", "MP_B_LISTBOXARROW.PNG",
         "MP_PLANEICONSTOPFRONT.PNG", "MP_B_SCROLLUP.PNG", "MP_B_SCROLLDOWN.PNG", "MP_CREATETEAMBACKGROUND.PNG",
+        "MP_LOBBY_OUTLAWED.PNG", "MP_LOBBY_TABMEDIUM.PNG", "MP_B_READYCHECKBOX8STATES.PNG", "MP_B_SCROLLBAR.PNG",
     };
 
     // Rows of a composed section whose art Original never draws, each with why. The keys are

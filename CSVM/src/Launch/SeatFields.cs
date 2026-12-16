@@ -232,8 +232,7 @@ internal static class SeatFields
     /// <paramref name="customs"/> in menu order. Each guest seat takes the build its lobby pick sent
     /// for that seat when <paramref name="rules"/> admit it. Without rules a guest's pick seats no
     /// build; a co-op guest's comes from its host's hangar instead (<see cref="CoopSeatBuilds"/>).
-    /// Custom decals and a paint job stay on a build only under rules that allow them.
-    /// </summary>
+    /// Every guest is sent these, so decals and paint stay only under rules that allow them.</summary>
     internal static Net.NetPlaneBuild?[] SeatBuildsFor(IReadOnlyList<Net.NetSeat> roster,
         IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, Net.INetTransport wire, Net.NetPlaneRules? rules)
     {

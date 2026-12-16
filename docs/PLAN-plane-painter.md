@@ -481,7 +481,7 @@ What the later items build on:
 - **B5 and B7**: opening the list again after a save starts a new one without the old skins. A hangar preview already
   showing that job does not repaint by itself, since its pose has not changed.
 - **F16**: no wire format names a job, and the receiving side strips ids from career data. A lobby flight
-  builds the pilot's own plane from `CustomPlaneWire` too, so he also sees Fortune. Both need the id and `PaintJobFile.HashOf` of the
+  builds the pilot's own plane from `CustomPlaneWire` too, so a job the build does not name is missing there as well. Both need the id and `PaintJobFile.HashOf` of the
   flown plane beside the build, since two machines can hold different jobs under one id.
 - **G17**: a shared skin the job leaves alone is painted as its pattern is, a texture pack included. A surface copy is
   rebuilt from `crimson.rof` alone.
@@ -1045,8 +1045,13 @@ each link once. The messages and limits are in [org/multiplayer-messages.md](org
   list, editor or export.
 - **Until a job is there** the plane wears Fortune in the job's colours. On arrival another thread makes the skins, one is uploaded
   per frame, and no mesh changes. A plane waiting for a job is therefore built with every surface divided.
-- **The lobby rule** is off by default. With it on the pilot's own plane wears its job from the first round. With it off the pilot
-  sees Fortune too. Hide Others' Decals leaves received paint off and downloads none.
+- **The lobby rule** is off by default. With it on the others see a plane's job. With it off they see
+  Fortune, and nothing about the job leaves its pilot's machine. That machine flies its own seats in their jobs either way, split-screen
+  seats included, as it does own decals. Hide Others' Decals leaves received paint off and downloads none.
+- **The plane rules have a page of their own.** Mission Options carries one Plane Settings plaque under Planes, live on every end. It
+  opens Allow Custom Planes, Outlaw Components with Select..., Allow Custom Decals and Allow Custom Paint over the tab page, live on a
+  host that is not Ready and greyed elsewhere. Ticks take effect at once and Back closes it. The rules, the messages, Ready and the
+  launch are unchanged, and the Lives block already stood at the original's spacing.
 - **A late joiner** waits in the lobby as before. It gets the rules and the jobs being flown while it waits.
 - **Co-op is unchanged.** A host's job shows on the host's machine alone, and a guest is offered none.
 - **Versions.** The build message is unchanged, and a host sends the new messages only to a guest that said it wants paint. An older

@@ -495,7 +495,9 @@ internal static class MenuOriginalConnectionSuites
         + "an airframe, a gun calibre, an ammunition, a rocket past the scroll, All Ammo, All Rockets and "
         + "nitro each reaches the guest with every Ready cleared. A rocket row under All Rockets stays "
         + "ticked and ignores a click, Cancel puts the opening list back and Accept keeps it, a Ready "
-        + "host's list is read-only, and the guest's View... opens it read-only with no Accept")]
+        + "host's list is read-only, and the guest's View... opens it read-only with no Accept. The list "
+        + "stands behind Plane Settings, which the pointer and the pad open and close on the host, the guest "
+        + "and a Ready host, live on the host alone, and which follows the host's ticks on the guest's open page")]
     internal static void TheOutlawList(TestContext ctx)
     {
         MenuSuiteHost.RequireLayout(ctx);
@@ -541,11 +543,12 @@ internal static class MenuOriginalConnectionSuites
                 return;
             }
 
+            ThePlaneSettings(ctx, host, guest, ends);
             EditedWithTheTickClear(ctx, host, guest, ends);
             ToggleEmptiesTheList(ctx, host, guest, ends);
-            ClickRow(ctx, host, OriginalLobbyScreen.OutlawKey);
+            ClickRow(ctx, host, OriginalPlaneSettings.OutlawKey);
             Pump(ends.ToArray());
-            ClickRow(ctx, host, OriginalLobbyScreen.SelectKey);
+            ClickRow(ctx, host, OriginalPlaneSettings.SelectKey);
             ctx.Check(host.Shell.Lobby is { OutlawListOpen: true, OutlawPage: OutlawPage.Airframes }
                       && Row(host.Shell, OriginalLobbyScreen.PlaneTabKey) is { Enabled: false },
                 $"with the tick set the host's Select... opens the list on Airframes, the tabs greyed ({host.Shell.Lobby.OutlawListOpen}, {host.Shell.Lobby.OutlawPage})");
@@ -1268,7 +1271,9 @@ internal static class MenuOriginalConnectionSuites
             }
 
             ClickRow(ctx, end, OriginalLobbyScreen.MissionTabKey);
-            ClickRow(ctx, end, OriginalLobbyScreen.CustomPlanesKey);
+            ClickRow(ctx, end, OriginalLobbyScreen.PlaneSettingsKey);
+            ClickRow(ctx, end, OriginalPlaneSettings.CustomPlanesKey);
+            ClickRow(ctx, end, OriginalPlaneSettings.BackKey);
             ClickRow(ctx, end, OriginalLobbyScreen.PlaneTabKey);
             ctx.Check(!lobby.Rules.AllowCustom && Row(end.Shell, OriginalLobbyScreen.CustomTabKey) is { Enabled: false },
                 $"ABLE-TO-FAIL CONTROL: the host's untick of Allow Custom Planes greys the Custom Planes tab ({lobby.Rules})");
@@ -3306,13 +3311,58 @@ internal static class MenuOriginalConnectionSuites
         GuestLaunch(ctx, wire, roster, guest, guestExits);
     }
 
+    // Plane Settings opened and closed by the pointer and the pad, live on the host and greyed on the
+    // guest. Each of the host's ticks reaches the guest's open page. Both pages are left open.
+    private static void ThePlaneSettings(TestContext ctx, End host, End guest, List<End> ends)
+    {
+        string[] boxes =
+        {
+            OriginalPlaneSettings.CustomPlanesKey, OriginalPlaneSettings.OutlawKey, OriginalPlaneSettings.DecalsKey, OriginalPlaneSettings.PaintKey,
+        };
+        foreach (var (end, first) in new[] { (host, OriginalPlaneSettings.CustomPlanesKey), (guest, OriginalPlaneSettings.BackKey) })
+        {
+            string who = end == host ? "host" : "guest";
+            bool live = end == host;
+            ClickRow(ctx, end, OriginalLobbyScreen.PlaneSettingsKey);
+            ctx.Check(end.Shell.Lobby.PlaneSettingsOpen && end.Shell.FocusedKey == first && boxes.All(key => Row(end.Shell, key)?.Enabled == live)
+                      && Row(end.Shell, OriginalLobbyScreen.PlaneTabKey) is { Enabled: false } && Row(end.Shell, OriginalLobbyScreen.TypeKey) == null,
+                $"a click on the {who}'s Plane Settings opens the page in Mission Options' place, its boxes {(live ? "live" : "greyed")} ({end.Shell.FocusedKey})");
+            ClickRow(ctx, end, OriginalPlaneSettings.BackKey);
+            ctx.Check(!end.Shell.Lobby.PlaneSettingsOpen && end.Shell.FocusedKey == OriginalLobbyScreen.PlaneSettingsKey,
+                $"a click on its Back puts the {who} back on the plaque ({end.Shell.FocusedKey})");
+            Press(end, new MenuCommands { Accept = true });
+            bool opened = end.Shell.Lobby.PlaneSettingsOpen;
+            Press(end, new MenuCommands { Back = true });
+            ctx.Check(opened && end.Shell.Screen == OriginalScreen.Lobby && !end.Shell.Lobby.PlaneSettingsOpen
+                      && end.Shell.FocusedKey == OriginalLobbyScreen.PlaneSettingsKey,
+                $"the {who}'s Accept opens it and its Back key closes it, still in the lobby ({opened}, {end.Shell.Screen}, {end.Shell.FocusedKey})");
+            Press(end, new MenuCommands { Accept = true });
+        }
+
+        foreach (string key in boxes)
+        {
+            int frame = Frame(guest, key);
+            ClickRow(ctx, host, key);
+            SettleEnds(ends);
+            ctx.Check(Math.Abs(Frame(guest, key) - frame) == 4 && Frame(guest, key) % 4 == 0 && guest.Door.Dogfight!.Rules == host.Door.Dogfight!.Rules,
+                $"the host's click on {key} turns the box on the guest's open page, still greyed (frame {frame} to {Frame(guest, key)})");
+            ClickRow(ctx, host, key);
+            SettleEnds(ends);
+            ctx.Check(Frame(guest, key) == frame, $"and a second click turns it back (frame {Frame(guest, key)})");
+        }
+    }
+
+    // The strip frame a checkbox of an end's showing screen draws in.
+    private static int Frame(End end, string key) =>
+        Row(end.Shell, key) is { } row ? end.Shell.Compose().Pictures.First(p => p.X == row.X && p.Y == row.Y).Frame : -1;
+
     // The list changed on the host with Outlaw Components clear. Select... is greyed on both ends,
     // and the flag still reaches the guest and clears its Ready.
     private static void EditedWithTheTickClear(TestContext ctx, End host, End guest, List<End> ends)
     {
-        ctx.Check(Row(host.Shell, OriginalLobbyScreen.SelectKey) is { Enabled: false } && Row(guest.Shell, OriginalLobbyScreen.SelectKey) is { Enabled: false },
+        ctx.Check(Row(host.Shell, OriginalPlaneSettings.SelectKey) is { Enabled: false } && Row(guest.Shell, OriginalPlaneSettings.SelectKey) is { Enabled: false },
             $"Select... is greyed on both ends while Outlaw Components is clear");
-        ClickRow(ctx, host, OriginalLobbyScreen.SelectKey);
+        ClickRow(ctx, host, OriginalPlaneSettings.SelectKey);
         ctx.Check(!host.Shell.Lobby.OutlawListOpen, $"ABLE-TO-FAIL CONTROL: and a click on the host's opens nothing");
         var here = host.Door.Dogfight!;
         var there = guest.Door.Dogfight!;
@@ -3345,7 +3395,7 @@ internal static class MenuOriginalConnectionSuites
             ReadyGuest(ctx, host, guest, ends, $"before {way} Outlaw Components");
             ctx.Check(flags.All(there.Rules.Has), $"the guest holds the host's {flags.Length} flags before {way} the tick ({there.Rules.Outlawed:X})");
             int epoch = here.Options.Epoch;
-            ClickRow(ctx, host, OriginalLobbyScreen.OutlawKey);
+            ClickRow(ctx, host, OriginalPlaneSettings.OutlawKey);
             SettleEnds(ends);
             ctx.Check(here.Rules is { Outlawed: 0 } && there.Rules is { Outlawed: 0 } && there.Rules.Outlawing == setting,
                 $"{way} Outlaw Components empties the list on both ends ({here.Rules.Outlawed:X}, {there.Rules.Outlawed:X}, tick {there.Rules.Outlawing})");
@@ -3414,7 +3464,7 @@ internal static class MenuOriginalConnectionSuites
         ctx.Check(!host.Shell.Lobby.OutlawListOpen && here.Rules.Outlawed == accepted,
             $"Accept takes the list down and keeps it ({host.Shell.Lobby.OutlawListOpen})");
         int row = Enumerable.Range(0, OutlawRows.Window).First(r => r != here.Airframe && r != there.Airframe && !here.Rules.Has(NetPlaneRules.AirframeFlag + r));
-        ClickRow(ctx, host, OriginalLobbyScreen.SelectKey);
+        ClickRow(ctx, host, OriginalPlaneSettings.SelectKey);
         ClickRow(ctx, host, OriginalOutlawList.RowKey(row));
         SettleEnds(ends);
         ctx.Check(there.Rules.Has(NetPlaneRules.AirframeFlag + row), $"ABLE-TO-FAIL CONTROL: a reopened list's tick reaches the guest (airframe {row})");
@@ -3430,14 +3480,16 @@ internal static class MenuOriginalConnectionSuites
     {
         var here = host.Door.Dogfight!;
         ulong list = here.Rules.Outlawed;
-        ctx.Check(Row(guest.Shell, OriginalLobbyScreen.SelectKey) is { Enabled: true } && Draws(guest.Shell.Compose(), "View..."),
+        ctx.Check(Row(guest.Shell, OriginalPlaneSettings.SelectKey) is { Enabled: true } && Draws(guest.Shell.Compose(), "View..."),
             $"the guest's plaque reads View... and is live while the tick is set");
-        ClickRow(ctx, guest, OriginalLobbyScreen.SelectKey);
+        ClickRow(ctx, guest, OriginalPlaneSettings.SelectKey);
         ctx.Check(guest.Shell.Lobby.OutlawListOpen && Row(guest.Shell, OriginalOutlawList.AcceptKey) == null
                   && Row(guest.Shell, OriginalOutlawList.RowKey(0)) is { Enabled: false } && Row(guest.Shell, OriginalOutlawList.CancelKey) is { Enabled: true },
             $"View... opens the list on the guest with its boxes greyed, no Accept and a live Cancel ({guest.Shell.Lobby.OutlawListOpen})");
         ClickRow(ctx, guest, OriginalOutlawList.CancelKey);
         ctx.Check(!guest.Shell.Lobby.OutlawListOpen, $"the guest's Cancel takes it down");
+        ctx.Check(guest.Shell.Lobby.PlaneSettingsOpen && guest.Shell.FocusedKey == OriginalPlaneSettings.SelectKey,
+            $"onto Plane Settings with the cursor on View... ({guest.Shell.FocusedKey})");
 
         for (int press = 0; press < 2 && !here.Ready; press++)
         {
@@ -3445,7 +3497,7 @@ internal static class MenuOriginalConnectionSuites
         }
 
         SettleEnds(ends);
-        ClickRow(ctx, host, OriginalLobbyScreen.SelectKey);
+        ClickRow(ctx, host, OriginalPlaneSettings.SelectKey);
         ctx.Check(here.Ready && host.Shell.Lobby.OutlawListOpen && Row(host.Shell, OriginalOutlawList.AcceptKey) is { Enabled: false }
                   && Row(host.Shell, OriginalOutlawList.RowKey(0)) is { Enabled: false },
             $"a Ready host's Select... opens the list read-only with Accept greyed ({here.Ready}, {host.Shell.Lobby.OutlawListOpen})");
@@ -3453,6 +3505,12 @@ internal static class MenuOriginalConnectionSuites
         SettleEnds(ends);
         ctx.Check(!host.Shell.Lobby.OutlawListOpen && here.Rules.Outlawed == list && here.Ready,
             $"and its Cancel closes it with the list and the host's Ready as they stood ({here.Rules.Outlawed:X}, {here.Ready})");
+        Press(host, new MenuCommands { Back = true });
+        ClickRow(ctx, host, OriginalLobbyScreen.PlaneSettingsKey);
+        ctx.Check(host.Shell.Lobby.PlaneSettingsOpen && host.Shell.FocusedKey == OriginalPlaneSettings.BackKey && here.Ready
+                  && Row(host.Shell, OriginalPlaneSettings.OutlawKey) is { Enabled: false } && Frame(host, OriginalPlaneSettings.OutlawKey) == 4
+                  && Row(host.Shell, OriginalPlaneSettings.PaintKey) is { Enabled: false },
+            $"a Ready host reopens Plane Settings to read, its boxes greyed and Outlaw Components ticked ({host.Shell.FocusedKey}, frame {Frame(host, OriginalPlaneSettings.OutlawKey)})");
     }
 
     // The guest marked Ready, pressed twice where an outlawed ammunition or rocket refuses once.
@@ -3607,20 +3665,28 @@ internal static class MenuOriginalConnectionSuites
         {
             OriginalLobbyScreen.TimeRadioKey, OriginalLobbyScreen.ScoreRadioKey, OriginalLobbyScreen.ScoreKey,
             OriginalLobbyScreen.TeamsKey, OriginalLobbyScreen.LimitedLivesKey, OriginalLobbyScreen.LivesKey,
-            OriginalLobbyScreen.AutoRespawnKey, OriginalLobbyScreen.CustomPlanesKey, OriginalLobbyScreen.OutlawKey,
-            OriginalLobbyScreen.SelectKey,
+            OriginalLobbyScreen.AutoRespawnKey,
         };
         var live = greyed.Where(key => Row(host.Shell, key) is not { Enabled: false }).ToList();
         ctx.Check(live.Count == 0 && Row(host.Shell, OriginalLobbyScreen.TimeKey) is { Enabled: true }
                   && Row(host.Shell, OriginalLobbyScreen.TypeKey) is { Enabled: true } && Row(host.Shell, OriginalLobbyScreen.EnvironmentKey) is { Enabled: true },
             $"every Mission Option but the Time box greys on the host (still live: {string.Join(", ", live)})");
 
+        string[] planes = { OriginalPlaneSettings.CustomPlanesKey, OriginalPlaneSettings.OutlawKey, OriginalPlaneSettings.SelectKey };
+        ClickRow(ctx, host, OriginalLobbyScreen.PlaneSettingsKey);
+        ctx.Check(planes.All(key => Row(host.Shell, key) is { Enabled: false }) && host.Shell.FocusedKey == OriginalPlaneSettings.DecalsKey
+                  && Row(host.Shell, OriginalPlaneSettings.DecalsKey) is { Enabled: true } && Row(host.Shell, OriginalPlaneSettings.PaintKey) is { Enabled: true },
+            $"Plane Settings greys Custom Planes, Outlaw Components and Select..., and the cursor opens on the live decals ({host.Shell.FocusedKey})");
+
         // ABLE-TO-FAIL CONTROL: on a Deathmatch the same rows and Above the Clouds are live.
         var lobby = host.Door.Dogfight!;
         lobby.SetMissionType(DogfightMissionType.Deathmatch);
         Pump(host);
+        ctx.Check(planes.Take(2).All(key => Row(host.Shell, key) is { Enabled: true }),
+            $"ABLE-TO-FAIL CONTROL: on a Deathmatch Custom Planes and Outlaw Components are live");
+        ClickRow(ctx, host, OriginalPlaneSettings.BackKey);
         var dead = greyed.Where(key => key != OriginalLobbyScreen.ScoreKey && key != OriginalLobbyScreen.LivesKey
-                                       && key != OriginalLobbyScreen.SelectKey && Row(host.Shell, key) is not { Enabled: true }).ToList();
+                                       && Row(host.Shell, key) is not { Enabled: true }).ToList();
         ctx.Check(dead.Count == 0 && lobby.SetEnvironment(0) && lobby.SetEnvironment(4),
             $"ABLE-TO-FAIL CONTROL: on a Deathmatch the same options and Above the Clouds are live (still greyed: {string.Join(", ", dead)})");
         lobby.SetMissionType(DogfightMissionType.StuntRace);

@@ -993,6 +993,12 @@ public sealed class DogfightLobby
         return (seat.Airframe, seat.Fit, seat.Build);
     }
 
+    /// <summary>The custom plane this machine's seat <paramref name="local"/> flies here at launch, null on a
+    /// stock one. ⚠ It is the pick's wire build read back, the copy every other machine builds, never the
+    /// stored def. It keeps its paint job under any rules, since its pilot always sees it. What leaves the
+    /// machine is held to the rules where it is sent.</summary>
+    public CustomPlaneDef? SeatPlane(int local) => CustomPlaneWire.Def(SeatPick(local).Build, Mods);
+
     /// <summary>Picks a further seat's stock airframe and fit, as <see cref="Pick"/> does seat 0's;
     /// <see cref="PickCustom"/> picks its custom plane. A changed pick clears this machine's Ready,
     /// which stands for every seat. Refused for seat 0, past the fourth seat and outside the rows.</summary>

@@ -101,6 +101,8 @@ factions, and lists the new paint jobs as patterns.
 - A plane's custom paint is sent once, compressed, and kept by its content hash. A player who already
   has it downloads nothing.
 - The host allows custom paint with the lobby's Allow Custom Paint, off at first, and Hide Others' Decals hides it too.
+- A pilot always sees their own paint job on their own plane. While the host does not allow custom paint, the others see
+  Fortune and nothing about the job is sent.
 - A player who cannot show a paint job sees Fortune in the same three colours. A job that arrives in flight is
   put on the plane then.
 - A plane's part of a job crosses up to 8 MB packed. Others see a heavier one as Fortune.

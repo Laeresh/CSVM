@@ -30,8 +30,9 @@ internal static class NetPaintSuites
     private const int MaxSteps = 4000;
 
     [Suite(Jobs,
-        "a Dogfight host and guest over loopback doors, each on a custom plane in a made-up paint job. With Allow Custom Paint off "
-        + "both planes read back in the Fortune pattern. With it on each pilot's own plane wears its job from the first round, "
+        "a Dogfight host and guest over loopback doors, each on a custom plane in a made-up paint job. With Allow Custom Paint off, "
+        + "and two split-screen seats on each machine, every seat's own machine flies it in its job. The other machine builds it in "
+        + "the Fortune pattern in the job's colours, and no paint message crosses. With the rule on each pilot's own plane wears its job from the first round, "
         + "surface copies included, and the host builds the guest's with the same pictures. The guest launches before the "
         + "host's job is there, so that plane wears Fortune in the job's colours, then changes over in flight to the pictures "
         + "a plane built in the job has, on the same meshes. Hiding others' decals leaves received paint off too, and no "
@@ -54,6 +55,7 @@ internal static class NetPaintSuites
             PaintJobs.Current = PaintJobs.Open(Path.Combine(folder, "jobs"), library.Skin);
             ctx.Check(PaintJobs.Current.Jobs.Count == 1, $"the made-up job loads ({PaintJobs.Current.Jobs.Count})");
             Flight(ctx, spec, library, new ReceivedPaint(Path.Combine(folder, "host")), new ReceivedPaint(Path.Combine(folder, "guest")));
+            BarredFlight(ctx, spec, new ReceivedPaint(Path.Combine(folder, "barred-host")), new ReceivedPaint(Path.Combine(folder, "barred-guest")));
             ctx.Check(PaintJobs.Current.Jobs.Count == 1 && Directory.GetFileSystemEntries(Path.Combine(folder, "jobs")).Length == 1,
                 $"no received job joined the player's own ({PaintJobs.Current.Jobs.Count})");
         }
@@ -189,7 +191,7 @@ internal static class NetPaintSuites
             }
 
             var planes = new[] { StockAirframes.Node(hostPlane.Airframe) };
-            var own = CustomPlaneWire.Def(host.Build!.Copy(paint: host.Rules.AllowPaint))!;
+            var own = host.SeatPlane(0)!;
             var (roster, fits) = SeatFields.VersusLaunchField(hostLaunch.Transport, planes, new LoadoutChoice?[] { null }, StockLoadouts.Load(), host.Rules);
             var builds = SeatFields.SeatBuildsFor(roster, new CustomPlaneDef?[] { own }, hostLaunch.Transport, host.Rules);
             var barred = SeatFields.SeatBuildsFor(roster, new CustomPlaneDef?[] { own }, hostLaunch.Transport, host.Rules with { AllowPaint = false });
@@ -215,7 +217,7 @@ internal static class NetPaintSuites
             var waiting = new ReceivedPaint(Path.Combine(ctx.ScratchDir, Jobs, "waiting"));
             ReceivedPaint.Current = waiting;
             CustomPlaneWire.Build(guestPlane);
-            guestEnd = NetCombatSuites.Ends.Open(ctx, spec.WithSeatedAircraft(StockAirframes.Node(guest.Airframe), CustomPlaneWire.Def(guest.Build), null),
+            guestEnd = NetCombatSuites.Ends.Open(ctx, spec.WithSeatedAircraft(StockAirframes.Node(guest.Airframe), guest.SeatPlane(0), null),
                 guestLaunch.Transport, isHost: false, HostSeed + 1, null, seatBuild: s => SeatFields.SeatBuildFor(s, null, guestDoor));
             if (!hostEnd.Built || !guestEnd.Built)
             {
@@ -292,6 +294,112 @@ internal static class NetPaintSuites
         }
     }
 
+    // Both machines fly two painted seats under a host that bars custom paint. The launch goes through the same
+    // calls as the launcher's, and a tap on each wire counts the paint messages that machine sends.
+    private static void BarredFlight(TestContext ctx, SessionSpec spec, ReceivedPaint hostStore, ReceivedPaint guestStore)
+    {
+        var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new System.Random(4217));
+        var taps = mesh.Select(end => new PaintTap(end)).ToArray();
+        var hostDoor = new NetPlayFeature((_, _, _) => taps[0], (_, _) => taps[1]) { LocalSeats = 2 };
+        var guestDoor = new NetPlayFeature((_, _, _) => taps[0], (_, _) => taps[1]) { LocalSeats = 2 };
+        NetCombatSuites.Ends? hostEnd = null;
+        NetCombatSuites.Ends? guestEnd = null;
+        try
+        {
+            ReceivedPaint.Current = hostStore;
+            hostDoor.OpenDogfightHost(3);
+            ReceivedPaint.Current = guestStore;
+            guestDoor.OpenJoin();
+            StepDoors(30, hostDoor, guestDoor);
+            if (hostDoor.Dogfight is not { } host || guestDoor.Dogfight is not { } guest)
+            {
+                ctx.Check(false, $"[barred] the guest joins the host's Dogfight ({guestDoor.Stage})");
+                return;
+            }
+
+            host.Show();
+            guest.Show();
+            StepDoors(30, hostDoor, guestDoor);
+            guest.PickCustom(CustomPlaneWire.Build(Painted(NetCustomPlaneSuites.GuestPlane()))!, default);
+            guest.PickCustom(CustomPlaneWire.Build(Painted(NetCustomPlaneSuites.SecondSeatPlane()))!, default, local: 1);
+            ReceivedPaint.Current = hostStore;
+            host.PickCustom(CustomPlaneWire.Build(Painted(NetCustomPlaneSuites.HostPlane()))!, default);
+            host.PickCustom(CustomPlaneWire.Build(Painted(NetCustomPlaneSuites.HostSecondPlane()))!, default, local: 1);
+            string?[] hashes = { host.SeatPick(0).Build?.PaintJob, host.SeatPick(1).Build?.PaintJob, guest.SeatPick(0).Build?.PaintJob, guest.SeatPick(1).Build?.PaintJob };
+            StepDoors(30, hostDoor, guestDoor);
+            bool ready = guest.SetReady(true) && host.SetReady(true);
+            StepDoors(30, hostDoor, guestDoor);
+            ctx.Check(!host.Rules.AllowPaint && ready && host.CanLaunch && hashes.OfType<string>().Distinct().Count() == 4,
+                $"[barred] two seats on each machine pick planes in a job of their own and stand Ready under rules that bar paint");
+            if (hostDoor.BuildLaunch() is not { } hostLaunch)
+            {
+                ctx.Check(false, $"[barred] the host's door hands its wire out ({hostDoor.Stage})");
+                return;
+            }
+
+            var hostOwn = new[] { host.SeatPlane(0), host.SeatPlane(1) };
+            var (roster, fits) = SeatFields.VersusLaunchField(hostLaunch.Transport, Nodes(hostOwn), new LoadoutChoice?[] { null, null },
+                StockLoadouts.Load(), host.Rules, owners: host.SeatOwners);
+            var builds = SeatFields.SeatBuildsFor(roster, hostOwn, hostLaunch.Transport, host.Rules);
+            ctx.Check(builds.Length == 4 && builds.All(b => b is { PaintJob: null, PaintPattern: CustomPlaneDef.StockPattern }),
+                $"[barred] the builds the host sends name no job for any of the four seats");
+            hostDoor.TellSeatFits(fits);
+            hostDoor.TellSeatBuilds(builds);
+            hostEnd = NetCombatSuites.Ends.Open(ctx, TwoSeats(hostOwn), hostLaunch.Transport, isHost: true, HostSeed, roster,
+                seatBuild: s => SeatFields.SeatBuildFor(s, builds, null));
+            for (int i = 0; i < OpenerSteps && !guestDoor.DogfightLaunchDue; i++)
+            {
+                hostEnd.Session._PhysicsProcess(GameClock.FixedDt);
+                StepDoors(1, hostDoor, guestDoor);
+            }
+
+            if (!guestDoor.DogfightLaunchDue || guestDoor.BuildLaunch() is not { } guestLaunch)
+            {
+                ctx.Check(false, $"[barred] the guest's door hears the host's opener");
+                return;
+            }
+
+            ReceivedPaint.Current = guestStore;
+            guestEnd = NetCombatSuites.Ends.Open(ctx, TwoSeats(new[] { guest.SeatPlane(0), guest.SeatPlane(1) }), guestLaunch.Transport, isHost: false,
+                HostSeed + 1, null, seatBuild: s => SeatFields.SeatBuildFor(s, null, guestDoor));
+            if (!hostEnd.Built || !guestEnd.Built)
+            {
+                ctx.Check(false, $"[barred] both sessions build ({hostEnd.Built}, {guestEnd.Built})");
+                return;
+            }
+
+            NetStartSuites.UntilStarted(hostEnd.Session, guestEnd.Session);
+            Frames(hostEnd, 60, () => false);
+            Frames(guestEnd, 60, () => false);
+            for (int seat = 0; seat < 4; seat++)
+            {
+                var (here, there) = seat < 2 ? (hostEnd, guestEnd) : (guestEnd, hostEnd);
+                var own = Plane(here, seat).Presentation;
+                var other = Plane(there, seat).Presentation;
+                ctx.Check(hashes[seat] != null && own.Scheme?.PaintJob == hashes[seat] && own.Painter is { HasCopies: true },
+                    $"[barred] seat {seat} flies its own job on its own machine, surface copies too");
+                ctx.Check(other.Scheme is { PaintJob: null } standIn && own.Scheme is { } worn && string.Equals(standIn.Pattern, "FORTUNE", StringComparison.OrdinalIgnoreCase)
+                          && (standIn.Color1, standIn.Color2, standIn.Color3) == (worn.Color1, worn.Color2, worn.Color3) && other.Painter is not { HasCopies: true },
+                    $"[barred] and the other machine builds seat {seat} in the Fortune pattern, in the job's three colours");
+            }
+
+            ctx.Check(taps.All(t => t.Paint == 0) && taps.All(t => t.All > 0) && !hashes[..2].Any(h => guestStore.Has(h!)) && !hashes[2..].Any(h => hostStore.Has(h!)),
+                $"[barred] no paint message leaves either machine ({taps[0].Paint} of {taps[0].All}, {taps[1].Paint} of {taps[1].All})");
+        }
+        finally
+        {
+            guestEnd?.Close();
+            hostEnd?.Close();
+            guestDoor.Discard();
+            hostDoor.Discard();
+        }
+
+        string[] Nodes(CustomPlaneDef?[] planes) => planes.Select(def => StockAirframes.Node(def!.Airframe)).ToArray();
+
+        SessionSpec TwoSeats(CustomPlaneDef?[] planes) => SessionSpec.FromMenu(spec, spec.World.Chapter, Nodes(planes), MenuMode.Versus,
+            loadouts: new LoadoutChoice?[] { null, null }, customPlanes: planes);
+    }
+
     // What a flying plane draws beside the bare model in the same paint: what hangs on it. Null when a picture
     // of the bare model is missing. A skin left in the wrong paint shows as one more, so every plane must agree.
     private static string? Hung(SortedSet<string> flying, SortedSet<string> bare) =>
@@ -355,11 +463,11 @@ internal static class NetPaintSuites
         return seen;
     }
 
-    // Stripes over every skin of the two planes, and chequers on the first surface of each skin's own copy.
+    // Stripes over every skin of the four planes, and chequers on the first surface of each skin's own copy.
     private static void WriteJob(GameZ planes, PatternLibrary library, string folder)
     {
         var job = new PaintJob { Name = "Wire Stripes", Scale = 2 };
-        foreach (int airframe in new[] { NetCustomPlaneSuites.HostPlane().Airframe, NetCustomPlaneSuites.GuestPlane().Airframe })
+        foreach (int airframe in new[] { NetCustomPlaneSuites.HostPlane(), NetCustomPlaneSuites.GuestPlane(), NetCustomPlaneSuites.HostSecondPlane(), NetCustomPlaneSuites.SecondSeatPlane() }.Select(p => p.Airframe))
         {
             string node = StockAirframes.Node(airframe);
             var plane = job.Planes[node] = new PaintJobPlane();
@@ -415,6 +523,35 @@ internal static class NetPaintSuites
     private static string N(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
 
     private static string Ms(double seconds) => N(seconds * 1000.0) + " ms";
+
+    // One machine's end of the wire, counting the messages it sends and the ones of the five paint types.
+    private sealed class PaintTap(INetTransport inner) : INetTransport
+    {
+        public int All { get; private set; }
+
+        public int Paint { get; private set; }
+
+        public int LocalPeer => inner.LocalPeer;
+
+        public IReadOnlyList<int> Peers => inner.Peers;
+
+        public void Bind(INetTransportListener listener) => inner.Bind(listener);
+
+        public void Send(int peer, ReadOnlySpan<byte> payload, NetReliability reliability, int channel = 0)
+        {
+            All++;
+            if (NetMessage.TryReadHeader(payload, out var type, out _) && type is >= NetMessageType.PlanePaint and <= NetMessageType.PaintPart)
+            {
+                Paint++;
+            }
+
+            inner.Send(peer, payload, reliability, channel);
+        }
+
+        public void Disconnect(int peer) => inner.Disconnect(peer);
+
+        public void Step(double dt) => inner.Step(dt);
+    }
 
     // A host in flight and its guest over one real socket, each with a paint store of its own.
     private sealed class Link : IDisposable

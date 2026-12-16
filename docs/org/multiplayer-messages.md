@@ -372,7 +372,9 @@ on a host that is not Ready, then closes. So a guest's View... opens the list re
 
 [Evidence: undecoded] What `$$A$$` 1028 does. It is the likely trigger of the `0x26` send above.
 
-The remake builds this pane over the tab page (`OriginalOutlawList`). Each tick calls
+The remake builds this pane over the tab page (`OriginalOutlawList`). Its Select... stands with the
+other plane rules on a page of the remake's own, Plane Settings (`OriginalPlaneSettings`), which a
+plaque on Mission Options opens, and the list closes back onto that page. Each tick calls
 `DogfightLobby.SetOutlawed`, which starts a new round, clears every Ready and sends `0x5E` to every
 guest at once, so Accept only closes; Cancel restores the opening list the same way. A toggle of
 Outlaw Components either way empties the list as 5044 does: `DogfightLobby.SetOutlawComponents`
@@ -1499,6 +1501,9 @@ the highest in `Net/NetChannels.cs`, with at most eight asked for at a time. One
 | Silence during a job | 15 s, three times | the source is given up, and another with the same job is asked |
 | A guest's pace to its host | 15 s plus the size at 8 KB a second | as above |
 | Bytes sent to one peer for one job | about three times its size | later asks are dropped |
+
+Without the rule none of these messages is sent, and a build names the stand-in pattern. A machine still draws its own
+seats in their jobs, from its own copy of the pick (`DogfightLobby.SeatPlane`).
 
 A host takes an offer only for a job that guest's own seats wear, and a guest hears paint from its host
 alone. A part that is out of turn, of another length or not asked for is dropped.

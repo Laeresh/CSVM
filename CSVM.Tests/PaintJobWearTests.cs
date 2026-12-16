@@ -37,6 +37,12 @@ public sealed class PaintJobWearTests : IDisposable
 
     public void Dispose()
     {
+        // Wearing a job reads its files on another thread, which would keep the folder from going.
+        foreach (string job in PaintJobs.Current.Jobs.Keys)
+        {
+            PaintJobs.Current.Prepare(job, FuryNode).ContinueWith(_ => { }).Wait();
+        }
+
         PaintJobs.Current = _before;
         Directory.Delete(_dir, recursive: true);
     }

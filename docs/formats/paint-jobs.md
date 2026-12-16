@@ -279,8 +279,8 @@ taken. It holds every texture the base pattern paints, edited or not.
   original patterns. A saved plane names it by id ([paint.md](paint.md#how-the-remake-stores-one)).
 - In a lobby game whose host ticks Allow Custom Paint, the flown plane's part of a job goes to the other players
   ([the messages](../org/multiplayer-messages.md)). It is a zip of this format with that plane alone, without the job's name
-  or the items' sources. Without the rule every player, its pilot included, sees the plane in Fortune Hunters'
-  pattern and its three colours. A co-op guest is offered no job.
+  or the items' sources. Without the rule nothing about the job is sent: the other players see the plane in
+  Fortune Hunters' pattern and its three colours, and its pilot's own machine still flies it in the job. A co-op guest is offered no job.
 - A received job is limited to 8 MB packed and 24 million texels (25,165,824), counted over its pictures and again over the skins and
   copies it makes. Its names may hold letters, digits, spaces, `_` and `-` alone. It is kept as
   `PaintCache/<content hash>.zip` in the user data folder, 256 MB in all, the longest unused going first
