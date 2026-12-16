@@ -134,8 +134,14 @@ internal static class ClutterCull
         if (placed.Basis.Determinant() == 0f)
         {
             // A Rich stamp the vegetation mask dropped is flattened uncounted, or a live move to Original draws it.
-            if (destroy && owner != null && !owner.Instances.Moved(placement))
-                owner.Instances.SetInstanceTransform(placement, owner.Instances.GetInstanceTransform(placement));
+            // One already hidden, by its node or its look, is marked dead, or showing it stands it in the crater.
+            if (destroy && owner != null)
+            {
+                if (owner.Instances.Moved(placement))
+                    owner.Instances.Kill(placement);
+                else
+                    owner.Instances.SetInstanceTransform(placement, owner.Instances.GetInstanceTransform(placement));
+            }
             return 0;
         }
         if (destroy && owner != null)
