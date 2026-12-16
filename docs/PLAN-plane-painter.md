@@ -1452,7 +1452,7 @@ with the reason. The reasons a player meets in normal use are in the text tables
 Edit Outside says "Files to edit: ...". The text of Hide Others' Decals names the paint jobs. Its label stays, since "Hide Others' Decals
 and Paint" runs over its row. German has Rückgängig, Wiederholen and Wieder gemeinsam. Japanese has one form of "could not be read".
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on 5aabd00f8: PASS in 280 s, 11194 units (6 skipped), 622 engine suites (5 skipped), 13 goldens identical. The checks at the controls are open.
 
 **Original approach (kept for reference).**
 
