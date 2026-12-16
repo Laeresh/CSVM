@@ -459,7 +459,7 @@ internal sealed class PaintItemHand
                 items.Insert(Math.Max(at, 0), made);
             }
 
-            if (Do(d => d.Place(items)))
+            if (Add(items))
             {
                 _picked = made;
             }
@@ -516,7 +516,7 @@ internal sealed class PaintItemHand
         var copy = item.With(item.Drawn);
         var items = document.Items.ToList();
         items.Insert(items.IndexOf(item) + 1, copy);
-        if (Do(d => d.Place(items)))
+        if (Add(items))
         {
             Take(copy);
         }
@@ -530,6 +530,17 @@ internal sealed class PaintItemHand
             Do(d => d.Flatten(item));
             LetGo();
         }
+    }
+
+    private bool Add(IReadOnlyList<PaintItem> items)
+    {
+        if (_bench.Document?.IsCrowdedBy(items) == true)
+        {
+            _bench.Messages.Refuse(Lines.Format("paint.items_full", PaintDocument.MostItems));
+            return false;
+        }
+
+        return Do(d => d.Place(items));
     }
 
     // False where the document has no room, which the message bar then says.

@@ -156,7 +156,8 @@ worn by a plane from the hangar.
 - The others then get your paint while the game loads. They need no files from you.
 - While it is off, or if your paint does not arrive in time, the others see the Fortune Hunters pattern in
   your three colours. You always see your own job.
-- **Hide Others' Decals** in the game options hides other players' paint jobs too.
+- **Hide Others' Decals** in the game options hides other players' paint jobs too. They then wear Fortune Hunters in their own
+  three colours.
 - In co-op, a paint job shows only on machines that have it in `Mods/Paint`.
 
 ## Repainting a career faction
@@ -186,10 +187,11 @@ and your paint comes back with the model.
 | There is no **Edit** button in the hangar | It is hidden in VR. In a co-op career only the host can paint. |
 | The brush does nothing | You may be painting outside a closed polygon: press Escape. Or free paint or artwork of the original pattern lies above: erase it with **Free Paint** picked, or paint over it with Free Paint. |
 | A tool changes an old line or text | That item is still picked. Press Enter, then go on. |
-| "Not painted: this plane has no room for more paint" | One plane holds 50 items. Flatten some. If it has fewer, use **Reset to Shared** where you can do without the separate paint. |
+| "Not painted: this plane has no room for more paint" | Use **Reset to Shared** where you can do without the separate paint. |
+| "Not placed: a plane holds 50 items" | **Flatten** or **Delete** some. |
 | A text is cut off | It covers only one part of the plane. Turn **All Parts** on. |
 | "Not loaded: ..." after saving in another program | Save as PNG at the size it had. If the message says the colors differ all over, turn off the color profile when you export. |
 | CSVM crashed or lost power | Start the painter again. It asks **Restore unsaved work**. Restore brings it back. |
-| A job you were given is not in the list | `job.json` must lie directly in the job's folder, or in the zip's one top folder. Restart CSVM after adding it. The log names a job it could not read and why: the page icon at the bottom right of the menu opens the logs. |
+| A job you were given is not in the list | `job.json` must lie directly in the job's folder, or in the zip's one top folder. Restart CSVM after adding it. A job it could not read is grey at the end of **Paint Jobs**, with the reason. |
 | Your plane wears Fortune Hunters | The job is no longer in `Mods/Paint`, or its folder has another name. Put it back and restart. |
 | Others do not see your job | See [Multiplayer](#multiplayer). A plane with very much paint is not sent either. |

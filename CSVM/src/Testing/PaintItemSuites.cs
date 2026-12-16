@@ -316,8 +316,21 @@ internal static class PaintItemSuites
             hand.Flat.Editor.Step(0.3);
         });
         ctx.Check(hand.On(at) && others.Count > 0 && others.All(p => hand.Shows(p, at)), $"which brings it to the {others.Count} places that share its texels");
+        var item = hand.Document.Items[0];
         hand.Flat.Key(Key.Delete);
         bench.Layers.Surface.Switch.ButtonPressed = false;
+        CheckCrowd(ctx, hand, item);
+    }
+
+    private static void CheckCrowd(TestContext ctx, PaintPlaneSuites.PlaneHand hand, PaintItem item)
+    {
+        hand.Document.Place(Enumerable.Range(0, PaintDocument.MostItems).Select(_ => item.With(item.Drawn)).ToArray());
+        Pick(hand, 0);
+        Press(hand.Bench.Items.Copy);
+        hand.Bench.Settle();
+        ctx.Check(hand.Document.Items.Count == PaintDocument.MostItems && hand.Bench.Messages.Text == Lines.Format("paint.items_full", PaintDocument.MostItems),
+            $"one item past the limit is refused with the limit's own message ({hand.Bench.Messages.Text})");
+        hand.Flat.Key(Key.Z, ctrl: true);
     }
 
     private static void CheckFlat(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
@@ -330,7 +343,7 @@ internal static class PaintItemSuites
         flat.Key(Key.R);
         Step(ctx, hand, "a rectangle on the flat view", () => flat.Drag(new Vector2(100f, 80f), new Vector2(160f, 110f)));
         Pick(hand, 0);
-        var item =bench.ItemHand.Placing!;
+        var item = bench.ItemHand.Placing!;
         ctx.Check(item.View == null && item.On == bench.Texture.Target && flat.At(130, 95).Finished == (30, 40, 50), $"it holds its place on {item.On.Skin}");
         Step(ctx, hand, "a move there", () => flat.Drag(new Vector2(130f, 95f), new Vector2(150f, 125f)));
         Step(ctx, hand, "a resize there", () => flat.Drag(new Vector2(180f, 140f), new Vector2(200f, 150f)));

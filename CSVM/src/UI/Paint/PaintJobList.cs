@@ -7,8 +7,8 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>The page of paint jobs: each with the factions that wear it and the planes it covers. Its buttons act on the
-/// picked one. It raises what was pressed and changes no file.</summary>
+/// <summary>The page of paint jobs: each with the factions that wear it and the planes it covers. Those that did not load
+/// follow and cannot be picked. Its buttons act on the picked one. It raises what was pressed and changes no file.</summary>
 internal sealed partial class PaintJobList : PanelContainer
 {
     private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -70,6 +70,11 @@ internal sealed partial class PaintJobList : PanelContainer
             // The factions first: a job of many planes runs out of the list's width.
             string text = worn.Count == 0 ? job.Name : $"{job.Name}  [{string.Join(", ", worn)}]";
             _list.AddItem(job.Planes.Count == 0 ? text : $"{text}  ({string.Join(", ", job.Planes.Keys.Select(planeName))})");
+        }
+
+        foreach (var skipped in jobs.Skipped)
+        {
+            _list.SetItemDisabled(_list.AddItem(skipped.Shown, selectable: false), true);
         }
 
         if (_ids.Count > 0)

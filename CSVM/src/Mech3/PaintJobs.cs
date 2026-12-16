@@ -7,8 +7,13 @@ using CSVM.Utils;
 
 namespace CSVM.Mech3;
 
-/// <summary>A paint job left out at load: the id it would have had, its folder or zip, and why.</summary>
-public readonly record struct SkippedPaintJob(string Id, string Source, string Reason);
+/// <summary>A paint job left out at load: the id it would have had, its folder or zip, and why. The reason is English, since the
+/// language may be bound after the load. A player reads <see cref="Shown"/>.</summary>
+public readonly record struct SkippedPaintJob(string Id, string Source, string Reason, bool NameTaken = false)
+{
+    /// <summary>The file name and the reason, in the player's language where the text tables have it.</summary>
+    public string Shown => $"{Path.GetFileName(Source)}: {(NameTaken ? Lines.Text("paint.name_taken") : Reason)}";
+}
 
 /// <summary>
 /// The paint jobs under <c>&lt;dataRoot&gt;/Mods/Paint</c> (<see cref="Current"/>), and those the game ships for its factions
@@ -279,7 +284,7 @@ public sealed class PaintJobs
             }
             catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                skipped.Add(new SkippedPaintJob(id, source, e.Message));
+                skipped.Add(new SkippedPaintJob(id, source, e.Message, jobs.ContainsKey(id)));
                 Log.Warn("world", $"[paint] paint job {id} skipped: {e.Message} ({source})");
             }
         }

@@ -55,12 +55,12 @@ public static class PaintExport
         folder = Path.GetFullPath(folder);
         if (!Directory.Exists(folder))
         {
-            throw new DirectoryNotFoundException($"there is no folder {folder}");
+            throw new DirectoryNotFoundException(Lines.Format("paint.no_folder", folder));
         }
 
         if (InGitTree(folder))
         {
-            throw new InvalidDataException($"{folder} is in a git working tree");
+            throw new InvalidDataException(Lines.Format("paint.in_git", folder));
         }
 
         // Written under another name and renamed once whole, so a cut-off export never passes for one.
@@ -79,7 +79,7 @@ public static class PaintExport
 
             if (taken.Count == 0)
             {
-                throw new InvalidDataException($"{job.Name} has no skins here");
+                throw new InvalidDataException(Lines.Format("paint.no_textures", job.Name));
             }
 
             string made = Path.Combine(folder, Free(PaintJobStore.SafeName(job.Name), n => Path.Exists(Path.Combine(folder, n))));

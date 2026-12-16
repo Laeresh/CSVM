@@ -115,7 +115,7 @@ PNG and JPG files in `Mods/Decals/` beside the game files are your own decals: t
 picker lists them after the stock ones, cut to a square at 256x256. In multiplayer they reach other
 players only where the host ticks Allow Custom Decals, and nobody checks them: share only pictures you
 have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
-stock decals.
+stock decals and without their paint jobs.
 Paint jobs go in `Mods/Paint/`, and the hangar lists them beside the original's patterns. The
 [plane painter](docs/guides/plane-painter.md) makes them.
 

@@ -99,6 +99,7 @@
   "side_bottom": "Bottom",
   "fit": "Fit",
   "full": "Not painted: this plane has no room for more paint",
+  "items_full": "Not placed: a plane holds {0} items",
   "export": "Export",
   "format": "Format",
   "export_pack": "HD Model Pack (.BM)",
@@ -113,6 +114,7 @@
   "exported": "Exported to {0}",
   "not_exported": "Not exported: {0}",
   "outside": "Edit Outside",
+  "outside_written": "Files to edit: {0}",
   "outside_unreadable": "Not loaded: {0} is not a readable PNG",
   "outside_size": "Not loaded: {0} is {1}x{2}, not {3}x{4}",
   "outside_shifted": "Not loaded: {0} has slightly different colors all over",
@@ -130,5 +132,13 @@
   "not_opened": "Not opened: {0}",
   "not_saved": "Not saved: {0}",
   "not_changed": "Not changed: {0}",
-  "no_recovery": "No recovery copy: {0}"
+  "no_recovery": "No recovery copy: {0}",
+  "name_taken": "the name is taken by another paint job",
+  "no_job": "there is no paint job {0}",
+  "job_link": "{0} is a link",
+  "no_folder": "there is no folder {0}",
+  "in_git": "{0} is in a git working tree",
+  "no_textures": "{0} has no textures here",
+  "pattern_name": "{0} is the name of an original pattern",
+  "shows_original": "{0} shows original game art"
 }

@@ -140,9 +140,14 @@ public sealed class PaintModel
     {
         var made = new PaintBitmap
         {
-            Width = width, Height = height, Shading = new byte[width * height * 3],
-            Slot1 = new byte[width * height], Slot2 = new byte[width * height], Slot3 = new byte[width * height],
-            Overlay = from.Overlay == null ? null : new byte[width * height * 4], HasOverlay = from.HasOverlay,
+            Width = width,
+            Height = height,
+            Shading = new byte[width * height * 3],
+            Slot1 = new byte[width * height],
+            Slot2 = new byte[width * height],
+            Slot3 = new byte[width * height],
+            Overlay = from.Overlay == null ? null : new byte[width * height * 4],
+            HasOverlay = from.HasOverlay,
         };
         System.Threading.Tasks.Parallel.For(0, height, y =>
         {

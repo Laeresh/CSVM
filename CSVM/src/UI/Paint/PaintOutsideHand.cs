@@ -181,13 +181,13 @@ internal sealed class PaintOutsideHand
         {
             var copy = done.GetAwaiter().GetResult();
             _copies.Add(copy);
-            _bench.Messages.Tell(Lines.Format("paint.exported", copy.Folder));
+            _bench.Messages.Tell(Lines.Format("paint.outside_written", copy.Folder));
             Show(copy);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             Log.Warn("ui", $"paint editor: no copy for another program: {e.Message}");
-            _bench.Messages.Refuse(Lines.Format("paint.not_exported", e.Message));
+            _bench.Messages.Refuse(Lines.Format("paint.not_opened", e.Message));
         }
     }
 

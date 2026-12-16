@@ -2,8 +2,8 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>The line at the window's foot where a refusal stands until the next action that works, or what an export did. A failed save shows here, and
-/// so does a plane with no room left (<see cref="Mech3.PaintDocument.CanPaint"/>).</summary>
+/// <summary>The line at the window's foot where a refusal stands until the next action that works, or where
+/// files were written. A failed save shows here, and so does a plane with no room left (<see cref="Mech3.PaintDocument.CanPaint"/>).</summary>
 internal sealed partial class PaintMessageBar : Label
 {
     public PaintMessageBar()

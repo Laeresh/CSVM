@@ -91,7 +91,7 @@ switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat
 by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
 
 ## src/UI/Paint/PaintJobList.cs
-The list page, each job with the factions that wear it. It raises an event per button and changes no file; `PaintEditor` acts on them.
+The list page, each job with the factions that wear it, then each that did not load with its reason. It raises an event per button and changes no file; `PaintEditor` acts on them.
 
 ## src/UI/Paint/PaintHand.cs
 Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
@@ -193,7 +193,7 @@ the switch for the flat view (`Texture`) and what only that view needs, which go
 A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
 ## src/UI/Paint/PaintMessageBar.cs
-The refusal at the window's foot, or where an export went. The next step that works clears it.
+The refusal at the window's foot, or where an export or the files of Edit Outside went. The next step that works clears it.
 
 ## src/UI/Paint/PaintDialogs.cs
 One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and

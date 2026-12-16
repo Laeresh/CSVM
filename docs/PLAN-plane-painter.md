@@ -1447,6 +1447,11 @@ are nowhere else in full:
 **Corrected: undo.** `docs/plane-painter.md` gives undo and redo as working on everything. The three default colours, an added plane and
 the job list's actions have none, and opening another plane ends the history. The guide says so.
 
+**Corrected: messages and labels.** The limit of 50 items has its own message. Paint Jobs lists the jobs that did not load, grey and
+with the reason. The reasons a player meets in normal use are in the text tables. Those of a broken `job.json` and of the system stay English.
+Edit Outside says "Files to edit: ...". The text of Hide Others' Decals names the paint jobs. Its label stays, since "Hide Others' Decals
+and Paint" runs over its row. German has Rückgängig, Wiederholen and Wieder gemeinsam. Japanese has one form of "could not be read".
+
 **Verified.** <pending orchestrator run>
 
 **Original approach (kept for reference).**

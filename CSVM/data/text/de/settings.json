@@ -44,7 +44,7 @@
   "ground_cover_detail": "Nur mit dichter Vegetation: Gras und Feldfrüchte in deiner Nähe, als Karten oder Schalen gezeichnet. Gilt sofort.",
   "ground_cover_original": "Nur mit Erweiterter Grafik: Die Originalwelt zeichnet kein Gras.",
   "head_tracking_detail": "Steuere deinen Blick im Cockpit mit opentrack.",
-  "others_decals_detail": "Zeigt die Flugzeuge anderer Spieler mit Standardabzeichen und -lackierung.",
+  "others_decals_detail": "Zeigt andere Spieler mit Standardabzeichen und statt einer Lackierung mit Fortune Hunters in ihren eigenen Farben.",
   "post_processing_detail": "Verstärkt Kontrast und Farben der beleuchteten Welt. Gilt sofort.",
   "post_processing_original": "Nur mit Erweiterter Grafik: Die Originalwelt hat keine Farbkorrektur.",
   "reduce_flashing_detail": "Schaltet die Lichter ab, die mit dem Geschützfeuer blitzen: Mündungen, Geschosse im Flug und Treffer.",

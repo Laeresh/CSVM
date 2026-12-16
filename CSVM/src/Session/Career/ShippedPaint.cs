@@ -58,12 +58,12 @@ public sealed class ShippedPaint(string root)
         string ships = IdFor(id);
         if (FactionPaint.IsPattern(ships))
         {
-            throw new InvalidDataException($"{ships} is the name of an original pattern");
+            throw new InvalidDataException(Lines.Format("paint.pattern_name", ships));
         }
 
         if (ShippedPaintCheck.OriginalPicture(job, Originals, patterns) is { } where)
         {
-            throw new InvalidDataException($"{where} shows original game art");
+            throw new InvalidDataException(Lines.Format("paint.shows_original", where));
         }
 
         byte[] table = File.ReadAllBytes(FactionsFile);

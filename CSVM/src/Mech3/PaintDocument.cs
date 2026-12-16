@@ -237,6 +237,9 @@ public sealed class PaintDocument
         return placing.Write(pieces);
     }
 
+    /// <summary>Whether <paramref name="items"/> adds one past <see cref="MostItems"/>, which <see cref="Place"/> refuses.</summary>
+    public bool IsCrowdedBy(IReadOnlyList<PaintItem> items) => items.Count > MostItems && items.Count > _items.Count;
+
     /// <summary>Takes <paramref name="items"/> for the plane's items, bottom first: one undo step for placing, changing,
     /// reordering and deleting. Answers null where the job would grow past what a file may hold, and then nothing
     /// changes. Nothing happens while a stroke is open.</summary>
@@ -247,7 +250,7 @@ public sealed class PaintDocument
             return Relaid();
         }
 
-        if (items.Count > MostItems && items.Count > _items.Count)
+        if (IsCrowdedBy(items))
         {
             return null;
         }

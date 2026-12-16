@@ -202,6 +202,9 @@ internal static class PaintEditorSuites
     private static void CheckRemove(TestContext ctx, PaintEditor editor, string folder)
     {
         ctx.Check(editor is { Dialog: null, Session: null } && editor.Jobs.Picked == JobName, $"nothing is offered after a save, and the list shows the job");
+        var list = Find<ItemList>(editor.Jobs)!;
+        ctx.Check(editor.Jobs.Rows.Skip(1).SequenceEqual(PaintJobs.Current.Skipped.Select(s => s.Shown)) && list.ItemCount == 2 && !list.IsItemSelectable(1),
+            $"then the folder that did not load, with its reason and not to be picked ({list.GetItemText(list.ItemCount - 1)})");
         Press(editor.Jobs, Lines.Text("paint.duplicate"));
         ctx.Check(PaintJobs.Current.Jobs.Count == 2 && editor.Jobs.Picked == JobName + " 2", $"Duplicate adds a copy ({editor.Jobs.Picked})");
         Press(editor.Jobs, Lines.Text("paint.remove"));

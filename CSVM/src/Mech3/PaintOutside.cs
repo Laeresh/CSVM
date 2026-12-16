@@ -77,7 +77,7 @@ public sealed class PaintOutside
         root = Path.GetFullPath(root);
         if (PaintExport.InGitTree(root))
         {
-            throw new InvalidDataException($"{root} is in a git working tree");
+            throw new InvalidDataException(Lines.Format("paint.in_git", root));
         }
 
         string name = PaintExport.NameOf(target);

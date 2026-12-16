@@ -391,7 +391,7 @@ original's. A person has to look at a job before committing it.
 
 ## Reader rules and edge cases
 
-- **A job that breaks a rule is left out whole**, logged with its reason. A key no table here lists is
+- **A job that breaks a rule is left out whole**, logged with its reason. The painter's job list names it with that reason. A key no table here lists is
   refused by name, one starting with `_` is prose, and a key given twice is refused. A file of another
   `format` gives that as its only reason.
 - **No path comes out of the file.** A picture is found by its hash alone. A zip that holds an entry with
@@ -441,7 +441,7 @@ original's. A person has to look at a job before committing it.
 - Measured over the original's 184 skins at 4x, against the finished 1x skin interpolated as the renderer does:
   interpolated zones differ by 1.4 of 255 (root mean square) in red, black and white, and 2.2 in three dark
   colours. Repeated zones differ by 4.0 and 2.3.
-- The editor takes at most 50 items a plane, so that `job.json` stays inside its limit. The reader has no such rule.
+- The editor takes at most 50 items a plane, so that `job.json` stays inside its limit, and one more is refused with a message of its own. The reader has no such rule.
 - An item on a shared skin also draws on a surface's copy, as far as that copy's own paint of the layer would hide it there.
   The look is exact where that paint is whole or absent and close where it is thin.
 - The hangar's paint tab, the career's refit page and the livery lab list a job for the planes it covers, after the

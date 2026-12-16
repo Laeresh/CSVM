@@ -46,7 +46,7 @@ public sealed class PaintJobStore(string folder)
     /// <summary>The job with that id, its pictures held in memory, so it outlives its files. Throws
     /// <see cref="InvalidDataException"/> for one not here or with a picture that does not read.</summary>
     public PaintJob Load(string id) =>
-        InMemory(PaintJobFile.Load(SourceOf(id) ?? throw new InvalidDataException($"there is no paint job {id}")));
+        InMemory(PaintJobFile.Load(SourceOf(id) ?? throw new InvalidDataException(Lines.Format("paint.no_job", id))));
 
     /// <summary>Writes <paramref name="job"/> over the job <paramref name="id"/> and answers its id. Where that job is
     /// gone it is added as a new one, so a save never lands on a folder that holds something else.</summary>
@@ -132,7 +132,7 @@ public sealed class PaintJobStore(string folder)
     /// that is no paint job or that is a link, which could lead out of the folder.</summary>
     public void Remove(string id)
     {
-        string source = SourceOf(id) ?? throw new InvalidDataException($"there is no paint job {id}");
+        string source = SourceOf(id) ?? throw new InvalidDataException(Lines.Format("paint.no_job", id));
         if (Path.GetDirectoryName(source) != Folder)
         {
             throw new InvalidDataException($"{source} is not in {Folder}");
@@ -178,7 +178,7 @@ public sealed class PaintJobStore(string folder)
     {
         if (new[] { source, Path.Combine(source, "images") }.Any(p => new DirectoryInfo(p).LinkTarget != null))
         {
-            throw new InvalidDataException($"{source} is a link");
+            throw new InvalidDataException(Lines.Format("paint.job_link", source));
         }
     }
 
