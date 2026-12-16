@@ -5,7 +5,7 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 98 tall. Its nodes, each drawn in the model's frame:
 
 - fins: the four tail fins, painted with the envelope.
-- near0: the parts that never change: keel gallery, cargo hold, control car, struts, turret seats.
+- near0: the parts that never change: freight deck, its girders, goods and crane room, control car, struts, turret seats.
 - envelope0..4: the five canvas sections, bow first, split at z = -194, -64, 64, 194. One gas bag each.
 - frame0..4: the rib frame under each section, which is what a burnt section leaves.
 - leng1..4 and reng1..4: the nacelles, port and starboard, bow first, each with <name>_prop (the propeller,
@@ -17,13 +17,13 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
   hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not. Each crane is the
   kit's hook part of its kind (zeppelin_kit.crane_<kind>): crane_<kind>_arm is its moving arm with its own hull
   col_crane_<kind>_arm, and the action crane_<kind> swings the arm from deployed, as drawn, to stowed. The side
-  crane's action also reels its hoist crane_side_hoist and shuts its door crane_side_door_r in the gallery's wall.
+  crane's action also reels its hoist crane_side_hoist and shuts its door crane_side_door_r in its room's wall.
 - fins_flat, fins_steep, fins_long, fins_swept, fins_arc: five more cross tails a hull may wear in place of fins.
 - fins_h: the H tail a decked hull wears in place of fins, with its own logo_finh_r and logo_finh_l.
 - logo_r, logo_l, logo_fin_r, logo_fin_l: the owner's logo on each flank and each face of the upper fin, their
   UV 0..1 across the square, material logo.
 - mid and far: the whole hull as stand-ins; mid_deck the deck's.
-- collision0..n: convex hulls of the body. col_<part>: a nacelle's, a turret's or a fitting's own hull.
+- collision0..n: the body's hulls. col_<part>: a nacelle's, a turret's or a fitting's own hull.
 - debris0..n: loose girders and canvas the falling hull sheds.
 - wires and col_wire0..n: the kit's strafe wires, a ring at each gas bag seam, or slid along the hull near it, that stands
   clear of the hull's parts.
@@ -49,7 +49,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zeppelin_kit as Z  # noqa: E402
-from zeppelin_kit import (A, CA, CV, DE, DK, FG, FP, FS, GL, K, PL, ST, TP, UP, V, WH, Mesh, beam, box, bpy, fin, ladder,
+from zeppelin_kit import (A, BAG, CA, CV, DE, DK, FG, FP, FS, GI, GL, K, PL, ST, TP, UP, V, WH, Mesh, beam, box, bpy, fin, ladder,
                           lattice, poly, rail, taper_box)  # noqa: E402
 
 NAME = "cargo_hull"
@@ -86,86 +86,182 @@ fin_specs, fins = Z.fin_specs, Z.fins
 
 
 
-# ---- the keel gallery, the cargo hold and the control car
+# ---- the freight deck, the crane room on it and the control car
 
-GAL = dict(x=13.0, y0=-62.0, y1=-48.0, z0=-210.0, z1=150.0)
-HOLD = dict(x=24.0, y0=-83.0, y1=-61.5, z0=-32.0, z1=32.0)     # amidships, under the hull's centre of lift
+GAL = dict(x=13.0, y0=-62.0, y1=-48.0, z0=-210.0, z1=150.0)    # the deck's underside, up to the hangers' line under the envelope
 CAR = dict(x=7.0, y0=-54.0, y1=-45.0, z0=-284.0, z1=-240.0)
 
 
-def gallery(m):
-    """The keel gallery with the side crane's door in its starboard wall; returns the door's leaf."""
+def loads():
+    """The deck's loads along it, as the kit's freight() takes them: goods either side of the trapeze's hatch, and the side
+    crane's room aft."""
+    return [("goods", -203.0, -5.0), ("goods", 4.0, SIDE_DOOR[0] - 6.0), ("room", SIDE_DOOR[0] - 4.0, SIDE_DOOR[1] + 4.0)]
+
+
+# Each lot of goods stands on the deck at height y from z0 to z1: lot(m, col, y, z0, z1, rng) draws it into m and its hull
+# into col.
+
+def crate(m, x0, x1, y0, y1, z0, z1, k=DE):
+    """A crate with its corner posts and a batten across each side."""
+    box(m, x0, x1, y0, y1, z0, z1, k)
+    for s, at in ((-1, x0), (1, x1)):
+        for z in (z0 + 0.15, z1 - 0.15):
+            K.obox(m, (at, y0, z), (s, 0, 0), -0.15, 0.15, 0, y1 - y0, 0, 0.1, k)
+        K.obox(m, (at, (y0 + y1) / 2, (z0 + z1) / 2), (s, 0, 0), -(z1 - z0) / 2, (z1 - z0) / 2, -0.15, 0.15, 0, 0.1, k)
+
+
+def lot_crates(m, col, y, z0, z1, rng):
+    """Crates in stacks of one to three, three stacks across."""
+    n = max(1, int((z1 - z0) / 5.0))
+    for i in range(n):
+        za, zb = z0 + (z1 - z0) * i / n + 0.3, z0 + (z1 - z0) * (i + 1) / n - 0.3
+        for c in range(3):
+            x0, at = -9.6 + 6.5 * c, y
+            for _ in range(int(rng.integers(1, 4))):
+                h, inset = float(rng.uniform(2.0, 2.7)), float(rng.uniform(0.0, 0.5))
+                crate(m, x0 + inset, x0 + 6.2 - inset, at, at + h, za + inset, zb - inset)
+                at += h
+            K.put(col, K.col_box(x0, x0 + 6.2, y, at, za, zb))
+
+
+def pile(m, col, y, z0, z1, r, rows, k, cap):
+    """Round stock lying along the deck in a pile, a layer less on each, between stakes."""
+    n = int(8.6 / r)
+    for row in range(rows):
+        for i in range(n - row):
+            Z.tube(m, (2 * i - (n - row - 1)) * r, y + 0.4 + r + row * 1.75 * r, z0, z1, r, r, k, 8, cap0=cap, cap1=cap)
+    top, half = y + 0.4 + 2 * r + (rows - 1) * 1.75 * r, n * r
+    for z in (z0 + 3.0, (z0 + z1) / 2, z1 - 3.0):
+        box(m, -half - 0.5, half + 0.5, y, y + 0.4, z - 0.3, z + 0.3, DE)
+        for s in (-1, 1):
+            beam(m, (s * (half + 0.3), y, z), (s * (half + 0.3), top, z), ST, 0.35)
+    end = lambda z: [(-half, y, z), (half, y, z), (half, y + 0.4 + 2 * r, z), (half - (rows - 1) * r, top, z), (-half + (rows - 1) * r, top, z), (-half, y + 0.4 + 2 * r, z)]
+    K.put(col, Z.beam_hull(end(z0), end(z1)))
+
+
+def lot_pipes(m, col, y, z0, z1, rng):
+    pile(m, col, y, z0, z1, 1.15, 3, PL, DK)
+
+
+def lot_timber(m, col, y, z0, z1, rng):
+    pile(m, col, y, z0, z1, 0.78, 4, DE, BAG)
+
+
+def lot_tarpaulin(m, col, y, z0, z1, rng):
+    """Two humped loads under roped tarpaulins."""
+    for za, zb in ((z0, (z0 + z1) / 2 - 0.8), ((z0 + z1) / 2 + 0.8, z1)):
+        h, w = float(rng.uniform(5.2, 7.0)), float(rng.uniform(7.6, 9.2))
+        arch = lambda z, k: [(w * k * a, y + h * k * b, z) for a, b in ((-1.0, 0.0), (-0.96, 0.55), (-0.72, 0.86), (-0.2, 1.0), (0.3, 0.97), (0.76, 0.82), (0.97, 0.5), (1.0, 0.0))]
+        rings = [arch(za, 0.8), arch(za + 1.4, 1.0), arch(zb - 1.4, 0.97), arch(zb, 0.78)]
+        for i, (p, q) in enumerate(zip(rings, rings[1:])):
+            mid = (sum(V(v) for v in p + q) / 16) * V((1, 0, 1)) + V((0, y, 0))
+            for a, b, c, d in zip(p, p[1:], q[1:], q):
+                for mesh, k in ((m, BAG), (col, 0)):
+                    poly(mesh, [V(a), V(b), V(c), V(d)], k, (V(a) + V(c)) / 2 - mid)
+        for mesh, k in ((m, BAG), (col, 0)):
+            poly(mesh, [V(p) for p in rings[0]], k, (0, 0, -1))
+            poly(mesh, [V(p) for p in rings[-1]], k, (0, 0, 1))
+        for z in np.linspace(za + 2.0, zb - 2.0, 4):
+            rope = arch(z, 1.01)
+            for p, q in zip(rope, rope[1:]):
+                beam(m, p, q, CA, 0.14)
+
+
+def lot_trucks(m, col, y, z0, z1, rng):
+    """Lorries nose to tail, three abreast: a bonnet, a cab with its glass, a bed under a hood, and wheels."""
+    n = int((z1 - z0) / 8.0)
+    for i in range(n):
+        for c in (-1, 0, 1):
+            x, z, k = 6.2 * c, z0 + (z1 - z0) * (i + 0.5) / n, (PL, GI, ST)[int(rng.integers(3))]
+            box(m, x - 1.0, x + 1.0, y + 0.8, y + 2.0, z - 3.6, z - 2.0, k)
+            box(m, x - 1.25, x + 1.25, y + 0.8, y + 2.9, z - 2.0, z - 0.5, k)
+            K.face_on(m, (x, y + 2.0, z - 2.0), (0, 0, -1), -1.0, 1.0, 0.1, 0.75, GL, lift=0.03)
+            for s in (-1, 1):
+                K.face_on(m, (x + s * 1.25, y + 1.95, z - 1.25), (s, 0, 0), -0.5, 0.5, 0.1, 0.75, GL, lift=0.03)
+            box(m, x - 1.4, x + 1.4, y + 1.0, y + 1.9, z - 0.4, z + 3.6, DE, bottom=True)
+            K.prism(m, [(x - 1.35, y + 1.9), (x + 1.35, y + 1.9), (x + 1.35, y + 2.9), (x + 0.8, y + 3.4), (x - 0.8, y + 3.4), (x - 1.35, y + 2.9)], z - 0.3, z + 3.5, BAG, BAG)
+            for s in (-1, 1):
+                for dz in (-2.8, 2.2):
+                    wheel = [(x + s * 1.15, y + 0.55 + 0.55 * math.sin(a), z + dz + 0.55 * math.cos(a)) for a in np.arange(8) * math.pi / 4]
+                    poly(m, [V(p) + V((s * 0.3, 0, 0)) for p in wheel], DK, (s, 0, 0))
+                    for p, q in zip(wheel, wheel[1:] + wheel[:1]):
+                        poly(m, [V(p), V(q), V(q) + V((s * 0.3, 0, 0)), V(p) + V((s * 0.3, 0, 0))], DK, (V(p) + V(q)) / 2 - V((x + s * 1.15, y + 0.55, z + dz)))
+            K.put(col, K.col_box(x - 1.45, x + 1.45, y, y + 3.2, z - 3.6, z + 3.6))
+
+
+def lot_drums(m, col, y, z0, z1, rng):
+    """Steel drums on end, close packed and roped, the middle two layers deep."""
+    r, h = 0.95, 2.3
+    nx, nz = 10, int((z1 - z0) / (2 * r))
+    for i in range(nz):
+        for j in range(nx):
+            two = 1 < j < nx - 2 and 0 < i < nz - 1
+            k = (PL, GI, ST)[int(rng.integers(3))]
+            A.frustum(m, (2 * j - nx + 1) * r, z0 + (2 * i + 1) * r, r * 0.97, r * 0.97, y, y + (2 if two else 1) * h, 8, k, top=k)
+    half, end = nx * r, z0 + 2 * r * nz
+    for yy in (0.7, 1.6):
+        for p, q in (((-half, z0), (half, z0)), ((half, z0), (half, end)), ((half, end), (-half, end)), ((-half, end), (-half, z0))):
+            beam(m, (p[0], y + yy, p[1]), (q[0], y + yy, q[1]), CA, 0.12)
+    K.put(col, K.col_box(-half, half, y, y + h, z0, end))
+    K.put(col, K.col_box(-half + 4 * r, half - 4 * r, y + h, y + 2 * h, z0 + 2 * r, end - 2 * r))
+
+
+def lot_vans(m, col, y, z0, z1, rng):
+    """Plated goods vans off their wheels, three across and up to two high, ribbed, a door in each end."""
+    n = max(1, int((z1 - z0) / 8.0))
+    for i in range(n):
+        za, zb = z0 + (z1 - z0) * i / n + 0.3, z0 + (z1 - z0) * (i + 1) / n - 0.3
+        for c in range(3):
+            x0, high = -9.6 + 6.7 * c, int(rng.integers(1, 3))
+            for j in range(high):
+                k, yb = (PL, GI, ST)[int(rng.integers(3))], y + 3.4 * j
+                box(m, x0, x0 + 5.8, yb, yb + 3.3, za, zb, k)
+                for s, at in ((-1, x0), (1, x0 + 5.8)):
+                    for z in np.linspace(za + 0.15, zb - 0.15, 6):
+                        K.obox(m, (at, yb, z), (s, 0, 0), -0.12, 0.12, 0, 3.3, 0, 0.12, k)
+                for s, at in ((-1, za), (1, zb)):
+                    K.obox(m, (x0 + 2.9, yb, at), (0, 0, s), -2.2, 2.2, 0.2, 3.0, 0, 0.1, k)
+                    K.face_on(m, (x0 + 2.9, yb, at), (0, 0, s), -0.06, 0.06, 0.2, 3.0, DK, lift=0.12)
+            K.put(col, K.col_box(x0, x0 + 5.8, y, y + 3.4 * high, za, zb))
+
+
+LOTS = (lot_crates, lot_pipes, lot_tarpaulin, lot_trucks, lot_vans, lot_timber, lot_drums, lot_crates)
+
+
+def goods():
+    """The goods on the deck and their hull: LOTS in turn, a lot every 24 m or so with a gangway between two."""
+    m, col, rng, y, turn = Mesh(), Mesh(), seeded("goods"), GAL["y0"] + Z.FREIGHT_DECK, 0
+    for kind, a, b in loads():
+        n = round((b - a) / 25.0) if kind == "goods" else 0
+        for i in range(n):
+            LOTS[turn % len(LOTS)](m, col, y, a + (b - a) * i / n + 1.2, a + (b - a) * (i + 1) / n - 1.2, rng)
+            turn += 1
+    return m, col
+
+
+def freight_deck(m):
+    """The kit's freight deck on its open girders, with the plated room the side crane stows in, shut to the envelope; returns
+    the leaf of the room's door."""
     x, y0, y1, z0, z1 = GAL["x"], GAL["y0"], GAL["y1"], GAL["z0"], GAL["z1"]
-    d0, d1 = SIDE_DOOR[:2]
-    Z.open_box(m, x, y0, y1, z0, z1, [], [(None, 1) + SIDE_DOOR])
-    # The starboard wall carries nothing over the door, so the leaf swings clear of it.
-    clear = lambda s, a, b: s < 0 or b < d0 - 0.5 or a > d1 + 0.5
-    taper_box(m, x, y0, y1, z0, z0 - 24.0, (0.45, 0.6), PL)
-    taper_box(m, x, y0, y1, z1, z1 + 24.0, (0.45, 0.6), PL)
+    Z.freight(m, H, x, y0, y1, z0, z1, loads(), seeded("loads"), cab=False)
+    K.put(m, goods()[0])
+    top, (d0, d1), (_, a, b) = y0 + Z.FREIGHT_DECK, SIDE_DOOR[:2], loads()[-1]
+    Z.open_box(m, x, top, y1, a, b, [], [(None, 1) + SIDE_DOOR])
+    steps = np.linspace(a, b, 10)
     for s in (-1, 1):
         out = (s, 0, 0)
-        # The girder frame: a post each 10 m bay, the two chords, and a diagonal in every other bay.
-        for i, z in enumerate(np.arange(z0, z1 + 0.1, 10.0)):
-            if not clear(s, z - 0.35, z + 0.35):
-                continue
-            K.obox(m, (s * x, y0, z), out, -0.35, 0.35, 0, y1 - y0, 0, 0.45, ST)
-            if i % 2 == 0 and z + 10 <= z1 and clear(s, z, z + 10):
-                beam(m, (s * (x + 0.3), y0 + 0.5, z), (s * (x + 0.3), y1 - 4.2, z + 10), ST, 0.3)
-        for y in (y0, y1 - 0.6):
-            K.obox(m, (s * x, y, (z0 + z1) / 2), out, -(z1 - z0) / 2, (z1 - z0) / 2, 0, 0.6, 0, 0.55, ST)
-        # A window in each bay under the top chord, and the cargo doors: a proud leaf on a rail, cross-braced.
-        for z in np.arange(z0 + 5.0, z1, 10.0):
-            if HOLD["z0"] - 4 < z < HOLD["z1"] + 4 or not clear(s, z - 3.9, z + 3.9):
-                continue
-            K.face_on(m, (s * x, y1 - 3.6, z), out, -3.9, 3.9, -0.25, 2.45, ST, lift=0.03)
-            K.face_on(m, (s * x, y1 - 3.6, z), out, -3.6, 3.6, 0, 2.2, GL, lift=0.05)
-            K.face_on(m, (s * x, y1 - 3.6, z), out, -0.1, 0.1, 0, 2.2, ST, lift=0.07)
-        for z in np.arange(z0 + 30.0, z1 - 20.0, 40.0):
-            if HOLD["z0"] - 12 < z < HOLD["z1"] + 12 or not clear(s, z - 17.0, z + 17.0):
-                continue
-            c = (s * x, y0 + 0.9, z)
-            K.obox(m, c, out, -8.0, 8.0, 0, 8.6, 0.1, 0.4, ST)
-            K.face_on(m, c, out, -7.4, 7.4, 0.5, 8.0, DK, lift=0.42)
-            K.obox(m, (s * x, y0 + 9.6, z), out, -17.0, 17.0, 0, 0.35, 0, 0.6, ST)
-            for a, b in (((-7.4, 0.5), (7.4, 8.0)), ((7.4, 0.5), (-7.4, 8.0))):
-                beam(m, (s * (x + 0.5), y0 + 0.9 + a[1], z + a[0] * s), (s * (x + 0.5), y0 + 0.9 + b[1], z + b[0] * s), ST, 0.3)
-        # A catwalk under the doors with its rail, and the struts up to the envelope.
-        box(m, x if s > 0 else -x - 2.2, x + 2.2 if s > 0 else -x, y0 + 0.2, y0 + 0.4, z0, z1, ST, bottom=True)
-        rail(m, (s * (x + 2.1), y0 + 0.4, z0), (s * (x + 2.1), y0 + 0.4, z1), ST, step=5.0, t=0.1)
-        for z in np.arange(z0 + 10.0, z1 + 0.1, 20.0):
-            beam(m, (s * (x - 1.0), y1, z), (s * 22.0, under(22.0, z) + 0.6, z), ST, 0.7)
-            beam(m, (s * 5.0, y1, z), (s * 5.0, under(5.0, z) + 0.6, z), ST, 0.5)
-    for z in (-180.0, -60.0, 20.0, 130.0):
-        ladder(m, (x + 2.0, y0 + 0.4, z), (x + 2.0, y1, z), ST, (1, 0, 0))
+        # The walls go on up from the room's roof into the envelope, whose skin rises aft.
+        for za, zb in zip(steps, steps[1:]):
+            poly(m, [(s * x, y1, za), (s * x, y1, zb), (s * x, under(x, zb) + 0.5, zb), (s * x, under(x, za) + 0.5, za)], PL, out)
+        for z in steps:
+            over = s > 0 and d0 - 0.5 < z < d1 + 0.5
+            K.obox(m, (s * x, y1 if over else top, z), out, -0.25, 0.25, 0, under(x, z) - (y1 if over else top), 0, 0.3, ST)
+    for z, o in ((a, -1), (b, 1)):
+        poly(m, [(-x, y1, z), (x, y1, z)] + [(u, under(u, z) + 0.5, z) for u in np.linspace(x, -x, 9)], PL, (0, 0, o))
+    # A man's door forward onto the deck.
+    K.obox(m, (0, top, a), (0, 0, -1), -1.1, 1.1, 0, 2.6, 0, 0.15, ST)
+    K.face_on(m, (0, top, a), (0, 0, -1), -0.9, 0.9, 0.1, 2.4, DK, lift=0.17)
     return Z.wall_door(m, x, 1, SIDE_DOOR)
-
-
-def hold(m):
-    x, y0, y1, z0, z1 = HOLD["x"], HOLD["y0"], HOLD["y1"], HOLD["z0"], HOLD["z1"]
-    box(m, -x, x, y0, y1, z0, z1, ST, top=True, bottom=True)
-    faces = [((s * x, y0, (z0 + z1) / 2), (s, 0, 0), (z1 - z0) / 2) for s in (-1, 1)] + [((0, y0, z), (0, 0, s), x) for z, s in ((z0, -1), (z1, 1))]
-    for c, out, half in faces:
-        # Ribbed plating between corner posts, a sill and a head rail.
-        for u in np.arange(-half + 4.0, half - 1.0, 4.0):
-            K.obox(m, c, out, u - 0.2, u + 0.2, 0, y1 - y0, 0, 0.3, ST)
-        for u in (-half, half):
-            K.obox(m, c, out, u - 0.5, u + 0.5, 0, y1 - y0, 0, 0.6, FS)
-        for v in (0.0, y1 - y0 - 0.7):
-            K.obox(m, c, out, -half, half, v, v + 0.7, 0, 0.5, FS)
-    for s in (-1, 1):
-        # A loading door each side with its rail, and the hangers up to the gallery.
-        c = (s * x, y0 + 1.5, (z0 + z1) / 2)
-        K.obox(m, c, (s, 0, 0), -9.0, 9.0, 0, 14.0, 0.3, 0.7, PL)
-        K.obox(m, (s * x, y0 + 16.0, (z0 + z1) / 2), (s, 0, 0), -19.0, 19.0, 0, 0.5, 0.3, 0.9, FS)
-        for z in np.arange(z0 + 4.0, z1, 14.0):
-            beam(m, (s * x, y1, z), (s * GAL["x"], GAL["y0"] + 4.0, z), ST, 0.6)
-    # The bay in the floor, shut: two leaves with their frame.
-    cz = (z0 + z1) / 2
-    for u0, u1 in ((-9.0, -0.1), (0.1, 9.0)):
-        K.obox(m, (0, y0, cz), (0, -1, 0), u0, u1, -8.0, 8.0, 0, 0.25, PL)
-    for a in (-1, 1):
-        K.obox(m, (0, y0, cz), (0, -1, 0), -9.6, 9.6, a * 8.3 - 0.3, a * 8.3 + 0.3, 0, 0.5, FS)
-        K.obox(m, (0, y0, cz), (0, -1, 0), a * 9.3 - 0.3, a * 9.3 + 0.3, -8.6, 8.6, 0, 0.5, FS)
 
 
 def control_car(m):
@@ -200,10 +296,12 @@ def control_car(m):
         K.face_on(m, (dx, cy, z0), (0, 0, -1), -0.9, 0.9, -2.3, -0.1, GL, lift=0.04)
         K.face_on(m, (dx, cy, z0), (0, 0, -1), -0.05, 0.05, -2.3, 2.3, ST, lift=0.06)
     ladder(m, (0.0, y1, z1 - 3.0), (0.0, under(0.0, z1 - 3.0), z1 - 3.0), ST, (0, 0, 1))
-    # The walkway from the car aft to the gallery.
-    box(m, -1.0, 1.0, y0 + 0.5, y0 + 0.7, z1, GAL["z0"] - 24.0, ST, bottom=True)
+    # The walkway from the car aft to the freight deck, and its ladder down.
+    end = GAL["z0"] + 3.0
+    box(m, -1.0, 1.0, y0 + 0.5, y0 + 0.7, z1, end, ST, bottom=True)
+    ladder(m, (0.0, GAL["y0"] + Z.FREIGHT_DECK, end), (0.0, y0 + 0.7, end), ST, (0, 0, 1))
     for s in (-1, 1):
-        rail(m, (s * 1.0, y0 + 0.7, z1), (s * 1.0, y0 + 0.7, GAL["z0"] - 24.0), ST, t=0.08)
+        rail(m, (s * 1.0, y0 + 0.7, z1), (s * 1.0, y0 + 0.7, end), ST, t=0.08)
 
 
 # ---- the engines: four a side on outriggers, pushers
@@ -235,7 +333,7 @@ def nacelle_wreck(side, n):
 # ---- the turrets: a seat in near0, a cupola that traverses about the vertical, twin guns that elevate
 
 def turret_seats():
-    """(traverse pivot, up or down) of each turret: two on the envelope's back, two under the gallery."""
+    """(traverse pivot, up or down) of each turret: two on the envelope's back, two under the freight deck."""
     return [(V((0.0, RY * prof(-150.0) - 0.4, -150.0)), 1), (V((0.0, RY * prof(150.0) - 0.4, 150.0)), 1),
             (V((0.0, GAL["y0"], -205.0)), -1), (V((0.0, GAL["y0"], 140.0)), -1)]
 
@@ -248,7 +346,7 @@ def turret_rig(i):
 def turret_seat(m, i):
     p, up = turret_seats()[i]
     # The kit's seat: on the envelope its plinth is canvas and follows it, which falls away under the aft turret's back;
-    # under the gallery it is plate and stands on the flat floor.
+    # under the freight deck it is plate and stands on the flat floor.
     Z.turret_seat(m, p, ventral=up < 0, foot=(lambda x, z: -under(x, z)) if up > 0 else None, k=CV if up > 0 else PL)
 
 
@@ -261,15 +359,15 @@ def turret_parts(i):
 # ---- the fittings
 
 HOOK_SIDE = (85.1, -73.0, 46.3)       # cargozep2's own hookpoint
-HOOK_TRAPEZE = (0.0, -96.5, 0.0)
+HOOK_TRAPEZE = (0.0, GAL["y0"] - 13.5, 0.0)
 HOOK_STERN = (0.0, -28.2, 375.0)
 DECK_Y, DECK_Z0, DECK_Z1, DECK_X = 52.0, -90.0, 110.0, 15.0
 DECKPOINT = (0.0, DECK_Y + 0.6, 80.0)
 # Each fitting's crane as the kit draws it: (mesh, the arm's faces, its hinge, its hull).
 CRANES = {"crane_side": Z.crane_side(HOOK_SIDE, GAL["x"], GAL["y1"]),
-          "crane_trapeze": Z.crane_trapeze(HOOK_TRAPEZE, HOLD["y0"] - Z.TRAPEZE_HANG, lambda x, z: HOLD["y0"] + 0.4),
+          "crane_trapeze": Z.crane_trapeze(HOOK_TRAPEZE, GAL["y0"] - Z.TRAPEZE_HANG, lambda x, z: GAL["y0"] + 0.4),
           "crane_stern": Z.crane_stern(HOOK_STERN, lambda z: RY * prof(z))}
-# The side crane stows in the gallery behind a door in its starboard wall: (z0, z1, bottom, top).
+# The side crane stows in its room behind a door in the starboard wall: (z0, z1, bottom, top).
 SIDE_DOOR = Z.side_doorway(HOOK_SIDE, GAL["x"], GAL["y1"])
 SIDE_LEAF = "crane_side_door_r"
 
@@ -342,8 +440,12 @@ def logo_fin(side, kind):
 
 def stand_in(sides, rings):
     m = H.stand_in(Mesh(), sides, rings)
-    box(m, -GAL["x"], GAL["x"], GAL["y0"], GAL["y1"], GAL["z0"] - 12.0, GAL["z1"] + 12.0, PL, top=False, bottom=True)
-    box(m, -HOLD["x"], HOLD["x"], HOLD["y0"], HOLD["y1"], HOLD["z0"], HOLD["z1"], ST, top=False, bottom=True)
+    x, top = GAL["x"], GAL["y0"] + Z.FREIGHT_DECK
+    *lots, (_, r0, r1) = loads()
+    box(m, -x, x, GAL["y0"], top, GAL["z0"], GAL["z1"], PL, top=True, bottom=True)
+    for _, a, b in lots:
+        box(m, -9.0, 9.0, top, top + 5.0, a, b, DE)
+    box(m, -x, x, top, GAL["y1"] + 2.0, r0, r1, PL, top=False)
     box(m, -CAR["x"], CAR["x"], CAR["y0"], CAR["y1"], CAR["z0"] + 6.0, CAR["z1"] - 3.0, PL, top=False, bottom=True)
     return m
 
@@ -364,11 +466,17 @@ def mid_deck():
 
 
 def collisions():
-    """The body's convex hulls: a hull per envelope section, the fins, the gallery, the hold and the car."""
+    """The body's hulls: one per envelope section, the freight deck with its girders, its goods, the crane's room, and the car
+    with its struts and its walkway."""
     out = H.section_hulls()
-    out.append(K.col_box(-GAL["x"], GAL["x"], GAL["y0"], GAL["y1"], GAL["z0"] - 24.0, GAL["z1"] + 24.0))
-    out.append(K.col_box(-HOLD["x"], HOLD["x"], HOLD["y0"], HOLD["y1"], HOLD["z0"], HOLD["z1"]))
-    out.append(K.col_box(-CAR["x"], CAR["x"], CAR["y0"], CAR["y1"], CAR["z0"], CAR["z1"]))
+    x, y0, y1, z0, z1 = GAL["x"], GAL["y0"], GAL["y1"], GAL["z0"], GAL["z1"]
+    top, (_, r0, r1) = y0 + Z.FREIGHT_DECK, loads()[-1]
+    deck_, car = K.col_box(-x, x, y0, top, z0, z1), Mesh()
+    for legs in Z.freight_legs(H, x, y0, z0, z1, loads()):
+        for p, q in legs:
+            beam(deck_, p, q, 0, 0.55)
+    control_car(car)
+    out += [deck_, goods()[1], K.col_box(-x, x, top, min(under(x, r0), under(x, r1)), r0, r1), Z.plates(car)]
     return out
 
 
@@ -378,16 +486,17 @@ def part_collisions():
         for n in range(4):
             c["col_" + engine_name(side, n)] = Z.nacelle_collision(engine_at(side, n))
     for i, (p, up) in enumerate(turret_seats()):
-        y0, y1 = sorted((p[1], p[1] + up * 4.4))
-        c["col_turret%d" % i] = K.col_box(p[0] - 3.4, p[0] + 3.4, y0, y1, p[2] - 3.4, p[2] + 3.4)
+        c["col_turret%d" % i] = K.moved(Z.turret_hull(False, 4.4), Z.turret_frame(up < 0, False), p)
     for name, (_, _, _, col, _) in CRANES.items():
         c["col_%s_arm" % name] = col
-    c["col_deck"] = K.col_box(-DECK_X - 3.0, DECK_X + 3.0, DECK_Y - 1.5, DECK_Y, DECK_Z0, DECK_Z1 + 9.0)
+    c["col_deck"] = K.col_box(-DECK_X - 3.0, DECK_X + 3.0, DECK_Y - 1.5, DECK_Y, DECK_Z0, DECK_Z1)
+    K.put(c["col_deck"], Z.beam_hull(*[[(-DECK_X, y, z), (DECK_X, y, z), (DECK_X, y - 0.5, z), (-DECK_X, y - 0.5, z)] for y, z in ((DECK_Y, DECK_Z1), (DECK_Y - 3.4, DECK_Z1 + 9.0))]))
     for name in list(TAILS) + ["fins_h"]:
         for i, spec in enumerate(fin_specs(name)):
             c["col_%s%d" % (name, i)] = Mesh()
-            fin(c["col_%s%d" % (name, i)], spec, 0, coarse=True)
-    c["col_deck_island"] = K.col_box(DECK_X - 2.0, DECK_X + 4.0, DECK_Y, DECK_Y + 8.0, -41.0, -19.0)
+            fin(c["col_%s%d" % (name, i)], spec, 0, sec=Z.SLAB if name in TAILS else Z.SECTION)
+    ix = DECK_X + 1.0
+    c["col_deck_island"] = K.put(K.col_box(ix - 3.0, ix + 3.0, DECK_Y, DECK_Y + 4.0, -41.0, -19.0), K.col_box(ix - 2.6, ix + 2.6, DECK_Y + 4.0, DECK_Y + 8.0, -38.0, -24.0))
     return c
 
 
@@ -465,8 +574,7 @@ def is_fin(x, y, z):
 def build():
     """Every mesh of the file by node name, in two atlas sets, and the marks (empties)."""
     near = Mesh()
-    door = gallery(near)
-    hold(near)
+    door = freight_deck(near)
     control_car(near)
     for i in range(4):
         turret_seat(near, i)
@@ -502,12 +610,12 @@ def build():
 
 def wire_fouls(hull_set, fit, logos):
     """What a strafe wire ring must stand clear of, as zeppelin.py's wire_fouls: every tail the hull may wear, each pod and
-    its propeller, each turret's guns over their traverse, the gallery, hold and car, each crane with the side crane's
+    its propeller, each turret's guns over their traverse, the freight deck and car, each crane with the side crane's
     swing and its hook's line, the trapeze's line under the keel, the deck and its island, and the logos."""
     out = [Z.foul_mesh(n, hull_set[n], 3.0) for n in TAILS + ["fins_h"]]
     out += [Z.foul_mesh(n, fit[n], 3.0) for n in fit if n[1:4] == "eng" and not n.endswith("_wreck")]
     out += [Z.foul_mesh(n, fit[n], 8.0) for n in fit if n.startswith("gun")]
-    out += [Z.foul_box(n, (-b["x"] - 3.0, b["y0"] - 3.0, b["z0"] - 27.0), (b["x"] + 3.0, b["y1"] + 3.0, b["z1"] + 27.0)) for n, b in (("gallery", GAL), ("hold", HOLD), ("car", CAR))]
+    out += [Z.foul_box(n, (-b["x"] - 3.0, b["y0"] - 3.0, b["z0"] - 27.0), (b["x"] + 3.0, b["y1"] + 3.0, b["z1"] + 27.0)) for n, b in (("freight deck", GAL), ("car", CAR))]
     out += [Z.foul_mesh(n, fit[n], 3.0) for n in CRANES]
     px, py, pz = HOOK_SIDE
     out.append(Z.foul_box("crane_side swing", (-5.0, py - 10.0, pz - 10.0), (px + 5.0, GAL["y1"] + 20.0, pz + 300.0)))
@@ -585,14 +693,14 @@ def render(obj, out, model_dir):
         shot(name)
     for name, target, d, dist in (("fit__crane_side", (50, -58, 46), (0.7, -0.15, 1), 150), ("fit__crane_trapeze", (0, -84, 0), (0.6, -0.45, 1), 90),
                                   ("fit__crane_stern", (0, -8, 345), (1, 0.25, 0.6), 130),
-                                  ("fit__engine", tuple(engine_at(1, 1)), (1, 0.2, 0.9), 60), ("fit__gallery", (13, -55, -60), (1, -0.1, 0.5), 110),
-                                  ("fit__hold", (0, -72, 0), (1, -0.25, -0.8), 130), ("fit__car", (0, -50, -262), (1, -0.1, -0.9), 90)):
+                                  ("fit__engine", tuple(engine_at(1, 1)), (1, 0.2, 0.9), 60), ("fit__freight", (13, -55, -60), (1, -0.1, 0.5), 110),
+                                  ("fit__car", (0, -50, -262), (1, -0.1, -0.9), 90)):
         aim(target, d, dist)
         if name == "fit__crane_side":
             obj[SIDE_LEAF].rotation_euler = (0.0, math.radians(Z.DOOR_SWING[1]), 0.0)
         shot(name)
         obj[SIDE_LEAF].rotation_euler = (0.0, 0.0, 0.0)
-    # The side crane stowed: the hoist reeled in, the jib in the gallery, the door shut.
+    # The side crane stowed: the hoist reeled in, the jib in its room, the door shut.
     Z.stow(obj, "crane_side", "side")
     aim((50, -58, 46), (0.7, -0.15, 1), 150)
     shot("fit__crane_side_stowed")

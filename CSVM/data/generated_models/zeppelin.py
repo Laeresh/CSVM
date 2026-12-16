@@ -438,7 +438,7 @@ class Ship:
         are also its stand-in far off."""
         x, y0, y1, z0, z1 = self.gondola_box(g)
         if g.get("form") == "freight":
-            return Z.freight_hulls(x, y0, y1, z0, z1, self.loads(g))
+            return Z.freight_hulls(self.H, x, y0, y1, z0, z1, self.loads(g))
         if g.get("form") == "tiered":
             return Z.tier_hulls(x, y0, y1, z0, z1)
         m = Mesh()
@@ -880,7 +880,7 @@ def build(ship):
     cols.update(battery_cols)
     for i, spec in enumerate(Z.fin_specs(form, ship.sz, ship.sr)):
         cols["col_fins%d" % i] = Mesh()
-        Z.fin(cols["col_fins%d" % i], spec, 0, coarse=True)
+        Z.fin(cols["col_fins%d" % i], spec, 0, sec=Z.SLAB if form in Z.TAILS else Z.SECTION)
     strung, wire_cols, ship.wire_log = Z.wires(H, wire_fouls(ship, hull_set, fit, logos))
     if wire_cols:
         fit["wires"] = strung

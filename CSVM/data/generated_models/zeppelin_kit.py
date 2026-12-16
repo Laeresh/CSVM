@@ -747,8 +747,14 @@ def nacelle_stand_in(m, H, at, side, size="large"):
 
 
 def nacelle_collision(at, size="large"):
+    """A nacelle's own hull: its cowl, its propeller's spinner and its radiator."""
     x, y, z = at
-    return sized(K.col_box(x - 4.4, x + 4.4, y - 6.4, y + 5.0, z - ENG_HALF - 1.6, z + ENG_HALF + 2.0), at, ENGINE_SIZES[size])
+    m = Mesh()
+    rings = ((-ENG_HALF - 1.6, 2.2), (-ENG_HALF, 4.0), (-2.0, 4.3), (5.0, 3.4), (ENG_HALF, 1.6), (ENG_HALF + 1.8, 0.3))
+    for i, ((a, ra), (b, rb)) in enumerate(zip(rings, rings[1:])):
+        tube(m, x, y, z + a, z + b, ra, rb, 0, 12, cap0=0 if i == 0 else None, cap1=0 if i == 4 else None)
+    box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, 0, bottom=True)
+    return sized(m, at, ENGINE_SIZES[size])
 
 
 # ---- the turrets: a seat, a cupola that traverses about the seat's axis, and guns or a rocket rack that elevate.
@@ -889,6 +895,26 @@ def dome(m):
         poly(m, [da * r0 + UP * lo, db * r0 + UP * lo, db * r1 + UP * yb, da * r1 + UP * yb], FS, (da + db) / 2)
 
 
+def turret_hull(flak, top):
+    """A turret's hull about its foot, the same from every side since the turret turns in it: the collar, and the ball on it,
+    or the drum and its rocket rack."""
+    if flak:
+        rings = ((0.0, SEAT[1]), (COLLAR[1], SEAT[1]), (COLLAR[1], 2.9), (TURRET_AT + 1.6, 2.6), (TURRET_AT + 1.6, 2.0), (top, 2.0))
+    else:
+        yc, R = BALL
+        rings = ((0.0, SEAT[1]), (COLLAR[1], SEAT[1])) + tuple((yc + R * math.sin(f), max(0.3, R * math.cos(f))) for f in np.radians((0.0, 35.0, 65.0, 88.0)))
+    m, n = Mesh(), 12
+    ring = lambda y, r: [V((r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n))) for i in range(n)]
+    for (ya, ra), (yb, rb) in zip(rings, rings[1:]):
+        a, b = ring(ya, ra), ring(yb, rb)
+        for i in range(n):
+            j = (i + 1) % n
+            poly(m, [a[i], a[j], b[j], b[i]], 0, ((a[i] + a[j])[0], ra - rb, (a[i] + a[j])[2]))
+    poly(m, ring(*rings[0]), 0, (0, -1, 0))
+    poly(m, ring(*rings[-1]), 0, (0, 1, 0))
+    return m
+
+
 def turret_parts(at, flak, barrels, ventral, aft, rng):
     """A turret on the seat at at: its cupola, its guns (a flak turret's rocket rack), the burnt cupola a dead one
     leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points."""
@@ -914,7 +940,7 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
         box(guns, -1.0, 1.0, g - 0.35, g + 0.35, -2.6, -1.2, FS, bottom=True)
         top = TURRET_AT + 2.8
     wreck = A.charred(cupola, rng, 0.8)
-    col = K.col_box(-3.4, 3.4, 0.0, top, -3.4, 3.4, R, at)
+    col = K.moved(turret_hull(flak, top), R, at)
     marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
     return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
 
@@ -974,6 +1000,19 @@ def stow_seconds(kind, hoist):
     return SWINGS[kind][1] + (SIDE_REEL[0] if hoist else 0.0)
 
 
+def beam_hull(a, b):
+    """The closed hull of a tapering girder between its end sections a and b, each the same points in the same order round."""
+    m, a, b = Mesh(), [V(p) for p in a], [V(p) for p in b]
+    ca, cb = sum(a) / len(a), sum(b) / len(b)
+    for i in range(len(a)):
+        j = (i + 1) % len(a)
+        q = [a[i], a[j], b[j], b[i]]
+        poly(m, q, 0, sum(q) / 4 - (ca + cb) / 2)
+    poly(m, a, 0, ca - cb)
+    poly(m, b, 0, cb - ca)
+    return m
+
+
 def crane_side(hook, gx, gy1, flank=1):
     """A lattice jib on a mast inside a car's wall, gx out from the middle under a roof at gy1, swung out through the wall's
     door with its hoist hanging from its tip to the hook at hook. Drawn to starboard; flank -1 turns it about the station to
@@ -1016,7 +1055,8 @@ def crane_side(hook, gx, gy1, flank=1):
     for yy in np.arange(y + 3.0, y1, 4.0):
         beam(m, (tip - 2.2, yy, z), (x, yy, z), CA, 0.08)
     hoist = range(first, len(m.faces))
-    col = K.col_box(mx - 1.0, tip + 0.3, y0, top, z - rw, z + rw)
+    col = beam_hull([(mx - 1.0, top, z - rw), (mx - 1.0, top, z + rw), (mx - 1.0, y0, z + rw), (mx - 1.0, y0, z - rw)],
+                    [(tip + 0.3, top - 0.3, z - tw), (tip + 0.3, top - 0.3, z + tw), (tip + 0.3, y1, z + tw), (tip + 0.3, y1, z - tw)])
     pivot = (mx, y1, z)
     if flank < 0:
         turn = rot(ry=180.0)
@@ -1161,7 +1201,9 @@ def crane_stern(hook, skin):
     ladder(m, (1.4, y + 1.0, z), (1.4, gy1 - 0.1, z), FS, (0, 0, 1))
     beam(m, (1.4, y + 1.0, z), (0.4, y + 3.6, z), FS, 0.12)
     hook_block(m, hook, 1.6)
-    col = K.col_box(-3.0, 3.0, -4.0, 8.5, z0, z + 4.0)
+    # The boom with its gangway up to the rails, and the platform at its end.
+    col = beam_hull([(-1.1, gy0 + 1.0, z0), (1.1, gy0 + 1.0, z0), (5.0, -4.0, z0), (-5.0, -4.0, z0)], [(-1.1, gy1 + 1.0, z1 - 3.0), (1.1, gy1 + 1.0, z1 - 3.0), (1.1, 0.6, z1 - 3.0), (-1.1, 0.6, z1 - 3.0)])
+    K.put(col, K.col_box(-2.6, 2.6, 0.6, gy1 + 1.0, z1 - 3.0, z1 + 3.0))
     return m, list(range(hatch)) + list(range(first, len(m.faces))), (0.0, 0.0, z0), col, ()
 
 
@@ -1571,7 +1613,7 @@ def freight_car(y0, z0):
 def freight_legs(H, x, y0, z0, z1, loads):
     """Each A-frame's two legs, (foot, head) fore and aft, a frame a bay a side but where a shed stands."""
     top = y0 + FREIGHT_DECK
-    sheds = [(a, b) for kind, a, b in loads if kind == "shed"]
+    sheds = [(a, b) for kind, a, b in loads if kind in ("shed", "room")]
     frames, out = int((z1 - z0) / FREIGHT_BAY), []
     for i in range(frames):
         z = z0 + (z1 - z0) * (i + 0.5) / frames
@@ -1591,10 +1633,37 @@ def freight_cab(m, w, yb, yt, za, zb, nose=5.0):
     taper_box(m, w, yb, yt, zb - nose, zb, (0.6, 0.75), PL)
 
 
-def freight(m, H, x, y0, y1, z0, z1, loads, rng):
+def freight_car_shell(m, x, y0, z0):
+    """A freight deck's control car: plated, drawn in at both ends, glazed round its front."""
+    yb, yt, za, zb = freight_car(y0, z0)
+    w, nose, h = 0.62 * x, 5.0, yt - yb
+    freight_cab(m, w, yb, yt, za, zb, nose)
+    taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
+    for s in (-1, 1):
+        for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
+            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
+            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.05, 1.05, 0, (CAR_BAND[1] - CAR_BAND[0]) * h, GL, lift=0.04)
+
+
+def tanks(a, b, x, top, y1):
+    """The tanks lashed end to end from a to b on a freight deck at top: (middle's height, radius, fore ends)."""
+    n, r = int((b - a + TANK[1]) / (TANK[0] + TANK[1])), min(x - 0.6, 0.46 * (y1 - top))
+    return top + 0.35 + r, r, [a + ((b - a) - n * TANK[0] - (n - 1) * TANK[1]) / 2 + i * (TANK[0] + TANK[1]) for i in range(n)]
+
+
+def tank(m, y, r, za, k, cap=ST):
+    """One tank's shell: a cylinder with a cone at each end."""
+    zb, cone = za + TANK[0], 0.75 * r
+    tube(m, 0.0, y, za, za + cone, 0.35 * r, r, k, 14, cap0=cap)
+    tube(m, 0.0, y, za + cone, zb - cone, r, r, k, 14)
+    tube(m, 0.0, y, zb - cone, zb, r, 0.35 * r, k, 14, cap1=cap)
+
+
+def freight(m, H, x, y0, y1, z0, z1, loads, rng, cab=True):
     """The freight gondola into m: the deck x either side of the middle from z0 to z1, its underside y0, hung from the
     envelope (over y1), and each load, (kind, from, to) along it. "tanks" are cylinders lashed end to end, as many as fit
-    the stretch; "shed" is one plated hold shut to the envelope, with a door in each wall and a dark mouth ahead."""
+    the stretch; "shed" is one plated hold shut to the envelope, with a door in each wall and a dark mouth ahead; "room" and
+    "goods" are stretches left to the caller's own, the first without A-frames. Without cab, no control car hangs under the fore end."""
     top = y0 + FREIGHT_DECK
     box(m, -x, x, y0, top, z0, z1, PL, bottom=True)
     for s in (-1, 1):
@@ -1605,30 +1674,19 @@ def freight(m, H, x, y0, y1, z0, z1, loads, rng):
         for d in (0, 1):
             (p, q), (r, t) = legs[d], legs[1 - d]
             beam(m, p + (q - p) * 0.12, r + (t - r) * 0.62, GI, 0.3)
-    # The control car: plated, drawn in at both ends, glazed round its front.
-    yb, yt, za, zb = freight_car(y0, z0)
-    w, nose, h = 0.62 * x, 5.0, yt - yb
-    freight_cab(m, w, yb, yt, za, zb, nose)
-    taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
-    for s in (-1, 1):
-        for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
-            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
-            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.05, 1.05, 0, (CAR_BAND[1] - CAR_BAND[0]) * h, GL, lift=0.04)
+    if cab:
+        freight_car_shell(m, x, y0, z0)
     for kind, a, b in loads:
         if kind == "tanks":
-            n = int((b - a + TANK[1]) / (TANK[0] + TANK[1]))
-            r = min(x - 0.6, 0.46 * (y1 - top))
-            for i in range(n):
-                za, k = a + ((b - a) - n * TANK[0] - (n - 1) * TANK[1]) / 2 + i * (TANK[0] + TANK[1]), (GI, BAG, PL, DE)[int(rng.integers(4))]
-                zb, cone, y = za + TANK[0], 0.75 * r, top + 0.35 + r
-                tube(m, 0.0, y, za, za + cone, 0.35 * r, r, k, 14, cap0=ST)
-                tube(m, 0.0, y, za + cone, zb - cone, r, r, k, 14)
-                tube(m, 0.0, y, zb - cone, zb, r, 0.35 * r, k, 14, cap1=ST)
+            y, r, fore = tanks(a, b, x, top, y1)
+            for za in fore:
+                zb, cone = za + TANK[0], 0.75 * r
+                tank(m, y, r, za, (GI, BAG, PL, DE)[int(rng.integers(4))])
                 for z in (za + cone + 0.8, zb - cone - 0.8):
                     tube(m, 0.0, y, z - 0.35, z + 0.35, r + 0.12, r + 0.12, ST, 14, cap0=ST, cap1=ST)
                     box(m, -0.8 * r, 0.8 * r, top, top + 0.55 * r, z - 0.5, z + 0.5, ST, top=False)
-        else:
-            w, roof = x - 0.5, min(H.under(x, z) for z in (a, b)) + 0.5
+        elif kind == "shed":
+            w, roof = x - 0.5, shed_roof(H, x, a, b)
             box(m, -w, w, top, roof, a, b, PL, top=False)
             K.face_on(m, (0.0, top, a), (0, 0, -1), -0.8 * w, 0.8 * w, 0.2, 0.86 * (roof - top), DK, lift=0.03)
             for s in (-1, 1):
@@ -1638,13 +1696,27 @@ def freight(m, H, x, y0, y1, z0, z1, loads, rng):
                 K.face_on(m, (s * w, top, (a + b) / 2), (s, 0, 0), -4.8, 4.8, 0.4, 0.8 * (roof - top) - 0.2, PL, lift=0.06)
 
 
-def freight_hulls(x, y0, y1, z0, z1, loads):
+def freight_hulls(H, x, y0, y1, z0, z1, loads):
     """The freight gondola's collision hulls: the deck, the control car and each load. A plane passes between the frames."""
     yb, yt, za, zb = freight_car(y0, z0)
     car = Mesh()
     freight_cab(car, 0.62 * x, yb, yt, za, zb)
-    return ([K.col_box(-x, x, y0, y0 + FREIGHT_DECK, z0, z1), car]
-            + [K.col_box(-x + 0.5, x - 0.5, y0 + FREIGHT_DECK, y1, a, b) for _, a, b in loads])
+    out = [K.col_box(-x, x, y0, y0 + FREIGHT_DECK, z0, z1), car]
+    for kind, a, b in loads:
+        out.append(tank_hull(a, b, x, y0 + FREIGHT_DECK, y1) if kind == "tanks" else K.col_box(-x + 0.5, x - 0.5, y0 + FREIGHT_DECK, shed_roof(H, x, a, b), a, b))
+    return out
+
+
+def tank_hull(a, b, x, top, y1):
+    m, (y, r, fore) = Mesh(), tanks(a, b, x, top, y1)
+    for za in fore:
+        tank(m, y, r, za, 0, cap=0)
+    return m
+
+
+def shed_roof(H, x, a, b):
+    """How high a shed x out from the middle reaches into the envelope."""
+    return min(H.under(x, z) for z in (a, b)) + 0.5
 
 
 # ---- the tiered gondola: a liner's decks, each shorter and narrower than the one over it
@@ -1917,6 +1989,7 @@ BAY = (8.0, 11.0, 3.0)    # the opening's half-width and half-length, and how de
 BAY_RIM = 1.2             # the casing's wall outside the opening
 BAY_OPEN = (2.5, 90.0)    # the leaves swing down this many degrees over this many seconds
 BAY_DROP = 9.0            # the launch origin under the opening
+BAY_UNDER = 0.5           # a bay's hull under the floor it stands behind
 
 
 def hangar(fy, z, hx, rng):
@@ -1952,7 +2025,7 @@ def hangar_in(fy, z, hx, well, rng):
     _, hz, depth = BAY
     X = hx + BAY_RIM
     casing = K.moved(well)
-    return casing, A.charred(casing, rng, 0.8), (0.0, fy - BAY_DROP, z), K.col_box(-X, X, fy - 1.5, fy + depth, z - hz - BAY_RIM, z + hz + BAY_RIM)
+    return casing, A.charred(casing, rng, 0.8), (0.0, fy - BAY_DROP, z), K.col_box(-X, X, fy - BAY_UNDER, fy + depth, z - hz - BAY_RIM, z + hz + BAY_RIM)
 
 
 def hangar_motion(name, leaf, hinge_at, side):

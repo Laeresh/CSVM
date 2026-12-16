@@ -17,6 +17,9 @@ namespace CSVM.Testing;
 /// damage, and the broadside cannons.</summary>
 internal static class ZeppelinSuites
 {
+    // How far a hull's corner may lie off what is drawn, metres.
+    private const float HullSlackM = 2.5f;
+
     // The owner --zeppelin= paints a hull for when it names none.
     private const string FlagOwner = "black-hat";
 
@@ -2163,12 +2166,21 @@ internal static class ZeppelinSuites
         });
     }
 
-    // How far a point lies from a triangle list: to its nearest corner, and to its faces where no corner is within the limit.
-    private static float OffSurface(Vector3 at, Vector3[] faces, float limit)
+    // The cell of HullSlackM a point lies in.
+    private static Vector3I Cell(Vector3 at) => (Vector3I)(at / HullSlackM).Floor();
+
+    // How far a point lies from a triangle list: to its nearest corner, or to its faces where no corner is within HullSlackM.
+    // The corners come by cell.
+    private static float OffSurface(Vector3 at, Vector3[] faces, ILookup<Vector3I, Vector3> near)
     {
-        float corner = Mathf.Sqrt(faces.Min(f => f.DistanceSquaredTo(at)));
-        if (corner < limit)
-            return corner;
+        float off = float.MaxValue;
+        for (int i = 0; i < 27; i++)
+        {
+            foreach (var corner in near[Cell(at) + new Vector3I((i % 3) - 1, ((i / 3) % 3) - 1, (i / 9) - 1)])
+                off = Mathf.Min(off, corner.DistanceTo(at));
+        }
+        if (off < HullSlackM)
+            return off;
         for (int i = 0; i + 2 < faces.Length; i += 3)
         {
             var (a, b, c) = (faces[i], faces[i + 1], faces[i + 2]);
@@ -2176,10 +2188,10 @@ internal static class ZeppelinSuites
             if (normal.LengthSquared() < 1e-6f)
                 continue;
             var share = Geometry3D.GetTriangleBarycentricCoords(at, a, b, c);
-            corner = Mathf.Min(corner, share.X >= 0f && share.Y >= 0f && share.Z >= 0f ? Mathf.Abs(normal.Normalized().Dot(at - a))
+            off = Mathf.Min(off, share.X >= 0f && share.Y >= 0f && share.Z >= 0f ? Mathf.Abs(normal.Normalized().Dot(at - a))
                 : new[] { (a, b), (b, c), (c, a) }.Min(e => Geometry3D.GetClosestPointToSegment(at, e.Item1, e.Item2).DistanceTo(at)));
         }
-        return corner;
+        return off;
     }
 
     // A dead engine takes the turret in its nacelle's deck, and no other. One on an outrigger beside it stays.
@@ -2261,13 +2273,16 @@ internal static class ZeppelinSuites
         Pools("gas bag", Of(HullPartKind.Gasbag), cls.GasBags, cls.BagHp);
         Pools("engine", Of(HullPartKind.Engine), cls.Engines, cls.EngineHp);
 
-        // No hull but a gas bag's, which lies inside the canvas, has a corner far out in the empty air a plane flies through.
+        // No hull has a corner far out in the air a plane flies through. A gas bag's lies inside the canvas, and a wire's is left out.
         Vector3[] Corners(Node part, bool seen) => part.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .Where(m => m.Mesh != null && (!seen || (m.IsVisibleInTree() && m.VisibilityRangeBegin == 0f))).SelectMany(m => m.Mesh.GetFaces().Select(v => host.GlobalTransform.AffineInverse() * m.GlobalTransform * v)).ToArray();
         var drawn = Corners(host, seen: true);
-        var strays = host.GetChildren().Where(n => System.Text.RegularExpressions.Regex.Match(n.Name, @"^pm_collision_collision(\d+)$") is { Success: true } hull && int.Parse(hull.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= cls.GasBags)
-            .Select(n => (n.Name, M: Corners(n, seen: false).Distinct().Max(c => OffSurface(c, drawn, 8f)))).ToList();
-        ctx.Check(drawn.Length > 0 && strays.All(s => s.M < 8f), $"{cls.Name}'s {strays.Count} fixed hull(s) keep to what is drawn, each one's farthest corner off it in metres: {string.Join(", ", strays.Select(s => $"{s.Name} {s.M:0.0}"))}");
+        var near = drawn.Distinct().ToLookup(Cell);
+        bool Fixed(string name) => name.StartsWith("pm_collision_", System.StringComparison.Ordinal) && !name.Contains("col_wire", System.StringComparison.Ordinal)
+            && !Enumerable.Range(0, cls.GasBags).Any(i => name == $"pm_collision_collision{i}");
+        var strays = host.FindChildren("pm_collision_*", nameof(Node3D), true, false).OfType<Node3D>().Where(n => Fixed(n.Name) && n.GetParent<Node3D>().IsVisibleInTree())
+            .Select(n => (n.Name, M: Corners(n, seen: false).Distinct().Select(v => OffSurface(v, drawn, near)).DefaultIfEmpty().Max())).OrderByDescending(s => s.M).ToList();
+        ctx.Check(drawn.Length > 0 && strays.Count > cls.Engines && strays[0].M < HullSlackM, $"{cls.Name}'s {strays.Count} hull(s) keep within {HullSlackM} m of what is drawn, the farthest corners off it in metres: {string.Join(", ", strays.Take(5).Select(s => $"{s.Name} {s.M:0.0}"))}");
 
         // An engine is solid as drawn: its own shape, which takes in its struts, reaches further in than its nacelle's box.
         float Beam(Node engine, string hull) => engine.FindChild(hull, recursive: true, owned: false) is { } solid && solid.FindChildren("*", nameof(CollisionShape3D), true, false).Count > 0

@@ -211,7 +211,7 @@ public sealed class ZeppelinClassTests
     public void TheCargoHullFliesItsRoutesMotionOnItsOwnParts()
     {
         var cargo = Shipped("cargo_hull");
-        Assert.Equal((true, 84f, ArmorGrade.Heavy, 5, 8, 4), (cargo.RouteMotion, cargo.KeelM, cargo.ArmorGrade, cargo.GasBags, cargo.Engines, cargo.Turrets.Count));
+        Assert.Equal((true, 62f, ArmorGrade.Heavy, 5, 8, 4), (cargo.RouteMotion, cargo.KeelM, cargo.ArmorGrade, cargo.GasBags, cargo.Engines, cargo.Turrets.Count));
         Assert.Equal((120f, 70f, 60f), (cargo.BagHp, cargo.EngineHp, cargo.TurretHp));
     }
 

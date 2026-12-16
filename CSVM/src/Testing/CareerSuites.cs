@@ -6244,8 +6244,8 @@ internal static class CareerSuites
 
         var lies = host.GlobalPosition;
         FlyLive(session, 1f);
-        // Both ends of its keel (cargo_hull.py's hold floor, 84 m under the node) lie near the ground.
-        float Off(float along) => host.ToGlobal(new Vector3(0f, -84f, along)).Y - session.ZeppelinHulls.GroundUnder!(host.ToGlobal(new Vector3(0f, 0f, along)));
+        // Both ends of its keel (cargo_hull.py's freight deck, 62 m under the node) lie near the ground.
+        float Off(float along) => host.ToGlobal(new Vector3(0f, -62f, along)).Y - session.ZeppelinHulls.GroundUnder!(host.ToGlobal(new Vector3(0f, 0f, along)));
         float atBow = Off(-300f), atStern = Off(300f), amid = Off(0f);
         ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree() && MathF.Min(amid, MathF.Max(MathF.Abs(atBow), MathF.Abs(atStern))) < 3f,
             $"the wreck comes to rest and stays shown at {lies.Y:0} m, its keel {atBow:0.0} m off the ground at the bow, {amid:0.0} m amidships and {atStern:0.0} m at the stern");
@@ -6285,7 +6285,7 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:60 pm_turret1:60 pm_turret2:60 pm_turret3:60 pm_leng1:70 pm_leng2:70 pm_leng3:70 pm_leng4:70 "
             + "pm_reng1:70 pm_reng2:70 pm_reng3:70 pm_reng4:70 pm_envelope0:120 pm_envelope1:120 pm_envelope2:120 pm_envelope3:120 pm_envelope4:120; "
-            + "turrets 4; engines 8; ranges 0-0x22 0-4000x106 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x22 0-4000x107 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
             [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",

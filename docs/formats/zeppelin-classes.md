@@ -220,7 +220,8 @@ takes its section. A turret on an outrigger platform beside the nacelle stays.
 
 **What is solid.** An engine, a gondola, a gun pod, a mast and the tail's housing are solid as they are drawn, struts up to
 the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its
-A-frames' legs. A gas bag's section, a turret and a hangar bay each have a simpler hull of their own.
+A-frames' legs. A fin is solid without its rudder's slot, a turret without its guns and the same from every side, and a
+crane's jib as a closed girder. A hangar bay's hull stands 0.5 m under its floor, so a shot at the shut door reaches it.
 
 | `size` | Nacelle, length by width | Propeller | Middle off the envelope | Classes |
 |---|---|---|---|---|
@@ -652,7 +653,8 @@ jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a la
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
 0.5 and the stern crane at 1.0631. A seed never draws the stern crane with the `fins_long` tail, whose upper fin would
 stand in the crane's doorway. Its `overrides` keep the hit points
-at 120, 70 and 60 at the heavy grade and set `keel_m` to 84. Its turrets fire the chapter's AA gun
+at 120, 70 and 60 at the heavy grade and set `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
+on it (`LOTS`: crates, pipes, tarpaulins, lorries, goods vans, timber, drums) and a closed room aft, which holds the side crane behind its door. The control car hangs ahead of the deck, on a walkway. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only.
 
