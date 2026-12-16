@@ -302,7 +302,7 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
 | `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain, Cleveland, Scimitar) |
 | `fins_round` | an upright leading edge and a flat top, the trailing edge one round curve past the stern (Sentinel) |
-| `fins_flare` | upright vanes, waisted half way out and broad again at the tip (Stratoliner) |
+| `fins_flare` | a leading edge steep off the hull, round over a shoulder and nearly level to a sharp tip past the stern, over a hollow trailing edge; the tailplanes reach out 1.4 times as far as the upright fins (Stratoliner) |
 | `fins_tri_y` | an inverted Y of three swept fins, one under the keel and two raised 30 degrees off the waist; the leading edge rises steeply off the hull, runs shallower across the middle and rakes back to a tip past the stern, through the original's outline (`TRI_Y`) (Imperial) |
 | `fins_star` | a star of five vanes 72° apart, one on the spine; each a long blade whose leading edge rakes straight back from 0.7 of the hull's half-length to a tip past the stern, its trailing edge level past the stern, reaching out 1.65 times the half-height (Sealth) |
 | `fins_h` | a tailplane each side with an end plate on its tip |
@@ -340,6 +340,7 @@ fit the next.
 | `owners` | list of faction ids | the factions that always wear this paint job; default none |
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
+| `fin_edge` | 0 to 3 | the colour of a band 3.5 m deep along each fin's leading edge; without it the edge takes `fins` |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
 | `areas` | list of `{colour, stations, above, below, clean}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine; `clean` `true` keeps its edges straight |
 
@@ -395,7 +396,7 @@ band round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 
 fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2,
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
-canvas with three pointed stripes, the keel over the decks and the fins in colour 1 and the nose in colour 2 (British).
+canvas with three pointed stripes, the keel over the decks and the fins in colour 1, their leading edges bare, and the nose in colour 2 (British).
 Paladin's first corporation job, colour 1 with the fins 2, is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
 colour 2 over colour 1, by the Nation of Hollywood.
 
@@ -515,7 +516,7 @@ has none, and the three nearest parts.
 | `altsoba` | 0.5 | slid 14 m forward, clear of a spine turret | `gun9`, 2.9 m |
 | `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 14 m, 12 m, 8 m and 4 m aft, clear of the engines and the broadside's casemates | `leng1_prop`, 2.4 m; `lbroad3`'s line of fire, 2.6 m; `leng4_prop`, 2.7 m; `lbroad6`, 2.5 m |
 | `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m; `leng3_prop`, 16.9 m; `leng5_prop`, 4.3 m |
-| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 12 m aft, clear of the spine mast | the keel mast, 34.9 m; `leng1`, 14.2 m; `leng3`, 14.2 m; the spine mast, 2.6 m |
+| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam (0.8 meets the spine mast and the fins within its reach) | the keel mast, 34.9 m; `leng1`, 14.2 m; `leng3`, 14.2 m |
 | `cleveland` | five | the first three at the seam; the fourth slid 5 m forward, clear of the logos; the last slid 14 m aft, clear of an engine pod | `leng1_prop`, 2.1 m; `leng2`, 8.0 m; the gondola, 24.2 m; the logos, 2.2 m; `leng4_prop`, 2.9 m |
 | `hercules` | 0.25, 0.5, 0.75 | 0.25 slid 11 m and 0.5 slid 16 m forward, each clear of an engine pod; 0.75 at the seam | `leng1`, 2.3 m; `leng2`, 2.5 m; the fins, 22.9 m |
 | `machiavellie` | five | all but the last at the seam, the third slid 1 m aft (the last meets the fins within its reach) | the fore gondola, 30.0 m; `leng2`, 9.0 m; `gun4`, 2.1 m; `leng5_prop`, 8.6 m |

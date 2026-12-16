@@ -25,7 +25,7 @@
     "masks": {
       "nation": [
         {
-          "name": "stratoliner", "base": 0, "fins": 1,
+          "name": "stratoliner", "base": 0, "fins": 1, "fin_edge": 0,
           "areas": [
             { "colour": 2, "stations": [0.0, 0.025], "clean": true },
             { "colour": 1, "stations": [0.25, 0.75], "below": [-72, -72], "clean": true },
@@ -40,7 +40,7 @@
       ],
       "corporation": [
         {
-          "name": "stratoliner", "base": 1, "fins": 2,
+          "name": "stratoliner", "base": 1, "fins": 2, "fin_edge": 1,
           "areas": [
             { "colour": 3, "stations": [0.0, 0.025], "clean": true },
             { "colour": 2, "stations": [0.25, 0.75], "below": [-72, -72], "clean": true },

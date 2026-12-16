@@ -430,31 +430,48 @@ TAILS = {
     "fins_notch": lambda f, e: (195.0 + 82.0 * f, 342.0 + 84.0 * abs(f - 0.5)),    # each trailing edge notched to two points past the stern
     "fins_box": lambda f, e: (264.0 + 100.0 * max(0.0, f - 0.72), 378.0),          # square slabs far past the stern, the outer corner cut
     "fins_round": lambda f, e: (232.0, 306.0 + 24.0 * e),                 # an upright leading edge, the trailing edge one round curve
-    "fins_flare": lambda f, e: tuple(float(np.interp(f, (0.0, 0.25, 0.5, 0.75, 1.0), edge)) for edge in FLARE),   # waisted vanes, broad again at the tip
+    "fins_flare": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in FLARE),   # a round shoulder, then nearly level to a sharp tip past the stern
 }
 # fins_tri_y's leading and trailing edges, each (span share, z) through the original's fin outline: a root swept steeply
 # off the hull, a shallower middle, and the tip raked back past the stern. The leading edge's first point is inside the hull.
 TRI_Y = (((0.0, 240.0), (0.48, 282.2), (0.6, 306.0), (0.86, 317.3), (0.92, 321.8), (0.978, 331.1), (1.0, 339.9)),
          ((0.0, 336.0), (0.176, 335.8), (0.419, 327.0), (0.844, 333.1), (1.0, 339.9)))
-# fins_flare's leading and trailing edges at five even span shares, both hollow.
-FLARE = ((226.0, 262.0, 282.0, 290.0, 286.0), (324.0, 320.0, 320.0, 328.0, 346.0))
+# fins_flare's edges the same way, through the journal's pictures of the Stratoliner: a leading edge steep off the hull,
+# round over a shoulder and hollow from there to the tip, and a hollow trailing edge.
+FLARE = (((0.0, 212.0), (0.5, 221.0), (0.62, 226.5), (0.72, 234.5), (0.8, 245.0), (0.86, 258.5), (0.895, 274.0), (0.92, 292.0), (0.95, 310.0), (0.975, 320.5), (1.0, 330.0)),
+         ((0.0, 303.0), (0.25, 305.5), (0.4, 308.0), (0.55, 311.0), (0.73, 316.0), (0.9, 323.5), (1.0, 331.0)))
 # fins_fish's edges the same way, through the journal's drawing of the Imperial's upper fin: a toe run forward along the
 # hull, a full leading edge and a hollow trailing edge.
 FISH = (((0.0, 262.0), (0.2, 270.0), (0.26, 278.0), (0.32, 284.5), (0.42, 290.5), (0.52, 295.5), (0.65, 301.0), (0.77, 307.0), (0.87, 314.0), (0.95, 324.0), (0.985, 332.5), (1.0, 341.0)),
         ((0.0, 324.5), (0.13, 324.5), (0.3, 322.3), (0.42, 322.6), (0.57, 324.7), (0.7, 328.6), (0.8, 332.6), (0.9, 337.4), (1.0, 342.5)))
 # The rudder's hinge where a form's trailing edge is bowed: its inner and outer end as (span share, z).
-HINGES = {"fins_round": ((0.2, 305.0), (0.92, 305.0)), "fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0)), "fins_notch": ((0.15, 322.0), (0.95, 322.0)), "fins_flare": ((0.42, 306.0), (0.92, 320.0))}
+HINGES = {"fins_round": ((0.2, 305.0), (0.92, 305.0)), "fins_fish": ((0.36, 308.5), (0.9, 323.5)), "fins_tri_y": ((0.54, 310.5), (0.86, 325.0)), "fins_notch": ((0.15, 322.0), (0.95, 322.0)), "fins_flare": ((0.42, 293.0), (0.86, 305.0))}
 # A fin form's span shares where it is drawn through more stations than the cross tails' seven.
 STATIONS = {"fins_tri_y": (0.05, 0.3, 0.48, 0.54, 0.6, 0.7, 0.8, 0.86, 0.92, 0.95, 0.978, 0.99, 0.998),
-            "fins_flare": (0.05, 0.15, 0.25, 0.42, 0.5, 0.6, 0.75, 0.85, 0.92, 0.97, 0.998),
+            "fins_flare": (0.05, 0.25, 0.42, 0.5, 0.56, 0.62, 0.67, 0.72, 0.76, 0.8, 0.83, 0.86, 0.895, 0.92, 0.95, 0.975, 0.998),
             "fins_notch": (0.05, 0.15, 0.3, 0.42, 0.5, 0.58, 0.7, 0.85, 0.95, 0.995),
             "fins_fish": (0.05, 0.2, 0.26, 0.32, 0.36, 0.42, 0.52, 0.65, 0.77, 0.84, 0.9, 0.95, 0.985, 0.998)}
-SPANS = {"fins_round": 50.0, "fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0, "fins_notch": 50.0, "fins_box": 64.0, "fins_flare": 66.0}   # a cross tail's span where it is not TIP
+SPANS = {"fins_round": 50.0, "fins_raked": 86.0, "fins_fish": 74.5, "fins_tri_y": 102.0, "fins_star": 81.0, "fins_notch": 50.0, "fins_box": 64.0, "fins_flare": 50.0}   # a cross tail's span where it is not TIP
+WIDE = {"fins_flare": 1.4}   # a cross tail's tailplanes' span as a share of its upright fins'
 # A tail of other than four fins: its fins' directions round the hull, degrees from starboard toward the spine. fins_tri_y
 # is an inverted Y, one fin under the keel and two raised 30 degrees off the waist; fins_star five vanes 72 degrees apart,
 # one on the spine.
 ARMS = {"fins_tri_y": (-90.0, 30.0, 150.0), "fins_star": (90.0, 18.0, -54.0, -126.0, 162.0)}
 FORMS = list(TAILS) + ["fins_h"]
+
+
+def fin_reach(kind, d):
+    """The span of a tail's fin that stands out along d."""
+    return SPANS.get(kind, TIP) * (WIDE.get(kind, 1.0) if abs(d[0]) > 0.99 else 1.0)
+
+
+def edge_distance(out, z, stations):
+    """How far points out along a fin's span, at z, lie from its leading edge, the line through its stations."""
+    best = np.full(np.shape(z), np.inf)
+    for (h0, z0, *_), (h1, z1, *_) in zip(stations, stations[1:]):
+        u = np.clip(((out - h0) * (h1 - h0) + (z - z0) * (z1 - z0)) / ((h1 - h0) ** 2 + (z1 - z0) ** 2), 0.0, 1.0)
+        best = np.minimum(best, np.hypot(out - h0 - u * (h1 - h0), z - z0 - u * (z1 - z0)))
+    return best
 
 
 def fin_z(z, pivot=280.0):
@@ -467,14 +484,14 @@ def fin_specs(kind, sz=1.0, sr=1.0):
     with an end plate on its tip, which leaves the deck's approach over the stern clear."""
     specs = []
     if kind in TAILS:
-        tip = SPANS.get(kind, TIP)
         for phi in [math.radians(a) for a in ARMS[kind]] if kind in ARMS else [math.pi / 2 * q for q in range(4)]:
             d = V((math.cos(phi), math.sin(phi), 0.0))
+            reach = fin_reach(kind, d)
             st = []
             for f in STATIONS.get(kind, (0.05, 0.3, 0.55, 0.75, 0.9, 0.97, 0.995)):
                 e = math.sqrt(1.0 - f * f)
                 le, te = TAILS[kind](f, e)
-                st.append((tip * sr * f, le * sz, te * sz, 3.0 * min(1.0, e / 0.5) if kind == "fins" else 3.0))
+                st.append((reach * sr * f, le * sz, te * sz, 3.0 * min(1.0, e / 0.5) if kind == "fins" else 3.0))
             specs.append((V((0.0, 0.0, 0.0)), d, V((-d[1], d[0], 0.0)), st))
         return specs
     for s in (-1, 1):
@@ -492,7 +509,7 @@ def fins(kind, sz=1.0, sr=1.0):
     m = Mesh()
     for spec in fin_specs(kind, sz, sr):
         if kind in TAILS:
-            line = [(f * SPANS[kind] * sr, z * sz) for f, z in HINGES[kind]] if kind in HINGES else None
+            line = [(f * fin_reach(kind, spec[1]) * sr, z * sz) for f, z in HINGES[kind]] if kind in HINGES else None
             fin(m, spec, CV, sec=SLAB, hinge=RUDDER * sz, start=RUDDER_FROM.get(kind, 0.0), line=line)
         else:
             fin(m, spec, CV)
@@ -500,7 +517,7 @@ def fins(kind, sz=1.0, sr=1.0):
 
 
 # A fin form whose rudder reaches forward past the cross tails' logo place takes its logo further forward, at this z.
-LOGO_Z = {"fins_low": 275.0, "fins": 290.0}
+LOGO_Z = {"fins_low": 275.0, "fins": 290.0, "fins_flare": 283.0}
 
 
 def logo_fin(side, kind, sz=1.0, sr=1.0, form=None):
@@ -508,6 +525,8 @@ def logo_fin(side, kind, sz=1.0, sr=1.0, form=None):
     inverted Y's lower fin ("y"), or the H tail's end plate ("h")."""
     x, y, z = {"cross": (1.9, 33.0 * sr, LOGO_Z.get(form, 293.4) * sz), "y": (1.9, -51.0 * sr, 303.0 * sz)}.get(kind, (FIN_SPAN * sr + 1.5, 0.0, 290.0 * sz))
     half = (9.0 if kind == "h" else 8.0) * min(sz, sr)       # inside the flat every cross tail shares
+    if form == "fins_flare":
+        y, half = 27.0 * sr, 7.0 * min(sz, sr)               # under the shoulder's band
     if form == "fins_fish":
         z, half = 301.5 * sz, 5.8 * min(sz, sr)              # the crescent is narrower, between its leading edge and its hinge
     return logo_square(side, x, y, z, half)
@@ -2221,7 +2240,7 @@ def paint(H, name, out_dir, layouts, is_fin, is_car=None, raw=False, size=2048, 
     """Draws the hull's paint files off its model file and canvas map, with no bake: the canvas lines (line_shade) into
     <name>_lines.jpg.bin, and <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour
     1 to 3 (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
-    texels is_fin(x, y, z) finds on a fin. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
+    texels is_fin(x, y, z) finds on a fin, by whatever value it gives them. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
     is_car(x, y, z) finds on a gallery. z and a wander with the position; with raw, a layout also takes raw=(z, a)
     before the wander."""
     import model_bake as B
@@ -2242,7 +2261,7 @@ def paint(H, name, out_dir, layouts, is_fin, is_car=None, raw=False, size=2048, 
     painted = covered & (B._pixels(img)[:, :, 0] > 0.5)
     bpy.data.images.remove(img)
     x, y, z = (at[:, :, i].astype(float) for i in range(3))
-    fin = painted & is_fin(x, y, z)
+    fin = np.where(painted, is_fin(x, y, z), False)
     a = np.degrees(np.arctan2(y, np.abs(x)))
     th = np.arctan2(y, x)
     # A ragged edge: the boundaries wander a metre or so with the position.
