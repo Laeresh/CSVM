@@ -434,13 +434,24 @@ class Ship:
         return [(load["kind"], self.z(load["from"]), self.z(load["to"])) for load in g.get("loads", [])]
 
     def gondola_hulls(self, g):
-        """A gondola's collision hulls, which are also its stand-in far off: one box, or a freight deck's parts."""
+        """A gondola's collision hulls: its skin and its struts up to the envelope, or a freight or tiered one's parts, which
+        are also its stand-in far off."""
         x, y0, y1, z0, z1 = self.gondola_box(g)
         if g.get("form") == "freight":
             return Z.freight_hulls(x, y0, y1, z0, z1, self.loads(g))
         if g.get("form") == "tiered":
-            return [K.col_box(-w, w, yb, yt, za, zb) for w, yb, yt, za, zb in Z.tiers(x, y0, y1, z0, z1)]
-        return [K.col_box(-x, x, y0, y1, z0, z1)]
+            return Z.tier_hulls(x, y0, y1, z0, z1)
+        m = Mesh()
+        if "decks" in g:
+            Z.gallery(m, self.H, x, y0, y1, z0, z1, [(self.z(a), self.z(b)) for a, b in g["decks"]])
+        else:
+            za, zb = self.box_ends(g)
+            box(m, -x, x, y0, y1, za, zb, PL, top=True, bottom=True)
+            car_ends(m, self, g)
+        m = Z.plates(m)
+        for p, q, t in car_struts(self, g) if "decks" not in g else []:
+            beam(m, p, q, PL, t)
+        return [m]
 
     def side_doors(self, g):
         """The doors in car g's walls as (leaf name, flank, z0, z1, bottom, top): each side crane's beside it."""
@@ -519,6 +530,27 @@ class Ship:
         return g["width"] / 2, top - g["height"], top, z0, z1
 
 
+def car_ends(m, ship, g):
+    """A plain car's two shaped ends into m."""
+    (x, y0, y1, z0, z1), (za, zb) = ship.gondola_box(g), ship.box_ends(g)
+    if g.get("form", "box") == "streamlined":
+        Z.streamlined_ends(m, x, y0, y1, z0, za, zb, z1, lambda z: ship.H.under(0.0, z) + 0.5)
+    else:
+        taper_box(m, x, y0, y1, za, z0, BOX_NOSE, PL)
+        taper_box(m, x, y0, y1, zb, z1, (0.55, 0.65), PL)
+
+
+def car_struts(ship, g):
+    """A plain car's struts up to the envelope as (foot, head, thickness)."""
+    H, (x, _, y1, _, _), (za, zb) = ship.H, ship.gondola_box(g), ship.box_ends(g)
+    out = []
+    for s in (-1, 1):
+        for z in np.arange(za, zb + 0.1, 12.0):
+            hx = min(0.6 * H.RX * ship.prof(z), x + 6.0)
+            out.append(((s * (x - 0.8), y1, z), (s * hx, H.under(hx, z) + 0.5, z), 0.6))
+    return out
+
+
 def gondola(m, ship, g):
     """A car slung under the envelope: a plated body with tapered ends, a row of windows each side, and struts up. A
     car with decks is the kit's gallery. Returns the hull door leaves in its floor and walls, (mesh, hinge, side) by node."""
@@ -549,11 +581,8 @@ def gondola(m, ship, g):
         Z.open_box(m, x, y0, y1, za, zb, [d[1:] for d in floor], walls)
     else:
         box(m, -x, x, y0, y1, za, zb, PL, top=True, bottom=True)
-    if g.get("form", "box") == "streamlined":
-        Z.streamlined_ends(m, x, y0, y1, z0, za, zb, z1, lambda z: H.under(0.0, z) + 0.5)
-    else:
-        taper_box(m, x, y0, y1, za, z0, BOX_NOSE, PL)
-        taper_box(m, x, y0, y1, zb, z1, (0.55, 0.65), PL)
+    car_ends(m, ship, g)
+    if g.get("form", "box") != "streamlined":
         Z.taper_windows(m, x, y0, y1, za, z0, BOX_NOSE)
     h = y1 - y0
     for s in (-1, 1):
@@ -563,9 +592,8 @@ def gondola(m, ship, g):
             K.face_on(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.7, 1.7, -0.15, 0.3 * h + 0.15, ST, lift=0.02)
             K.face_on(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.5, 1.5, 0, 0.3 * h, GL, lift=0.04)
         K.obox(m, (s * x, y0, (za + zb) / 2), (s, 0, 0), -(zb - za) / 2, (zb - za) / 2, 0, 0.6, 0, 0.4, ST)
-        for z in np.arange(za, zb + 0.1, 12.0):
-            hx = min(0.6 * H.RX * ship.prof(z), x + 6.0)
-            beam(m, (s * (x - 0.8), y1, z), (s * hx, H.under(hx, z) + 0.5, z), ST, 0.6)
+    for p, q, t in car_struts(ship, g):
+        beam(m, p, q, ST, t)
     leaves = named(Z.hull_door(ship.floor_ring(g), a, b, BOX_FLOOR, (0.0, y0 + h / 2), PL) for _, a, b in floor)
     for leaf, f, *door in walls:
         leaves[leaf] = Z.wall_door(m, x, f, door)
@@ -697,6 +725,14 @@ def hangars(ship):
     return out
 
 
+def beams(runs):
+    """The hull of square beams, each (from, to, thickness)."""
+    m = Mesh()
+    for p, q, t in runs:
+        beam(m, p, q, 0, t)
+    return m
+
+
 def build(ship):
     """Every mesh of the file by node name, in two atlas sets, the marks (empties) and the canvas faces."""
     H, shape = ship.H, ship.shape
@@ -823,16 +859,20 @@ def build(ship):
     cols = {"collision%d" % i: c for i, c in enumerate(H.section_hulls())}
     for hull in [hull for g in shape["gondolas"] for hull in ship.gondola_hulls(g)] + [Z.mast_hull(H, z, up) for z, up in masts]:
         cols["collision%d" % len(cols)] = hull
-    for (x, y, z), _ in gun_pods(ship):
-        cols["collision%d" % len(cols)] = K.col_box(x - 5.2, x + 5.2, y - 5.2, y + Z.POD_SEAT + Z.TURRET_AT - Z.DECK_SHOW, z - Z.POD_HALF - 0.8, z + Z.POD_HALF + 1.0)
+    # An engine's struts need none here: the game makes its drawn mesh solid.
+    for g in [g for g in shape["gondolas"] if g.get("form") == "freight"]:
+        x, y0, _, z0, z1 = ship.gondola_box(g)
+        cols["collision%d" % len(cols)] = beams((p, q, 0.55) for legs in Z.freight_legs(H, x, y0, z0, z1, ship.loads(g)) for p, q in legs)
+    for (x, y, z), side in gun_pods(ship):
+        cols["collision%d" % len(cols)] = pod = beams(Z.strut_runs(H, (x, y, z), side))
+        Z.pod_body((x, y, z)).mesh(pod, PL, ends=(0.8, 1.0))
     for prefix, i, t, (x, y, z), *_ in mounts(ship):
         if t["place"] == "outrigger":
             s = math.copysign(1.0, x)
             cols["collision%d" % len(cols)] = K.col_box(*sorted((x - s * (Z.OUTRIGGER - 2.0), x + s * Z.OUTRIGGER_DECK)), y - 0.8, y, z - 1.0, z + 1.0)
     if any(t["place"] == "tail" for t in ship.turrets):
-        body, _ = ship.tail()
-        r = max(max(s[1], s[2], s[4]) for s in body.stations)
-        cols["collision%d" % len(cols)] = K.col_box(-r, r, -r, r, body.stations[0][0], body.stations[-1][0])
+        cols["collision%d" % len(cols)] = housing = Mesh()
+        Z.tail_housing(housing, H, ship.tail())
     for side in (-1, 1):
         for n in range(pods):
             cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n), ship.engine_size(n))

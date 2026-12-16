@@ -215,6 +215,13 @@ gas bag, cut evenly along the hull, and one pod per engine, split evenly port an
 in a nacelle's deck with its nacelle (`ENGINE_SIZES` in the kit). The original's nacelles run from 13.0 m by 3.8 m, on
 most hulls, to 15.5 m by 7.4 m on the Pandora.
 
+**An engine's death.** A dead engine takes the turret in its nacelle's deck with it half a second later, as a dead gas bag
+takes its section. A turret on an outrigger platform beside the nacelle stays.
+
+**What is solid.** An engine, a gondola, a gun pod, a mast and the tail's housing are solid as they are drawn, struts up to
+the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its
+A-frames' legs. A gas bag's section, a turret and a hangar bay each have a simpler hull of their own.
+
 | `size` | Nacelle, length by width | Propeller | Middle off the envelope | Classes |
 |---|---|---|---|---|
 | `small` | 8.8 m by 3.1 m | 6.7 m | 6.3 m | Imperial |
@@ -246,7 +253,7 @@ fore end. Its `loads` stand on the deck, each a `{kind, from, to}` stretch insid
 cylinders 20 m long with pointed ends, as many as fit the stretch, in colours drawn from the class's seed; `shed` is a
 plated freight house closed up to the envelope, open ahead, with a door in each wall. The first gondola turret hangs under
 the control car and the rest along the deck aft of it. Any class file can carry one. Its collision hulls are the deck, the
-car and each load, so a plane can pass between the frames.
+car, each load and the frames' legs, so a plane can pass between the frames.
 
 **A tiered gondola.** A gondola of the form `tiered` is a liner's passenger decks, as many as fit its height at about
 3.6 m each. Each deck is rounded at both ends, shorter and narrower than the one over it, with a window row all the way

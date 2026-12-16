@@ -58,6 +58,7 @@ public static class ZeppelinRigger
     private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
     private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
 
+    private static readonly Regex EngineNode = new(@"^[lr]eng\d+$", RegexOptions.CultureInvariant);
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
@@ -71,7 +72,7 @@ public static class ZeppelinRigger
     {
         ("gun turret", new Regex(@"^turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count(t => t.Kind == "gun"), (c, h, t) => Turrets(c, h, t, string.Empty)),
         ("flak turret", new Regex(@"^flak_turret\d+$", RegexOptions.CultureInvariant), c => c.Turrets.Count(t => t.Kind == "flak"), (c, h, t) => Turrets(c, h, t, FlakPrefix)),
-        ("engine", new Regex(@"^[lr]eng\d+$", RegexOptions.CultureInvariant), c => c.Engines, Engines),
+        ("engine", EngineNode, c => c.Engines, Engines),
         ("gas bag", new Regex(@"^envelope\d+$", RegexOptions.CultureInvariant), c => c.GasBags, GasBags),
         ("hook", HookPart, c => c.Hooks.Count, (_, _, _) => _ => { }),
         ("battery", new Regex(@"^[lr]battery\d+$", RegexOptions.CultureInvariant), c => 2 * c.BatteriesPerFlank, Batteries),
@@ -172,9 +173,9 @@ public static class ZeppelinRigger
         !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal);
 
     /// <summary>The collision hull a part takes: hull i is gas bag i's section, so a hit on the canvas reaches that
-    /// gas bag's pool. The wires take the <c>col_wire</c> run.</summary>
+    /// gas bag's pool. The wires take the <c>col_wire</c> run. An engine is solid as it is drawn, so its struts are.</summary>
     public static string? HullOf(string part) =>
-        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : part == WiresPart ? "col_wire" : null;
+        part.StartsWith("envelope", StringComparison.Ordinal) ? "collision" + part["envelope".Length..] : part == WiresPart ? "col_wire" : EngineNode.IsMatch(part) ? part : null;
 
     /// <summary>The part a node hangs under, so its pool's death swaps it or its motion carries it. An engine's propeller,
     /// wreck and hub hang under its nacelle, and a section's frame under its envelope. A crane's arm hangs under its
@@ -239,15 +240,21 @@ public static class ZeppelinRigger
 
     // A gun or flak turret i fires the weapon of the class's i-th turret of its kind, two barrels' worth on a double turret.
     // The site carries both for the gunner's build (TurretController.WeaponMeta); without them it fires the chapter's AA gun.
+    // An engine turret's site names the nacelle it stands on: the j-th of them stands on the record's j-th engine.
     private static void Arm(ZeppelinClass cls, Node3D hull)
     {
         foreach (var site in hull.GetChildren().OfType<Node3D>().Where(n => n.HasMeta("part")))
         {
             string part = site.GetMeta("part").AsString();
-            var mount = cls.Turrets.Where(t => t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
+            var (mount, listed) = cls.Turrets.Select((t, n) => (t, n)).Where(m => m.t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
                 .ElementAt(int.Parse(part[(part.LastIndexOf("turret", StringComparison.Ordinal) + "turret".Length)..], System.Globalization.CultureInfo.InvariantCulture));
             site.SetMeta(TurretController.WeaponMeta, mount.Weapon);
             site.SetMeta(TurretController.BarrelsMeta, mount.Barrels);
+            if (mount.Place == "engine")
+            {
+                int seat = cls.Turrets.Take(listed).Count(t => t.Place == "engine"), side = cls.Engines / 2;
+                site.SetMeta(ZeppelinRuntime.EngineMeta, $"{(seat < side ? "l" : "r")}eng{(seat % side) + 1}");
+            }
         }
     }
 

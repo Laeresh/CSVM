@@ -2017,7 +2017,8 @@ internal static class ZeppelinSuites
             ctx.Check(dead.Count == 1 && !dead[0].Playing && Loops("snd_zepengine").Count(d => d.Playing) == cls.Engines - 1,
                 $"its loop falls silent with its propeller ({string.Join(", ", dead.Select(d => d.Playing ? "playing" : "silent"))}) and {Loops("snd_zepengine").Count(d => d.Playing)} engine(s) drone on");
 
-            var turret = Turrets(zeps).First();
+            // leng1 took the turret on it.
+            var turret = Turrets(zeps).First(t => t.Site!.GetMeta(ZeppelinRuntime.EngineMeta, string.Empty).AsString() != "leng1");
             session.WorldRuntime.DamageAt(turret.Site!, 1e6f, player.PlayerIndex);
             var blast = Heard(0.6f);
             ctx.Check(blast.Count(s => Explosion(s.Name) && s.Host != null && turret.Site!.IsAncestorOf(s.Host)) == 2,
@@ -2144,6 +2145,8 @@ internal static class ZeppelinSuites
                     TurretFires(ctx, session, host, first, first.Site!.HasMeta(TurretController.WeaponMeta) ? Mount(cls, first).Weapon : first.Def.WeaponName);
             }
 
+            EngineTakesTurret(ctx, session, zeps, host, cls, turrets);
+
             if (cls.Hangars > 0 && session.Generators is { } generators && generators.ReserveOf(name) is { } reserve)
             {
                 foreach (var plane in early.ToList())
@@ -2158,6 +2161,44 @@ internal static class ZeppelinSuites
             ctx.Check(why != null && why.Contains(cls.Turrets.Count > 0 ? "turret" : cls.Hooks.Count > 0 ? "hook" : "engine", System.StringComparison.Ordinal),
                 $"{name}'s model with {drop} dropped is refused: {why ?? "it rigs"}");
         });
+    }
+
+    // How far a point lies from a triangle list: to its nearest corner, and to its faces where no corner is within the limit.
+    private static float OffSurface(Vector3 at, Vector3[] faces, float limit)
+    {
+        float corner = Mathf.Sqrt(faces.Min(f => f.DistanceSquaredTo(at)));
+        if (corner < limit)
+            return corner;
+        for (int i = 0; i + 2 < faces.Length; i += 3)
+        {
+            var (a, b, c) = (faces[i], faces[i + 1], faces[i + 2]);
+            var normal = (b - a).Cross(c - a);
+            if (normal.LengthSquared() < 1e-6f)
+                continue;
+            var share = Geometry3D.GetTriangleBarycentricCoords(at, a, b, c);
+            corner = Mathf.Min(corner, share.X >= 0f && share.Y >= 0f && share.Z >= 0f ? Mathf.Abs(normal.Normalized().Dot(at - a))
+                : new[] { (a, b), (b, c), (c, a) }.Min(e => Geometry3D.GetClosestPointToSegment(at, e.Item1, e.Item2).DistanceTo(at)));
+        }
+        return corner;
+    }
+
+    // A dead engine takes the turret in its nacelle's deck, and no other. One on an outrigger beside it stays.
+    private static void EngineTakesTurret(TestContext ctx, Launch.GameSession session, ZeppelinRuntime zeps, Node3D host, ZeppelinClass cls, List<TurretController> turrets)
+    {
+        if (!cls.Turrets.Any(t => t.Place is "engine" or "outrigger"))
+            return;
+
+        var seated = turrets.Last(t => t.Alive && Mount(cls, t).Place is ("engine" or "outrigger"));
+
+        var parts = new List<HullPart>();
+        zeps.CollectHullParts(0, parts);
+        var engine = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().MinBy(e => e.Centre.DistanceTo(seated.Site!.GlobalPosition))!;
+        var alive = turrets.Where(t => t.Alive).ToList();
+        session.WorldRuntime!.DamageAt(engine.DamageNode, engine.MaxHealth + 1f, 0);
+        Hold(session, host, () => host.GlobalPosition + new Vector3(0f, 0f, 3000f), 1f);
+        var fell = alive.Where(t => !t.Alive).ToList();
+        ctx.Check(fell.SequenceEqual(Mount(cls, seated).Place == "engine" ? new[] { seated } : System.Array.Empty<TurretController>()),
+            $"{cls.Name}'s {engine.Anchor.Name} dead takes [{string.Join(", ", fell.Select(t => t.Site!.GetMeta("part")))}] with it, the turret by it {seated.Site!.GetMeta("part")} on its {Mount(cls, seated).Place}");
     }
 
     // Why the rigger refuses cls's model built as the flag builds it, with the top-level node drop removed first. Null
@@ -2219,6 +2260,20 @@ internal static class ZeppelinSuites
         IReadOnlyList<DestructibleRegistry.Instance> Of(HullPartKind kind) => parts.Where(p => p.Kind == kind).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         Pools("gas bag", Of(HullPartKind.Gasbag), cls.GasBags, cls.BagHp);
         Pools("engine", Of(HullPartKind.Engine), cls.Engines, cls.EngineHp);
+
+        // No hull but a gas bag's, which lies inside the canvas, has a corner far out in the empty air a plane flies through.
+        Vector3[] Corners(Node part, bool seen) => part.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
+            .Where(m => m.Mesh != null && (!seen || (m.IsVisibleInTree() && m.VisibilityRangeBegin == 0f))).SelectMany(m => m.Mesh.GetFaces().Select(v => host.GlobalTransform.AffineInverse() * m.GlobalTransform * v)).ToArray();
+        var drawn = Corners(host, seen: true);
+        var strays = host.GetChildren().Where(n => System.Text.RegularExpressions.Regex.Match(n.Name, @"^pm_collision_collision(\d+)$") is { Success: true } hull && int.Parse(hull.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= cls.GasBags)
+            .Select(n => (n.Name, M: Corners(n, seen: false).Distinct().Max(c => OffSurface(c, drawn, 8f)))).ToList();
+        ctx.Check(drawn.Length > 0 && strays.All(s => s.M < 8f), $"{cls.Name}'s {strays.Count} fixed hull(s) keep to what is drawn, each one's farthest corner off it in metres: {string.Join(", ", strays.Select(s => $"{s.Name} {s.M:0.0}"))}");
+
+        // An engine is solid as drawn: its own shape, which takes in its struts, reaches further in than its nacelle's box.
+        float Beam(Node engine, string hull) => engine.FindChild(hull, recursive: true, owned: false) is { } solid && solid.FindChildren("*", nameof(CollisionShape3D), true, false).Count > 0
+            ? solid.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Max(m => m.Mesh.GetAabb().Size.X) : 0f;
+        var struts = Of(HullPartKind.Engine).Select(p => (p.Anchor.Name, Own: Beam(p.Anchor, $"pm_collision_{p.Anchor.Name}"), Box: Beam(p.Anchor, $"pm_collision_col_{p.Anchor.Name}"))).ToList();
+        ctx.Check(struts.All(s => s.Box > 0f && s.Own > s.Box + 3f), $"{cls.Name}'s engines are solid with their struts, metres across against the nacelle's: {string.Join(", ", struts.Select(s => $"{s.Name} {s.Own:0.0}/{s.Box:0.0}"))}");
         Pools("battery gun", Of(HullPartKind.Cannon), 2 * cls.BatteriesPerFlank * cls.BatteryGuns, ZeppelinRigger.CannonHp);
 
         // A bay's pool is no zone of the hull's record, so the record's team never reaches it; its planes fly for the hull.

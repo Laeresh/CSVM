@@ -31,6 +31,9 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
+    /// <summary>The meta a turret's site names the engine it stands on by; the engine's death takes the turret with it.</summary>
+    public const string EngineMeta = "engine";
+
     /// <summary>The original's zeppelin fall, which one of its hulls plays once. A sinking hull of our own repeats it
     /// until the fall ends.</summary>
     internal const string FallSound = "snd_zepfall1";
@@ -1398,6 +1401,13 @@ public sealed partial class ZeppelinRuntime : Node
         {
             zep.Motion.AliveEngines = engines;
             Log.Info("flight", $"zep: '{zep.Def.Node}' engines {engines}/{zep.Motion.TotalEngines}, max speed now {zep.Motion.EffectiveMaxSpeed:0.#} m/s");
+            foreach (var turret in _runtime?.Destructibles.All.Where(p => p.Anchor.HasMeta(EngineMeta) && ZoneIsAlive(p) && OnHull(zep, p)) ?? Enumerable.Empty<DestructibleRegistry.Instance>())
+            {
+                if (zep.EngineZones.GetValueOrDefault(turret.Anchor.GetMeta(EngineMeta).AsString()) is { Status: DestructibleRegistry.State.Destroyed } nacelle)
+                {
+                    zep.Doomed.Add((SectionDelay, turret, nacelle.LastShooter));
+                }
+            }
         }
 
         // ⚠ Gated on the hull, and on the record's own engine count, not
@@ -1533,7 +1543,7 @@ public sealed partial class ZeppelinRuntime : Node
         // The shed pieces in the air: each with its velocity, its tumble axis and its seconds aloft.
         public List<(Node3D Piece, Vector3 Velocity, Vector3 Axis, float Life)> Falling { get; } = new();
 
-        // Parts a dead gas bag takes with it, each with the seconds it has left (DoomSection).
+        // Parts a dead gas bag or engine takes with it, each with the seconds it has left.
         public List<(float Left, DestructibleRegistry.Instance Part, int Shooter)> Doomed { get; } = new();
 
         // The sinking hull's keel has met the ground at one point, and then it lies along the ground.

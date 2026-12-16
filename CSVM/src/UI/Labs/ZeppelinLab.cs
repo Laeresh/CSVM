@@ -12,6 +12,7 @@ using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
+using CSVM.UI.Overlays;
 using CSVM.Utils;
 using Godot;
 using static System.FormattableString;
@@ -68,6 +69,8 @@ public sealed partial class ZeppelinLab : Node
     private Label? _readout;
     private CheckBox? _freeCamera;
     private CheckBox? _fight;
+    private CheckBox? _colliders;
+    private ColliderOverlay? _overlay;
     private SpectatorCamera? _spectator;
     private HullHook? _left;
     private Vector3 _heldVelocity;
@@ -133,6 +136,9 @@ public sealed partial class ZeppelinLab : Node
 
     /// <summary>Every damage pool standing on the hull, by name.</summary>
     public IReadOnlyCollection<DestructibleRegistry.Instance> Parts => _names.Keys;
+
+    // Built after the lab, so looked up on use.
+    private ColliderOverlay? Overlay => _overlay ??= GetParent()?.GetChildren().OfType<ColliderOverlay>().FirstOrDefault();
 
     public override void _Ready()
     {
@@ -432,6 +438,7 @@ public sealed partial class ZeppelinLab : Node
         Btn(rows, "Respawn", () => Respawn(_pick));
         _freeCamera = Check(rows, "Free camera", Looking, on => Look(on));
         _fight = Check(rows, "Fight", Fighting, Fight);
+        _colliders = Check(rows, "Colliders", Overlay?.Shown == true, _ => Overlay?.Toggle());
 
         if (Hooks.Count > 0)
         {
@@ -493,6 +500,7 @@ public sealed partial class ZeppelinLab : Node
         }
 
         _freeCamera!.SetPressedNoSignal(Looking);
+        _colliders!.SetPressedNoSignal(Overlay?.Shown == true);
         _fight!.SetPressedNoSignal(Fighting);
         _readout.Text = _note.Length > 0 ? _note
             : _hull == null ? $"{_pick.Class}: no hull"

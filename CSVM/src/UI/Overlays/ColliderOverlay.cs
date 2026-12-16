@@ -24,7 +24,7 @@ public sealed partial class ColliderOverlay : Node
     // Trimeshes bigger than this draw as their bounding box instead of their triangles: a
     // terrain tile's collider is tens of thousands of lines and tells you nothing an outline does
     // not. The count of boxed shapes is reported, never hidden.
-    private const int MaxShapeTris = 2000;
+    private const int MaxShapeTris = 3000;
 
     // And a total line budget across the whole overlay; past it every remaining shape is
     // boxed. A C5 city is ~8k clutter placements.
@@ -100,6 +100,9 @@ public sealed partial class ColliderOverlay : Node
     /// <summary><c>--collision=show</c>: open the overlay on the first frame, the scripted stand-in
     /// for the C press.</summary>
     public bool DebugShow { get; init; }
+
+    /// <summary>Whether the wireframes are drawn.</summary>
+    public bool Shown => _shown;
 
     /// <summary>The flown aircraft and their swept airframe hulls. Those are shape resources the
     /// flight code casts with directly, not scene nodes, so they are passed in rather than found.

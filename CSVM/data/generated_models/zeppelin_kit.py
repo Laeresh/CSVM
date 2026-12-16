@@ -556,8 +556,8 @@ def nacelle(H, at, side, seat=False, size="large"):
     return m
 
 
-def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
-    """Two struts from the envelope to a pod at at from below, one from above, and a walkway along the lower pair. They
+def strut_runs(H, at, side, f=(1.0, 1.0, 1.0)):
+    """The struts from the envelope to a pod at at as (foot, pod end, thickness): two from below, one from above. They
     meet the envelope a pod's reach under and over the pod, so they stand out from the flank and do not climb it."""
     x, y, z = at
     w, l, r = f
@@ -566,10 +566,16 @@ def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
     y0, yu = max(y - ENG_OUT * r, -edge), min(y + 0.8 * ENG_OUT * r, edge)
     feet = [(skin(y0, z + s * 5.0 * l), y0, z + s * 5.0 * l) for s in (-1, 1)]
     pod = [(x - side * 3.0 * w, y, z + s * 4.0 * l) for s in (-1, 1)]
-    for a, b in zip(feet, pod):
-        beam(m, a, b, k, 0.8 * r)
-    beam(m, (skin(yu, z), yu, z), (x - side * 1.0 * w, y + 3.0 * w, z), k, 0.6 * r)   # ends inside the pod
-    lattice(m, feet, pod, lace, 6, t=0.2 * r, lace=0.2 * r)
+    upper = ((skin(yu, z), yu, z), (x - side * 1.0 * w, y + 3.0 * w, z), 0.6 * r)   # ends inside the pod
+    return [(a, b, 0.8 * r) for a, b in zip(feet, pod)] + [upper]
+
+
+def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
+    """A pod's struts, and a walkway along the lower pair."""
+    runs, r = strut_runs(H, at, side, f), f[2]
+    for a, b, t in runs:
+        beam(m, a, b, k, t)
+    lattice(m, [a for a, _, _ in runs[:2]], [b for _, b, _ in runs[:2]], lace, 6, t=0.2 * r, lace=0.2 * r)
 
 
 # A turret on an engine stands this far over, and aft of, the nacelle's middle; the nacelle's back rises into a deck round it.
@@ -1562,6 +1568,29 @@ def freight_car(y0, z0):
     return y0 - FREIGHT_CAR[1], y0, z0 + FREIGHT_CAR[2], z0 + FREIGHT_CAR[2] + FREIGHT_CAR[0]
 
 
+def freight_legs(H, x, y0, z0, z1, loads):
+    """Each A-frame's two legs, (foot, head) fore and aft, a frame a bay a side but where a shed stands."""
+    top = y0 + FREIGHT_DECK
+    sheds = [(a, b) for kind, a, b in loads if kind == "shed"]
+    frames, out = int((z1 - z0) / FREIGHT_BAY), []
+    for i in range(frames):
+        z = z0 + (z1 - z0) * (i + 0.5) / frames
+        if any(a - 6.8 < z < b + 6.8 for a, b in sheds):
+            continue
+        for s in (-1, 1):
+            foot, head = s * (x - 0.4), s * min(x + 2.5, 0.7 * H.RX * H.prof(z))
+            yh = H.under(head, z) + 0.5
+            out.append([(V((foot, top, z + d * 6.6)), V((head, yh, z + d * 2.2))) for d in (-1, 1)])
+    return out
+
+
+def freight_cab(m, w, yb, yt, za, zb, nose=5.0):
+    """The control car's plates: a box drawn in at both ends."""
+    box(m, -w, w, yb, yt, za + nose, zb - nose, PL, top=False, bottom=True)
+    taper_box(m, w, yb, yt, za + nose, za, (0.6, 0.75), PL)
+    taper_box(m, w, yb, yt, zb - nose, zb, (0.6, 0.75), PL)
+
+
 def freight(m, H, x, y0, y1, z0, z1, loads, rng):
     """The freight gondola into m: the deck x either side of the middle from z0 to z1, its underside y0, hung from the
     envelope (over y1), and each load, (kind, from, to) along it. "tanks" are cylinders lashed end to end, as many as fit
@@ -1570,27 +1599,16 @@ def freight(m, H, x, y0, y1, z0, z1, loads, rng):
     box(m, -x, x, y0, top, z0, z1, PL, bottom=True)
     for s in (-1, 1):
         K.obox(m, (s * x, y0, (z0 + z1) / 2), (s, 0, 0), -(z1 - z0) / 2, (z1 - z0) / 2, 0.1, FREIGHT_DECK + 0.5, 0, 0.35, ST)
-    sheds = [(a, b) for kind, a, b in loads if kind == "shed"]
-    frames = int((z1 - z0) / FREIGHT_BAY)
-    for i in range(frames):
-        z = z0 + (z1 - z0) * (i + 0.5) / frames
-        if any(a - 6.8 < z < b + 6.8 for a, b in sheds):
-            continue
-        for s in (-1, 1):
-            foot, head = s * (x - 0.4), s * min(x + 2.5, 0.7 * H.RX * H.prof(z))
-            yh = H.under(head, z) + 0.5
-            legs = [(V((foot, top, z + d * 6.6)), V((head, yh, z + d * 2.2))) for d in (-1, 1)]
-            for p, q in legs:
-                beam(m, p, q, GI, 0.55)
-            for d in (0, 1):
-                (p, q), (r, t) = legs[d], legs[1 - d]
-                beam(m, p + (q - p) * 0.12, r + (t - r) * 0.62, GI, 0.3)
+    for legs in freight_legs(H, x, y0, z0, z1, loads):
+        for p, q in legs:
+            beam(m, p, q, GI, 0.55)
+        for d in (0, 1):
+            (p, q), (r, t) = legs[d], legs[1 - d]
+            beam(m, p + (q - p) * 0.12, r + (t - r) * 0.62, GI, 0.3)
     # The control car: plated, drawn in at both ends, glazed round its front.
     yb, yt, za, zb = freight_car(y0, z0)
     w, nose, h = 0.62 * x, 5.0, yt - yb
-    box(m, -w, w, yb, yt, za + nose, zb - nose, PL, top=False, bottom=True)
-    taper_box(m, w, yb, yt, za + nose, za, (0.6, 0.75), PL)
-    taper_box(m, w, yb, yt, zb - nose, zb, (0.6, 0.75), PL)
+    freight_cab(m, w, yb, yt, za, zb, nose)
     taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
     for s in (-1, 1):
         for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
@@ -1623,7 +1641,9 @@ def freight(m, H, x, y0, y1, z0, z1, loads, rng):
 def freight_hulls(x, y0, y1, z0, z1, loads):
     """The freight gondola's collision hulls: the deck, the control car and each load. A plane passes between the frames."""
     yb, yt, za, zb = freight_car(y0, z0)
-    return ([K.col_box(-x, x, y0, y0 + FREIGHT_DECK, z0, z1), K.col_box(-0.62 * x, 0.62 * x, yb, yt, za, zb)]
+    car = Mesh()
+    freight_cab(car, 0.62 * x, yb, yt, za, zb)
+    return ([K.col_box(-x, x, y0, y0 + FREIGHT_DECK, z0, z1), car]
             + [K.col_box(-x + 0.5, x - 0.5, y0 + FREIGHT_DECK, y1, a, b) for _, a, b in loads])
 
 
@@ -1641,6 +1661,25 @@ def tiers(x, y0, y1, z0, z1):
     return [(x * (1 - TIER_IN[1] * i), y1 - h * (i + 1), y1 - h * i, z0 + dz * i, z1 - dz * 1.4 * i) for i in range(n)]
 
 
+def tier_plan(w, yb, yt, za, zb):
+    """A deck's two rounded ends in plan, (x, z) from starboard round the nose, then from port round the tail."""
+    e, angles = TIER_NOSE * (yt - yb), np.radians(np.arange(0.0, 181.0, 18.0))
+    return ([(w * math.cos(t), za + e - e * math.sin(t)) for t in angles], [(-w * math.cos(t), zb - e + e * math.sin(t)) for t in angles])
+
+
+def tier_hulls(x, y0, y1, z0, z1):
+    """Each deck's hull: its plan from floor to roof."""
+    out = []
+    for tier in tiers(x, y0, y1, z0, z1):
+        m, plan = Mesh(), sum(tier_plan(*tier), [])
+        for y, up in ((tier[1], -1), (tier[2], 1)):
+            poly(m, [(px, y, pz) for px, pz in plan], 0, (0, up, 0))
+        for (px, pz), (qx, qz) in zip(plan, plan[1:] + plan[:1]):
+            poly(m, [(px, tier[1], pz), (qx, tier[1], qz), (qx, tier[2], qz), (px, tier[2], pz)], 0, np.cross((qx - px, 0.0, qz - pz), UP))
+        out.append(m)
+    return out
+
+
 def tiered(m, H, x, y0, y1, z0, z1):
     """The tiered gondola into m: each deck a plated body rounded at both ends, a row of windows all the way round it and
     a white sill standing proud round its floor. A canvas fairing closes the top deck to the envelope."""
@@ -1648,9 +1687,7 @@ def tiered(m, H, x, y0, y1, z0, z1):
         h, e = yt - yb, TIER_NOSE * (yt - yb)
         a, b = za + e, zb - e
         n = max(1, round((b - a) / 3.4))
-        angles = np.radians(np.arange(0.0, 181.0, 18.0))
-        ahead = [(w * math.cos(t), a - e * math.sin(t)) for t in angles]        # starboard round the nose to port
-        astern = [(-w * math.cos(t), b + e * math.sin(t)) for t in angles]      # port round the tail to starboard
+        ahead, astern = tier_plan(w, yb, yt, za, zb)
         along = lambda s, p, q: [(s * w, p + (q - p) * j / n) for j in range(1, n)]
         plan = ahead + along(-1, a, b) + astern + along(1, b, a)
         for y, out in ((yb, -1), (yt, 1)):
@@ -1667,6 +1704,13 @@ def tiered(m, H, x, y0, y1, z0, z1):
             if i == 0:
                 rise = [V((c[0], max(yt, H.under(c[0], c[2]) + 0.8), c[2])) for c in (p, q)]
                 poly(m, [V((p[0], yt, p[2])), V((q[0], yt, q[2])), rise[1], rise[0]], CV, out)
+
+
+def plates(m):
+    """Mesh m's plated, canvas and glazed faces, its hull: a solid part's hull is its own skin without its trim."""
+    out = Mesh()
+    out.faces = [f for f in m.faces if f[2] in (PL, CV, GL)]
+    return out
 
 
 def mast(m, H, z, up):
@@ -1692,8 +1736,9 @@ def mast(m, H, z, up):
 
 
 def mast_hull(H, z, up):
-    y = -H.under(0.0, z) if up > 0 else H.under(0.0, z)
-    return K.col_box(-1.5, 1.5, *sorted((y, y + up * 0.42 * H.RY)), z - 7.0, z + 10.5)
+    m = Mesh()
+    mast(m, H, z, up)
+    return plates(m)
 
 
 # ---- the battery: a plated casemate on the flank, its gun ports shut by doors hinged along their tops, and a gun
