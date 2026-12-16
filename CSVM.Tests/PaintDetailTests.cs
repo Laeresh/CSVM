@@ -183,7 +183,7 @@ public class PaintDetailTests
             Assert.True(Under(false) > Under(true), $"{Under(false)} {Under(true)}");
         }
 
-        Assert.InRange(metal.Min(), 120, 200);
+        Assert.InRange(metal.Min(), 90, 160);
         Assert.True(metal.Max() - metal.Min() < 20, string.Join(" ", metal));
     }
 
@@ -246,7 +246,7 @@ public class PaintDetailTests
         document.End();
         var worn = Put(document, new PaintTarget(Wing)).Where(t => t.A > 200).ToList();
         Assert.True(worn.Count > 400);
-        Assert.All(worn, t => Assert.InRange(document.Pick(top, t.X, t.Y)!.Value.Finished.G, 70, 255));
+        Assert.All(worn, t => Assert.InRange(document.Pick(top, t.X, t.Y)!.Value.Finished.G, 45, 255));
     }
 
     [Fact]

@@ -24,11 +24,11 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
 {
     // TUNE: how strongly each covers what lies below it, by eye beside the original's own rivets and lines. What worn metal
     // leaves keeps it from looking like flat grey paint.
-    private const float Head = 0.8f, Rim = 0.45f, Core = 0.5f, Glint = 0.3f, Bare = 0.92f;
+    private const float Head = 0.8f, Rim = 0.45f, Core = 0.5f, Glint = 0.3f, Bare = 0.95f;
 
     // TUNE: the grey of bare metal, how far its mottling and its scratches go, and the grey where the paint breaks off. Metal
     // with half of the next two has to stay within 255.
-    private const float Metal = 182f, Mottle = 55f, Scratch = 70f, Broken = 35f;
+    private const float Metal = 138f, Mottle = 50f, Scratch = 70f, Broken = 20f;
 
     // TUNE: the sizes in metres of the wear's flakes, coarse to fine.
     private static readonly (float Size, float Share)[] Flakes = { (0.06f, 0.5f), (0.025f, 0.3f), (0.01f, 0.2f) };

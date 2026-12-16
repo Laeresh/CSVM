@@ -1021,9 +1021,11 @@ it changes.
   the metal, but it goes under free paint and artwork, so a painted stripe could not wear. It takes the player's own zones along, so an
   eraser could not give them back, and one stroke would fill up to four layers. In the free paint, undo, the eraser, linked places,
   the polygon and the export work as they are, and the file format is unchanged.
-- **The look.** 92 % cover at most. At 85 % the metal was visibly pink on red paint. A slow mottling and scratches of 7 mm by 12 cm along
-  the plane vary the grey, and the paint's edge is a darker rim. All of it is worked out from the place, so nothing of the original gets
-  into a job. Cover and grey rise together, or an earlier piece of a stroke would leave its dark rim inside a later one.
+- **The look.** A middle grey of 138 of 255, 95 % cover at most. A grey of 182 read nearly white on a lit wing from a distance, like snow,
+  and one of 105 is lost on the dark side of the body. At 85 % cover the metal was visibly pink on red paint. A slow mottling (25 either
+  way) and scratches of 7 mm by 12 cm along the plane (35 either way) vary the grey, and the paint's edge is a rim of 20. All of it
+  is worked out from the place, so nothing of the original gets into a job. Cover and grey rise together, or an earlier piece of a
+  stroke would leave its dark rim inside a later one.
 - **Eraser.** The eraser works on the picked ink's layer. Picked right after a detail brush, with no item picked, it now changes the ink to
   that brush's layer.
 - **Cost.** A stroke looked at texels up to 1.5 times its width away, and wear and smoothing reach half of it. With the true reach, on the
