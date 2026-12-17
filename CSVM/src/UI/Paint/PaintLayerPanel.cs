@@ -35,7 +35,11 @@ internal sealed partial class PaintLayerPanel : PanelContainer
             int slot = i;
             var button = _colours[i] = Picker();
             // On the close and not while dragging: each change paints every texture of the plane again.
-            button.PopupClosed += () => ColourPicked?.Invoke(slot, new[] { (byte)button.Color.R8, (byte)button.Color.G8, (byte)button.Color.B8 });
+            button.PopupClosed += () =>
+            {
+                ColourPicked?.Invoke(slot, new[] { (byte)button.Color.R8, (byte)button.Color.G8, (byte)button.Color.B8 });
+                InkPicked?.Invoke();
+            };
             pickers.AddChild(button);
             Ink(zones, PaintInk.Zone1 + i, (i + 1).ToString(CultureInfo.InvariantCulture));
         }
@@ -49,6 +53,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
             _pen.Colour = ((byte)colour.R8, (byte)colour.G8, (byte)colour.B8);
             _pen.Ink = PaintInk.Paint;
         };
+        _free.PopupClosed += () => InkPicked?.Invoke();
         var surface = Row();
         Ink(surface, PaintInk.Light, Lines.Text("paint.light"));
         Ink(surface, PaintInk.Dark, Lines.Text("paint.dark"));
@@ -75,6 +80,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
 
     /// <summary>Raised with the slot, 0 to 2, and its red, green and blue when a picker closes.</summary>
     public event Action<int, byte[]>? ColourPicked;
+
+    /// <summary>Raised when an ink's button was pressed or a colour picker closed.</summary>
+    public event Action? InkPicked;
 
     public event Action<PaintViewKind>? ViewPicked;
 
@@ -179,7 +187,11 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         return row;
     }
 
-    private void Ink(HBoxContainer row, PaintInk ink, string text) => row.AddChild(_inks[ink] = Toggle(text, _inkGroup, () => _pen.Ink = ink));
+    private void Ink(HBoxContainer row, PaintInk ink, string text) => row.AddChild(_inks[ink] = Toggle(text, _inkGroup, () =>
+    {
+        _pen.Ink = ink;
+        InkPicked?.Invoke();
+    }));
 
     private void View(PaintViewKind kind, string text) => _flat.AddChild(_views[kind] = Toggle(text, _viewGroup, () => ViewPicked?.Invoke(kind)));
 

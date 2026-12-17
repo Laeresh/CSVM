@@ -65,7 +65,7 @@ job opens. From the command line you start at the list of your jobs, **Paint Job
 | + and -, Ctrl+0 | Zoom, show the whole plane |
 | Number pad 1, 3, 7 | Straight view from the front, the right, the top. With Ctrl: back, left, bottom. |
 | Delete | Remove the picked item |
-| Enter, Escape | Let the picked item go |
+| Enter, Escape | Let the picked item go. Without one, Enter closes and then fills a polygon, and Escape removes it. |
 
 **Light** and **Dark** are two more colours. They brighten and darken the plane's surface and keep
 the colour below.
@@ -90,7 +90,7 @@ run across everything in view.
 ### Polygon
 
 Click points around an area, then press Enter or click the first point. While the area is closed, every
-tool paints only inside it, and Fill fills all of it. A new text, picture or shape is cut to it. Drag a
+tool paints only inside it. Press Enter again to fill all of it with the picked colour. A new text, picture or shape is cut to it. Drag a
 point to change the area, press Backspace to take the last point back, and Escape to remove the area.
 
 ### Rivets, seams and wear

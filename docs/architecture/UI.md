@@ -149,7 +149,7 @@ through `PaintTool.Brush` and `Cursor`. `PaintToolBar.Pick` hands that layer to 
 ## src/UI/Paint/PaintSelection.cs
 The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
 one as it stands in a view. `PaintPlaneHand` cuts every projection to it, `PaintHand` every flat stroke, and
-`PaintItemHand.Place` every new item. The hatching on the plane asks for a point every 3 pixels on another thread, the flat
+`PaintItemHand.Place` every new item. Enter fills a closed one (`PaintPlaneHand.Fill`). The hatching on the plane asks for a point every 3 pixels on another thread, the flat
 view's takes the exact masks once the outline rests. Suite `paint-polygon`.
 
 ## src/UI/Paint/PaintPen.cs

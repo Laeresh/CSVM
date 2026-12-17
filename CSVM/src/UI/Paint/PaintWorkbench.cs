@@ -66,6 +66,14 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Outside = new PaintOutsideHand(this);
         Layers.Surface.Reset.Pressed += ResetSurface;
         Layers.ViewPicked += Look;
+        Layers.InkPicked += () =>
+        {
+            // So the next Enter fills the outline and does not press that button again.
+            if (Selection.Closed)
+            {
+                Plane.Frame.GrabFocus();
+            }
+        };
         Layers.Outline.Toggled += on => Texture.ShowsOutline = on;
         Layers.Fitting.Pressed += Fit;
         Layers.Texture.Toggled += ShowTextures;

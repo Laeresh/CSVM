@@ -91,7 +91,7 @@ the plane changes what lies inside.
 | Close | Enter, or a click on the first point, which is the larger one. The points can still be dragged. |
 | Take back | Backspace or Ctrl+Z removes the last point while the outline is open. Once it is closed, Backspace opens it again and Ctrl+Z is the paint's undo. Points are no undo step of the paint. |
 | Clear | Escape, with any tool. A picked item is let go first. |
-| Paint | Every tool stays inside the closed outline, on the flat view too. Fill fills all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
+| Paint | Every tool stays inside the closed outline, on the flat view too. Enter, with any tool, and Fill fill all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
 | Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
 | Flat view | Shows the area and sets no points. |
 

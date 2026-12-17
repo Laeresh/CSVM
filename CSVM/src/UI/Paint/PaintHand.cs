@@ -187,7 +187,7 @@ internal sealed partial class PaintHand : Node
 
         if (key.Keycode is Key.Enter or Key.KpEnter)
         {
-            return Items.Drop() || (Polygon && _bench.Selection.Close());
+            return Items.Drop() || (Polygon && _bench.Selection.Close()) || _plane.Fill();
         }
 
         if (key.Keycode == Key.Escape)

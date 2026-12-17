@@ -76,6 +76,21 @@ internal sealed class PaintPlaneHand
         _bench.Plane.Redraw();
     }
 
+    /// <summary>Fills the closed outline with the picked ink as one undo step, whatever the tool. False without one.</summary>
+    public bool Fill()
+    {
+        if (_bench.Document is not { } document || _bench.Plane.View is not { } view || _bench.Selection.Clip(view) is not { } clip || _bench.Plane.Faces is not { } plane)
+        {
+            return false;
+        }
+
+        bool linked = _bench.Layers.Surface.Linked;
+        Begin(document, _bench.Pen.Brush(false));
+        Project(document, stop => clip.Cover(plane, linked, stop));
+        _queue.Add(() => End(document));
+        return true;
+    }
+
     private void Press(Vector2 at)
     {
         if (_stroke != null || _bench.Document is not { } document || _bench.Tools.Tool is not { } tool || _bench.Plane.View is not { } view || _bench.Plane.Faces is not { } plane)
@@ -95,12 +110,7 @@ internal sealed class PaintPlaneHand
 
         if (tool.Paints)
         {
-            var brush = tool.Brush(_bench.Pen);
-            _queue.Add(() =>
-            {
-                document.Begin(brush);
-                (_painted, _full) = (false, false);
-            });
+            Begin(document, tool.Brush(_bench.Pen));
         }
 
         var clip = _bench.Selection.Clip(view);
@@ -111,6 +121,12 @@ internal sealed class PaintPlaneHand
         _bench.Plane.Held = true;
         tool.Press(aim, at);
     }
+
+    private void Begin(PaintDocument document, PaintBrush brush) => _queue.Add(() =>
+    {
+        document.Begin(brush);
+        (_painted, _full) = (false, false);
+    });
 
     private void Project(PaintDocument document, PaintProject work) => _queue.Add(stop => work(stop), masks =>
     {

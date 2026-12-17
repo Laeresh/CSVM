@@ -6,6 +6,7 @@ using System.Threading;
 using CSVM.Mech3;
 using CSVM.UI.Hangar;
 using CSVM.UI.Paint;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -20,13 +21,14 @@ internal static class PaintPolygonSuites
 
     [Suite("paint-polygon",
         "the paint editor's polygon tool, by input events: clicked points stay on the plane as it turns, and a drag, Backspace, Ctrl+Z, "
-        + "Escape, Enter and a click on the first point do what they say. The closed outline, across fuselage and wing, fills in one "
+        + "Escape, Enter and a click on the first point do what they say. Enter then fills it with an ink just clicked. The closed outline, across fuselage and wing, fills in one "
         + "undo step to its edge, on the flat view too, and keeps the brush, the eraser, the shapes and an image inside. The image "
         + "moves within its cut and comes back from a save with it. Straight from the left it works through the long lens")]
     internal static void Polygon(TestContext ctx) => PaintToolSuites.Open(ctx, "paint-polygon", 2, flat =>
     {
         var hand = new PaintPlaneSuites.PlaneHand(flat);
         CheckPoints(ctx, hand, Corners(hand));
+        CheckEnter(ctx, hand, Corners(hand));
         CheckInside(ctx, hand, Corners(hand));
         CheckFlat(ctx, hand);
         CheckCut(ctx, hand);
@@ -188,6 +190,23 @@ internal static class PaintPolygonSuites
         bool open = !area.Closed && area.Points.Count == 4;
         hand.Flat.Key(Key.Enter);
         ctx.Check(open && area.Closed, $"Backspace opens it and Enter closes it");
+    }
+
+    private static void CheckEnter(TestContext ctx, PaintPlaneSuites.PlaneHand hand, Vector2[] corners)
+    {
+        var bench = hand.Bench;
+        Outline(hand, corners);
+        hand.Ink(40, 200, 60, 12);
+        var ink = bench.Layers.FindChildren("*", "Button", owned: false).OfType<Button>().First(b => b.Text == Lines.Text("paint.free_paint"));
+        ink.GrabFocus();
+        Press(ink);
+        hand.Flat.Key(Key.Enter);
+        bench.Settle();
+        hand.Step();
+        var (inside, bare, beyond) = Count(hand, bench.Selection.Clip(hand.View)!);
+        ctx.Check(inside > 20 && bare == 0 && beyond == 0, $"with an ink just clicked, Enter fills the closed outline and no more ({inside} in, {bare} bare, {beyond} out)");
+        hand.Flat.Key(Key.Z, ctrl: true);
+        ctx.Check(!hand.Document.CanUndo && bench.Selection.Closed, $"as one undo step, and the outline stays");
     }
 
     // Counts the places of the view that show the pen's colour, well inside and well outside the outline. The wings' edge repeats
