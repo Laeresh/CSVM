@@ -6129,10 +6129,10 @@ internal static class CareerSuites
             .Where(m => m.IsVisibleInTree() && hull.GetPathTo(m).ToString() is var path && (path.Contains("collision", StringComparison.Ordinal) || path.Contains('@', StringComparison.Ordinal) || (path.StartsWith("mid", StringComparison.Ordinal) && m.VisibilityRangeBegin <= 0f)))
             .Select(m => hull.GetPathTo(m).ToString()).ToList();
         var stray = Stray(host);
-        var ranged = host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.VisibilityRangeBegin + m.VisibilityRangeEnd > 0f)
+        var ranged = host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.VisibilityRangeBegin + m.VisibilityRangeEnd > 0f && !host.GetPathTo(m).GetName(0).ToString().StartsWith("aagun", StringComparison.Ordinal))
             .Select(m => (m.GlobalTransform * m.CustomAabb).GetCenter()).ToList();
         float spread = ranged.Max(c => c.DistanceTo(ranged[0]));
-        ctx.Check(spread < 1f, $"every mesh of the hull ranges from one point, so its stand-ins switch whole ({spread:0.0} m apart)");
+        ctx.Check(spread < 1f, $"every mesh of the hull but its turrets' ranges from one point, so its stand-ins switch whole ({spread:0.0} m apart)");
         ctx.Check(host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Any(m => m.IsVisibleInTree() && host.GetPathTo(m).ToString().StartsWith("fins", StringComparison.Ordinal) && m.VisibilityRangeEnd == 0f),
             $"the tail stays drawn beside the stand-ins, which hold none");
         ctx.Check(stray.Count == 0, $"no collision hull and no unranged stand-in is drawn [{string.Join(", ", stray.Take(6))}]");

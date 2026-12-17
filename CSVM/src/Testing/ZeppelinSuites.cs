@@ -1582,7 +1582,7 @@ internal static class ZeppelinSuites
         + "out for a plane put on its approach, takes it in the hook-on volume and lets it go without taking it straight back, an animation "
         + "plays to its end and back, a destroyed part's pool is spent, the free camera holds the plane and hands it back its speed, and what a "
         + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
-        + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, and holds it again once the lab ends the fight")]
+        + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight")]
     internal static void ZeppelinLabFlag(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
@@ -1615,6 +1615,7 @@ internal static class ZeppelinSuites
                 Hold(session, hull, Abeam, 25f);
                 ctx.Check(plane.InPlay && Shots() > seen && zeps.BroadsideShotsOf("paladin") == 0,
                     $"under the free camera the held plane takes {Shots() - seen} more round(s)' fire and stays in play ({plane.InPlay}), the broadside firing {zeps.BroadsideShotsOf("paladin")} at it");
+                HoldsOutsideArc(ctx, session, hull, turrets[0]);
                 lab.Look(false);
                 ctx.Check(plane.Damage != null, $"the view given back, the plane can be hurt again");
                 // The plane's .70 gun fires every 0.166 s, and half that rate is every 0.332 s.
@@ -2356,6 +2357,22 @@ internal static class ZeppelinSuites
         Hold(session, host, () => InArc(turret), 20f, () => turret.ShotsFired > 0);
         ctx.Check(turret.ShotsFired > 0 && turret.Weapon.Id == weapon,
             $"{host.Name}'s {turret.Site?.GetMeta("part")} fires {turret.ShotsFired} round(s) of {turret.Weapon.Id} ({weapon} wanted) at the player in its arc (gate {turret.Gate})");
+    }
+
+    // A flank turret holds its fire at a plane under its nacelle and at one across the hull.
+    private static void HoldsOutsideArc(TestContext ctx, Launch.GameSession session, Node3D host, TurretController turret)
+    {
+        var at = turret.Site!.Position;
+        var plane = session.Rigs[0].Controller!;
+        foreach (var (where, to) in new[] { ("under it", Vector3.Down), ("across the hull", new Vector3(-Mathf.Sign(at.X), 0.2f, 0f).Normalized()) })
+        {
+            Vector3 Plane() => turret.Site.GlobalPosition + (host.GlobalBasis * to * 200f);
+            Hold(session, host, Plane, 2f);
+            int spent = turret.ShotsFired;
+            Hold(session, host, Plane, 15f);
+            ctx.Check(turret.Alive && ReferenceEquals(turret.TargetSource, plane) && turret.ShotsFired == spent,
+                $"{host.Name}'s {turret.Site.GetMeta("part")} fires {turret.ShotsFired - spent} round(s) at the player {where} (gate {turret.Gate})");
+        }
     }
 
     // The hull's shared reserve is spent down to keep. Its bays' doors then open on the sim clock, and its owner's

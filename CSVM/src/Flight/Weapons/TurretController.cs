@@ -95,6 +95,10 @@ public sealed class TurretController
     /// <summary>The site meta holding an emplacement's barrel count, which divides its refire window.</summary>
     public const string BarrelsMeta = "barrels";
 
+    /// <summary>The site meta holding an emplacement's own arcs, (pitch min, pitch max, yaw min, yaw max) in degrees, in
+    /// place of its entry's (<see cref="TurretDef.WithArc"/>).</summary>
+    public const string ArcMeta = "arc";
+
     // WorldBlocksEmplacementLine's ray and its empty exclusion, shared by every emplacement.
     private static PhysicsRayQueryParameters3D? _emplacementRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
@@ -461,7 +465,8 @@ public sealed class TurretController
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
                     // No host, so no IWorldQuery either: an emplacement's line of sight goes
                     // through WorldRayBlocked, which skips the gun's own mounting clutter.
-                    var gunner = new TurretController(def, own, host: null, worldQuery: null, pool,
+                    var arc = site.HasMeta(ArcMeta) ? site.GetMeta(ArcMeta).AsVector4() : default;
+                    var gunner = new TurretController(site.HasMeta(ArcMeta) ? def.WithArc(arc.X, arc.Y, arc.Z, arc.W) : def, own, host: null, worldQuery: null, pool,
                         yaw, pitch, fps.ToArray(), rng, def.TeamId,
                         def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices);
 
@@ -706,7 +711,7 @@ public sealed class TurretController
             Gate = TurretGate.Blocked;
             return;
         }
-        if (BarrelLocal.Dot(solvedLocal) < FireGateCos)
+        if (BarrelLocal.Dot(solvedLocal) < FireGateCos || (Def.HoldsOutsideArc && desired.Dot(solvedLocal) < 0.9999f))
         {
             Gate = TurretGate.Slewing;
             return;

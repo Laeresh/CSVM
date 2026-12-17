@@ -213,8 +213,7 @@ public static class ZeppelinRigger
         static string Stem(string name) => name.TrimEnd("0123456789".ToCharArray());
         static int Number(string name) => name.Length == Stem(name).Length ? 0 : int.Parse(name[Stem(name).Length..], System.Globalization.CultureInfo.InvariantCulture);
         var register = Kinds.Select(k => k.Rig(cls, hull, names.Where(n => k.Node.IsMatch(n)).OrderBy(Stem, StringComparer.Ordinal).ThenBy(Number).ToList())).ToList();
-        if (!chapterGuns)
-            Arm(cls, hull);
+        Arm(cls, hull, chapterGuns);
         Ranged(hull);
         Woven(hull);
         Burning(hull);
@@ -241,13 +240,16 @@ public static class ZeppelinRigger
     // A gun or flak turret i fires the weapon of the class's i-th turret of its kind, two barrels' worth on a double turret.
     // The site carries both for the gunner's build (TurretController.WeaponMeta); without them it fires the chapter's AA gun.
     // An engine turret's site names the nacelle it stands on: the j-th of them stands on the record's j-th engine.
-    private static void Arm(ZeppelinClass cls, Node3D hull)
+    private static void Arm(ZeppelinClass cls, Node3D hull, bool chapterGuns)
     {
         foreach (var site in hull.GetChildren().OfType<Node3D>().Where(n => n.HasMeta("part")))
         {
             string part = site.GetMeta("part").AsString();
             var (mount, listed) = cls.Turrets.Select((t, n) => (t, n)).Where(m => m.t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
                 .ElementAt(int.Parse(part[(part.LastIndexOf("turret", StringComparison.Ordinal) + "turret".Length)..], System.Globalization.CultureInfo.InvariantCulture));
+            site.SetMeta(TurretController.ArcMeta, Arc(mount.Place, site.Position.X));
+            if (chapterGuns)
+                continue;
             site.SetMeta(TurretController.WeaponMeta, mount.Weapon);
             site.SetMeta(TurretController.BarrelsMeta, mount.Barrels);
             if (mount.Place == "engine")
@@ -257,6 +259,16 @@ public static class ZeppelinRigger
             }
         }
     }
+
+    // The arcs the original's zeppelin turrets take at the same places (docs/formats/turrets.md), in the site's frame.
+    // MSG_TUR_LEFT and RIGHT stand on a flank, MSG_TUR_NOSE at either end, MSG_TUR_TOP on the spine. A gondola's site hangs
+    // upside down, which turns the top's elevations into MSG_TUR_BELLY's.
+    private static Vector4 Arc(string place, float x) => place switch
+    {
+        "engine" or "outrigger" or "pod" => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
+        "nose" or "tail" => new(-22.5f, 85f, -90f, 90f),
+        _ => new(-30f, 60f, 0f, 0f),
+    };
 
     private static Action<AnimRuntime> Turrets(ZeppelinClass cls, Node3D hull, List<string> turrets, string prefix)
     {
@@ -433,12 +445,14 @@ public static class ZeppelinRigger
     private static void Ranged(Node3D hull)
     {
         // Godot ranges a mesh from its own box's middle. Every mesh takes the hull's box, so the whole hull switches at once.
+        // A turret keeps its own box, since the hull's would swing with it as it turns.
         var meshes = hull.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
         var whole = meshes.Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
         foreach (var mesh in meshes)
         {
-            mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
             string top = hull.GetPathTo(mesh).GetName(0);
+            if (!top.StartsWith("aagun", StringComparison.Ordinal))
+                mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
             (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : top.StartsWith("fins", StringComparison.Ordinal) ? (0f, 0f) : (0f, MidRange);
         }
     }

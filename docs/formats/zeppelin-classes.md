@@ -90,7 +90,20 @@ Each turret is a pool of the class's turret hit points and goes quiet when its p
 turret fires from one muzzle between its barrels at half its gunner's refire window, the rate the original
 gives a twin turret slot ([loadouts.md](loadouts.md), "Turrets"). The gunner is the chapter's AA gun entry
 (`MSG_TUR_AAA`), whose `aagun**` pattern binds every turret's site; the rigger names the weapon and barrel
-count on the site, and its range, arcs, scatter and refire window are that entry's.
+count on the site, and its range, scatter and refire window are that entry's.
+
+**Firing arcs.** The entry authors no arcs, so the rigger names each mount's own on its site, the arcs the original's
+zeppelin turrets take at the same places ([turrets.md](turrets.md)). Elevation is from the horizon, traverse from dead
+ahead, astern at the tail:
+
+| Place | Elevation | Traverse | The original's entry |
+|---|---|---|---|
+| `engine`, `outrigger`, `pod` | 30° down to 55° up | outboard, from 10° past dead ahead to 170° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT` |
+| `nose`, `tail` | 22.5° down to 85° up | 90° to either side | `MSG_TUR_NOSE` |
+| `dorsal` | 30° down to 60° up | all round | `MSG_TUR_TOP` |
+| `gondola` | 60° down to 30° up | all round | `MSG_TUR_BELLY` |
+
+A turret holds its fire at a target outside its arcs, where the original's still fires up to 15° past an end stop.
 
 **Where a mount lands.** The generator numbers gun turrets `turret<n>` and flak turrets `flak_turret<n>`,
 each kind from 0 in the class file's order, and the rigger reads them back in the same order, so turret
@@ -106,13 +119,11 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
 | `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
 
-A turret rests looking where its barrels point, ahead except at the tail. A gun turret's cupola is a glazed
+A turret rests at the middle of its arcs: outboard on a flank, ahead elsewhere, astern at the tail. A gun turret's cupola is a glazed
 ball on a steel ring that turns in the seat's collar: the ball, 2 m in radius about a point 1 m over the traverse
 pivot, is lofted about the trunnion axis and framed in raised steel ribs round panes of glass, with a steel boss
 over each trunnion and a dark slot 2.2 m wide that runs from the ring up its front and 15° past its crown. The guns
-elevate in the slot. The turret entry the gunner binds (`ai.zrd`'s `MSG_TUR_AAA`) authors no `PITCH`, so the guns
-take any elevation from straight down to straight up; they stay in the slot from 17° down to straight up, and below
-17° down they meet the seat's collar. The cupola's metal is bare steel under every livery, never the owner's painted
+elevate in the slot. They stay in it from 17° down to straight up, and below 17° down they meet the seat's collar. The cupola's metal is bare steel under every livery, never the owner's painted
 plate. A flak turret is a low drum holding a rack of six rockets.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
