@@ -411,6 +411,7 @@ public partial class Launcher : Node3D
 
         // After the options directory is settled, since both read the saved options.
         LiveSettings.ApplyWindowAtLaunch(_spec, GetWindow());
+        WindowResizeGuard.Install();
 
         // --debug-anim opens the call-site gates of the anim and sound families, so it is also the
         // legacy spelling of their console filter; an explicit --log= is applied after it and can
@@ -1050,6 +1051,7 @@ public partial class Launcher : Node3D
     public override void _ExitTree()
     {
         Log.WriteDirect();
+        WindowResizeGuard.Remove();
         // A quit during a test flight finds the editor off the tree, where no one else frees it.
         if (_editor != null && IsInstanceValid(_editor) && _editor.GetParent() == null)
         {

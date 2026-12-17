@@ -700,6 +700,13 @@ search radius takes the cascade's world-space near plane against a view-space de
 drawn in the main world, pays at every pixel: at 3072x3264 per eye Ultra cost 20-43 ms where `low` costs 5.7-6.3. A setting's
 own flag beats the profile, `--xr-quality=flat` keeps the flat words, `--xr-foveation=on` sets the root's VRS mode to XR
 (about -0.9 ms at 3072x3264, but the night city's window textures drop toward coarser mips at each eye's edge, hence off). The shadow trap is `docs/verification.md` PERF-49.
+## src/Utils/WindowResizeGuard.cs
+Stands before the engine's window procedure on Windows and lets the render thread finish before the window takes a new size.
+Godot 4.7 writes the surface's size from the window's thread without a lock (`RenderingContextDriverVulkan::surface_set_size`), and
+`RenderingDevice::draw_list_begin_for_screen` reads it after the frame's image is acquired, so a window that grows in between is drawn
+past its image ("WIDTH CT Violation" in the Windows event log, then a lost device). `Launcher` installs it once the window has its
+launch size and removes it first thing at teardown. `render-thread-handoffs` checks it.
+
 ## src/Utils/ScriptedWindow.cs
 Win32-only window hiding for scripted runs: `ScriptedWindow.Hide()` calls `ShowWindow(SW_HIDE)` on
 the native window handle. Fully static, one call site in `Launcher._Ready` right after the `--det`

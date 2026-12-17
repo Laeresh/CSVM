@@ -27,8 +27,9 @@ internal static class PaintLook
     /// <summary>The outline of a surface or a place on the plane.</summary>
     public static Color Place { get; } = new(1f, 0.85f, 0.2f);
 
-    /// <summary>The scale a window of <paramref name="size"/> takes.</summary>
-    public static float ScaleFor(Vector2 size) => Math.Clamp(Math.Min(size.X / 1280f, size.Y / 720f), 0.75f, 6f);
+    /// <summary>The scale a window of <paramref name="size"/> takes. It goes in steps, since a new theme takes some 50 ms and a
+    /// window that is dragged larger passes every size.</summary>
+    public static float ScaleFor(Vector2 size) => Math.Clamp(MathF.Floor(Math.Min(size.X / 1280f, size.Y / 720f) * 16f) / 16f, 0.75f, 6f);
 
     public static Theme ThemeFor(float scale)
     {
