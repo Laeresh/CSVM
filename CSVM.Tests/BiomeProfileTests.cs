@@ -436,23 +436,4 @@ public class BiomeProfileTests
             WeatherRig.NightOff = false;
         }
     }
-
-    /// <summary>A career sortie over Appalachia rolls each of its four states on about a quarter of its contract seeds. A seed
-    /// rolls one state every time. A sortie over a chapter or another biome flies no state of its own, so it keeps the
-    /// chapter weather its contract rolls.</summary>
-    [Fact]
-    public void ACareerSortieRollsTheBiomesOwnSky()
-    {
-        var cli = SessionSpec.Parse(Array.Empty<string>());
-        SessionSpec Sortie(ulong seed, string? biome) => SessionSpec.FromCareer(cli, biome == null ? "C2" : BiomeProfile.Named(biome)!.Chapter,
-            new CareerSortieSpec((int)CSVM.Session.Career.JobType.Patrol, 1, seed, 0, Generated: biome == null ? null : new GeneratedStage(biome, 1, false)),
-            new[] { "player_bhawk" });
-        var rolled = Enumerable.Range(1, 400).Select(s => Sortie((ulong)s * 7919UL, "appalachia").World.Sky).ToList();
-        Assert.All(BiomeProfile.Named("appalachia")!.Sky.States, state => Assert.InRange(rolled.Count(s => s == state.Name), 70, 130));
-        Assert.Equal(rolled[17], Sortie(18UL * 7919UL, "appalachia").World.Sky);
-        foreach (string? other in new[] { null, "plains", "desert", "islands" })
-        {
-            Assert.All(Enumerable.Range(1, 50), s => Assert.Null(Sortie((ulong)s, other).World.Sky));
-        }
-    }
 }

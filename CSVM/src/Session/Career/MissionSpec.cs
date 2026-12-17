@@ -287,6 +287,10 @@ public sealed record MissionSpec
     /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
     public string? WeatherMission { get; init; }
 
+    /// <summary>Whether the sortie flies the night its contract rolled (<see cref="ContractModifiers.RolledNight"/>), which pays
+    /// as a weather does.</summary>
+    public bool RolledNight { get; init; }
+
     /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
     /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is
     /// settled at the ending.</summary>

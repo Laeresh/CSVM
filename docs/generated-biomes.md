@@ -44,8 +44,9 @@ the shared tables hold chapters only. A biome whose `sky.states` is empty still 
 weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics. Each entry of
 `sky.states` is a `name` and a `time`, one of `dawn`, `day`, `dusk` and `night`. Several states may share a time, the
 first listed being that time's default, and a profile listing any state lists a day one. A stage flies the default
-day, or the state `--sky=<state>` names. A career sortie over the biome rolls one of its states on its contract seed,
-every state as likely, in place of the chapter weather its contract rolls. A state is night by its time, whatever its
+day, or the state `--sky=<state>` names. A career contract over the biome rolls its time and then one of that time's
+states (`ContractModifiers.SkyOf`), and rolls no chapter weather; a time the biome lists no state of flies its default
+day. A state is night by its time, whatever its
 fog colour, and stays night with the volumetric clouds on. A night state's dome draws a moon where the sun would stand,
 stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. A dusk or dawn state
 draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's colours show. Night keeps the fog range

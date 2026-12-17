@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the career
 
-11. ☐ The time roll, the board line and the night pay
+11. ☑ The time roll, the board line and the night pay
 12. ☐ Air races at any time, with floodlit gates
 13. ☐ A time choice in the scenario editor
 14. ☐ Shorter AI, turret and flak ranges on a career night
@@ -519,7 +519,31 @@ sky each biome flies.
 
 # Wave C, the career
 
-## C11 ☐ The time roll, the board line and the night pay
+## C11 ☑ The time roll, the board line and the night pay
+
+**Landed.** `ContractModifiers.SkyOf` rolls a generated contract's time on the `"modifiers"` stream at draw 1000
+against `CareerTunes.TimeChances` (day 0.4, dawn, dusk and night 0.2 each), then one of the biome's skies of that time
+at draw 1001. `Roll` puts it on the modifiers as `Sky` (with `Time` and `RolledNight`) and rolls no chapter weather on a
+generated world; no present draw moved, and every chapter contract's modifiers hash the same as before over a fixed
+seed set (`CareerTimeRollTests`). A biome with no sky of the rolled time flies, shows and pays its default day; one
+with no sky at all (the desert, islands and Plains until Wave B) gives no sky and flies its chapter's weather by day,
+so no Wave B fallback is needed. A unique contract, a scenario, an event sortie and an air race roll no time and fly
+the default day. `CareerSorties.SortieOf` carries the rolled sky's name in `CareerSortieSpec.Sky`, which `CareerCoop`
+writes for a guest, and `WorldSpec.SkyState` flies it, so `BiomeProfile.SkyTune.Roll` is gone. A rolled night pays
+`WeatherFeeShare` and adds `WeatherThreatShift` (`Fee`, `Threat`); `CareerDirector` sets `MissionSpec.RolledNight` only
+when the night rolled is the sky flown (a `--sky=` override pays nothing), and `SortieResult.NightFlown` carries it to
+`CareerState.CompleteSortie`. The board's terms line adds `; Dawn`, `; Dusk` or the existing `; Night`, and the
+briefing's known threats `Dawn`, `Dusk` or `Night` (en lines only). La Push and Manhattan keep their night line, fee
+and threat. A saved contract stores no modifier, so a generated offer or accepted contract shows its new time and
+loses its borrowed weather line at the next look. `--menu=career:contracts-dusk|contracts-night|briefing-dusk|briefing-night`
+pose them. Shaped for C12 and C13: a launch passes a sky by setting `CareerSortieSpec.Sky`.
+
+**Verified.** The agent's runs: the career, biome profile and session spec unit classes (1485 tests), eleven career
+and co-op suites, 13 goldens unmoved, and `-Quick` (2175 units, 14 engine suites). A fingerprint of every chapter
+contract's modifiers, taken before the change, holds after it. The board and briefing captures at dusk and night were
+reviewed.
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract over a generated world rolls its time, shows it and pays for a night, and the sortie
 flies what the board says.

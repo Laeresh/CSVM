@@ -126,12 +126,13 @@ public sealed record WorldSpec
     /// <summary>The time of day of the state this launch flies, null where <see cref="Sky"/> is.</summary>
     public Mech3.BiomeProfile.SkyTime? SkyTime => SkyState?.Time;
     /// <summary>The generated biome's own weather state this launch flies. It is the one <see cref="SkyAsked"/> names,
-    /// else a career sortie's roll on its contract seed (<see cref="Mech3.BiomeProfile.SkyTune.Roll"/>), else the profile's
+    /// else the one a career sortie's contract rolled (<see cref="CareerSortieSpec.Sky"/>), else the profile's
     /// default day. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
     public Mech3.BiomeProfile.SkyState? SkyState =>
         GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
             ? sky.States.FirstOrDefault(s => s.Name.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
-                ?? (CareerSortie is { } sortie ? sky.Roll(sortie.Seed) : sky.Default(Mech3.BiomeProfile.SkyTime.Day))
+                ?? sky.States.FirstOrDefault(s => s.Name.Equals(CareerSortie?.Sky, StringComparison.OrdinalIgnoreCase))
+                ?? sky.Default(Mech3.BiomeProfile.SkyTime.Day)
             : null;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>

@@ -489,10 +489,10 @@ public sealed class CareerDirector
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
         var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
-        // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
+        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
         if (spec.World.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", rolled on contract seed {contract.Seed}")}");
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")}");
         }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
@@ -501,6 +501,8 @@ public sealed class CareerDirector
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
+            // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
+            RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
@@ -1364,6 +1366,7 @@ public sealed class CareerDirector
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
+            NightFlown = Mission.RolledNight,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
             ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),
