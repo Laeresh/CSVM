@@ -4827,11 +4827,21 @@ internal static class CareerSuites
 
         Fly(route[0], -60f, 0, 1f / 60f);
         ctx.Check(career.Site.Reached == 1 && career.Ending == null, $"the first checkpoint passed 60 m under the ceiling ({career.Site.Reached} reached)");
+        ctx.Check(HudLines(captain).Contains($"GET UNDER {tunes.SmuggleCeiling:0} M ABOVE GROUND WITHIN {tunes.SmuggleLaunchGrace:0} S", StringComparison.Ordinal),
+            $"the drop off the trapeze warns of the ceiling: {HudLines(captain)}");
         if (climb)
         {
             var beside = route[0] + new Vector3(tunes.WaypointRadius * 3f, 0f, 0f);
+            Fly(beside, 200f, 0, tunes.SmuggleLaunchGrace);
+            ctx.Check(career.Site.Alerts == 0, $"the {tunes.SmuggleLaunchGrace:0} s after the launch flown over the ceiling raise nothing ({career.Site.Alerts} alerts)");
+            Fly(route[0], -60f, 0, 1f / 60f);
             Fly(beside, 200f, 0, 2.9f);
             ctx.Check(career.Site.Alerts == 0 && patrol.All(e => e.Aircraft.Inert), $"2.9 s over the ceiling raises nothing ({career.Site.Alerts} alerts)");
+            string? warning = captain.MessageStack?.Warning;
+            Fly(route[0], -60f, 0, 2f / 60f);
+            ctx.Check(warning?.StartsWith("TOO HIGH", StringComparison.Ordinal) == true && captain.MessageStack?.Warning == null,
+                $"the red warning shows over the ceiling ({warning}) and clears under it ({captain.MessageStack?.Warning ?? "none"})");
+            Fly(beside, 200f, 0, 2.9f);
             Fly(beside, 200f, 0, 1.1f);
             ctx.Check(career.Site.Alerts == 1 && career.Opposition.ReserveReleased && patrol.All(e => e.Aircraft.InPlay && e.Aircraft.Pilot?.Gunner?.Target == captain),
                 $"4 s over the ceiling raises one alert and the patrol hunts the captain ({career.Site.Alerts} alerts, {patrol.Count(e => e.Aircraft.Pilot?.Gunner?.Target == captain)} of {patrol.Count} on him)");
