@@ -130,6 +130,7 @@ public sealed class CareerDirector
 
     // B12: whether a smuggling run's last minute has been posted.
     private bool _lastMinute;
+    private bool _ceilingWarned;
 
     // Whether the way out is selected for the captain.
     private bool _exitMarked;
@@ -930,6 +931,11 @@ public sealed class CareerDirector
     /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
+        if (Smuggling)
+        {
+            WarnOfTheCeiling();
+        }
+
         // Ahead of the ending's return: a won defence slows for the hookup.
         if (GangHull != null && Site.Zeppelins?.MotionFor(GangHull.Node) is { } mooring)
         {
@@ -985,6 +991,13 @@ public sealed class CareerDirector
         JoinGuests();
         GangFlight.StepParts();
         _elapsed += dt;
+        // At the drop rather than with the opening lines, which run out under the launch's film.
+        if (Smuggling && !_ceilingWarned && !Mooring.Hanging)
+        {
+            _ceilingWarned = true;
+            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.SmuggleLaunchGrace));
+        }
+
         // A guest posts its own last minute, since it reads the same spec and its host's waypoints reached.
         if (Smuggling && !_lastMinute && Site.Reached < Mission.Waypoints.Count && SmuggleClock - _elapsed <= 60f)
         {
@@ -996,6 +1009,11 @@ public sealed class CareerDirector
         {
             // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
             Site.StepDocking(dt);
+            if (Smuggling)
+            {
+                Site.StepCeiling(dt, _rigs.Select(r => r.Controller).OfType<FlightController>());
+            }
+
             SendReports(force: false);
             SelectMarks();
             return;
@@ -1838,6 +1856,19 @@ public sealed class CareerDirector
         }
 
         _sentWords = words;
+    }
+
+    // Ahead of the ending's return, so an ending or the drop clears it too.
+    private void WarnOfTheCeiling()
+    {
+        bool running = Ending == null && Site.Reached < Mission.Waypoints.Count;
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { MessageStack: { } stack } plane)
+            {
+                stack.Warning = running && plane.InPlay && Site.AlertNears(plane) ? Lines.Format("career_flight.too_high", Tunes.SmuggleCeiling) : null;
+            }
+        }
     }
 
     private void Post(string line, HudMessages.Side side = HudMessages.Side.Neutral)
