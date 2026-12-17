@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace CSVM.Mech3;
@@ -79,15 +80,14 @@ internal sealed class FaceTree
     // Each box with its faces in _order. An inner one has Count 0, its first child next to it and the other at From.
     private readonly List<(Vector3 Low, Vector3 High, int From, int Count)> _boxes = new();
 
-    public FaceTree(PaintFace[] faces)
+    /// <param name="holds">Which of the faces it holds, or null for all. It answers their numbers among all.</param>
+    public FaceTree(PaintFace[] faces, Func<PaintFace, bool>? holds = null)
     {
         _faces = faces;
-        _order = new int[faces.Length];
-        var centres = new Vector3[faces.Length];
-        for (int f = 0; f < faces.Length; f++)
-            (_order[f], centres[f]) = (f, faces[f].At(1f / 3, 1f / 3));
-        if (faces.Length > 0)
-            Build(centres, 0, faces.Length);
+        _order = Enumerable.Range(0, faces.Length).Where(f => holds?.Invoke(faces[f]) != false).ToArray();
+        var centres = Array.ConvertAll(faces, f => f.At(1f / 3, 1f / 3));
+        if (_order.Length > 0)
+            Build(centres, 0, _order.Length);
     }
 
     /// <summary>Adds every face whose box meets the one given.</summary>

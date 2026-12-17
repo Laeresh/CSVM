@@ -486,7 +486,9 @@ pairs: 19,000 faces took 31 s.
 | Peacemaker | Two tail booms, the middle body, two wings, the wing between the booms, tailplane, two fins |
 | Warhawk | Body, two wings, two engine pods, two tailplanes, two fins above the pods and two below |
 
-Propeller blades and wing lights are parts of their own on most planes. A player may expect three of these otherwise: the
+Propeller blades and wing lights are parts of their own on most planes. Where the editor hides a part, they go with the nearest one
+they stand on, as does every part with under 1.3 m² of skin, textures with holes not counted. The smallest part that hides
+alone is the Brigand's of 1.49 m², the largest that does not a Balmoral spinner with its blades, 1.18 m². A player may expect three of these otherwise: the
 Bloodhawk's canards go with the body, the middle of a wing under the body is neither wing nor body, and the Warhawk's outer fins
 are two parts each. `CSVM.Tests/PaintPartsTests.cs` holds the main surfaces of every part.
 

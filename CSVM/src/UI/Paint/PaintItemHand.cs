@@ -178,7 +178,8 @@ internal sealed class PaintItemHand
         _bench.Plane.Held = false;
         if (_placing != null && _placing != drag.Start)
         {
-            Render(_placing, _picked);
+            // What lies on one part goes to the one in sight under it. The rest stays past what was hidden when it was placed.
+            Render(drag.Grip == PaintGrip.Body && _placing is { OnePart: true, View: not null } ? _placing with { Behind = _bench.Plane.Faces?.HiddenPlaces } : _placing, _picked);
         }
         else
         {
@@ -219,7 +220,12 @@ internal sealed class PaintItemHand
     {
         LetGo();
         var clip = _bench.Plane.View is { } view ? _bench.Selection.Clip(view) : null;
-        item = item with { Clip = clip, OnePart = clip == null && item is { View: not null, Kind: PaintItemKind.Image or PaintItemKind.Text } };
+        item = item with
+        {
+            Clip = clip,
+            OnePart = clip == null && item is { View: not null, Kind: PaintItemKind.Image or PaintItemKind.Text },
+            Behind = clip != null || item.View != null ? _bench.Plane.Faces?.HiddenPlaces : null,
+        };
         if (item.View == null && !PaintViews.Shows(_bench.Texture.Kind, item.Layer))
         {
             _bench.Look(PaintViewKind.Finished);
@@ -304,7 +310,7 @@ internal sealed class PaintItemHand
     /// <summary>The picked item's frame on one of the views, or null where that does not show it.</summary>
     internal PaintItemFrame? FrameOn(bool flat) => _placing is not { } item ? null
         : flat ? PaintItemFrame.On(item, _bench.Texture, _scale)
-        : _bench.Plane is { FacesReady: true, View: { } view, Faces: { } faces } ? PaintItemFrame.On(item, view, faces, _scale) : null;
+        : _bench.Plane is { FacesReady: true, View: { } view, Faces: { } faces } ? PaintItemFrame.On(item, view, faces.For(item), _scale) : null;
 
     // Other letters in place of a text's. Their height stays, and so does how far the old ones were stretched or mirrored.
     private static PaintPlacing Lettered(PaintPlacing item, PaintImage image) => item.Image is not { } old ? item with { Image = image }

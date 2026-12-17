@@ -24,6 +24,8 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     private readonly VBoxContainer _left = new();
     private readonly PaintHand _hand;
     private readonly OptionsStore? _options;
+    private readonly Button[] _parts;
+    private readonly Button _all;
     private PaintSession? _session;
     private PaintArea _changed;
     private (PaintedPlane? Faces, PaintTarget? Target) _outlined;
@@ -62,6 +64,12 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Tools.Add(new PaintDetailTool(Lines.Text("paint.panel_line"), Key.J, PaintDetailKind.Line));
         Tools.Add(new PaintDetailTool(Lines.Text("paint.wear"), Key.W, PaintDetailKind.Wear));
         Tools.Add(new PaintDetailTool(Lines.Text("paint.smooth"), Key.S, PaintDetailKind.Smooth));
+        _parts = new[]
+        {
+            Tools.Add(new PaintPartTool(Lines.Text("paint.hide_part"), Key.H, Plane.HidePart), Plane.Corner),
+            Tools.Add(new PaintPartTool(Lines.Text("paint.only_part"), Key.K, Plane.ShowPart), Plane.Corner),
+        };
+        Plane.Corner.AddChild(_all = PaintLook.Press(Lines.Text("paint.show_parts"), Plane.ShowParts));
         AddChild(_hand = new PaintHand(this));
         Outside = new PaintOutsideHand(this);
         Layers.Surface.Reset.Pressed += ResetSurface;
@@ -134,7 +142,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     {
         get
         {
-            var faces = Plane.FacesReady ? Plane.Faces : null;
+            var faces = Plane.FacesReady ? Plane.Whole : null;
             if (_listed != (faces, Skins.Skin))
             {
                 _listed = (faces, Skins.Skin);
@@ -247,6 +255,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         Selection.Step(dt);
         Tools.Undo.Disabled = Document?.CanUndo != true && !_hand.Setting;
         Tools.Redo.Disabled = Document?.CanRedo != true;
+        ShowParts();
         var wanted = Wanted;
         Layers.Surface.Reset.Disabled = wanted is not { Surface: not null } own || Document?.Targets.Contains(own) != true;
         Layers.Surface.Outside.Disabled = wanted == null || Outside.Writing;
@@ -261,9 +270,9 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         }
 
         // The plane's faces arrive from another thread, some time after it opened.
-        if (ShowsTexture && Plane.FacesReady && _outlined != (Plane.Faces, Texture.Target))
+        if (ShowsTexture && Plane.FacesReady && _outlined != (Plane.Whole, Texture.Target))
         {
-            _outlined = (Plane.Faces, Texture.Target);
+            _outlined = (Plane.Whole, Texture.Target);
             Texture.Outline = _outlined is ({ } faces, { } target) ? PaintOutline.Of(faces, target.Skin, target.Surface) : Array.Empty<Vector2>();
             Texture.Shade(_outlined is ({ } plane, { Surface: not null } surface) ? plane.Shown(surface) : null);
         }
@@ -288,6 +297,22 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     {
         int left = Mathf.FloorToInt(middle.X - radius), top = Mathf.FloorToInt(middle.Y - radius);
         return new PaintArea(left, top, Mathf.CeilToInt(middle.X + radius) - left, Mathf.CeilToInt(middle.Y + radius) - top);
+    }
+
+    // Where the plane is all one part, nothing can be hidden.
+    private void ShowParts()
+    {
+        bool none = !Plane.HasParts;
+        foreach (var button in _parts)
+        {
+            button.Disabled = none;
+        }
+
+        _all.Disabled = none || Plane.Faces?.HidesSome != true;
+        if (none && Plane.FacesReady && Tools.Tool is PaintPartTool)
+        {
+            Tools.Pick(Tools.Tools.First());
+        }
     }
 
     private void ResetSurface()

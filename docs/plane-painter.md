@@ -61,6 +61,7 @@ label looks straight at that side, with the whole plane in view.
 | Image and text placement | Flat texture and 3D plane |
 | Line, rectangle, ellipse | Flat texture and 3D plane |
 | Polygon | 3D plane |
+| Hide Part, Only This Part, Show All | 3D plane |
 | Rivet, panel-line and smoothing brushes | Surface layer |
 | Wear brush | Free paint |
 | Undo and redo | Paint and items of the open plane. The three default colours and an added plane have no undo. |
@@ -96,6 +97,19 @@ the plane changes what lies inside.
 | Paint | Every tool stays inside the closed outline, on the flat view too. Enter, with any tool, and Fill fill all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
 | Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
 | Flat view | Shows the area and sets no points. |
+
+**Hiding parts.** Hide Part (H) takes the part under a click out of the 3D view: the body, one wing, one fin, with its control
+surfaces, decals, guns and lights, and a propeller with its engine or body. Only This Part (K) leaves the clicked one alone. Stripes mark the
+part under the mouse. Show All brings everything back. The three buttons stand in the 3D view's corner, and are grey on a plane mod that is
+all one part.
+
+| | Rule |
+|---|---|
+| Paint | Nothing on the 3D view meets a hidden part, and what lies behind it can be seen and painted. The last part cannot be hidden. |
+| Shared texels | With Linked Places on, paint also reaches hidden places. With it off, a hidden part takes paint only where one surface shows the same texels on a visible part too, since those are one texel. |
+| How long | Until Show All, another plane or the editor's end. It is no undo step and is not in the job. Undo and redo of paint reach hidden parts. |
+| Flat view, Edit Outside | Always have every part. |
+| Items | An item keeps to what was hidden when it was placed, so no later hiding, showing or change cuts it or lets it onto another part. An image or a text of one part that is dragged goes to the part that shows under it. |
 
 **Detail brushes.** Rivets (N), panel lines (J) and smoothing (S) change brightness only and go into the surface layer, whatever ink is
 picked. The colour zones tint them, so they take the colours of whoever flies the plane, and on dark paint they show less. Wear (W) puts

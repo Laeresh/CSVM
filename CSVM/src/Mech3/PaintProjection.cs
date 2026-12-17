@@ -168,7 +168,7 @@ public static class PaintProjection
         {
             cancel.ThrowIfCancellationRequested();
             var face = plane.Faces[f];
-            if ((linked ? face.Shared : face.Own) is not { } sheet || (part != null && face.Part != part) || (looks && Vector3.Dot(face.Normal, eye - face.A) <= 0f))
+            if ((linked ? face.Shared : face.Own) is not { } sheet || (part != null && face.Part != part) || plane.IsHidden(face) || (looks && Vector3.Dot(face.Normal, eye - face.A) <= 0f))
                 continue;
             if (!work.TryGetValue(sheet, out var on))
                 work[sheet] = on = new Work();

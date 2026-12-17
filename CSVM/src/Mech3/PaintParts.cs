@@ -37,6 +37,9 @@ internal static class PaintParts
     private const float Beside = 0.15f;
     private const float Upright = 0.9f;
 
+    // A part with less skin than this, its cut-out textures left out, hides with what it stands on, in square metres.
+    private const float Skin = 1.3f;
+
     private static readonly string[] Hung = { "ailer", "elev", "rudder" };
 
     /// <summary>The part of every face of each texture, in the order <see cref="SkinSurfaces.Faces"/> has.</summary>
@@ -68,6 +71,33 @@ internal static class PaintParts
         int[] parts = Of(all, skins);
         faces = all.Select((f, i) => (f, parts[i])).ToList();
         return places.ToDictionary(p => p.Key, p => Array.ConvertAll(p.Value, at => parts[at]), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The part each part is hidden with, by its number: itself, or for a propeller's blade, a spinner or a crew
+    /// what that stands on.</summary>
+    /// <param name="faces">What <see cref="Of(IEnumerable{ValueTuple{string, SkinSurfaces}}, out List{ValueTuple{PaintTriangle, int}})"/> found.</param>
+    /// <param name="drawn">The plane's faces as it is drawn.</param>
+    public static int[] Hosts(IReadOnlyList<(PaintTriangle Face, int Part)> faces, IReadOnlyList<PaintFace> drawn)
+    {
+        var groups = faces.GroupBy(f => f.Part).ToDictionary(g => g.Key, g => g.Select(f => f.Face).ToArray());
+        if (groups.Count == 0)
+            return Array.Empty<int>();
+        var skin = new float[groups.Keys.Max() + 1];
+        foreach (var face in drawn.Where(f => f is { Part: >= 0, Own: not null, Holes: null }))
+            skin[face.Part] += System.Numerics.Vector3.Cross(face.AB, face.AC).Length() / 2f;
+        float least = MathF.Min(Skin, skin.Max());
+        var hosts = Enumerable.Range(0, skin.Length).Select(p => skin[p] >= least ? p : -1).ToArray();
+
+        // The nearest first, so a blade finds its spinner's engine and not the wing its tip is beside.
+        var ways = (from small in groups.Keys
+                    where hosts[small] < 0
+                    let corners = groups[small].SelectMany(f => new[] { f.A, f.B, f.C }).Distinct().ToArray()
+                    from to in groups.Keys
+                    where to != small
+                    select (Small: small, To: to, Far: groups[to].Min(f => corners.Min(c => SkinSurfaces.Apart(f, c))))).OrderBy(w => w.Far).ToList();
+        while (ways.FindIndex(w => hosts[w.Small] < 0 && hosts[w.To] >= 0) is >= 0 and var next)
+            hosts[ways[next].Small] = hosts[ways[next].To];
+        return hosts;
     }
 
     // The part of each triangle, as a number that is the same for all of one part.

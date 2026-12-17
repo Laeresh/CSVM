@@ -37,6 +37,14 @@ internal sealed partial class PaintPlaneView : PanelContainer
     private Dictionary<PaintTarget, PaintArea> _changed = new();
     private Task<PaintedPlane>? _faces;
 
+    // What Faces answers while some part is hidden.
+    private PaintedPlane? _shown;
+
+    // The part whose stripes were asked for, the thread that finds them, and the last found.
+    private (PaintedPlane Plane, int Part, PaintView View)? _asked;
+    private Task<(byte[] Hatch, Vector2I Size, Vector2 From)>? _finding;
+    private (ImageTexture Texture, Vector2 From)? _part;
+
     public PaintPlaneView(GameData data, string dataRoot)
     {
         AddChild(_frame);
@@ -48,6 +56,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
 
         AddChild(_over);
+        AddChild(Corner);
         if (_stage != null)
         {
             Gizmo = new PaintGizmo(_stage.Orbit);
@@ -112,12 +121,22 @@ internal sealed partial class PaintPlaneView : PanelContainer
     /// <summary>Gets the stage the plane stands on, or null without plane data.</summary>
     public HangarPreviewStage? Stage => _stage;
 
+    /// <summary>Gets where buttons stand over the view's left corner.</summary>
+    public VBoxContainer Corner { get; } = new() { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkBegin, SizeFlagsVertical = SizeFlags.ShrinkBegin };
+
     /// <summary>Gets a value indicating whether <see cref="Faces"/> answers at once.</summary>
     public bool FacesReady => _faces?.IsCompleted != false;
 
+    /// <summary>Gets a value indicating whether the plane stands ready and has more than one part to hide.</summary>
+    public bool HasParts => FacesReady && Whole is { Parts.Count: > 1 };
+
+    /// <summary>Gets the plane as the view shows it, without its hidden parts. Another plane starts whole. It waits as
+    /// <see cref="Whole"/> does.</summary>
+    public PaintedPlane? Faces => Whole is { } whole ? _shown ?? whole : null;
+
     /// <summary>Gets the plane made ready for painting, or null without one. ⚠ It waits up to some tenths of a second where
     /// the plane has only just opened.</summary>
-    public PaintedPlane? Faces
+    public PaintedPlane? Whole
     {
         get
         {
@@ -157,10 +176,39 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
         else if (session.Plane is { } plane)
         {
+            (_shown, _asked, _part) = (null, null, null);
+            _stage?.Hide(null);
             _stage?.Show(new HangarPreviewPose(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null));
             _stage?.Repaint();
             _faces = session.Document is { } document
                 ? _stage?.Painted(document.Targets.Where(t => t.Surface == null).ToDictionary(t => t.Skin, t => (document.Finished(t).Width, document.Finished(t).Height))) : null;
+        }
+    }
+
+    /// <summary>Hides the part of the plane at a point of the view, unless it is the last one.</summary>
+    public void HidePart(Vector2 at)
+    {
+        if (HasParts && View is { } view && Faces is { } faces && faces.HidePartUnder(view, at) is { } part)
+        {
+            Show(faces.Without(part));
+        }
+    }
+
+    /// <summary>Shows the part of the plane at a point of the view and no other.</summary>
+    public void ShowPart(Vector2 at)
+    {
+        if (HasParts && View is { } view && Faces is { } faces && faces.HidePartUnder(view, at) is { } part)
+        {
+            Show(faces.Only(part));
+        }
+    }
+
+    /// <summary>Shows every part of the plane again.</summary>
+    public void ShowParts()
+    {
+        if (_shown != null)
+        {
+            Show(Whole);
         }
     }
 
@@ -182,6 +230,14 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
 
         _drag = Vector2.Zero;
+        if (_finding is { IsCompleted: true } found)
+        {
+            _finding = null;
+            _part = found.IsCompletedSuccessfully && found.Result is var (hatch, size, from) && hatch is { Length: > 0 }
+                ? (TextureUpload.Create(size.X, size.Y, Image.Format.La8, hatch), from) : null;
+            Redraw();
+        }
+
         if (_changed.Count > 0)
         {
             var changed = _changed;
@@ -257,6 +313,29 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>The part under the mouse in stripes, which another thread finds, so they can come a few frames late.</summary>
+    internal void DrawPart()
+    {
+        if (_mouse is not { } at || !HasParts || View is not { } view || Faces is not { } faces || faces.HidePartUnder(view, at) is not { } part)
+        {
+            return;
+        }
+
+        if (_asked != (faces, part, view))
+        {
+            // One question at a time. The next draw asks for what changed meanwhile.
+            if (_finding == null)
+            {
+                (_asked, _part) = ((faces, part, view), null);
+                _finding = Task.Run(() => PaintSelection.Hatch(view, faces, part));
+            }
+        }
+        else if (_part is var (texture, from))
+        {
+            PaintSelection.Draw(_over, texture, from);
+        }
+    }
+
     /// <summary>The brush's edge at a point of the view: a circle flat on the surface there, as the view shows it. Null off
     /// the paint, or while the plane's faces are still being made ready.</summary>
     internal Vector2[]? Ring(Vector2 at, float size)
@@ -311,6 +390,13 @@ internal sealed partial class PaintPlaneView : PanelContainer
         (livery.Fits, livery.Instead) = ((_, skin) => !session.Aside.Contains(skin), fortune);
         (livery.PaintJob, livery.DividesSurfaces) = (session.Id, true);
         return livery;
+    }
+
+    private void Show(PaintedPlane? plane)
+    {
+        _shown = plane is { HidesSome: true } ? plane : null;
+        _stage?.Hide(_shown);
+        Redraw();
     }
 
     private void DrawLines()

@@ -396,7 +396,7 @@ public class PaintProjectionTests
     }
 
     // Two wings with one texture between them, mirrored about x = 0.
-    private static IEnumerable<DrawnTriangle> Wings()
+    internal static IEnumerable<DrawnTriangle> Wings()
     {
         var right = Quad(Wing, new(1f, 0f, 0f), new(0f, 0f, 2f), new(4f, 0f, 0f)).Select(d => d.At with { Path = "/rightwing" }).ToList();
         var mirror = new Transform3D(Basis.FromScale(new Vector3(-1f, 1f, 1f)), Vector3.Zero);

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Godot;
 
@@ -120,6 +122,16 @@ public sealed class PaintedPlane
 
     private readonly Dictionary<PaintTarget, PaintSheet> _sheets = new();
 
+    // The part of each triangle it was made from, and the part each part is hidden with (PaintParts.Hosts).
+    private readonly int[] _drawn;
+    private readonly int[] _hosts;
+
+    // The same plane with nothing hidden, and what this one hides. The whole one keeps every other one made of it.
+    private readonly PaintedPlane _whole;
+    private readonly HashSet<int> _hidden = new();
+    private readonly ConcurrentDictionary<string, PaintedPlane> _made = new();
+    private readonly ConditionalWeakTable<IReadOnlyList<Vector3>, PaintedPlane> _behind = new();
+
     /// <summary>Takes the triangles <see cref="PlaneBuilder.DrawnTriangles"/> collects. It may run on any thread,
     /// and should: it takes up to some tenths of a second.</summary>
     /// <param name="surfaces">The surfaces of a texture (<see cref="PlaneSurfaces.Of"/>), null where it has none.</param>
@@ -213,7 +225,29 @@ public sealed class PaintedPlane
         Tree = new FaceTree(Faces);
 
         (Texel, Grain) = (Median(f => f.Texel), Median(ShortSide));
+        (_whole, _drawn) = (this, Array.ConvertAll(on, o => o.Front.Part));
+        _hosts = PaintParts.Hosts(original, Faces);
+        Parts = Faces.Where(f => f.Part >= 0).Select(f => _hosts[f.Part]).Distinct().Order().ToArray();
     }
+
+    // The whole plane without some of its parts.
+    private PaintedPlane(PaintedPlane whole, HashSet<int> hidden)
+    {
+        (_whole, _hidden, _sheets, _drawn, _hosts) = (whole, hidden, whole._sheets, whole._drawn, whole._hosts);
+        (Faces, Parts, Middle, Texel, Grain) = (whole.Faces, whole.Parts, whole.Middle, whole.Texel, whole.Grain);
+        Tree = new FaceTree(Faces, f => !IsHidden(f));
+    }
+
+    /// <summary>Gets the parts that can be hidden, each with the small ones that stand on it. None where the plane is not
+    /// divided.</summary>
+    public IReadOnlyList<int> Parts { get; }
+
+    /// <summary>Gets a value indicating whether some part is hidden, so nothing sees, meets or paints it.</summary>
+    public bool HidesSome => _hidden.Count > 0;
+
+    /// <summary>Gets a place on each hidden part, for <see cref="PaintPlacing.Behind"/>, or null where none is.</summary>
+    public IReadOnlyList<Vector3>? HiddenPlaces => !HidesSome ? null
+        : Faces.Where(IsHidden).GroupBy(f => _hosts[f.Part]).OrderBy(g => g.Key).Select(g => g.MaxBy(f => System.Numerics.Vector3.Cross(f.AB, f.AC).Length())!.At(1f / 3, 1f / 3).Godot()).ToArray();
 
     /// <summary>Gets the metres one texel spans on the plane: half its painted area has smaller ones, half larger. It turns
     /// a brush size in texels into one size for the whole plane, so a stroke keeps its width from skin to skin.</summary>
@@ -228,6 +262,7 @@ public sealed class PaintedPlane
 
     internal PaintFace[] Faces { get; }
 
+    /// <summary>Gets the faces that are not hidden.</summary>
     internal FaceTree Tree { get; }
 
     /// <summary>Works out the texels of every surface, which the first stroke there waits for otherwise: up to a second for
@@ -294,15 +329,44 @@ public sealed class PaintedPlane
 
     /// <summary>Fills <paramref name="document"/>'s texels of one colour around a texel, as far as its UV island goes, and the
     /// margin beside them. Nothing happens on a texel the plane never shows. A skin with no face on the plane fills
-    /// by colour alone.</summary>
+    /// by colour alone. On a surface's own copy, what only hidden faces show stays as it is.</summary>
     public IReadOnlyList<PaintChange> Fill(PaintDocument document, PaintTarget target, int x, int y, int tolerance, PaintMask? selection = null)
     {
         if (_sheets.GetValueOrDefault(target) is not { } sheet)
             return document.Fill(target, x, y, tolerance, selection: selection);
         (x, y) = sheet.Repeated(x, y);
-        return sheet.Island(x, y, margin: false) is { } island && document.Region(target, x, y, tolerance, island, selection) is { } found
+        if (sheet.Island(x, y, margin: false) is not { } island)
+            return Array.Empty<PaintChange>();
+        if (target.Surface != null && sheet.Faces.Any(IsHidden))
+            island = PaintClip.Cut(island, sheet.ShownBy(f => !IsHidden(f)));
+        return document.Region(target, x, y, tolerance, island, selection) is { } found
             ? document.Cover(target, sheet.WithMargin(found), selection) : Array.Empty<PaintChange>();
     }
+
+    /// <summary>The one of <see cref="Parts"/> under a point of the view, or null past the plane.</summary>
+    public int? HidePartUnder(PaintView view, Vector2 point) => PartUnder(view, point) is >= 0 and int part ? _hosts[part] : null;
+
+    /// <summary>This plane with those of its <see cref="Parts"/> hidden and no others. One that would hide them all hides none.
+    /// The answer for the same parts is the same one, so what is worked out for it can be kept.</summary>
+    public PaintedPlane Hiding(IEnumerable<int> parts)
+    {
+        var hidden = Parts.Intersect(parts).ToHashSet();
+        return hidden.Count == 0 || hidden.Count == Parts.Count ? _whole
+            : _whole._made.GetOrAdd(string.Join(' ', hidden.Order()), _ => new PaintedPlane(_whole, hidden));
+    }
+
+    /// <summary>This plane without one more of its <see cref="Parts"/>, or as it is where that is the last.</summary>
+    public PaintedPlane Without(int part) => _hidden.Count + 1 < Parts.Count ? Hiding(_hidden.Append(part)) : this;
+
+    /// <summary>This plane with one of its <see cref="Parts"/> and nothing else.</summary>
+    public PaintedPlane Only(int part) => Hiding(Parts.Where(p => p != part));
+
+    /// <summary>This plane as <paramref name="item"/> was placed on it, whatever is hidden now.</summary>
+    public PaintedPlane For(PaintPlacing item) => item.Behind is not { } places ? _whole
+        : _whole._behind.GetValue(places, _ => Hiding(places.Select(p => _whole.Faces.Where(f => f.Part >= 0).MinBy(f => Apart(f, p)) is { } near ? _hosts[near.Part] : -1)));
+
+    /// <summary>Which of the triangles it was made from are hidden, or null where none is.</summary>
+    public bool[]? HiddenTriangles() => HidesSome ? Array.ConvertAll(_drawn, IsHidden) : null;
 
     /// <summary>The surfaces of a skin that stand on the plane, in no order worth showing.</summary>
     public IEnumerable<string> SurfacesOf(string skin) => _sheets.Keys.Where(t => t.Surface != null && string.Equals(t.Skin, skin, StringComparison.OrdinalIgnoreCase)).Select(t => t.Surface!);
@@ -347,6 +411,14 @@ public sealed class PaintedPlane
 
         return places.Where(p => texels == null || showing.Contains(p.Key)).Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
     }
+
+    /// <summary>The corners of the faces of one of <see cref="Parts"/>.</summary>
+    internal IEnumerable<Vector3> CornersOf(int part) => Faces.Where(f => f.Part >= 0 && _hosts[f.Part] == part).SelectMany(f => new[] { f.A.Godot(), (f.A + f.AB).Godot(), (f.A + f.AC).Godot() });
+
+    internal bool IsHidden(PaintFace face) => IsHidden(face.Part);
+
+    private static float Apart(PaintFace face, Vector3 to) =>
+        SkinSurfaces.Apart(new PaintTriangle(face.A.Godot(), (face.A + face.AB).Godot(), (face.A + face.AC).Godot(), default, default, default, string.Empty, false), to);
 
     // The metres a face's texel spans along the way it is stretched least.
     private static float ShortSide(PaintFace face)
@@ -400,6 +472,8 @@ public sealed class PaintedPlane
 
         return corners.Select(c => c.At.Godot()).ToArray();
     }
+
+    private bool IsHidden(int part) => _hidden.Count > 0 && part >= 0 && _hidden.Contains(_hosts[part]);
 
     // Half the painted area has a smaller size, half a larger one.
     private float Median(Func<PaintFace, float> size)

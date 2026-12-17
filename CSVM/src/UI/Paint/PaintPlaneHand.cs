@@ -103,6 +103,12 @@ internal sealed class PaintPlaneHand
             return;
         }
 
+        if (tool is PaintPartTool parts)
+        {
+            parts.Press(at);
+            return;
+        }
+
         if (plane.Pick(view, at)?.Target is { } target)
         {
             _bench.Open(target);

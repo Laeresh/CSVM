@@ -69,21 +69,29 @@ internal sealed partial class PaintToolBar : PanelContainer
         }
     }
 
-    /// <summary>Adds a tool's button after the ones before.</summary>
-    public void Add(PaintTool tool)
+    /// <summary>Adds a tool's button after the ones before, or where <paramref name="at"/> says.</summary>
+    public Button Add(PaintTool tool, Container? at = null)
     {
         var button = Wide(PaintLook.Press(tool.Name, () => Pick(tool)));
         (button.ToggleMode, button.ButtonGroup, button.TooltipText) = (true, _group, OS.GetKeycodeString(tool.Key));
-        _buttons.AddChild(button);
+        (at ?? _buttons).AddChild(button);
         _tools.Add((tool, button));
         if (Tool == null)
         {
             Pick(tool);
         }
+
+        return button;
     }
 
+    /// <summary>Picks a tool, unless its button is disabled.</summary>
     public void Pick(PaintTool tool)
     {
+        if (_tools.Find(t => t.Tool == tool).Button is { Disabled: true })
+        {
+            return;
+        }
+
         // The eraser takes the layer of the picked ink, so after a detail brush it would find nothing of its marks. A picked item
         // would take the ink for its own.
         if (tool.Erases && _item == null && Tool is PaintDetailTool last && last.Brush(_pen).Layer is var layer && layer != _pen.Layer)

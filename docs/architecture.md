@@ -635,6 +635,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintTool.cs`, the tools of both views: brush, eraser, line, rectangle, ellipse, fill, colour picker.
 - `src/UI/Paint/PaintDetailTool.cs`, the rivet, panel-line, wear and smoothing tools of both views.
 - `src/UI/Paint/PaintPen.cs`, what every tool paints with: zone, free paint or light and dark, size, hardness, strength.
+- `src/UI/Paint/PaintPartTool.cs`, the paint editor's tools that hide whole parts of the plane.
 - `src/UI/Paint/PaintToolBar.cs`, the tools' column: undo, redo, a button per tool and the picked tool's options.
 - `src/UI/Paint/PaintSkinList.cs`, the open plane's textures, one picked.
 - `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, with zoom, UV outline and cursor.

@@ -262,7 +262,7 @@ Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
 
 ## src/Mech3/PaintPlacing.cs
 How an editor's item lies on the plane: a box in a `PaintView` or in a skin's texels, and what fills it. `Write` and `Read`
-are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. A mirrored image or text has a `Size` under zero (`Flipped`), so take `Abs` for lengths. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
+are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. `Behind` names the parts that were hidden when it was placed, which it lies past for good. A mirrored image or text has a `Size` under zero (`Flipped`), so take `Abs` for lengths. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
 [../formats/paint-jobs.md](../formats/paint-jobs.md#the-editors-items). Tests: `CSVM.Tests/PaintItemTests.cs`.
 
 ## src/Mech3/PaintClip.cs
@@ -270,7 +270,7 @@ An outline in a `PaintView` that paint stays inside of. `Cover` is the texels it
 `Cut` lowers masks to it. The editor's selection and an item's cut are both one. Tests: `CSVM.Tests/PaintClipTests.cs`.
 
 ## src/Mech3/PaintParts.cs
-Which faces a player calls one part, across a plane's textures. `PaintedPlane.cs` stores it per face. Rules and the parts of
+Which faces a player calls one part, across a plane's textures. `PaintedPlane.cs` stores it per face. `Hosts` is the part each hides with. Rules and the parts of
 each plane: [../formats/paint.md](../formats/paint.md#parts). Tests: `CSVM.Tests/PaintPartsTests.cs`.
 
 ## src/Mech3/PaintStamp.cs
@@ -287,7 +287,7 @@ A plane made ready for painting on it in 3D, engine-free and unchanging once mad
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
 and past propellers. `Texel` is the one size a texel counts as on the whole plane, and `Grain` the finest detail much of it can show. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
-shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane.
+shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane. `Hiding`, `Without` and `Only` answer the same plane without some `Parts`, which then nothing sees, meets or paints, and `For` the one an item was placed on (`CSVM.Tests/PaintHideTests.cs`).
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 
 ## src/Mech3/PaintProjection.cs
@@ -442,7 +442,7 @@ differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, an
 has copies. `PaintScheme.DividesSurfaces` divides every surface at the build, so a copy can come and go in the editor
 without new meshes, and `PlaneBuilder.ReserveCopies` does it for a job that arrives once the plane is fitted out. A divided mesh keeps the whole one
 under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
-`Drawn` collects the body's triangles for `PaintedPlane.cs`. Suites: `plane-surface-copies`, `plane-paint-view`.
+`Drawn` collects the body's triangles for `PaintedPlane.cs`, and `Hide` gives the body meshes without some of them, in the same materials. ⚠ For the paint editor's still plane alone. Suites: `plane-surface-copies`, `plane-paint-view`.
 
 ## src/Mech3/MilitiaFits.cs
 The militia table read once against `vehicle.json`, both halves off one parse: `PatternFor` is a

@@ -31,6 +31,9 @@ public sealed record PaintPlacing(PaintItemKind Kind)
     // Pixels or texels an item may lie off its view and be wide.
     private const float Far = 65536f;
 
+    // The most hidden parts a file may give one.
+    private const int MostBehind = 256;
+
     /// <summary>The view it is projected from, or null for one that lies on <see cref="On"/>.</summary>
     public PaintView? View { get; init; }
 
@@ -46,6 +49,10 @@ public sealed record PaintPlacing(PaintItemKind Kind)
 
     /// <summary>The outline it is cut to, or null. It stays where it is when the item moves.</summary>
     public PaintClip? Clip { get; init; }
+
+    /// <summary>A place on each part of the plane that was hidden when it was placed, or null. It lies behind those for good, so a
+    /// later change draws it where it was.</summary>
+    public IReadOnlyList<Vector3>? Behind { get; init; }
 
     /// <summary>The middle of its box, in pixels of the view or texels of the skin.</summary>
     public Vector2 At { get; init; }
@@ -132,6 +139,17 @@ public sealed record PaintPlacing(PaintItemKind Kind)
                 }
 
                 placing = placing with { Clip = new PaintClip(from, outline.Chunk(2).Select(p => new Vector2(p[0], p[1])).ToArray()) };
+            }
+
+            if (data.TryGetProperty("behind", out _))
+            {
+                float[] places = Numbers(data, "behind", null);
+                if (places.Length % 3 != 0 || places.Length > 3 * MostBehind)
+                {
+                    return null;
+                }
+
+                placing = placing with { Behind = places.Chunk(3).Select(p => new Vector3(p[0], p[1], p[2])).ToArray() };
             }
 
             if (!data.TryGetProperty("view", out _))
@@ -257,6 +275,11 @@ public sealed record PaintPlacing(PaintItemKind Kind)
             var cut = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["outline"] = clip.Outline.SelectMany(p => new[] { p.X, p.Y }).ToArray() };
             Put(cut, clip.View);
             fields["clip"] = cut;
+        }
+
+        if (Behind is { } places)
+        {
+            fields["behind"] = places.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray();
         }
 
         if (View is { } view)

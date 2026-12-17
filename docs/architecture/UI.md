@@ -129,7 +129,8 @@ draws a text on the CPU from the engine's glyph pictures, in a font the game shi
 ## src/UI/Paint/PaintPlaneHand.cs
 `PaintHand`'s counterpart on the 3D view. A tool hands it projections, which `PaintQueue` runs, and `Step` paints what came
 back. The stroke's start and end wait in the same queue, so a late mask still falls inside its undo step. The plane stands
-still from press to release (`PaintPlaneView.Held`). Suites `paint-plane`, `paint-plane-flown`.
+still from press to release (`PaintPlaneView.Held`). A `PaintPartTool` gets its press alone, with no stroke and without
+opening the area under it. Suites `paint-plane`, `paint-plane-flown`.
 
 ## src/UI/Paint/PaintQueue.cs
 Projections one at a time on another thread, and the document's own steps between them, taken in order by the thread that
@@ -142,6 +143,10 @@ points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` 
 `Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
 `PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
 `PaintAim.Stroke` gathers the moves that come while a projection runs into the next one, so a wide brush keeps up with the mouse.
+
+## src/UI/Paint/PaintPartTool.cs
+Hide Part and Only This Part, two of one class. A click hands its point to the view, and the part under the mouse shows in stripes.
+Their buttons and Show All stand in `PaintPlaneView.Corner`, where `PaintWorkbench` puts them and greys them out. Suite `paint-hide`.
 
 ## src/UI/Paint/PaintDetailTool.cs
 The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
@@ -160,7 +165,7 @@ and from a picked item. Tests:
 `CSVM.Tests/PaintFlatViewTests.cs`, for `PaintFraming.cs` and `PaintViews.cs` too.
 
 ## src/UI/Paint/PaintToolBar.cs
-Undo, redo, a button per tool in the order of `Add`, and the controls of the picked tool's `Options`, or the picked item's (`Item`).
+Undo, redo, a button per tool in the order of `Add`, which can also put one elsewhere, and the controls of the picked tool's `Options`, or the picked item's (`Item`).
 
 ## src/UI/Paint/PaintSkinList.cs
 The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.
@@ -180,7 +185,7 @@ The four views. Each is a `PaintBitmap` that shares the skin's texels, so `Plane
 The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
 The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
 events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame, during a stroke up to a limit of texels. `Ring` is the brush's edge on
-the surface. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
+the surface. `HidePart`, `ShowPart` and `ShowParts` say which parts stand there: `Faces` is the plane without the hidden ones, for every tool, and `Whole` the one for the flat view. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
 and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
 another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
 

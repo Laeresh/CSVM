@@ -56,6 +56,8 @@ job opens. From the command line you start at the list of your jobs, **Paint Job
 | Panel Line | J | Draws a seam between two sheets |
 | Wear | W | Rubs the paint down to bare metal |
 | Smooth | S | Evens out light and dark, over rivets and lines too |
+| Hide Part | H | Hides the part of the plane you click, see below |
+| Only This Part | K | Hides everything but the part you click |
 
 | Key | What it does |
 |---|---|
@@ -89,6 +91,14 @@ change it again, move it with **▲** and **▼** above or below the others, **D
 
 A text or picture covers one part of the plane, such as the fuselage or one wing. **All Parts** lets it
 run across everything in view.
+
+### Hiding parts
+
+With **Hide Part** you click a wing, a fin or the fuselage away, and **Only This Part** leaves just the one you click.
+Hidden parts take no paint, and you can see and paint what lies behind them. **Show All** brings them back.
+
+With **Linked Places** on, paint still goes to hidden places that share the texture. The flat texture, the saved job
+and the plane in the game always have every part.
 
 ### Polygon
 

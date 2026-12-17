@@ -15,10 +15,12 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class PaintStamp
 {
-    /// <param name="plane">The plane, or null where none stands. An item with a view then draws nothing.</param>
+    /// <param name="plane">The plane, or null where none stands. An item with a view then draws nothing. What it hides does not
+    /// count, only <see cref="PaintPlacing.Behind"/>.</param>
     /// <param name="skin">The grid of <see cref="PaintPlacing.On"/>'s skin, for an item without a view.</param>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Draw(PaintPlacing item, PaintedPlane? plane, PaintArea skin, CancellationToken stop = default)
     {
+        plane = plane?.For(item);
         var none = new Dictionary<PaintTarget, PaintMask>();
         var picture = item.Image == null ? null : PaintRaster.Of(item.Image);
         if (item.Kind is PaintItemKind.Image or PaintItemKind.Text && picture == null)
@@ -50,7 +52,7 @@ public static class PaintStamp
 
     /// <summary>How wide an outline shows where the item lies, in pixels of its view or texels of its skin.</summary>
     public static float LineOn(PaintPlacing item, PaintedPlane? plane) =>
-        item.View is { } view && plane != null ? item.Width * plane.Texel * view.PixelsPerMetre(plane.Pick(view, item.At)?.At ?? plane.Middle) : item.Width;
+        item.View is { } view && plane != null ? item.Width * plane.Texel * view.PixelsPerMetre(plane.For(item).Pick(view, item.At)?.At ?? plane.Middle) : item.Width;
 
     private static IReadOnlyDictionary<PaintTarget, PaintMask> Projected(PaintPlacing item, PaintView view, PaintedPlane plane, PaintRaster? picture, CancellationToken stop)
     {

@@ -448,6 +448,10 @@ public sealed class PlaneBuilder
     /// ⚠ Main thread. It reads textures back from the renderer.</summary>
     public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
 
+    /// <summary>Draws the plane without some of the last <see cref="DrawnTriangles"/>, flagged by their number, or whole again for
+    /// null. Paint follows on what is left. ⚠ For the paint editor's still plane alone: it changes the meshes.</summary>
+    public void Hide(bool[]? triangles) => _copies?.Hide(triangles, _painter);
+
     // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
     internal static bool LeavesOutside(string name) =>
         SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));

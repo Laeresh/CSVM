@@ -115,6 +115,7 @@ internal static class PaintLayoutSuites
             ctx.Check(seen?.Own != null && seen.Part >= 0, $"the plane in the view takes paint on {skin}, on a surface and a part of its own");
         }
 
+        CheckHide(ctx, editor.Bench.Plane);
         var under = session.Document!.Finished(new PaintTarget(Wing));
         ctx.Check(under.Shading[0] == Picture.R8 && under.Slot1[0] == 0, $"the wing starts from the pack's own picture");
         foreach (string skin in new[] { Wing, Panel, Body })
@@ -127,6 +128,21 @@ internal static class PaintLayoutSuites
         var saved = PaintJobFile.Load(Path.Combine(folder, "new")).Planes[Devastator];
         ctx.Check(saved.Skins[Wing].Layout != null && saved.Skins[Panel].Layout != null && saved.Skins[Body].Layout == null, $"the job knows the layout of the two skins the pack lays out");
         ctx.Check(saved.Skins.Values.SelectMany(s => s.Layers.Values).All(i => i.Rgba()!.Chunk(4).All(t => t[3] == 0 || (t[0], t[1], t[2]) == (Green[0], Green[1], Green[2]))), $"and holds the painter's colour alone, nothing of the pack's picture");
+    }
+
+    // The pack's slab of a wing, whose triangles the original lacks.
+    private static void CheckHide(TestContext ctx, PaintPlaneView plane)
+    {
+        plane.Frame.Size = new Vector2(900f, 600f);
+        var (view, whole) = (plane.View!, plane.Faces!);
+        var at = whole.Faces.Where(f => f.Shared?.Target.Skin == Wing).Select(f => view.Project(f.At(0.3f, 0.3f).Godot())).OfType<Vector2>()
+            .First(p => whole.Pick(view, p) is { Target.Skin: Wing });
+        int drawn = PaintHideSuites.Triangles(plane.Stage!.Model!);
+        plane.HidePart(at);
+        int gone = plane.Faces!.HiddenTriangles()?.Count(h => h) ?? 0, left = PaintHideSuites.Triangles(plane.Stage.Model!);
+        ctx.Check(gone > 0 && left < drawn && drawn - left <= gone && whole.HidePartUnder(view, at) != plane.Faces.HidePartUnder(view, at), $"the pack's wing hides with its part ({drawn} to {left} triangles, {gone} of its own)");
+        plane.ShowParts();
+        ctx.Check(PaintHideSuites.Triangles(plane.Stage.Model!) == drawn, $"and comes back");
     }
 
     private static void CheckMod(TestContext ctx, TextureArchive textures, PatternLibrary library, string root)

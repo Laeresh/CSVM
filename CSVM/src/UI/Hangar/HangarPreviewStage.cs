@@ -274,6 +274,10 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// have <see cref="PaintScheme.DividesSurfaces"/>.</summary>
     public void Follow(string skin, string? surface, PaintArea area) => _builder?.Follow(skin, surface, area);
 
+    /// <summary>Draws the shown plane as <paramref name="plane"/>, one of <see cref="Painted"/>'s, has its parts hidden, or whole for
+    /// null. Its place and the camera's fit stay those of the whole plane.</summary>
+    public void Hide(PaintedPlane? plane) => _builder?.Hide(plane?.HiddenTriangles());
+
     /// <summary>Brings a still camera nearer by <paramref name="factor"/> under 1, or takes it back. What lies under
     /// <paramref name="point"/> stays there: <paramref name="on"/> in the plane's frame, or where the view passes the pivot.</summary>
     public void Zoom(Vector2 point, Vector3? on, float factor)

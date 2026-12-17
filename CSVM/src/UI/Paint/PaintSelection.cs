@@ -32,6 +32,7 @@ internal sealed class PaintSelection
 
     private readonly PaintWorkbench _bench;
     private readonly List<Vector3> _points = new();
+    private PaintedPlane? _on;
     private PaintClip? _shape;
     private PaintClip? _asked;
     private Task<(byte[] Hatch, Vector2I Size, Vector2 From)>? _finding;
@@ -134,13 +135,19 @@ internal sealed class PaintSelection
     {
         _rest += seconds;
         var plane = _bench.Plane.FacesReady ? _bench.Plane.Faces : null;
+        if (plane != _on)
+        {
+            // Hidden parts change what the outline holds.
+            (_on, _shape) = (plane, null);
+        }
+
         var shape = plane != null && _bench.Plane.View is { } view && _points.Count > 2 ? Shape(view) : null;
         if (_finding is { IsCompleted: true } done)
         {
             _finding = null;
             if (shape != null)
             {
-                _seen = done.IsCompletedSuccessfully && done.Result is var (hatch, size, from) && hatch.Length > 0
+                _seen = done.IsCompletedSuccessfully && done.Result is var (hatch, size, from) && hatch is { Length: > 0 }
                     ? (TextureUpload.Create(size.X, size.Y, Image.Format.La8, hatch), from) : null;
                 _bench.Plane.Redraw();
             }
@@ -187,7 +194,7 @@ internal sealed class PaintSelection
         var layer = on.Layer;
         if (_seen is var (texture, from))
         {
-            layer.DrawTextureRect(texture, new Rect2(from, texture.GetSize() * Cell), false);
+            Draw(layer, texture, from);
         }
 
         var line = Array.ConvertAll(_points.ToArray(), p => view.Project(p));
@@ -223,16 +230,25 @@ internal sealed class PaintSelection
 
     /// <summary>The cells of the view inside an outline where the plane shows paint, as light and dark stripes. Each cell asks for
     /// its middle alone, so it answers in some milliseconds.</summary>
-    internal static (byte[] Hatch, Vector2I Size, Vector2 From) Hatch(PaintClip shape, PaintedPlane plane)
-    {
-        if (shape.Outline.Count < 3)
-        {
-            return (Array.Empty<byte>(), default, default);
-        }
+    internal static (byte[] Hatch, Vector2I Size, Vector2 From) Hatch(PaintClip shape, PaintedPlane plane) => shape.Outline.Count < 3 ? default
+        : Hatch(shape.View.Size, shape.Outline, at => shape.Has(at) && plane.Pick(shape.View, at)?.Target != null);
 
+    /// <summary>The cells of the view that show one of <see cref="PaintedPlane.Parts"/>, as the same stripes.</summary>
+    internal static (byte[] Hatch, Vector2I Size, Vector2 From) Hatch(PaintView view, PaintedPlane plane, int part)
+    {
+        var corners = plane.CornersOf(part).Select(view.Project).ToList();
+        return Hatch(view.Size, corners.Contains(null) ? new[] { Vector2.Zero, view.Size } : corners.Select(c => c!.Value).ToArray(), at => plane.HidePartUnder(view, at) == part);
+    }
+
+    /// <summary>Draws what a Hatch found, at its place in the view.</summary>
+    internal static void Draw(Control on, Texture2D texture, Vector2 from) => on.DrawTextureRect(texture, new Rect2(from, texture.GetSize() * Cell), false);
+
+    // The cells around some points of the view that have it.
+    private static (byte[] Hatch, Vector2I Size, Vector2 From) Hatch(Vector2 view, IReadOnlyList<Vector2> around, Func<Vector2, bool> has)
+    {
         // Whole cells of the view, so that the stripes stand still while a point moves.
-        var low = (shape.Outline.Aggregate((a, b) => a.Min(b)).Clamp(Vector2.Zero, shape.View.Size) / Cell).Floor();
-        var high = (shape.Outline.Aggregate((a, b) => a.Max(b)).Clamp(Vector2.Zero, shape.View.Size) / Cell).Ceil();
+        var low = (around.Aggregate((a, b) => a.Min(b)).Clamp(Vector2.Zero, view) / Cell).Floor();
+        var high = (around.Aggregate((a, b) => a.Max(b)).Clamp(Vector2.Zero, view) / Cell).Ceil();
         var size = (Vector2I)(high - low);
         byte[] hatch = new byte[size.X * size.Y * 2];
         Parallel.For(0, size.Y, y =>
@@ -241,7 +257,7 @@ internal sealed class PaintSelection
             {
                 int stripe = ((int)low.X + x + (int)low.Y + y) % Stripe;
                 var at = (low + new Vector2(x + 0.5f, y + 0.5f)) * Cell;
-                if (stripe < 2 && shape.Has(at) && plane.Pick(shape.View, at)?.Target != null)
+                if (stripe < 2 && has(at))
                 {
                     Paint(hatch, (y * size.X) + x, stripe);
                 }

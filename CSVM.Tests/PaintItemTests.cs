@@ -378,6 +378,18 @@ public class PaintItemTests
         Assert.Equal((9, 8, 7), document.Pick(OnWing, 100, 30)!.Value.Finished);
     }
 
+    internal static PaintDocument Document()
+    {
+        var job = new PaintJob { Name = "Test", Scale = 1 };
+        job.Planes["plane"] = new PaintJobPlane { Base = "TEST" };
+        var document = new PaintDocument(job, "plane", (_, _) => new PaintBitmap
+        {
+            Width = 256, Height = 64, Shading = Enumerable.Repeat((byte)128, 256 * 64 * 3).ToArray(), Slot1 = new byte[256 * 64], Slot2 = new byte[256 * 64], Slot3 = new byte[256 * 64],
+        });
+        document.AddSkin(Wing, 256, 64);
+        return document;
+    }
+
     private static void Near(Vector2 want, Vector2 got, float within = 0.01f) => Assert.True(want.DistanceTo(got) <= within, $"{want} {got}");
 
     // A colour of its own in each quarter.
@@ -403,16 +415,4 @@ public class PaintItemTests
     // Red on the left, blue on the right.
     private static PaintImage Halves(int width, int height) =>
         PaintImage.Picture(width, height, Enumerable.Range(0, width * height).SelectMany(i => i % width < width / 2 ? new byte[] { 200, 0, 0, 255 } : new byte[] { 0, 0, 200, 255 }).ToArray());
-
-    private static PaintDocument Document()
-    {
-        var job = new PaintJob { Name = "Test", Scale = 1 };
-        job.Planes["plane"] = new PaintJobPlane { Base = "TEST" };
-        var document = new PaintDocument(job, "plane", (_, _) => new PaintBitmap
-        {
-            Width = 256, Height = 64, Shading = Enumerable.Repeat((byte)128, 256 * 64 * 3).ToArray(), Slot1 = new byte[256 * 64], Slot2 = new byte[256 * 64], Slot3 = new byte[256 * 64],
-        });
-        document.AddSkin(Wing, 256, 64);
-        return document;
-    }
 }

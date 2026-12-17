@@ -120,6 +120,44 @@ internal sealed class PaintSheet
         return new PaintMask(area, cut);
     }
 
+    /// <summary>255 on every texel that some faces show, without a margin.</summary>
+    public PaintMask ShownBy(Func<PaintFace, bool> some)
+    {
+        var amounts = new byte[Area.Width * Area.Height];
+        void Mark(int x, int y)
+        {
+            (x, y) = (Godot.Mathf.PosMod(x, Width), Godot.Mathf.PosMod(y, Height));
+            if (Area.Has(x, y))
+                amounts[((y - Area.Y) * Area.Width) + x - Area.X] = 255;
+        }
+
+        foreach (var face in _faces)
+        {
+            if (!some(face))
+                continue;
+            if (face.Thin)
+            {
+                Sample(face, float.MaxValue, this, (all, _, _, _, _) => all, (_, x, y, _) => Mark(x, y));
+                continue;
+            }
+
+            PaintProjection.Blocks(face, this, (x0, y0, w, h) =>
+            {
+                for (int y = y0; y < y0 + h; y++)
+                {
+                    for (int x = x0; x < x0 + w; x++)
+                    {
+                        var (b, c) = PaintProjection.Weights(face, x + 0.5f, y + 0.5f);
+                        if (b >= 0f && c >= 0f && b + c <= 1f)
+                            Mark(x, y);
+                    }
+                }
+            });
+        }
+
+        return new PaintMask(Area, amounts);
+    }
+
     /// <summary>The texels a thin face shows, each with a point of the face that shows it. A texel the face
     /// stretches comes up many times. Its points lie up to <paramref name="grain"/> metres apart. One point can show four
     /// texels, as the texture is sampled between them.</summary>

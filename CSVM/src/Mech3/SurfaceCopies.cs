@@ -29,8 +29,15 @@ internal sealed class SurfaceCopies
     // face. Back is null for both faces.
     private readonly Dictionary<(ShaderMaterial Skin, string? Surface, bool? Back), (ShaderMaterial Material, string Texture)> _worn = new();
 
+    // Where the last answer of Drawn holds each mesh's triangles, by mesh surface.
+    private readonly List<(MeshInstance3D Instance, int Node, Dictionary<int, (int First, int Count)> Surfaces)> _places = new();
+
+    // The meshes Hide cut, as they were before it.
+    private readonly Dictionary<MeshInstance3D, Mesh> _cut = new();
+
     // The texture and surface of every copy the paint has or keeps room for.
     private HashSet<(string Texture, string Surface)> _copied = new();
+    private bool[]? _hidden;
 
     /// <param name="surfaces">The plane's surfaces, asked for only where the paint has copies.</param>
     public SurfaceCopies(GameZ gamez, GameZNode root, Func<PlaneSurfaces> surfaces) => (_gamez, _root, _surfaces) = (gamez, root, surfaces);
@@ -62,6 +69,8 @@ internal sealed class SurfaceCopies
             return;
         }
 
+        bool[]? hidden = _hidden;
+        Hide(null, painter);
         foreach (var (instance, (whole, marked)) in _divided)
         {
             if (!GodotObject.IsInstanceValid(instance))
@@ -78,8 +87,35 @@ internal sealed class SurfaceCopies
         _copied = copied;
         foreach (var tree in _trees)
             Divide(tree, painter);
+        Hide(hidden, painter);
     }
 
+    /// <summary>Draws the body without some triangles, flagged by their number in the last answer of <see cref="Drawn"/>, or
+    /// whole again for null. Each call starts from the whole. ⚠ For a still picture: it changes the meshes, as
+    /// <see cref="Repaint"/> may.</summary>
+    public void Hide(bool[]? hidden, PlanePainter? painter)
+    {
+        foreach (var (instance, mesh) in _cut)
+        {
+            if (GodotObject.IsInstanceValid(instance))
+                instance.Mesh = mesh;
+        }
+
+        _cut.Clear();
+        _hidden = hidden;
+        if (hidden == null)
+            return;
+        foreach (var (instance, node, surfaces) in _places)
+        {
+            int all = surfaces.Values.Sum(s => s.Count), left = surfaces.Values.Sum(s => Enumerable.Range(s.First, s.Count).Count(t => !hidden[t]));
+            if (left == all || !GodotObject.IsInstanceValid(instance) || (_divided.TryGetValue(instance, out var divided) ? divided.Whole : instance.Mesh) is not ArrayMesh whole)
+                continue;
+
+            // What Drawn leaves out, as a sprite, goes once the rest of its mesh has.
+            _cut[instance] = instance.Mesh;
+            instance.Mesh = Divided(whole, _trees[0], FrameOf(_gamez.Nodes[node]), painter, (s, t) => surfaces.TryGetValue(s, out var at) ? hidden[at.First + t] : left == 0);
+        }
+    }
 
     /// <summary>The triangles the plane's body draws as its nodes stand now, whatever its paint. Hidden
     /// nodes and sprites are left out. ⚠ Not for a build with a cockpit interior, which is drawn at another scale.</summary>
@@ -90,9 +126,10 @@ internal sealed class SurfaceCopies
         if (_trees.Count == 0)
             return drawn;
         var body = _trees[0];
+        _places.Clear();
         foreach (var (instance, node) in body.Meshes())
         {
-            if (node < 0 || node >= _gamez.Nodes.Count || (_divided.TryGetValue(instance, out var divided) ? divided.Whole : instance.Mesh) is not ArrayMesh mesh)
+            if (node < 0 || node >= _gamez.Nodes.Count || (_divided.TryGetValue(instance, out var divided) ? divided.Whole : _cut.GetValueOrDefault(instance, instance.Mesh)) is not ArrayMesh mesh)
                 continue;
             var pose = Transform3D.Identity;
             bool visible = true, passes = false;
@@ -109,6 +146,8 @@ internal sealed class SurfaceCopies
                 continue;
             var rest = FrameOf(_gamez.Nodes[node]);
             string path = PathOf(_gamez.Nodes[node]);
+            var places = new Dictionary<int, (int First, int Count)>();
+            _places.Add((instance, node, places));
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var material = mesh.SurfaceGetMaterial(s);
@@ -124,6 +163,7 @@ internal sealed class SurfaceCopies
                 var (at, uv, corners) = Corners(arrays);
                 bool twoSided = skin != null && ShaderTwins.IsTwoSided(skin), decal = texture.EndsWith("logo", StringComparison.OrdinalIgnoreCase);
                 bool clear = alpha != SceneBuilder.TransparencyClass.None, own = skin != null && body.Scene.IsOwn(skin);
+                places[s] = (drawn.Count, corners.Length / 3);
                 for (int i = 0; i + 2 < corners.Length; i += 3)
                 {
                     int a = corners[i], b = corners[i + 1], c = corners[i + 2];
@@ -264,12 +304,13 @@ internal sealed class SurfaceCopies
     }
 
     // The mesh with its copied surfaces' triangles last, each in a mesh surface of its own, or null where
-    // it shows none. What is left keeps its material and its order.
-    private ArrayMesh? Divided(ArrayMesh whole, Tree tree, in Transform3D frame, PlanePainter? painter)
+    // it shows none. What is left keeps its material and its order. With hidden, which tells a triangle by its mesh
+    // surface and number, it is never null and lacks those.
+    private ArrayMesh? Divided(ArrayMesh whole, Tree tree, in Transform3D frame, PlanePainter? painter, Func<int, int, bool>? hidden = null)
     {
         string? TextureOf(int s) => whole.SurfaceGetMaterial(s) is ShaderMaterial skin && tree.Scene.TextureOf(skin) is { } texture
             ? Path.GetFileNameWithoutExtension(texture).ToLowerInvariant() : null;
-        if (!Enumerable.Range(0, whole.GetSurfaceCount()).Any(s => TextureOf(s) is { } t && _copied.Any(c => c.Texture == t)))
+        if (hidden == null && !Enumerable.Range(0, whole.GetSurfaceCount()).Any(s => TextureOf(s) is { } t && _copied.Any(c => c.Texture == t)))
             return null;
         var mesh = new ArrayMesh();
         var copies = new List<(Godot.Collections.Array Arrays, ShaderMaterial Material, string Name)>();
@@ -285,6 +326,14 @@ internal sealed class SurfaceCopies
             var arrays = tree.Scene.SurfaceArrays(whole, s);
             string name = whole.SurfaceGetName(s);
             var type = whole.SurfaceGetPrimitiveType(s);
+            if (hidden != null)
+            {
+                var shown = type == Mesh.PrimitiveType.Triangles ? Corners(arrays).Corners.Where((_, i) => !hidden(s, i / 3)).ToList() : null;
+                if (shown?.Count == 0 || (shown == null && hidden(s, 0)))
+                    continue;
+                arrays = shown == null ? arrays : Part(arrays, shown);
+            }
+
             if (type != Mesh.PrimitiveType.Triangles || TextureOf(s) is not { } texture || whole.SurfaceGetMaterial(s) is not ShaderMaterial skin
                 || Parts(arrays, texture, ShaderTwins.IsTwoSided(skin), tree.Placed, frame) is not { } parts)
             {
@@ -312,7 +361,7 @@ internal sealed class SurfaceCopies
 
         foreach (var (arrays, material, name) in copies)
             Emit(Mesh.PrimitiveType.Triangles, arrays, material, name);
-        return copies.Count > 0 ? mesh : null;
+        return copies.Count > 0 || hidden != null ? mesh : null;
     }
 
     // The corners of each part of one mesh surface, or null where none of it has a copy. A two-sided

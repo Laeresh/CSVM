@@ -230,6 +230,7 @@ of the plane or on a skin. Its `data`:
 | `view`, `eye`, `pixels`, `linked` | Placed on the plane | The camera's 16 clip numbers by column, its place in the plane's frame, the view's width and height, and whether the item paints the skins all surfaces share. |
 | `part` | Image, text on the plane | `true` to cover only the [part](paint.md#parts) under the middle. Without it the item covers everything in view. |
 | `clip` | All | What the item is cut to: an object with a `view`, `eye` and `pixels` of its own and an `outline`, the x and y of at most 512 points in that view. Without it nothing is cut. |
+| `behind` | Placed on the plane, or cut | A place in the plane's frame on each part that was hidden when the item was placed, at most 256 of x, y, z. The item lies past those parts as if they were not there. Without it nothing was hidden. |
 | `skin`, `surface` | Placed on a skin | The skin, and the surface where it lies on that one's copy. |
 
 An item whose `data` breaks one of these rules, or is out of range, shows and stays in the job like one of a kind nobody

@@ -252,11 +252,11 @@ internal sealed partial class PaintHand : Node
             document.Begin(brush);
         }
 
-        // Drawn shapes take the selection when they are placed.
+        // Drawn shapes take the selection when they are placed. Hidden parts are no matter of the flat view's.
         var clip = tool.Paints && faces != null && _bench.Plane.View is { } view ? _bench.Selection.Clip(view) : null;
         var takes = clip != null ? clip.Cover(faces!, target.Surface == null).GetValueOrDefault(target) ?? new PaintMask(default, Array.Empty<byte>())
             : target.Surface == null ? null : faces?.Shown(target);
-        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Faces, Items.Place, takes) { Chosen = clip != null };
+        var spot = new PaintSpot(document, target, _bench.Pen, () => _bench.Plane.Whole, Items.Place, takes) { Chosen = clip != null };
         (_stroke, _painted) = ((tool, spot), false);
         Take(tool.Press(spot, at));
     }
