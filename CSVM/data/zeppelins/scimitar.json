@@ -6,6 +6,7 @@
     "size": "Small",
     "length_ft": 800,
     "engines": 4,
+    "armor": "Yes",
     "turrets": [
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".50" },
       { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".50" },

@@ -655,17 +655,31 @@ words as follows. For speed, Low is `Slow`, Med and Average are `Average`, and H
 are `Fast`. For lift, Low is `Low`, Med and Average are `Average`, and High is `High`. For armor, Low
 is `light`, Med and Average are `average`, and High and Heavy are `heavy`.
 
+### Armor by function
+
+A class's armor follows what it is for. Where the journal's own word or the role's template gives another grade, the class
+file's `armor` sets it, so that key is not always the journal's print.
+
+| Grade | Function | Classes |
+|---|---|---|
+| `none` | civilian, printed "NA" | Chicago, Imperial |
+| `light` | freighters and liners | the cargo zeppelin, Hercules, Lorain, Stratoliner |
+| `average` | patrol ships, frigates and destroyers; freighters armed as warships or printed as armored | Altsoba, Echo, Ridgerunner, Scimitar, Sentinel, San Jacinto, Sealth, Kyritz, Liberty, Cleveland |
+| `heavy` | battleships and the heavy carrier | Legacy, Machiavellie, Stonewall, Paladin |
+
+The journal prints no armor for Liberty, Scimitar, Sentinel and Paladin, and "Yes" for Legacy.
+
 ### The cargo zeppelin
 
 `cargo_hull.json` is the career's own cargo airship, the model `cargo_hull.py` builds; it is not a
 journal class. Its `journal` block holds that hull's own figures in the journal's form (2185 ft, 8
-engines, 300 tons of lift for 5 gas bags, armor `Heavy`, two dorsal and two gondola turrets). It sets
+engines, 300 tons of lift for 5 gas bags, two dorsal and two gondola turrets). It sets
 `route_motion`, so it flies the borrowed route's speed and limits. Its `shape` holds `masks`, which names its paint
 jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a layout by its mask's suffix), and `hooks`, the three
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
 0.5 and the stern crane at 1.0631. A seed never draws the stern crane with the `fins_long` tail, whose upper fin would
-stand in the crane's doorway. Its `overrides` keep the hit points
-at 120, 70 and 60 at the heavy grade and set `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
+stand in the crane's doorway. Its role
+sets its armor, light. Its `overrides` set its length and `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
 on it (`LOTS`: crates, pipes, tarpaulins, lorries, goods vans, timber, drums) and a closed room aft, which holds the side crane behind its door. The control car hangs ahead of the deck, on a walkway. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only.

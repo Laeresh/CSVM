@@ -9,6 +9,7 @@
     "engine_note": "Dynometric V16 440Hp",
     "mph": 84,
     "lift_tons": 192.7,
+    "armor": "Yes",
     "turrets": [
       { "count": 12, "kind": "gun", "place": "outrigger", "calibre": ".30" },
       { "count": 3, "kind": "gun", "place": "gondola", "calibre": ".30" },

@@ -8,7 +8,7 @@
     "engines": 18,
     "engine_note": "Doubled",
     "lift_tons": 420,
-    "armor": "Yes",
+    "armor": "Heavy",
     "turrets": [
       { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
       { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },

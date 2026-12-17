@@ -75,9 +75,9 @@ public class CargoHullModelTests
         };
         var record = ZeppelinRigger.Record(Cargo, borrowed);
         string[] bags = Enumerable.Range(0, 5).Select(i => $"envelope{i}").ToArray();
-        Assert.Equal(("cargo_hull", 3, 70f, 62f, ArmorGrade.Heavy), (record.Node, record.NumHealthyRequired, record.EngineHp, record.SinkKeel, record.ArmorGrade));
+        Assert.Equal(("cargo_hull", 3, 87.5f, 62f, ArmorGrade.Light), (record.Node, record.NumHealthyRequired, record.EngineHp, record.SinkKeel, record.ArmorGrade));
         Assert.Equal(bags.Select(b => (b, "panels")), record.Healthy.Select(h => (h.Node, h.Kind)));
-        Assert.Equal(bags.Select(b => (b, 120f, (string?)null)), record.Gasbags.Select(g => (g.Node, g.Hp, g.DestroyAnim)));
+        Assert.Equal(bags.Select(b => (b, 150f, (string?)null)), record.Gasbags.Select(g => (g.Node, g.Hp, g.DestroyAnim)));
         Assert.Equal(new[] { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" }, record.Engines);
         Assert.Equal((0, 0, 0), (record.LeftCannons.Count, record.RightCannons.Count, record.CannonHealth.Count));
         Assert.Equal((borrowed.Position, 40f, 11f, 4.47f, 14f, 5f, "net"), (record.Position, record.YawDeg, record.MaxSpeed, record.MaxAccel, record.MaxRateYawDeg, record.MaxRatePitchDeg, record.Net));

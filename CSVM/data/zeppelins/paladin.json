@@ -9,6 +9,7 @@
     "engine_note": "425 hp each",
     "mph": 64,
     "lift_tons": 258,
+    "armor": "Heavy",
     "turrets": [
       { "count": 10, "kind": "gun", "place": "engine", "calibre": ".70" },
       { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".70" },
