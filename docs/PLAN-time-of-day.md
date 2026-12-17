@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the other three biomes
 
-7. ☐ The desert's four skies
+7. ☑ The desert's four skies
 8. ☐ The islands' four skies
 9. ☐ The Plains' four skies, with windows and street lights
 10. ☐ The second look verdict
@@ -452,7 +452,45 @@ ask for the verdict on each look separately.
 
 # Wave B, the other three biomes
 
-## B7 ☐ The desert's four skies
+## B7 ☑ The desert's four skies
+
+**Landed.** `desert_profile.json` lists `haze` (day, listed first, so a plain `--stage` flies it), `dawn`, `dusk` and
+`night`, each with its `desert_<state>_weather.zrd.json`. Haze: the sun 30 degrees up at bearing 166 (the borrowed C2
+dome's sun stood at 26 and 166, so the shadows fall as before), warm white (255, 244, 226), a dusty cream haze
+(220, 212, 196) under a pale blue zenith (80, 132, 204), fog 1500 to 9000 m. Dawn: the sun 8 degrees up at bearing 95,
+rose (255, 200, 170), a rose-lilac haze (214, 190, 196) under a cool blue zenith, fog 1600 to 9000 m, no `VALLEY_MIST`.
+Dusk: the sun 5 degrees up at bearing 260, orange (255, 150, 90), an orange haze (226, 150, 110) under a violet zenith
+(60, 52, 112), fog 1000 to 8000 m, diffuse 0.8 and ambient 0.35 (Original's world light 0.72). Night: the moon 38
+degrees up at bearing 200, blue light (140, 164, 224) and ambient (120, 140, 210), a grey-blue haze (46, 56, 82) under a
+near-black zenith, fog 1500 to 10000 m kept as authored in Enhanced, diffuse 0.6 and ambient 0.22 (world light 0.5). The
+fog keys: night 0.22, dusk 0.64, both on the right side of 0.25. Every state's cloud layer is 2400 to 3200 m.
+
+`desert_lighting.json`: the day block's sun tints (1.5, 1.5, 0.9, and the GI's 1.39 and 0.6) answered C2's blue sun
+(0.5, 0.6, 1.0) and would turn the new warm sun yellow, so they are gone. `DAWN`, `DUSK` and `NIGHT` blocks follow
+Appalachia's: dusk raises the energies and sets the vegetation to 0.35 and warm clouds, dawn lifts the ambient and sets
+the vegetation to 0.6, night is Appalachia's night block without the green tint to undo. The desert has no towns,
+windows or lamps, and no dust layer of its own, so nothing on the ground lights or needs darkening at night; the moon
+alone shows the mesas, buttes, the scarp and the rail. `BiomeProfileTests` pins the desert's four states, checks its
+weather files as Appalachia's (no valley mist on any), rolls it on a career seed, and checks that a biome listing any sky
+lists all four times (A1's TODO).
+
+Look notes. The day keeps the borrowed day's ground and shadows; the sky turns from C2's lavender to blue with a
+cream dust band, and the hard fog wall at 4.8 km in Enhanced and 2.4 km in Original goes, so a plateau 4 km away now
+shows. Enhanced still hazes the far plateau at 4 to 5 km more than the linear fog alone suggests. Dusk is strongly
+orange in both modes and the haze takes the far ground to orange; Original's dusk overview is the most washed frame.
+Night reads blue-grey under Enhanced with the clouds on and off alike, and a mesa at 3 km stands out against the haze;
+under Original the yellow sand keeps the moonlit ground warmer, as in Appalachia's Original night. The volumetric clouds
+under dawn are grey-bottomed. The weakest: dawn, whose ground is near the day's brown and whose rose shows mostly in the
+sky.
+
+Captures: `.scratch/B7/cap/<enhanced|original|noclouds>/<borrowed|dawn|haze|dusk|night>/`, seed 7 under `cap7/`,
+montages `.scratch/B7/B7_montage_<mode>.jpg`, `B7_night_noclouds.jpg`, `B7_seed7.jpg`.
+
+**Verified.** The agent's runs: the biome, sky, weather and career unit classes (1355 tests), ten flare, moonlit, cloud
+and generated world suites, 13 goldens unmoved, and `-Quick` (2176 units, 14 engine suites). The montages of both
+graphics modes were reviewed.
+
+**Original approach (kept for reference).**
 
 **Goal.** Barstow's desert flies its own dawn, day, dusk and night.
 
