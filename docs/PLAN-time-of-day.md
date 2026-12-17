@@ -385,12 +385,11 @@ cost in the shaders; do not raise it.
 
 **Goal.** The user has accepted Appalachia's dusk, night, windows and street lights, at a known cost.
 
-**Evidence (confidence: direction-sound).** Steam Deck, Linux export, 1280x800, the Deck's default settings, one run
-per case, median frame time in ms (day, dusk, night). A low glide over the coal town: Enhanced 19.24, 19.13, 18.14;
-Original 5.49, 5.93, 6.04. A glide over the forest: Enhanced 18.16, 18.38, 16.51; Original 6.33, 6.32, 6.47. Night is
-cheaper than day in Enhanced. In Original the lit town adds up to 0.55 ms, 10 %, mostly its extra draws. The panes
-stop drawing past 500 m since that measurement, which is not measured again. The Deck left the network during the
-second run.
+**Evidence (confidence: direction-sound).** Steam Deck OLED, Linux export, 1280x800, the Deck's default settings,
+median frame time of two runs in ms (day, dusk, night). A low glide over the coal town: Enhanced 19.03, 20.12, 18.73;
+Original 5.45, 5.93, 6.04. A glide over the forest: Enhanced 17.88, 18.44, 16.52; Original 6.32, 6.30, 6.46. Every case
+is inside 10 % of day but Original's town at night, 10.8 % or 0.6 ms over. The panes stop drawing past 500 m since that
+measurement, and the towns change under A16, so the town legs are measured once more before landing.
 
 **Approach.** Measure the same flown legs by day and by night on the Steam Deck. Build the montage, then
 ask for the verdict on each look separately.
