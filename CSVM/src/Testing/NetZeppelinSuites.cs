@@ -51,7 +51,8 @@ internal static class NetZeppelinSuites
         "C3/M01's zeppelins flown by a host and followed by a guest through four link cells from "
         + "clean to 200 ms with 20 per cent loss: the host samples every hull on the original's half "
         + "second, the guest's hull stays within speed times (latency + jitter + the chase lag + "
-        + "slack) of the host's in every cell, and a replicated guest never fed exceeds that bar")]
+        + "slack) of the host's in every cell, and a replicated guest never fed exceeds that bar. A hull "
+        + "that surrenders under way slows to its drift on both ends, together and with every engine dead")]
     internal static void ZeppelinPathsFollowTheHost(TestContext ctx)
     {
         ZrdrSet chapterZrdr = ctx.ChapterZrdr(ZepChapter);
@@ -121,6 +122,7 @@ internal static class NetZeppelinSuites
             }
 
             ctx.WriteArtifact("test-net-zeppelin-path.txt", report.ToString());
+            SurrenderSlowsBothEnds(ctx, rig, host, guest, mesh);
         }
         finally
         {
@@ -129,6 +131,26 @@ internal static class NetZeppelinSuites
                 end.Free();
             }
         }
+    }
+
+    // A prize strikes its colours under way with every engine dead. The host's slows to its drift, and the guest's copy
+    // must slow with it rather than dead-reckon on at the last speed it was sent.
+    private static void SurrenderSlowsBothEnds(TestContext ctx, Rig rig, End host, End guest, IReadOnlyList<LoopbackTransport> mesh)
+    {
+        mesh[0].SetConditions(1, LoopbackConditions.Perfect);
+        mesh[1].SetConditions(0, LoopbackConditions.Perfect);
+        rig.Step(WarmSteps, null);
+        string node = host.Runtime.NodeAt(0)!;
+        float drift = CSVM.Session.Career.CareerTunes.Default.HullDriftSpeed;
+        host.Runtime.TryReadPath(0, out _, out float speed, out _, out _);
+        ctx.Check(speed > 1f && host.Runtime.Surrender(node, drift), $"{node} surrenders under way at {speed:0.0} m/s");
+        rig.Step(CellSteps, null);
+        host.Runtime.MotionFor(node)!.AliveEngines = 0;
+        rig.Step(WarmSteps, null);
+        float slowed = host.Runtime.MotionFor(node)!.Speed, copied = guest.Runtime.MotionFor(node)!.Speed;
+        float gap = guest.Hulls[node].GlobalPosition.DistanceTo(host.Hulls[node].GlobalPosition);
+        ctx.Check(Mathf.Abs(slowed - drift) < 0.1f && Mathf.Abs(copied - drift) < 0.1f && gap < drift,
+            $"{(CellSteps + WarmSteps) * GameClock.FixedDt:0} s later both fly on at its {drift:0.#} m/s drift (host {slowed:0.0}, guest {copied:0.0}) with no engine left, the guest's {node} {gap:0.00} m from the host's");
     }
 
     private static void Judge(TestContext ctx, CellRead cell, int count)

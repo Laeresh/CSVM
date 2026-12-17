@@ -787,6 +787,8 @@
     "xr-markers": 0.016,
     "xr-one-seat": 0.032,
     "xr-pointer": 0.193,
+    "xr-pointer-mouse": 0.05,
+    "xr-pointer-mouse-hand-over": 0.001,
     "xr-pointer-original-menu": 0.095,
     "xr-relaunch-args": 0.002,
     "xr-render-scale": 0.014,

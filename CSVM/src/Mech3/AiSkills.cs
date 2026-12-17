@@ -126,6 +126,7 @@ public sealed class AiSkills
     private const int PrefEngageAltSlot = 31;
     private const int SignatureSlot = 32;
     private const int TaxiPathSlot = 40;
+    private const int BaitSlot = 42;
     private const int AccentSlot = 65;
     private const int ArmorSlot = 66;
 
@@ -300,6 +301,12 @@ public sealed class AiSkills
     /// <summary>Reads a roster block's <c>taxiPath</c> (slot 40): the authored <c>ppN</c> path
     /// name, or null on the <c>0</c> that means none (docs/formats/ai-rosters.md).</summary>
     public static string? RosterTaxiPath(IReadOnlyList<object?> fields) => StrSlot(fields, TaxiPathSlot);
+
+    /// <summary>Reads a roster block's <c>bait</c> flag (slot 42): whether the pilot breaks off in front
+    /// of the player (docs/org/aiPilot.md "The break-off"). ⚠ A short block reads true, the original's
+    /// own default; 20 of 414 shipped blocks stop before this slot.</summary>
+    public static bool RosterBait(IReadOnlyList<object?> fields) =>
+        fields.Count <= BaitSlot || fields[BaitSlot] is not float f || f != 0f;
 
     /// <summary>Reads a roster block's <c>accentID</c> (slot 65), the voice id, or null on
     /// <c>-1</c> or a short block.</summary>

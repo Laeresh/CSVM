@@ -123,20 +123,19 @@ Every step in order, for one agent at a time:
    - three adjacent closed entries where one survives: keep only the survivor
      (`CheckItemIds` otherwise reports a duplicate id);
    - one doc entry edited twice: hand-combine within the 8-line cap of `CheckDocEntries`;
-   - `analysis/goldens/manifest.json` hashes against a sibling's re-pin: take HEAD's hashes and
-     re-pin on the merged tree (step 7);
    - INSTR/PERF/WORLD rule numbers minted twice: renumber the later one and say so in the message.
 7. `git -C <run> add -A`, then `.\scripts\CheckCommitContent.ps1 -Root <run>` from the run worktree, exit 0
    required. Then, in the background with `$env:CSVM_DATA_ROOT='Z:\CSVM'`:
    `.\scripts\RunTests.ps1 -Filter <touched suites> -GoldenWorkers 2` (units, the touched suites and the
    goldens; `-Suite <name>` for one; "selector matched nothing" is a FAIL). Read the log's tail.
-   - A moved golden the agent re-pinned is fine when the agent proved confinement (pixel diff
-     inside the mechanism's footprint) and the manifest carries the new hash.
-   - A moved golden nobody re-pinned: re-run goldens alone with two workers and `-WaitQuiet`.
+   - A moved golden is red until a commit names it. One the agent's `commit.txt` names on a
+     `Goldens:` line is fine when the agent proved confinement (pixel diff inside the mechanism's
+     footprint); keep that line in the squash commit.
+   - A moved golden nobody named: re-run goldens alone with two workers and `-WaitQuiet`.
      A reproducible move from a change that cannot reach the shot is bisected before landing,
-     never re-pinned to pass.
-   - Two items moving the same shots: take HEAD's hashes, run goldens (expect exactly those shots
-     MOVED), `-RegenGoldens`, re-check 18/18, note it in the commit message.
+     never declared to pass.
+   - Two items moving the same shots: an earlier item's `Goldens:` line also admits the later
+     item's move of that shot, so compare the later item's before and after PNGs yourself.
    - `DEFERRED: rebuild`: `CSVM.dll` changed under the run (an agent or another
      process building the run tree), and the runner stopped; re-run once that build is done.
    - A red listed in `docs/verification.md`'s known environmental reds: rerun it alone with the

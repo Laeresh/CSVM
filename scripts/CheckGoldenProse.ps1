@@ -1,9 +1,9 @@
 #!/usr/bin/env pwsh
 # Prose contract for the "exercises" field in analysis/goldens/manifest.json.
 #
-# That field says what a shot covers TODAY. It is rewritten on a re-pin, never appended to, so an
+# That field says what a shot covers TODAY. It is rewritten when the shot changes, never appended to, so an
 # item id, a date or an "also exercises" clause in it means somebody treated it as a changelog.
-# The history of a shot is git log -p on the manifest.
+# The history of a shot's moves is the Goldens: lines of the commit messages.
 #
 # Pure ASCII on purpose (PROJECT_CONTEXT.md). Files are READ only.
 # Exit code 1 on a violation, so a caller can gate a commit on it.
@@ -56,7 +56,7 @@ if (-not $Quiet) {
     Write-Output ''
     Write-Output 'analysis/goldens/manifest.json: exercises describes what a shot covers TODAY - one'
     Write-Output 'sentence, under 250 chars, no item ids, no dates, no past-change deltas. REWRITE the'
-    Write-Output 'field on a re-pin, never append; the history belongs in the commit message and in'
-    Write-Output 'git log -p. See analysis/goldens/README.md.'
+    Write-Output 'field when the shot changes, never append; the history belongs in the commit message.'
+    Write-Output 'See analysis/goldens/README.md.'
 }
 exit 1

@@ -186,6 +186,25 @@ public sealed class CityGroundTests
         Assert.False(CityGround.InFrame(mesh, poly, new Transform3D(Basis.Identity.Rotated(Vector3.Up, Mathf.Pi / 2f), Vector3.Zero), 1));
     }
 
+    /// <summary>A repeat is squeezed where one axis covers less than half the ground the other does. C5's 16 m by 128 m
+    /// strips are. The square tile, a 128 m one laid off the axes and a tile skewed by a metre are not.</summary>
+    [Fact]
+    public void ARepeatFarShorterAlongOneAxisIsSqueezed()
+    {
+        static bool Squeezed(Vector2 u, Vector2 v)
+        {
+            static Vector3 At(Vector2 xz) => new(xz.X, 5f, xz.Y);
+            var tri = ClutterBuilder.UvTriangle.Build(At(Vector2.Zero), At(u), At(v), Vector2.Zero, new Vector2(1f, 0f), new Vector2(0f, 1f), out _);
+            return CityGround.Squeezed(tri!);
+        }
+
+        Assert.True(Squeezed(new(-16f, 0f), new(0f, -128f)));
+        Assert.True(Squeezed(new(-16f, 0.5f), new(-3.6f, -127.9f)));
+        Assert.False(Squeezed(new(256f, 0f), new(0f, 256f)));
+        Assert.False(Squeezed(new(-35.9f, 123f), new(-123f, -35.5f)));
+        Assert.False(Squeezed(new(255f, -0.3f), new(0.4f, 256f)));
+    }
+
     /// <summary>A hand-built tile is a flagged cblock polygon on a node with a mesh below it on the nearest LOD. A bare
     /// flagged tile, one whose only building is a far LOD, a clear tile with a building and a flagged road are none.
     /// One over a stamping layer keeps its paint.</summary>

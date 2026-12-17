@@ -131,9 +131,11 @@ names them is `CSVM/openxr_action_map.tres`, Godot's own default map.
 All three actions sit on the left hand because the right hand holds the laser by
 default. The laser is a ray from the pointing hand's aim pose, drawn as a thin beam
 with a dot where it meets the theater screen, and it is the pointer every menu,
-board and the pause's options page reads under a headset (the desktop mouse cannot
-reach the eye-size layout a headset gives the 2D). It shows only while the screen
-does. With no controller on, the desktop mouse is the pointer as before.
+board and the pause's options page reads under a headset. It shows only while the
+screen does. With no controller on, the desktop mouse is the pointer: while a menu or
+board is up the game holds the mouse in its window and its movement carries the dot
+over the whole screen, the left button clicking where the dot stands. The mouse is
+free again once the window loses focus (`Alt+Tab`) or a controller comes on.
 
 Both Controls pages list the `xr` rows and capture them while a headset session is
 live: a hand button, a hand stick pushed past half travel, or a trigger pulled past

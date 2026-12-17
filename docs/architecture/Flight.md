@@ -587,7 +587,7 @@ forward-only along the facing, speed by `max_accel` toward `max_speed`, and yaw 
 decoded per-axis steer law, whose commanded rate eases inside 25 degrees of error and whose angle
 advances scaled by the speed fraction the hull is making, so a stopped hull cannot turn. No per-step
 pitch band (the record's pair is degrees compared against radians). `Lift` raises its net's nodes
-(the career's height rule). Stop points: throttle cut inside the hold distance, then pose decayed
+(the career's height rule), and `Drift` replaces the engine-scaled top speed with a crawl. Stop points: throttle cut inside the hold distance, then pose decayed
 onto the node and the leg's bearing; a seated follower station-keeps. `Follow` takes a replicated
 hull's pose. Steering: [../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
 
@@ -602,7 +602,7 @@ straight leg the hull trails the target by the speed over the chase rate. Pinned
 
 ## src/Flight/Ai/AiPilot.cs
 The non-player `FlightModel` driver: standing orders in (heading, altitude, throttle, an optional
-`Patrol` net follower, an optional `Gunner` whose live target is chased at the decoded lead offset,
+`Patrol` net follower, an optional `Gunner` whose live target is chased by `OrderFor`'s decoded arms,
 an optional `Machine`, an optional `Escort` and a bot's `RearmOrder`), one `FlightInput` per sim step out, read by a
 `FlightController` whose `Pilot` is set. A `Machine` is stepped first and picks this step's aim point
 and parameter table; an `Escort` whose leader is in play takes the dispatch away from every mode but
@@ -765,6 +765,15 @@ bank-and-pull law toward a look-ahead point on the objective's bridge, flown on 
 lever idling inside the turn circle or above the corner speed of the bend after. An optional racer
 bubble swings the aim wide through `AiPilot.AvoidAim`. `AiPilot.Hands` carries its stick;
 `Session/World/StuntRaceBots.cs` hands the bot back to the rail 250 m short of the opening.
+
+## src/Flight/Ai/PursuitOrder.cs
+One pursuit step's answer from `AiPilot.OrderFor`: the aim point, its velocity, the gun-lead flag and
+whether this is the decoded break-off. `AiControlLaw` is its one consumer. Decode:
+[../org/aiPilot.md](../org/aiPilot.md) "The break-off".
+
+## src/Flight/Ai/BreakOffTurn.cs
+The claim that lets one attacker per step break off in front of a human. Each `FlightController` owns
+one and clears it as it steps; `PursuitQuarry` carries it to the pilot. Read `AiPilot.cs` next.
 
 ## src/Flight/Ai/PursuitQuarry.cs
 The flight law's snapshot of `AiGunner.Target` for one step, whatever its class: position, velocity,
@@ -1425,7 +1434,7 @@ releases the takeover when none is, so an unplugged stick does not read as half 
 
 ## src/Flight/Camera/MouseCapture.cs
 The mouse a flight seat takes while it flies, under either mouse scheme. A captured pointer reports one frozen position, so this scales relative motion into a virtual cursor confined to the pane (`DeflectionCounts`, `FullDeflectionCounts` over the seat's sensitivity, reach its edge) for `MouseFlight.Offset`, and banks the raw travel for head-look. `Centred` widens the stick's centre band to `CentreBand` on this path only, ahead of the decoded 0.1.
-`Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop.
+`Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop. `HoldForTheater` is the theater screen's hold under a headset, taken only while no seat holds the mouse (`SeatMouse.Holder`).
 `SeatMouse` owns the mode write and release, and `Session/Roster/FlightRosterInputs.cs` resolves the guard once per session. Read `MouseFlight.cs` next.
 
 ## src/Flight/Camera/SeatMouse.cs
