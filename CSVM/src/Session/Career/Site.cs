@@ -654,22 +654,29 @@ internal sealed class Site
 
     /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under
     /// each seated plane of <paramref name="gang"/> in play. One over it for more than <see cref="CareerTunes.SmuggleGrace"/> in a row raises an
-    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.</summary>
+    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.
+    /// A co-op guest watches its own planes for their warning alone, its host raising the alerts.</summary>
     internal FlightController? StepCeiling(float dt, IEnumerable<FlightController> gang)
     {
         var tunes = _director.Tunes;
         FlightController? alerter = null;
-        foreach (var plane in gang.Where(a => a.InPlay))
+        // A plane launched again gets its launch grace again.
+        foreach (var gone in _watches.Keys.Where(p => !p.InPlay || _director.Mooring.Hangs(p)).ToList())
+        {
+            _watches.Remove(gone);
+        }
+
+        foreach (var plane in gang.Where(a => a.InPlay && !_director.Mooring.Hangs(a)))
         {
             var at = plane.WorldPosition;
             // ponytail: "below the crests" on a generated world is this ground-relative ceiling; a crest height read across the valley is the upgrade.
             bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
             if (!_watches.TryGetValue(plane, out var watch))
             {
-                _watches[plane] = watch = new CeilingWatch();
+                _watches[plane] = watch = new CeilingWatch(tunes.SmuggleLaunchGrace);
             }
 
-            if (watch.Step(over, dt, tunes.SmuggleGrace))
+            if (watch.Step(over, dt, tunes.SmuggleGrace) && !_director.Replicated)
             {
                 Alerts++;
                 alerter = plane;
@@ -679,6 +686,9 @@ internal sealed class Site
 
         return alerter;
     }
+
+    /// <summary>Whether <paramref name="plane"/> is over a smuggling run's ceiling with its grace running out.</summary>
+    internal bool AlertNears(FlightController plane) => _watches.TryGetValue(plane, out var watch) && watch.Counting;
 
     /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
     internal void MarkWaypoint(IReadOnlyList<PlayerRig> rigs)
@@ -1127,19 +1137,29 @@ internal sealed class Site
 
     /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
     /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a
-    /// moored hull's trapeze or the start's floor can stand over the ceiling.</summary>
-    internal sealed class CeilingWatch
+    /// moored hull's trapeze or the start's floor can stand over the ceiling. Its first <paramref name="launchGrace"/> seconds count nothing.</summary>
+    internal sealed class CeilingWatch(float launchGrace)
     {
+        private float _launch = launchGrace;
         private float _over;
         private bool _raised;
         private bool _armed;
 
+        /// <summary>Whether the grace is running out towards an alert.</summary>
+        internal bool Counting => _armed && !_raised && _over > 0f;
+
         /// <summary>One step of <paramref name="dt"/> seconds, <paramref name="over"/> the ceiling or not; true on the step an alert is raised.</summary>
         internal bool Step(bool over, float dt, float grace)
         {
+            _launch -= dt;
             if (!over)
             {
                 (_over, _raised, _armed) = (0f, false, true);
+                return false;
+            }
+
+            if (_launch > 0f)
+            {
                 return false;
             }
 

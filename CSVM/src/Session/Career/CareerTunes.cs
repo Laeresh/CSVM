@@ -1042,6 +1042,9 @@ public sealed record CareerTunes
 
     public float SmuggleGrace { get; init; } = 3f;
 
+    /// <summary>TUNE. Seconds after a plane's launch in which a smuggling run's ceiling is not watched, the time to get down under it.</summary>
+    public float SmuggleLaunchGrace { get; init; } = 15f;
+
     /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
     /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
     public float SmuggleCruise { get; init; } = 60f;
