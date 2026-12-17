@@ -921,8 +921,8 @@ act of the story, in the story's order: Hawaii, Northwest, Hollywood, Colorado, 
 - **Acts are optional.** The player can skip an act. Skipping costs only what the act would have
   given (its pay, its unique salvage and its fame); later acts stay on the calendar.
 - **The gang flies its own planes and pilots,** with their stored damage and stock, but only in
-  the wingman seats the original mission authored, so the authored balance holds. Co-op guests fill
-  those seats under the existing campaign co-op rules.
+  the wingman seats the original mission authored, so the authored balance holds. Co-op guests
+  join as extra planes beside those seats, as the campaign's co-op does.
 - **Airframe swaps are rewards.** When an authored mission swaps the pilot into a new aeroplane,
   the gang keeps that plane after the mission, added to the hangar as a plane instance.
 
@@ -1062,6 +1062,8 @@ In a Legends act a guest takes no seat of the act: the host's launch settles a h
 guest, one the act seats nowhere, as the campaign's co-op settles its hangar. A guest left without
 one flies a loaner, the campaign co-op's stock Devastator, unworn, on slug and no rockets. The loaner
 never enters the hangar; its wear and loss are its lender's, so the sortie settles nothing on it.
+
+A co-op sortie, contract or act, is lost to downed planes only when every human is down.
 
 An authored scenario's contract seats its gang as the scenario authors it, its AI wingmen included,
 and a guest takes none of those seats. The host's launch adds one wingman seat per guest after them,
@@ -1514,6 +1516,32 @@ says so.
 | 18 | The debrief's "3 others -2" (a met contract lowered each of the employer's other enemies by 2, up to a dozen factions for a pirate employer) | **Drop the side effect**: a met contract moves the employer and the target only. The user: "Drop the side effect" |
 | 19 | The relaunch refused a captain rolled badly hurt at the down, even one who bailed out (zeppelin-travel decision 15) | **Badly hurt is out**: the rule stands. The user: "Badly hurt = out" |
 | 20 | Pirate hunters needed a gate decision 6 did not name (a flat chance put them on pinned seeds at heat 0) | **From fame 10**, as B11 built it. The user: "10 fame for pirate hunters is ok" |
+
+### legends-coop (phase 6)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | What phase 6 covers | **All four, one plan**: Legends acts, co-op guests, career options, Ironman. The smuggling run, recon, rescue and the air race wager are not part of the phase |
+| 2 | How an act gets onto the calendar | **Fixed dates, 6 weeks apart**: act 1 opens in week 4, then weeks 10, 16, 22, 28; the warning shows 2 weeks ahead. Tunes |
+| 3 | A failed Legends mission | **Retry after repair days**: the act waits on that mission; repair and rest cost days and money; a failure pays nothing; giving up skips the rest of the act |
+| 4 | How an act pays | **A fee per mission, rising by act**: each mission met pays a fixed fee above the best board contract of the act's threat; fame per mission and a bonus at the act's end. Tunes |
+| 5 | The British as a story side | **They are a faction**: `british`, a foreign nation. The user: "There are no red skulls. Do we have the British as faction?" |
+| 6 | Legends and the living sky | **Standing moves, heat does not**: a met mission moves its story employer +10 and target -6 like a contract; no heat, no rivals. The user: "But on some missions the fortune hunters fly for themselves. So no employer faction for those missions" |
+| 7 | Who flies a Legends mission | **Authored seats only**: the captain in any gang plane, plus one gang wingman (skills, plane, stored damage) where the mission authors the seat; eight missions are solo |
+| 8 | Which story planes the gang keeps | **Both kinds**: the planes the story swaps the pilot into and the campaign's named reward planes join the hangar once their mission is met; nothing else gives them |
+| 9 | The career's clock during an act | **Paydays run, the rest waits**: the weekly bill charges; events and attacks on the zeppelin are held until the act ends, then come due; travel is locked to the act's region |
+| 10 | Guests in a Legends mission | **As campaign co-op does**: up to three guests join as extra planes; the gang's AI wingman keeps the authored seat; the campaign co-op code runs unchanged |
+| 11 | A guest's plane | **The host assigns it**: in a contract a guest takes an AI wingman's seat and plane from the host's flight orders; in an act the host picks a hangar spare for each guest, and a guest left without one flies the campaign co-op's stock plane on loan. The guest may change the plane and its loads on its own flight check |
+| 12 | The relaunch in a Legends mission | **No relaunch in acts**: the mission fails (decision 3) once every human is down, so a captain flying alone fails it by going down; a downed guest spectates. Contracts keep the relaunch for the captain and each guest |
+| 13 | What a guest sees between sorties | **The co-op lobby** and a short result after a sortie. The user: "For now later they should have some way to interact with hangar, market, crew... Host decides if they may access that." The browsing and the host's per-guest switch are in [Co-op](#co-op) |
+| 14 | Which options to build | **Starting region and position, economy, pilot death, second chances**, plus Ironman. The user: "Second chances should offer a restart dialog when a mission fails." |
+| 15 | The starting positions | **Debt-ridden** as today (6,000 cash, 25,000 debt). **Privateer**: 3,000 cash, no debt, a letter of marque from the starting region's nation (standing 40 with it, heat decays twice as fast). **Notorious**: 40,000 cash, no debt, heat 60, standing -30 with every map nation. Tunes |
+| 16 | A far start against the act dates | **Story order, fixed dates**: a far start travels early or skips act 1 |
+| 17 | The economy setting | **A quarter either way**: Generous fees x1.25 and costs x0.8; Harsh fees x0.8 and costs x1.25; starting cash and debt are not scaled. Tunes |
+| 18 | Quitting mid-sortie under Ironman | **A failed sortie**: the launch is saved; a quit or crash counts as failed: no fee, the contract lost, ammunition spent, planes keep their launch damage, no one hurt |
+| 19 | The captain's death | **Pilot death governs everyone**: under Ironman a captain's Killed roll stands and ends the career with a final debrief; Pilot death Off spares everyone, the captain included; without Ironman the captain is never killed |
+| 20 | Retirement | **Later**: retirement and its endings are #487 |
+| 21 | Which sorties offer the restart | **Every sortie**: contracts, base defences (the collectors' fall included) and Legends missions. Second chances defaults On; Ironman forces it Off |
 
 ## Open questions
 
