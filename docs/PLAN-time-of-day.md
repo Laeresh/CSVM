@@ -93,6 +93,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☑ Lit windows at dusk and night
 5. ☑ Street lights in towns
 6. ☐ Steam Deck cost and the user's look verdict
+16. ☑ Every coal town has a main street (#601), before A6's verdict
 
 ### Wave B, the other three biomes
 
@@ -380,6 +381,55 @@ in or out. Start a fight over the town and check that explosion and fire lights 
 **⚠ Traps.** The pool ranks by significance, so a street of lamps can take a burst's slot. Fires carry a
 lower rank weight for that reason (`FireRankWeight`), and lamps need one too. `MaxActive` is a per-vertex
 cost in the shaders; do not raise it.
+
+## A16 ☑ Every coal town has a main street
+
+**Landed.** `GeneratedCoalTowns.LayTown` lays the town's main street with its houses. The second row's houses step up
+the slope until the road's width, `GeneratedCamps.StreetKeep` and a metre of slack stay clear above the first row's
+backs. The street's middle (`Town.Street`, stations every half a house pitch) runs that far over each back and falls
+off it gently between houses, so it bends smoothly along the rows. The rows begin `WorksKeep` (40 m, a tune) inward
+of the mine's innermost building, so no house stands among the works. A row may run up to `RowReach` (240 m) past the
+siding's far end, so the count holds. No draw was added and none reordered.
+
+`GeneratedCamps.Link` runs the main street out from either end, straight on past its last station as far as the road
+keeps off every building. Else it tries a street before the first row. Else it lays the edge road and joins the main
+street to it over the top of the town (`Around`). Where no road reaches a lane, the street is laid alone. The lamps
+(`GeneratedCoalTowns.Lamps`) stand along the street's upper edge every two house pitches, between the houses, wherever
+the street was laid. The second row then drops its own row lamps. The store, church and other rows keep theirs.
+
+The coal waste lies only under the tipple and the headframe now, not under the powerhouse or vent house. Its noisy
+outline draws in `WasteShrink` (8 m) from a farmyard's (`Grid.YardField`). Its colour is unchanged: the heaps draw
+the same `appalachia_culm`, so a lighter cinder under the works needs a ground key of its own.
+
+**Verified.** The agent's runs: `-Quick` (2176 units, 14 engine suites), the camp and coal town classes in every tier,
+the 20-seed street sweep, and five generated world and career suites passed. The before and after captures were reviewed
+from above and at street level.
+
+**Original approach (kept for reference).**
+
+**Goal.** Every generated coal town has a main street between its houses, joined to the road that leaves the town,
+with the street lamps along it.
+
+**Evidence (confidence: traced).** Issue #601. `GeneratedCamps.Streets` runs the town's road in between two house rows
+where they leave 7 m and 2 m either side. `GeneratedCoalTowns.LayTown` steps each house up to 12 m along the slope
+with nothing holding the next row clear, so two of the four towns on seeds 1 and 12 get no street. The lamps
+(`GeneratedCoalTowns.Lamps`) stand by the house rows and know no street.
+
+**Approach.** `LayTown` picks each house's step so that a street's width stays clear for at least one pair of rows, out
+to the end a road can reach. The lamps then follow the street, and the rows without one keep theirs.
+
+**Model recommendation.** High.
+
+**Verify.** Every coal town on at least 20 seeds has a street, or the report says why not. Captures before and after.
+
+**⚠ Traps.** Moving a house moves the object lists of every Appalachia seed. A street may cost a row houses on a steep
+slope, and a town needs four at least. Which end a road reaches is decided later, in `GeneratedCamps.Link`.
+
+**Additions from the user.** Keep a visible gap, about 40 m to start (a tune, judged by looking), between the house
+rows and the works' buildings and heap; the store, church and depot belong to the town. The house count holds, and a
+town never falls under four. Reduce the black coal ground to the works and the heap's foot, and lighten it toward a
+grey-brown cinder if it still reads too strong by day, the heap staying dark. Captures before and after show both,
+with one pose from above holding the works, the houses and the waste ground, by day and at night.
 
 ## A6 ☐ Steam Deck cost and the user's look verdict
 

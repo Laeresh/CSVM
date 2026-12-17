@@ -59,6 +59,9 @@ public static class GeneratedWorld
     // How far the gravel outline's box reads round a point: half a quad, so it reads the quads next door alone.
     internal const float YardReach = 32f;
 
+    // TUNE. Metres a coal town's waste outline draws in from a yard's, so it lies close round its works.
+    internal const float WasteShrink = 8f;
+
     // How far from the gravel a lot's run-in field reads: past the margin's widest reach, so the cap makes no step.
     internal const float RunReach = 104f;
 
@@ -4016,7 +4019,7 @@ public static class GeneratedWorld
                 }
             }
             float Wobble(float metres, int channel) => Math.Clamp((Noise(x, z, metres, channel) - 0.5f) / 0.15f, -1f, 1f);
-            return ((2f * (soft > 0f ? gravel / soft : 0f)) - 1f) * YardReach + (12f * Wobble(56f, 41)) + (3f * Wobble(14f, 42));
+            return ((2f * (soft > 0f ? gravel / soft : 0f)) - 1f) * YardReach + (12f * Wobble(56f, 41)) + (3f * Wobble(14f, 42)) - (WasteAt(qx, qz) ? WasteShrink : 0f);
         }
 
         // Whether the gravel shows at a point: its own ground, or its edge overlay half opaque or more (GeneratedWorld.AddFade).
