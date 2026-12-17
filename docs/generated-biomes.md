@@ -53,8 +53,9 @@ draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's co
 its file authors in Enhanced graphics, where a day state's is doubled, and its fog colour must stay under the night key
 (a luminance of 0.25), every other time's over it.
 
-Under a `dusk` or `night` state the houses that have window panes (the Plains town's, the farmhouses and camp houses,
-the coal towns' houses, store, church and depot) light some of their windows, seeded by where they stand. The street
+Under a `dusk` or `night` state the houses that have window panes (the Plains town's and farms', the farmhouses and camp houses,
+the coal towns' houses, store, church and depot) light some of their windows, seeded by where they stand. A derelict
+house has no panes and stays dark. The Plains' farm fences darken with the trees. The street
 lamps along a Plains town's and a coal town's main street, and in a coal town's store line and other house rows, stand
 by day too, and under a
 `dusk` or `night` state their glass glows and each lights a pool of ground about it.

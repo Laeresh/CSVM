@@ -33,6 +33,24 @@ public static class GeneratedFences
     // TUNE. How far the meshes draw.
     private const float DrawMetres = 1800f;
 
+    // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
+    // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
+    private const string ShaderCode = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+
+        uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+        uniform vec4 albedo : source_color = vec4(1.0);
+        uniform bool srgb_colour = false;
+
+        #include "res://shaders/csky_atmosphere.gdshaderinc"
+
+        void fragment() {
+            vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
+            ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
+        }
+        """;
+
     /// <summary>What a prop in a pen is.</summary>
     public enum PropKind
     {
@@ -57,7 +75,8 @@ public static class GeneratedFences
         var old = Material("wood_derelict", new Color(0.44f, 0.41f, 0.37f));
         var tin = Material("galvanised", new Color(0.6f, 0.62f, 0.63f));
         // The coats and the water are colours picked in sRGB.
-        var plain = new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true };
+        var plain = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        plain.SetShaderParameter("srgb_colour", true);
         int spans = 0, pens = 0, cattle = 0;
         foreach (var s in steads)
         {
@@ -325,19 +344,13 @@ public static class GeneratedFences
         return Corner(side).Lerp(Corner((side + 1) % 4), s - side);
     }
 
-    private static StandardMaterial3D Material(string texture, Color fallback)
+    private static ShaderMaterial Material(string texture, Color fallback)
     {
-        var material = new StandardMaterial3D
-        {
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Uv1Scale = new Vector3(0.5f, 0.5f, 1f),
-        };
+        var material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
         if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
-            material.AlbedoTexture = TextureUpload.Create(image);
+            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
         else
-            material.AlbedoColor = fallback;
+            material.SetShaderParameter("albedo", fallback);
         return material;
     }
 
