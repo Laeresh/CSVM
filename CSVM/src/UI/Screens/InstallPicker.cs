@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Screens;
@@ -33,11 +34,11 @@ public sealed partial class InstallPicker : FileDialog
         var picker = new InstallPicker
         {
             FileMode = folderTitle == null ? FileModeEnum.OpenAny : FileModeEnum.OpenDir,
-            Filters = folderTitle == null ? new[] { "*.iso, *.cue, *.ccd, *.bin, *.img ; Disc images" } : Array.Empty<string>(),
+            Filters = folderTitle == null ? new[] { "*.iso, *.cue, *.ccd, *.bin, *.img ; " + Lines.Text("source.disc_images") } : Array.Empty<string>(),
             Access = AccessEnum.Filesystem,
             UseNativeDialog = false,
             DisplayMode = DisplayModeEnum.List,
-            Title = folderTitle ?? "Choose your Crimson Skies install folder, game disc or disc image",
+            Title = folderTitle ?? Lines.Text("source.picker_title"),
             ModeOverridesTitle = false,
             FolderCreationEnabled = false,
             DeletingEnabled = false,

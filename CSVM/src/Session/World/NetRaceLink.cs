@@ -112,6 +112,7 @@ internal sealed class NetRaceLink
         var link = new NetRaceLink(net, race, clock, slew, ping, stepSeconds);
         if (net.IsHost)
         {
+            net.RequireSeatOwner<RaceRunMessage>(report => report.Seat);
             net.On<RaceRunMessage>(link.TakeReport);
             // A guest's touch reaches the other guests as sent, its seat checked first.
             net.RequireSeatOwner<RaceTouchMessage>(touch => touch.Seat);
@@ -141,7 +142,8 @@ internal sealed class NetRaceLink
 
     /// <summary>This machine leaves the race. A guest tells the host, which marks its seats left. The
     /// host tells its guests only when it takes an ended race to the lobby (<paramref name="toLobby"/>).
-    /// A host leaving otherwise closes its door, which ends every guest's flight.</summary>
+    /// A host leaving a running race calls it off through the start gate instead (<c>NetFlight</c>).
+    /// </summary>
     internal void Leave(bool toLobby)
     {
         if (!_net.IsHost)
@@ -305,7 +307,7 @@ internal sealed class NetRaceLink
         return new RaceStandingMessage((byte)racer.Index, (byte)_race.Window, line.InRun, line.BestTime != null,
             (ushort)Math.Min(line.RunsStarted, ushort.MaxValue), (ushort)Math.Min(line.RunsFinished, ushort.MaxValue),
             line.BestTime ?? 0f, line.TimeToMostZones, (byte)Math.Min(line.MostZones, byte.MaxValue),
-            (byte)Math.Min(line.CurrentZones, byte.MaxValue), splits, line.Left);
+            (byte)Math.Min(line.CurrentZones, byte.MaxValue), splits, line.Left, (ushort)Math.Min(line.LapsDone, ushort.MaxValue));
     }
 
     // A call is taken only from the end that may make it: a rerun or the lobby from the host, a
@@ -347,17 +349,12 @@ internal sealed class NetRaceLink
         }
     }
 
-    // The host's intake. Only the machine flying a seat reports it, under the current window. A
-    // repeated start or approach and an event of a run already superseded are dropped. The race then
-    // applies its own rules on the host's clock: an approach only in the open window, nothing after the end.
-    private void TakeReport(int peer, RaceRunMessage report)
+    // The host's intake, under the current window; the session's seat-owner check has already
+    // dropped a report for a seat its sender does not fly. A repeated start or approach and an event
+    // of a run already superseded are dropped. The race then applies its own rules on the host's
+    // clock: an approach only in the open window, nothing after the end.
+    private void TakeReport(int _, RaceRunMessage report)
     {
-        if (peer == _net.LocalPeer || _net.PeerOfSeat(report.Seat) != peer)
-        {
-            Refuse(report, "from a machine that does not fly the seat");
-            return;
-        }
-
         if (report.Window != (byte)_race.Window)
         {
             Refuse(report, "of another window");
@@ -466,7 +463,7 @@ internal sealed class NetRaceLink
         }
 
         _race.TakeLine(line.Seat, new RacerLine(line.InRun, line.RunsStarted, line.RunsFinished,
-            line.Completed ? line.BestTime : null, line.MostZones, line.TimeToMostZones, line.CurrentZones, splits, line.Left));
+            line.Completed ? line.BestTime : null, line.MostZones, line.TimeToMostZones, line.CurrentZones, splits, line.Left, line.LapsDone));
         Lines++;
     }
 

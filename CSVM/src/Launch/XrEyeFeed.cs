@@ -23,7 +23,7 @@ public partial class XrEyeFeed : XRInterfaceExtension
     private static readonly StringName Origin = SceneBuilder.XrOriginGlobal;
 
     // Written on the render thread, read on the main one.
-    private static float _interocularM = UI.Boards.StereoPair.DefaultInterocularM;
+    private static float _interocularM = Display.StereoPair.DefaultInterocularM;
 
     private bool _initialized;
 

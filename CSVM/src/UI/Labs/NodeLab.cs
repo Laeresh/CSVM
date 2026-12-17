@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Tooling;
@@ -107,7 +108,7 @@ public sealed partial class NodeLab : Node
 
     /// <summary><c>--debug-nodelab[=deps,dest,open,node=&lt;cs_name&gt;]</c>: open the panel at
     /// launch and dump the requested readouts to the log once the selection has settled. It stands
-    /// in for pressing N and reading the panel, which live input cannot do here. The grammar is <see cref="Spec.SessionSpec.ParseNodeLabSpec"/>, so a bad token was reported
+    /// in for pressing N and reading the panel, which live input cannot do here. The grammar is <see cref="Spec.LabSpec.ParseNodeLabSpec"/>, so a bad token was reported
     /// at launch and never reaches this.</summary>
     public string? DebugSpec { get; init; }
 
@@ -310,24 +311,6 @@ public sealed partial class NodeLab : Node
         _selection.Select(pick.Node);
         return true;
     }
-
-    /// <summary>Test-only hooks for the synchronous <c>--run-tests</c> harness, which runs a whole
-    /// suite inside one <c>_Ready</c> call and so never gets a live engine frame to wait out the
-    /// panel's own 4 Hz status timer or its selection-changed event. These call the exact private
-    /// paths a live session fires on its own.</summary>
-    internal void RevealSelectionForTest() => RevealSelection();
-
-    internal void RefreshStatusForTest() => UpdateStatus();
-
-    internal Tree? TreeForTest() => _tree;
-
-    // Stands in for the deferred fill a fold-arrow click queues, which a one-frame suite never reaches.
-    internal void ExpandForTest(TreeItem item) => Expand(item);
-
-    internal (string Text, bool Dim)? RowStateForTest(Node3D node) =>
-        _nodeItem.TryGetValue(node.GetInstanceId(), out var item)
-            ? (item.GetText(0), item.GetCustomColor(0) == Dim)
-            : null;
 
     // ---- static helpers -------------------------------------------------------------------
 

@@ -94,10 +94,6 @@ public sealed class CinemaPlayback
     /// <summary>How many pictures have reached <see cref="Pixels"/>.</summary>
     public int FramesShown => _picture.FramesShown;
 
-    /// <summary>Samples per channel handed to the device so far, counting the leading silence.
-    /// This over <see cref="SampleRate"/> is the moment the sound has reached.</summary>
-    public long SoundFramesHanded => _handed;
-
     /// <summary>Whether the picture has run out, the sound track with it, and the device has
     /// played everything it was given. Sound is still sounding when the last picture is put up in
     /// every one of the ten files, so this stays false for a moment after it and that tail is

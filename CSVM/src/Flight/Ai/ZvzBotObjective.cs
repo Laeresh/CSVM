@@ -43,14 +43,21 @@ public static class ZvzBotObjective
     /// <paramref name="torpedoReady"/> the gasbag gate's own test (<see cref="GunnerAcquisition.GasbagOrdnanceReady"/>),
     /// so a locked-out torpedo bot guns the hull. Null leaves the gunner its own ranking. The bot keeps
     /// <paramref name="current"/> while the rule that chose it still offers it. A row of cannons is
-    /// then fought one at a time. <paramref name="why"/> names the rule.</summary>
+    /// then fought one at a time. With <paramref name="pressTorpedo"/> a ready torpedo goes for a gas bag before any
+    /// attacker or pursuer. <paramref name="why"/> names the rule.</summary>
     public static object? Pick(Vector3 position, Vector3 nose, float attackRange, bool torpedoReady,
-        IReadOnlyList<EnemyPilot> enemies, IReadOnlyList<HullPart> enemyHull, object? current, out string why)
+        IReadOnlyList<EnemyPilot> enemies, IReadOnlyList<HullPart> enemyHull, object? current, out string why, bool pressTorpedo = false)
     {
         ArgumentNullException.ThrowIfNull(enemies);
         ArgumentNullException.ThrowIfNull(enemyHull);
         object? best = null;
         float bestSq = float.MaxValue;
+        if (pressTorpedo && torpedoReady && Nearest(HullPartKind.Gasbag) is { } pressed)
+        {
+            why = "presses its torpedo run on a gas bag";
+            return pressed;
+        }
+
         foreach (var enemy in enemies)
         {
             Closer(enemy.AttacksOwnHull, enemy.Source, enemy.Position);

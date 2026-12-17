@@ -315,6 +315,23 @@ public class PlaneDamageTests
         Assert.Equal(0.25f, damage.WorstFraction, 4);
     }
 
+    // FUN_004b1790: the minimum runs over the engine-flagged zones only, and the hull's health
+    // fraction stands in when no zone carries the flag.
+    [Fact]
+    public void EngineHealthFractionReadsTheEngineZonesElseTheHull()
+    {
+        var damage = new PlaneDamage(TwoZones());
+        damage.MirrorZone(0, 0f, 0.1f);
+        Assert.Equal(1f, damage.EngineHealthFraction, 4);
+        damage.MirrorZone(1, 0.5f, 0.3f);
+        Assert.Equal(0.3f, damage.EngineHealthFraction, 4);
+
+        var flagless = new PlaneDamage(new[] { new DestroyablePart { Name = "nose", MaxHp = 20f } });
+        flagless.MirrorZone(0, 0f, 0.1f);
+        flagless.MirrorWhole(1f, 0.6f);
+        Assert.Equal(0.6f, flagless.EngineHealthFraction, 4);
+    }
+
     [Fact]
     public void ResetRefillsThePartsAndTheWholePair()
     {

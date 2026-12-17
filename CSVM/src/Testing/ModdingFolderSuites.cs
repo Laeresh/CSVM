@@ -37,6 +37,9 @@ internal static class ModdingFolderSuites
         string folder = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "modding-folder-" + Guid.NewGuid().ToString("N"))).FullName;
         GameSession? session = null;
         SubViewport? pane = null;
+        // Restore the ambient: the session reseeds the master stream, which a later suite in the
+        // shard would otherwise draw from.
+        var ambient = NetCombatSuites.Ambient.Save();
         try
         {
             string zip = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, Chapter)).FullName, "gamez.zip");
@@ -49,18 +52,19 @@ internal static class ModdingFolderSuites
 
             (session, pane) = Open(ctx, spec, paths);
             ctx.Check(session.StartSession(), $"the session builds");
-            var world = paths.Data.LoadChapter(Chapter, spec.Mission).Gamez;
+            var world = paths.Data.LoadChapter(Chapter, spec.World.Mission).Gamez;
             ctx.Check(world?.FindByName(Edited) != null && world.FindByName(Shipped) == null,
                 $"the chapter world it built is the folder's copy, {Shipped} renamed {Edited}");
             ctx.Check(Find(session, Edited), $"and the session's world holds a node named {Edited}");
             ctx.Check(paths.Data.Planes != null && paths.Data.Zrdr.Archive == GameData.RootZrdrPath
-                && paths.Data.LoadChapter(Chapter, spec.Mission).MissionZrdr.Archive.StartsWith("ZBD/", StringComparison.Ordinal),
+                && paths.Data.LoadChapter(Chapter, spec.World.Mission).MissionZrdr.Archive.StartsWith("ZBD/", StringComparison.Ordinal),
                 $"while the planes and the readers are the game files' ({paths.Data.Zrdr.Archive})");
         }
         finally
         {
             session?.Free();
             pane?.Free();
+            ambient.Restore();
             Directory.Delete(folder, recursive: true);
         }
     }

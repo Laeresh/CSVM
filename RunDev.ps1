@@ -75,11 +75,8 @@ $Sln        = Join-Path $ProjectDir "CSVM.sln"
 # byte-identical release binary, so it's an upstream Godot console-wrapper bug, not a corrupt
 # download). The plain .exe still writes to an inherited console when launched this way (as
 # RunTests.ps1 already relies on), so it's the working substitute until upstream fixes it.
-$GodotRel = "tools\godot\Godot_v4.7-stable_mono_win64\Godot_v4.7-stable_mono_win64.exe"
-$GodotExe = Join-Path $RepoRoot $GodotRel
-if ((-not (Test-Path $GodotExe)) -and $env:CSVM_DATA_ROOT) {
-    $GodotExe = Join-Path $env:CSVM_DATA_ROOT $GodotRel
-}
+. (Join-Path $PSScriptRoot "scripts\GodotPath.ps1")
+$GodotExe = Get-GodotExe -RepoRoot $RepoRoot
 
 # Every player-flyable aircraft: the vehicle.json defs with kind_of=player_airplane,
 # in the game's roster order. Name = the def's MSG_VEH_ title; Node = its `nodename`
@@ -162,7 +159,7 @@ if ($LASTEXITCODE -ne 0) {
 if (-not $env:SDL_JOYSTICK_DIRECTINPUT) { $env:SDL_JOYSTICK_DIRECTINPUT = "0" }
 
 $UserArgs = @()
-if ($args.Count -gt 0) { $UserArgs += $args }
+if ($args.Count -gt 0) { $UserArgs += Join-SplitArgs $args }
 
 # The engine's own default is silent (--volume=0, since 2026-08-05) so scripted runs never
 # sound by accident. This dev entry point is interactive, so it asks for sound explicitly
@@ -209,7 +206,8 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 # SHELL-19: -ArgumentList quotes nothing itself and this repo path contains a space. #312: the
 # engine log gets its own file, since Godot's default one is shared by every worktree.
 $LaunchArgs = @("--path", ('"' + $ProjectDir + '"'), "res://scenes/Main.tscn",
-    "--log-file", ('"' + (Join-Path $LogDir "game-$Stamp.godot.log") + '"'), "--") + $UserArgs
+    "--log-file", ('"' + (Join-Path $LogDir "game-$Stamp.godot.log") + '"'), "--") +
+    @($UserArgs | ForEach-Object { if ($_ -match '\s') { '"' + ($_ -replace '(\\+)$', '$1$1') + '"' } else { $_ } })
 # The window is created WITHOUT focus (display/window/size/no_focus) so a scripted run never takes
 # the desktop from whoever is using the machine. An interactive launch does want it, and the engine
 # cannot take it for itself: Windows' foreground lock no-ops SetForegroundWindow from a process the
@@ -236,18 +234,21 @@ public static IntPtr FindForPid(uint target) {
 # transcript) launched it. The engine's own categorized log always lands in
 # .scratch/logs/ regardless; these files catch what only raw stdout/stderr sees.
 $OutFile = Join-Path $LogDir "game-$Stamp.out"
+# -WindowStyle and the foreground grab are Windows'; on Linux the compositor gives a new window focus.
+$OnWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
+$WindowStyle = if ($OnWindows) { @{ WindowStyle = "Normal" } } else { @{} }
 $ErrFile = Join-Path $LogDir "game-$Stamp.err"
 # A launch that drives and ends itself is admitted against the machine-wide memory ledger first;
 # interactive play neither waits nor registers (MemoryLedgerCore.ps1).
 . (Join-Path $PSScriptRoot "scripts\MemoryLedgerCore.ps1")
 $Reservation = Request-MemLaunch -GodotArgs $UserArgs -Label "game" -Worktree $RepoRoot
-$proc = Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs -WindowStyle Normal -PassThru `
+$proc = Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs @WindowStyle -PassThru `
     -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
 Set-MemReservationPid -Reservation $Reservation -ProcessId $proc.Id
 # The main window does not exist at spawn; poll briefly rather than guessing a sleep.
 # Found via EnumWindows by pid, NOT Process.MainWindowHandle -- that property is zero for a
 # HIDDEN window, which is exactly the case this rescue exists for.
-for ($i = 0; $i -lt 200; $i++) {
+for ($i = 0; $OnWindows -and $i -lt 200; $i++) {
     Start-Sleep -Milliseconds 50
     if ($proc.HasExited) { break }
     $hwnd = [CsvmLaunch.FgWin]::FindForPid([uint32]$proc.Id)

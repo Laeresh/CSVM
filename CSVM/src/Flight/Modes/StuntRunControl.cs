@@ -58,9 +58,10 @@ public sealed class StuntRunControl
     public void CatchUpCount(float seconds) => _count.CatchUp(seconds);
 
     /// <summary>Where the count's walk puts the aircraft now; the spawn pose itself once it has
-    /// handed over.</summary>
-    public (Vector3 Position, Basis Attitude) WalkPose(Vector3 spawnPos, Basis spawnAttitude, float spawnSpeed) =>
-        _count.WalkPose(spawnPos, spawnAttitude, spawnSpeed);
+    /// handed over. A <paramref name="circleCentre"/> walks round the start circle about it.</summary>
+    public (Vector3 Position, Basis Attitude) WalkPose(Vector3 spawnPos, Basis spawnAttitude, float spawnSpeed,
+        Vector3? circleCentre = null) =>
+        _count.WalkPose(spawnPos, spawnAttitude, spawnSpeed, circleCentre);
 
     /// <summary>One crashed step. A hold reruns. A tap returns, as does the crash cam's own timer
     /// while the button is up. The timer is ticked through <paramref name="timerDue"/>, asked

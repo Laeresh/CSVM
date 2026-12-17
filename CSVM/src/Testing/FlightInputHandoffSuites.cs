@@ -50,9 +50,7 @@ internal static class FlightInputHandoffSuites
         {
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = "InputHandbackPilot",
         };
         try
@@ -205,7 +203,7 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             var start = pilot.WorldPosition;
             Fly(pilot, 30);
 
@@ -326,7 +324,7 @@ internal static class FlightInputHandoffSuites
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
             pilot.Nitro.Installed = true;
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             Fly(pilot, 5);
             float full = NitroSystem.Capacity;
             ctx.Check(Mathf.Abs(pilot.Nitro.Charge - full) < 1e-3f, $"the rig spawns on a full tank, {pilot.Nitro.Charge:0.00} of {full:0}");
@@ -418,8 +416,8 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
-            pilot.RerunCount = StartCount.Rerun;
+            pilot.Modes.Stunt = run;
+            pilot.Modes.RerunCount = StartCount.Rerun;
             // The spawn state a plain respawn leaves, which GO must reproduce bit for bit.
             var spawnPos = pilot.WorldPosition;
             var spawnNose = pilot.NoseDirection;
@@ -502,6 +500,72 @@ internal static class FlightInputHandoffSuites
         ctx.Note($"a held restart runs the start count and hands over on the spawn state at GO");
     }
 
+    [Suite("race-start-circle",
+        "a race opening on the start circle over C1/IA1's zones on a 71.5 m/s spawn: the count "
+        + "walks the seat round the circle at its radius, banked into the turn, and GO lands it on its "
+        + "own place along the circle at the spawn speed; a respawn after GO still comes back to the "
+        + "course start, and a plain count walks the straight line")]
+    internal static void RaceStartCircle(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        TextureSet texturesPath = ctx.ChapterTextures(ctx.Chapter);
+        ctx.RequireData(texturesPath, $"{ctx.Chapter} textures");
+        var chapterGamez = ctx.ChapterGamez("C1");
+        ZrdrSet missionZrdr = ctx.MissionZrdr("C1", "IA1");
+        ctx.RequireData(chapterGamez, $"C1 gamez");
+        ctx.RequireData(missionZrdr, $"C1/IA1 zrdr");
+        var run = StuntMission.Load(chapterGamez!, missionZrdr, ctx.Data.Messages)
+            ?? throw new SuiteSkippedException($"C1/IA1 loads no danger zones");
+        var textures = new TextureArchive(texturesPath);
+        var pool = new ProjectilePool(textures, null, null);
+        ctx.Host.AddChild(pool);
+        FlightController? pilot = null;
+        try
+        {
+            pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
+            pilot.Modes.Stunt = run;
+            var spawnPos = pilot.WorldPosition;
+            var place = StartCircle.Places(spawnPos, spawnPos + pilot.NoseDirection, 4)[2];
+            pilot.OpeningCircle = place;
+            pilot.BeginStartCount(StartCount.Opening(1f), onCircle: true);
+            float offRadius = 0f;
+            float lean = 0f;
+            int steps = 0;
+            while (pilot.StartCount.Running && steps < 600)
+            {
+                offRadius = Mathf.Max(offRadius, Mathf.Abs(pilot.WorldPosition.DistanceTo(place.Centre) - StartCircle.RadiusM));
+                lean = Mathf.Max(lean, pilot.GlobalTransform.Basis.Y.Dot((place.Centre - pilot.WorldPosition).Normalized()));
+                pilot.SimStep(StepDt);
+                steps++;
+            }
+
+            var tangent = (place.LookAt - place.Pos).Normalized();
+            ctx.Check(offRadius < 0.05f && lean > 0.3f,
+                $"the count walks round the circle: {offRadius:0.000} m off its radius at most, banked toward its centre up to {lean:0.00}");
+            ctx.Check(!pilot.StartCount.Running && pilot.WorldPosition == place.Pos && pilot.NoseDirection.Dot(tangent) > 0.9999f
+                    && pilot.WorldVelocity.DistanceTo(tangent * StuntSpawnSpeed) < 0.01f,
+                $"GO lands on the seat's place along the circle at the spawn speed: {pilot.WorldPosition.DistanceTo(place.Pos):0.000000} m off, velocity {pilot.WorldVelocity.DistanceTo(tangent * StuntSpawnSpeed):0.000} m/s off");
+
+            Fly(pilot, 20);
+            pilot.Respawn();
+            ctx.Check(pilot.WorldPosition == spawnPos,
+                $"a respawn after GO comes back to the course start ({pilot.WorldPosition.DistanceTo(spawnPos):0.000} m off)");
+
+            pilot.BeginStartCount(StartCount.Rerun);
+            ctx.Check((spawnPos - pilot.WorldPosition).Normalized().Dot(pilot.NoseDirection) > 0.9999f,
+                $"ABLE-TO-FAIL CONTROL: a count not on the circle walks the straight line behind the start");
+        }
+        finally
+        {
+            pilot?.Free();
+            pool.Free();
+            textures.Dispose();
+        }
+
+        ctx.Note($"a race opening walks the start circle to the seat's own place at GO");
+    }
+
     // One skipped episode on a bound rig: out of flight, the skip armed, then the press taken. The
     // hand-back is what arms flight's consumed-input latch, so each leg drives the real codes.
     private static void Skipped(TestContext ctx, CutsceneController cutscene, FlightController pilot,
@@ -521,7 +585,7 @@ internal static class FlightInputHandoffSuites
     private static void PauseResumed(TestContext ctx, FlightController pilot)
     {
         var state = new PauseState();
-        pilot.PauseState = state;
+        pilot.Seat.PauseState = state;
         ctx.Check(!pilot.PollPauseForTest(null), $"the flight is running before the sheet goes up");
         ctx.Check(state.TryToggle(0) && pilot.PollPauseForTest(null),
             $"the pause sheet halts the flight for the player who opened it");
@@ -542,11 +606,11 @@ internal static class FlightInputHandoffSuites
         pilot.PollPauseForTest(null);
         state.ForceResume();
         pilot.PollPauseForTest(null);
-        pilot.AutoFire = true;
+        pilot.Weapons.AutoFire = true;
         ctx.Check(pilot.GunTriggerReadsForTest(false),
             $"ABLE-TO-FAIL CONTROL: --fire fires through a resume with no button down at all");
-        pilot.AutoFire = false;
-        pilot.PauseState = null;
+        pilot.Weapons.AutoFire = false;
+        pilot.Seat.PauseState = null;
     }
 
     // Half the tank, taken off the tank itself: the burn is dt x lever x BurnRate, and half a tank
@@ -570,10 +634,8 @@ internal static class FlightInputHandoffSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Name = "LiveRespawnPilot",
         };

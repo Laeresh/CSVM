@@ -108,6 +108,7 @@ concrete members and composes them its own way.
 | `HangarFeature` | one scratch build at a time over a `CustomPlaneStore` and an optional `IHangarWallet`, the three starts, the airframe pick with its changed-since gate and the defaults ask's three answers, the per-tab operations, the purchase gate in the original's words, `Commit`, `DeleteSaved`, the labels and name rules | the nine-screen walk or the tab bar, the dropdowns, the dialog idiom |
 | `ControlsFeature` | the seats it can edit and their staged keymaps, the context and action cursors, the capture and the steal it names first, `Accept`, `Cancel`, `ResetSeat` | which page the rows are split across, the tabs or columns they are drawn in, the join that raises a second seat's row |
 | `NetPlayFeature` | the port and the address, the socket a host or a join opens, the stage, link, peer and port-mapping readouts, the timeout on a join, `BuildLaunch`, `Close` | the carrier and the port mapper (both injected as delegates), the board's rows, the roster, the seats and the session |
+| `CareerFeature` | the career store, the saved gangs and the one open, the gang-name rule, `Start`, `Open`, `Delete`, and the open career's actions (wait, accept, abandon, repair, buy, hire, fire), each saved | the screens, the name box's draft, the dialogs |
 | `CampaignFeature` | the profile store, roster and seated profile, `ContinuePlayer` and `DeletePlayer` with their refusals, the mission position and its briefing state and reveal progress, the intents between screens, `CommitLoadout`, `CommitPlanes`, `ExportPlane`, the flight field, the wallet, `BuildExit` | the screen stack, the cursor, the refusal line, the modal, the working copies before ACCEPT, the reveal's clock |
 
 The rule that makes a presentation replaceable: a feature never references a presentation, and
@@ -396,8 +397,9 @@ that builds a player names its category at construction (`Utils/AudioBuses.cs`),
 resolves an unknown bus name to Master with no error and a misplaced player is otherwise silent
 about it; the `audio-buses` suite walks the live tree and fails on any player left on Master. The
 AUDIO page carries four levels on 0..100, Master, Music, Effects and Voice, and a fresh install
-opens on 100, 50, 50 and 50, the authored `CurrentValue` of the three category rows and full on the
-added one. `Utils/AudioMix.cs` turns them into one gain per category bus, `category/100 x
+opens on 100, 77, 50 and 98: Effects at the authored `CurrentValue`, Music and Voice standing over
+it by the original's own gaps between its category defaults (formats/sounds.md, "The whole level
+path"), and full on the added one. A level the player has saved keeps its value. `Utils/AudioMix.cs` turns them into one gain per category bus, `category/100 x
 master/100`, so Master is a multiplier over the other three rather than a level of its own.
 
 **The two switches under the levels.** Enhanced Sound (ticked by default) remixes the original's
@@ -456,6 +458,7 @@ consumed by `Launcher.OnMenuExit`. The hierarchy is closed:
 |---|---|---|
 | `LaunchExit` | chapter, one `MenuSeatChoice` per seat, `MenuMode`, an `InstantActionDef` for Instant Action, or an authored `Course` name for a Stunt Flying course, a `VersusRules` for Dogfight, a lobby Stunt Race or an Instant Action course race, a `MenuNetLaunch` for a networked one | derive the session spec from the CLI plus the payload, bind the seats' pads, build |
 | `CampaignMissionExit` | the profile name, the `cm_sequence` position, one `MenuSeatChoice` per joined human | the same, over the campaign's story position |
+| `CareerSortieExit` | the accepted `Contract`, the wingmen flown, one `MenuSeatChoice` per joined human | the same, the session generating the sortie from the contract |
 | `QuitExit` | nothing | quit the process |
 | `OptionsApplyExit` | the graphics-mode and difficulty words, the six display settings, the four volume levels, the nearest-after-a-kill switch, the controller-rumble toggle, the opening view and the automatic head turn | save every one of them, then one frame later end the presentation and show it again at its top level |
 
@@ -514,8 +517,10 @@ when the menu comes back, said semantically; the hierarchy is closed:
 
 | Destination | Raised by | Original lands on |
 |---|---|---|
-| `TopLevel` | the cold start, a Free Flight or Dogfight sortie left early, a failed build, every switch | the top level with its list cursors kept and every pick dropped |
+| `TopLevel` | the cold start, a failed build, every switch | the top level with its list cursors kept and every pick dropped |
 | `InstantAction` | an Instant Action sortie or an authored course left early, and a course the build refused | the Instant Action screen, over the setup that flew |
+| `FreeFlight` | a Free Flight left early | the Free Flight screen, over the chapter and each seat's plane cursor that flew, every confirm dropped |
+| `LocalDogfight` | a local Dogfight (player setup, no network) left early | the Dogfight screen, its seats, rules and map kept, every pick dropped |
 | `CabinReturn(profile)` | leaving a campaign screen for the cabin, and a campaign mission left early | the cabin over the named profile, re-read from the presentation's store |
 | `DebriefReturn(profile, missionSeq, won, skipOffer)` | a campaign mission's end, won or lost (`MenuReturnDestination.ForDebrief`) | the book on the flown mission, under the skip offer's Yes/No when the result raised it |
 
@@ -530,7 +535,8 @@ is re-read from is the presentation's own (`user://Profiles`, or the scratch sto
 a destination a graph lacks maps to the nearest one it has, with a logged warning when a named
 profile cannot be read. The `--menu=` aid is not a destination: it reaches the cold start alone (the
 launcher parks it, the factory reads it, the first `Show` consumes it), so a return after a flight is
-always one of the four above and never the aid's screen again.
+always a destination. The aid never chooses one, though the destination can be the screen it opened
+(a Free Flight launched from `--menu=free-flight` returns to Free Flight).
 
 ## The asset policy
 
@@ -609,7 +615,8 @@ hub's figures preview, `plane-construction:overweight` on a build past its capac
 `plane-construction:defaults` with the airframe swap's three-button question standing over an
 edited build, `plane-construction:mod` on the first plane mod's airframe (`--mods=`) with the
 airframe list standing open on it, and
-`plane-paint:decals` standing the nose decal picker open as its five-across grid, `campaign`
+`plane-paint:decals` standing the nose decal picker open as its five-across grid, `plane-paint:job`
+on the Fury's last paint job (`--mods=`) with the pattern list standing open on it, `campaign`
 and the shared scratch-store campaign poses, `campaign-delete`, `connection` on the Multiplayer
 Games list, `connection:gameinfo` and `connection:playerinfo` with GAME INFORMATION or PLAYER
 INFORMATION standing over it on a sample answer, `connection:code` with the Join by Code box standing over it and a

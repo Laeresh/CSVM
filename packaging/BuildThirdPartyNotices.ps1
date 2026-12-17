@@ -106,6 +106,8 @@ $GodotExe     = Join-Path $ToolsRoot "tools\godot\Godot_v4.7-stable_mono_win64\G
 $PlMpegFile   = Join-Path $PSScriptRoot "LICENSE-plmpeg"
 $PromptFontLicense = Join-Path $PSScriptRoot "LICENSE-promptfont"
 $PromptFontFile    = Join-Path $RepoRoot "CSVM\data\promptfont.ttf.bin"
+$SerifLicense      = Join-Path $PSScriptRoot "LICENSE-librebaskerville"
+$SerifFile         = Join-Path $RepoRoot "CSVM\data\librebaskerville.ttf.bin"
 $PackCache    = Join-Path $env:USERPROFILE ".nuget\packages"
 $PackRoot     = Join-Path $PackCache "microsoft.netcore.app.runtime.win-x64"
 $LinuxTemplate = Join-Path $env:APPDATA "Godot\export_templates\4.7.stable.mono\linux_release.x86_64"
@@ -146,7 +148,7 @@ $Thin = "-" * 78
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 function Read-Utf8([string] $Path) { return [System.IO.File]::ReadAllText($Path) }
 
-$requiredPaths = @($GodotExe, $PackRoot, $PromptFontFile, $PromptFontLicense)
+$requiredPaths = @($GodotExe, $PackRoot, $PromptFontFile, $PromptFontLicense, $SerifFile, $SerifLicense)
 if ($Linux) { $requiredPaths += $LinuxTemplate }
 foreach ($required in $requiredPaths) {
     if (-not (Test-Path $required)) {
@@ -335,6 +337,28 @@ $($script:promptFontLicenseText.TrimEnd())
 "@
 }
 
+# ---------------------------------------------------------------- Libre Baskerville
+
+# Upstream's OFL.txt opens with the font's copyright line, so the one file carries both.
+$serifLicenseText = Read-Utf8 $SerifLicense
+
+function Get-SerifIntro([string] $Sep) {
+    return @"
+The career chart's names are set in Libre Baskerville by Pablo Impallari and
+Rodrigo Fuenzalida, published at https://github.com/impallari/Libre-Baskerville
+and taken from Google Fonts (https://github.com/google/fonts, ofl/librebaskerville).
+The variable font file is packed unmodified inside the exported .pck as
+data$($Sep)librebaskerville.ttf.bin; only the file name differs from upstream's
+LibreBaskerville[wght].ttf.
+
+The licence text follows, byte-identical to the OFL.txt beside the font upstream
+and kept in this project as packaging\LICENSE-librebaskerville. Its first line is
+the font's copyright statement.
+
+$($script:serifLicenseText.TrimEnd())
+"@
+}
+
 # ---------------------------------------------------------------- assembly
 
 function Section([string] $Number, [string] $Title, [string] $Body) {
@@ -373,7 +397,7 @@ against what it packages before it will build a $($P.Archive):
   .NET runtime pack: $($P.PackName)
 
 Regenerate with packaging\BuildThirdPartyNotices.ps1$flag, which reads every
-text in sections 1 to 5 and 7 out of the shipped artefacts themselves.
+text in sections 1 to 5, 7 and 8 out of the shipped artefacts themselves.
 Section 6 is the one exception and says so in its own text: pl_mpeg publishes
 no licence file to read.
 
@@ -387,6 +411,7 @@ Sections
   5. .NET runtime third-party notices
   6. pl_mpeg, the MPEG-1 decoder CSVM's video code is ported from
   7. PromptFont, the font the controller button pictures are drawn from
+  8. Libre Baskerville, the font of the career chart's names
 
 "@
 
@@ -399,6 +424,7 @@ Sections
         (Section "5" ".NET runtime third-party notices" $P.DotnetNotices)
         (Section "6" "pl_mpeg, the MPEG-1 decoder CSVM's video code is ported from" $script:plmpegIntro)
         (Section "7" "PromptFont, the font the controller button pictures are drawn from" (Get-PromptFontIntro $P.Sep))
+        (Section "8" "Libre Baskerville, the font of the career chart's names" (Get-SerifIntro $P.Sep))
     )
     return $sections -join "`n"
 }
@@ -447,4 +473,5 @@ foreach ($platform in $Platforms) {
 }
 Write-Host "  pl_mpeg's MIT terms taken from packaging\LICENSE-plmpeg (upstream ships no licence file)"
 Write-Host "  PromptFont's copyright read from its name table, its OFL text from packaging\LICENSE-promptfont"
+Write-Host "  Libre Baskerville's copyright and OFL text from packaging\LICENSE-librebaskerville"
 

@@ -101,9 +101,9 @@ public static class OriginalScoresText
         var lines = new List<OriginalScoresLine>
         {
             new(Cell(words.Player, NameWidth) + " " + Cell("aircraft", AircraftWidth) + " "
-                + Cell("best", BestWidth) + " " + Cell("gap", GapWidth) + " runs", 0),
+                + Cell("best", BestWidth) + " " + Cell("gap", GapWidth) + " " + RaceRows.RunsTitle(race.Laps).ToLowerInvariant(), 0),
         };
-        foreach (var row in RaceRows.Of(race.Standings(), race.ZoneCount))
+        foreach (var row in RaceRows.Of(race.Standings(), race.ZoneCount, race.Laps))
         {
             lines.Add(new(
                 Cell(row.Place + " " + row.Name, NameWidth) + " " + Cell(row.Aircraft, AircraftWidth) + " "

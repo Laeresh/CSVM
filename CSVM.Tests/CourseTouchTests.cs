@@ -10,8 +10,8 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The course touch penalty. Nothing collides, and a touch of a course pylon, ring rim or
-/// balloon adds 3 s. Each element counts once until the plane leaves its volume.</summary>
+/// <summary>The course touch penalty. A touch of a course pylon or ring rim adds 3 s, and a tower
+/// gate has nothing to touch. Each element counts once until the plane leaves its volume.</summary>
 public class CourseTouchTests
 {
     // Heading 0 faces -Z. The pylon gate's course pylons stand at x = ±20, 30 m tall; the 20 m ring is
@@ -63,15 +63,23 @@ public class CourseTouchTests
     }
 
     [Fact]
-    public void ARimAndABalloonEachTouch()
+    public void ARimTouches()
     {
         var (run, touches) = Started();
         run.Update(B.Position + new Vector3(CourseGateShape.TubeCentreline(B), 0f, 0.3f));
-        run.Update(B.Position + CourseGateShape.BalloonCentre(B, 1));
-        Assert.Equal(2, run.PenaltyCount);
-        Assert.Equal((1, CourseElement.RingRim, 0), (touches[0].Gate, touches[0].Element, touches[0].Balloon));
-        Assert.Equal((1, CourseElement.Balloon, 1), (touches[1].Gate, touches[1].Element, touches[1].Balloon));
-        Assert.Equal(0f, touches[1].PylonHeight);
+        Assert.Equal(1, run.PenaltyCount);
+        Assert.Equal((1, CourseElement.RingRim, 0f), (touches[0].Gate, touches[0].Element, touches[0].PylonHeight));
+    }
+
+    [Fact]
+    public void ATowerGateHasNothingToTouchAndIsFlownAsAPylonGate()
+    {
+        var towers = A with { Kind = CourseGateKind.TowerGate };
+        var (run, touches) = Run(towers);
+        Pass(run, towers, 6f);
+        run.Update(CourseGateShape.TowerBase(towers, 1) + (Vector3.Up * 5f), 30f); // inside a tower
+        Assert.Equal((1, 0), (run.CompletedCount, run.PenaltyCount));
+        Assert.Empty(touches);
     }
 
     [Fact]

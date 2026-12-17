@@ -1,7 +1,9 @@
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -255,11 +257,11 @@ internal static class TheaterScreenSuites
     private static void Layers(TestContext ctx, TheaterScreen theater, Camera3D authored, uint ownMask)
     {
         uint mask = theater.CutsceneCameras[0].CullMask;
-        ctx.Check(mask == (ownMask & ~SplitScreen.HeadsetLayer) && theater.CutsceneCameras[1].CullMask == mask,
+        ctx.Check(mask == (ownMask & ~CullLayers.HeadsetLayer) && theater.CutsceneCameras[1].CullMask == mask,
             $"each eye draws the camera's own layers less the headset's (0x{mask:X5})");
-        ctx.Check(authored.CullMask == SplitScreen.HeadsetLayer,
+        ctx.Check(authored.CullMask == CullLayers.HeadsetLayer,
             $"while the headset's camera draws the headset's layer alone behind the surround (0x{authored.CullMask:X5})");
-        ctx.Check(theater.ScreenQuad.Layers == SplitScreen.HeadsetLayer,
+        ctx.Check(theater.ScreenQuad.Layers == CullLayers.HeadsetLayer,
             $"and the screen stands on the headset's layer, out of its own picture");
     }
 

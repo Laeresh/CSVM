@@ -63,13 +63,13 @@ Stages, in order, each reported `PASS` / `FAIL` / `SKIP` / `TODO`:
 | `build` | `dotnet build CSVM/CSVM.sln`; its exit code; a compile error, which also stops the run |
 | `units` | `dotnet test --no-build`; the TRX log in `.scratch/testresults/`, never the console summary; any failed test |
 | `engine` | Godot `--run-tests` in windowed processes for the suites that need a renderer or compile their shaders (LOG-8), `-Shards` headless ones and a synthetic one; each shard's JSON report; a failed suite, a missing report, a watchdog timeout (exit 124), a shader text no windowed process compiled |
-| `goldens` | One `--det` Godot per manifest shot (a release-only shot under `-Release` only); the raw-pixel md5 on its `[core] shot pixmd5=…` line, not the PNG bytes (SHOT-6); a hash, frame or size off the manifest |
+| `goldens` | One `--det` Godot per manifest shot (a release-only shot under `-Release` only); the raw-pixel md5 on its `[core] shot pixmd5=…` line, not the PNG bytes (SHOT-6); an undeclared difference from this machine's baseline, a frame or size off the manifest |
 | `perf` | `-Perf` only: `analysis/perf/scenarios.json`; the `[perf]` lines, medianed into `perf-history.jsonl`; nothing, it records only |
 | `hitch` | `-Hitch` only, last: two scripted launches; each launch's `.hitches.jsonl` sidecar; nothing, awareness only |
 
 Switches: **`-Suite <name>[,<name>]`** (exact in-engine suite names), **`-Filter <substring>`**
 (engine suite names), **`-UnitFilter <expr>`** (into `dotnet test --filter`), **`-Shards <n>`**,
-**`-Quick`**, **`-SkipUnits`**, **`-SkipEngine`**, **`-SkipGoldens`**, **`-RegenGoldens`**,
+**`-Quick`**, **`-SkipUnits`**, **`-SkipEngine`**, **`-SkipGoldens`**,
 **`-Release`** (the release-only golden shots too, below), **`-GoldenWorkers <n>`**, **`-Hitch`**, **`-SkipHitch`**, **`-Perf`** (+ `-PerfLabel`,
 `-PerfCompare`, `-PerfFilter`, `-PerfIterations`, `-PerfFrames`), and **`-Graphics
 original|enhanced`** (default `original`, which appends nothing; `enhanced` appends
@@ -128,7 +128,7 @@ killed at it, and one that never stops writing is killed at the ceiling.
 **A selection that matches nothing is a failure**: `-Suite`, `-Filter` and `-UnitFilter` each fail
 their stage naming the term, rather than reporting a green zero.
 
-**`-Quick` is the broad partial gate**: build, the quick unit tier (`--filter Tier=Quick`), the
+**`-Quick` is the broad partial gate**: build, the quick unit tier (`--filter "Tier=Quick&Tier!=Release"`), the
 quick engine tier (`--run-tests=tier:quick`), no goldens and no hitch. Membership of both tiers is
 checked in, as the `[Trait("Tier", "Quick")]` classes and `SuiteCatalog.QuickTier`. An explicit
 `-Suite`/`-Filter` unions with the engine tier and a `-UnitFilter` replaces the unit tier. Quick
@@ -146,7 +146,8 @@ held. The plain complete run on stamped content prints `already green` with the 
 and stage lines and exits 0; any other argument runs, and `-Force` is the one that changes nothing
 else. `CheckPushGreen.ps1` is git's pre-push hook over the same key: a push to `refs/heads/main`
 whose commit carries no stamp exits 1 and names the commit, and `git push --no-verify` skips it
-(a landing over a waived red). `-Install` copies `scripts/hooks/pre-push` into the common git
+(a landing over a waived red). A stamped push then runs the content checks over what it adds to the
+remote's main, the range CI compares, so an over-long comment stops here. `-Install` copies `scripts/hooks/pre-push` into the common git
 directory's `hooks/`, `-Commit <rev>` asks about one commit, and `-SelfTest` drives keys, stamps
 and the hook against a throwaway repository. The stamp says the content passed on this machine with
 its game data; it does not cover `scripts/`, so a change to the runner itself is checked with
@@ -196,17 +197,21 @@ Linux release check gives.
 
 **The complete run is the landing gate, and `-Release` is the whole catalog.** The gate passes the
 harness the `lane:gate` term, which leaves out `SuiteCatalog.ReleaseTier` (long scenarios and the
-longer suites of seldom-used features) and runs the `headlessShaders` suites headless, or
-synthetic when the ci tier holds them, so its windowed shard holds only the suites that need a
-renderer. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
+longer suites of seldom-used features) and runs the `headlessShaders` and `headlessPhotos` suites
+headless, or synthetic when the ci tier holds them, so its windowed shard holds only the suites that
+need a renderer. A `headlessPhotos` suite passes every check headless and takes its photographs for
+the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
-joins the release tier when it costs the gate more than about 8 seconds and it is not the one
-suite a core path (campaign, combat, joining a game) depends on. A `-Suite`/`-Filter` selection runs what it names, release tier
-included.
+joins the release tier when it costs the gate more than about 4 seconds and a cheaper gate suite
+or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every network suite (`net-`, `enet-`,
+`lan-discovery`, `ctf-towed-banner`) sits in the release tier, and so outside the ci tier, while
+networking is not being changed: their wall-clock timeouts go red under the gate's parallel load.
+A change to networking runs them with `-Release` (or `-Filter net-`). A `-Suite`/`-Filter`
+selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
 harness's `render:<kind>` term selects (`SuiteRender`). **Windowed** runs every suite the
-`headlessOnly`, `headlessDiffers` and `headlessShaders` maps of `analysis/headless-limits.json` name:
+`headlessOnly`, `headlessDiffers`, `headlessShaders` and `headlessPhotos` maps of `analysis/headless-limits.json` name:
 the suites that need a renderer, every suite that switches graphics modes (a switch makes texts for
 every shader key its process holds, so what it makes depends on the shard), and the ones whose
 shader texts no other windowed suite makes, so a windowed process still compiles every text the
@@ -218,14 +223,19 @@ kinds run `--render-thread safe`: under the project's separate render thread the
 RID owners race (godot#121949), which prints a spread of engine errors at no fixed count. **`-RealData`**
 also runs the ci tier on the real extraction, inside the headless shards, with the synthetic
 process kept as an extra pass: pass it before a push, at a plan's close and on a merge to main.
-`-Shards <n>` sets how many headless shards divide their share; the default is 7 for a full run and
+`-Shards <n>` sets how many headless shards divide their share; the default is 6 for a full run and
 1 whenever `-Suite`/`-Filter`/`-Quick` names a selection. Membership comes from the harness's
 `shard:<index>/<count>` term over the per-suite weights at `analysis/engine-suite-weights.json`, so
 the same tree always divides the same way; an unweighted suite is charged the default and printed
 as `not checked:`. **A suite the file lists under `alone` gets a windowed process of its own**,
 which keeps `graphics-retext-compiles`'s first TAA frame out of a shard holding worlds: a full
-run's default is one windowed shard, the alone shard, seven headless shards and the synthetic
-process, ten processes, which is every net port block a run holds. A selection keeps one process per kind, since it never holds a full
+run's default is one windowed shard, the alone shard, six headless shards and the synthetic
+process, nine processes. Six is what the memory ledger admits at once beside the windowed shard and
+the synthetic process with the development machine's own programs open (about 27 GB free); a
+seventh waits out a whole shard as a second wave there. `-Shards 7` makes ten processes, every net
+port block a run holds, and suits a machine with about 30 GB free or more. The ledger admits the
+stage in order: the windowed shard, the synthetic process, the headless shards, then the alone
+shard, so a short process never trails the headless shards as a wave of its own. A selection keeps one process per kind, since it never holds a full
 shard's worlds. Regenerate the weights from the shard reports of one warm full run, as its
 `readme` says.
 
@@ -257,15 +267,22 @@ its build and the shard merge proved complete. Read the current field list from 
 **The golden stage is scripted, not an in-engine suite**, because the `--run-tests` harness runs
 every suite inside one `_Ready` call without yielding a frame, so no suite there can photograph
 anything. A mismatch leaves the actual PNG and that shot's log in
-`.scratch/goldens/<shot>.{png,log}`. **`-RegenGoldens`** re-renders every shot and rewrites
-`manifest.json` in place, byte-identically apart from the hash lines that moved; GOLD-1 says when
-that is the right answer.
+`.scratch/goldens/<shot>.{png,log}`.
+
+**A shot is judged against this machine's own render of the code the tree grew from**, never against
+a committed hash, so the stage gives one verdict on any GPU, driver and install language. The
+baseline commit is published main, or a later landing with a green stamp. Its missing shots are built
+and rendered first, in `.claude/worktrees/goldens-base`, and kept under `.git/csvm-goldens/`; one run
+at a time renders a baseline, and another that needs it waits. The first run after main moves
+therefore takes about twice the stage's usual time and can print `over budget`. A shot moves without
+failing the stage when a commit since the baseline names it in a `Goldens: <shot>, <shot>` line. A
+new or redefined shot is printed as `new`, with nothing to judge it by.
+`analysis/goldens/README.md` has the rules; the code is `GoldenBaseCore.ps1`, checked by
+`RunTests.ps1 -SelfTest`.
 
 **A shot marked `"release": true` in the manifest runs only under `-Release`**, the battery before
-a release. Every other run skips it, and its stage line counts the skipped shots ("17 release-only
-shot(s) not run"); `analysis/goldens/README.md` names the set. `-RegenGoldens` without `-Release` re-pins only the shots it
-ran and leaves the release-only pins as they are, so a change that moves one of them is re-pinned
-with `-RegenGoldens -Release`.
+a release. Every other run skips it, and its stage line counts the skipped shots ("29 release-only
+shot(s) not run"); `analysis/goldens/README.md` names the set.
 
 **A shot's `frame` is checked before its hash**, off the capture's own `frame=N clock=<sim|render>`
 field, because a shot that photographed a different moment is a clock regression and reads as
@@ -283,14 +300,14 @@ the fastest worker count that stayed bit-identical on the one machine measured, 
 **A moved Enhanced shot is re-rendered once before it counts.** An Enhanced shot is one whose
 manifest args carry `--graphics=enhanced`. Those shots occasionally move by a pixel or one level
 under conditions no probe has reproduced (`analysis/goldens/README.md`), so the stage re-renders
-each moved one, serially, after the batch. Back on its pin, it prints a `FLAKE` line and the stage
-row reads `FLAKE`, which leaves the exit code at 0. Off its pin again, it is `MOVED` and the stage
-fails. Either way `.scratch/goldens-failures/<stamp>/` keeps both attempts' PNGs and logs, and its
+each moved one, serially, after the batch. Back on the baseline, or with both frames at most one
+level off it, it prints a `FLAKE` line and the stage row reads `FLAKE`, which leaves the exit code
+at 0. Otherwise it is `MOVED` and the stage fails. Either way `.scratch/goldens-failures/<stamp>/` keeps the baseline's PNG beside both attempts' PNGs and logs, and its
 `report.txt` holds the frames' diff (pixel count, largest level, bounding box) and the machine as
 read after the batch: gaming mode, the memory ledger's live reservations, the scripted CSVM
 Godots running and, when `nvidia-smi` is on PATH, its process table. A move whose re-render a
-deferral stopped is named in the stage row and in `report.txt`. A Faithful shot's move, and any
-move under `-RegenGoldens`, is never re-rendered. The cause of these moves is unknown; #210 owns
+deferral stopped is named in the stage row and in `report.txt`. A Faithful shot's move, and a
+declared one, is never re-rendered. The cause of these moves is unknown; #210 owns
 finding it from the kept frames.
 
 **Every goldens run and every golden move is also appended to the goldens ledger**, because the
@@ -298,16 +315,17 @@ finding it from the kept frames.
 `goldens-ledger.jsonl` at the root of the main checkout (found through the git common directory,
 so every worktree writes the one file), git-ignored and beside `perf-history.jsonl`, where neither
 `CleanScratch.ps1` nor a worktree removal reaches it; a tree git cannot resolve writes to its own
-root and warns. Every goldens stage outside `-RegenGoldens` writes one `run` line carrying the
+root and warns. Every goldens stage writes one `run` line carrying the
 census once (`run`, `time`, `tree`, `commit`, `judged`, the count of shots the batch judged,
 `broken`, the count that did not render, `gaming`, `memory`, `godots` and `gpu`, the nvidia-smi table), then one `shot` line
-per move naming its `run`: `time`, `tree`, `commit`, `shot`, `verdict`, `pin`, `firstHash` (the
+per move naming its `run`: `time`, `tree`, `commit`, `shot`, `verdict`, `pin` (the baseline's hash), `firstHash` (the
 moved hash), `rerender`, `diff` and its fields `pixels`, `maxLevel` and `box` (`[x0, y0, x1, y1]`),
 and `failures` (the run's `goldens-failures` folder). The verdict of a re-rendered Enhanced shot is
-`flake`, `moved` when the re-render stayed off the pin, or `unrendered` when it timed out or
+`flake`, `moved` when the re-render stayed off the baseline, or `unrendered` when it timed out or
 printed no hash; `deferred` is an Enhanced move whose re-render a deferral stopped, and `red` a
-Faithful move, which is never re-rendered. Those two have no `rerender` and no diff fields, since
-the stage measured no second frame. **A clean run writes its run line too**, so the ledger counts
+Faithful move, which is never re-rendered. Those two have no `rerender`; a
+`red`'s diff is against the baseline, every other one between the two attempts. A declared move is
+not recorded. **A clean run writes its run line too**, so the ledger counts
 the batteries that ran clean against the moves it records, and whether a shot flips more under
 load than the clean runs ran under. The nvidia-smi table is the bulk of a run line (a run line is
 about 0.5 KB without it and 5.7 KB with it), so it is read only for a run that records a move; a
@@ -361,7 +379,7 @@ a ratio (PERF-1, PERF-2), with the reason in the manifest's `notes`.
 
 **Exit-code contract: 1 if any stage FAILED, 0 otherwise, and a skip is not a failure.** A missing
 dependency and `-SkipUnits`/`-SkipEngine` report `SKIP` at 0 with a `not checked:` line, so "the
-data was not there" never reads as "the check held". `-RegenGoldens` reports `REGEN`, never `PASS`.
+data was not there" never reads as "the check held".
 
 **Worktrees.** Extracted data and Godot are both found through `CSVM_DATA_ROOT`, so
 `$env:CSVM_DATA_ROOT = 'Z:\CSVM'; .\scripts\RunTests.ps1` from a worktree behaves identically to the
@@ -382,7 +400,10 @@ themselves, so one still alive is stuck and ours; any other Godot here is left a
 **All three scripts set `SDL_JOYSTICK_DIRECTINPUT=0`**, respecting a pre-set value, as the
 controller-disconnect freeze workaround: Godot's bundled SDL hangs the main thread forever when a
 >255-button DirectInput device disconnects, and disabling that backend removes the phantom views
-while real pads keep working via XInput/HIDAPI. Removal conditions are in #227.
+while real pads keep working via XInput/HIDAPI. The variable can go once the bundled Godot's SDL
+carries libsdl-org/SDL#15304 (SDL 3.4.4 or later); check `SDL_PrivateJoystickForceRecentering`
+in its `thirdparty/sdl/joystick/SDL_joystick.c` for the `int i` counter, since a version number
+alone is not proof.
 
 ## Exporting a release build
 
@@ -449,7 +470,10 @@ device, and Godot refuses an arm64 export unless `project.godot` imports ETC2/AS
 imports no texture, so the setting costs nothing). On macOS the exported build's root is the folder
 holding `CSVM.app`, not the executable's `Contents/MacOS` (`Config.ExportRoot`), so logs,
 screenshots and the game-file copy sit beside the app. The result is
-`.scratch\CSVM-v<version>-macos.zip`; `PublishRelease.ps1` does not publish it.
+`.scratch\CSVM-v<version>-macos.zip`, a local build for testing. The released macOS zip comes
+from `.github/workflows/macos-release.yml` instead ("Publishing a release"), which exports on a
+GitHub macOS runner with the Shader Baker on, so a Mac starts with its Metal pipelines baked, and
+signs with Apple's own `codesign`.
 
 **The version has one home: `application/config/version` in `CSVM/project.godot`.** Bump it there
 and nowhere else. The engine reads it at startup for the log's first line and the menu's corner
@@ -573,15 +597,19 @@ does not run it and does not check that it ran.
 **`PublishRelease.ps1` (repo root)** is the publish, from one run: it reads the version from
 `CSVM/project.godot`, runs `ExportRelease.ps1 -Linux`, checks the zip and the tarball that came
 out, computes their SHA-256s, creates the annotated tag on the commit that was built, pushes it, and
-creates the GitHub release with both archives as its assets. Every release carries both platforms,
-so publishing needs the WSL Debian distro that `-Linux` above describes. The pre-release flag
+creates the GitHub release with the archives as its assets. Every release carries three
+platforms, so publishing needs the WSL Debian distro that `-Linux` above describes. The macOS zip
+is built by `.github/workflows/macos-release.yml`: the script dispatches it on the built commit
+before the local export starts, waits for it after the Linux check, downloads the zip, and reads
+its `BUILD-INFO.txt` like the other two. The runner checks the commit out from origin, so the script
+refuses a HEAD that is not on `origin/main`: push main before publishing. The pre-release flag
 stays off, because a build that is hidden from the repository's Latest badge is not the one a
 visitor lands on. Because the tag, the executables' stamped version, the archives' names, the
 published checksums and the notes all come out of that single run, none of them can disagree with
 another.
 
 Each archive is uploaded twice: under its versioned name, and as a byte-identical copy named
-`CSVM-win64.zip` or `CSVM-linux-x64.tar.gz`, staged in `.scratch\latest\`. GitHub serves
+`CSVM-win64.zip`, `CSVM-linux-x64.tar.gz` or `CSVM-macos.zip`, staged in `.scratch\latest\`. GitHub serves
 `releases/latest/download/<name>` from the release marked Latest, so a link to a version-free name
 always fetches the newest build; the Lutris install script follows the latest release that way. The
 notes say the copies share the published checksums.
@@ -752,10 +780,9 @@ What the check had to learn:
 
 - ⚠ **The engine flags go before the bare `--` and the game flags after it**, as everywhere else;
   without the `--` an export ignores `--run-tests` and boots the menu.
-- ⚠ **Pass no `--log-file`.** On Linux the managed side of an export cannot read Godot's own flags
-  back (`Environment.GetCommandLineArgs` does not carry them there, where it does on Windows), so
-  the harness would report the engine log unscreened. Without the flag, each process logs to its
-  own `user://logs/godot.log` and the harness screens that.
+- **No `--log-file` is passed.** Each process logs to its own `user://logs/godot.log` and the
+  harness screens that. `Environment.GetCommandLineArgs` does not carry Godot's own flags on Linux,
+  so `Launcher.EngineLogFileArg` reads `/proc/self/cmdline` there instead.
 - **Some suites cannot pass headless on any platform.** They read back what only a renderer or a
   display produces (mesh and MultiMesh instance data, viewport pixels, windows and screens).
   `analysis/headless-limits.json` lists them with the reason each fails (`headlessOnly`), beside
@@ -811,7 +838,49 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   two sibling shapes (`canopytree2`, a tall emergent, and `canopytree3`, a broad low crown), which
   stand over the painted jungle canopy where no card exists: crowns with no trunk, their pivots at
   their lowest points, each rendered beside a 12.8 m swatch of `forest1` (one repeat of the
-  painted canopy) in place of a card.
+  painted canopy) in place of a card. `plainstree.py` builds the Plains' own trees under `PLAINS/`,
+  which no card meets either: `cedar` (stacked ragged cones on a short trunk, a shelterbelt's outer
+  rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
+  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
+  `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
+  script) at a broader crown in pale dusty olive on an atlas of its own. Its
+  files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
+  `yardtree.py` builds C2's six yard trees for the tree cells of the suburb floor, which no card
+  meets: `yardtree_broad` (a weeping California pepper tree), `yardtree_oak` (a coast live oak),
+  `yardtree_mid` (an elm or jacaranda), `yardtree_gum` (a eucalyptus), `yardtree_citrus` (an
+  orchard's orange tree, in fruit) and `yardtree_cypress` (an Italian cypress), each open-grown
+  on its own atlas at a reference crown diameter (`SPECS`' `crown`, which `CityDressing`'s kind
+  table repeats as `CrownM` and scales to the cell). It imports `appalachiatree.py`'s builders
+  (whose `main` runs only as a script) and builds each near model as that forest builds a hero: a
+  curving trunk, limbs and a crown of cupped alpha-tested leaf-cluster cards with normals leaning
+  out of the crown, plus hanging strand cards on the pepper tree and the eucalyptus. A card is a 3
+  by 2 grid, so a near model holds 220 (cypress) to 664 (pepper tree) triangles, where a forest
+  hero holds about 2,400 and a forest middle model about 280. The colour is in the texture, and
+  `CityDressing` tints each tree by its instance colour. The pepper tree, the oak and the elm ship
+  a second shape (`<name>2`) on the first one's atlas. Each `_far` twin is the flat canopy: one
+  square of the first shape's width lying 0.3 m over the ground, on its own texture painted from
+  that shape's leaf cards seen from above, the higher the lighter, cut to their outline by the
+  alpha.
+  `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
+  maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
+  model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
+  under the species' bare name, and one `_far` stand-in, a lumpy cap with no trunk. The broadleaf
+  textures are neutral grey and take their crown colour from a per-instance tint; `palette.json`
+  beside the models lists each species' share, where it grows, its models by tier, its tint stops
+  with their weights, and the atlas quarter that holds the wood, which a tint must leave alone.
+  Its snags are weathered grey-brown with grain streaks and cracks, their limbs a step darker
+  (`SNAG_BARK`, `snag_bark`). A rerun wipes every `.glb.bin` in its output folder, the baked
+  stand-ins included, so to change one species run it with `--out` on a scratch folder and copy
+  that species' files across.
+- `impostors.py` bakes each species' forest stand-in, `<mid>_imp.glb.bin` beside its models, from
+  its hero model: a hexagon of side cards and a level card (14 triangles) carrying the crown's
+  neutral albedo and alpha from six sides and from above, the top view closed between leaf
+  clusters so a canopy seen from above has no holes. Run it headless as
+  `blender -b --factory-startup --python impostors.py -- [--out DIR] [--px 256] [--only SPECIES ...]`;
+  `--only` bakes the named species and leaves the other files' bytes alone.
+- `canopytile.py` renders `canopy_tile.png.bin`, the forest canopy surface's leaf picture (crowns
+  seen from above, tiling), from the middle-tier models at the palette's shares. `GeneratedForest` reads its light and shade
+  only; the crown classes give the colour.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
   exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
@@ -876,10 +945,28 @@ the one it was built for. The script launches no Godot.
 
 ## City models (`MakeVegetationModel.ps1 -Folder city_models`)
 
-The Enhanced look's C5 buildings are generated the same way, headless in Blender 5.2, from
-`CSVM/data/city_models/`: `c5.py` holds each building kind's measured hull and its near variants,
-`city_blender.py` the shared builder and the file conventions, and `city_atlas.py` the facade atlas
-painter and its layout (numpy only, so the analysis scripts import it).
+The Enhanced look's C5 buildings and C2 houses are generated the same way, headless in Blender 5.3
+(the script's default `-Blender`), from `CSVM/data/city_models/`: `c5.py` holds each C5 building
+kind's measured hull and its near variants, `c2.py` C2's 27 `resbuild` houses, `city_blender.py`
+the shared builder and the file conventions, and `city_atlas.py` the facade atlas painter and its
+layout (numpy only, so the analysis scripts import it).
+
+- `c2.py` (`-Species c2`) writes `C2/resbuild01.glb.bin` to `resbuild27.glb.bin` and C2's own
+  atlas from `city_atlas.SUBURB`, a daylight sheet with no glass weight. A house entry holds the
+  measured wall rectangle, eave, ridge and colour, the wall that faces the street on most of its
+  lots (from `C2/ground_layout.json`, right for 89 % of the placements) and its near recipes: two
+  per house, three for `resbuild04`, `11` and `26`. A recipe names an entrance (a door under a
+  tile hood, an open porch, a gabled portico, a vestibule), a ridge chimney or an outside stack,
+  dormers, a bay window, a garage door and tile hoods over the windows; `resbuild10` is a garage
+  and the two shopfronts carry street awnings. The original mesh keeps its collision, so a piece
+  stands at most 0.5 m of wall out of the hull, a porch roof or an awning 1.3 m, and the generator
+  asserts it. A house's grade reads its kind's roof cell at the texture's luma (the cells stand
+  darker, `SUBURB_ROOF_LIFT`), so the walls keep the original's mean; its doors, panes and vents
+  wear those cells too. The roof itself wears a neutral cell on atlas row 4 (tiles) or 5 (flat
+  roofs), and `c2.py` also writes `C2/facade_roofs.png.bin`, the strip a placed house rolls its
+  roof colour from: 32 slots a row, tile roofs on row 0 and flat roofs on row 1, each colour of
+  `city_atlas.SUBURB`'s `ROOF_PALETTE` filling as many slots as its share. Retune the roofs there
+  and rerun; the strip is the only file a colour change moves.
 
 - A kind's hull is a profile of horizontal sections from the base up, measured from the original
   mesh by `analysis/city-hulls/tiers.py`; the generator reads no game file. A building that stands
@@ -967,10 +1054,162 @@ each original beside every near variant and its far box (`--exposure=K` lifts th
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
 
+The block floor's dressing has a generator per chapter, each writing one `gd_<kind>.glb.bin` per
+kind in the building files' form (`near0`, `near1`, `far`, one graded material) and leaving the
+atlas to `c5.py` and `c2.py`: `c5_ground_dressing.py` (`-Species c5_ground_dressing`) for C5's night yards, and
+`c2_ground_dressing.py` (`-Species c2_ground_dressing`) for C2's daylight ones on
+`city_atlas.SUBURB`, which imports the first's helpers and export. C2's kinds are a board fence,
+a low stucco wall, a hedge, a shed, a board garage (`gd_garage`), a sedan, a pickup (`gd_truck`),
+ash cans, a bench, a washing line (`gd_laundry`) and a water tank (`gd_tank`). A kind's footprint
+and name are `CityDressing`'s kind table's, so a new kind is added in both.
+
+## Farm-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species farm_town`)
+
+The generated worlds' models are one catalogue, `CSVM/data/generated_models/`: a generator script
+per group of models, every model and picture in `models/`, the effects' sprites in `effects/`. A
+biome names the models it places, and no name in the folder is a biome's. The farm town and camp
+props (farmhouse, gambrel barn, windmill, grain bin, the fly-through barn, timber and concrete
+elevators, three stores, two town houses, wall and bell tents, crate, crate stack, and the career's
+flak battery) are original models built headless in Blender from `farm_town.py`, which holds the
+shapes and the export on `city_blender.py`'s builder, `farm_town_textures.py` paints the textures
+(numpy), `farm_town_render.py` renders the review cells. Output is `models/<model>.glb.bin` with its
+`<material>.png.bin` textures beside it (no embedded images). `farm_town.py`'s docstring is the
+contract for the destructible path:
+
+- Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
+  convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
+  pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
+  34 x 15 m passage open.
+- A gun adds `turret0` and `gun0`, its traverse ring and its gun, unmoved too, its barrels along -Z. Their pivots and the muzzle are `FLAK_*` in `farm_town.py` and the model's `GeneratedModels` `Rig`, which must agree.
+- A wreck and its debris use only the intact model's materials plus `char`. A model with a
+  derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
+  the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins
+  swapped in when the derelict variant dies, so a wreck keeps its parent's paint. `char` is never
+  swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/generated_models/models` checks
+  the rule; `analysis/plains-models/montage.py` lays out the review montage.
+- `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+- A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
+  the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
+  `coop_sign`, `ladder.cutout`, then `coop_sign_2` to `_4`) are the last; each name board reads a made-up
+  co-op's or grain company's name, drawn from `farm_town_textures.py`'s own block letters, on its own file
+  (`elevator_concrete`, `elevator_concrete_2` to `_4`) with the same shape and wreck.
+
+The shared building blocks (faces mapped in metres, boxes, prisms, beams, hulls, the wreck parts,
+windows, doors, stairs, railings, trestle bents, wheels) live in `CSVM/data/model_kit/model_kit.py`,
+and were lifted out of `farm_town.py`; a generator calls `configure()` with
+its material tiles and its `char` index. `model_bake.py` beside it bakes photo materials in Cycles.
+
+## Ordnance models (`MakeVegetationModel.ps1 -Folder ordnance_models -Species glidebomb`)
+
+`CSVM/data/ordnance_models/glidebomb.py` builds the career glidebomb on `model_kit` and writes
+`glidebomb.glb.bin` beside itself (an `ORDNANCE` line). Its nodes are `body` and the two wings,
+`wing_r` and `wing_l`, each wing's node origin on the pivot pin, held open in the file; the game folds
+them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the materials are plain colours.
+
+## Cockpit instruments (`MakeVegetationModel.ps1 -Folder cockpit_models -Species instruments`)
+
+`CSVM/data/cockpit_models/instruments.py` builds CSVM's own cockpit compass and artificial horizon and writes
+`compass.glb.bin` and `horizon.glb.bin` beside itself (`COCKPIT` lines). The housing and the bezel are rendered
+once in Cycles from straight ahead and wear that picture. The compass card and the ball are drawn by the
+script, their letters as strokes, so no typeface ships. Nodes and axes are in the script's header;
+`Mech3/CockpitInstruments.cs` mounts the files.
+
+## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
+
+The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
+store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/generated_models/coal_town.py` on `model_kit`, with the farm town's node
+contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
+`--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
+one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
+grime band and the photo normals' relief into `<model>.jpg.bin` and `<model>_wreck.jpg.bin`,
+and writes the tangent normal map at half size as `<model>_n.jpg.bin`, scaled for the ground
+normal arm's strength. Only the baked JPEGs and the `.glb.bin` files are in the repo. Original mode
+draws the colour atlas alone, so occlusion and relief are baked into it; Enhanced adds the normal
+map. A JPEG keeps no APP1 or ICC block, which Godot's loader refuses. `--render <dir>` writes the
+contact-sheet cells under a hazy afternoon (`coal_town_render.py`). Rolling stock stands with its
+wheels on y = 0, the rail top, on standard gauge. Stencilled lettering is a material of its own:
+`lettering()` paints invented initials and a number from a built-in 5 by 7 stencil font over a crop
+of the car's paint photo, mapped once over its patch.
+
+The mine is three files placed about one point, so each stands, burns and falls alone: `tipple`
+(the house over three loading tracks along X at z = -4.65, 0 and 4.65, ties 6.4 m and chute lips
+5.6 m over the rails, the covered gallery down to the headframe's bin house and the slate conveyor
+to its dump tower), `headframe` (with its hoist house and bin house) and `powerhouse` (the boiler
+house and its 42 m stack). `MINE` in the script and `GeneratedKits.Mines["mine"]` hold the
+same offsets; `--debug-models=mine` stands the three together. The powerhouse file carries an empty
+node, `smoke0`, at the stack's mouth, which `GeneratedModels.SmokeOf` returns for a smoke effect.
+A car's moving parts are file nodes of their own beside `near0`, drawn in the model's frame
+(`Model.parts`): each truck with its wheels (`truck0`, `truck1`), and on the locomotive each pair
+of drivers (`axle0` to `axle3`) and each side's coupling rod, main rod and crosshead (`rods0`,
+`main0`, `head0` the -Z side). `GeneratedModels` stands each as a node of its name at its parts'
+middle, and its footprint takes them, so a car stands on its wheels.
+
+The farms, lumber camps and hideouts are `farms.py` beside it (`-Species farms`), on the same
+blocks, bake and table (its `MATS` extends `coal_town.py`'s): a farmstead (stone farmhouse in two
+paints, bank barn with its ramp toward -Z, springhouse, corn crib, silo, chicken house, wagon shed,
+pump and trough, a worm fence and a wire fence with a gate), a lumber camp (sawmill with `smoke0` on
+its boiler stack, log deck, lumber stacks, bunkhouse, cookhouse, stable, A-frame loader, a log car on
+standard gauge) and a hideout at a dead mine (collapsed tipple, boarded portal in its hillside, still,
+plane shelter for the Balmoral, fuel dump, lookout, radio mast). `farmhouse_2` holds no wreck and
+reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedKits.Groups`
+(`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds `farm_town.py`'s
+tents and crates. `--only` names the models to write; the script never writes another generator's files.
+
+The career sortie's own models (#470) are `sortie.py` beside it (`-Species sortie`), on `farms.py`'s
+blocks and bake: `flak_pit` (a sandbagged pit with a gun of about three inches on a pedestal mount
+and an ammunition stack outside it) and the dump's three parts, `dump_stack`, `dump_tarp` and
+`dump_drums`. The battery's file adds `turret0` (the mount that traverses) and `gun0` (the cradle
+and barrel along -Z, which elevate) beside `near0`, and three empties, `turret`, `gun` and
+`firepoint`, at the traverse pivot, the trunnions and the muzzle. Its `BATTERY_RIG` and
+`GeneratedModels`' rig hold the same points, which `CoalTownModelsTests` compares. The train's
+gun cars (#499) are there too, on `coal_town.py`'s trucks and couplers: `flak_car`, a flatcar with
+armour sides carrying the battery's gun at `FLAK_SCALE`, and `quad_car`, an armoured wagon with a
+four-barrel mount turning in an open roof tub. Each file marks its rig as the battery's does
+(`FLAK_CAR_RIG`, `QUAD_CAR_RIG`). `--only` writes just the named models. `--render <folder>` writes
+each model's cells to `<folder>/sortie/`.
+
+## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
+
+The career's cargo airship (#589) is one file, `models/cargo_hull.glb.bin`, built by
+`CSVM/data/generated_models/cargo_hull.py` on `farms.py`'s material table and the photo bake. Its frame is the
+gamez one, metres, Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle; the hull is
+666 long, 104 beam and 98 tall, the outline class of C2's `cargozep2`. The script's docstring is the node
+contract. Every node is drawn in the model's frame:
+
+- `near0` (gallery, cargo hold, control car, turret seats), the cross tails `fins`, `fins_flat`, `fins_steep`, `fins_long`, `fins_swept` and `fins_arc` (a hull wears one) and
+  `fins_h` (an H tail, which leaves the approach to a deck clear), `envelope0` to `envelope4` (the canvas
+  sections, bow first) and `frame0` to `frame4` (the ribs a burnt section leaves).
+- `leng1` to `leng4` and `reng1` to `reng4`, each with `<name>_prop`, `<name>_wreck` and the empty `<name>_hub`
+  on the propeller's axis.
+- `turret0` to `turret3` and `gun0` to `gun3` with the empties `turret0_at`, `gun0_at` and `firepoint0`; 0 and 1
+  are on the envelope's back, 2 and 3 under the gallery. `turret0_wreck` is the burnt cupola a dead one leaves.
+- The fittings `crane_side`, `crane_trapeze`, `crane_stern` and `deck`, with the empties `hookpoint_side`,
+  `hookpoint_trapeze`, `hookpoint_stern` and `deckpoint`.
+- `logo_r`, `logo_l`, `logo_fin_r` and `logo_fin_l`, and `logo_finh_r` and `logo_finh_l` on the H tail, material `logo`, UV 0..1 across each square.
+- The stand-ins `mid`, `far` and `mid_deck`, which carry no tail, the body's hulls `collision0..n`, a part's
+  own hulls `col_<part>` (a tail's are `col_fins0` to `col_fins3` and `col_fins_h0` to `col_fins_h3`),
+  and `debris0..n`.
+
+Two atlases are baked: `cargo_hull` (4K: envelope, fins, frame, `near0` and the stand-ins) and `cargo_hull_fit`
+(2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
+(`MATS`), about as many metres as its 1K holds atlas texels, and the envelope's photo is mapped round the hull
+and along it so it crosses the facets unbroken. The bake's ground plane is moved out from under the hull, its
+occlusion reaches 30 m, and its grime ramp is soot that deepens from the waist to the keel.
+
+The hull is painted at run time. `cargo_hull_mask_<layout>.jpg.bin` (2K, on the `cargo_hull` atlas's UV) holds
+how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue); black is bare canvas or
+structure. The four layouts are `LAYOUTS` in the script, functions of a canvas texel's baked position:
+`nation` (flag bands), `corporation` (a waist stripe and a logo panel), `security` (bow, tail and fins) and
+`pirate` (dazzle). `--hull-size` and `--fit-size` set the atlases' sides for a quick trial. `--render` writes
+review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one section burnt to its frame, and
+each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_HULL` line of triangle counts
+and one of the marks' positions.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use
-`*_console.exe` for CLI runs) and the SDL2 runtime at `tools/sdl2/` (below). `tools/mech3ax/` is a
+`*_console.exe` for CLI runs), or on Linux at `tools/godot/Godot_v4.7-stable_mono_linux_x86_64/`
+(`scripts/GodotPath.ps1` picks the one for the OS; see "Developing on Linux" below), and the SDL2 runtime at `tools/sdl2/` (below). `tools/mech3ax/` is a
 local checkout of the Rust extractor kept as a read-only reference for format edge cases; nothing
 builds it, ships it or pushes it.
 
@@ -1052,7 +1291,11 @@ profiles, bindings, capture, prompts and glyphs never see the library. What diff
   `stick skipped:` line. Windows keeps the model match alone, over the models Godot maps as
   gamepads (`Input.IsJoyKnown`). A shipped build does not set `SDL_JOYSTICK_DIRECTINPUT=0`, so
   Godot's SDL3 lists DirectInput flight sticks there as raw pads it has no mapping for; their
-  model must not keep SDL2 off them (issue #248).
+  model must not keep SDL2 off them (issue #248). Godot's controller database also maps two
+  flight-stick models as gamepads, the Thrustmaster T.16000M (`044F/B10A`) and TWCS Throttle
+  (`044F/B687`). Such a mapping passes only the controls it names, which leaves out the throttle
+  lever and most buttons, so `StickRoster.MappedFlightSticks` opens those models whatever Godot
+  says (issue #437).
 - **Godot's view of an opened stick.** `StickPump` hands the opened models to
   `Pads.ClaimForSticks`, and `Pads.Connected` leaves every Godot pad of a claimed model out of the
   pad roster, so the stick is read once, through its stick profile. A raw `InputEventJoypadButton`
@@ -1063,7 +1306,7 @@ profiles, bindings, capture, prompts and glyphs never see the library. What diff
   prints them; bindings and profiles key on the model.
 - **Windows only:** `InstallSdl2.ps1`, which pins the `win32-x64` zip; the three SDL2 files
   `ExportRelease.ps1` ships in the zip, with the DLL's hash in `BUILD-INFO.txt`; and
-  `SDL_JOYSTICK_DIRECTINPUT=0` in the launch scripts, a workaround for Godot's SDL3 (#227).
+  `SDL_JOYSTICK_DIRECTINPUT=0` in the launch scripts, a workaround for Godot's SDL3.
 
 ## The WebRTC library and the master server
 
@@ -1086,11 +1329,49 @@ one. The export then throws unless the library sits beside the executable, ships
 licence files as `LICENSE-webrtc/`, and records the release and the library's SHA-256 in
 `BUILD-INFO.txt`. The `webrtc-transport` suite skips without it.
 
-**`server/`** is the master server itself, a .NET 8 minimal API (`server/MasterServer/`) with its
+**`server/`** is the master server itself, a .NET 10 minimal API (`server/MasterServer/`) with its
 xUnit project (`server/MasterServer.Tests/`), both in `CSVM.sln`, so `dotnet build` and the units
 stage cover them. It compiles the game's `CSVM/src/Net/MasterProtocol.cs` rather than a copy. The
 Dockerfile, `docker-compose.yml` (master, coturn, Caddy), the coturn configuration, a systemd unit
 and the step-by-step deployment are in `server/README.md`.
+
+## Developing on Linux (Steam Deck)
+
+**`./scripts/SetupLinux.sh` sets a Linux machine up once**, SteamOS included: PowerShell 7 to
+`~/.local/opt/powershell`, the .NET 10 SDK to `~/.dotnet` (both linked into `~/.local/bin`), the
+Godot 4.7 .NET Linux build into `tools/godot/`, SHA-512 checked as CI does, then the build, the
+one-time headless import and the pre-push hook. It installs nothing system-wide, since SteamOS's
+root is read-only and an OS update wipes it, and a rerun only fills what is missing. The game
+files are the player's own, as on Windows: `CrimsonSkiesGame/` in the tree or `CSVM_DATA_ROOT`.
+
+What runs and how it differs from Windows:
+
+- **The whole development loop**: `dotnet build`/`dotnet test`, `RunTests.ps1 -Quick`, `-Suite`,
+  `-SkipGoldens`, `RunProbe.ps1`, `RunGame.ps1`/`RunDev.ps1`, `RunCiSuites.ps1`, and the
+  pre-tool hooks.
+- **Windowed launches run inside a headless gamescope** (`gamescope --backend headless`, SteamOS
+  ships it), the Linux stand-in for the hidden desktop: rendered on the GPU, never on screen.
+  gamescope exits 0 whatever its child did, so `HeadlessCompositorChild.sh` leaves the child's
+  code for the runner. Without gamescope, or with `CSVM_VISIBLE=1`, the window opens on the
+  desktop. Godot needs `--display-driver x11` there, which the runner adds.
+- **No job object.** The runner kills the children it started at its summary, so only a runner
+  killed outright (SIGKILL) leaves one behind; `Stop-StrayGodots` is the backstop as on Windows.
+- **The memory ledger admits on `/proc/meminfo`** and holds its files by the holder's pid
+  (`HeldFile.ps1`), but learns no peaks, so every kind stays at its seed. On a 16 GB Deck that
+  floor and those seeds run launches one at a time.
+- **The goldens compare with a baseline rendered on the Linux machine itself**, so the complete
+  battery runs there and its PASS writes the green stamp a push to main needs. `System.Drawing` is
+  Windows-only, so a moved shot has no pixel diff and an Enhanced one no one-level allowance.
+- **Work done on Linux can also land through a pull request.** Commit on a branch, push it and open
+  a PR (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from
+  any machine with the game files: fetch, check the branch out in a worktree
+  (`git worktree add .claude/worktrees/<branch> <branch>`), run
+  `.\scripts\Land.ps1 -Worktree <that path> -Message "Merge <branch>: ..."`, and push `main`;
+  GitHub marks the PR merged once `main` holds its commits. Never merge it on GitHub: that puts a
+  commit on `main` no complete battery passed.
+- **Quote a selector with a colon** (`'--run-tests=suite:x'`) from bash too: PowerShell splits a
+  `-x:y` token at the colon before the script sees it. `RunProbe.ps1`, `RunGame.ps1` and
+  `RunDev.ps1` join the halves again (`Join-SplitArgs`); `RunTests.ps1` does not.
 
 ## Scripted launches
 
@@ -1210,7 +1491,9 @@ enough free.
 - **Learned estimates.** Every launch admitted by a script records its peak private bytes (read
   from a handle the ledger holds on the process, after it exits or is killed) under its kind in
   `history.json`; the estimate is the highest of the kind's last 20 peaks plus 10 percent, and
-  never below the kind's seed. An `engine-*` kind's peak is recorded only from
+  never below the kind's seed. `engine-shard`, `-Release`'s windowed shard, reads its last 3
+  peaks alone: it learns once per release, and an older catalog's peak would hold every headless
+  shard back. An `engine-*` kind's peak is recorded only from
   the windowed shard or a headless shard of a complete `RunTests.ps1` run under the default
   shard plan (the default `-Shards`, gaming mode off, no `-RealData`): a filtered shard stays small,
   any other plan hands a shard a different share of the catalog, and the alone shard and the
@@ -1247,7 +1530,8 @@ enough free.
   waits nor registers; its memory is counted through "available now". Both, and `RunProbe.ps1`,
   admit through one helper, `Request-MemLaunch`.
 - **The hook.** `CheckGodotCommand.ps1`, called by all three harnesses' pre-tool hooks, blocks an
-  agent shell command that invokes `Godot_v4*.exe` directly and points at `RunProbe.ps1`. A
+  agent shell command that invokes `Godot_v4*.exe` (or the Linux `Godot_v4*.x86_64`) directly
+  and points at `RunProbe.ps1`. A
   mention of the name (`Get-Process`, `Test-Path`, a grep) passes, and so does an editor
   `--import`, which builds no session (`CheckUidSidecars.ps1`'s fix). `-SelfTest` runs its cases.
 - **`.\scripts\MemoryLedger.ps1 status`** prints the live reservations (pid, kind, current private bytes
@@ -1280,7 +1564,7 @@ budget, leaving the rest of the machine to the game.
   below. Of the tunables, `shards` still caps an explicit `-Shards` on a selection, and
   `goldenWorkers` has nothing left to cap, since no golden stage starts while the mode is on.
 - **Off, every run still sits at below-normal priority.** `Sync-GamingStage` sets the run's job to
-  `BelowNormal` on every thread, and the format hook sets its own process the same, so a test run
+  `BelowNormal` on every thread, and the format gate sets its own process the same, so a test run
   yields the CPU to anything the user is doing and loses nothing on an idle machine. It does not
   limit memory or the GPU.
 
@@ -1330,18 +1614,15 @@ budget, leaving the rest of the machine to the game.
   the run still passes or fails on its own stages.
 - **The summary line**: `gaming mode: ON (until hh:mm), waited m:ss, shards 2, workers 1, threads
   12-15`, or `gaming mode: off`.
-- **The format hook passes at once on a tree it already passed.** A clean pass writes a `format`
-  stamp keyed on `CSVM/`, `.editorconfig` and `Directory.Build.props` (`TreeStampCore.ps1`), and a
-  tree with that key, in any worktree, neither formats nor builds. The key is taken after the run,
-  since `dotnet format` writes, and only when the Rebuild exited 0.
-- **The format hook throttles but never waits.** `FormatBeforeTests.ps1` runs `dotnet format` and
-  its Rebuild at once under the same priority, affinity and build arguments, without the lock: a
-  wait would overrun the hook's timeout, and a timed-out hook does not block the command, so the
-  gate would be skipped silently. Taking the lock there too would let a run lose its place between
-  format and test. The hook's timeout is set in `.claude/settings.json`; `FormatBeforeTests.ps1
-  -SelfTest` holds `.pi` to the same value and Codex's one hook for every gate to at least the
-  format and content timeouts together. A throttled gate measured 170 s on a busy machine against
-  69 s unthrottled; past 240 s in gaming mode the gate prints one warning on stderr.
+- **The format gate passes at once on a tree it already passed.** `FormatBeforeTests.ps1`, which
+  `Land.ps1` runs on the merged tree (no hook runs it), writes a `format` stamp on a clean pass,
+  keyed on `CSVM/`, `.editorconfig` and `Directory.Build.props` (`TreeStampCore.ps1`), and a tree
+  with that key, in any worktree, neither formats nor builds. The key is taken after the run, since
+  `dotnet format` writes, and only when the Rebuild exited 0.
+- **The format gate throttles but never waits.** It runs `dotnet format` and its Rebuild under the
+  same priority, affinity and build arguments, without the lock, since `Land.ps1` already holds
+  the landing queue and its battery takes the lock after it. A throttled gate measured 170 s on a
+  busy machine against 69 s unthrottled.
 - **Not covered:** `RunGame.ps1` and `RunDev.ps1` (the user plays through them), and `ExportRelease.ps1`.
   `-WaitQuiet` is separate: it waits for scripted Godots whatever the mode.
 - **Goldens that move under the game's GPU load are a determinism defect**, owned by #210; gaming

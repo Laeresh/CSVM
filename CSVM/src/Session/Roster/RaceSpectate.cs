@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -22,6 +23,9 @@ internal sealed class RaceSpectate
     private readonly Node3D _worldRoot;
     private readonly List<SpectatorCamera> _cameras;
 
+    // Tells the other machines a local seat's aeroplane left the world (false) or came back.
+    private readonly Action<int, bool>? _presence;
+
     // Seconds each pane's pilot has stood out of a run in the final run.
     private readonly Dictionary<PlayerRig, float> _outFor = new();
 
@@ -29,13 +33,14 @@ internal sealed class RaceSpectate
     private readonly Dictionary<PlayerRig, SpectatorCamera> _watchers = new();
 
     internal RaceSpectate(StuntRace race, IReadOnlyList<PlayerRig> panes, IReadOnlyList<PlayerRig> seats,
-        Node3D worldRoot, List<SpectatorCamera> cameras)
+        Node3D worldRoot, List<SpectatorCamera> cameras, Action<int, bool>? presence = null)
     {
         _race = race;
         _panes = panes;
         _seats = seats;
         _worldRoot = worldRoot;
         _cameras = cameras;
+        _presence = presence;
         // On the event, not in a step: a race that ends on a leaving seat halts the clock first.
         race.RaceCompleted += () => SpectateHandoff.ReleaseControls(_panes);
     }
@@ -62,22 +67,34 @@ internal sealed class RaceSpectate
             float outFor = _outFor.GetValueOrDefault(pane) + dt;
             _outFor[pane] = outFor;
             var running = Running();
-            // With nobody left in a run the race is ending, so no pane is handed over to watch nothing.
-            if (outFor < pilot.CrashCameraSeconds || running.Count == 0)
+            // A wreck holds its crash camera first; a pilot still flying goes at once, before it can crash. With nobody
+            // left in a run the race is ending, so no pane is handed over to watch nothing.
+            if ((pilot.Crashed && outFor < pilot.CrashCameraSeconds) || running.Count == 0)
                 continue;
-            if (!SpectateHandoff.Begin(pane, running, _worldRoot, Candidates, _cameras, out var follow))
+            if (!SpectateHandoff.Begin(pane, running, _worldRoot, Candidates, _cameras, out var follow, despawn: true))
                 continue;
             var watcher = _cameras[^1];
             _watchers[pane] = watcher;
             pilot.SetSpectatorHud(true, () => watcher.Follow is FlightController watched ? _race.Of(watched.PlayerIndex) : null);
-            Log.Info("flight", $"stunt race: P{pilot.PlayerIndex + 1} is out of a run in the final run, spectating P{follow!.PlayerIndex + 1}");
+            Log.Info("flight", $"stunt race: P{pilot.PlayerIndex + 1} is out of a run in the final run, spectating P{follow!.PlayerIndex + 1}{(pilot.Inert ? ", its aeroplane gone from the world" : "")}");
+            if (pilot.Inert)
+                _presence?.Invoke(SeatOf(pane), false);
         }
     }
 
     /// <summary>Hands every watcher's pane back to its pilot, ahead of a new window.</summary>
     internal void HandBack()
     {
+        var gone = new List<PlayerRig>();
+        foreach (var pane in _panes)
+        {
+            if (pane.Controller is { Spectating: true, Inert: true })
+                gone.Add(pane);
+        }
+
         SpectateHandoff.HandBack(_panes, _cameras);
+        foreach (var pane in gone)
+            _presence?.Invoke(SeatOf(pane), true);
         _watchers.Clear();
         _outFor.Clear();
     }
@@ -92,6 +109,17 @@ internal sealed class RaceSpectate
         var running = Running();
         if (running.Count > 0)
             watcher.FollowNode(running[0].Controller);
+    }
+
+    private int SeatOf(PlayerRig pane)
+    {
+        for (int i = 0; i < _seats.Count; i++)
+        {
+            if (ReferenceEquals(_seats[i], pane))
+                return i;
+        }
+
+        return -1;
     }
 
     private bool IsRunning(FlightController racer) =>

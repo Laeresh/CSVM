@@ -14,6 +14,10 @@ namespace CSVM.UI.Boards;
 /// </summary>
 public readonly record struct LanguiFace(string Tag, string Family, int Points, bool Bold, bool Italic)
 {
+    /// <summary>The career chart's serif, Libre Baskerville (SIL OFL 1.1), shipped in <c>data/</c>. The painted chart's
+    /// names are set in it, and the ports' names on the chart match them.</summary>
+    public const string ChartSerif = "Libre Baskerville";
+
     // Points to authored pixels: the original sizes a face in points at 96 dpi, which is what puts
     // an IMP36 headline's cap height at the 39 px the original's capture measures on the 800x600
     // board, and its line pitch at the same pixel size.
@@ -42,6 +46,9 @@ public readonly record struct LanguiFace(string Tag, string Family, int Points, 
     /// <summary>The face's size in authored board pixels, what a <see cref="BoardLine"/> is sized
     /// in.</summary>
     public float Pixels => Points * PixelsPerPoint;
+
+    /// <summary>The chart serif as a face; a line drawn in it keeps its own size.</summary>
+    public static LanguiFace Chart(bool bold) => new(bold ? "LIBREBASKB" : "LIBREBASK", ChartSerif, 0, bold, false);
 
     /// <summary>Reads a tag, bracketed or bare, or null for one whose letters name no declared
     /// family or that carries no size.</summary>

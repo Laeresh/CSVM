@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
@@ -33,8 +34,8 @@ internal static class CourseVisualsSuites
     private const double TouchAt = 10.0;
 
     [Suite("course-visuals",
-        "a course's procedural gates build two course pylons per pylon gate and a ring, three balloons and "
-        + "three tethers per balloon ring, every gate node standing at CourseMotion's pose for the sim time "
+        "a course's gates build two course pylons per pylon gate, the zep ring model's five parts and a world collider "
+        + "per balloon ring, and two closed towers and a world collider per tower gate, none collides when built for the lab, every gate node standing at CourseMotion's pose for the sim time "
         + "it is posed at, on a shader reading csky_time and never TIME; a run's touch of a course pylon "
         + "cuts that course pylon alone at the touch's height, its top vanishing as it lands, whole again at the regrow time or on the run's reset; "
         + "in a C1 flight they are photographed close, wide, a second apart and through a cut into montages")]
@@ -63,8 +64,8 @@ internal static class CourseVisualsSuites
             return run;
         }
 
-        var bot = new FlightController { Stunt = Run(), PlayerIndex = 1 };
-        var pilots = new[] { new FlightController { Stunt = Run(), PlayerIndex = 0 }, new FlightController { Stunt = Run(), PlayerIndex = 2 } };
+        var bot = new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 1 };
+        var pilots = new[] { new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 0 }, new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 2 } };
         var seats = new[]
         {
             new PlayerRig { Index = 0, VisualLayer = SplitScreen.PlayerVisualLayer(0), Controller = pilots[0] },
@@ -83,7 +84,7 @@ internal static class CourseVisualsSuites
             var left = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_left");
             var right = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_right");
             float Clip(MeshInstance3D pylon) => ((ShaderMaterial)pylon.MaterialOverride).GetShaderParameter("clip_hi_m").AsSingle();
-            ctx.Check(left.Layers == SplitScreen.EveryCameraLayer && right.Layers == SplitScreen.EveryCameraLayer,
+            ctx.Check(left.Layers == CullLayers.EveryCameraLayer && right.Layers == CullLayers.EveryCameraLayer,
                 $"both course pylons stand on the default layer, which every pane draws: {left.Layers}, {right.Layers}");
 
             var rest = CourseMotion.Rest(gate);
@@ -96,7 +97,7 @@ internal static class CourseVisualsSuites
                 run.Update(rest * new Vector3(x + (side * 0.5f), TouchHeightM, 0.3f), 1f);
             }
 
-            Brush(pilots[1].Stunt!, -1f, TouchAt);
+            Brush(pilots[1].Modes.Stunt!, -1f, TouchAt);
             visuals.Pose(TouchAt + 0.1);
             ctx.Check(Clip(left) < PylonHeightM && Clip(right) == CoursePylonCut.NoClipM, $"P2's touch cuts the left course pylon for every pane: {Clip(left):0.00} m");
             visuals.Pose(TouchAt + CoursePylonCut.SharedRegrowSeconds - 0.02);
@@ -104,21 +105,21 @@ internal static class CourseVisualsSuites
             visuals.Pose(TouchAt + CoursePylonCut.SharedRegrowSeconds);
             ctx.Check(Clip(left) == CoursePylonCut.NoClipM, $"the stump is whole at {CoursePylonCut.SharedRegrowSeconds} s with more than one racer");
 
-            Brush(bot.Stunt!, 1f, TouchAt + 5.0);
+            Brush(bot.Modes.Stunt!, 1f, TouchAt + 5.0);
             visuals.Pose(now + 0.1);
             ctx.Check(Clip(right) < PylonHeightM, $"the local bot's touch cuts the right course pylon: {Clip(right):0.00} m");
             ctx.Check(Clip(solo.GateNodes[0].GetNode<MeshInstance3D>("pylon_right")) == CoursePylonCut.NoClipM,
                 $"ABLE-TO-FAIL CONTROL: a visuals node following only P1 does not cut on the bot's touch");
 
-            CheckRemoteTouch(ctx, visuals, left, Clip, () => now, pilots.Select(p => p.Stunt!).Append(bot.Stunt!).ToArray());
+            CheckRemoteTouch(ctx, visuals, left, Clip, () => now, pilots.Select(p => p.Modes.Stunt!).Append(bot.Modes.Stunt!).ToArray());
 
-            pilots[0].Stunt!.Reset();
+            pilots[0].Modes.Stunt!.Reset();
             visuals.Pose(now + 0.2);
             ctx.Check(Clip(left) == CoursePylonCut.NoClipM && Clip(right) == CoursePylonCut.NoClipM,
                 $"P1's rerun stands every course pylon whole, the bot's and the remote seat's cuts included");
 
             now = TouchAt + 20.0;
-            Brush(pilots[0].Stunt!, -1f, now);
+            Brush(pilots[0].Modes.Stunt!, -1f, now);
             solo.Pose(now + CoursePylonCut.SharedRegrowSeconds);
             ctx.Check(Clip(solo.GateNodes[0].GetNode<MeshInstance3D>("pylon_left")) < PylonHeightM,
                 $"solo, the stump still regrows at {CoursePylonCut.SharedRegrowSeconds} s, whole only at {CoursePylonCut.RegrowSeconds} s");
@@ -197,10 +198,9 @@ internal static class CourseVisualsSuites
                 $"whole at {CoursePylonCut.RegrowSeconds} s");
 
             visuals.Cut(0, CourseElement.RingRim, TouchHeightM, TouchAt + 4.0);
-            visuals.Cut(0, CourseElement.Balloon, TouchHeightM, TouchAt + 4.0);
             visuals.Pose(TouchAt + 4.0);
             ctx.Check(Uniform(stump, "clip_hi_m") == CoursePylonCut.NoClipM && Uniform(right, "clip_hi_m") == CoursePylonCut.NoClipM,
-                $"a rim or balloon touch cuts nothing");
+                $"a rim touch cuts nothing");
 
             run.Update(clear, 1f);
             now = TouchAt + 5.0;
@@ -246,7 +246,7 @@ internal static class CourseVisualsSuites
         var guest = NetRaceLink.Open(sessions[1], new StuntRace(600f, 1), now, null, null, GameClock.FixedDt);
         guest.TouchShown = visuals.Cut;
         int penalties = runs.Sum(r => r.PenaltyCount);
-        host.Touched(0, new CourseTouch(0, CourseElement.LeftCoursePylon, 0, Vector3.Zero, TouchHeightM, TimeAdded: true), now());
+        host.Touched(0, new CourseTouch(0, CourseElement.LeftCoursePylon, Vector3.Zero, TouchHeightM, TimeAdded: true), now());
         Pump();
         visuals.Pose(now() + 0.1);
         ctx.Check(sessions[1].Joined && guest.TouchesShown == 1 && clip(left) < PylonHeightM,
@@ -255,24 +255,57 @@ internal static class CourseVisualsSuites
             $"the remote touch scores nothing here: {runs.Sum(r => r.PenaltyCount) - penalties} penalties added, {host.ReportsTaken} reports taken");
     }
 
+    // Every edge of the towers' mesh is shared by exactly two triangles: closed, no overlap, no hole.
+    private static void CheckTowersClosed(TestContext ctx, CourseGate gate)
+    {
+        var faces = CourseVisuals.TowerMesh(gate).GetFaces();
+        var edges = new Dictionary<(Vector3, Vector3), int>();
+        for (int t = 0; t < faces.Length; t += 3)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                var (a, b) = (faces[t + k].Snapped(1e-3f), faces[t + ((k + 1) % 3)].Snapped(1e-3f));
+                var key = a < b ? (a, b) : (b, a);
+                edges[key] = edges.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        ctx.Check(faces.Length > 0 && edges.Values.All(n => n == 2),
+            $"the towers are closed: {faces.Length / 3} triangles, {edges.Values.Count(n => n != 2)} edges not shared by two");
+    }
+
     private static void CheckBuild(TestContext ctx)
     {
         var gates = new[]
         {
             new CourseGate("p", CourseGateKind.PylonGate, new Vector3(10f, 5f, -20f), 30f, PylonWidthM, PylonHeightM, 0f),
             new CourseGate("r", CourseGateKind.BalloonRing, new Vector3(-50f, 60f, -300f), 200f, 0f, 0f, RingDiameterM),
+            new CourseGate("t", CourseGateKind.TowerGate, new Vector3(80f, 5f, -500f), 0f, PylonWidthM, PylonHeightM, 0f),
         };
         var course = new Course(Chapter, "suite", new SpawnPoint(new Vector3(0f, 100f, 0f), 0f), gates,
-            new[] { new SequenceEntry("p", GateDirection.Forward), new SequenceEntry("r", GateDirection.Reverse) });
+            new[] { new SequenceEntry("p", GateDirection.Forward), new SequenceEntry("r", GateDirection.Reverse), new SequenceEntry("t", GateDirection.Forward) });
         var visuals = CourseVisuals.Build(course, withStart: true);
         ctx.Host.AddChild(visuals);
         try
         {
             var nodes = visuals.GateNodes;
-            ctx.Same(2, nodes.Count, $"one node per pool gate");
+            ctx.Same(3, nodes.Count, $"one node per pool gate");
             ctx.Same(2, nodes[0].GetChildCount(), $"a pylon gate draws two course pylons");
-            ctx.Same(1 + (2 * CourseGateShape.BalloonAnglesDeg.Length), nodes[1].GetChildCount(), $"a ring draws its torus, balloons and tethers");
-            ctx.Same(3, visuals.GetChildCount(), $"the two gates and the start marker");
+            ctx.Check(string.Join(" ", nodes[1].GetChildren().Select(n => n.Name.ToString())) == "rim hull struts pods props collider",
+                $"a ring draws the zep ring model's five parts and its zeppelin collides");
+            ctx.Check(string.Join(" ", nodes[2].GetChildren().Select(n => n.Name.ToString())) == "towers collider", $"a tower gate draws its towers and collides");
+            ctx.Same(4, visuals.GetChildCount(), $"the three gates and the start marker");
+            foreach (var body in new[] { nodes[1], nodes[2] }.Select(n => n.GetNode<StaticBody3D>("collider")))
+            {
+                var shape = (ConcavePolygonShape3D)body.GetChild<CollisionShape3D>(0).Shape;
+                ctx.Check(body.CollisionLayer == CollisionLayers.World && shape.Data.Length > 0,
+                    $"{body.GetParent().Name}'s collider is world, {shape.Data.Length / 3} triangles");
+            }
+
+            CheckTowersClosed(ctx, gates[2]);
+            var bare = CourseVisuals.Build(course, solid: false);
+            ctx.Check(bare.GateNodes.All(n => n.GetNodeOrNull("collider") == null), $"a build without solids, the course lab's, has no collider");
+            bare.Free();
             foreach (double t in new[] { 0.0, 1.0, 37.25 })
             {
                 visuals.Pose(t);
@@ -304,7 +337,7 @@ internal static class CourseVisualsSuites
     // the one-second pair's difference make the montage. The aircraft stays in the wide view for scale.
     private static void Montage(TestContext ctx)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         var spec = SessionSpec.Parse(new[] { $"--chapter={Chapter}", "--mute", "--no-pads" });
         var pane = new SubViewport
         {
@@ -367,15 +400,17 @@ internal static class CourseVisualsSuites
             var ring = course.Gates[1];
             var f = pylons.Forward;
             var r = f.Cross(Vector3.Up);
-            var ringTop = ring.Position + (Vector3.Up * 18f);
+            var towers = course.Gates[3];
+            var ringTop = ring.Position + (Vector3.Up * 22f);
             double t0 = WidestSecond(ring);
             var shots = new (string Name, Vector3 Eye, Vector3 At, double Time)[]
             {
                 ("pylon-gate-close", pylons.Position - (r * 55f) - (f * 45f) + (Vector3.Up * 10f), pylons.Position + (Vector3.Up * 14f), t0),
-                ("ring-close", ring.Position - (f * 110f) + (r * 30f) + (Vector3.Up * 6f), ringTop, t0),
+                ("ring-close", ring.Position - (f * 150f) + (r * 40f) + (Vector3.Up * 6f), ringTop, t0),
                 ("wide", plane.GlobalPosition - (f * 90f) + (r * 40f) + (Vector3.Up * 30f), ring.Position, t0),
                 ("ring-bob-t0", ring.Position - (f * 90f), ring.Position, t0),
                 ("ring-bob-t1", ring.Position - (f * 90f), ring.Position, t0 + 1.0),
+                ("tower-gate-close", towers.Position - (r * 60f) - (f * 70f) + (Vector3.Up * 12f), towers.Position + (Vector3.Up * 14f), t0 + 1.0),
             };
             string dir = Path.Combine(ctx.ScratchDir, "course-visuals");
             Directory.CreateDirectory(dir);
@@ -409,7 +444,7 @@ internal static class CourseVisualsSuites
 
             ctx.Check(visuals.GateNodes[1].GlobalTransform.IsEqualApprox(CourseMotion.Pose(ring, t0 + 1.0)),
                 $"the photographed ring stands at its motion pose");
-            images.Add(Difference(images[3], images[4]));
+            images.Insert(5, Difference(images[3], images[4]));
             string montage = Path.Combine(dir, "montage.png");
             Grid(images, 3).SavePng(montage);
             ctx.Note($"montage {montage}; bob pair at {t0:0.00} s and {t0 + 1.0:0.00} s, ring moved {CourseMotion.Offset(ring, t0).Origin.DistanceTo(CourseMotion.Offset(ring, t0 + 1.0).Origin):0.00} m");
@@ -449,12 +484,12 @@ internal static class CourseVisualsSuites
             visuals?.Free();
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
         }
     }
 
     // A pylon gate 300 m ahead on the ground, a ring 550 m ahead and right, one 800 m ahead and
-    // left. All face the aircraft's heading. The start point is the aircraft's own pose.
+    // left. A tower gate stands 420 m ahead and left on the ground. All face the aircraft's heading. The start point is the aircraft's own pose.
     private static Course AheadOf(TestContext ctx, SubViewport pane, Transform3D pose)
     {
         var f = -pose.Basis.Z with { Y = 0f };
@@ -478,11 +513,13 @@ internal static class CourseVisualsSuites
         var p = pose.Origin + (f * 300f);
         var a = pose.Origin + (f * 550f) + (r * 80f);
         var b = pose.Origin + (f * 800f) - (r * 60f);
+        var t = pose.Origin + (f * 420f) - (r * 110f);
         var gates = new[]
         {
             new CourseGate("g1", CourseGateKind.PylonGate, p with { Y = Ground(p) }, heading, PylonWidthM, PylonHeightM, 0f),
             new CourseGate("g2", CourseGateKind.BalloonRing, a with { Y = Ground(a) + 50f }, heading, 0f, 0f, RingDiameterM),
             new CourseGate("g3", CourseGateKind.BalloonRing, b with { Y = Ground(b) + 70f }, heading, 0f, 0f, RingDiameterM),
+            new CourseGate("g4", CourseGateKind.TowerGate, t with { Y = Ground(t) }, heading, PylonWidthM, PylonHeightM, 0f),
         };
         return new Course(Chapter, "montage", new SpawnPoint(pose.Origin, heading), gates,
             gates.Select(g => new SequenceEntry(g.Id, GateDirection.Forward)).ToList());

@@ -36,6 +36,9 @@ public sealed class ClutterBuilder
     /// <summary>The node the remake-added stamps stand under, hidden while Rich is off.</summary>
     internal const string AddedRootName = "clutter_added";
 
+    /// <summary>The node the city's restamped lots stand under, hidden while the original is drawn (<see cref="Restamp"/>).</summary>
+    internal const string RestampedRootName = "clutter_restamped";
+
     // How far into the handover band the stamp's origin is, 0 inside it and 1 past it. It is the clumps'
     // alpha and the share the card fades by.
     internal const string HandoverShare = "clamp((distance(origin, CAMERA_POSITION_WORLD) - " + CanopyClumps.HandoverParam
@@ -78,6 +81,9 @@ public sealed class ClutterBuilder
     // that matters, the placement is a function of the data alone, identical on every launch,
     // pinned session or not. See the note at the draw site.
     private const int PlacementSeed = unchecked((int)0x8EA91836);
+
+    // The along sets' stream label beside the added stream (VegetationScatter.StreamSeed).
+    private const int AlongStream = 0x2C4E9A31;
 
     // The largest integer UV lattice one triangle may span before it is refused and counted.
     // 64 × 64 repeats of the ground texture across a single triangle; the widest measured span in
@@ -158,6 +164,7 @@ public sealed class ClutterBuilder
     private Node3D? _root;
     private List<KindExport>? _exports;
     private Node3D? _addedRoot;
+    private Node3D? _restampedRoot;
     private int _addedFrom;
     private string _worldName = "world1";
 
@@ -260,10 +267,29 @@ public sealed class ClutterBuilder
     /// <see cref="Build"/>, which bakes the Rich and added stamps.</summary>
     public HangarFootprints Hangars { get; init; } = HangarFootprints.None;
 
+    /// <summary>Added sets stamped on every ground their weight reaches, each candidate kept by its weight at a world (x, z)
+    /// instead of the brush mask. A weight of 0 grows none, and 1 keeps every candidate, twice the set's density. A
+    /// generated world lines its plateau channels with them (<see cref="GeneratedWorld.BedPlants"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<(VegetationSet Set, Func<float, float, float> Weight)> Along { get; init; } =
+        Array.Empty<(VegetationSet, Func<float, float, float>)>();
+
+    /// <summary>Whether any <see cref="Along"/> weight can be above 0 inside the ground box (x0, z0, x1, z1), or null to
+    /// read every triangle. A false answer skips a triangle whose weight reads would all be 0.</summary>
+    public Func<float, float, float, float, bool>? AlongReach { get; init; }
+
+    /// <summary>Undrawn triangles the original's templates stamp as if a world polygon of their texture lay there, after the
+    /// world's own. A generated world lines its beaches' tops with them (<see cref="GeneratedWorld.Grid.TemplateGround"/>).
+    /// Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<TemplateTriangle> TemplateGround { get; init; } = Array.Empty<TemplateTriangle>();
+
+    /// <summary>Decoration models the original's templates never stand, by name, however a stamp rolled them. A generated
+    /// biome drops what does not grow there (<see cref="BiomeProfile.PlantTune.DropModels"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyCollection<string> Dropped { get; init; } = Array.Empty<string>();
+
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
 
-    /// <summary>Total decoration sprites (billboard cards) placed by the last Build.</summary>
+    /// <summary>Total decoration sprites (billboard cards) placed by the last Build, the city's restamped ones aside.</summary>
     public int InstanceCount { get; private set; }
 
     /// <summary>The remake-added stamps' candidates on picked textures over the last bake, and of those the
@@ -289,7 +315,7 @@ public sealed class ClutterBuilder
     public int ScissorCardKinds { get; private set; }
 
     /// <summary>Total 3D decorations (city-block buildings, parked cars) placed by the last
-    /// Build. Zero on every chapter whose templates carry only sprites.</summary>
+    /// Build, the city's restamped ones aside. Zero on every chapter whose templates carry only sprites.</summary>
     public int SolidCount { get; private set; }
 
     /// <summary>Collision triangles built for the 3D decorations by the last Build (0 when the
@@ -315,7 +341,7 @@ public sealed class ClutterBuilder
     /// <summary>Distinct collision shapes built by the last Build (one per decoration mesh).</summary>
     public int SolidCollisionShapes { get; private set; }
 
-    /// <summary>Shape attachments made by the last Build, one per collidable 3D decoration.</summary>
+    /// <summary>Shape attachments made by the last Build, one per collidable 3D decoration, restamped ones included.</summary>
     public int SolidCollisionInstances { get; private set; }
 
     /// <summary>The node the near models stand under, beside the clutter root and never inside it. A crater or a
@@ -573,6 +599,12 @@ public sealed class ClutterBuilder
         LoadProgress.Tick();
 
         var root = new Node3D { Name = "clutter" };
+        _restampedRoot = null;
+        if (_allKinds.Exists(k => k.Restamped))
+        {
+            _restampedRoot = new Node3D { Name = RestampedRootName, Visible = CityModels.On };
+            root.AddChild(_restampedRoot);
+        }
         // A chapter with no vegetation entry gains one only when a building takes a hull (CityOf).
         ModelRoot = _modelChapter != null && _vegetation != null ? new Node3D { Name = ModelRootName } : null;
         var parts = new List<string>();
@@ -602,7 +634,8 @@ public sealed class ClutterBuilder
             var near = NearOf(kind, rich, ModelRoot);
             // A model pack's file for the building wins over its hull.
             var city = kind.Solid && _scene?.ReplacedMeshCount == replaced ? CityOf(kind) : null;
-            var drawn = ClutterInstances.Draw(root, mmi, kind.Instances, kind.Fades, rich, near, city);
+            var under = kind.Restamped ? _restampedRoot! : root;
+            var drawn = ClutterInstances.Draw(under, mmi, kind.Instances, kind.Fades, rich, near, city);
             exported.Add(new KindExport
             {
                 Rich = rich,
@@ -621,12 +654,14 @@ public sealed class ClutterBuilder
                 Fades = kind.Fades,
                 Owners = kind.Owners,
                 Instances = drawn,
+                Squeezed = kind.Squeezed,
+                Restamped = kind.Restamped,
             });
             exportedMesh.Add(kind.MeshIndex);
             exportedFrom.Add((kind, 0));
             if (kind.Solid)
             {
-                SolidCount += kind.Instances.Count;
+                SolidCount += kind.Restamped ? 0 : kind.Instances.Count;
                 solidKinds.Add(kind);
                 // The rest of the decoration's own chain, one MultiMesh each over the same stamps.
                 // Exported too, so MapEdgeExtender's copies past the map edge are whole buildings.
@@ -639,7 +674,7 @@ public sealed class ClutterBuilder
                     var partMesh = (ArrayMesh)partMmi.Multimesh!.Mesh;
                     var partMaterial = partMmi.MaterialOverride;
                     var partCity = city != null ? new ClutterInstances.City(null, null, null) : null;
-                    var partDrawn = ClutterInstances.Draw(root, partMmi, placements, kind.Fades, city: partCity);
+                    var partDrawn = ClutterInstances.Draw(under, partMmi, placements, kind.Fades, city: partCity);
                     exported.Add(new KindExport
                     {
                         City = partCity,
@@ -655,6 +690,8 @@ public sealed class ClutterBuilder
                         Fades = kind.Fades,
                         Owners = kind.Owners,
                         Instances = partDrawn,
+                        Squeezed = kind.Squeezed,
+                        Restamped = kind.Restamped,
                     });
                     exportedMesh.Add(meshIndex);
                     exportedFrom.Add((kind, part + 1));
@@ -662,9 +699,10 @@ public sealed class ClutterBuilder
             }
             else
             {
-                InstanceCount += kind.Instances.Count;
+                InstanceCount += kind.Restamped ? 0 : kind.Instances.Count;
             }
-            parts.Add($"{kind.Label} ×{kind.Instances.Count}");
+            if (!kind.Restamped)
+                parts.Add($"{kind.Label} ×{kind.Instances.Count}");
         }
         if (collision && solidKinds.Count > 0)
         {
@@ -703,7 +741,15 @@ public sealed class ClutterBuilder
             var undressed = exported.Where((k, i) => k.Solid && k.City == null && exportedFrom[i].Part == 0).ToList();
             Log.Info("world", $"city models: {hulls.Count} kind(s) with a hull ({(CityModels.On ? "drawn" : "not drawn")}), {hulls.Sum(k => k.Instances?.CellCount ?? 0)} far node(s), {hulls.Sum(k => k.Instances?.ModelCellCount ?? 0)} near node(s), {exported.Count(k => k.City is { Box: null })} further mesh(es) it hides, {hulls.Sum(k => k.City!.Hidden?.Count(h => h) ?? 0)} stamp(s) on hand-built tiles it leaves out, {undressed.Sum(k => k.Placements.Count)} solid stamp(s) in {undressed.Count} kind(s) still draw their original; models {string.Join(", ", hulls.Select(k => Extraction.HdModels.NodeKey(k.Model)).Distinct())}");
         }
-        return InstanceCount == 0 && SolidCount == 0 ? null : root;
+        if (InstanceCount == 0 && SolidCount == 0)
+        {
+            // Nothing placed: the roots never reach the tree, so they are freed here, not left orphaned.
+            root.Free();
+            ModelRoot?.Free();
+            ModelRoot = null;
+            return null;
+        }
+        return root;
     }
 
     /// <summary>Bakes the Rich variant again from <paramref name="entry"/> and draws every kind under
@@ -820,6 +866,9 @@ public sealed class ClutterBuilder
         // The added stamps have no Original to draw, so Original and Faithful draw none of them.
         if (_addedRoot != null)
             _addedRoot.Visible = VegetationQualitySetting.RichOn;
+        if (_restampedRoot != null)
+            _restampedRoot.Visible = CityModels.On;
+        Activation?.FollowCity();
     }
 
     // SunLine reading both shadows at the world position `at`.
@@ -827,8 +876,8 @@ public sealed class ClutterBuilder
     internal static string SunLineAt(string at) =>
         "    v_sun = dot(face[0].xz, normalize(csky_sun_dir.xz + vec2(1e-4, 0.0))) * clamp(csky_sun_light.y, 0.0, 1.0)"
         + (Utils.ShadowQualitySetting.TerrainShadows
-            ? $" * csky_terrain_sun({at});\n"
-                + $"    v_cloud = csky_terrain_unlit({at}, csky_sun_light_at(CAMERA_POSITION_WORLD));\n"
+            ? $" * csky_terrain_sun({at}) * csky_terrain_facing_at({at}, csky_sun_dir);\n"
+                + $"    v_cloud = csky_terrain_unlit({at}, csky_vegetation_sun, csky_sun_dir);\n"
             : ";\n");
 
     // The basis a card's vertices are turned by, the rendering half of its decoration model's own
@@ -900,7 +949,7 @@ public sealed class ClutterBuilder
     private static void PlaceOnTriangle(Template template, Vector3 a, Vector3 b, Vector3 c,
         Vector2 uva, Vector2 uvb, Vector2 uvc, int owner, HashSet<(int, int, int)> seen,
         LatticeStats stats, Random rng, Random fadeRng, IReadOnlyList<FogVolumeBox> fogVolumes,
-        List<RichStamp>? stamps)
+        List<RichStamp>? stamps, IReadOnlyCollection<string> dropped)
     {
         if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
             return;
@@ -954,6 +1003,9 @@ public sealed class ClutterBuilder
                         // and leaving the substitute/scale draws alone keeps a fade A/B fade-only.
                         var fade = ClutterKindProps.FadeThresholds(
                             kind.FarFadeMin, kind.FarFadeMax, (float)fadeRng.NextDouble());
+                        // After every draw, so a dropped model moves no other stamp.
+                        if (dropped.Contains(target.Model))
+                            continue;
                         // w: a card's fog-volume row, a building's seed (CityModels). No solid shader reads w.
                         float w = target.Solid ? CityModels.Seed(p) : FogVolumeRow(fogVolumes, p);
                         target.Fades.Add(new Color(fade.X, fade.Y, fade.Z, w));
@@ -1438,6 +1490,7 @@ public sealed class ClutterBuilder
         int blend = BlendCardKinds, scissor = ScissorCardKinds;
         foreach (var (kind, mass) in added)
         {
+            LoadProgress.Tick();
             if (BuildKindInstance(kind) is not { } mmi)
                 continue;
             var rich = RichVariantOf(kind);
@@ -1487,6 +1540,9 @@ public sealed class ClutterBuilder
         // Transitions are exempt: the forest-edge blends sit over C1's fields, where the hedgerow stamps stand.
         var overlays = VegetationGround.OverlaysOn(_gamez,
             tex => VegetationScatter.Stamped(entry, tex) != null || VegetationGround.IsTransition(tex), _worldName);
+        // The along sets draw on a stream of their own, so the texture sets keep every draw they had without them.
+        var alongRng = new Random(VegetationScatter.StreamSeed(richSeed) ^ AlongStream);
+        var along = Along.Select(a => (Picked: ResolveSet(a.Set, false), a.Weight)).Where(a => a.Picked != null).ToList();
 
         ForEachTriangle(_worldName, Resolve, stats, (picked, a, b, c, uva, uvb, uvc, owner) =>
         {
@@ -1496,17 +1552,71 @@ public sealed class ClutterBuilder
                 return;
             if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
                 return;
+            Stamp(picked, tri, owner, null);
+        });
+
+        // The along sets grow on every ground their weight reaches, bare patches too, so a channel's line runs on through them.
+        var alongStats = new LatticeStats();
+        if (along.Count > 0)
+        {
+            ForEachTriangle(_worldName, _ => along, alongStats, (sets, a, b, c, uva, uvb, uvc, owner) =>
+            {
+                bool weighs = AlongReach?.Invoke(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Z, Math.Min(b.Z, c.Z)),
+                    Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Z, Math.Max(b.Z, c.Z))) != false
+                    && sets.Exists(s => Weighs(s.Weight, a, b, c));
+                if (!weighs || Lattice(a, b, c, uva, uvb, uvc, alongStats) is not { } tri)
+                    return;
+                foreach (var (set, weight) in sets)
+                {
+                    if (Weighs(weight, a, b, c))
+                        Stamp(set!, tri, owner, weight);
+                }
+            });
+        }
+        foreach (var (kind, (xf, colors)) in rich)
+        {
+            kind.RichInstances = xf.ToArray();
+            kind.RichColors = colors.ToArray();
+        }
+        if (bySet.Count > 0)
+            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
+        return added;
+
+        // Whether an along weight reaches a triangle, read over its bounds 3 x 3. A field sampled at a third of the
+        // triangle's side or finer shows there.
+        static bool Weighs(Func<float, float, float> weight, Vector3 a, Vector3 b, Vector3 c)
+        {
+            float x0 = Math.Min(a.X, Math.Min(b.X, c.X)), x1 = Math.Max(a.X, Math.Max(b.X, c.X));
+            float z0 = Math.Min(a.Z, Math.Min(b.Z, c.Z)), z1 = Math.Max(a.Z, Math.Max(b.Z, c.Z));
+            for (int k = 0; k < 9; k++)
+            {
+                if (weight(Mathf.Lerp(x0, x1, (k % 3) / 2f), Mathf.Lerp(z0, z1, (k / 3) / 2f)) > 0f)
+                    return true;
+            }
+            return false;
+        }
+
+        // One triangle's candidates of `picked`, kept by `weight` at each where it is given, else by the brush mask.
+        void Stamp(Picked picked, UvTriangle tri, int owner, Func<float, float, float>? weight)
+        {
             double perRepeat = VegetationScatter.PerRepeat(picked.Set.Density, tri);
             if (perRepeat > VegetationScatter.MaxPerRepeat)
             {
                 overDense++;
                 return;
             }
-            var points = picked.Cell.Take((int)Math.Ceiling(perRepeat));
-            foreach (var cand in VegetationScatter.OnTriangle(tri, points, perRepeat, picked.Keys, seen, ref deduped))
+            foreach (var cand in VegetationScatter.OnTriangle(tri, picked.Cell, perRepeat, picked.Keys, seen, ref deduped))
             {
                 var member = picked.Members[cand.Member];
-                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, tri.World(cand.U, cand.V)) : rng;
+                // An along candidate is kept or dropped first, by its weight at its point. The weight never changes after the bake,
+                // so a dropped one takes no draws and no zero-scaled index. Its band holds more dropped candidates than kept ones.
+                var point = tri.World(cand.U, cand.V);
+                if (weight != null && !VegetationScatter.Keeps(cand, 2f * weight(point.X, point.Z), alongRng.NextDouble()))
+                {
+                    AddedCandidates++;
+                    continue;
+                }
+                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, point) : weight != null ? alongRng : rng;
                 var v = VegetationVariation.Draw(tri, cand.U, cand.V, entry.Find(member.Model)!, draws);
                 float fadeDraw = (float)draws.NextDouble();
                 var foot = tri.World(v.U, v.V);
@@ -1515,21 +1625,27 @@ public sealed class ClutterBuilder
                 // Rebuilt on every stroke, so brushed ground keeps no zero-scaled index where nothing was painted.
                 if (picked.Brushed && density <= 1f)
                     continue;
+                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
+                var at = point + member.Lift;
+                // Brushed ground is every unpicked texture, and an along set's every texture, so the overlay bins hold them.
+                // The painter or the weight steers instead.
+                bool covered = !picked.Brushed && weight == null && overlays.Covers(foot);
+                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
+                bool kept = !onHangar && (weight != null || (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
+                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep)));
+                overlaid += covered ? 1 : 0;
+                AddedOffHangars += onHangar ? 1 : 0;
+                if (weight != null && !kept)
+                {
+                    AddedCandidates++;
+                    continue;
+                }
                 if (!byMember.TryGetValue((member, picked.Set.Mass), out var kind))
                 {
                     byMember[(member, picked.Set.Mass)] = kind = member.AddedTwin();
                     rich[kind] = (new List<Transform3D>(), new List<Color>());
                     added.Add((kind, picked.Set.Mass));
                 }
-                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
-                var at = tri.World(cand.U, cand.V) + member.Lift;
-                // Brushed ground is every unpicked texture, so the overlay bins hold it; the painter steers instead.
-                bool covered = !picked.Brushed && overlays.Covers(foot);
-                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
-                bool kept = !onHangar && (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
-                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep));
-                overlaid += covered ? 1 : 0;
-                AddedOffHangars += onHangar ? 1 : 0;
                 var fade = ClutterKindProps.FadeThresholds(member.FarFadeMin, member.FarFadeMax, fadeDraw);
                 kind.Instances.Add(new Transform3D(Basis.Identity, at));
                 kind.Fades.Add(new Color(fade.X, fade.Y, fade.Z, FogVolumeRow(_fogVolumes, at)));
@@ -1540,15 +1656,7 @@ public sealed class ClutterBuilder
                 AddedCandidates++;
                 AddedKept += kept ? 1 : 0;
             }
-        });
-        foreach (var (kind, (xf, colors)) in rich)
-        {
-            kind.RichInstances = xf.ToArray();
-            kind.RichColors = colors.ToArray();
         }
-        if (bySet.Count > 0)
-            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
-        return added;
 
         // The set a texture stamps, or the brush's on unpicked ground, with its members resolved to card kinds, once per set.
         Picked? Resolve(string texture)
@@ -1560,6 +1668,11 @@ public sealed class ClutterBuilder
                     return null;
                 (set, brushed) = (brush, true);
             }
+            return ResolveSet(set, brushed);
+        }
+
+        Picked? ResolveSet(VegetationSet set, bool brushed)
+        {
             string key = brushed ? $"{set.Name} (brush)" : set.Name;
             if (bySet.TryGetValue(key, out var known))
                 return known;
@@ -1753,9 +1866,68 @@ public sealed class ClutterBuilder
         var rng = new Random(PlacementSeed);
         var fadeRng = new Random(PlacementSeed);   // the fade's own stream, see PlaceOnTriangle
 
+        var city = _scene?.Ground;
+        var squeezed = new List<(Template Template, Vector3 A, Vector3 B, Vector3 C, int Owner)>();
+        var square = new List<(Template Template, Vector3 A, Vector3 B, Vector3 C)>();
         ForEachTriangle(worldName, tex => templates.GetValueOrDefault(tex), _stats,
             (template, a, b, c, uva, uvb, uvc, owner) =>
-                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps));
+            {
+                bool paints = city?.Paints(template.GroundTexture) == true;
+                bool band = paints && Lattice(a, b, c, uva, uvb, uvc, new LatticeStats()) is { } tri && CityGround.Squeezed(tri);
+                var before = band ? _allKinds.ConvertAll(k => k.Instances.Count) : null;
+                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped);
+                if (before != null)
+                {
+                    squeezed.Add((template, a, b, c, owner));
+                    for (int k = 0; k < before.Count; k++)
+                    {
+                        for (int i = before[k]; i < _allKinds[k].Instances.Count; i++)
+                            (_allKinds[k].Squeezed ??= new HashSet<int>()).Add(i);
+                    }
+                }
+                else if (paints)
+                {
+                    square.Add((template, a, b, c));
+                }
+            });
+        if (squeezed.Count > 0)
+            Restamp(squeezed, square, city!.TileM);
+        foreach (var t in TemplateGround)
+        {
+            if (templates.GetValueOrDefault(t.Texture) is { } template)
+                PlaceOnTriangle(template, t.A, t.B, t.C, t.UvA, t.UvB, t.UvC, t.Owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped);
+        }
+    }
+
+    // The squeezed triangles' lots again, in the square frame the floor and the paint over them use. They are kinds and
+    // streams of their own, so no original stamp moves. One under a clear square polygon takes none: that one
+    // stamps the same lots already.
+    private void Restamp(List<(Template Template, Vector3 A, Vector3 B, Vector3 C, int Owner)> squeezed,
+        List<(Template Template, Vector3 A, Vector3 B, Vector3 C)> square, float tileM)
+    {
+        var before = _allKinds.ConvertAll(k => k.Instances.Count);
+        var seen = new HashSet<(int, int, int)>();
+        var stats = new LatticeStats();
+        var (rng, fadeRng) = (new Random(PlacementSeed), new Random(PlacementSeed));
+        int covered = 0;
+        Vector2 Uv(Vector3 p) => new Vector2(p.X, p.Z) / tileM;
+        foreach (var (template, a, b, c, owner) in squeezed)
+        {
+            var centre = (a + b + c) / 3f;
+            if (square.Exists(s => s.Template == template && VegetationGround.HeightIn(s.A, s.B, s.C, centre) is { } y
+                && MathF.Abs(y - centre.Y) <= CityGround.CoplanarM))
+            {
+                covered++;
+                continue;
+            }
+            PlaceOnTriangle(template, a, b, c, Uv(a), Uv(b), Uv(c), owner, seen, stats, rng, fadeRng, _fogVolumes, null, Dropped);
+        }
+        for (int k = 0; k < before.Count; k++)
+        {
+            if (_allKinds[k].Instances.Count > before[k])
+                _allKinds.Add(_allKinds[k].SplitRestamped(before[k]));
+        }
+        Log.Info("world", $"city restamp: {squeezed.Count} squeezed triangle(s), {covered} under a clear square one; {_allKinds.Sum(k => k.Squeezed?.Count ?? 0)} stamp(s) the city hides, {_allKinds.Where(k => k.Restamped).Sum(k => k.Instances.Count)} it stands instead");
     }
 
     // Every triangle of the placed world whose polygon's texture `select` answers, past the engine's two
@@ -1797,6 +1969,8 @@ public sealed class ClutterBuilder
 
         void OnMesh(GameZMesh mesh, Transform3D xf, int owner)
         {
+            // Each walk visits the whole world, for most of a second on a generated one, so the window is checked per mesh.
+            LoadProgress.Tick();
             foreach (var poly in mesh.Polygons)
             {
                 if (poly.MaterialIndex < 0 || poly.MaterialIndex >= _gamez.Materials.Count)
@@ -1938,7 +2112,7 @@ public sealed class ClutterBuilder
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Name = Sanitize(kind.Label),
         };
-        mmi.SetInstanceShaderParameter("node_bias", NodeBiasOf(kind));
+        ClutterInstances.SetNodeBias(mmi, NodeBiasOf(kind));
         return mmi;
     }
 
@@ -1969,7 +2143,7 @@ public sealed class ClutterBuilder
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Name = Sanitize(kind.Label + "_" + meshIndex),
         };
-        mmi.SetInstanceShaderParameter("node_bias", NodeBiasOf(kind));
+        ClutterInstances.SetNodeBias(mmi, NodeBiasOf(kind));
         return mmi;
     }
 
@@ -2086,6 +2260,10 @@ public sealed class ClutterBuilder
         return arrayMesh;
     }
 
+    /// <summary>A world triangle the templates stamp though no polygon draws it (<see cref="TemplateGround"/>). It carries the
+    /// texture a template keys on, its corners and UVs, and the node whose stamps hide with it.</summary>
+    public readonly record struct TemplateTriangle(string Texture, Vector3 A, Vector3 B, Vector3 C, Vector2 UvA, Vector2 UvB, Vector2 UvC, int Owner);
+
     /// <summary>One decoration kind of the last Build, exported so <see cref="MapEdgeExtender"/>
     /// can mirror it past the map edge and continue the forest, or in C5 the city.
     /// <c>Placements</c> carries full transforms because a building's authored basis is part of
@@ -2132,9 +2310,19 @@ public sealed class ClutterBuilder
         // Every original kind does; an added one does when its set says so (VegetationSet.Mass).
         public bool Mass = true;
 
+        // The placements on squeezed ground (CityGround.Squeezed), which stand only while the original is drawn, null for
+        // none. A Restamped kind holds the lots that take their place, and stands only while the city is.
+        public IReadOnlySet<int>? Squeezed;
+        public bool Restamped;
+
         // Parallel to Placements, solid kinds in a collidable build only: the region body and
         // shape slot each placement's shared shape was attached at.
         public (Rid Body, int Shape)?[]? Colliders;
+
+        // Whether some placements stand in one look only, and whether placement i stands in the look drawn now.
+        public bool FollowsCity => Restamped || Squeezed != null;
+
+        public bool Stands(int i) => Restamped ? CityModels.On : Squeezed?.Contains(i) != true || !CityModels.On;
     }
 
     /// <summary>One world triangle as the original's stamper sees it: the integer UV lattice its
@@ -2178,11 +2366,27 @@ public sealed class ClutterBuilder
             _bY = axisV[1];
             _bZ = axisV[2];
             _sign = det > 0 ? 1.0 : -1.0;
-            MinU = (int)Math.Floor(Math.Min(_u0, Math.Min(_u1, _u2)));
-            MaxU = (int)Math.Floor(Math.Max(_u0, Math.Max(_u1, _u2)));
-            MinV = (int)Math.Floor(Math.Min(_v0, Math.Min(_v1, _v2)));
-            MaxV = (int)Math.Floor(Math.Max(_v0, Math.Max(_v1, _v2)));
+            LowU = Math.Min(_u0, Math.Min(_u1, _u2));
+            HighU = Math.Max(_u0, Math.Max(_u1, _u2));
+            LowV = Math.Min(_v0, Math.Min(_v1, _v2));
+            HighV = Math.Max(_v0, Math.Max(_v1, _v2));
+            MinU = (int)Math.Floor(LowU);
+            MaxU = (int)Math.Floor(HighU);
+            MinV = (int)Math.Floor(LowV);
+            MaxV = (int)Math.Floor(HighV);
         }
+
+        /// <summary>The UV bounding box, unrounded.</summary>
+        public double LowU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double LowV { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighV { get; }
 
         /// <summary>The UV bounding box floored to integers (step 4), inclusive on both ends.</summary>
         public int MinU { get; }
@@ -2445,8 +2649,12 @@ public sealed class ClutterBuilder
         // The offset from the model's node down to its drawn mesh, which a stamp the remake adds carries.
         public Vector3 Lift;
 
-        // An empty kind drawing this card, for the stamps the remake adds. It takes this model's own
-        // fade, since a set places its member directly, and never a substitution or a scale.
+        // KindExport's two of the same names.
+        public HashSet<int>? Squeezed;
+        public bool Restamped;
+
+        // An empty kind drawing this card, for the stamps the remake adds and SplitRestamped. It takes this model's own
+        // fade, since a set places its member directly, and no substitution or scale.
         public Kind AddedTwin() => new()
         {
             MeshIndex = MeshIndex,
@@ -2462,6 +2670,26 @@ public sealed class ClutterBuilder
             FarFadeMax = FarFadeMax,
             Lift = Lift,
         };
+
+        // Moves the stamps from index `from` on into a Restamped kind of their own.
+        public Kind SplitRestamped(int from)
+        {
+            var split = AddedTwin();
+            split.Solid = Solid;
+            split.MaxScale = MaxScale;
+            split.Restamped = true;
+            split.ExtraParts.AddRange(ExtraParts);
+            Move(Instances, split.Instances);
+            Move(Owners, split.Owners);
+            Move(Fades, split.Fades);
+            return split;
+
+            void Move<T>(List<T> source, List<T> into)
+            {
+                into.AddRange(source.GetRange(from, source.Count - from));
+                source.RemoveRange(from, source.Count - from);
+            }
+        }
     }
 
     // A picked texture's set with its members as card kinds, their dedup keys and its scatter, for one bake.

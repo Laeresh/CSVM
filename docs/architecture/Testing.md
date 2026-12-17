@@ -7,7 +7,7 @@ One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traf
 Traps do not live here; the rule is in `docs/architecture.md`.
 
 ## CSVM.Tests/
-The xUnit project `dotnet test` runs (net8.0, `ProjectReference` to `CSVM.csproj`): the
+The xUnit project `dotnet test` runs (net10.0, `ProjectReference` to `CSVM.csproj`): the
 engine-free reader units (`Zrdr`, `WavFile`, `SoundDefs`, `WeaponDefs`, `Messages`,
 `SessionPaths`, `GameZ` transform arithmetic, `MarkerRig`, `AnimDefs` and the rest) plus the
 golden invariants over a player's own `extracted/`. `TestData.cs` owns both input sources, the
@@ -158,5 +158,7 @@ back the detected state and the real handler. Used by `menu-original-screen-keyb
 ## src/Testing/OriginalWalk.cs
 The presses a suite or a unit test makes to reach one row of an Original screen. The screen's walk
 is spatial (`UI/Menu/Original/OriginalFocus.cs`), so `NextPress` plans the shortest walk over the
-shell's own step, breadth first, and `WalkTo` presses it through the caller's own frame. The
-Original menu suites and `CSVM.Tests/OriginalCoverageTests.cs` reach their rows through it.
+shell's own step, breadth first, and `WalkTo` presses it through the caller's own frame. A table
+that builds rows only for its window (the career's sale page) drops the target once a walk scrolls
+it away; `WalkTo` then presses on from a row of the same prefix towards the target's index until it
+shows again. The Original menu suites and `CSVM.Tests/OriginalCoverageTests.cs` reach their rows through it.

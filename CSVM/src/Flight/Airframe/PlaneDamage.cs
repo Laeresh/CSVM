@@ -24,6 +24,7 @@ public sealed class PlaneDamage
     private float _wholeArmor;
     private float _wholeHealth;
     private uint _rng = RngSeed;
+    private HashSet<string>? _engineZones;
 
     public PlaneDamage(IEnumerable<DestroyablePart> defs,
         float? wholeArmorMax = null, float? wholeHealthMax = null)
@@ -81,17 +82,28 @@ public sealed class PlaneDamage
     /// <summary>Worst (lowest) combined armor+HP fraction across all parts, 1f (pristine) when
     /// there are no parts or none has taken damage. This is the scale the def's injure_anims
     /// thresholds are on. ⚠ A zone-less AI aircraft (<see cref="PlaneStats.LoadForAi"/>) always
-    /// reads a constant 1f here. <see cref="WorstHealthFraction"/> is the reading that works on
-    /// both flavours, and is the one the decoded damage-state test takes.</summary>
+    /// reads a constant 1f here. The decoded damage-state test reads
+    /// <see cref="EngineHealthFraction"/>, which works on both.</summary>
     public float WorstFraction => _parts.Count == 0 ? 1f : _parts.Values.Min(p => p.Fraction);
 
     /// <summary>The reading the decoded damage-state test takes: the lowest HEALTH-only fraction
-    /// across the zones, or the whole-vehicle health fraction on an airframe that resolves none.
-    /// Armor is deliberately absent: the original divides part health current by part health max
-    /// and never touches the armor pool here (docs/org/vehicleDamage.md, "The damaged state").</summary>
-    public float WorstHealthFraction => _parts.Count == 0
-        ? SummaryHealthFraction
-        : _parts.Values.Min(p => p.HealthFraction);
+    /// over the zones flagged <c>engine</c>. With no flagged zone it is the whole-vehicle health
+    /// fraction. Armor is deliberately absent, as in the original
+    /// (docs/org/vehicleDamage.md, "The damaged state").</summary>
+    public float EngineHealthFraction
+    {
+        get
+        {
+            float worst = float.PositiveInfinity;
+            foreach (var p in _order)
+            {
+                if (_engineZones?.Contains(p.Def.Name) ?? p.Def.Engine)
+                    worst = Mathf.Min(worst, p.HealthFraction);
+            }
+
+            return float.IsPositiveInfinity(worst) ? SummaryHealthFraction : worst;
+        }
+    }
 
     /// <summary>The whole-vehicle health fraction, the real pair's current over max, no longer
     /// a parts-derived stand-in. Fed to the DI voice thresholds and any "how dead am I" reader;
@@ -121,6 +133,11 @@ public sealed class PlaneDamage
         "tail" => "tail",
         _ => localImpact.Z < 0f ? "nose" : "tail", // fuselage / center backstop
     };
+
+    /// <summary>Names the engine zones in place of the parts' own flags. A remote copy takes the
+    /// <c>r*</c> def's, <see cref="PlaneStats.RemoteEngineZones"/>.</summary>
+    public void UseEngineZones(IEnumerable<string> zones) =>
+        _engineZones = new HashSet<string>(zones, System.StringComparer.OrdinalIgnoreCase);
 
     public void Reset()
     {

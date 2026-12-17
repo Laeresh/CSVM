@@ -51,21 +51,6 @@ public static class TextureDropIn
     private static bool _unusedQueued;
     private static string _scratchDir = "";
 
-    /// <summary>True once <c>--tex-census</c> asked for the whole-archive colouring.</summary>
-    public static bool CensusActive => _census;
-
-    /// <summary>The texture names <c>--tex-override=</c> claimed, sorted, a launch setting like
-    /// any other, readable by the reports that record what a run was asked to do.</summary>
-    public static IEnumerable<string> OverrideNames
-    {
-        get
-        {
-            var names = new List<string>(Overrides.Keys);
-            names.Sort(StringComparer.Ordinal);
-            return names;
-        }
-    }
-
     /// <summary>True when either instrument is on, the flag <see cref="TextureCycler"/> reads to
     /// hold its flipbooks still, and the aircraft paint substitution reads to step aside.</summary>
     public static bool Active => _census || Overrides.Count > 0;
@@ -740,6 +725,8 @@ public sealed class TextureArchive : IDisposable
     // Lookup name (the record's Key, today's PNG base name) -> the record.
     private readonly Dictionary<string, TextureImage> _byBaseName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageTexture> _normals = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, float> _details = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (bool HasAlpha, bool Soft, AlphaClass Class)> _alphaInfo = new(StringComparer.OrdinalIgnoreCase);
     // "texture|base sheet" -> its coast profile, null where the pixels give no crossing.
     private readonly Dictionary<string, CoastProfile?> _coastProfiles = new(StringComparer.OrdinalIgnoreCase);
@@ -758,6 +745,8 @@ public sealed class TextureArchive : IDisposable
     private readonly HashSet<string> _reportedOddMips = new(StringComparer.OrdinalIgnoreCase);
     // The archive's HD pack name (TextureSet.Archive), which names its replacements' chapter entries.
     private readonly string _archive;
+    // Base name -> the archive a borrowed record came from (AddBorrowed), whose HD entry names it.
+    private readonly Dictionary<string, string> _borrowedFrom = new(StringComparer.OrdinalIgnoreCase);
     // Base name -> the original's size, for every texture an HD replacement took over. Its texture
     // reports that size, as HdArt's 2D art does: the compass tape draws archive art by pixel rects.
     private readonly Dictionary<string, Vector2I> _hdSizes = new(StringComparer.OrdinalIgnoreCase);
@@ -914,6 +903,10 @@ public sealed class TextureArchive : IDisposable
     public static bool IsPaintedShallows(string materialTextureName) =>
         Path.GetFileNameWithoutExtension(materialTextureName).Equals("shore2", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for the sea: a water surface (<see cref="SceneBuilder.ClassifySurface"/>) or the painted shallows laid on it.</summary>
+    public static bool IsSea(string materialTextureName) =>
+        SceneBuilder.ClassifySurface(materialTextureName) == "water" || IsPaintedShallows(materialTextureName);
+
     /// <summary>True for natural cliff rock: C1's and C2's <c>cliff01</c>, C3's <c>cliff1</c>. C2's
     /// breakwaters are <c>stacktop</c>, so they throw no cliff spray where they cross the beach.</summary>
     public static bool IsCliffRock(string materialTextureName) =>
@@ -1034,7 +1027,9 @@ public sealed class TextureArchive : IDisposable
         }
 
         var img = Build(baseName, out bool resolved, out _);
-        ImageTexture? tex = img != null ? TextureUpload.Create(img) : null;
+        // A soft-alpha texture is the one the builders edge-fill, so it keeps its picture for that copy.
+        ImageTexture? tex = img == null ? null
+            : LastHadAlpha && LastAlphaIsSoft ? TextureUpload.CreateReadable(img) : TextureUpload.Create(img);
         if (tex != null && _hdSizes.TryGetValue(baseName, out var authored))
         {
             tex.SetSizeOverride(authored);
@@ -1081,7 +1076,7 @@ public sealed class TextureArchive : IDisposable
         foreach (var material in materialTextureNames)
         {
             string baseName = Path.GetFileNameWithoutExtension(material);
-            if (Read(baseName) is not { } texture || _hdAhead.ContainsKey(texture.Key))
+            if (_cache.ContainsKey(baseName) || Read(baseName) is not { } texture || _hdAhead.ContainsKey(texture.Key))
             {
                 continue;
             }
@@ -1093,7 +1088,8 @@ public sealed class TextureArchive : IDisposable
             var prep = new HdPrep(original.GetFormat(), alpha && !SoftAlpha(original, baseName));
             original.Dispose();
             // ⚠ The worker touches only the pack, which locks its reads, and its own new Image.
-            _hdAhead[name] = (prep, Task.Run(() => HdArt.Decode(hd.ForWorld(_archive, name)) is { } big ? Prepared(big, prep) : null));
+            string archive = ArchiveOf(name);
+            _hdAhead[name] = (prep, Task.Run(() => HdArt.Decode(hd.ForWorld(archive, name)) is { } big ? Prepared(big, prep) : null));
             started++;
         }
 
@@ -1167,7 +1163,7 @@ public sealed class TextureArchive : IDisposable
         if (Lookup(materialTextureName) is not { } texture)
             return null;
         var img = ImageOf(texture);
-        if (authored || HdArt.Decode(Extraction.HdTextures.Current.ForWorld(_archive, texture.Key)) is not { } big)
+        if (authored || HdArt.Decode(Extraction.HdTextures.Current.ForWorld(ArchiveOf(texture.Key), texture.Key)) is not { } big)
             return img;
         if (big.GetFormat() != img.GetFormat())
             big.Convert(img.GetFormat());
@@ -1196,6 +1192,97 @@ public sealed class TextureArchive : IDisposable
     /// a unit test cannot construct; the after-<see cref="Dispose"/> contract is asserted here.</summary>
     public TextureImage? Lookup(string materialTextureName) =>
         Read(Path.GetFileNameWithoutExtension(materialTextureName));
+
+    /// <summary>Answers <paramref name="name"/> with <paramref name="image"/> from now on, in place of
+    /// any texture the game ships by that name; the generated world's ground. The record's key is
+    /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.
+    /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.
+    /// <paramref name="levels"/> and <paramref name="normalLevels"/> are drawn mip levels 1 and 2 of each. A null keeps
+    /// the box filter's level. <paramref name="detail"/> is the strength of its fine detail near the camera (<see cref="DetailOf"/>).</summary>
+    public void AddGenerated(string name, string key, Image image, Image? normal = null, Image?[]? levels = null, Image?[]? normalLevels = null, float detail = 0f)
+    {
+        _details[name] = detail;
+        bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+        var format = alpha ? Image.Format.Rgba8 : Image.Format.Rgb8;
+        image.Convert(format);
+        _byBaseName[name] = new TextureImage(name, key, image.GetWidth(), image.GetHeight(),
+            alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, image.GetData());
+        for (int i = 0; levels != null && i < levels.Length; i++)
+        {
+            if (levels[i] is { } level)
+            {
+                level.Convert(format);
+                string sibling = $"{key}_{i + 1}";
+                _byBaseName[sibling] = new TextureImage(sibling, null, level.GetWidth(), level.GetHeight(),
+                    alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, level.GetData());
+            }
+        }
+        _cache.Remove(name);
+        _normals.Remove(name);
+        if (normal != null)
+        {
+            normal.Convert(Image.Format.Rgb8);
+            normal.GenerateMipmaps();
+            var data = normal.GetData();
+            for (int i = 0; normalLevels != null && i < normalLevels.Length; i++)
+            {
+                // A level of any other size is not this map's; the box filter's stays.
+                if (normalLevels[i] is { } level && i + 1 <= normal.GetMipmapCount()
+                    && level.GetWidth() == normal.GetWidth() >> (i + 1) && level.GetHeight() == normal.GetHeight() >> (i + 1))
+                {
+                    level.Convert(Image.Format.Rgb8);
+                    var src = level.GetData();
+                    Buffer.BlockCopy(src, 0, data, (int)normal.GetMipmapOffset(i + 1), src.Length);
+                }
+            }
+            normal.SetData(normal.GetWidth(), normal.GetHeight(), true, Image.Format.Rgb8, data);
+            _normals[name] = TextureUpload.Create(normal);
+        }
+    }
+
+    /// <summary>Takes each of <paramref name="names"/> this archive does not hold by its exact name from
+    /// <paramref name="donor"/>, another chapter's archive, with its authored <c>_1</c>/<c>_2</c> levels. A name both hold
+    /// keeps this archive's record unless <paramref name="takeOver"/>. An HD pack is asked for a taken record under the
+    /// donor's entry. Returns how many it took.</summary>
+    public int AddBorrowed(TextureSet donor, IEnumerable<string> names, bool takeOver = false)
+    {
+        int took = 0;
+        foreach (string name in names)
+        {
+            string baseName = Path.GetFileNameWithoutExtension(name);
+            if ((!takeOver && _byBaseName.ContainsKey(baseName)) || donor.Find(baseName) is null)
+            {
+                continue;
+            }
+            _cache.Remove(baseName);
+            // A taken-over name's levels are the donor's, or none.
+            _byBaseName.Remove($"{baseName}_1");
+            _byBaseName.Remove($"{baseName}_2");
+            foreach (string key in new[] { baseName, $"{baseName}_1", $"{baseName}_2" })
+            {
+                if (donor.Find(key) is not { } texture)
+                {
+                    continue;
+                }
+                _byBaseName[texture.Key] = texture;
+                _alphaClasses[texture.Name] = texture.Alpha;
+                _renderFlags[texture.Name] = texture.RenderFlags;
+                _borrowedFrom[texture.Key] = donor.Archive;
+            }
+            took++;
+        }
+        return took;
+    }
+
+    /// <summary>The normal map <see cref="AddGenerated"/> gave a texture, null for every texture the
+    /// game ships. A world surface wearing one takes the ground normal arm.</summary>
+    public ImageTexture? NormalOf(string materialTextureName) =>
+        _normals.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
+
+    /// <summary>The fine detail strength <see cref="AddGenerated"/> gave a texture, 0 for every texture the game ships.
+    /// Only a surface on the ground normal arm draws it.</summary>
+    public float DetailOf(string materialTextureName) =>
+        _details.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
 
     /// <summary>The coast profile of a <see cref="PaintedCoasts"/> texture, read off its authored
     /// pixels against the mean colour of the base sheet <paramref name="baseTexture"/>, and cached.
@@ -1542,8 +1629,10 @@ public sealed class TextureArchive : IDisposable
             Drop(ahead.Image);
         }
 
-        return HdArt.Decode(Extraction.HdTextures.Current.ForWorld(_archive, archiveName));
+        return HdArt.Decode(Extraction.HdTextures.Current.ForWorld(ArchiveOf(archiveName), archiveName));
     }
+
+    private string ArchiveOf(string key) => _borrowedFrom.GetValueOrDefault(key, _archive);
 
     // Resolve, then the after-Dispose contract on a name that resolved.
     private TextureImage? Read(string baseName)

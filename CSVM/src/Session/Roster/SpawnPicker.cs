@@ -15,10 +15,10 @@ namespace CSVM.Session.Roster;
 /// answer: every pilot simply takes the next entry in the list.</summary>
 public sealed class SpawnPicker : IFlightStarts
 {
-    /// <summary>An active Instant Action mission's own scenario,
-    /// which <c>BuildFlightRigs</c> already draws <see cref="ChooseSpawn"/>'s spawn LIST from,
-    /// this only keeps <see cref="LogSpawn"/>'s printed tag truthful about which list that was,
-    /// rather than the stale <c>_spec.Scenario</c>. Null outside one.</summary>
+    /// <summary>An active Instant Action mission's own scenario.
+    /// <c>BuildFlightRigs</c> already draws <see cref="ChooseSpawn"/>'s spawn LIST from it.
+    /// This only keeps <see cref="LogSpawn"/>'s printed tag truthful about which list that was,
+    /// rather than the stale <c>_spec.World.Scenario</c>. Null outside one.</summary>
     public string? ScenarioOverride;
 
     /// <summary>Set by <c>GameSession</c> before the first <see cref="ChooseSpawn"/> call when an
@@ -35,7 +35,7 @@ public sealed class SpawnPicker : IFlightStarts
 
     private readonly SessionSpec _spec;
 
-    // Set when ChooseSpawn withholds _spec.SpawnAt under WithholdOverrideForCutscene, so
+    // Set when ChooseSpawn withholds _spec.Placement.SpawnAt under WithholdOverrideForCutscene, so
     // TakeDeferredOverride knows there is a placement still owed once the cutscene hands off.
     private bool _overrideWithheld;
 
@@ -68,9 +68,9 @@ public sealed class SpawnPicker : IFlightStarts
 
     // What a log line names the launch and its multiplayer table by. The empty stage has neither a
     // chapter nor a net.zrd, so naming them there would point a reader at data the run never read.
-    private string Where => _spec.EmptyStage ? "stage=empty" : $"{_spec.Chapter}/{_spec.Mission}";
+    private string Where => _spec.World.EmptyStage ? "stage=empty" : $"{_spec.World.Chapter}/{_spec.World.Mission}";
 
-    private string NetTable => _spec.EmptyStage ? "spawn ring" : "net.zrd";
+    private string NetTable => _spec.World.EmptyStage ? "spawn ring" : "net.zrd";
 
     /// <summary>The one spawn list the session walks: the mission's <c>ia.json</c> entries for
     /// <paramref name="scenario"/>, else a Dogfight launch's <c>net.zrd</c> free-for-all block. With
@@ -84,9 +84,9 @@ public sealed class SpawnPicker : IFlightStarts
         NetSpawns = false;
         // The empty stage has no mission, so there is nothing to read. A flight takes the --pos
         // override placed over the grid origin; a Dogfight walks the stage's own table.
-        if (_spec.EmptyStage)
+        if (_spec.World.EmptyStage)
         {
-            if (!_spec.Versus)
+            if (!_spec.Kind.Versus)
                 return null;
             NetSpawns = true;
             var stage = Teamed ? EmptyStage.SpawnTable : EmptyStage.SpawnRing;
@@ -98,7 +98,7 @@ public sealed class SpawnPicker : IFlightStarts
         // Dogfight on a multiplayer map: an MP mission ships no ia.json, and its own table is
         // what the original opens a deathmatch on. ⚠ Only this mode may read it; every campaign
         // mission ships a placeholder table the original never looks at.
-        var table = !_spec.Versus ? null
+        var table = !_spec.Kind.Versus ? null
             : Teamed ? SpawnPoints.LoadNetTable(missionZrdr)
             : SpawnPoints.LoadNetFreeForAll(missionZrdr);
         if (table is not { Count: > 0 } net)
@@ -127,8 +127,8 @@ public sealed class SpawnPicker : IFlightStarts
     {
         if (spawns == null || spawns.Count == 0)
             return 0;
-        return _spec.SpawnIndex >= 0
-            ? Mathf.Clamp(_spec.SpawnIndex, 0, spawns.Count - 1)
+        return _spec.Placement.SpawnIndex >= 0
+            ? Mathf.Clamp(_spec.Placement.SpawnIndex, 0, spawns.Count - 1)
             : (int)(Rng.Stream(Rng.Spawn).Randi() % (uint)spawns.Count);
     }
 
@@ -175,12 +175,12 @@ public sealed class SpawnPicker : IFlightStarts
             // Silent with no mission to read (a lab, a headless test): that is not a data problem.
             // A mission that HAS a zrdr and still has no record is, so that one says so.
             if (missionZrdr.Exists)
-                Log.Warn("flight", $"no PLAYER_INIT for {_spec.Chapter}/{_spec.Mission}, starting on the shipped-majority throttle/speed");
+                Log.Warn("flight", $"no PLAYER_INIT for {_spec.World.Chapter}/{_spec.World.Mission}, starting on the shipped-majority throttle/speed");
             return (instantAction ? SpawnPoints.InstantActionThrottleFrac : SpawnPoints.DefaultThrottleFrac,
                 SpawnPoints.DefaultSpeedMps);
         }
         float throttle = instantAction ? SpawnPoints.InstantActionThrottleFrac : init.ThrottleFrac;
-        Log.Info("flight", $"start [{_spec.Chapter}/{_spec.Mission}] throttle={throttle:0.00} speed={init.SpeedMps:0.#}m/s ({init.SpeedMps * 2.2369363f:0}mph)");
+        Log.Info("flight", $"start [{_spec.World.Chapter}/{_spec.World.Mission}] throttle={throttle:0.00} speed={init.SpeedMps:0.#}m/s ({init.SpeedMps * 2.2369363f:0}mph)");
         return (throttle, init.SpeedMps);
     }
 
@@ -195,7 +195,7 @@ public sealed class SpawnPicker : IFlightStarts
         // ⚠ Tested BEFORE the spawn list, that order is why --pos beats it, and StartGrid
         // inherits the override for free by delegating here rather than reimplementing it.
         // Bypasses the list entirely: a scripted run starts short of a target, no maneuvering.
-        if (_spec.SpawnAt is { } at)
+        if (_spec.Placement.SpawnAt is { } at)
         {
             if (WithholdOverrideForCutscene)
             {
@@ -216,7 +216,7 @@ public sealed class SpawnPicker : IFlightStarts
             int i = SeatEntries is { } entries && playerIndex < entries.Length
                 ? entries[playerIndex]
                 : (spawnBase + playerIndex) % spawns.Count;
-            string list = NetSpawns ? NetTable : ScenarioOverride ?? _spec.Scenario;
+            string list = NetSpawns ? NetTable : ScenarioOverride ?? _spec.World.Scenario;
             return LogSpawn($"{tag}{list} #{i} of {spawns.Count}", spawns[i]);
         }
         // No instant-action spawns (only IA1 folders have ia.json), use the story-mission
@@ -224,7 +224,7 @@ public sealed class SpawnPicker : IFlightStarts
         if (SpawnPoints.LoadPlayerInit(missionZrdr) is { } init)
             return LogSpawn("PLAYER_INIT", init.Spawn);
 
-        Log.Warn("flight", $"no ia.json / PLAYER_INIT spawn for {_spec.Chapter}/{_spec.Mission}, using fallback spawn");
+        Log.Warn("flight", $"no ia.json / PLAYER_INIT spawn for {_spec.World.Chapter}/{_spec.World.Mission}, using fallback spawn");
         return (new Vector3(-6200, 500, -3300), new Vector3(-5700, 350, -6300));
     }
 
@@ -235,7 +235,7 @@ public sealed class SpawnPicker : IFlightStarts
     /// per player at the handoff; <see cref="ClearDeferredOverride"/> retires the record once every
     /// rig has taken it.</summary>
     public (Vector3 pos, Vector3 lookAt)? TakeDeferredOverride(int playerIndex, string tag) =>
-        _overrideWithheld && _spec.SpawnAt is { } at ? ResolveOverride(at, playerIndex, tag) : null;
+        _overrideWithheld && _spec.Placement.SpawnAt is { } at ? ResolveOverride(at, playerIndex, tag) : null;
 
     /// <summary>Clears the record <see cref="TakeDeferredOverride"/> reads, once the cutscene's
     /// handoff has placed every rig it applies to. A no-op when nothing was withheld.</summary>
@@ -245,7 +245,7 @@ public sealed class SpawnPicker : IFlightStarts
     // computation both the immediate path and the deferred (post-handoff) path in ChooseSpawn use.
     private (Vector3 pos, Vector3 lookAt) ResolveOverride(Vector3 at, int playerIndex, string tag)
     {
-        var dir = _spec.SpawnDir ?? Vector3.Forward;
+        var dir = _spec.Placement.SpawnDir ?? Vector3.Forward;
         if (dir.LengthSquared() < 1e-6f)
             dir = Vector3.Forward;
         dir = dir.Normalized();

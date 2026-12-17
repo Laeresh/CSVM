@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using CSVM.Utils;
+using static CSVM.Utils.JsonRead;
 
 namespace CSVM.Session.Campaign;
 
@@ -344,8 +345,7 @@ public sealed class CampaignProfileStore
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            int version = ReadInt(root, "version", -1);
-            if (root.ValueKind != JsonValueKind.Object || version != Version)
+            if (root.ValueKind != JsonValueKind.Object || ReadInt(root, "version", -1) != Version)
             {
                 return null;
             }
@@ -528,12 +528,12 @@ public sealed class CampaignProfileStore
         }
         catch (ArgumentException)
         {
-            return $"'{name}' cannot be a profile directory name";
+            return Lines.Format("campaign.profile_bad_name", name);
         }
 
         if (!File.Exists(path))
         {
-            return $"no such profile ({path} does not exist)";
+            return Lines.Format("campaign.profile_missing", path);
         }
 
         if (Load(name) != null)
@@ -543,15 +543,14 @@ public sealed class CampaignProfileStore
 
         int stored = StoredVersion(path);
         return stored < 0
-            ? $"{path} is not readable as a profile"
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"{path} is schema version {stored}, and this build reads version {Version}");
+            ? Lines.Format("campaign.profile_unreadable", path)
+            : Lines.Format("campaign.profile_version", path, stored, Version);
     }
 
     /// <summary>Writes <paramref name="def"/> to <see cref="DirOf"/>, creating the directory on
     /// first save, and returns the file's absolute path. ⚠ A loaded profile goes back to the folder
-    /// it came from, never to its name's: a copied folder still names the original.</summary>
+    /// it came from, never to its name's: a copied folder still names the original. A write the
+    /// disk refuses is logged, not thrown, since menu callbacks save.</summary>
     public string Save(CampaignProfileDef def)
     {
         if (string.IsNullOrWhiteSpace(def.Name))
@@ -560,9 +559,17 @@ public sealed class CampaignProfileStore
         }
 
         var dir = DirOf(def);
-        Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, FileName);
-        AtomicFile.WriteAllText(path, Serialize(def));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            AtomicFile.WriteAllText(path, Serialize(def));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"campaign profile {path}: not saved ({e.Message})");
+        }
+
         return path;
     }
 
@@ -765,43 +772,6 @@ public sealed class CampaignProfileStore
         obj.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String
             ? v.GetString() ?? string.Empty
             : string.Empty;
-
-    private static void WriteInts(Utf8JsonWriter w, string key, IReadOnlyList<int> values)
-    {
-        w.WriteStartArray(key);
-        foreach (int value in values)
-        {
-            w.WriteNumberValue(value);
-        }
-
-        w.WriteEndArray();
-    }
-
-    private static void ReadInts(JsonElement obj, string key, int[] into)
-    {
-        if (!obj.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        int i = 0;
-        foreach (var value in arr.EnumerateArray())
-        {
-            if (i >= into.Length)
-            {
-                break;
-            }
-
-            into[i++] = value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int v) ? v : 0;
-        }
-    }
-
-    private static int ReadInt(JsonElement obj, string key, int fallback) =>
-        obj.TryGetProperty(key, out var v)
-        && v.ValueKind == JsonValueKind.Number
-        && v.TryGetInt32(out int value)
-            ? value
-            : fallback;
 
     // The profile in that directory, carrying the folder it came from. A file whose own name
     // resolves elsewhere takes the folder's name. The roster, a later Load and every DirFor caller

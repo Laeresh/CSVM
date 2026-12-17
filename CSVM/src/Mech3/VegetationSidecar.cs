@@ -59,8 +59,11 @@ public sealed record TexturePick(string Texture, string Set);
 /// <summary>A ground texture that grows ground cover (<see cref="GroundCover"/>, <see cref="GroundCoverShells"/>):
 /// <c>Grows</c> is grass or crop. A texel grows it only where its saturation reaches <c>MinSaturation</c>, so grey rock
 /// stays bare. Its value, the brightest channel, must stay at or under <c>MaxValue</c>, so pale paths stay bare. 0 and 1
-/// grow on every texel. <c>CardsOnly</c> keeps the pick off the shells, which a large ground would make slow to build.</summary>
-public sealed record CoverPick(string Texture, GroundCover.Cover Grows, float MinSaturation = 0f, float MaxValue = 1f, bool CardsOnly = false);
+/// grow on every texel. <c>CardsOnly</c> keeps the pick off the shells, which a large ground would make slow to build.
+/// <c>Height</c> scales the cover's height and <c>Keep</c> is the share of lattice points that grow, both 1 in a chapter's file.
+/// <c>RowM</c> stands the rows on the picture's own that many of its metres apart (0, loose), and the rest is the <see cref="GroundCover.Look"/>.</summary>
+public sealed record CoverPick(string Texture, GroundCover.Cover Grows, float MinSaturation = 0f, float MaxValue = 1f, bool CardsOnly = false,
+    float Height = 1f, float Keep = 1f, float RowM = 0f, Godot.Color? TopTint = null, float TopFrom = 1f, float ArtSpanM = 0f);
 
 /// <summary>
 /// One chapter's entry: the listed kinds, the seed salt of the Rich variation stream, the vegetation
@@ -69,6 +72,9 @@ public sealed record CoverPick(string Texture, GroundCover.Cover Grows, float Mi
 /// </summary>
 public sealed class VegetationEntry
 {
+    /// <summary>The clearance a chapter that names none keeps.</summary>
+    public const float DefaultClearance = HangarFootprints.DefaultClearanceM;
+
     /// <summary>A chapter with no entry: nothing listed, so every stamp is faithful.</summary>
     public static readonly VegetationEntry Empty = new();
 
@@ -89,13 +95,24 @@ public sealed class VegetationEntry
     /// (<see cref="VegetationScatter.Brushed"/>).</summary>
     public string Brush { get; init; } = "";
 
+    /// <summary>The gamez nodes that are buildings in the chapter, the file's <c>buildings</c>: a node name, or a name
+    /// prefix ending in <c>*</c> (<see cref="HangarFootprints.IsBuilding"/>). Hangars are cleared without being listed.</summary>
+    public IReadOnlyList<string> Buildings { get; init; } = Array.Empty<string>();
+
+    /// <summary>The metres no vegetation grows within of a building or hangar, beyond its own reach, the file's <c>clearance</c>.</summary>
+    public float Clearance { get; init; } = DefaultClearance;
+
+    /// <summary>Whether a node is one of <see cref="Buildings"/>.</summary>
+    public bool IsBuilding(string node) => HangarFootprints.IsBuilding(node, Buildings);
+
     /// <summary>The ground cover a texture grows, matched by name without its extension, or null for none.</summary>
     public CoverPick? CoverFor(string texture)
     {
-        string name = Path.GetFileNameWithoutExtension(texture);
+        // Spans, not strings: this is asked per world polygon.
+        var name = Path.GetFileNameWithoutExtension(texture.AsSpan());
         foreach (var c in Cover)
         {
-            if (string.Equals(Path.GetFileNameWithoutExtension(c.Texture), name, StringComparison.OrdinalIgnoreCase))
+            if (Path.GetFileNameWithoutExtension(c.Texture.AsSpan()).Equals(name, StringComparison.OrdinalIgnoreCase))
                 return c;
         }
 
@@ -124,16 +141,16 @@ public sealed class VegetationEntry
         if (i < 0)
             throw new ArgumentException($"'{model}' is not a listed kind", nameof(model));
         kinds[i] = field.With(kinds[i], Math.Clamp(value, 0f, field.Max));
-        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush };
+        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush, Buildings = Buildings, Clearance = Clearance };
     }
 
     /// <summary>A copy with the variation stream's seed salt at <paramref name="seed"/>.</summary>
     public VegetationEntry WithSeed(int seed) =>
-        new() { Seed = seed, Mask = Mask, Kinds = Kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush };
+        new() { Seed = seed, Mask = Mask, Kinds = Kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush, Buildings = Buildings, Clearance = Clearance };
 
     /// <summary>A copy whose brush mask is <paramref name="mask"/>, a path relative to <c>CSVM/data</c>.</summary>
     public VegetationEntry WithMask(string mask) =>
-        new() { Seed = Seed, Mask = mask, Kinds = Kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush };
+        new() { Seed = Seed, Mask = mask, Kinds = Kinds, Sets = Sets, Picks = Picks, Cover = Cover, Brush = Brush, Buildings = Buildings, Clearance = Clearance };
 
     /// <summary>A copy where <paramref name="texture"/> is picked for <paramref name="models"/>, the lab's pick.
     /// A set with exactly those members is reused, or one named by joining them with <c>+</c> is added.
@@ -163,7 +180,7 @@ public sealed class VegetationEntry
             picks.Add(new TexturePick(texture, set.Name));
         }
 
-        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = Kinds, Sets = sets, Picks = picks, Cover = Cover, Brush = Brush };
+        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = Kinds, Sets = sets, Picks = picks, Cover = Cover, Brush = Brush, Buildings = Buildings, Clearance = Clearance };
     }
 
     /// <summary>A copy where set <paramref name="name"/> takes <paramref name="density"/> stamps a hectare, clamped,
@@ -175,7 +192,7 @@ public sealed class VegetationEntry
         if (i < 0)
             throw new ArgumentException($"'{name}' is not a set of this entry", nameof(name));
         sets[i] = sets[i] with { Density = Math.Clamp(density, 0f, VegetationSet.MaxDensity), Mass = mass };
-        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = Kinds, Sets = sets, Picks = Picks, Cover = Cover, Brush = Brush };
+        return new VegetationEntry { Seed = Seed, Mask = Mask, Kinds = Kinds, Sets = sets, Picks = Picks, Cover = Cover, Brush = Brush, Buildings = Buildings, Clearance = Clearance };
     }
 
     /// <summary>The vegetation set picked for a ground texture, or null when the texture has no pick.</summary>
@@ -441,6 +458,10 @@ public sealed class VegetationSidecar
         }
         if (entry.Brush.Length > 0)
             node["brush"] = entry.Brush;
+        if (entry.Buildings.Count > 0)
+            node["buildings"] = new JsonArray(entry.Buildings.Select(b => (JsonNode)b).ToArray());
+        if (entry.Clearance != VegetationEntry.DefaultClearance)
+            node["clearance"] = Math.Round(entry.Clearance, 4);
         if (entry.Cover.Count > 0)
         {
             var cover = new JsonObject();
@@ -475,12 +496,34 @@ public sealed class VegetationSidecar
         var kinds = new List<VegetationKind>();
         JsonObject? sets = null, picks = null;
         var cover = new List<CoverPick>();
+        var buildings = new List<string>();
+        float clearance = VegetationEntry.DefaultClearance;
         foreach (var (key, node) in fields)
         {
             if (key.StartsWith('_'))
                 continue;
             switch (key)
             {
+                case "buildings":
+                    if (node is not JsonArray list)
+                    {
+                        warnings.Add($"{chapter}: 'buildings' is not a list, the chapter clears its hangars alone");
+                        break;
+                    }
+                    foreach (var item in list)
+                    {
+                        if (item is JsonValue nv && nv.TryGetValue(out string? name) && name.TrimEnd('*').Length > 0)
+                            buildings.Add(name);
+                        else
+                            warnings.Add($"{chapter}: 'buildings' holds {item?.ToJsonString() ?? "null"}, which is not a node name, dropped");
+                    }
+                    break;
+                case "clearance":
+                    if (node is JsonValue cl && cl.TryGetValue(out double metres) && double.IsFinite(metres) && metres >= 0)
+                        clearance = (float)metres;
+                    else
+                        warnings.Add($"{chapter}: 'clearance' is not a number of metres, it takes {VegetationEntry.DefaultClearance}");
+                    break;
                 case "seed":
                     if (node is JsonValue sv && sv.TryGetValue(out int s))
                         seed = s;
@@ -534,7 +577,7 @@ public sealed class VegetationSidecar
             warnings.Add($"{chapter}: 'brush' names '{brush}', which is not a set, so the brush plants nothing");
             brush = "";
         }
-        return new VegetationEntry { Seed = seed, Mask = mask, Kinds = kinds, Sets = readSets, Picks = readPicks, Cover = cover, Brush = brush };
+        return new VegetationEntry { Seed = seed, Mask = mask, Kinds = kinds, Sets = readSets, Picks = readPicks, Cover = cover, Brush = brush, Buildings = buildings, Clearance = clearance };
     }
 
     // A bare "grass" or "crop", or {"grows": ..., "min_saturation": n, "max_value": m, "covers": "cards"|"both"}, n and m

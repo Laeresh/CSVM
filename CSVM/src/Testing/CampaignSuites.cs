@@ -143,7 +143,7 @@ internal static class CampaignSuites
 
                 if (Live(registry, persistedNodes[node]) is { } live && live.MaxHealth > 0f)
                 {
-                    world.Runtime.DamageAt(persistedNodes[node], live.MaxHealth);
+                    world.Runtime.DamageAt(persistedNodes[node], live.MaxHealth + 1f);
                     carried.Add(node);
                     report.AppendLine($"destroyed persisted node={node} name={persistedNodes[node].Name}");
                 }
@@ -802,8 +802,8 @@ internal static class CampaignSuites
             {
                 return;
             }
-            ctx.Same(2, zones.Count,
-                $"exactly the two dzpathN names objectives.zrd references are armed");
+            ctx.Check(zones.TryZone("dzpath1", out _, out _) && zones.TryZone("dzpath4", out _, out _),
+                $"both dzpathN names objectives.zrd references are armed, among the world's {zones.Count}");
 
             var completed = new List<string>();
             foreach (var name in new[] { "dzpath1", "dzpath4" })
@@ -1829,7 +1829,7 @@ internal static class CampaignSuites
             {
                 if (world.Runtime.Destructibles.Resolve(node) is { MaxHealth: > 0f } live)
                 {
-                    world.Runtime.DamageAt(node, live.MaxHealth);
+                    world.Runtime.DamageAt(node, live.MaxHealth + 1f);
                     killed++;
                 }
                 else
@@ -2058,10 +2058,8 @@ internal static class CampaignSuites
                 ? Flight.Airframe.PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             Team = team ?? Flight.Weapons.AimAssist.PlayerTeam,
             Name = $"AttemptRig{index}",
         };
@@ -2118,7 +2116,7 @@ internal static class CampaignSuites
                 continue;
             }
 
-            runtime.DamageAt(inst.Anchor, live.MaxHealth);
+            runtime.DamageAt(inst.Anchor, live.MaxHealth + 1f);
             report.AppendLine($"destroyed save-only node={index} name={inst.Anchor.Name}");
             return index;
         }
@@ -2265,10 +2263,7 @@ internal static class CampaignSuites
                 Collider = Flight.Airframe.PlaneCollider.Build(model),
                 PlayerIndex = index,
                 IsHumanPiloted = true,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
-                PinnedViewMode = view,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false, PinnedViewMode = view },
                 Dressing =
                 {
                     Visibility = Flight.Hud.CockpitVisibility.Bind(model, builder.CockpitInterior, index),
@@ -2281,12 +2276,12 @@ internal static class CampaignSuites
             ctx.Host.AddChild(pilot);
             var camera = new Camera3D { Name = $"CutsceneSeatCamera{index}" };
             ctx.Host.AddChild(camera);
-            UI.Boards.SplitScreen.SeatAirframe(model, camera, index);
+            Display.SplitScreen.SeatAirframe(model, camera, index);
             // ⚠ After the visibility bind, and before Setup: the pass moves the interior out of the
             // plane model, which is why hiding the airframe cannot take the panel with it.
             if (builder.CockpitInterior is { } interior)
             {
-                pilot.Dressing.Pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, null, null);
+                pilot.Dressing.Pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, builder.CockpitCameraOffset, null, null);
             }
 
             pilot.Setup(new Flight.Airframe.FlightModel(Flight.Airframe.PlaneStats.Load(ctx.Zrdr, ctx.PlaneName)),

@@ -29,6 +29,8 @@ public sealed class ClutterInstances
     private const int Stride = 16;
     private const int ColorStride = 20;
 
+    private static readonly StringName NodeBiasName = "node_bias";
+
     // The whole node as the builder made it, kept so a recut can make it again. Null for an
     // instance a suite made from a bare MultiMesh, which has nothing to recut.
     private readonly Prototype? _proto;
@@ -36,6 +38,9 @@ public sealed class ClutterInstances
     // Every placement the world has moved off its authored transform (hidden or flattened), in the
     // clutter root's frame. The drawn layout always holds it; another catches up when it is drawn.
     private readonly Dictionary<int, Transform3D> _moved = new();
+
+    // The stamps a crater destroyed while they were hidden, which no show brings back.
+    private readonly HashSet<int> _dead = new();
 
     private Layout _drawn;
     private Layout? _whole;
@@ -90,6 +95,15 @@ public sealed class ClutterInstances
     public static ClutterInstances Whole(MultiMesh mm) =>
         new(null, Layout.Single(mm, null), mm.InstanceCount);
 
+    /// <summary>Sets <paramref name="whole"/>'s draw-order bias, and keeps a copy that
+    /// <see cref="Draw"/> reads back. ⚠ Never read the instance parameter back: that waits on the
+    /// render thread.</summary>
+    public static void SetNodeBias(GeometryInstance3D whole, float bias)
+    {
+        whole.SetInstanceShaderParameter(NodeBiasName, bias);
+        whole.SetMeta(NodeBiasName, bias);
+    }
+
     /// <summary>Puts <paramref name="whole"/> under <paramref name="root"/> as the standing mode
     /// draws it. The faithful path keeps it whole, and Enhanced cuts it into cells at
     /// <see cref="EffectsLevel.RegisteredScaleSq"/>. The MultiMesh holds the authored
@@ -101,7 +115,7 @@ public sealed class ClutterInstances
         City? city = null)
     {
         var proto = new Prototype(root, whole.Name, whole.Multimesh!.Mesh, whole.MaterialOverride,
-            whole.CastShadow, whole.ExtraCullMargin, whole.GetInstanceShaderParameter("node_bias"),
+            whole.CastShadow, whole.ExtraCullMargin, NodeBiasOf(whole),
             placements, fades);
         var single = Layout.Single(whole.Multimesh!, whole.MaterialOverride);
         var drawn = new ClutterInstances(proto, single, placements.Count)
@@ -137,7 +151,7 @@ public sealed class ClutterInstances
         IReadOnlyList<Transform3D> placements, IReadOnlyList<Color> fades, float fadeScaleSq)
     {
         var proto = new Prototype(null, whole.Name, whole.Multimesh!.Mesh, whole.MaterialOverride,
-            whole.CastShadow, whole.ExtraCullMargin, whole.GetInstanceShaderParameter("node_bias"),
+            whole.CastShadow, whole.ExtraCullMargin, NodeBiasOf(whole),
             placements, fades);
         var layout = Layout.Cut(proto, proto.Original, CellFor(KindFarM(fades, fadeScaleSq)), fadeScaleSq);
         var instances = new ClutterInstances(null, layout, placements.Count);
@@ -211,6 +225,12 @@ public sealed class ClutterInstances
     /// vegetation mask dropped draws nothing too, and is not moved until the world moves it.</summary>
     public bool Moved(int i) => _proto != null ? _moved.ContainsKey(i) : GetInstanceTransform(i).Basis.Determinant() == 0f;
 
+    /// <summary>Destroys placement <paramref name="i"/> while it is hidden, so a later show leaves it flat.</summary>
+    public void Kill(int i) => _dead.Add(i);
+
+    /// <summary>Whether a crater destroyed placement <paramref name="i"/> while it was hidden.</summary>
+    public bool Dead(int i) => _dead.Contains(i);
+
     /// <summary>Puts placement <paramref name="i"/> back on its authored transform, the world showing it again.</summary>
     public void Restore(int i)
     {
@@ -227,13 +247,51 @@ public sealed class ClutterInstances
         if (_proto != null)
         {
             if (placed == AuthoredList[i] && placed.Basis.Determinant() != 0f)
+            {
                 _moved.Remove(i);
+                _dead.Remove(i);
+            }
             else
                 _moved[i] = placed;
         }
         _drawn.Write(i, placed);
         if (_nearCells?.Node != null)
             _nearCells.Write(i, placed);
+    }
+
+    // GodotSharp's Transform3D * Aabb, the same float operations in the same order. It reads the basis rows
+    // directly, since the indexer cost the load's cut ~0.2 s. ⚠ Keep the order: a cell's
+    // offset is its bounds' centre, and every stamp's local origin moves with it.
+    internal static Aabb Transformed(in Transform3D t, Vector3 min, Vector3 max)
+    {
+        var (minX, maxX) = Axis(t.Origin.X, t.Basis.Row0, min, max);
+        var (minY, maxY) = Axis(t.Origin.Y, t.Basis.Row1, min, max);
+        var (minZ, maxZ) = Axis(t.Origin.Z, t.Basis.Row2, min, max);
+        var lo = new Vector3(minX, minY, minZ);
+        return new Aabb(lo, new Vector3(maxX, maxY, maxZ) - lo);
+
+        static (float Lo, float Hi) Axis(float origin, Vector3 row, Vector3 min, Vector3 max)
+        {
+            float lo = origin, hi = origin;
+            Add(ref lo, ref hi, row.X * min.X, row.X * max.X);
+            Add(ref lo, ref hi, row.Y * min.Y, row.Y * max.Y);
+            Add(ref lo, ref hi, row.Z * min.Z, row.Z * max.Z);
+            return (lo, hi);
+        }
+
+        static void Add(ref float lo, ref float hi, float e, float f)
+        {
+            if (e < f)
+            {
+                lo += e;
+                hi += f;
+            }
+            else
+            {
+                lo += f;
+                hi += e;
+            }
+        }
     }
 
     // Placement i in the frame of the drawn MultiMesh that holds it, exactly as its buffer holds it.
@@ -245,6 +303,9 @@ public sealed class ClutterInstances
         var placed = GetInstanceTransform(i);
         return new Transform3D(placed.Basis, placed.Origin - _drawn.Offsets[c]);
     }
+
+    private static Variant NodeBiasOf(GeometryInstance3D whole) =>
+        whole.HasMeta(NodeBiasName) ? whole.GetMeta(NodeBiasName) : default;
 
     // A kind that never fades takes the largest cell, since no range cuts it anyway.
     private static float CellFor(float farM) =>
@@ -439,18 +500,34 @@ public sealed class ClutterInstances
             var cellOf = new int[placements.Count];
             var slotOf = new int[placements.Count];
             var group = nodesAt != null ? new Node3D { Name = proto.Name } : null;
+            var cellMeshes = new Mesh[n];
+            var cellBoxes = new Aabb[n];
+            var lists = new List<int>[n];
+            var locals = new List<Transform3D>[n];
+            var boxOf = new Dictionary<Mesh, Aabb>();
             int c = 0;
             foreach (var ((_, _, v), list) in byCell)
             {
-                var mesh = near?.Variants?[v] ?? proto.Mesh;
-                var meshBox = mesh.GetAabb();
+                cellMeshes[c] = near?.Variants?[v] ?? proto.Mesh;
+                if (!boxOf.TryGetValue(cellMeshes[c], out cellBoxes[c]))
+                    boxOf[cellMeshes[c]] = cellBoxes[c] = cellMeshes[c].GetAabb();
+                lists[c++] = list;
+            }
+
+            // Each cell's bounds and frame are pure arithmetic over its own stamps, so the cells run in parallel. Each
+            // merges in stamp order as before. The engine objects below are still made one cell after another.
+            System.Threading.Tasks.Parallel.For(0, n, k =>
+            {
+                var list = lists[k];
+                var boxMin = cellBoxes[k].Position;
+                var boxMax = cellBoxes[k].Position + cellBoxes[k].Size;
                 Aabb? bounds = null;
                 foreach (int i in list)
                 {
-                    var box = placements[i] * meshBox;
+                    var box = Transformed(placements[i], boxMin, boxMax);
                     bounds = bounds?.Merge(box) ?? box;
-                    far2[c] = Mathf.Max(far2[c], fades[i].G);
-                    neverFades[c] |= fades[i].G <= 0f;
+                    far2[k] = Mathf.Max(far2[k], fades[i].G);
+                    neverFades[k] |= fades[i].G <= 0f;
                 }
                 var offset = bounds!.Value.GetCenter();
                 var local = new List<Transform3D>(list.Count);
@@ -459,21 +536,25 @@ public sealed class ClutterInstances
                     int i = list[s];
                     var placed = placements[i];
                     local.Add(new Transform3D(DrawnBasis(placed.Basis, hidden, i), placed.Origin - offset));
-                    cellOf[i] = c;
+                    cellOf[i] = k;
                     slotOf[i] = s;
                 }
-                meshes[c] = Fill(mesh, local, list, fades, variant.Colors, perInstance: group != null);
-                ClutterCull.Index(meshes[c], local);
-                offsets[c] = offset;
-                members[c] = list.ToArray();
-                radius[c] = (bounds.Value.Size * 0.5f).Length() + proto.ExtraCullMargin;
+                locals[k] = local;
+                offsets[k] = offset;
+                radius[k] = (bounds.Value.Size * 0.5f).Length() + proto.ExtraCullMargin;
+            });
+
+            for (c = 0; c < n; c++)
+            {
+                meshes[c] = Fill(cellMeshes[c], locals[c], lists[c], fades, variant.Colors, load: group != null);
+                ClutterCull.Index(meshes[c], locals[c]);
+                members[c] = lists[c].ToArray();
                 if (group != null)
                 {
-                    var cell = Instance(proto, variant.Material, $"{proto.Name}_{c}", meshes[c], offset);
+                    var cell = Instance(proto, variant.Material, $"{proto.Name}_{c}", meshes[c], offsets[c]);
                     cell.VisibilityRangeEnd = RangeEnd(true, neverFades[c], far2[c], radius[c], nodesAt!.Value);
                     group.AddChild(cell);
                 }
-                c++;
             }
             var layout = new Layout(meshes, variant.Material, offsets, cellOf, slotOf, members, cellM, far2, radius, neverFades)
             {
@@ -579,13 +660,14 @@ public sealed class ClutterInstances
         private static Basis DrawnBasis(Basis basis, IReadOnlyList<bool>? hidden, int i) =>
             hidden != null && hidden[i] ? basis.Scaled(Vector3.Zero) : basis;
 
-        // One cell's MultiMesh. A recut fills it with one buffer upload. A load fills it one instance
-        // at a time, whose first frame carries a different motion history under TAA.
-        // ⚠ Keep a load on the per-instance fill; the buffer moves c5-city-night-enhanced.
-        // ⚠ Keep the one per-instance write ahead of the buffer. It gives the renderer a CPU copy, so
-        // a later stamp write never reads the buffer back from the GPU.
+        // One cell's MultiMesh in one buffer upload. Under TAA a load's leading transform write turns motion
+        // history on. The buffer then fills the current half and leaves the previous zero, as a per-instance
+        // fill did. A recut leads with custom data, and the buffer fills both halves.
+        // ⚠ Keep a load's transform write first; filling both halves moves c5-city-night-enhanced.
+        // ⚠ Keep one per-instance write ahead of the buffer: the renderer's CPU copy spares a later
+        // stamp write a GPU readback.
         private static MultiMesh Fill(Mesh mesh, List<Transform3D> local, List<int> members,
-            IReadOnlyList<Color> fades, IReadOnlyList<Color>? colors, bool perInstance)
+            IReadOnlyList<Color> fades, IReadOnlyList<Color>? colors, bool load)
         {
             var mm = new MultiMesh
             {
@@ -595,22 +677,14 @@ public sealed class ClutterInstances
                 Mesh = mesh,
                 InstanceCount = local.Count,
             };
-            if (perInstance)
-            {
-                for (int s = 0; s < local.Count; s++)
-                {
-                    mm.SetInstanceTransform(s, local[s]);
-                    if (colors != null)
-                        mm.SetInstanceColor(s, colors[members[s]]);
-                    mm.SetInstanceCustomData(s, fades[members[s]]);
-                }
-                return mm;
-            }
             int stride = colors != null ? ColorStride : Stride;
             var buffer = new float[local.Count * stride];
             for (int s = 0; s < local.Count; s++)
                 Pack(buffer, s * stride, local[s], colors?[members[s]], fades[members[s]]);
-            mm.SetInstanceCustomData(0, fades[members[0]]);
+            if (load)
+                mm.SetInstanceTransform(0, local[0]);
+            else
+                mm.SetInstanceCustomData(0, fades[members[0]]);
             mm.Buffer = buffer;
             return mm;
         }

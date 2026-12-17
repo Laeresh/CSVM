@@ -637,9 +637,8 @@ internal static class OrdnanceSuites
                 Collider = PlaneCollider.Build(model),
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 1,
-                Projectiles = live,
-                UseKeyboard = false,
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             bystander.AddChild(model);
             bystander.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -1262,9 +1261,8 @@ internal static class OrdnanceSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, lookAt);
@@ -1596,10 +1594,8 @@ internal static class OrdnanceSuites
                     PlayerIndex = playerIndex,
                     IsHumanPiloted = human,
                     Pilot = human ? null : AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), human ? ctx.Camera : null, new CamParams(), pos, pos + Vector3.Forward);
@@ -1834,10 +1830,8 @@ internal static class OrdnanceSuites
                     PlayerIndex = playerIndex,
                     IsHumanPiloted = human,
                     Pilot = human ? null : AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), human ? ctx.Camera : null, new CamParams(), pos, pos + Vector3.Forward);
@@ -2609,8 +2603,8 @@ internal static class OrdnanceSuites
     [Suite("ordnance-impact-effects",
         "a fused burst reads the default IMPACT row (FUN_005ac3a0): a wep_07 fusing on its own target " +
         "draws flak_effect at the round, a wep_10 fusing on the same target draws its named-and-" +
-        "empty default row's nothing rather than the player row's large_fireball, the same burst " +
-        "on a non-aircraft target draws nothing, a wep_30 round on an aircraft hands its player row's " +
+        "empty default row's nothing, the same burst " +
+        "on a non-aircraft target draws nothing, a wep_00 round on an aircraft hands its default row's " +
         "3040slug_gunhit to the effects runtime with no stand-in sprite beside it while the same " +
         "round on the ground keeps its sprite, and a wep_11 into the ground hands its authored " +
         "ballflare.flt to the effects runtime (the white growing flare) instead of standing a " +
@@ -2628,10 +2622,10 @@ internal static class OrdnanceSuites
                 && !ProjectilePool.AircraftDamageDiscarded(w)
                 && w.ImpactFor(SurfaceRegistry.Default) is { Animation: { } fx } && w.ImpactFor(SurfaceRegistry.Player) is { Animation: { } own }
                 && fx != own) is not { } flak
-            || PickWeapon(ctx, weapons, "wep_30", w => w.IsGun
-                && w.ImpactFor(SurfaceRegistry.Player)?.Animation is { } hit && w.ImpactFor(SurfaceRegistry.Default)?.Animation == hit) is not { } gun)
+            || PickWeapon(ctx, weapons, "wep_00", w => w.IsGun
+                && w.ImpactFor(SurfaceRegistry.Default)?.Animation != null && w.ImpactFor(SurfaceRegistry.Player) == null) is not { } gun)
         {
-            ctx.Check(false, $"wep_07, wep_10, wep_11 and wep_30 resolve");
+            ctx.Check(false, $"wep_07, wep_10, wep_11 and wep_00 resolve");
             return;
         }
 
@@ -2644,7 +2638,7 @@ internal static class OrdnanceSuites
         ctx.Check(beeper.ImpactFor(SurfaceRegistry.Default) == null,
             $"wep_10's default row is named-and-empty (a null row): a burst that strikes nothing plays nothing");
         ctx.Check(beeper.ImpactFor(SurfaceRegistry.Player) is { Animation: not null },
-            $"{beeper.Id}'s player row authors {beeper.ImpactFor(SurfaceRegistry.Player)?.Animation}, the fireball a direct strike alone plays");
+            $"{beeper.Id}'s player row authors {beeper.ImpactFor(SurfaceRegistry.Player)?.Animation}, a row a struck aircraft does not read");
         ctx.Check(seeker.ImpactFor(SurfaceRegistry.Default) is { Animation: not null }
                   && seeker.ImpactFor(SurfaceRegistry.Player) is { Animation: not null },
             $"{seeker.Id}'s default and player rows each author an ANIMATION");
@@ -2660,12 +2654,12 @@ internal static class OrdnanceSuites
                 $"wep_11's default row authors ballflare.flt + snd_missile_seeker (the white ground flare)");
             ctx.Check(seeker.ImpactFor(SurfaceRegistry.Player) is { Animation: "large_fireball" },
                 $"wep_11's player row authors large_fireball");
-            ctx.Check(gun.ImpactFor(SurfaceRegistry.Player) is { Animation: "3040slug_gunhit" }
-                    && gun.ImpactFor(SurfaceRegistry.Default) is { Animation: "3040slug_gunhit" },
-                $"wep_30's player and default rows both author 3040slug_gunhit");
+            ctx.Check(gun.ImpactFor(SurfaceRegistry.Player) == null
+                    && gun.ImpactFor(SurfaceRegistry.Default) is { Animation: "3040slug_gunhit", Sound: "snd_grnd_bullet" },
+                $"wep_00's player row is named and empty and its default row authors 3040slug_gunhit + snd_grnd_bullet");
         }
 
-        string? gunHit = gun.ImpactFor(SurfaceRegistry.Player)?.Animation;
+        string? gunHit = gun.ImpactFor(SurfaceRegistry.Default)?.Animation;
 
         var planesGamez = ctx.Planes;
         var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
@@ -2697,9 +2691,8 @@ internal static class OrdnanceSuites
                 Collider = PlaneCollider.Build(model),
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 2,
-                Projectiles = live,
-                UseKeyboard = false,
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             victim.AddChild(model);
             victim.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -2734,10 +2727,10 @@ internal static class OrdnanceSuites
                 $"and the burst is a fuse burst inside DETONATION_DISTANCE, not a contact hit d={flakToPlane:0.#} m");
 
             // The beeper on the same run: its default row is empty, so the fuse burst draws
-            // nothing, and the player row's large_fireball is a direct strike's alone.
+            // nothing, as a direct strike on the airframe does.
             var onPlane = Fly(beeper, victim, muzzle);
             ctx.Check(onPlane == null,
-                $"a beeper fusing on its own target draws the empty DEFAULT row's nothing, not the player row's fireball (played={onPlane?.Name ?? "nothing"})");
+                $"a beeper fusing on its own target draws the empty DEFAULT row's nothing (played={onPlane?.Name ?? "nothing"})");
 
             // CONTROL: the same fuse on a bare mark resolves no aircraft, so the beeper's
             // named-and-empty default row plays exactly nothing, no invented fallback effect.
@@ -2750,14 +2743,15 @@ internal static class OrdnanceSuites
             ctx.Check(onMark == null,
                 $"the same burst on a non-aircraft target plays the empty default row: nothing (played={onMark?.Name ?? "nothing"})");
 
-            // A gun round striking the airframe: the player row's gunhit reaches the runtime and no
-            // stand-in sprite draws beside it. CONTROL: the same round on a plate keeps its spark.
+            // A gun round striking the airframe: the default row's gunhit reaches the runtime and no
+            // stand-in sprite draws beside it. The gun's `player` row is empty, so reading it plays
+            // nothing and fails. CONTROL: the same round on a plate keeps its spark.
             ctx.SyncPhysics();
             var fuselage = victim.WorldPosition
                 + (victim.Collider?.Parts.Where(p => p.Name == "fuselage").Select(p => p.Local.Origin).FirstOrDefault() ?? Vector3.Zero);
             var onAirframe = Strike(gun, fuselage + new Vector3(0f, 0f, -30f), fuselage);
             ctx.Check(onAirframe.Name == gunHit && onAirframe.Sprites == 0,
-                $"a {gun.Id} round on an aircraft hands the player row's {gunHit} to the effects runtime and draws no stand-in sprite (played={onAirframe.Name ?? "nothing"} sprites={onAirframe.Sprites})");
+                $"a {gun.Id} round on an aircraft hands the default row's {gunHit} to the effects runtime and draws no stand-in sprite (played={onAirframe.Name ?? "nothing"} sprites={onAirframe.Sprites})");
             var groundAt = origin + new Vector3(-4000f, 0f, 0f);
             plate = CombatSuites.Plate("impact-fx-ground", new Vector3(40f, 0.2f, 40f), groundAt);
             ctx.Host.AddChild(plate);
@@ -3000,24 +2994,20 @@ internal static class OrdnanceSuites
                         PlaneModel = model,
                         Collider = PlaneCollider.Build(model),
                         Damage = new PlaneDamage(stats.DestroyableParts),
-                        Loadout = Loadout.ForRig(model, weapons, stock),
+                        Weapons = { Loadout = Loadout.ForRig(model, weapons, stock), Projectiles = pool, AutoFireRockets = true },
                         PlayerIndex = playerIndex,
                         IsHumanPiloted = isHuman,
                         Pilot = isHuman ? null : AiPilot.HoldingCourse(spawn, lookAt),
-                        Projectiles = pool,
-                        UseKeyboard = false,
-                        PadDevices = System.Array.Empty<int>(),
-                        AllowPause = false,
-                        AutoFireRockets = true,
+                        Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     };
                     rig.AddChild(model);
                     rig.Setup(new FlightModel(stats), null, new CamParams(), spawn, lookAt);
                     rig.Name = (isHuman ? "p" : "ai") + playerIndex;
                     ctx.Host.AddChild(rig);
                     rig.Held = true;   // the pose the launch axis is asserted against must stand still
-                    for (int i = 0; i < rig.Loadout!.Hardpoints.Count; i++)
+                    for (int i = 0; i < rig.Weapons.Loadout!.Hardpoints.Count; i++)
                     {
-                        var hp = rig.Loadout.Hardpoints[i];
+                        var hp = rig.Weapons.Loadout.Hardpoints[i];
                         // One round per pylon, so the salvo walks every pylon instead of draining
                         // one, and a cant the shipped rig does not carry, alternating side to side.
                         hp.Capacity = 1;
@@ -3030,10 +3020,10 @@ internal static class OrdnanceSuites
                 }
 
                 human = BuildRig(0, isHuman: true);
-                int pylons = human.Loadout!.Hardpoints.Count;
+                int pylons = human.Weapons.Loadout!.Hardpoints.Count;
                 var nose = -human.GlobalTransform.Basis.Orthonormalized().Z;
                 float appliedCant = 0f;
-                foreach (var hp in human.Loadout.Hardpoints)
+                foreach (var hp in human.Weapons.Loadout.Hardpoints)
                 {
                     appliedCant = Mathf.Max(appliedCant,
                         Mathf.RadToDeg((-hp.Pylon.GlobalTransform.Basis.Orthonormalized().Z).AngleTo(nose)));
@@ -3056,7 +3046,7 @@ internal static class OrdnanceSuites
                 float worstOrigin = 0f;
                 foreach (var round in live)
                 {
-                    worstOrigin = Mathf.Max(worstOrigin, NearestMarkerDistance(human.Loadout!, round.Pos));
+                    worstOrigin = Mathf.Max(worstOrigin, NearestMarkerDistance(human.Weapons.Loadout!, round.Pos));
                 }
                 ctx.Check(live.Select(r => r.Pos).Distinct().Count() == pylons && worstOrigin < 0.05f,
                     $"and each leaves from its own pylon marker, which is what the mount still gives worst={worstOrigin:0.000} m");
@@ -3075,7 +3065,7 @@ internal static class OrdnanceSuites
                 foreach (var round in live)
                 {
                     var dir = round.Velocity.Normalized();
-                    offMarker = Mathf.Max(offMarker, NearestMarkerAngleDeg(ai.Loadout!, dir));
+                    offMarker = Mathf.Max(offMarker, NearestMarkerAngleDeg(ai.Weapons.Loadout!, dir));
                     offNose = Mathf.Max(offNose, Mathf.RadToDeg(dir.AngleTo(aiNose)));
                 }
                 ctx.Check(live.Count == pylons && offMarker < 0.5f,
@@ -3087,14 +3077,14 @@ internal static class OrdnanceSuites
                 pool.Clear();
                 var screens = new SmokeScreens(SmokeScreenTunables.Image,
                     System.Array.Empty<FlightController>, null);
-                human.SmokeScreens = screens;
-                foreach (var hp in human.Loadout!.Hardpoints)
+                human.Weapons.SmokeScreens = screens;
+                foreach (var hp in human.Weapons.Loadout!.Hardpoints)
                 {
                     hp.Weapon = smoker;
                     hp.Capacity = 1;
                     hp.Ammo = 1;
                 }
-                int before = human.Loadout.Hardpoints.Sum(h => h.Ammo);
+                int before = human.Weapons.Loadout.Hardpoints.Sum(h => h.Ammo);
                 for (int i = 0; i < 900 && !screens.IsLaying(human); i++)
                 {
                     human.SimStep(1f / 60f);
@@ -3102,7 +3092,7 @@ internal static class OrdnanceSuites
                 ctx.Check(screens.IsLaying(human) && screens.ActiveCount == 1,
                     $"firing wep_13 lays one screen on the aircraft that fired it");
                 ctx.Same(0, CountLive(pool, live), $"and spawns no round at all, the pool stays empty");
-                ctx.Check(human.Loadout.Hardpoints.Sum(h => h.Ammo) == before - 1,
+                ctx.Check(human.Weapons.Loadout.Hardpoints.Sum(h => h.Ammo) == before - 1,
                     $"the smoker still spends its round of ammo, as every other pylon weapon does");
             }
             finally

@@ -72,7 +72,7 @@ public static class BotSeats
 
     /// <summary>The callsigns a bot may draw: each pilot name the table resolves, cut by
     /// <see cref="CutName"/>, the first of any two the cut makes equal kept. Empty when the table
-    /// is missing, and the caller then falls back to <see cref="SessionSpec.BotCallsign"/>.</summary>
+    /// is missing, and the caller then falls back to <see cref="MatchSpec.BotCallsign"/>.</summary>
     public static IReadOnlyList<string> CallsignPool(Messages messages)
     {
         ArgumentNullException.ThrowIfNull(messages);
@@ -121,7 +121,7 @@ public static class BotSeats
 
     /// <summary>The bots as the host seats them, each on a militia/airframe pair (<see cref="DrawPair"/>).
     /// A bot with no callsign draws one from <paramref name="pool"/>, shuffled once, never a name drawn
-    /// before or held, else <see cref="SessionSpec.BotCallsign"/>. Zeppelin vs Zeppelin caps torpedoes
+    /// before or held, else <see cref="MatchSpec.BotCallsign"/>. Zeppelin vs Zeppelin caps torpedoes
     /// (<paramref name="oneTorpedoPerTeam"/>). A plane <paramref name="rules"/> refuse, or an unknown
     /// node, is drawn as Random, and a bot left no airframe is left out. A bot may fly a plane mod of
     /// <paramref name="airframes"/>, by default the shared registry, named or drawn.</summary>
@@ -385,7 +385,7 @@ public static class BotSeats
     {
         for (int n = place; ; n++)
         {
-            string name = SessionSpec.BotCallsign(n);
+            string name = MatchSpec.BotCallsign(n);
             if (used.Add(name))
             {
                 return name;

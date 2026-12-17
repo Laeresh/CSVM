@@ -24,9 +24,12 @@ public static class SuiteRender
     public const string GateLane = "lane:gate";
 
     /// <summary>The maps of <c>headless-limits.json</c> whose suites run windowed.</summary>
-    internal static readonly string[] WindowedMaps = { "headlessOnly", "headlessDiffers", ShaderMap };
+    internal static readonly string[] WindowedMaps = { "headlessOnly", "headlessDiffers", ShaderMap, PhotoMap };
 
     private const string ShaderMap = "headlessShaders";
+
+    // Suites whose every check passes headless and that need a renderer only for the photographs they take for the user.
+    private const string PhotoMap = "headlessPhotos";
     private const string Prefix = "render:";
     private static readonly string[] Kinds = { Windowed, Headless, Synthetic };
 
@@ -78,7 +81,7 @@ public static class SuiteRender
     }
 
     /// <summary>The kind of process that runs <paramref name="name"/>. In the landing gate a suite
-    /// that is windowed only for its shader texts runs where it otherwise would.</summary>
+    /// that is windowed only for its shader texts or its photographs runs where it otherwise would.</summary>
     public static string KindOf(string name, HeadlessLimits limits, bool gate = false) =>
         limits.Windowed.Contains(name) && !(gate && limits.ShaderOnly.Contains(name)) ? Windowed
         : SuiteCatalog.CiTier.Contains(name, StringComparer.OrdinalIgnoreCase) ? Synthetic
@@ -99,7 +102,7 @@ public static class SuiteRender
                 if (root.TryGetProperty(map, out var entries))
                 {
                     var names = entries.EnumerateObject().Select(e => e.Name).ToList();
-                    (map == ShaderMap ? shaderOnly : windowed).UnionWith(names);
+                    (map is ShaderMap or PhotoMap ? shaderOnly : windowed).UnionWith(names);
                 }
             }
             shaderOnly.ExceptWith(windowed);
@@ -118,6 +121,6 @@ public static class SuiteRender
 
 /// <summary>What <c>analysis/headless-limits.json</c> says. <c>Windowed</c> is every suite that runs
 /// windowed. <c>ShaderOnly</c> is those that pass headless and need a renderer for their shader
-/// texts alone. <c>EngineErrors</c> is the error lines only a headless process prints.</summary>
+/// texts or the user's photographs alone, which the landing gate runs headless. <c>EngineErrors</c> is the error lines only a headless process prints.</summary>
 public sealed record HeadlessLimits(
     IReadOnlySet<string> Windowed, IReadOnlySet<string> ShaderOnly, IReadOnlyList<ErrorAllowance> EngineErrors);

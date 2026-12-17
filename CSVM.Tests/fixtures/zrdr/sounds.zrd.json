@@ -10,7 +10,8 @@
       ],
       "probe_set_b",
       [
-        ["snd_probe_second", "probe_second.wav", "3D"]
+        ["snd_probe_second", "probe_second.wav", "3D"],
+        ["snd_probe_rangeonly", "probe_range.wav", "RANGE", [60, 500]]
       ]
     ],
     "SOUND_GROUPS",

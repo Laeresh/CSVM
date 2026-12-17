@@ -35,41 +35,55 @@ public static class VegetationModelsSetting
     /// measurement there says otherwise, and under <c>--det</c>.</summary>
     public const string Default = Near;
 
+    /// <summary>The log's name for the rule that draws a generated forest at <see cref="Off"/> on a SteamOS device.</summary>
+    public const string SteamOsForestRule = "default_steamos_forest";
+
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, Near, Far, VeryFar, Extreme };
-
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "Near", "Far", "Very Far", "Extreme" };
 
     /// <summary>The setting's registry entry, beaten by <c>--vegetation-models=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
 
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.near", "settings.far", "settings.very_far", "settings.extreme");
+
     /// <summary>The word the run resolved, <see cref="Default"/> until <see cref="Resolve"/> runs.</summary>
     public static string Word { get; private set; } = Default;
+
+    /// <summary>Which source chose <see cref="Word"/>.</summary>
+    public static SettingSource Source { get; private set; } = SettingSource.Default;
+
+    /// <summary>The word a generated forest (<c>Mech3.GeneratedForest</c>) draws by, from this run's sources.</summary>
+    public static ResolvedWord Forest => ForestFor(new ResolvedWord(Word, Source), SteamOs.Device);
 
     /// <summary>The word the sources resolve to, stored as <see cref="Word"/>.</summary>
     public static ResolvedWord Resolve(string? flagWord, string? savedWord, string? configWord)
     {
         var resolved = Lookup.Resolve(flagWord, savedWord, configWord, Default, null);
-        Word = resolved.Word;
+        (Word, Source) = (resolved.Word, resolved.Source);
         return resolved;
     }
+
+    /// <summary>The forest's word for <paramref name="resolved"/>: <see cref="Off"/> under <see cref="SteamOsForestRule"/> on a
+    /// SteamOS device where nothing set the option, else the word itself. The chapters' models keep <see cref="Default"/>.</summary>
+    public static ResolvedWord ForestFor(ResolvedWord resolved, bool steamOs) =>
+        steamOs && resolved.Source == SettingSource.Default ? new ResolvedWord(Off, SettingSource.Default, SteamOsForestRule) : resolved;
 
     // Built in a method rather than inline, as VegetationQualitySetting's is.
     private static WordSetting Register() => new(Key, Words, "--vegetation-models")
     {
         SavedField = "vegetationModels",
         LogName = "vegetation_models",
-        Labels = VegetationModelsSetting.Labels,
+        LabelSource = static () => VegetationModelsSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Rich vegetation only: trees, crowns and city buildings in 3D. Applies at once."
-            : "Enhanced Graphics only: the original world keeps its tree cards and buildings.",
+            ? Lines.Text("settings.vegetation_models_detail")
+            : Lines.Text("settings.vegetation_models_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>
         {
-            Word = resolved.Word;
+            (Word, Source) = (resolved.Word, resolved.Source);
             return resolved;
         },
         Apply = static world => world.FollowSession(),

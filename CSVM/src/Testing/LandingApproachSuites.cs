@@ -44,6 +44,7 @@ internal static class LandingApproachSuites
     // CM02's own ending: the shared hookup row the mission finishes on, flown in the airframe the
     // capture handed over, which is the one branch of that definition that folds a wing.
     private const string DockAnim = "hooked_to_klondike";
+    private const string HookImpactAnim = "hook_impact";
     private const string BalmoralPlane = "player_balmoral";
 
     // The piratezep crane's own hook, woken separately from the airframe hookup above.
@@ -115,6 +116,8 @@ internal static class LandingApproachSuites
     // definitions the mission's objectives wake to stage it.
     private const string CarPickupAnim = "pickup_sparks";
     private const string GotSparksAnim = "got_sparks";
+    private const string TrainDeathAnim = "destroy_car01";
+    private const string RescueChain = "snd_RM1Rescue";
     private const string TrainNode = "train01";
     private const string TrainAnim = "tsega1";
     private const string CarGunNode = "tcargun01";
@@ -276,22 +279,24 @@ internal static class LandingApproachSuites
         "CM11's trailer pickup through the objective script's own WAKE_ANIM: the dock "
         + "objective's definition stages the approach cone from its library root under the "
         + "trailer's sensor, the landing trigger discovers that late-created cone, and flying "
-        + "it starts the hosted pickup cutscene, runs to handoff and clears the dock objective")]
+        + "it starts the hosted pickup cutscene, runs to handoff and clears the dock objective; "
+        + "when the pickup film ends, its RESET_STATE switches the passenger figure off")]
     internal static void TrailerPickupGate(TestContext ctx) =>
         DriveMission(ctx, TrailerPickupSeq, "test-trailer-pickup-gate", DriveTrailerPickup);
 
-    /// <summary>Drives CM16's armoured-car pickup, the one pickup whose own film destroys the
-    /// thing the mission is watching: <c>carpkup_player</c> calls <c>destroy_car01</c> ten seconds
-    /// after its own script, and the pickup only calls <c>got_sparks</c> once the climb's
-    /// <c>WAIT_FOR_COMPLETION</c> releases, 4.85 s later. Both beats are pinned against the
-    /// authored script lengths, the row that started the episode must not fire again underneath
-    /// it, and the film's completion code is what wins the mission.</summary>
+    /// <summary>Drives CM16's armoured-car pickup, whose own film destroys the train the mission
+    /// watches. <c>destroy_car01</c> and <c>got_sparks</c> are pinned to the authored script
+    /// lengths. The row must not fire again under the episode, and the film's code wins the
+    /// mission. Code 11 holds the objectives, so the wreck never cues the failure line, and the
+    /// film's rescue chain speaks on the radio.</summary>
     [Suite("landings-car-pickup-credit",
         "CM16's armoured-car pickup, the one whose own film destroys what the mission is "
         + "watching: the mission's chain stages the cone and the waving passenger, flying it "
         + "starts the pickup, the row does not fire again underneath the episode, the film "
-        + "calls destroy_car01 on its authored beat and reaches got_sparks on its own, and the "
-        + "mission-completion code it raises wins the mission")]
+        + "calls destroy_car01 on its authored beat and reaches got_sparks on its own, the "
+        + "mission-completion code it raises wins the mission, the wreck under the film never "
+        + "completes the train-destroyed objective, and the radio speaks the film's own rescue "
+        + "chain and never the failure line")]
     internal static void CarPickupCredit(TestContext ctx) =>
         DriveMission(ctx, CarPickupSeq, "test-car-pickup-credit", DriveCarPickup);
 
@@ -361,7 +366,9 @@ internal static class LandingApproachSuites
         + "extend-hook branch among them rather than only the shared fork. The park that seeds "
         + "those arms reaches every node its own extend definition authors a FROM pose for, and "
         + "reaches each one through that definition's compiled symbol table rather than by name, "
-        + "read off the verdict the park itself recorded")]
+        + "read off the verdict the park itself recorded. The film's stopprops call on the player "
+        + "lands after hook_impact on the flown aircraft's own propeller slot, not on the world's "
+        + "player marker, and leaves the still blade drawn in place of the blur disc")]
     internal static void HookupAirframe(TestContext ctx) =>
         DriveMission(ctx, FirstSeq, "test-hookup-airframe", DriveHookupAirframe);
 
@@ -988,7 +995,7 @@ internal static class LandingApproachSuites
             WithTrigger(ctx, world, director, armed,
                 (trigger, cutscene, rig, graph) => RunHookupAirframe(
                     ctx, world, graph, script, trigger, cutscene, rig, auto, plane, report),
-                planeNode: plane, aircraft: stage);
+                planeNode: plane, aircraft: stage, props: true);
         }
     }
 
@@ -1055,10 +1062,16 @@ internal static class LandingApproachSuites
         var started = new List<string>();
         var plays = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var atSwitchOn = new List<(string Node, Vector3 From, Vector3 At)>();
+        bool? stoppedAtImpact = null;
         void Record(AnimDefinition def, Node3D? anchor)
         {
             if (def.AnimName is { Length: > 0 } name)
             {
+                if (name == HookImpactAnim)
+                {
+                    stoppedAtImpact ??= rig.Propellers.Stopped;
+                }
+
                 plays[name] = plays.TryGetValue(name, out int n) ? n + 1 : 1;
                 if (!started.Contains(name))
                 {
@@ -1087,9 +1100,11 @@ internal static class LandingApproachSuites
         for (float t = 0f; t < FoldSettleS; t += StepDt)
         {
             world.Runtime.Advance(StepDt);
+            rig.CrashRig.Runtime?.Advance(StepDt);
         }
 
         report.AppendLine($"started: {string.Join(", ", started)}");
+        CheckPropsStopped(ctx, rig, plays, stoppedAtImpact, report);
         var repeats = plays.Where(p => p.Value > 1)
             .OrderByDescending(p => p.Value).Select(p => $"{p.Key} x{p.Value}").ToList();
         report.AppendLine($"plays: {plays.Count} definition(s), repeats [{string.Join(", ", repeats)}]");
@@ -1810,6 +1825,28 @@ internal static class LandingApproachSuites
         return null;
     }
 
+    // The hookup's CALL_ANIMATION stopprops on OPERAND_NODE player, after hook_impact. The world's
+    // player marker holds none of the flown airframe's discs, so the call has to reach its slot.
+    private static void CheckPropsStopped(TestContext ctx, FlightController rig,
+        Dictionary<string, int> worldPlays, bool? stoppedAtImpact, StringBuilder report)
+    {
+        string stop = rig.Propellers.StopAnim;
+        // AnimStateOf's ANIM_STATE numbering: 2 running, 3 executed.
+        var state = rig.CrashRig.Runtime?.AnimStateOf(stop);
+        bool blur = SpawnPropsSuites.Shown(rig, "prop1");
+        bool still = SpawnPropsSuites.Shown(rig, "staticprop1");
+        report.AppendLine($"propellers: stopped at {HookImpactAnim}={stoppedAtImpact}, after={rig.Propellers.Stopped}, " +
+            $"'{stop}' on the rig {state}, on the world x{worldPlays.GetValueOrDefault(stop)}, prop1 shown={blur}, staticprop1 shown={still}");
+        ctx.Check(stoppedAtImpact == false,
+            $"the propellers still turn as '{HookImpactAnim}' starts, the film's stop coming after it");
+        ctx.Check(rig.Propellers.Stopped && state is 2 or 3,
+            $"the film's '{stop}' on the player winds the flown aircraft's own propeller slot down (state {state})");
+        ctx.Same(0, worldPlays.GetValueOrDefault(stop),
+            $"…rather than playing it on the world's player marker, which carries no disc to stop");
+        ctx.Check(!blur && still,
+            $"once it has run the blur disc is gone and the still blade is drawn (prop1 {blur}, staticprop1 {still})");
+    }
+
     // The wing fold's own two movers, checked against the rotations the fold definition authors.
     // An airframe that authors no fold is a coverage statement, not a failure (DIAG-22).
     private static void CheckWingFold(TestContext ctx, TestWorld world,
@@ -2138,7 +2175,8 @@ internal static class LandingApproachSuites
         Action<ProjectilePool>? beforeBind = null,
         string planeNode = PlaneNode,
         AircraftStage? aircraft = null,
-        bool interior = false)
+        bool interior = false,
+        bool props = false)
     {
         var cutscene = new CutsceneController();
         ctx.Host.AddChild(cutscene);
@@ -2154,7 +2192,7 @@ internal static class LandingApproachSuites
         ctx.Host.AddChild(pool);
         try
         {
-            rig = BuildRig(ctx, world, pool, planeNode, interior);
+            rig = BuildRig(ctx, world, pool, planeNode, interior, props);
             var craft = rig;
             // The session's nearest-human seam: without it the EXECUTION_BY_RANGE poll reads the
             // test camera kilometres off, and a range-armed definition on the flown approach
@@ -2174,6 +2212,7 @@ internal static class LandingApproachSuites
             };
             cutscene.BindRigs(rigs, () => Array.Empty<FlightController>());
             cutscene.WorldHeld = director.HoldForCutscene;
+            cutscene.OutOfFlightChanged = director.HoldForOutOfFlight;
             // The session's own wiring for the docking's completion code, so a row that raises it
             // reaches the same objectives graph a flown mission's would.
             cutscene.MissionComplete = () => director.Graph?.NotifyDockingComplete();
@@ -2259,6 +2298,7 @@ internal static class LandingApproachSuites
             world.Runtime.PlayerPositions = () => built.ConvertAll(c => c.WorldPosition);
             cutscene.BindRigs(rigs, () => Array.Empty<FlightController>());
             cutscene.WorldHeld = director.HoldForCutscene;
+            cutscene.OutOfFlightChanged = director.HoldForOutOfFlight;
             cutscene.MissionComplete = () => director.Graph?.NotifyDockingComplete();
             trigger.Bind(world.Runtime, armed, cutscene, () => rigs);
             director.Attach(new CampaignDirector.WorldInputs
@@ -3025,7 +3065,28 @@ internal static class LandingApproachSuites
             ctx.Check(graph.CompletedOf(wakes.Number),
                 $"finishing the trailer pickup clears OBJECTIVE{wakes.Number}, the dock");
             CheckSeated(ctx, rig, "p_pick", report);
+            CheckFigureResetAtEnd(ctx, world, report);
         }, aircraft: world.Session.Aircraft, interior: true);
+    }
+
+    // The figure the pickup film climbs aboard leaves with its definition: `trailerpickup`'s
+    // RESET_TIME 0 applies its RESET_STATE, which switches `marypickford` off, as the film ends.
+    private static void CheckFigureResetAtEnd(TestContext ctx, TestWorld world, StringBuilder report)
+    {
+        const string Film = "trailerpickup";
+        const string Figure = "marypickford";
+        float waited = 0f;
+        for (; waited < PlayBudgetS && world.Runtime.ClockOf(Film) != null; waited += StepDt)
+        {
+            world.Runtime.Advance(StepDt);
+        }
+
+        var figures = world.Runtime.FindNodes(Figure);
+        report.AppendLine($"'{Film}' ended {waited:0.##} s after the hand-off; '{Figure}' " +
+            string.Join(", ", figures.Select(f => $"visible={f.Visible}")));
+        ctx.Check(world.Runtime.ClockOf(Film) == null, $"'{Film}' runs to its own end");
+        ctx.Check(figures.Count > 0 && figures.All(f => !f.Visible),
+            $"and its RESET_STATE takes '{Figure}' out of the shot when it ends, rather than leaving her frozen in its last pose");
     }
 
     // CM16's armoured-car pickup. The mission stages it itself: the train's definition opens the
@@ -3057,56 +3118,80 @@ internal static class LandingApproachSuites
             return;
         }
 
-        WithTrigger(ctx, world, director, rows, (trigger, cutscene, rig, graph) =>
+        // The session's radio, so the film's own rescue chain and any objective callout speak on
+        // the one queue a flown mission hears them on.
+        var sounds = world.Runtime.Sounds
+            ?? throw new InvalidOperationException("CM16's world built no WorldSounds channel");
+        var radio = new MissionRadio(SoundDefs.Load(ctx.Zrdr), SoundDefs.LoadGroups(ctx.Zrdr), sounds.StreamFor);
+        ctx.Host.AddChild(radio);
+        sounds.Radio = radio;
+        try
         {
-            int starts = 0;
-            float clock = -1f;
-            var wasStarted = world.Runtime.OnInstanceStarted;
-            var wasFinished = world.Runtime.OnInstanceFinished;
-            world.Runtime.OnInstanceStarted = (def, anchor) =>
-            {
-                if (string.Equals(def.AnimName, pickup.Anim, StringComparison.OrdinalIgnoreCase))
-                {
-                    starts++;
-                }
+            WithTrigger(ctx, world, director, rows, (trigger, cutscene, rig, graph) =>
+                DriveCarEpisode(ctx, world, director, graph, trigger, cutscene, rig, pickup,
+                    rescue, wreck, runs, down, radio, report),
+                aircraft: world.Session.Aircraft, interior: true);
+        }
+        finally
+        {
+            sounds.Radio = null;
+            radio.QueueFree();
+        }
+    }
 
-                if (clock >= 0f)
-                {
-                    report.AppendLine($"  t={clock:0.00} start '{def.AnimName}' ({def.Name})");
-                }
-
-                wasStarted?.Invoke(def, anchor);
-            };
-            world.Runtime.OnInstanceFinished = (def, anchor) =>
+    private static void DriveCarEpisode(TestContext ctx, TestWorld world, CampaignDirector director,
+        ObjectiveGraph graph, LandingApproachRuntime trigger, CutsceneController cutscene,
+        FlightController rig, LandingApproach pickup, ObjectiveDef rescue, ObjectiveDef wreck,
+        ObjectiveDef train, ObjectiveDef guns, MissionRadio radio, StringBuilder report)
+    {
+        int starts = 0;
+        float clock = -1f;
+        var wasStarted = world.Runtime.OnInstanceStarted;
+        var wasFinished = world.Runtime.OnInstanceFinished;
+        world.Runtime.OnInstanceStarted = (def, anchor) =>
+        {
+            if (string.Equals(def.AnimName, pickup.Anim, StringComparison.OrdinalIgnoreCase))
             {
-                if (clock >= 0f)
-                {
-                    report.AppendLine($"  t={clock:0.00} end   '{def.AnimName}' ({def.Name})");
-                }
-
-                wasFinished?.Invoke(def, anchor);
-            };
-            try
-            {
-                RunTheCarPickup(ctx, world, director, graph, trigger, cutscene, rig, pickup,
-                    rescue, wreck, runs, down, () => starts, t => clock = t, report);
-                // The shipped data seats nobody here: `sparks_pkup` calls no add_*, and add_spks
-                // has no caller anywhere in the install.
-                CheckSeated(ctx, rig, null, report);
+                starts++;
             }
-            finally
+
+            if (clock >= 0f)
             {
-                world.Runtime.OnInstanceStarted = wasStarted;
-                world.Runtime.OnInstanceFinished = wasFinished;
+                report.AppendLine($"  t={clock:0.00} start '{def.AnimName}' ({def.Name})");
             }
-        }, aircraft: world.Session.Aircraft, interior: true);
+
+            wasStarted?.Invoke(def, anchor);
+        };
+        world.Runtime.OnInstanceFinished = (def, anchor) =>
+        {
+            if (clock >= 0f)
+            {
+                report.AppendLine($"  t={clock:0.00} end   '{def.AnimName}' ({def.Name})");
+            }
+
+            wasFinished?.Invoke(def, anchor);
+        };
+        try
+        {
+            RunTheCarPickup(ctx, world, director, graph, trigger, cutscene, rig, pickup,
+                rescue, wreck, train, guns, radio, () => starts, t => clock = t, report);
+            // The shipped data seats nobody here: `sparks_pkup` calls no add_*, and add_spks
+            // has no caller anywhere in the install.
+            CheckSeated(ctx, rig, null, report);
+        }
+        finally
+        {
+            world.Runtime.OnInstanceStarted = wasStarted;
+            world.Runtime.OnInstanceFinished = wasFinished;
+        }
     }
 
     private static void RunTheCarPickup(
         TestContext ctx, TestWorld world, CampaignDirector director, ObjectiveGraph graph,
         LandingApproachRuntime trigger, CutsceneController cutscene, FlightController rig,
         LandingApproach pickup, ObjectiveDef rescue, ObjectiveDef wreck, ObjectiveDef train,
-        ObjectiveDef guns, Func<int> starts, Action<float> clock, StringBuilder report)
+        ObjectiveDef guns, MissionRadio radio, Func<int> starts, Action<float> clock,
+        StringBuilder report)
     {
         // The mission's own intro drives the same `player` node the pickup does, so it has to be
         // out of the way before anything here is timed against it.
@@ -3149,6 +3234,8 @@ internal static class LandingApproachSuites
             return;
         }
 
+        // The staging's callouts were raised on a radio nobody stepped; only the film's are read.
+        radio.Stop();
         clock(0f);
         ctx.Check(Fly(ctx, world, trigger, cutscene, graph, rig, pickup, report),
             $"flying CM16's armoured-car approach starts '{pickup.Anim}'");
@@ -3159,7 +3246,11 @@ internal static class LandingApproachSuites
             return;
         }
 
-        float got = -1f, rescued = -1f, wreckedAt = -1f, played = 0f, ended = -1f;
+        // The chain the film's own SOUND speaks, and the line the wreck objective would cue.
+        var rescueLines = SoundDefs.LoadGroups(ctx.Zrdr).TryGetValue(RescueChain, out var chain)
+            && chain.Chains.Count > 0 ? chain.Chains[0] : new List<string>();
+        var aired = new List<string>();
+        float got = -1f, rescued = -1f, wreckedAt = -1f, destroyedAt = -1f, played = 0f, ended = -1f;
         for (float t = 0f; t < PlayBudgetS && cutscene.Playing; t += StepDt)
         {
             clock(t);
@@ -3167,7 +3258,19 @@ internal static class LandingApproachSuites
             trigger.Tick();
             cutscene.Tick();
             director.Step(StepDt);
+            radio.Tick(StepDt);
             played += StepDt;
+            if (radio.OnAir is { } line && (aired.Count == 0 || aired[^1] != line))
+            {
+                aired.Add(line);
+                report.AppendLine($"  t={played:0.00} radio '{line}'");
+            }
+
+            if (destroyedAt < 0f && world.Runtime.AnimStateOf(TrainDeathAnim) >= AnimRunning)
+            {
+                destroyedAt = played;
+            }
+
             if (got < 0f && world.Runtime.AnimStateOf(GotSparksAnim) == AnimExecuted)
             {
                 got = played;
@@ -3190,21 +3293,33 @@ internal static class LandingApproachSuites
         }
 
         report.AppendLine($"episode ran {played:0.##} s over {starts()} start(s): " +
+            $"'{TrainDeathAnim}' at {destroyedAt:0.##}s, " +
             $"'{GotSparksAnim}' EXECUTED at {got:0.##}s, OBJECTIVE{rescue.Number} (rescue) at " +
             $"{rescued:0.##}s, OBJECTIVE{wreck.Number} (wreck) at {wreckedAt:0.##}s, " +
             $"outcome {graph.Outcome} at {ended:0.##}s; rescue alive={graph.AliveOf(rescue.Number)}, " +
-            $"mask 0x{graph.CompletedMask:x}");
+            $"mask 0x{graph.CompletedMask:x}; radio aired [{string.Join(", ", aired)}], " +
+            $"{radio.Pending} pending");
         ctx.Same(1, starts(),
             $"the row fires once: a cutscene owning the session locks its own trigger out");
 
         // The film's own two moments, against the authored script lengths rather than a watched
         // value. Both sums are on WreckAtS/GotSparksAtS where they are declared.
-        ctx.Check(Math.Abs(wreckedAt - WreckAtS) < FilmToleranceS,
-            $"the film calls destroy_car01 on its authored beat: OBJECTIVE{wreck.Number} at {wreckedAt:0.##}s (authored {WreckAtS:0.##}s)");
+        ctx.Check(Math.Abs(destroyedAt - WreckAtS) < FilmToleranceS,
+            $"the film calls {TrainDeathAnim} on its authored beat: at {destroyedAt:0.##}s (authored {WreckAtS:0.##}s)");
         ctx.Check(Math.Abs(got - GotSparksAtS) < FilmToleranceS,
             $"and reaches '{GotSparksAnim}' on its own: EXECUTED at {got:0.##}s (authored {GotSparksAtS:0.##}s)");
         ctx.Check(graph.Outcome == MissionOutcome.Won,
             $"the mission-completion code the film raises wins CM16 outcome={graph.Outcome}");
+
+        // Code 11 takes the player out of flight, and the original skips the objectives tick then.
+        // The wreck the film makes is never read, so its failure line is never cued.
+        ctx.Check(wreckedAt < 0f,
+            $"OBJECTIVE{wreck.Number} (the train destroyed) does not complete under the film: at {wreckedAt:0.##}s");
+        ctx.Check(wreck.CompletedSoundGroup is not { } lost
+                  || (!aired.Contains(lost) && radio.Pending == 0),
+            $"and its line '{wreck.CompletedSoundGroup}' never reaches the radio: aired [{string.Join(", ", aired)}], {radio.Pending} pending");
+        ctx.Check(rescueLines.Count > 0 && aired.SequenceEqual(rescueLines),
+            $"the film's own '{RescueChain}' chain is what the radio speaks: want [{string.Join(", ", rescueLines)}]");
     }
 
     // CM07's hangar drop, every name read out of the mission's own data: the one cutscene
@@ -4050,13 +4165,13 @@ internal static class LandingApproachSuites
     }
 
     private static FlightController BuildRig(TestContext ctx, TestWorld world, ProjectilePool pool,
-        string planeNode = PlaneNode, bool interior = false)
+        string planeNode = PlaneNode, bool interior = false, bool props = false)
     {
         var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
         try
         {
             var stats = PlaneStats.Load(ctx.Zrdr, planeNode);
-            var builder = new PlaneBuilder(ctx.Planes, textures,
+            var builder = new PlaneBuilder(ctx.Planes, textures, spinningProps: props,
                 dockingHook: true, cockpitInterior: interior);
             var model = builder.Build(planeNode);
             var rig = new FlightController
@@ -4065,10 +4180,8 @@ internal static class LandingApproachSuites
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = true,
-                Projectiles = pool,
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = pool },
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
                 Name = "LandingApproachPlayer",
             };
@@ -4080,6 +4193,21 @@ internal static class LandingApproachSuites
             // What FlightControllerBuild.Bind does for a session rig; this suite builds the
             // controller by hand, so the prompt would otherwise stay at its data-less stand-in.
             rig.UseMessages(ctx.Data.Messages);
+            if (props)
+            {
+                // The session's propeller slot: the crash runtime its two definitions play on,
+                // spun the way both flight assemblers spin a fresh aeroplane.
+                new WorldEffectsFactory(Spec.SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+                    .BuildFlightCrashRuntime(rig, builder, planeNode, world.Gamez,
+                        world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
+                        planesGamez: ctx.Planes);
+                if (rig.CrashRig.Runtime is { } crash)
+                {
+                    crash.ManualAdvance = true;
+                    rig.SpinPropsAtSpawn();
+                }
+            }
+
             return rig;
         }
         finally

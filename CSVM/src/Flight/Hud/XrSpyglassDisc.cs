@@ -1,4 +1,6 @@
+using CSVM.Display;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -99,7 +101,7 @@ public sealed partial class XrSpyglassDisc : MeshInstance3D
             // camera anywhere culls it.
             CustomAabb = new Aabb(new Vector3(-1e7f, -1e7f, -1e7f), new Vector3(2e7f, 2e7f, 2e7f)),
             // ⚠ Keep it off layer 1: the picture's own camera draws that layer and would sample itself.
-            Layers = SplitScreen.HeadOverlayLayer,
+            Layers = CullLayers.HeadOverlayLayer,
             Visible = false,
             _material = material,
         };

@@ -1,0 +1,43 @@
+{
+  "about": "C2 suburb floor variants per residential paint, written by CSVM/data/city_models/c2_ground.py. Each file is a 512 x 512 sRGB PNG covering one 128 m tile in the template's UV, +U right, +V down; it paints the streets too (streets), lot texels are don't-care, and a transparent texel keeps the paint. Beside each <name>.png.bin is <name>.json, its layout.",
+  "lamp_pools": false,
+  "streets": true,
+  "combinations": {
+    "resblock1-resblock1": {
+      "paint": "resblock1",
+      "set": "resblock1",
+      "variants": 4,
+      "files": ["resblock1-resblock1-0.png.bin", "resblock1-resblock1-1.png.bin", "resblock1-resblock1-2.png.bin", "resblock1-resblock1-3.png.bin"]
+    },
+    "resblock2-resblock2": {
+      "paint": "resblock2",
+      "set": "resblock2",
+      "variants": 4,
+      "files": ["resblock2-resblock2-0.png.bin", "resblock2-resblock2-1.png.bin", "resblock2-resblock2-2.png.bin", "resblock2-resblock2-3.png.bin"]
+    },
+    "resblock_trans1-resblock_trans1": {
+      "paint": "resblock_trans1",
+      "set": "resblock_trans1",
+      "variants": 3,
+      "files": ["resblock_trans1-resblock_trans1-0.png.bin", "resblock_trans1-resblock_trans1-1.png.bin", "resblock_trans1-resblock_trans1-2.png.bin"]
+    },
+    "resblock_trans2-resblock_trans2": {
+      "paint": "resblock_trans2",
+      "set": "resblock_trans2",
+      "variants": 3,
+      "files": ["resblock_trans2-resblock_trans2-0.png.bin", "resblock_trans2-resblock_trans2-1.png.bin", "resblock_trans2-resblock_trans2-2.png.bin"]
+    },
+    "resblock_trans3-resblock_trans3": {
+      "paint": "resblock_trans3",
+      "set": "resblock_trans3",
+      "variants": 3,
+      "files": ["resblock_trans3-resblock_trans3-0.png.bin", "resblock_trans3-resblock_trans3-1.png.bin", "resblock_trans3-resblock_trans3-2.png.bin"]
+    },
+    "resblock_trans4-resblock_trans4": {
+      "paint": "resblock_trans4",
+      "set": "resblock_trans4",
+      "variants": 3,
+      "files": ["resblock_trans4-resblock_trans4-0.png.bin", "resblock_trans4-resblock_trans4-1.png.bin", "resblock_trans4-resblock_trans4-2.png.bin"]
+    }
+  }
+}

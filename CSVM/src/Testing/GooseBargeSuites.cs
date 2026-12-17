@@ -71,6 +71,17 @@ internal static class GooseBargeSuites
                 report.AppendLine($"{barge} killed at {clock:0.0} goose at {goose.GlobalPosition}");
             }
 
+            // g_enginesound's emitter, which free_the_goose calls. A stop of another definition on the
+            // sprucegoose anchor (path2_accel_test) switches off only that definition's own sounds,
+            // as FUN_004ed190 walks the stopped definition's table (#520).
+            void EngineStillOn(string after)
+            {
+                var engine = runtime.Sounds?.EmitterSounds().Where(s => WorldSounds.IsUnder(s.Host, "sprucegoose"))
+                    .Select(s => s.Name).ToList() ?? new List<string>();
+                ctx.Check(engine.Count == 1 && runtime.Sounds!.AnyActive(engine[0]),
+                    $"the Goose's engine emitter is still on after {after} at {clock:0.0} s (got [{string.Join(", ", engine)}])");
+            }
+
             try
             {
                 runtime.PlayMissionTrigger("free_the_goose");
@@ -91,6 +102,7 @@ internal static class GooseBargeSuites
                 Sink("tugandbarge01");
                 ctx.Check(RunUntil("path2_accelerate", 60f),
                     $"tugandbarge01's death lets path2_accelerate start at {clock:0.0} s");
+                EngineStillOn("path2_accelerate stopped path2_accel_test");
                 for (int leg = 3; leg <= 5; leg++)
                 {
                     string barge = $"tugandbarge0{leg - 1}";
@@ -101,6 +113,7 @@ internal static class GooseBargeSuites
                         $"{barge}'s death lets path{leg}_accelerate start at {clock:0.0} s");
                 }
                 ctx.Check(RunUntil("fly_the_goose", 300f), $"the goose takes off (fly_the_goose) at {clock:0.0} s");
+                EngineStillOn("the goose took off");
                 report.AppendLine($"goose at {goose.GlobalPosition}");
             }
             finally

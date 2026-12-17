@@ -125,10 +125,10 @@ internal sealed class NetPositionalStartLink
 
         // ⚠ Only the seat's own machine speaks for its button. A relayed or forged seat would
         // otherwise start a row for a human who never pressed.
-        _net.On<PositionalStartMessage>((peer, message) =>
+        _net.RequireSeatOwner<PositionalStartMessage>(message => message.Seat);
+        _net.On<PositionalStartMessage>((_, message) =>
         {
-            if (message.Kind == NetPositionalStart.AutoLandHeld && _net.PeerOfSeat(message.Seat) == peer
-                && SeatRig(message.Seat)?.Controller is { RemoteOwned: true } copy)
+            if (message.Kind == NetPositionalStart.AutoLandHeld && SeatRig(message.Seat)?.Controller is { RemoteOwned: true } copy)
             {
                 copy.RemoteAutoLand = message.Held;
             }

@@ -14,6 +14,7 @@ public sealed class SweepCadence
 {
     private bool _onParity;
     private Vector3? _skippedFrom;
+    private Vector3? _heldFrom;
 
     /// <summary>Back to the phase a fresh airframe starts on: the next step sweeps, from wherever
     /// it enters.</summary>
@@ -21,13 +22,21 @@ public sealed class SweepCadence
     {
         _onParity = false;
         _skippedFrom = null;
+        _heldFrom = null;
     }
 
+    /// <summary>Pins the next sweep's origin at <paramref name="from"/> until a sweep runs. The
+    /// first sweep after a ram's grace then spans the whole grace, against world and aircraft
+    /// alike (docs/org/flightModel.md, "Two per-object timers"). The earliest pin stands.</summary>
+    public void Hold(Vector3 from) => _heldFrom ??= from;
+
     /// <summary>Advances one sim step. <paramref name="entering"/> is the position the step
-    /// entered with, before the plant moved. Answers whether this step sweeps and, when it does,
-    /// the origin the sweep runs from: the pose the skipped step before it entered with, so the
-    /// carried motion is swept whole, or <paramref name="entering"/> itself right after a reset.</summary>
-    public bool Advance(Vector3 entering, out Vector3 from)
+    /// entered with, before the plant moved. Answers whether this step sweeps, and from where. The
+    /// origin is a held one, else the pose the skipped step before it entered with, so the carried
+    /// motion is swept whole. Right after a reset it is <paramref name="entering"/> itself.
+    /// A <paramref name="suppressed"/> step (a grace window) sweeps nothing and keeps a held
+    /// origin.</summary>
+    public bool Advance(Vector3 entering, out Vector3 from, bool suppressed = false)
     {
         _onParity = !_onParity;
         if (!_onParity)
@@ -37,8 +46,14 @@ public sealed class SweepCadence
             return false;
         }
 
-        from = _skippedFrom ?? entering;
+        from = _heldFrom ?? _skippedFrom ?? entering;
         _skippedFrom = null;
+        if (suppressed)
+        {
+            return false;
+        }
+
+        _heldFrom = null;
         return true;
     }
 }

@@ -88,7 +88,7 @@ internal static class XrRigSuites
             var reticle = new MeshInstance3D { Name = "xr-rig-reticle", SortingOffset = GunsightReticle.SortAfterGlassM };
             interior.AddChild(reticle);
             var glass = FirstOtherGeometry(interior, reticle);
-            var seated = new XrCockpit(interior);
+            var seated = new XrCockpit(interior, default, builder.InteriorEye);
             ctx.Check(seated.EyeInAircraft.IsEqualApprox(builder.CockpitCameraOffset),
                 $"with no offset the eye in the aircraft is the cockpit_camera marker {seated.EyeInAircraft}");
             rig.Place(flat.GlobalTransform, aircraft, Attitude, seated);
@@ -109,7 +109,7 @@ internal static class XrRigSuites
                 $"lowered, each geometry keeps the offset it was built with ({reticle.SortingOffset:0.##}, {glass?.SortingOffset ?? -1f:0.##})");
             interior.Visible = true;
             var aft = new VrCockpit(1f, 0.06f).EyeOffsetInAircraft;
-            var offset = new XrCockpit(interior, aft);
+            var offset = new XrCockpit(interior, aft, builder.InteriorEye);
             Vector3 offsetEye = aircraft.GlobalTransform * (builder.CockpitCameraOffset + aft);
             rig.Place(flat.GlobalTransform, aircraft, Attitude, offset);
             ctx.Check(head.GlobalPosition.DistanceTo(offsetEye) < EyeTol,

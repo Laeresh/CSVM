@@ -221,6 +221,7 @@ public class ParityLedgerTests
     /// docs/org/flightModel.md's "Parity ledger" are this file's output, so republishing them is a
     /// copy rather than a retype.</summary>
     [ExtractedDataFact]
+    [Trait("Tier", "Release")]
     public void PublishTheLedger()
     {
         System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;

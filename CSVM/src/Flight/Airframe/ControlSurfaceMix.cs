@@ -83,6 +83,18 @@ public struct ControlSurfaceMix
             _ => -RudderRad * input.Yaw * reverseAuthority,
         };
 
+    /// <summary>The angle a nose-mounted elevator (canard) takes: its slot with the pitch term
+    /// reversed, so it raises the nose. The roll differential stays, since the roll moment follows
+    /// the side. The original's yaw-π mount reverses both terms (docs/org/flightModel.md).</summary>
+    public readonly float CanardAngle(SurfaceSlot slot) => slot switch
+    {
+        // −(pitch ∓ roll) is the other side's slot negated, exact through the symmetric clamp and
+        // the linear smoother.
+        SurfaceSlot.ElevatorLeft => -_elevatorRight,
+        SurfaceSlot.ElevatorRight => -_elevatorLeft,
+        _ => this[slot],
+    };
+
     /// <summary>Steps every slot one frame toward its target.</summary>
     /// <param name="animate">The player-only guard: false leaves every slot untouched.</param>
     public void Advance(float dt, FlightInput input, float reverseAuthority, bool animate)

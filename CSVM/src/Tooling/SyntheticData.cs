@@ -199,15 +199,6 @@ public sealed class SyntheticTree
         return path;
     }
 
-    /// <summary>Copies the record at <paramref name="fixture"/> to <paramref name="relative"/> under
-    /// <see cref="Extracted"/>, and returns where it landed.</summary>
-    public string CopyFixture(string fixture, string relative)
-    {
-        string to = Under(relative);
-        File.Copy(Fixture(fixture), to, overwrite: true);
-        return to;
-    }
-
     /// <summary>Writes generated <paramref name="bytes"/> to <paramref name="relative"/> under
     /// <see cref="Extracted"/>.</summary>
     public void WriteBytes(string relative, byte[] bytes) => File.WriteAllBytes(Under(relative), bytes);

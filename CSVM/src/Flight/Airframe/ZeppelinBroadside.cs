@@ -88,8 +88,9 @@ public sealed class ZeppelinBroadside
     public ZeppelinDef Def { get; }
 
     /// <summary>The record's <c>cannon_fire_delay</c>, per CANNON, not per zeppelin
-    /// (decoded: each cannon sets its own next-fire time to now + delay).</summary>
-    public float FireDelaySeconds { get; }
+    /// (decoded: each cannon sets its own next-fire time to now + delay). A career base defence
+    /// shortens it by its gun deck's factor.</summary>
+    public float FireDelaySeconds { get; set; }
 
     /// <summary>All cannons, left side first, in record order.</summary>
     public IReadOnlyList<Cannon> Cannons { get; }

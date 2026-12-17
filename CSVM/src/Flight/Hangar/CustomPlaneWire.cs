@@ -1,3 +1,5 @@
+using System.Linq;
+using CSVM.Mech3;
 using CSVM.Net;
 
 namespace CSVM.Flight.Hangar;
@@ -47,6 +49,12 @@ public static class CustomPlaneWire
         build.Decals[0] = Decal(def.NoseDecal);
         build.Decals[1] = Decal(def.TailDecal);
         build.Decals[2] = Decal(def.WingDecal);
+        def.CustomDecals.CopyTo(build.CustomDecals, 0);
+
+        // A job's id means nothing on another machine, so the build names its look.
+        string node = def.FlownNode(ModPlanes.Current);
+        build.PaintJob = def.PaintHash ?? (PaintJobs.Current.Covering(def.PaintJob, node) is { } job
+            ? ReceivedPaint.Current.Own(PaintJobs.Current.Jobs[job], node) : null);
         return build;
     }
 
@@ -71,6 +79,7 @@ public static class CustomPlaneWire
             LeftHardpoints = build.LeftHardpoints,
             RightHardpoints = build.RightHardpoints,
             PaintPattern = build.PaintPattern,
+            PaintHash = build.PaintJob,
             NoseDecal = build.Decals[0],
             TailDecal = build.Decals[1],
             WingDecal = build.Decals[2],
@@ -93,9 +102,27 @@ public static class CustomPlaneWire
         {
             def.PaintColours[slot] = build.Colours[slot];
             def.PaintShades[slot] = build.Shades[slot];
+            def.CustomDecals[slot] = build.CustomDecals[slot];
         }
 
         return def.Clamp();
+    }
+
+    /// <summary>Whether <paramref name="build"/> weighs over its airframe's capacity, priced by the
+    /// hangar's own <see cref="HangarEconomy.Price(CustomPlaneDef, ModPlane)"/>. A stock seat never is.
+    /// The mod priced is the installed copy under the hash the session's <paramref name="mods"/> names.
+    /// A peer joins only holding every session mod under its hash, so every end prices one capacity.</summary>
+    public static bool Overweight(NetPlaneBuild? build, NetModSet? mods)
+    {
+        if (Def(build, mods) is not { } def)
+        {
+            return false;
+        }
+
+        var mod = def.ModAirframe is { } id && ModPlanes.Current.Find(id) is { } held
+            && mods!.Mods.Any(m => m.Id == id && string.Equals(m.Hash, held.Hash, System.StringComparison.OrdinalIgnoreCase))
+            ? held : null;
+        return HangarEconomy.Price(def, mod).Verdict == PurchaseVerdict.Overweight;
     }
 
     private static byte Byte(int value) => (byte)System.Math.Clamp(value, 0, byte.MaxValue);

@@ -231,6 +231,28 @@ public class TextureArchiveTests
         Assert.True(seen.Count >= 985, $"only {seen.Count} distinct colours for 1000 names");
     }
 
+    /// <summary>A borrowed texture comes in with its authored levels where the archive lacks it, and a name both
+    /// hold keeps the archive's own record.</summary>
+    [Fact]
+    public void ABorrowedTextureFillsOnlyWhatTheArchiveLacks()
+    {
+        using var archive = new TextureArchive(DecalSet());
+        var donor = new TextureSet("c1/rtexture15", System.Array.ConvertAll(new[] { "probe_plain", "tarmac01", "tarmac01_1" },
+            n => new TextureImage(n, null, 1, 1, AlphaClass.Full, 4, false, new byte[3])));
+        var own = archive.Lookup("probe_plain");
+
+        Assert.Equal(1, archive.AddBorrowed(donor, new[] { "probe_plain.tif", "tarmac01.tif", "absent.tif" }));
+        Assert.Same(own, archive.Lookup("probe_plain"));
+        Assert.Same(donor.Find("tarmac01"), archive.Lookup("tarmac01.tif"));
+        Assert.Same(donor.Find("tarmac01_1"), archive.Lookup("tarmac01_1"));
+        Assert.True(archive.IsAdditive("tarmac01"));
+        Assert.Null(archive.Lookup("absent"));
+
+        // A paint's texture takes the name over.
+        Assert.Equal(1, archive.AddBorrowed(donor, new[] { "probe_plain" }, takeOver: true));
+        Assert.Same(donor.Find("probe_plain"), archive.Lookup("probe_plain"));
+    }
+
     private static TextureSet DecalSet() => Set(
         ("00probe_zero", AlphaClass.None, 0),
         ("07probe_mark", AlphaClass.None, 0),

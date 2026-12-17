@@ -4,6 +4,10 @@
 # The stamp is keyed on CSVM/, CSVM.Tests/ and analysis/goldens/, so a commit that changes none of
 # them keeps the stamp of the commit before it. git reaches this through scripts/hooks/pre-push.
 #
+# It then runs the content gate against the commit main has on the remote, the range CI compares, so
+# an over-long comment is caught here and not after CI skipped its tests. That gate reads the working
+# tree, so a pushed commit that is not checked out is not read, and the hook says so.
+#
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 #
 # Usage:
@@ -40,6 +44,27 @@ function Get-UnstampedPushes {
     return $missing
 }
 
+# The content gate's exit code for each push to main, over what that push adds to the remote's main.
+# $Gate is swapped by the self-test.
+function Test-PushedContent {
+    param([string]$Root, [string[]]$Lines, [string]$Gate = (Join-Path $PSScriptRoot 'CheckCommitContent.ps1'))
+    foreach ($line in $Lines) {
+        $f = @($line.Trim() -split '\s+')
+        if ($f.Count -lt 4 -or $f[2] -ne $GuardedRef -or $f[1] -match '^0+$') { continue }
+        if ([string](git -C $Root rev-parse HEAD) -ne $f[1]) {
+            [Console]::Error.WriteLine("content checks skipped: $($f[1].Substring(0, 9)) is not checked out in $Root")
+            continue
+        }
+        # As CI: a new main, or a remote commit this clone lacks, falls back to the first parent.
+        $base = $f[3]
+        git -C $Root cat-file -e "$base^{commit}" 2>$null
+        if ($LASTEXITCODE) { $base = 'HEAD^' }
+        & $Gate -Root $Root -Against $base | ForEach-Object { [Console]::Error.WriteLine("$_") }
+        if ($LASTEXITCODE) { return $false }
+    }
+    return $true
+}
+
 function Invoke-SelfTest {
     $base = Join-Path ([IO.Path]::GetTempPath()) ('csvm-pushgreen-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     $script:passed = 0
@@ -61,6 +86,7 @@ function Invoke-SelfTest {
         $null = New-Item -ItemType Directory -Path $base -Force
         Invoke-Git init -q
         Write-Text 'CSVM/a.cs' 'class A { }'
+        Write-Text 'CSVM/a.cs.uid' 'uid://a'
         Write-Text 'CSVM.Tests/t.cs' 'class T { }'
         Write-Text 'analysis/goldens/manifest.json' '{}'
         Write-Text 'docs/x.md' 'x'
@@ -78,6 +104,7 @@ function Invoke-SelfTest {
         Write-Text 'CSVM/bin/x.dll' 'ignored'
         Assert-Row 'key      an ignored file keeps it' ((Get-TreeKey -Root $base -Paths $GreenKeyPaths) -eq $k1)
         Write-Text 'CSVM/b.cs' 'class B { }'
+        Write-Text 'CSVM/b.cs.uid' 'uid://b'
         $k2 = Get-TreeKey -Root $base -Paths $GreenKeyPaths
         Assert-Row 'key      an untracked file under the paths moves it' ($k2.Length -eq 40 -and $k2 -ne $k1)
         $status = @(git -C $base status --porcelain)
@@ -101,6 +128,17 @@ function Invoke-SelfTest {
         Assert-Row 'hook     an unstamped commit does not' (@(Get-UnstampedPushes -Root $base -Lines @("refs/heads/main $first refs/heads/main $zero"))[0] -eq $first)
         Assert-Row 'hook     another branch is not checked' (@(Get-UnstampedPushes -Root $base -Lines @("refs/heads/wip $first refs/heads/wip $zero")).Count -eq 0)
         Assert-Row 'hook     deleting main pushes nothing' (@(Get-UnstampedPushes -Root $base -Lines @("(delete) $zero refs/heads/main $first")).Count -eq 0)
+
+        $gate = Join-Path $base 'gate.ps1'
+        Write-Text 'gate.ps1' 'param($Root, $Against) if ($Against -eq $env:PUSH_TEST_BAD) { exit 2 }; exit 0'
+        $env:PUSH_TEST_BAD = $first
+        Assert-Row 'content  a bad comment since the remote blocks' (-not (Test-PushedContent -Root $base -Lines @("refs/heads/main $docs refs/heads/main $first") -Gate $gate))
+        Assert-Row 'content  a clean range passes' (Test-PushedContent -Root $base -Lines @("refs/heads/main $docs refs/heads/main $second") -Gate $gate)
+        Assert-Row 'content  another branch is not checked' (Test-PushedContent -Root $base -Lines @("refs/heads/wip $docs refs/heads/wip $first") -Gate $gate)
+        $env:PUSH_TEST_BAD = 'HEAD^'
+        Assert-Row 'content  a new main compares with the first parent' (-not (Test-PushedContent -Root $base -Lines @("refs/heads/main $docs refs/heads/main $zero") -Gate $gate))
+        Remove-Item -LiteralPath $gate -Force
+        $env:PUSH_TEST_BAD = $null
 
         # The entry point, as git runs it: the lines on stdin, the pushed repository as the directory.
         $self = Join-Path $PSScriptRoot 'CheckPushGreen.ps1'
@@ -150,7 +188,11 @@ if ($Commit) {
 if (-not [Console]::IsInputRedirected) { exit 0 }
 $lines = @([Console]::In.ReadToEnd() -split "`n" | Where-Object { $_.Trim() })
 $missing = @(Get-UnstampedPushes -Root $root -Lines $lines)
-if ($missing.Count -eq 0) { exit 0 }
+if ($missing.Count -eq 0) {
+    if (Test-PushedContent -Root $root -Lines $lines) { exit 0 }
+    [Console]::Error.WriteLine('BLOCKED: the content checks fail on what this push adds to main, as CI would. Fix it, or push --no-verify.')
+    exit 1
+}
 foreach ($sha in $missing) {
     [Console]::Error.WriteLine("BLOCKED: $($sha.Substring(0, 9)) is pushed to main with no green stamp: its CSVM/, CSVM.Tests/ and")
     [Console]::Error.WriteLine('analysis/goldens/ have not passed the complete battery on this machine.')

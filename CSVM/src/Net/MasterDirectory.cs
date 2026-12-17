@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using CSVM.Utils;
 
 namespace CSVM.Net;
 
@@ -153,8 +154,8 @@ public sealed class MasterDirectory
         }
 
         Fault = done.Exception?.GetBaseException().Message is { Length: > 0 } why
-            ? $"the master server did not answer: {why}"
-            : "the master server's answer was not a games list";
+            ? Lines.Format("net.master_no_answer", why)
+            : Lines.Text("net.master_bad_answer");
         return Fault != before || _games.Count != count;
     }
 

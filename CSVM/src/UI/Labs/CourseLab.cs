@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
@@ -40,6 +41,9 @@ public sealed partial class CourseLab : Node
     private const float FlySeconds = 0.6f;
     private const float FlyBackShare = 2.5f;
     private const float FlyBackM = 30f;
+
+    // The most laps the type list offers. A file may ask up to Course.MostLaps.
+    private const int EditorMostLaps = 10;
     private const float FlyRise = 0.3f;
 
     private const int SequenceWidth = 280;
@@ -59,6 +63,7 @@ public sealed partial class CourseLab : Node
     private LineEdit? _name;
     private LineEdit? _title;
     private MenuButton? _planes;
+    private OptionButton? _type;
     private Label? _info;
     private Label? _selectedTitle;
     private Control? _selected;
@@ -110,6 +115,8 @@ public sealed partial class CourseLab : Node
         PylonGate,
 
         BalloonRing,
+
+        TowerGate,
 
         StartPoint,
     }
@@ -386,7 +393,7 @@ public sealed partial class CourseLab : Node
         }
         else
         {
-            Draft.Place(Place == PlaceKind.PylonGate ? CourseGateKind.PylonGate : CourseGateKind.BalloonRing, ground, heading);
+            Draft.Place(Place switch { PlaceKind.PylonGate => CourseGateKind.PylonGate, PlaceKind.BalloonRing => CourseGateKind.BalloonRing, _ => CourseGateKind.TowerGate }, ground, heading);
         }
 
         return true;
@@ -489,6 +496,13 @@ public sealed partial class CourseLab : Node
 
     private static string Format(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
+    private static string KindName(CourseGateKind kind) => kind switch
+    {
+        CourseGateKind.PylonGate => "pylon gate",
+        CourseGateKind.BalloonRing => "balloon ring",
+        _ => "tower gate",
+    };
+
     private static Button Named(Button button, string name)
     {
         button.Name = name;
@@ -544,7 +558,7 @@ public sealed partial class CourseLab : Node
             _visuals.QueueFree();
         }
 
-        _visuals = CourseVisuals.Build(Draft.Course, withStart: true);
+        _visuals = CourseVisuals.Build(Draft.Course, withStart: true, solid: false);
         _visuals.Visible = _open;
         AddChild(_visuals);
         if (Draft.Selected is { } gate)
@@ -632,10 +646,11 @@ public sealed partial class CourseLab : Node
         _title.TextSubmitted += _ => _title.ReleaseFocus();
         box.AddChild(_title);
         box.AddChild(PlaneChecks());
+        box.AddChild(TypePick());
 
         box.AddChild(new Label { Text = "LEFT CLICK PLACES", Modulate = Amber });
         var place = new OptionButton { Name = "place_kind", FocusMode = Control.FocusModeEnum.None };
-        foreach (string kind in new[] { "Nothing (click selects)", "Pylon gate", "Balloon ring", "Start point" })
+        foreach (string kind in new[] { "Nothing (click selects)", "Pylon gate", "Balloon ring", "Tower gate", "Start point" })
         {
             place.AddItem(kind);
         }
@@ -774,9 +789,9 @@ public sealed partial class CourseLab : Node
             for (int i = 0; i < course.Sequence.Count; i++)
             {
                 var entry = course.Sequence[i];
-                bool pylons = course.Gates.First(g => g.Id == entry.GateId).Kind == CourseGateKind.PylonGate;
+                string kind = KindName(course.Gates.First(g => g.Id == entry.GateId).Kind);
                 int index = i;
-                var row = Btn($"{i + 1}.  {entry.GateId}  {(pylons ? "pylon gate" : "balloon ring")}  "
+                var row = Btn($"{i + 1}.  {entry.GateId}  {kind}  "
                     + (entry.Direction == GateDirection.Forward ? "forward" : "reverse"), () => ChooseEntry(index));
                 row.Name = $"row_{i}";
                 row.Flat = true;
@@ -882,6 +897,11 @@ public sealed partial class CourseLab : Node
             _planes.Text = course.Planes == null ? "Planes: every one" : $"Planes: {course.Planes.Count} of {popup.ItemCount}";
         }
 
+        if (_type != null)
+        {
+            _type.Selected = TypeItem(course.Laps);
+        }
+
         var s = course.Start;
         _info.Text = $"{course.Name}: {course.Gates.Count} gate(s), {course.Sequence.Count} sequence entr{(course.Sequence.Count == 1 ? "y" : "ies")}"
             + $"\nstart ({Format(s.Position.X)}, {Format(s.Position.Y)}, {Format(s.Position.Z)}) heading {Format(s.HeadingDeg)}";
@@ -889,10 +909,9 @@ public sealed partial class CourseLab : Node
         _selected!.Visible = gate != null;
         if (gate != null)
         {
-            bool pylons = gate.Kind == CourseGateKind.PylonGate;
-            _selectedTitle!.Text = $"SELECTED  {gate.Id}, {(pylons ? "pylon gate" : "balloon ring")}";
-            _pylonRows!.Visible = pylons;
-            _ringRows!.Visible = !pylons;
+            _selectedTitle!.Text = $"SELECTED  {gate.Id}, {KindName(gate.Kind)}";
+            _pylonRows!.Visible = !gate.IsRing;
+            _ringRows!.Visible = gate.IsRing;
             _syncing = true;
             Show("pylon_width", gate.Width);
             Show("pylon_height", gate.Height);
@@ -948,6 +967,33 @@ public sealed partial class CourseLab : Node
 
         popup.IndexPressed += i => Draft.SetAdmitted((int)i, !popup.IsItemChecked((int)i));
         return _planes;
+    }
+
+    // Time trial, or a lap race of 2 to EditorMostLaps laps.
+    private Control TypePick()
+    {
+        _type = new OptionButton { Name = "course_type", FocusMode = Control.FocusModeEnum.None };
+        _type.AddItem("Time trial", 1);
+        for (int laps = 2; laps <= EditorMostLaps; laps++)
+        {
+            _type.AddItem($"Race, {laps} laps", laps);
+        }
+
+        _type.ItemSelected += i => Draft.SetLaps(_type.GetItemId((int)i));
+        return _type;
+    }
+
+    // The type list's row for `laps`, adding one for a file's count past the list's end.
+    private int TypeItem(int laps)
+    {
+        int row = _type!.GetItemIndex(laps);
+        if (row < 0)
+        {
+            _type.AddItem($"Race, {laps} laps", laps);
+            row = _type.GetItemIndex(laps);
+        }
+
+        return row;
     }
 
     private Button Btn(string text, Action pressed)

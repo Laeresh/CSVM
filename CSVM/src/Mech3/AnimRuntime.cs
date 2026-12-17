@@ -35,6 +35,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="AnimDefinition.NodeRefs"/>).</summary>
     public static readonly StringName IndexMeta = "cs_index";
 
+    /// <summary>Metadata key SceneBuilder stamps on a node the remake appended (<see cref="GameZNode.Appended"/>). Its
+    /// <see cref="IndexMeta"/> is no compiled pointer, so the runtime indexes it by name alone.</summary>
+    public static readonly StringName AppendedMeta = "cs_appended";
+
     /// <summary>Pool-slot metadata key the effect-template pool stamps on each slot container
     /// (<c>WorldEffectsFactory.BuildWorldEffectsRuntime</c>): every staged template copy lives
     /// under exactly one of them, and the slot is what keeps one call's copy of a template apart
@@ -49,7 +53,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         "ObjectActiveState", "ObjectTranslateState", "ObjectRotateState", "ObjectScaleState",
         "ObjectMotionFromTo", "ObjectOpacityState", "ObjectOpacityFromTo", "ObjectMotion",
-        "ObjectMotionSiScript", AnimDefinition.AllNamesKind, "Loop", "If", "Elseif", "Else", "Endif", "CallSequence",
+        "ObjectMotionSiScript", AnimDefinition.AllNamesKind, "Loop", "If", "Elseif", "Else", "Endif", "CallSequence", "DetonateWeapon",
         "StopSequence", "CallAnimation", "StopAnimation", "InvalidateAnimation", "ResetAnimation",
         "PufferState",
         "LightState", "LightAnimation", "SoundNode", "Sound", "ObjectAddChild", "ObjectDeleteChild",
@@ -72,6 +76,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// drops under it and unrelated definitions anchor onto whatever generic child the subtree
     /// owns. Suppressed lifts are counted and reported, never silently dropped.</summary>
     public bool SuppressRootLift;
+
+    /// <summary>A generated world's volcano: the chapter def whose puffers emit at its vent, a world point, in place of the
+    /// chapter's own crater (PLAN-generated-biomes B10). Null everywhere else.</summary>
+    public (string Def, Vector3 At)? PufferMove;
 
     /// <summary>Refuses a COLLISION's damage on a struck destructible while the contact itself
     /// stands. Wired to <c>ZeppelinRuntime.GateCollisionDamage</c> so a rammed gasbag takes
@@ -170,6 +178,17 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="ResetDestructible"/> heals an object whose damage-stage sputter loops for as long
     /// as its host stays active, so the reset itself must end it.</summary>
     public Action<string>? ExternalEffectStop;
+
+    /// <summary>Takes a <c>CALL_ANIMATION</c> whose OPERAND_NODE resolved to the given node before
+    /// this runtime starts it, returning true when it handled the call. The cutscene host sets it on
+    /// the world runtime. The <c>player</c> marker there carries none of the flown aircraft's nodes,
+    /// so a call aimed at it must reach the aircraft's own rig.</summary>
+    public Func<string, Node3D, bool>? OperandCall;
+
+    /// <summary>Called with a pooled copy this runtime is about to move to a new call site. Effects
+    /// the external runtime placed to follow that copy stay at the old site. The original's fresh
+    /// per-call copy never moves at all (#443).</summary>
+    public Action<Node3D>? CopyMoving;
 
     /// <summary>Washes the picture from one RGBA to another, driven by <c>FBFX_COLOR_FROM_TO</c>.
     /// The arguments are <c>(from, to, run_time, origin, radius²)</c>; the radius is metres SQUARED,
@@ -377,6 +396,16 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// ⚠ Drive the copy, never the def's whole <see cref="TemplateStage{TNode}.RootsFor"/>.</summary>
     internal Func<string, Node3D, object?, Node3D?>? ResolveLibraryRoot;
 
+    /// <summary>Bursts a weapon, by id, at a world point: <c>DETONATE_WEAPON</c>. Assigned by the
+    /// session beside its projectile pool; null (a lab, a headless view) counts the event instead.</summary>
+    internal Action<string, Vector3>? DetonateWeaponSink;
+
+    /// <summary>Whether an ending definition runs the original's end step: RESET_STATE after
+    /// RESET_TIME, and removing a library copy a call placed in the world. Decode:
+    /// docs/org/sequences.md, "What a definition does when it ends". Set on the mission world's
+    /// runtime alone; the effects and crash runtimes reset and hide their copies their own way.</summary>
+    internal bool EndsDefinitions;
+
     /// <summary>The world-space velocity an <c>IMPACT_FORCE</c> launch adds, transformed into the
     /// launched node's parent frame. Written only by <c>Callback 16</c>, which is the original's
     /// only single-player path to it, and taken WHOLE: the original applies no fraction anywhere
@@ -484,6 +513,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // their callees (HoldOpenIfWaiting).
     private readonly List<AnimInstance> _heldOpen = new();
 
+    // RESET_TIME and the template-root removal, read only when EndsDefinitions is set.
+    private readonly DefinitionEnds _ends;
+
+    // Each ended definition's light and dynamic sound names, gathered once (EndTableOf).
+    private readonly Dictionary<AnimDefinition, (List<string> Lights, List<string> Sounds)> _endTables = new();
+
     // _instances as a set, for the walks' per-instance liveness test. ⚠ Every Add, Remove and Clear
     // of _instances updates it too; a missed site advances a stopped instance or skips a live one.
     private readonly HashSet<AnimInstance> _live = new();
@@ -519,6 +554,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     private readonly HashSet<AnimDefinition> _everStarted = new();
 
     private readonly Dictionary<string, int> _unhandled = new(StringComparer.Ordinal);
+
+    // Each PufferMove event's payload with its offset moved to the vent, by the authored payload.
+    private readonly Dictionary<AnimData, AnimData> _moved = new(ReferenceEqualityComparer.Instance);
 
     // WAIT_FOR_COMPLETION: callee name -> how many holds it took. NAMES, not just a total: a hold's
     // whole effect is to keep a caller's sequence (and therefore its instance) alive longer, so it
@@ -600,6 +638,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // The subset deferred from the mission startanim list because their call target is library
     // content. Ordinary ON_STARTUP range defs must retain their old call-resolution behavior.
     private readonly HashSet<AnimDefinition> _rangeLibraryCallDefs = new();
+
+    // The subset a mission trigger parked. Its late start runs as the trigger's own would have:
+    // inside the trigger depth, which times SI scripts and leaves the trigger's owner claim alone.
+    private readonly HashSet<AnimDefinition> _rangeMissionTriggerDefs = new();
 
     // Host-decided PLAYER_RANGE gates that opened in this advance, by gate name: the definition, the
     // anchor and the opening's seat. The branch's first call whose closure raises a code spends one.
@@ -765,6 +807,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     internal AnimRuntime(TemplateStage<Node3D> stage)
     {
         _templateStage = stage;
+        _ends = new DefinitionEnds(() => _root, (def, anchor) =>
+        {
+            // ⚠ The reset rewinds a call copy's nodes to its call site. An effect riding one, such
+            // as a landed bomb's splash, must stay at the burst.
+            if (anchor != null && _ends!.IsCopy(anchor))
+                CopyMoving?.Invoke(anchor);
+            ApplyInstant(def.ResetState!.Events, def, anchor);
+        });
         _resolver = new NameResolver<Node3D>(Node3DIdentity.Instance, _templateStage.RootsFor, IsInstanceValid,
             StagingAdmits, StagedCopyRootOf)
         {
@@ -780,8 +830,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             NameOf,
             s => IndexWorld(s, indexByPointer: false),
             ApplyResetStatesWithin);
-        _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, RunDeathSlot,
-            DamageNodeOf);
+        _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, DamageNodeOf);
     }
 
     /// <summary>Raised the first time a name query hands a node out, this runtime's own or a caller's
@@ -1098,10 +1147,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         PlayCore(animName, fallbackAnchor, applyReset, scope: null, park: null);
 
     /// <summary>Starts a mission trigger and lets its immediate <c>CALL_ANIMATION</c> and
-    /// <c>OBJECT_ADD_CHILD</c> closure materialize library-root actors. Use for authored runtime
-    /// gates such as <c>landings.zrd</c> rows and the objective script's <c>WAKE_ANIM</c>, never
-    /// for ambient bootstrap or the animation debugger. <paramref name="fallbackAnchor"/> is
-    /// <see cref="Play"/>'s: the anchor a placeless definition runs on.</summary>
+    /// <c>OBJECT_ADD_CHILD</c> closure materialize library-root actors. For runtime gates such as
+    /// <c>landings.zrd</c> rows and <c>WAKE_ANIM</c>, never the bootstrap or the debugger. An
+    /// out-of-band <c>EXECUTION_BY_RANGE</c> definition is parked, not returned, until a player
+    /// enters its band. <paramref name="fallbackAnchor"/> is <see cref="Play"/>'s.</summary>
     public List<(AnimDefinition Def, Node3D? Anchor)> PlayMissionTrigger(string animName,
         Node3D? fallbackAnchor = null)
     {
@@ -1119,7 +1168,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _missionCallDepth++;
         try
         {
-            return Play(animName, fallbackAnchor);
+            return PlayCore(animName, fallbackAnchor, applyReset: true, scope: null, ParkOutOfBand,
+                refuseLive: true);
         }
         finally
         {
@@ -1233,6 +1283,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         if (!_ambientStarted)
             return;
+        var keptLights = KeptLightsByAnchor(keepAnim);
         for (int i = _instances.Count - 1; i >= 0; i--)
         {
             var inst = _instances[i];
@@ -1240,7 +1291,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 continue;
             _instances.RemoveAt(i);
             _live.Remove(inst);
-            TearDownResourcesOf(inst.Def, inst.Anchor);
+            // ⚠ Never the kept definition's lights, though they share the anchor or a name: it
+            // plays on at its playhead.
+            var keep = keptLights[inst.Anchor];
+            TearDownResourcesOf(inst.Def, inst.Anchor, keepLights: keep);
+            // Ambient off returns the quiet stage, so it also drops lights ended definitions left on.
+            Light.DiscardAllExcept(inst.Anchor, keep);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
         // Re-quiet the torn-down defs' nodes: re-apply their RESET_STATE base poses (the same
@@ -1261,6 +1317,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _ambientStarted = false;
         Log.Info("anim", $"anim: ambient stopped, {_instances.Count} live instance(s) kept, {Motions.Count} live motion(s)");
     }
+
 
     /// <summary>Hard-stops everything this runtime created and re-applies every anchored
     /// definition's RESET_STATE: the per-player crash runtime's respawn. The caller re-homes any
@@ -1299,6 +1356,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         IndexWorld(subtree);   // appends the subtree's nodes to the resolver (name + gamez index)
         ApplyResetStatesWithin(subtree);
     }
+
+    /// <summary>Indexes a subtree's names alone, as <see cref="IndexSpawnedCopy"/> does. A copy whose node names a
+    /// chapter definition matches by accident takes no pool and no RESET_STATE.</summary>
+    public void IndexNames(Node3D subtree) => IndexWorld(subtree, indexByPointer: false);
 
     /// <summary>Indexes a further copy of a chapter library root built after the bootstrap (a
     /// spawned surface vehicle): by name only, since every copy carries the same compiled indices
@@ -1580,6 +1641,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Sounds?.Tick();
         SweepEffectTtls(dt);
         _templateStage.Sweep();
+        if (_ends.HasPending)
+            _ends.Tick(dt);
+        // Every runtime settles, since the start gate reads a held caller as running.
+        if (_heldOpen.Count > 0)
+            SettleHeldOpen();
         TickDeferredByRange();
         if (DebugMotions)
             LogMotions(dt);
@@ -1716,6 +1782,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <c>CALLBACK</c>, since a row definition can end before the callee carrying its handoff.</summary>
     public IReadOnlyList<AnimDefinition> CallClosureOf(string animName) =>
         _program.Subset(animName).Defs;
+
+    /// <summary>Stops every placed template following <paramref name="site"/> or a node under it;
+    /// each holds where it stands. The far end of another runtime's <see cref="CopyMoving"/>.</summary>
+    public void ReleaseFollowersOf(Node3D site) =>
+        _templateStage.Unfollow(s => s == site || site.IsAncestorOf(s));
 
     /// <summary>Stages the named effect at a world point: each matching template root moves onto it,
     /// then the definition starts. The basis is <paramref name="orient"/>, or <paramref name="callOrient"/>
@@ -1972,6 +2043,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // needs: the verb carries a rectangle and no name at all.
     internal Node3D? FindNodeByIndex(int gamezIndex) => _resolver.ByGamezIndex(gamezIndex);
 
+    // What a compiled pointer binds, the sole indexed copy carrying it included, which FindNodeByIndex leaves out.
+    internal Node3D? ClaimedByIndex(int gamezIndex) => _resolver.ClaimedNode(gamezIndex, string.Empty, null);
+
     // The subtree toggle by gamez node index, which is how the mission script's area verb reaches
     // its selection: it names no node at all. A node the world build never created is skipped,
     // exactly as an unresolved name is.
@@ -1982,6 +2056,22 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             SetSubtreeActive(node, active);
         }
     }
+
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <see cref="AnimProgram.AdmittedResets"/> and of the loaded definitions named in <paramref name="loaded"/>.
+    /// That is the admitted mission's quiet-stage pose for a hull built here without its definitions,
+    /// put back after the hull's switch-on undid the bootstrap's. Returns how many definitions anchored there.</summary>
+    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> loaded) =>
+        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Concat(loaded.SelectMany(_program.ByAnimName)));
+
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <paramref name="defs"/>, another mission's definitions this world did not load. That is the
+    /// quiet-stage pose that mission gives a hull built here. Returns how many anchored there.</summary>
+    internal int ApplyResetsWithin(Node3D subtree, IEnumerable<AnimDefinition> defs) => ApplyResetStatesWithin(subtree, defs);
+
+    /// <summary>Names a library root the world build staged at the world root. A definition rooted
+    /// on it then removes it as it ends, as with a call's library copy.</summary>
+    internal void MarkWorldCopy(Node3D root) => _ends.Mark(root);
 
     /// <summary>Indexes one pooled copy of a library-root call template: everything
     /// <see cref="IndexStage"/> does, except the resolver's by-index map.
@@ -2002,50 +2092,57 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <summary>Starts a definition on one anchor (null resolves its node names globally), running
     /// every sequence that is not ACTIVATION ON_CALL. Starting a def already live on the same
     /// anchor restarts it; CALL_ANIMATION deliberately does not take this path for a running
-    /// animation. <paramref name="protectSelfInvalidate"/> is the death path's opt-in against a
-    /// same-name self stop tearing this burst's own instance down; keep it off elsewhere
-    /// (<see cref="_startingInstances"/>).</summary>
-    internal void Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false)
+    /// animation. The death burst sets <paramref name="protectSelfInvalidate"/> against a same-name
+    /// self stop (<see cref="_startingInstances"/>). False when a gate refused.</summary>
+    internal bool Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false)
     {
         // ⚠ Keep the depth bound. CALL_ANIMATION chains are data and some chapters author cycles,
         // which recurse until the stack dies, since a start fires its t=0 events immediately.
         if (_startDepth >= MaxStartDepth)
         {
             Count("CallAnimation(depth limit)");
-            return;
+            return false;
         }
         // ⚠ Keep this refusal; it is where INVALIDATE_ANIMATION's whole effect lands. Without it a
         // def that invalidated itself would still re-run on the next call.
         if (_invalidated.Contains(def))
         {
             Count("Start(invalidated)");
-            return;
+            return false;
         }
         // The node-state prerequisite is the data's own fork: CM07's hangar drop calls both camera
         // legs and lets hdrop_direction's state pick one, so an unmet leg is skipped in silence,
         // the way the hull-death gate is.
-        if (!NodePrerequisitesMet(def, anchor))
+        if (!PrerequisitesMet(def, anchor, checkAnims: false, checkNodes: true))
         {
             Count("Start(prerequisite unmet)");
-            return;
+            return false;
         }
         // ⚠ Do not tear down the live resources on a restart; the new instance re-establishes them
         // idempotently, and tearing down rebuilds every one of them instead. A caller that wants
         // them cleared calls Stop directly.
         RemoveInstances(def.AnimName, anchor, tearDown: false);
         _everStarted.Add(def);
+        if (EndsDefinitions)
+            _ends.Started(def, anchor);
         var inst = new AnimInstance(def, anchor);
         foreach (var seq in def.Sequences.Where(s => !s.OnCallOnly))
             inst.AddRunner(seq);
         if (inst.Finished)
-            return;
+        {
+            // Every sequence ON_CALL: FUN_004ecd20's first update finds none in state 0 or 1 and
+            // ends it (004ecd29, 004ecf95).
+            EndDefinition(def, anchor);
+            return true;
+        }
         AddLive(inst);
         // A call made by the tick's own walk hands its callee to the drain that closes the walk;
         // everything else fires whatever is due at t=0 immediately, so instantaneous sequences
         // (zepstate's active-state roster) settle during the build rather than one frame later.
         if (QueueFirstAdvance(inst, protectSelfInvalidate))
-            return;
+            return true;
         AdvanceStarted(inst, protectSelfInvalidate);
+        return true;
     }
 
     /// <summary>Stops every live instance and clears the effect-TTL list, a full reset of what
@@ -2244,7 +2341,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (Retirable(inst) && _live.Remove(inst))
         {
             _instances.Remove(inst);
-            HoldOpenIfWaiting(inst);
+            if (!HoldOpenIfWaiting(inst))
+                EndNaturally(inst);
+            // Discards its emitters: no FinishEffectInstance follows here to end their emission.
             FinishInputGoverned(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
@@ -2388,6 +2487,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _rangeDeferred.Clear();
         _rangeOriginLocal.Clear();
         _rangeLibraryCallDefs.Clear();
+        _rangeMissionTriggerDefs.Clear();
         foreach (var def in _program.Defs.Where(d => d.OnStartup))
             foreach (var anchor in Anchors(def))
             {
@@ -2421,16 +2521,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return (startupRun, ran, missing);
     }
 
-    // Play's one loop. scope keeps only anchors at or under it. park is asked after the reset, and
-    // a true answer withholds that instance's start.
+    // Play's one loop. scope keeps only anchors at or under it. With a park, an instance already
+    // parked is refused before its reset; park is asked after the reset, and true withholds the start.
+    // With refuseLive, a live placed instance is refused rather than restarted.
     private List<(AnimDefinition Def, Node3D? Anchor)> PlayCore(string animName, Node3D? fallbackAnchor,
-        bool applyReset, Node3D? scope, Func<AnimDefinition, Node3D?, bool>? park)
+        bool applyReset, Node3D? scope, Func<AnimDefinition, Node3D?, bool>? park, bool refuseLive = false)
     {
         var started = new List<(AnimDefinition Def, Node3D? Anchor)>();
         foreach (var def in _program.ByAnimName(animName))
         {
             var anchors = Anchors(def);
-            if (anchors.Count == 0)
+            // ⚠ A placeless def is a template outside the world, which the original clones rather than
+            // refuses (bit 0x100). With one instance per anchor, it keeps the restart.
+            bool placed = anchors.Count > 0;
+            if (!placed)
             {
                 // A placeless def (its NAME resolves nothing) falls back to the caller's staging
                 // anchor, such as the animation debugger's dummy. Null is global resolution, the
@@ -2440,6 +2544,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             foreach (var anchor in anchors)
             {
                 if (scope != null && (anchor == null || (anchor != scope && !scope.IsAncestorOf(anchor))))
+                    continue;
+                // A parked definition is a started one waiting on its band, and the original refuses
+                // a call onto a running definition before its reset (FUN_004ed8c0).
+                if (park != null && anchor != null && IsRangeParked(def, anchor))
+                    continue;
+                if (refuseLive && placed && IsRunning(def, anchor))
                     continue;
                 // ⚠ Pass applyReset:false for the crash trigger; its reset restores the healthy
                 // panels and hides the wreck. Re-posing IS the reset, so it clears the invalidation
@@ -2469,6 +2579,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return true;
     }
 
+    // A mission trigger's park. The original steps a called EXECUTION_BY_RANGE definition only while a
+    // player is in its band, so a call from out of band waits for proximity.
+    private bool ParkOutOfBand(AnimDefinition def, Node3D? anchor) =>
+        def.ByRange && anchor != null && ParkRangedCall(def, anchor, missionTrigger: true);
+
     // A CALL_ANIMATION onto a range-gated cutscene definition: the call ARMS it, and the player
     // reaching its band is what runs it. ⚠ Measure from the callee's OWN anchor, the way the
     // bootstrap deferral does; a call with no target site would otherwise measure from whatever
@@ -2479,28 +2594,43 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             return false;
         var anchors = Anchors(target);
         var anchor = anchors.Count > 0 ? anchors[0] : fallbackAnchor;
-        if (anchor == null)
-            return false;
+        return anchor != null && ParkRangedCall(target, anchor, missionTrigger: false);
+    }
+
+    private bool IsRangeParked(AnimDefinition def, Node3D anchor)
+    {
         foreach (var (deferred, at) in _rangeDeferred)
-            if (ReferenceEquals(deferred, target) && ReferenceEquals(at, anchor))
+            if (ReferenceEquals(deferred, def) && ReferenceEquals(at, anchor))
                 return true;
+        return false;
+    }
+
+    // The call-time band read both call paths share. In band, the deciding end claims the start and
+    // the call runs it. Out of band, or on a guest that waits for the host's verdict, it is parked.
+    // A parked mission trigger later starts under the trigger's own conditions.
+    private bool ParkRangedCall(AnimDefinition def, Node3D anchor, bool missionTrigger)
+    {
+        if (IsRangeParked(def, anchor))
+            return true;
         // A guest never reads a host-decided band against its own field: it waits for the host's word.
-        bool followsHost = FollowsHost(target);
+        bool followsHost = FollowsHost(def);
         int seat = -1;
         float d2 = followsHost ? float.MaxValue : NearestPlayerDistanceSquared(RangeOriginOf(anchor), out seat);
-        if (!followsHost && d2 >= target.RangeMin && d2 <= target.RangeMax)
+        if (!followsHost && def.InBand(d2))
         {
             // Already in the band: the call runs it now, and the seat standing there owns it.
-            ClaimRangeStart(target, anchor, seat);
+            ClaimRangeStart(def, anchor, seat);
             return false;
         }
-        _rangeDeferred.Add((target, anchor));
-        _rangeLibraryCallDefs.Add(target);
+        _rangeDeferred.Add((def, anchor));
+        (missionTrigger ? _rangeMissionTriggerDefs : _rangeLibraryCallDefs).Add(def);
         _rangeCheckCells.Clear(); // force a sweep on the next Advance
+        string name = def.AnimName ?? def.Name;
+        string verb = missionTrigger ? "woken" : "armed by call";
         if (followsHost)
-            Log.Info("anim", $"anim: '{name}' armed by call, waiting for the host's EXECUTION_BY_RANGE verdict");
+            Log.Info("anim", $"anim: '{name}' {verb}, waiting for the host's EXECUTION_BY_RANGE verdict");
         else
-            Log.Info("anim", $"anim: '{name}' armed by call at {Mathf.Sqrt(d2):0} m, waiting for EXECUTION_BY_RANGE ({Mathf.Sqrt(target.RangeMax):0} m)");
+            Log.Info("anim", $"anim: '{name}' {verb} at {Mathf.Sqrt(d2):0} m, waiting for EXECUTION_BY_RANGE ({Mathf.Sqrt(def.RangeMax):0} m)");
         return true;
     }
 
@@ -2605,6 +2735,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 _rangeOriginLocal.Remove(anchor);
                 continue;
             }
+            // A parked mission trigger already named its owner when it was called.
+            bool trigger = _rangeMissionTriggerDefs.Contains(def);
             if (FollowsHost(def))
             {
                 string gate = RangeGateName(def, anchor);
@@ -2614,7 +2746,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 int? seat = RangeGates.HostSeat?.Invoke(gate);
                 Log.Info("anim", $"anim: EXECUTION_BY_RANGE passed by the host - starting {def.AnimName ?? def.Name} for seat {seat ?? -1}");
                 // Before the start, for PlayMissionTrigger's reason: the first CALLBACK can land inside it.
-                if (seat is { } owner && def.AnimName is { } name)
+                if (!trigger && seat is { } owner && def.AnimName is { } name)
                     RangeTriggerOwner?.Invoke(name, owner);
             }
             else
@@ -2622,15 +2754,17 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 if (!moved)
                     continue;
                 int nearest = NearestOf(positions, RangeOriginOf(anchor), out float d2);
-                if (d2 < def.RangeMin || d2 > def.RangeMax)
+                if (!def.InBand(d2))
                     continue;
                 _rangeDeferred.RemoveAt(i);
                 Log.Info("anim", $"anim: EXECUTION_BY_RANGE reached - starting {def.AnimName ?? def.Name} at {Mathf.Sqrt(d2):0} m (range {Mathf.Sqrt(def.RangeMax):0} m)");
-                ClaimRangeStart(def, anchor, nearest);
+                ClaimRangeStart(def, anchor, trigger ? -1 : nearest);
             }
             bool libraryCalls = _rangeLibraryCallDefs.Contains(def);
             if (libraryCalls)
                 _rangeCallDepth++;
+            if (trigger)
+                _missionCallDepth++;
             try
             {
                 Start(def, anchor);
@@ -2639,6 +2773,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             {
                 if (libraryCalls)
                     _rangeCallDepth--;
+                if (trigger)
+                    _missionCallDepth--;
             }
         }
     }
@@ -2653,7 +2789,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         void Walk(Node3D n, Node3D? parent)
         {
             var srcName = n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
-            int? gamezIndex = n.HasMeta(IndexMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
+            // No index at all for an appended node: SoleStagedCopy reads a row's index even off the pointer map.
+            int? gamezIndex = n.HasMeta(IndexMeta) && !n.HasMeta(AppendedMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
             _resolver.Add(n, srcName, parent, gamezIndex, indexByPointer);
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)
@@ -2666,8 +2803,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // within a subtree added after the fact, IndexStage's (and IndexPooledCopy's) own tail.
     // ⚠ Keep the name prefilter. Anchors scans the whole node table per definition. Unfiltered, a
     // library copy built mid-flight paid that for every reset definition, about 150 ms.
-    private void ApplyResetStatesWithin(Node3D subtree)
+    private void ApplyResetStatesWithin(Node3D subtree) => ApplyResetStatesWithin(subtree, _program.Defs);
+
+    private int ApplyResetStatesWithin(Node3D subtree, IEnumerable<AnimDefinition> defs)
     {
+        int applied = 0;
         var names = new HashSet<string>(StringComparer.Ordinal);
         void Collect(Node3D n)
         {
@@ -2677,14 +2817,24 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     Collect(c);
         }
         Collect(subtree);
-        foreach (var def in _program.Defs)
+        foreach (var def in defs)
         {
             if (def.ResetState == null || !_resolver.MayAnchorAmong(def, names))
                 continue;
+            bool anchored = false;
             foreach (var a in Anchors(def))
+            {
                 if (a != null && (a == subtree || subtree.IsAncestorOf(a)))
+                {
                     ApplyInstant(def.ResetState.Events, def, a);
+                    anchored = true;
+                }
+            }
+
+            applied += anchored ? 1 : 0;
         }
+
+        return applied;
     }
 
     // Re-applies the RESET_STATE of every def a PlayEffectAt of animName reaches, on the anchors
@@ -2782,6 +2932,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // throughout.)
     private bool IsLive(AnimDefinition def, Node3D? anchor) => InstanceOf(def, anchor) != null;
 
+    // The start gate's view. A caller held open on a waited callee still runs in the original, so a
+    // call or wake onto it is refused. Decode: docs/org/sequences.md, "Stopping a caller".
+    private bool IsRunning(AnimDefinition def, Node3D? anchor)
+    {
+        if (IsLive(def, anchor))
+            return true;
+        for (int i = 0; i < _heldOpen.Count; i++)
+        {
+            if (_heldOpen[i].Def == def && _heldOpen[i].Anchor == anchor)
+                return true;
+        }
+        return false;
+    }
+
     // A held wait's per-frame poll, as a loop for the same reason InstanceOf is one.
     private bool AnyLive(List<(AnimDefinition Def, Node3D? Anchor)> waitOn)
     {
@@ -2800,7 +2964,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         if (string.IsNullOrEmpty(animName))
             return;
-        List<(AnimInstance Callee, bool Waited)>? callees = null;
+        List<(AnimInstance Callee, bool Waited, bool Stops)>? callees = null;
         for (int i = _instances.Count - 1; i >= 0; i--)
         {
             var inst = _instances[i];
@@ -2811,18 +2975,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             if (RemoveInstance(i, inst, tearDown) is { } called)
                 (callees ??= new()).AddRange(called);
         }
-        if (tearDown)
+        for (int i = _heldOpen.Count - 1; i >= 0; i--)
         {
-            for (int i = _heldOpen.Count - 1; i >= 0; i--)
-            {
-                var held = _heldOpen[i];
-                if (!string.Equals(held.Def.AnimName, animName, StringComparison.OrdinalIgnoreCase)
-                    || (anchor != null && held.Anchor != anchor))
-                    continue;
-                _heldOpen.RemoveAt(i);
-                (callees ??= new()).AddRange(held.Callees!);
-                held.Callees = null;
-            }
+            var held = _heldOpen[i];
+            if (!string.Equals(held.Def.AnimName, animName, StringComparison.OrdinalIgnoreCase)
+                || (anchor != null && held.Anchor != anchor))
+                continue;
+            _heldOpen.RemoveAt(i);
+            // ⚠ A restart drops it unended, as it drops a live one. Its later end would tear down
+            // the new instance's lights and sounds.
+            if (!tearDown)
+                continue;
+            (callees ??= new()).AddRange(held.Callees!);
+            held.Callees = null;
+            EndDefinition(held.Def, held.Anchor);
         }
         // ⚠ After the walk, not inside it: a callee's removal shifts the indices it is walking.
         StopCallees(callees);
@@ -2831,24 +2997,45 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // The original keeps running an instance whose waited callee is still live, since the wait
     // holds even its last event. CSVM retires it, so it is parked for a later stop of its name.
     // Decode: docs/org/sequences.md, "Stopping a caller".
-    private void HoldOpenIfWaiting(AnimInstance inst)
+    // Returns whether it parked the instance, whose end then waits for its callees.
+    private bool HoldOpenIfWaiting(AnimInstance inst)
     {
         if (inst.Callees is not { } callees || !callees.Exists(c => c.Waited && _live.Contains(c.Callee)))
-            return;
+            return false;
         // Pruned here so a long session's finished callers do not pile up.
-        _heldOpen.RemoveAll(h => !h.Callees!.Exists(c => _live.Contains(c.Callee)));
+        SettleHeldOpen();
         _heldOpen.Add(inst);
+        return true;
+    }
+
+    // Ends each parked caller none of whose callees is still live: where the original's wait lets
+    // the caller run out.
+    // ⚠ Ended after the walk, not inside it: an end retires a held LOCAL_NAME callee out of the list.
+    private void SettleHeldOpen()
+    {
+        List<AnimInstance>? ready = null;
+        for (int i = _heldOpen.Count - 1; i >= 0; i--)
+        {
+            var held = _heldOpen[i];
+            if (held.Callees!.Exists(c => c.Waited && _live.Contains(c.Callee)))
+                continue;
+            _heldOpen.RemoveAt(i);
+            (ready ??= new()).Add(held);
+        }
+        if (ready != null)
+            foreach (var held in ready)
+                EndNaturally(held);
     }
 
     // Removes one live instance, returning the callees a tearing-down stop owes a stop too.
-    private List<(AnimInstance Callee, bool Waited)>? RemoveInstance(int i, AnimInstance inst, bool tearDown)
+    private List<(AnimInstance Callee, bool Waited, bool Stops)>? RemoveInstance(int i, AnimInstance inst, bool tearDown)
     {
         if (_startingInstances.Count > 0 && _startingInstances.Peek() is { Protect: true } top
             && ReferenceEquals(top.Inst, inst))
             return null;
         _instances.RemoveAt(i);
         _live.Remove(inst);
-        List<(AnimInstance Callee, bool Waited)>? callees = null;
+        List<(AnimInstance Callee, bool Waited, bool Stops)>? callees = null;
         if (tearDown)
         {
             TearDownResourcesOf(inst.Def, inst.Anchor);
@@ -2856,6 +3043,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             _templateStage.Reveal(inst.Def, inst.Anchor, visible: false);
             callees = inst.Callees;
             inst.Callees = null;
+            // A stop ends the definition the way its own end does (FUN_004ebc80 -> FUN_004ebbb0).
+            EndDefinition(inst.Def, inst.Anchor);
         }
         // Start's seamless restart (tearDown false) keeps the entry, exactly as it keeps
         // the resources the new instance re-asserts.
@@ -2866,27 +3055,134 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // ⚠ A stopped caller stops every live instance its CALL_ANIMATION started, recursively. It is
     // what ends gen_drop_ladder's looping rung sway when drop_ladder stops (#313).
     // Decode: docs/org/sequences.md, "Stopping a caller".
-    private void StopCallees(List<(AnimInstance Callee, bool Waited)>? callees)
+    private void StopCallees(List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
     {
         while (callees is { Count: > 0 })
         {
-            var callee = callees[^1].Callee;
+            var (callee, _, stops) = callees[^1];
             callees.RemoveAt(callees.Count - 1);
+            if (!stops)
+                continue;
             int at = _instances.IndexOf(callee);
-            if (at >= 0 && RemoveInstance(at, callee, tearDown: true) is { } more)
-                callees.AddRange(more);
+            if (at >= 0)
+            {
+                if (RemoveInstance(at, callee, tearDown: true) is { } more)
+                    callees.AddRange(more);
+            }
+            else if (_heldOpen.Remove(callee))
+            {
+                // Parked on its own waited callee, ended as a stop of its name ends it.
+                callees.AddRange(callee.Callees!);
+                callee.Callees = null;
+                EndDefinition(callee.Def, callee.Anchor);
+            }
         }
     }
 
-    // An input-governed effect instance (one PlayEffectAt gave a real site node and whose def loops
-    // on that node's active state) ends by its own authored exit, the NodeActive gate going false
-    //, not by Stop, so its sustained emitters would keep emitting past the sequence's end. Tear
-    // them down with the instance. Scoped to instances carrying an input node: ambient defs that
-    // finish leaving a resource alive keep today's behaviour.
-    private void FinishInputGoverned(AnimDefinition def, Node3D? anchor)
+    // The original's end of a definition, FUN_004ebbb0 (Anim/DefinitionEnds.cs).
+    private void EndDefinition(AnimDefinition def, Node3D? anchor)
     {
-        if (_inputNodes.Remove((def, anchor)))
-            TearDownResourcesOf(def, anchor);
+        if (EndsDefinitions)
+            _ends.Ended(def, anchor);
+    }
+
+    // An end by running out. Its teardown also stops what a stop's RemoveInstance tears down
+    // itself, so the stop path passes none and nothing is stopped twice.
+    private void EndNaturally(AnimInstance inst)
+    {
+        var (def, anchor, callees) = (inst.Def, inst.Anchor, inst.Callees);
+        inst.Callees = null;
+        // Without EndsDefinitions pooled stand-ins replace the rest of the end, but the LOCAL_NAME
+        // callees still stop, as FUN_004ed190 stops them.
+        if (!EndsDefinitions)
+            RetireCallees(callees);
+        else
+            _ends.Ended(def, anchor, () => TearDownAtEnd(def, anchor, callees));
+    }
+
+    // A callee ended the way its own run-out ends it. ⚠ Not RemoveInstance: its Discard and
+    // immediate hide would forget a pooled copy's prewarmed emitter and cut a motion that outlives it.
+    private void RetireCallees(List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
+    {
+        if (callees == null)
+            return;
+        foreach (var (callee, _, stops) in callees)
+        {
+            if (!stops)
+                continue;
+            if (!_live.Remove(callee))
+            {
+                // Parked on its own waited callee: its retire already ran, only its end is owed.
+                if (_heldOpen.Remove(callee))
+                    EndNaturally(callee);
+                continue;
+            }
+            _instances.Remove(callee);
+            EndNaturally(callee);
+            FinishInputGoverned(callee.Def, callee.Anchor, keepEmitters: true);
+            FinishEffectInstance(callee.Def, callee.Anchor);
+            _templateStage.RetireWhenIdle(callee.Def, callee.Anchor);
+            OnInstanceFinished?.Invoke(callee.Def, callee.Anchor);
+        }
+    }
+
+    // The rest of FUN_004ed190: the definition's lights (FUN_004eba60), puffers (FUN_004ebae0) and
+    // dynamic sounds (FUN_004ebb30) switch off, and its LOCAL_NAME callees stop.
+    // Decode: docs/org/sequences.md, "What a definition does when it ends".
+    // ⚠ The anchor may already be freed. It is only a key here, never dereferenced, so a freed
+    // anchor's sounds still stop (anim-end-teardown pins it).
+    private void TearDownAtEnd(AnimDefinition def, Node3D? anchor, List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
+    {
+        var table = EndTable(def);
+        foreach (var name in table.Lights)
+            Light.SwitchOff(name, anchor);
+        foreach (var name in table.Sounds)
+            Sound.SwitchOff(name, anchor);
+        Emitters.EndFor(def, anchor);
+        StopCallees(callees);
+    }
+
+    private (List<string> Lights, List<string> Sounds) EndTable(AnimDefinition def)
+    {
+        if (!_endTables.TryGetValue(def, out var table))
+            _endTables[def] = table = EndTableOf(def);
+        return table;
+    }
+
+    // The names the definition's light and dynamic sound tables hold: those its events address.
+    private (List<string> Lights, List<string> Sounds) EndTableOf(AnimDefinition def)
+    {
+        var lights = new List<string>();
+        var sounds = new List<string>();
+        foreach (var ev in def.AllEvents())
+        {
+            var into = ev.Kind switch
+            {
+                "LightState" or "LightAnimation" => lights,
+                "SoundNode" => sounds,
+                _ => null,
+            };
+            if (into != null && ev.Data.Str("name") is { } name && !into.Contains(name))
+                into.Add(name);
+        }
+
+        return (lights, sounds);
+    }
+
+    // An input-governed instance (its def loops on a site node's active state) ends by its gate going
+    // false, not by Stop. Its resources are torn down here. Only instances with an input node.
+    // keepEmitters leaves them to a following FinishEffectInstance's SustainEnd: the particles
+    // finish and the pool slot keeps the prewarmed entry.
+    private void FinishInputGoverned(AnimDefinition def, Node3D? anchor, bool keepEmitters = false)
+    {
+        if (!_inputNodes.Remove((def, anchor)))
+            return;
+        TearDownResourcesOf(def, anchor, keepEmitters);
+        // A pooled copy's other lights go, as at checkout. ⚠ Not while it is held open or a live
+        // instance shares the copy: their lights are still owned.
+        if (_templateStage.Pooled && anchor != null && !IsRunning(def, anchor)
+            && !_templateStage.SharedWithLiveInstance(def, anchor, _templateStage.RootsOf(def, anchor)))
+            Light.DiscardFor(anchor);
     }
 
     // An instance ends its sustained emitters when its own sequences end: the authored stop for a
@@ -2903,16 +3199,33 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Emitters.EndFor(def, anchor);
     }
 
+    // The kept definition's light names at each anchor it can own lights on. These are its own
+    // anchors and any copy a live or held-open instance of it runs on. Held open or ended, its
+    // lights are still its own.
+    private ILookup<Node3D?, string> KeptLightsByAnchor(string? keepAnim)
+    {
+        bool Kept(AnimDefinition def) =>
+            keepAnim != null && string.Equals(def.AnimName, keepAnim, StringComparison.OrdinalIgnoreCase);
+        var anchored = _program.Defs.Where(Kept).SelectMany(d => Anchors(d).Select(a => (Def: d, Anchor: a)))
+            .Concat(_instances.Concat(_heldOpen).Where(i => Kept(i.Def)).Select(i => (i.Def, i.Anchor)))
+            .Distinct();
+        return anchored.SelectMany(p => EndTable(p.Def).Lights.Select(name => (p.Anchor, Name: name)))
+            .ToLookup(p => p.Anchor, p => p.Name);
+    }
+
     // Tears down every live resource a stopped instance created, so nothing of the definition keeps
     // running after Stop. Motions and puffers are attributed to the exact (def, anchor) that
-    // registered them; lights and sounds are keyed by (name, anchor) and so clear by anchor, which
-    // is the instance identity and the finest attribution available for them.
-    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor)
+    // registered them. Lights and sounds clear by the definition's own table at the anchor, which
+    // FUN_004ed190 walks (docs/org/sequences.md).
+    private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor, bool keepEmitters = false,
+        IEnumerable<string>? keepLights = null)
     {
         Motions.DiscardFor(def, anchor);
-        Emitters.Discard(def, anchor);
-        Light.DiscardFor(anchor);
-        Sound.DiscardFor(anchor);
+        if (!keepEmitters)
+            Emitters.Discard(def, anchor);
+        var table = EndTable(def);
+        Light.DiscardFor(keepLights == null ? table.Lights : table.Lights.Except(keepLights).ToList(), anchor);
+        Sound.DiscardFor(table.Sounds, anchor);
     }
 
     // A definition's own anchors, filtered to the ones this plane owns and that are actually a
@@ -3082,6 +3395,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     // CALLER's anchor instead of where the data put it.
                     var (siteNode, siteOffset) = CallTargetSite(ev, def, anchor);
                     var callAnchor = siteNode ?? anchor;
+                    if (siteNode != null && ev.Data.Str("operand_node") != null
+                        && OperandCall?.Invoke(callName, siteNode) == true)
+                    {
+                        if (ev.WaitsForCompletion && !instant)
+                            NoteRoutedWait(callName);
+                        return true;
+                    }
                     // The world runtime cannot render an effect template, its puffer factory being
                     // torn down after the build, so a death's effect call goes to the world-effects
                     // runtime instead and the local Start that would build nothing is skipped.
@@ -3122,7 +3442,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                         // ⚠ Before the staging below and before the wait list: an unmet call
                         // starts nothing, so a WAIT_FOR_COMPLETION on it would hold for a callee
                         // that never runs. Silent like the node-state gate in Start.
-                        if (!AnimPrerequisitesMet(target))
+                        if (!PrerequisitesMet(target, null, checkAnims: true, checkNodes: false))
                         {
                             Count("CallAnimation(anim prerequisite unmet)");
                             continue;
@@ -3164,6 +3484,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                     libraryCopy = ResolveLibraryRoot(rootName, callAnchor,
                                         siteNode != null ? ev : null);
                                     relocate = libraryCopy != null;
+                                    if (libraryCopy != null)
+                                        _ends.Mark(libraryCopy);
                                 }
                             }
                         }
@@ -3196,7 +3518,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                         // Gated on the site actually having moved, so the data's poll idiom
                         // (`If … CallAnimation; Endif; Loop{-1}`) keeps hitting the guard and does
                         // not restart its callee every frame.
-                        if (!IsLive(target, startAnchor) || movedAway)
+                        if (!IsRunning(target, startAnchor) || movedAway)
                         {
                             // ⚠ Move the root, not just the anchor. An effect's puffers ride the
                             // template's own root, so re-anchoring alone emits at the gamez origin.
@@ -3209,13 +3531,26 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                 // Null for every callee the play did not name, which is the whole
                                 // faithful path: those keep the axis their template stands on.
                                 var placeOrient = OrientedCall(target);
+                                // The six-number AT_NODE gives a template root the site's rotation
+                                // as well (docs/org/sequences.md), which is a dropped bomb's heading.
+                                // Every shipped second triple is zero, so its presence is all it says.
+                                if (libraryCopy != null && ev.Data.Obj("parameters")?.Obj("AtNode")?.Obj("translate") != null)
+                                    placeOrient = callAnchor!.GlobalTransform.Basis.Orthonormalized();
                                 if (ownCopy != null)
                                 {
+                                    // ⚠ End its emitters and release what rides it before the move:
+                                    // either would trail from the old site to the new (#443). The
+                                    // restart's own PUFFER_STATE revives its emitters.
+                                    if (movedAway)
+                                    {
+                                        Emitters.EndOn(ownCopy, sparingSameInstant: false);
+                                        CopyMoving?.Invoke(ownCopy);
+                                    }
                                     // Level a repeat call's copy exactly as PlaceAt would level the
                                     // first one; the library-root pool has never levelled.
                                     bool level = libraryCopy == null && LevelsTemplate(target);
                                     if (rides)
-                                        _templateStage.PlaceFollowing(new[] { (Node3D?)ownCopy }, callAnchor!, wantSite, level);
+                                        _templateStage.PlaceFollowing(new[] { (Node3D?)ownCopy }, callAnchor!, wantSite, level, placeOrient);
                                     else
                                         _templateStage.PlaceOn(new[] { (Node3D?)ownCopy }, wantSite, level, placeOrient);
                                 }
@@ -3234,13 +3569,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                             else if (ownCopy != null)
                                 _inputNodes.Remove((target, ownCopy));
                             Start(target, startAnchor);
-                            // ⚠ Only a call with a slot is reachable by a later stop: C2/M01's
+                            // ⚠ Only a LOCAL_NAME call is stopped with its caller: C2/M01's
                             // path2_accelerate stops its slotless caller and must survive it (#367).
-                            if (ev.HasCallSlot && InstanceOf(def, anchor) is { } caller
+                            // A waited call is recorded too, for the hold that keeps its caller open.
+                            if ((ev.StopsWithCaller || waitOn != null) && InstanceOf(def, anchor) is { } caller
                                 && InstanceOf(target, startAnchor) is { } callee
                                 && !ReferenceEquals(caller, callee))
                             {
-                                (caller.Callees ??= new()).Add((callee, waitOn != null));
+                                (caller.Callees ??= new()).Add((callee, waitOn != null, ev.StopsWithCaller));
                             }
                             // ⚠ Reveal the mesh too, after Start. On a stage that hides its
                             // templates, an unrevealed callee shows its particles and none of its
@@ -3327,6 +3663,25 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     }
                     return true;
                 }
+
+            case "DetonateWeapon":
+                // A burst is a thing that happens, not a pose, so a RESET_STATE raises none.
+                if (instant)
+                    return true;
+                if (DetonateWeaponSink == null || ev.Data.Str("weapon") is not { } weapon)
+                {
+                    Count(ev.Kind);
+                    return true;
+                }
+                var at = ev.Data.Obj("at_node");
+                if (at?.Str("name") is { } atName && Resolve(atName, def, anchor) is { } burst)
+                {
+                    DetonateWeaponSink(weapon, burst.GlobalTransform * at.Vec3("pos"));
+                    _opsApplied++;
+                }
+                else
+                    Count("DetonateWeapon(no node)");
+                return true;
 
             case "FogState":
                 // Not gated on `instant`: the original writes the fog record from a reset walk too.
@@ -3527,7 +3882,21 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // emitter is a no-op and a miss is already counted by name. Read off the director's own
         // total rather than re-deriving the verdict here.
         int built = Emitters.Built;
-        Emitters.Assert(pufferName, host, def, anchor, ev.Data);
+        var data = ev.Data;
+        if (PufferMove is { } move && string.Equals(def.AnimName ?? def.Name, move.Def, StringComparison.OrdinalIgnoreCase))
+        {
+            // The authored offset is a world point off world1 at the origin, so the vent replaces it whole. Kept per
+            // event, since a looping def re-asserts every frame.
+            if (!_moved.TryGetValue(ev.Data, out var moved))
+            {
+                _moved[ev.Data] = moved = new AnimData(new Dictionary<string, object?>(ev.Data.Props)
+                {
+                    ["translate"] = new Dictionary<string, object?> { ["x"] = move.At.X, ["y"] = move.At.Y, ["z"] = move.At.Z },
+                });
+            }
+            data = moved;
+        }
+        Emitters.Assert(pufferName, host, def, anchor, data);
         if (Emitters.Built != built)
             _opsApplied++;
     }
@@ -3714,6 +4083,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             // and an effect whose sequences already ended has none, which would make this sweep a
             // silent no-op for every effect that outlives only its own emitters.
             TearDownResourcesOf(def, anchor);
+            // The anchor is the effect's own pooled copy, so every light on it goes, as at checkout.
+            Light.DiscardFor(anchor);
         }
     }
 
@@ -3934,37 +4305,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         }
     }
 
-    // Dispatches the def's compiled destruction slot alongside the Initial sequences Start just
-    // ran; it carries most of the install's death calls, which the listed sequences never reach.
-    // ⚠ Run it as a runner ON the live instance, so its timed events advance with the death and a
-    // reset's Stop tears it down too. ⚠ Keep the zero advance inside the death bracket and under
-    // Start's self-invalidate protection; slots use the consume-the-trigger idiom.
-    private void RunDeathSlot(AnimDefinition def, Node3D? anchor)
-    {
-        if (def.DeathSlot is not { } slot)
-            return;
-        var live = InstanceOf(def, anchor);
-        if (live == null)
-        {
-            live = new AnimInstance(def, anchor);
-            AddLive(live);
-        }
-        live.AddRunner(slot);
-        _startDepth++;
-        _startingInstances.Push((live, true));
-        try
-        {
-            live.Advance(this, 0f);
-        }
-        finally
-        {
-            _startingInstances.Pop();
-            _startDepth--;
-        }
-        // A slot that drained in the zero advance is retired by the next Advance sweep, which
-        // runs the full finish path (emitters, TTLs, template hides), nothing special here.
-    }
-
     private bool Flipped(string kind, Node3D? anchor, bool result)
     {
         var key = (kind, anchor);
@@ -4106,48 +4446,58 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Log.Info("anim", $"anim: conditions evaluated (lod {QualityLod}): {string.Join(", ", parts)}");
     }
 
-    // Every REQUIRED node prerequisite reads the state it asks for. Active is what
-    // OBJECT_ACTIVE_STATE writes, the subtree's visibility. A path that resolves to no node
-    // passes: the optional entries and MINIMUM_TO_SATISFY are parsed, not enforced.
-    // ⚠ Bind the leaf through its compiled node pointer first, as Targets binds an event's node.
-    // A gasbag finisher starts on the dead CANNON's anchor (its call chain), and the name search
-    // from there met the intact panels of the nine other zeppelins sharing the Dante's node names.
-    private bool NodePrerequisitesMet(AnimDefinition def, Node3D? anchor)
+    // The original's one ACTIVATION_PREREQUISITE gate and its call-site split are decoded in
+    // docs/formats/anim-definitions.md. An unchecked kind reads as held; no shipped definition
+    // carries both kinds.
+    // ⚠ Check anims at CALL_ANIMATION only. ZeppelinRuntime fires hull deaths of the anim shape
+    // through Play and owns that kill, so checking there leaves every zeppelin unkillable.
+    private bool PrerequisitesMet(AnimDefinition def, Node3D? anchor, bool checkAnims, bool checkNodes)
     {
+        if (def.PrereqAnims.Count == 0 && def.PrereqNodes.Count == 0)
+            return true;
+        int optionalHeld = 0;
+        foreach (var name in def.PrereqAnims)
+        {
+            bool required = def.RequiredPrereqAnims.Contains(name);
+            if (!Tally(!checkAnims || HasRun(name), required, ref optionalHeld))
+                return false;
+        }
         foreach (var prereq in def.PrereqNodes)
         {
-            if (!prereq.Required)
-                continue;
-            if (prereq.Ptr is { } ptr && prereq.Path.Count > 0
-                && _resolver.ClaimedNode(ptr, prereq.Path[^1], anchor) is { } own)
-            {
-                if (IsInstanceValid(own) && own.Visible != prereq.Active)
-                    return false;
-                continue;
-            }
-            foreach (var node in ResolveScoped(new List<string>(prereq.Path), def, anchor))
-                if (IsInstanceValid(node) && node.Visible != prereq.Active)
-                    return false;
+            bool? holds = checkNodes ? NodePrereqHolds(prereq, def, anchor) : true;
+            if (holds is { } h && !Tally(h, prereq.Required, ref optionalHeld))
+                return false;
         }
-        return true;
+        return optionalHeld >= def.PrereqMinToSatisfy;
+
+        // False when a REQUIRED entry fails; an OPTIONAL entry that holds adds to the count.
+        static bool Tally(bool holds, bool required, ref int optionalHeld)
+        {
+            if (holds && !required)
+                optionalHeld++;
+            return holds || !required;
+        }
     }
 
-    // The anim-list ACTIVATION_PREREQUISITE, a counter over the def's own callers
-    // (docs/formats/anim-definitions.md). ⚠ Gate CALL_ANIMATION with it and nothing else: a
-    // zeppelin hull death carries the same shape and is also fired from ZeppelinRuntime's damage
-    // model through Play, which owns that kill, and gating that path leaves every zeppelin in the
-    // game unkillable.
-    private bool AnimPrerequisitesMet(AnimDefinition def)
+    // Null when the path resolves to no live node. Active is the subtree's visibility.
+    // ⚠ Bind the leaf through its compiled node pointer first, as Targets binds an event's node.
+    // A gasbag finisher starts on the dead CANNON's anchor. A name search from there meets the
+    // intact panels of the zeppelins that share the Dante's node names.
+    private bool? NodePrereqHolds(AnimNodePrereq prereq, AnimDefinition def, Node3D? anchor)
     {
-        if (def.PrereqAnims.Count == 0)
-            return true;
-        int met = 0;
-        foreach (var name in def.PrereqAnims)
-            if (HasRun(name))
-                met++;
-        // An unauthored minimum means every entry, the same "absent is all" rule the objective
-        // script's completion counts keep; no shipped carrier leaves it out.
-        return met >= (def.PrereqMinToSatisfy > 0 ? def.PrereqMinToSatisfy : def.PrereqAnims.Count);
+        if (prereq.Ptr is { } ptr && prereq.Path.Count > 0
+            && _resolver.ClaimedNode(ptr, prereq.Path[^1], anchor) is { } own)
+            return IsInstanceValid(own) ? own.Visible == prereq.Active : null;
+        bool? holds = null;
+        foreach (var node in ResolveScoped(new List<string>(prereq.Path), def, anchor))
+        {
+            if (!IsInstanceValid(node))
+                continue;
+            if (node.Visible != prereq.Active)
+                return false;
+            holds = true;
+        }
+        return holds;
     }
 
     // ⚠ STARTED, not finished: the last caller's own animation is on the list it must satisfy, so
@@ -4275,8 +4625,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (Retirable(inst) && _live.Remove(inst))
         {
             _instances.Remove(inst);
-            HoldOpenIfWaiting(inst);
-            FinishInputGoverned(inst.Def, inst.Anchor);
+            if (!HoldOpenIfWaiting(inst))
+                EndNaturally(inst);
+            FinishInputGoverned(inst.Def, inst.Anchor, keepEmitters: true);
             FinishEffectInstance(inst.Def, inst.Anchor);
             _templateStage.RetireWhenIdle(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);

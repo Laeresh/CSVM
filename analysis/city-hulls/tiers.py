@@ -18,8 +18,12 @@ its own mesh frame, as the cblock2 and cblock3 hulls stand at 45 degrees: the me
 by D before slicing, so the profile is in the building's own frame, and city_blender.turn turns
 the built model by D again.
 
+`--chapter=C2`, first if given, measures another chapter's models (census.CHAPTERS); C5 is the
+default.
+
     set CSVM_DATA_ROOT=Z:\\CSVM
     py -I analysis/city-hulls/tiers.py cb00a cb01d cb04a --turn=45 cb06a ...
+    py -I analysis/city-hulls/tiers.py --chapter=C2 resbuild01 resbuild02 ...
 """
 import math
 import os
@@ -155,9 +159,12 @@ def fmt(prof):
 
 
 def main():
+    args = sys.argv[1:]
+    if args and args[0].startswith("--chapter="):
+        C.use(args.pop(0)[10:])
     ch = C.Chapter()
     turn = 0.0
-    for m in sys.argv[1:]:
+    for m in args:
         if m.startswith("--turn="):
             turn = float(m[7:])
             continue

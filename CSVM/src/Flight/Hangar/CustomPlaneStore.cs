@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using CSVM.Utils;
+using static CSVM.Utils.JsonRead;
 
 namespace CSVM.Flight.Hangar;
 
@@ -121,6 +122,32 @@ public sealed class CustomPlaneStore
             WriteInts(w, "colours", def.PaintColours);
             WriteInts(w, "shades", def.PaintShades);
             WriteInts(w, "decals", new[] { def.NoseDecal, def.TailDecal, def.WingDecal });
+
+            // Beside the pattern it is worn over, so a reader that does not know it paints that pattern.
+            if (def.PaintJob != null)
+            {
+                w.WriteString("job", def.PaintJob);
+            }
+
+            // Written only when a slot wears its own picture, so every other plane's file is unchanged.
+            if (Array.Exists(def.CustomDecals, d => d != null))
+            {
+                w.WriteStartArray("customDecals");
+                foreach (var pixels in def.CustomDecals)
+                {
+                    if (pixels != null)
+                    {
+                        w.WriteBase64StringValue(Mech3.DecalPixels.Deflate(pixels));
+                    }
+                    else
+                    {
+                        w.WriteNullValue();
+                    }
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
 
             // Written only while the plane is waiting for the campaign's EXPORT. Absence is what a
@@ -156,8 +183,13 @@ public sealed class CustomPlaneStore
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
             int version = ReadInt(root, "version", -1);
-            if (root.ValueKind != JsonValueKind.Object || (version != Version && version != LegacyVersion))
+            if (version != Version && version != LegacyVersion)
             {
                 return null;
             }
@@ -224,6 +256,8 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "colours", def.PaintColours);
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
+                    ReadCustomDecals(def, paint);
+                    def.PaintJob = paint.TryGetProperty("job", out var job) && job.ValueKind == JsonValueKind.String ? job.GetString() : null;
                 }
             }
 
@@ -337,36 +371,6 @@ public sealed class CustomPlaneStore
         }
     }
 
-    private static void WriteInts(Utf8JsonWriter w, string key, IReadOnlyList<int> values)
-    {
-        w.WriteStartArray(key);
-        foreach (int value in values)
-        {
-            w.WriteNumberValue(value);
-        }
-
-        w.WriteEndArray();
-    }
-
-    private static void ReadInts(JsonElement obj, string key, int[] into)
-    {
-        if (!obj.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        int i = 0;
-        foreach (var value in arr.EnumerateArray())
-        {
-            if (i >= into.Length)
-            {
-                break;
-            }
-
-            into[i++] = value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int v) ? v : 0;
-        }
-    }
-
     private static void ReadDecals(CustomPlaneDef def, JsonElement paint)
     {
         int[] decals = { CustomPlaneDef.KeepDecal, CustomPlaneDef.KeepDecal, CustomPlaneDef.KeepDecal };
@@ -374,6 +378,27 @@ public sealed class CustomPlaneStore
         def.NoseDecal = decals[0];
         def.TailDecal = decals[1];
         def.WingDecal = decals[2];
+    }
+
+    // A slot whose text is not a deflated decal keeps its index, as a slot never given a picture does.
+    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint)
+    {
+        if (!paint.TryGetProperty("customDecals", out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        int slot = 0;
+        foreach (var value in arr.EnumerateArray())
+        {
+            if (slot >= def.CustomDecals.Length)
+            {
+                break;
+            }
+
+            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out var deflated)
+                && Mech3.DecalPixels.TryInflate(deflated, out var pixels) ? pixels : null;
+        }
     }
 
     // Version 1 stored free RGB triples and three "pick" dwords. The picks were the decal indices
@@ -392,13 +417,6 @@ public sealed class CustomPlaneStore
             def.PaintShades[slot] = shade;
         }
     }
-
-    private static int ReadInt(JsonElement obj, string key, int fallback) =>
-        obj.TryGetProperty(key, out var v)
-        && v.ValueKind == JsonValueKind.Number
-        && v.TryGetInt32(out int value)
-            ? value
-            : fallback;
 
     private static PaintColour ReadColour(JsonElement obj, string key)
     {

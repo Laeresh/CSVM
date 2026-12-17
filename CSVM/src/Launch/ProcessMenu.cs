@@ -3,6 +3,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -54,6 +55,12 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
     /// <summary>The notice the menu's first show posts (<see cref="MenuNoticeFeature"/>), or null.</summary>
     public System.Func<string?> Notice { get; init; } = static () => null;
 
+    /// <summary>What opens the paint editor over the menu, or null for no editor. Read on the menu's first show.</summary>
+    public System.Func<System.Action<PaintVisit>?> PaintEditor { get; init; } = static () => null;
+
+    /// <summary>Whether the paint editor stands over the menu, which then holds still.</summary>
+    public System.Func<bool> Painting { get; init; } = static () => false;
+
     /// <summary>Counts <paramref name="steps"/> wheel steps for the menu seat's next read.</summary>
     public void TurnWheel(int steps) => _wheel += steps;
 
@@ -83,6 +90,20 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         return UI.Screens.PausePreferences.Build(paths().DataRoot, paths().Data.Rimage, _originalLayout, controls, persist, _audio);
     }
 
+    // The career aids' store, emptied first so a reused process id poses the same gangs.
+    internal static System.Func<CareerStore> ScratchCareers()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "csvm-aid-careers",
+            System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (System.IO.Directory.Exists(dir))
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+        }
+
+        var store = new CareerStore(dir);
+        return () => store;
+    }
+
     // The menu host: the presentation, the shared features, the audio service and the launcher's
     // exit sink. Its first seat is the keyboard plus every unclaimed pad, with the mouse as its
     // pointer. The active presentation is settled through PresentationResolution.
@@ -95,33 +116,38 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         _audio = new MenuAudioService(audio.Music, audio.FindSound,
             at.Data.Rof, previews: !spec.Det && spec.ScriptedBy.Length == 0);
         parent.AddChild(_audio);
-        var seatInput = new MenuInput { Keyboard = true };
+        var seatInput = new MenuInput { Keyboard = true, PadHints = spec.Labs.DebugPadHints };
         // Seat 0 is player 1, so it navigates on the menu keymap that player saved.
         seatInput.LoadSavedKeymap(1);
         var seat = new PointerSeat(
             new UI.Screens.MenuInputSeat(seatInput), MousePosition, () => PrimaryPressed(stamp), TakeWheel,
-            ScreenPointer.SecondaryPressed);
+            ScreenPointer.SecondaryPressed, () => Godot.Input.IsKeyPressed(Godot.Key.Shift));
         var registry = new PresentationRegistry();
         // The factories read the aid when they run, which is inside a Show. The cold start's instance
         // gets it, and the fresh instance a switch creates gets none.
-        _aid = cli.MenuStartScreen;
+        _aid = cli.Kind.MenuStartScreen;
         // --profiles= names the cabin's store as well as the flight's. A cabin launch carries the
         // flag into the flight, and the profile the cabin seated must load there.
-        var profiles = cli.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
+        var profiles = cli.World.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
         registry.Register(PresentationId.Original,
-            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.DebugJoin, at.Data)
+            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.Labs.DebugJoin, at.Data)
             {
-                DebugPointer = spec.DebugPointer,
+                DebugPointer = spec.Labs.DebugPointer,
+                DebugWideBoard = spec.Labs.DebugWideBoard,
+                DebugPageOverlay = spec.Labs.DebugPageOverlay,
                 CampaignProfiles = profiles,
             });
         var host = new MenuHost(registry, _audio, exit);
         host.Availability = OriginalAvailable;
-        host.Held = () => stamp.DesktopModeNotice?.Visible == true;
+        host.Held = () => stamp.DesktopModeNotice?.Visible == true || Painting();
+        var painter = PaintEditor();
         host.Features.Add(new FreeFlightFeature());
         // The courses a launch would read, so the menu offers no course the flight cannot find and
         // greys the planes the flight would refuse.
         // Built per call, never once: the paths are read live.
         Flight.Modes.CourseLibrary Courses() => Flight.Modes.CourseLibrary.ForLaunch(paths().DataRoot, spec.Det);
+        // The career races over the generated worlds these courses were laid on, listed as each menu opens.
+        Session.Career.GeneratedRaceCourses.Set(Courses().GeneratedCourses().Select(f => (f.Chapter, f.Name)));
         host.Features.Add(InstantActionFeature.ForGameData(at.Data, chapter =>
         {
             var library = Courses();
@@ -143,6 +169,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         // reads no saved options and no player's saves.
         host.Features.Add(new HangarFeature(strings, StockAirframes.Node, () => StockLoadouts.Load(), at.Data.Zrdr)
         {
+            PaintEditor = painter,
             OriginalSaves = () => spec.Det ? System.Array.Empty<System.Collections.Generic.IReadOnlyList<string>>()
                 : CustomPlaneRecord.FindSaves(new[] { Extraction.RememberedInstall.Get(), paths().Game?.Location, Extraction.InstallLocator.Registered() }),
         });
@@ -153,6 +180,10 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         host.Features.Add(new CampaignFeature(
             strings, StockAirframes.Node, _chapterCinema, _closingCinema)
         { Data = at.Data });
+        // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
+        host.Features.Add(UI.Menu.Original.OriginalLogbookScreen.IsAid(cli.Kind.MenuStartScreen)
+            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load(), () => CareerWeather.Load(), names: () => AceNames.Load()) { PaintEditor = painter }
+            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load(), weather: () => CareerWeather.Load(), names: () => AceNames.Load()) { PaintEditor = painter });
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split
         // off to the profile files. A reset takes them from the stick defaults. Injected so the
         // feature stays engine-free for a suite.
@@ -167,7 +198,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         door.Courses = chapter => Flight.Modes.CourseLibrary.ForLaunch(paths().DataRoot, spec.Det).Choices(chapter);
         host.Features.Add(door);
         host.AddSeat(seat);
-        string? reason = host.Select(spec.PresentationOverride);
+        string? reason = host.Select(spec.Kind.PresentationOverride);
         string why = reason == null ? "" : $" reason={reason}";
         Log.Info("ui", $"menu presentation active={host.Selected} requested={host.Requested}{why}");
         return host;

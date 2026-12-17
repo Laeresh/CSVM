@@ -29,6 +29,8 @@ public sealed class NitroSystem
     private Anim _anim;
     private bool _active;
     private float _timer;
+    private int _engineCalls;      // engine-out setter calls since the last ReplayEngineCalls
+    private bool _engineWasOut;    // the engine the last replay saw, for the restore's call
 
     private enum Anim { None, Boost, Decay }
 
@@ -66,6 +68,20 @@ public sealed class NitroSystem
     /// sound after the maneuver rather than a sustain: nothing calls the method during the
     /// maneuver. Cleared by the next <see cref="BeginStep"/>.</summary>
     public bool LoopRefreshedThisTick { get; private set; }
+
+    /// <summary>Seconds the keyed loop has left, as <see cref="KeyLoop"/> runs it: an AI's
+    /// positional loop sounds while it is above zero.</summary>
+    public float LoopKeyedS { get; private set; }
+
+    /// <summary>The keyed loop's countdown, the one shape every keyed <c>snd_nitro</c> follows: a
+    /// refresh gives it <see cref="LoopKeyedSeconds"/>, otherwise it runs down by
+    /// <paramref name="dt"/> and stops at zero.</summary>
+    public static float LoopKeyAfter(float keyedS, bool refreshed, float dt) =>
+        refreshed ? LoopKeyedSeconds : Mathf.Max(0f, keyedS - dt);
+
+    /// <summary>Runs <see cref="LoopKeyedS"/> on by one step, after <see cref="Advance"/>, from
+    /// this step's <see cref="LoopRefreshedThisTick"/>.</summary>
+    public void KeyLoop(float dt) => LoopKeyedS = LoopKeyAfter(LoopKeyedS, LoopRefreshedThisTick, dt);
 
     /// <summary>Opens a step: clears both tick edges so this step's own arms can raise them.
     /// ⚠ Never clear them anywhere later in a step. An edge cleared between the arm that raises it
@@ -106,8 +122,8 @@ public sealed class NitroSystem
 
     /// <summary>The per-vehicle tank update: burn while boosting, refill always, clamp, and the
     /// cutoff that ends a burn. Runs after the command arm, as the original's per-vehicle update
-    /// runs after its input handler, and leaves both tick edges alone: its own cutoff raises the
-    /// release edge, and the command arm's engage edge has not been read yet.</summary>
+    /// runs after its input handler. It leaves both tick edges alone: its own cutoff raises the
+    /// release edge, and the arm's engage edge is still unread.</summary>
     public void Advance(float dt, bool engineOut)
     {
         if (Boosting)
@@ -117,8 +133,37 @@ public sealed class NitroSystem
             Set(false, engineOut, dt);
     }
 
-    /// <summary>Losing the engine drops the boost at once.</summary>
+    /// <summary>The engine-out setter's release call, made on every choke and on the restore. A
+    /// running boost drops, and the call ages and keys the boost animation like any other.
+    /// </summary>
     public void EngineLost(float dt) => Set(false, true, dt);
+
+    /// <summary>Counts one engine-out setter call made outside the step (a choke). The step's
+    /// <see cref="ReplayEngineCalls"/> makes its release, which clears any edge raised outside it
+    /// unread.</summary>
+    public void CountEngineCall() => _engineCalls++;
+
+    /// <summary>The step's engine calls, after <see cref="BeginStep"/>: the choke's expiry counts as
+    /// one more, through the same setter, and each counted call releases.</summary>
+    public void ReplayEngineCalls(bool engineOut, float dt)
+    {
+        if (_engineWasOut && !engineOut)
+            _engineCalls++;
+        _engineWasOut = engineOut;
+        for (; _engineCalls > 0; _engineCalls--)
+            EngineLost(dt);
+    }
+
+    /// <summary>Drops the counted calls unmade; the engine state the restore is read against
+    /// stays.</summary>
+    public void DropEngineCalls() => _engineCalls = 0;
+
+    /// <summary>Drops the counted calls and the engine state, so the next step starts clean.</summary>
+    public void ForgetEngine()
+    {
+        _engineCalls = 0;
+        _engineWasOut = false;
+    }
 
     /// <summary>The decay def completed (or there is none to play).</summary>
     public void DecayFinished()
@@ -140,6 +185,7 @@ public sealed class NitroSystem
         EngagedThisTick = false;
         ReleasedThisTick = false;
         LoopRefreshedThisTick = false;
+        LoopKeyedS = 0f;
     }
 
     /// <summary>A tap's return to a cleared zone, after <see cref="Reset"/>: the tank holds

@@ -280,7 +280,7 @@ internal static class CombatSuites
         + "selection the shipped dist_factor 0.0 produces, and a real fused round in a live pool "
         + "outranking the aircraft behind it; plus B5's 1° launch scatter (flat in the polar "
         + "angle, not over the solid angle) and the fire call's asymmetric step order, which "
-        + "fires the SMOOTHED line while the scan updates the target")]
+        + "fires the SMOOTHED line while the scan updates the target; Strong fires the scan winner and Off the plane's nose")]
     internal static void AimAssistSuite(TestContext ctx)
     {
         AimAssistCatchup(ctx);
@@ -772,7 +772,7 @@ internal static class CombatSuites
             Self = null,
         };
 
-        var fired = AimAssist.FireDirection(ref slots[0], scan, set, basis, now: 12.5, cone, rng, out var found);
+        var fired = AimAssist.FireDirection(ref slots[0], scan, set, basis, now: 12.5, cone, rng, out var found, AimAssistLevel.Original);
         ctx.Check(found.Found, $"aim-assist fire: the scan found the off-axis target");
         var expectedFired = (basis * smoothedLocal).Normalized();
         ctx.Check(fired.AngleTo(expectedFired) <= cone + 1e-5f,
@@ -784,6 +784,19 @@ internal static class CombatSuites
             $"aim-assist fire: the winner is stored as the slot's plane-LOCAL target, ready for the next frame's catch-up");
         ctx.Check(slots[0].LastUpdate == 12.5,
             $"aim-assist fire: the shot restamps the slot, which is what makes the forget timer run from the last SHOT");
+
+        // The two remake-only levels on the same geometry and the same lagging slot. Strong fires this
+        // shot's own scan winner. Off fires the plane's nose and runs no scan, so the slot stands as it was.
+        var strongSlot = new GunAimSlot { Active = true, Smoothed = smoothedLocal, Target = AimAssist.LocalForward, LastUpdate = 0.0 };
+        var strong = AimAssist.FireDirection(ref strongSlot, scan, set, basis, now: 12.5, cone, rng, out found, AimAssistLevel.Strong);
+        ctx.Check(found.Found && strong.AngleTo(offAxis) <= cone + 1e-5f && strong.AngleTo(expectedFired) > cone,
+            $"aim-assist fire: Strong fires this shot's scan winner ({Mathf.RadToDeg(strong.AngleTo(offAxis)):0.000}° off it), not the smoothed line");
+        var offSlot = new GunAimSlot { Active = true, Smoothed = smoothedLocal, Target = AimAssist.LocalForward, LastUpdate = 0.0 };
+        var off = AimAssist.FireDirection(ref offSlot, scan, set, basis, now: 12.5, cone, rng, out found, AimAssistLevel.Off);
+        ctx.Check(!found.Found && off.AngleTo(nose) <= cone + 1e-5f && off.AngleTo(offAxis) > cone && off.AngleTo(expectedFired) > cone,
+            $"aim-assist fire: Off fires the plane's nose ({Mathf.RadToDeg(off.AngleTo(nose)):0.000}° off it, inside the scatter), neither the target nor the smoothed line");
+        ctx.Check(offSlot.Target == AimAssist.LocalForward && offSlot.LastUpdate == 0.0,
+            $"aim-assist fire: Off scans nothing, so the slot keeps its target and stamp");
 
         // No candidate at all: the target unwinds to the plane's own forward (local forward), which
         // is the engine's "no target found" seed, and the fired direction is unchanged.
@@ -1148,7 +1161,7 @@ internal static class CombatSuites
     // motor in red. A tracer waits until it is TracerGlowStart ahead of its shooter, past its glow's reach
     // in a cloud. A burst then never lights the cloud the shooter sits in. Original lights no round at all.
     [Suite("in-flight-round-lights",
-        "under Enhanced a rocket lights the bound world set in red from launch and a gun round only once it flies TracerGlowStart ahead of its moving shooter, which is past its glow's reach in a cloud; the drifting rear flash lights none, and in Original no round does")]
+        "under Enhanced a rocket lights the bound world set in red once it leaves the launcher, none at launch, and a gun round only once it flies TracerGlowStart ahead of its moving shooter, which is past its glow's reach in a cloud; the drifting rear flash lights none, and in Original no round does")]
     internal static void InFlightRoundLights(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -1167,7 +1180,7 @@ internal static class CombatSuites
             if (gun == null || rocket == null || flare == null)
                 return;
             var muzzle = new Transform3D(Basis.Identity, new Vector3(-7065f, 326f, -5519f));
-            List<Color> Committed(bool enhanced, params WeaponDef[] fired)
+            List<Color> Committed(bool enhanced, int steps, params WeaponDef[] fired)
             {
                 GraphicsMode.Set(enhanced);
                 var set = new WorldLights();
@@ -1177,6 +1190,8 @@ internal static class CombatSuites
                 p.BindPointLights(set);
                 foreach (var w in fired)
                     p.Spawn(w, muzzle, Vector3.Zero, shooterId: 0);
+                for (int s = 0; s < steps; s++)
+                    p.SimStep(1f / 60f);
                 set.Begin();
                 set.Commit(new[] { muzzle.Origin });
                 var factors = set.CommittedFactors.ToList();
@@ -1184,11 +1199,13 @@ internal static class CombatSuites
                 return factors;
             }
 
-            var lit = Committed(true, gun, rocket, flare);
-            ctx.Same(1, lit.Count, $"Enhanced at launch: the rocket lights the set, the gun round and the rear flash do not: {string.Join(", ", lit)}");
+            // A rocket's light fades in over its first RocketGlowFar metres, so a flak gun is not flooded red.
+            ctx.Same(0, Committed(true, 0, gun, rocket, flare).Count, $"Enhanced at launch: the rocket, the gun round and the rear flash light nothing yet");
+            var lit = Committed(true, 10, rocket);
+            ctx.Same(1, lit.Count, $"Enhanced, a sixth of a second out: the rocket lights the set: {string.Join(", ", lit)}");
             ctx.Same(1, lit.Count(c => c.G < 0.5f * c.R && c.B < 0.5f * c.R), $"Enhanced: that light is the rocket motor's red");
-            ctx.Same(0, Committed(true, flare).Count, $"Enhanced: the rear flash alone submits nothing");
-            ctx.Same(0, Committed(false, rocket).Count, $"Original: a rocket in flight submits no light");
+            ctx.Same(0, Committed(true, 10, flare).Count, $"Enhanced: the rear flash alone submits nothing");
+            ctx.Same(0, Committed(false, 10, rocket).Count, $"Original: a rocket in flight submits no light");
 
             float reach = VolumetricClouds.UniformDefaults["point_reach"];
             ctx.Check(ProjectilePool.TracerGlowStart >= ProjectilePool.TracerGlowFar * reach,
@@ -1350,9 +1367,11 @@ internal static class CombatSuites
             GraphicsMode.Set(true);
             string enhancedCode = SceneBuilder.AircraftShaderCode();
             ctx.Check(enhancedCode.Contains("csky_aircraft_point_light(", System.StringComparison.Ordinal)
-                      && enhancedCode.Contains("EMISSION = csky_srgb_to_linear(v_aircraft_point)", System.StringComparison.Ordinal)
+                      && enhancedCode.Contains("EMISSION += csky_srgb_to_linear(v_aircraft_point)", System.StringComparison.Ordinal)
                       && !enhancedCode.Contains("csky_point_light(", System.StringComparison.Ordinal),
                 $"the Enhanced aircraft shader reads the aircraft set as emission and not the world set");
+            ctx.Check(enhancedCode.Contains($"EMISSION = ALBEDO * {WeatherRig.GiAmbientFillParam};", System.StringComparison.Ordinal),
+                $"the Enhanced aircraft shader takes SDFGI's ambient floor as the world does, or a plane draws black beside CM08's zeppelin under GI");
             GraphicsMode.Set(false);
             string originalCode = SceneBuilder.AircraftShaderCode();
             ctx.Check(originalCode.Contains("csky_point_light(", System.StringComparison.Ordinal)
@@ -1740,18 +1759,18 @@ internal static class CombatSuites
             pilot.Gunner = gunner;
             ai = BuildParkedRig(ctx, planesGamez, textures, stats, FlightRoster.ShooterIdBase,
                 aiPos, targetPos, live, stock, weapons, pilot);
-            ai.InfiniteAmmo = true;
+            ai.Weapons.InfiniteAmmo = true;
 
             target = BuildParkedRig(ctx, planesGamez, textures, stats, 0,
                 targetPos, targetPos + Vector3.Forward, live, stock, weapons, null);
             var audio = new FlightAudio();
             audio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-            target.Audio = audio;
+            target.Presentation.Audio = audio;
             target.AddChild(audio);
             gunner.AutoTarget = true;
             gunner.Target = target;
 
-            var gun = ai.Loadout!.FirableGuns.First();
+            var gun = ai.Weapons.Loadout!.FirableGuns.First();
             float armorDmg = gun.Weapon.ArmorDamage ?? 0f;
             ctx.Check(armorDmg > 0f && Mathf.IsEqualApprox(armorDmg, gun.Weapon.HealthDamage ?? -1f),
                 $"the stock gun's two damage magnitudes are equal ({gun.Weapon.Id}, {armorDmg:0.#}), the landed-round count's precondition");
@@ -1772,7 +1791,7 @@ internal static class CombatSuites
 
                 foreach (var view in new[] { PilotViewMode.Chase, PilotViewMode.Cockpit })
                 {
-                    target.PinnedViewMode = view;
+                    target.Seat.PinnedViewMode = view;
                     target.Respawn();
                     target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
                     live.Clear();
@@ -1872,7 +1891,7 @@ internal static class CombatSuites
                     wingPos, wingPos + Vector3.Forward, live, stock, weapons, null);
                 var wingAudio = new FlightAudio();
                 wingAudio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-                wing.Audio = wingAudio;
+                wing.Presentation.Audio = wingAudio;
                 wing.AddChild(wingAudio);
                 float Pool(FlightController r) => r.Damage!.Parts.Values.Sum(p => p.Hp + p.Armor);
                 foreach (bool dogfight in new[] { false, true })
@@ -1883,7 +1902,7 @@ internal static class CombatSuites
                     string mode = dogfight ? "dogfight" : "co-op";
                     foreach (var pane in new[] { target, wing })
                     {
-                        pane.Match = match;
+                        pane.Modes.Match = match;
                         pane.Respawn();
                         pane.PlaceHeld(pane.GlobalPosition, pane.GlobalPosition + Vector3.Forward);
                         hits.Clear();
@@ -1900,7 +1919,7 @@ internal static class CombatSuites
                             $"{mode}: {tag}'s ledger {(dogfight ? "spends" : "holds")} on that round ({was:0.0} → {now:0.0})");
                     }
                 }
-                target.Match = null;
+                target.Modes.Match = null;
             }
             finally
             {
@@ -2101,9 +2120,7 @@ internal static class CombatSuites
                     // ⚠ Keep both runs pilot-less. An AiPilot would fly its own course off a ground probe, so the
                     // two trajectories would stop being the same one and the gate would no longer be the only
                     // difference reaching the contact.
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(plane);
                 rig.Setup(model, human ? ctx.Camera : null, new CamParams(), startPos, startPos + dir);
@@ -2297,7 +2314,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -2326,18 +2343,18 @@ internal static class CombatSuites
                 // Two spawn-time modifiers stand between the authored 72 and this number, in the
                 // engine's order: the difficulty scale on a spawn carrying no team (so not the
                 // player's), then the per-spawn ±5 % around the scaled hull. Hence a band.
-                float scaled = 72f * Difficulty.EnemyDurabilityFactor(spec.Difficulty);
+                float scaled = 72f * Difficulty.EnemyDurabilityFactor(spec.Aircraft.Difficulty);
                 float lo = scaled * (1f - PlaneStats.AiSpawnJitterSpread);
                 float hi = scaled * (1f + PlaneStats.AiSpawnJitterSpread);
                 ctx.Check(dmg.WholeHealthMax >= lo && dmg.WholeHealthMax <= hi,
-                    $"…seeded off the authored 72 scaled to {scaled:0.##} at difficulty {Difficulty.Label(spec.Difficulty)}, inside the jitter band: {dmg.WholeHealthMax:0.##} in [{lo:0.##}, {hi:0.##}]");
+                    $"…seeded off the authored 72 scaled to {scaled:0.##} at difficulty {Difficulty.Label(spec.Aircraft.Difficulty)}, inside the jitter band: {dmg.WholeHealthMax:0.##} in [{lo:0.##}, {hi:0.##}]");
                 ctx.Check(dmg.WholeHealthMax < summed * (1f - PlaneStats.AiSpawnJitterSpread),
                     $"…and strictly below the old summed-over-player-zones {summed:0.#}");
             }
 
             // The other silent one: DefName keys stock_loadouts.json, which holds the eleven player
             // defs alone. An AI def name there binds nothing and the plane flies with no guns.
-            ctx.Check(spawned.Loadout != null,
+            ctx.Check(spawned.Weapons.Loadout != null,
                 $"the AI Fury is armed, its stock loadout still binds off the player def name");
         }
         finally
@@ -2377,7 +2394,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             // The one cache the real session holds: every aircraft below is built from THIS object.
             var shared = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
             var inputs = new AircraftAssemblyResources
@@ -2408,6 +2425,9 @@ internal static class CombatSuites
                     ai.SimStep(1f / 60f);
                 var flown = ai.WorldPosition - start;
                 flying = null;
+                // Off the pool's roster first: a freed aircraft left on it is still traffic to the next.
+                if (ai.Body is { } body)
+                    live.UnregisterAircraft(body);
                 ai.Free();
                 return flown;
             }
@@ -2823,7 +2843,7 @@ internal static class CombatSuites
     // the decode's constants, so a failure here is the port drifting.
     [Suite("engine-voice-duck",
         "a queued voice line on air pulls every engine slot down at (1 - L)/s until its level meets " +
-        "the authored limit L = 0.4, an objective cue's start delay not counting as air time, a " +
+        "the authored limit L = 0.4, an objective cue going on air at the next radio step, a " +
         "combat line counting like a mission line, a respawn under the line starting at the ducked " +
         "level, the gain climbing back at (1 - L) x 0.1667/s once the queue is quiet, an in-range AI " +
         "engine stepping the same gain again and a culled one not, while an unducked control voice " +
@@ -2922,11 +2942,8 @@ internal static class CombatSuites
                 $"with the channel quiet the gain holds 1 and the engine sounds at full level (gain={duck.Gain:0.000})");
 
             ctx.Check(radio.Cue(missionLine, new System.Random(1)) == 1, $"the mission line {missionLine} queues");
-            Run(0.9f);
-            ctx.Check(radio.OnAir == null && duck.Gain == 1f,
-                $"the cue's 1 s start delay is not air time (gain={duck.Gain:0.000})");
-            UntilOnAir();
-            ctx.Check(radio.OnAir == missionLine, $"the mission line goes on air (on-air={radio.OnAir})");
+            Frame();
+            ctx.Check(radio.OnAir == missionLine, $"an objective cue goes on air at the next radio step, with no start delay (on-air={radio.OnAir})");
             float g0 = duck.Gain;
             float t = Run(0.5f);
             float expected = g0 - (fall * t);
@@ -3074,9 +3091,8 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // AI rigs on purpose: every check here reads a ledger, and the incoming-fire
                     // shield would discard the first seconds of gun damage on a HUMAN one. That
                     // rule is incoming-fire-cues' subject; this suite is about what a round does.
@@ -3099,8 +3115,8 @@ internal static class CombatSuites
                 $"both rigs derived collider boxes and built an AircraftBody");
             if (target.Body == null || shooter.Body == null)
                 return;
-            ctx.Check(ProjectilePool.SurfaceIdOf(target.Body) == SurfaceRegistry.Player,
-                $"an aircraft body reads as surface id {SurfaceRegistry.Player} (player), the IMPACT row 44 weapons author");
+            ctx.Check(ProjectilePool.SurfaceIdOf(target.Body) == SurfaceRegistry.Default,
+                $"an aircraft body reads as surface id {SurfaceRegistry.Default} (default), as every plane material's soil does in the original");
 
             // The kill-attribution seam, scored exactly the way GameSession does in --vs:
             // each rig's Downed report forwarded into a real (unlimited, untimed) VersusMatch,
@@ -3366,7 +3382,7 @@ internal static class CombatSuites
             var afterRespawn = new List<(Vector3 Pos, Vector3 Velocity)>();
             live.CollectLiveRounds(afterRespawn);
             live.Clear();
-            ctx.Check(ReferenceEquals(target.Projectiles, live) && afterRespawn.Count == 1,
+            ctx.Check(ReferenceEquals(target.Weapons.Projectiles, live) && afterRespawn.Count == 1,
                 $"respawning P{target.PlayerIndex + 1} leaves P{shooter.PlayerIndex + 1}'s live round in the shared pool ({afterRespawn.Count} live)");
 
             // --- the fused pass: one rocket across the nose gap. The fuse must hold while the
@@ -3538,9 +3554,8 @@ internal static class CombatSuites
                 Collider = PlaneCollider.Build(furyModel),
                 Damage = PlaneDamage.For(furyStats),
                 PlayerIndex = 3,
-                Projectiles = live,
-                UseKeyboard = false,
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             fury.AddChild(furyModel);
             fury.Setup(new FlightModel(furyStats), ctx.Camera, new CamParams(), furyPos,
@@ -3626,9 +3641,8 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // The index says which: a shooter id at or past ShooterIdBase is an AI's. It
                     // matters to the friendly-fire round below, since the incoming-fire shield
                     // discards the first seconds of gun damage on a HUMAN rig.
@@ -3766,13 +3780,11 @@ internal static class CombatSuites
             PlayerIndex = playerIndex,
             IsHumanPiloted = pilot == null,
             Pilot = pilot,
-            Projectiles = pool,
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = pool },
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
         };
         rig.AddChild(model);
-        rig.Loadout = Loadout.Bind(stock, model, weapons);
+        rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         rig.Setup(new FlightModel(stats), null, new CamParams(), pos, lookAt);
         ctx.Host.AddChild(rig);
         rig.Held = true;

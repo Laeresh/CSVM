@@ -34,6 +34,14 @@ public static class Zrdr
         return files;
     }
 
+    /// <summary>The reader <paramref name="name"/> (<c>weather.zrd</c>) from its unzbd JSON text, for a reader the
+    /// remake ships as a file of its own. Throws when the text does not parse.</summary>
+    public static ZrdrFile Parse(string name, string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return new ZrdrFile(name, null, Convert(doc.RootElement) as List<object?> ?? new List<object?>());
+    }
+
     /// <summary>Loads one reader file (e.g. "vehicle.json") from a zrdr ZIP or a directory of JSON files.</summary>
     public static List<object?> LoadFile(string zrdrPath, string fileName)
     {

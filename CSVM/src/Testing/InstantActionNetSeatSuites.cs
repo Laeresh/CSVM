@@ -190,7 +190,7 @@ internal static class InstantActionNetSeatSuites
             Messages = ctx.Data.Messages,
             SpawnList = spawnList,
             SpawnBase = 0,
-            LiveryResolver = new LiveryResolver(spec, ctx.DataRoot),
+            LiveryResolver = new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             NetTrailers = trailers,
             Spawn = spawn =>
             {

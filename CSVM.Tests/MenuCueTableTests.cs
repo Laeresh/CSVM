@@ -48,4 +48,40 @@ public class MenuCueTableTests
         Assert.Null(seat.Poll(1f / 60f).Pointer);
         Assert.Equal("scripted", seat.DeviceLabel);
     }
+
+    [Fact]
+    public void ThePointerSeat_MarksASecondClickSoonAndNearAsADoubleClick_AndReadsShiftAtTheClick()
+    {
+        var inner = new ScriptedMenuSeat();
+        (float X, float Y)? at = (100f, 50f);
+        bool held = false, shift = false;
+        var seat = new PointerSeat(inner, () => at, () => held, shift: () => shift);
+        const float Frame = 0.1f;
+
+        bool Click()
+        {
+            held = true;
+            var down = seat.Poll(Frame).Pointer!.Value;
+            held = false;
+            seat.Poll(Frame);
+            return down.DoubleClicked;
+        }
+
+        Assert.False(Click());
+        Assert.True(Click());
+
+        // A double spends the pair: a third click starts a new one.
+        Assert.False(Click());
+
+        // Too late, or too far, is a single click.
+        seat.Poll(PointerSeat.DoubleClickSeconds);
+        Assert.False(Click());
+        at = (100f + PointerSeat.DoubleClickReach + 1f, 50f);
+        Assert.False(Click());
+
+        shift = true;
+        held = true;
+        Assert.True(seat.Poll(Frame).Pointer!.Value.Shift);
+        Assert.False(seat.Poll(Frame).Pointer!.Value.Shift);
+    }
 }

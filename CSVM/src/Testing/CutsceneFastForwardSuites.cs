@@ -4,6 +4,7 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Net;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
@@ -51,6 +52,7 @@ internal static class CutsceneFastForwardSuites
         None,
         Scripted,
         Stick,
+        Linked,
     }
 
     [Suite("campaign-cutscene-fast-forward",
@@ -60,7 +62,7 @@ internal static class CutsceneFastForwardSuites
         + "code in the same order and at the same time on the definition's own clock, flies the "
         + "same pose path through that clock, and only reaches the end sooner in real seconds "
         + "-- with the rate reaching the definitions of that episode alone and every one of them "
-        + "handed back at 1 when it ends; a stick's declined skip press, held, fast-forwards it the same way")]
+        + "handed back at 1 when it ends; a stick's declined skip press, held, fast-forwards it the same way; on a network session the held input leaves it at real speed")]
     internal static void HeldFastForward(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -101,6 +103,9 @@ internal static class CutsceneFastForwardSuites
         Compare(ctx, played, held, report);
         var stick = Play(ctx, world, call.Anim, closure, posed, Hold.Stick, report);
         CompareStick(ctx, played, stick);
+        var linked = Play(ctx, world, call.Anim, closure, posed, Hold.Linked, report);
+        ctx.Check(linked.PeakRate == 1f && SameCodes(played, linked),
+            $"an input held on a network session's end leaves the scene at real speed (peak {linked.PeakRate:0.##}), so no player leaves the film ahead of the others");
         CheckScope(ctx, world, call.Anim, report);
     }
 
@@ -121,6 +126,13 @@ internal static class CutsceneFastForwardSuites
             GameClock.Current = clock;
             cutscene.BindWorld(world.Runtime);
             cutscene.HostDefinitions(NamesOf(closure));
+            if (hold == Hold.Linked)
+            {
+                var seat = new NetSeat { PeerId = 0, SeatIndex = 0, FlownHere = true, Callsign = "host", PlaneNode = "player_bhawk" };
+                var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0f, 0f, 0f), new System.Random(1));
+                NetCutsceneLink.Open(NetSession.Host(mesh[0], new[] { seat }, 1), cutscene, pane => pane);
+            }
+
             world.Runtime.CallbackHost = cutscene.Host;
             // Through the trigger slot, the way a mission's own landings row starts it: the episode
             // then belongs to this definition rather than to whichever callee raises its first
@@ -131,7 +143,7 @@ internal static class CutsceneFastForwardSuites
             int seen = 0;
             for (float now = 0f; now < PlayBudgetS; now += StepDt)
             {
-                cutscene.HoldFastForward(hold == Hold.Scripted);
+                cutscene.HoldFastForward(hold is Hold.Scripted or Hold.Linked);
                 if (hold == Hold.Stick && leg.StickSkipped == null && cutscene.Playing)
                 {
                     leg.StickSkipped = cutscene.TakeStickPress(0, () => true);
@@ -173,7 +185,7 @@ internal static class CutsceneFastForwardSuites
             cutscene.Free();
         }
 
-        string label = hold switch { Hold.Scripted => "held", Hold.Stick => "stick", _ => "1x  " };
+        string label = hold switch { Hold.Scripted => "held", Hold.Stick => "stick", Hold.Linked => "link", _ => "1x  " };
         report.AppendLine($"{label}: {leg.Beats.Count} code(s) "
             + $"[{string.Join(",", Codes(leg))}], last at {leg.LastRealS:0.##} s real / "
             + $"{leg.LastDefS:0.##} s definition, episode ended {leg.EndedAtS:0.##} s, "

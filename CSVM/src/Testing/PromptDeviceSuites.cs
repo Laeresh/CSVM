@@ -38,8 +38,7 @@ internal static class PromptDeviceSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
         };
         try
         {
@@ -93,8 +92,7 @@ internal static class PromptDeviceSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
         };
         bool textBlock = FlightHud.TextBlockEnabled;
         try
@@ -136,8 +134,7 @@ internal static class PromptDeviceSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
         };
         bool textBlock = FlightHud.TextBlockEnabled;
         try
@@ -332,8 +329,7 @@ internal static class PromptDeviceSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = new[] { 0 },
+            Seat = { UseKeyboard = true, PadDevices = new[] { 0 } },
         };
         var sink = new RumbleLog();
         var (enabled, was, disabled, focused) = (PadRumble.Enabled, PadRumble.Sink, Pads.Disabled, Pads.Focused);

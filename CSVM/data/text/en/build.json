@@ -1,0 +1,7 @@
+{
+  "logs": "Open logs folder",
+  "user": "Open user folder",
+  "release": "Open the release page",
+  "desktop_only": "The release page only opens in Desktop Mode.",
+  "available": "{0} available"
+}

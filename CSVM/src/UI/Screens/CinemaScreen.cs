@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Sticks;
 using CSVM.UI.Boards;

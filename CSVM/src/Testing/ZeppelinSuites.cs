@@ -476,9 +476,7 @@ internal static class ZeppelinSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + spawned.Count,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 c.AddChild(model);
                 c.Setup(new FlightModel(stats), null, new CamParams(), pos, look);
@@ -609,7 +607,8 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-damage",
         "multi-zone zeppelin damage (F18) on C1/M04's piratezep in its own mission world: " +
         "gasbag pools seeded from the record (120 over the def-less 0), engines from their " +
-        "compiled defs (40), a no-DAMAGES_ZEPPELIN gun round strikes a gasbag and is refused " +
+        "compiled defs (40), a no-DAMAGES_ZEPPELIN gun round strikes a gasbag and is refused, " +
+        "as is a DAMAGES_ZEPPELIN round of a side blocked from its own hull (a career's gang), " +
         "while a DAMAGES_ZEPPELIN round spends real hp, an engine kill slows the zeppelin " +
         "through the F17 sqrt seam, and the survivor threshold kills with the decoded " +
         "polarity (dead at survivors 3 < required 4, NOT at the design's destroy count), " +
@@ -687,9 +686,9 @@ internal static class ZeppelinSuites
                 {
                     DamageSink = runtime.DamageAt,
                 };
-                pool.WorldDamageGate = (struckNode, weapon) =>
+                pool.WorldDamageGate = (struckNode, weapon, team) =>
                 {
-                    bool allowed = zeps.GateWeaponDamage(struckNode, weapon);
+                    bool allowed = zeps.GateWeaponDamage(struckNode, weapon, team);
                     if (!allowed)
                         gateRefusals++;
                     return allowed;
@@ -711,6 +710,18 @@ internal static class ZeppelinSuites
                     $"the {gun.Id} round STRUCK the gasbag and was refused by the gate refusals={gateRefusals}");
                 ctx.Check(Mathf.IsEqualApprox(bagPool.Health, before),
                     $"…and gasbag hp is untouched hp={bagPool.Health:0.##}");
+
+                // A career gang hull's own side (zeppelin-travel decision 26): the flagged weapon on its team's
+                // round strikes and is refused too. The block covers only a hull on that team.
+                zeps.SetTeam("piratezep", AimAssist.PlayerTeam);
+                zeps.OwnTeamRefused = true;
+                gateRefusals = 0;
+                pool.Spawn(zepWeapon, muzzle, Vector3.Zero, team: AimAssist.PlayerTeam);
+                for (int i = 0; i < 180 && gateRefusals == 0; i++)
+                    pool.SimStep(1f / 60f);
+                ctx.Check(gateRefusals > 0 && Mathf.IsEqualApprox(bagPool.Health, before),
+                    $"with friendly fire blocked for team {AimAssist.PlayerTeam}, its {zepWeapon.Id} round strikes and is refused refusals={gateRefusals} hp={bagPool.Health:0.##}");
+                zeps.OwnTeamRefused = false;
 
                 // 2. The DAMAGES_ZEPPELIN weapon: the same geometry spends real hp.
                 pool.Spawn(zepWeapon, muzzle, Vector3.Zero);
@@ -758,6 +769,73 @@ internal static class ZeppelinSuites
                 pool?.Free();
                 zeps?.Free();
                 textures?.Dispose();
+            }
+        });
+    }
+
+    [Suite("zeppelin-gasbag-below-zero",
+        "C2B/M04's Pandora (piratezep, 80 hp gas bags, dead at 3 of 6 bags down) under the Gemini's " +
+        "broadside round wep_28: a bag spent to exactly 0 hp still stands and the fifth round bursts " +
+        "it (the original's FUN_004c0640 kills below zero), so twelve rounds, two full six-cannon " +
+        "volleys, leave the hull alive and its kill takes fifteen")]
+    internal static void ZeppelinGasbagBelowZeroSuite(TestContext ctx)
+    {
+        ZrdrSet missionZrdr = ctx.MissionZrdr("C2B", "M04");
+        ctx.RequireData(missionZrdr, $"C2B/M04 zrdr");
+        var cannonball = WeaponDefs.Load(ctx.Zrdr, null).Get(ZeppelinRuntime.BroadsideWeaponId);
+        ctx.Check(cannonball?.HealthDamage is > 0f, $"{ZeppelinRuntime.BroadsideWeaponId} ships a HEALTH_DAMAGE");
+        if (cannonball?.HealthDamage is not float round)
+            return;
+
+        ctx.WithWorld("C2B", collision: true, mission: "M04", world =>
+        {
+            var runtime = world.Session.Runtime;
+            var defs = Zeppelins.Load(missionZrdr);
+            var pandora = defs.FirstOrDefault(d => d.Node == "piratezep");
+            var host = runtime.FindNodes("piratezep").FirstOrDefault();
+            ctx.Check(pandora != null && host != null, $"C2B/M04 authors piratezep and its world node resolves");
+            if (pandora == null || host == null)
+                return;
+
+            ZeppelinRuntime? zeps = null;
+            try
+            {
+                zeps = new ZeppelinRuntime(defs,
+                    name => runtime.FindNodes(name) is { Count: > 0 } hits ? hits[0] : null,
+                    AiNets.Load(ctx.ChapterZrdr("C2B")));
+                zeps.WireDamage(runtime);
+                int bags = pandora.Healthy.Count;
+                int toKill = bags - pandora.NumHealthyRequired + 1;
+                ctx.Check(Mathf.IsEqualApprox(pandora.Gasbags[0].Hp, 80f), $"the Pandora's gas bags carry 80 hp hp={pandora.Gasbags[0].Hp}");
+                int hitsToZero = Mathf.RoundToInt(pandora.Gasbags[0].Hp / round);
+
+                // Two full volleys' worth, spread as evenly as the kill allows: every bag the kill
+                // needs is taken to exactly zero, and nothing bursts.
+                for (int bag = 1; bag <= toKill; bag++)
+                {
+                    var node = runtime.FindNodes($"gasbag{bag}", host).FirstOrDefault();
+                    for (int hit = 0; hit < hitsToZero; hit++)
+                        runtime.DamageAt(node, round);
+                }
+
+                zeps.SimStep(1f / 60f);
+                ctx.Same(bags, zeps.SurvivorsOf("piratezep"),
+                    $"{toKill * hitsToZero} rounds of {round:0} take {toKill} bags to 0 hp and every bag still stands");
+                ctx.Check(!zeps.IsDead("piratezep"), $"…so the Pandora outlives two full volleys");
+
+                for (int bag = 1; bag <= toKill; bag++)
+                {
+                    runtime.DamageAt(runtime.FindNodes($"gasbag{bag}", host).FirstOrDefault(), round);
+                    zeps.SimStep(1f / 60f);
+                    ctx.Same(bags - bag, zeps.SurvivorsOf("piratezep"), $"one more round bursts gasbag{bag}");
+                }
+
+                ctx.Check(zeps.IsDead("piratezep"),
+                    $"the kill takes {toKill * (hitsToZero + 1)} rounds, survivors {zeps.SurvivorsOf("piratezep")} < {pandora.NumHealthyRequired}");
+            }
+            finally
+            {
+                zeps?.Free();
             }
         });
     }
@@ -911,10 +989,8 @@ internal static class ZeppelinSuites
                     PlaneModel = model,
                     Collider = PlaneCollider.Build(model),
                     PlayerIndex = 0,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 player.AddChild(model);
                 player.Setup(fm, null, new CamParams(), host.GlobalPosition + Vector3.Right * 300f,
@@ -1264,10 +1340,8 @@ internal static class ZeppelinSuites
                 PlaneModel = model,
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = 0,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             player.AddChild(model);
             player.Setup(fm, null, new CamParams(), host.GlobalPosition + Vector3.Right * 300f,

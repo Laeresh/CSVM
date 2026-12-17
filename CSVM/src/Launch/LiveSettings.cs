@@ -53,7 +53,7 @@ internal sealed class LiveSettings
         // the loop so frame/fps/script report work done rather than a refresh cap. The config read
         // stays unconditional so it self-registers, see Utils/Config.cs's entry.
         bool vsyncOnByConfig = Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault);
-        VSyncSetting.Apply(VSyncSetting.Resolve(spec.NoVsync, VSyncSetting.SavedWord(spec.Det), vsyncOnByConfig));
+        VSyncSetting.Apply(VSyncSetting.Resolve(spec.Host.NoVsync, VSyncSetting.SavedWord(spec.Det), vsyncOnByConfig));
 
         // The saved screen, then the mode, then the size, for a session someone is at only. A
         // scripted run's window is hidden off screen, and its capture is compared against the
@@ -66,6 +66,9 @@ internal sealed class LiveSettings
             ResolutionSetting.Apply(
                 ResolutionSetting.Resolve(ResolutionSetting.SavedWord(spec.Det), ResolutionSetting.ScreenSizes(), displayMode.Word),
                 window);
+            RedrawBootSplash();
+            if (!spec.Det)
+                ResolutionSetting.SaveStartup();
         }
     }
 
@@ -76,21 +79,21 @@ internal sealed class LiveSettings
         // ⚠ --det reads no saved option: options.json is one machine's state (docs/cli.md's
         // --graphics bullet).
         var savedOptions = spec.Det ? null : OptionsStore.UserOptions().Load();
-        bool graphicsEnhanced = GraphicsMode.Resolve(spec.GraphicsMode, savedOptions?.GraphicsMode);
+        bool graphicsEnhanced = GraphicsMode.Resolve(spec.Look.GraphicsMode, savedOptions?.GraphicsMode);
         // A headset session's profile stands in for the flat words' flags. It resolves before any of
         // them, and a flat launch gets nothing from it.
-        var vrQuality = VrQuality.Resolve(XrSession.WillBoot(spec.XrSim), spec.XrQuality,
-            spec.WordFlags[AntiAliasingSetting.Lookup], spec.Msaa, spec.WordFlags[ShadowQualitySetting.Lookup],
-            spec.WordFlags[GlobalIlluminationSetting.Lookup], spec.XrFoveation);
+        var vrQuality = VrQuality.Resolve(XrSession.WillBoot(spec.Placement.XrSim), spec.Placement.XrQuality,
+            spec.WordFlags[AntiAliasingSetting.Lookup], spec.Look.Msaa, spec.WordFlags[ShadowQualitySetting.Lookup],
+            spec.WordFlags[GlobalIlluminationSetting.Lookup], spec.Placement.XrFoveation);
         VrQuality.Current = vrQuality;
         // Every word setting under the same --det rule, before any viewport or session builds, since
         // both read the words. They share the mode's line, so a softer or slower run than expected
         // is read off one line.
         WordSettings.ResolveLaunch(Flags(spec), spec.Det);
-        ShadowQualitySetting.HardShadows = (spec.SkippedPasses & EnhancedPasses.SoftShadows) != 0;
-        ShadowQualitySetting.TerrainShadows = spec.TerrainShadows;
-        Mech3.VegetationModels.CastShadows = spec.VegetationShadows;
-        Effects.TerrainShadowRaster.Cell = spec.TerrainShadowCell;
+        ShadowQualitySetting.HardShadows = (spec.Look.SkippedPasses & EnhancedPasses.SoftShadows) != 0;
+        ShadowQualitySetting.TerrainShadows = spec.Look.TerrainShadows;
+        Mech3.VegetationModels.CastShadows = spec.Look.VegetationShadows;
+        Effects.TerrainShadowRaster.Cell = spec.Look.TerrainShadowCell;
         string graphicsWord = graphicsEnhanced ? "enhanced" : "original";
         Log.Info("world", $"graphics mode: {GraphicsMode.Key}={graphicsWord} {WordSettings.Describe()}");
         // The window's own viewport takes the render flags here, before any scene builds. The
@@ -161,7 +164,7 @@ internal sealed class LiveSettings
         options.Rumble = applied.Rumble;
         options.DefaultView = applied.DefaultView;
         options.AutoHeadTurn = applied.AutoHeadTurn;
-        options.LeadingAimAssist = applied.LeadingAimAssist;
+        options.AimAssist = applied.AimAssist;
         options.LeadMarker = applied.LeadMarker;
         options.ThrottlePlate = applied.ThrottlePlate;
         options.HudMode = applied.HudMode;
@@ -193,9 +196,12 @@ internal sealed class LiveSettings
         ResolutionSetting.Apply(
             ResolutionSetting.Resolve(applied.Resolution, ResolutionSetting.ScreenSizes(), applied.DisplayMode),
             _host.GetWindow());
+        // A suite driving Options writes scratch options, never the player's startup window.
+        if (!spec.Det && !spec.IsScripted)
+            ResolutionSetting.SaveStartup();
         VSyncSetting.Apply(headsetPaces
             ? VSyncSetting.Headset
-            : VSyncSetting.Resolve(spec.NoVsync, applied.VSync, Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault)));
+            : VSyncSetting.Resolve(spec.Host.NoVsync, applied.VSync, Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault)));
         // The mix takes effect now too, through the same call the startup path makes. Apply is
         // idempotent, so an accept from a page that shows no slider rewrites the same three gains.
         AudioMix.Apply(applied.AudioMaster, applied.AudioMusic, applied.AudioEffects, applied.AudioVoice);
@@ -258,6 +264,18 @@ internal sealed class LiveSettings
         store.Save(options);
     }
 
+    // The engine draws its boot splash once, into the 1280x720 window project.godot opens. The mode
+    // and size at launch move the window under that picture, so it is drawn again at the window's size.
+    private static void RedrawBootSplash()
+    {
+        var image = Image.LoadFromFile(ProjectSettings.GetSetting("application/boot_splash/image").AsString());
+        if (image != null)
+        {
+            var background = ProjectSettings.GetSetting("application/boot_splash/bg_color").AsColor();
+            RenderingServer.SetBootImageWithStretch(image, background, RenderingServer.SplashStretchMode.Keep);
+        }
+    }
+
     // A switch over a flying world runs under a SwitchCover: the flight held, a load board over it.
     // With no world up it runs at once. Returns whether a switch runs. ⚠ Refuse it in a network
     // session. Its shared world has no pause to hold it in, and the stall would halt one seat in a
@@ -277,7 +295,7 @@ internal sealed class LiveSettings
         // The live switch on the process's sun, Environment and session (EnhancedLook.Switch).
         void Run()
         {
-            EnhancedLook.Switch(enhanced, _sun, _env, spec.SkippedPasses, session, why);
+            EnhancedLook.Switch(enhanced, _sun, _env, spec.Look.SkippedPasses, session, why);
             if (save)
                 SaveGraphicsMode(spec);
         }
@@ -286,7 +304,7 @@ internal sealed class LiveSettings
             Run();
             return true;
         }
-        string subject = enhanced ? "SWITCHING TO ENHANCED GRAPHICS" : "SWITCHING TO ORIGINAL GRAPHICS";
+        string subject = enhanced ? Lines.Text("shell.switch_enhanced") : Lines.Text("shell.switch_original");
         _cover = SwitchCover.Begin(_host, _switchScreen(subject), flying.Pause, GameClock.Current, Run, why);
         return true;
     }

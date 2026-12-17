@@ -64,7 +64,7 @@ What the values mean:
   is scripts, hooks and the verification loop; `testing` is a missing test or test aid.
 - **Size** is the fix's shape, never hours: `S` is one file, one constant, a test-only or
   doc-only change, or a close with no code; `M` is one subsystem, a few files, or a change that
-  re-pins goldens; `L` is plan-sized, cross-cutting, or needs a design first.
+  moves goldens; `L` is plan-sized, cross-cutting, or needs a design first.
 - **Next step** is what must happen before the item can move: `decode` reads the original
   executable; `data` reads extracted game data, footage or a measurement; `code` writes code or
   tests now with nothing owed first; `look` needs a human at the controls (every
@@ -153,8 +153,8 @@ session-only shorthand, no user-only recall stated as fact without saying so.
 not a feature request; a request goes to an issue.
 
 Small self-contained pull requests are accepted for `packaging/`, the extraction scripts,
-documentation and typo fixes; anything under `CSVM/src` needs an issue first, because a
-contributor cannot run `RunTests.ps1`'s golden tier against a retail install. The author's
+documentation and typo fixes; anything under `CSVM/src` needs an issue first, and lands
+through the complete `RunTests.ps1`, which needs a retail install but no particular machine. The author's
 own commits still go straight to `main`, so there is no internal PR queue.
 `.github/CONTRIBUTING.md` is what a contributor reads.
 

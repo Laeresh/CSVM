@@ -53,8 +53,12 @@ public readonly record struct ContactOutcome
     /// (<c>0x0048d3bf</c>): every closing contact on an aircraft nobody is flying.</summary>
     public bool AiShake { get; init; }
 
-    /// <summary>The instruction the caller owes when it is set: hand the struck aeroplane the pair
-    /// above, and arm the collision grace window on BOTH parties so neither re-resolves the overlap
-    /// they are still in. Only the caller holds the struck rig, so only it can do this.</summary>
+    /// <summary>The instruction the caller owes when it is set: hand the struck aircraft the pair
+    /// above. Only the caller holds the struck rig, so only it can do this.</summary>
     public bool DamageStruckAircraft { get; init; }
+
+    /// <summary>Arm the collision grace window on BOTH parties, so neither re-resolves the overlap
+    /// they are still in. Set by entity detection alone (<c>0x0048d383</c>, <c>0x0048d395</c>).
+    /// ⚠ Never on a person's ram: the original arms no grace when the player strikes.</summary>
+    public bool ArmsGrace { get; init; }
 }

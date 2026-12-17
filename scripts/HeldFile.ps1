@@ -4,6 +4,11 @@
 # its count on a crash) and nobody else can remove it while it is held. Dot-sourced by
 # MemoryLedgerCore.ps1 and GamingModeCore.ps1; it takes no parameters, so dot-sourcing binds nothing.
 #
+# Off Windows a file lock is advisory and an open file can still be unlinked, so the claim is the
+# holder's pid instead: every held file records it as "holder", a reader treats a file whose holder
+# is dead as gone (and deletes it), and an OpenOrCreate throws while a live holder other than this
+# process has the file.
+#
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 
 <#
@@ -13,8 +18,16 @@ stream deletes the file. Throws when another handle holds it (OpenOrCreate) or i
 #>
 function Open-HeldFile {
     param([string]$Path, [System.IO.FileMode]$Mode, $Fields)
+    $share = [System.IO.FileShare]::Read
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+        if ($Mode -eq [System.IO.FileMode]::OpenOrCreate -and (Read-HeldFile $Path)) {
+            throw "held by a live process: $Path"
+        }
+        $share = [System.IO.FileShare]::ReadWrite
+        $Fields.holder = $PID
+    }
     $stream = New-Object System.IO.FileStream($Path, $Mode, [System.IO.FileAccess]::ReadWrite,
-        [System.IO.FileShare]::Read, 4096, [System.IO.FileOptions]::DeleteOnClose)
+        $share, 4096, [System.IO.FileOptions]::DeleteOnClose)
     $held = [pscustomobject]@{ Path = $Path; Stream = $stream; Fields = $Fields }
     Write-HeldFields $held
     return $held
@@ -35,6 +48,17 @@ function Read-HeldFile {
     try {
         $s = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
             ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
-        try { return ((New-Object System.IO.StreamReader($s)).ReadToEnd() | ConvertFrom-Json) } finally { $s.Dispose() }
+        try { $fields = (New-Object System.IO.StreamReader($s)).ReadToEnd() | ConvertFrom-Json } finally { $s.Dispose() }
     } catch { return $null }
+    if (([Environment]::OSVersion.Platform -ne 'Win32NT') -and -not (Test-HeldFileHolder $Path $fields)) { return $null }
+    return $fields
+}
+
+# Off Windows: whether a held file's holder still runs. A dead holder's file is deleted here.
+function Test-HeldFileHolder {
+    param([string]$Path, $Fields)
+    if (-not $Fields -or -not $Fields.holder) { return $false }
+    if ([int]$Fields.holder -eq $PID -or (Get-Process -Id ([int]$Fields.holder) -ErrorAction SilentlyContinue)) { return $true }
+    try { [System.IO.File]::Delete($Path) } catch { }
+    return $false
 }

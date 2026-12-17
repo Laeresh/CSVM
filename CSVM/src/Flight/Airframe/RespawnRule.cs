@@ -17,13 +17,19 @@ public sealed record RespawnRule(float? AutoRespawnAfter, bool WaitsOnFire, Retu
     /// live aircraft it means "put me back at the spawn".</summary>
     public static readonly RespawnRule FreeFlight = new(null, false, ReturnPlacement.Spawn, true);
 
-    /// <summary>A story mission is lost with the aeroplane, so no live respawn. A crash still
-    /// returns on the respawn control under <c>--no-crash-loss</c>.</summary>
-    public static readonly RespawnRule Campaign = FreeFlight with { LiveRespawn = false };
+    /// <summary>A story mission is lost with the aeroplane, so no live respawn, and a fall below
+    /// the world is a crash. A crash still returns on the respawn control under
+    /// <c>--no-crash-loss</c>.</summary>
+    public static readonly RespawnRule Campaign = FreeFlight with { LiveRespawn = false, CrashesUnderMap = true };
 
     /// <summary>A bot a race machine flies: nobody presses the respawn control for it, so a crash
     /// returns it unattended.</summary>
     public static readonly RespawnRule RaceBot = FreeFlight with { AutoRespawnAfter = AircraftLifecycle.AutoRespawnDelay };
+
+    /// <summary>Whether the under-map backstop crashes the aeroplane rather than return it to its
+    /// spawn. The original has no backstop, so a mission lost with the aeroplane takes no free
+    /// return.</summary>
+    public bool CrashesUnderMap { get; init; }
 
     /// <summary>Crash cam, then back in, the respawn control skips. Lives make it the crash cam's
     /// skip alone, except in a race, whose pilot restarts at will (the time attack's rule).</summary>

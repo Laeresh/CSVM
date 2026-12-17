@@ -89,7 +89,7 @@ public sealed class XrRig
 
     /// <summary>The comfort fade a view key waits on, handed to the pilot's camera on every
     /// <see cref="Place()"/>. Set by the composition; null cuts at once.</summary>
-    public UI.Boards.XrFade? Fade { get; set; }
+    public Display.XrFade? Fade { get; set; }
 
     /// <summary>Makes <paramref name="pane"/> the one the headset flies.</summary>
     public void Bind(PlayerRig pane)

@@ -21,7 +21,7 @@ namespace CSVM.Launch;
 internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
 {
     /// <summary>The load screen's line under an authored course's name, the rule the HUD leaves to it.</summary>
-    public const string CourseNote = "Fly through every gate in order.";
+    public static string CourseNote => Lines.Text("shell.course_note");
 
     /// <summary>What the load and pause screens call this flight. An Instant Action mission takes the
     /// wizard's own name for it ("Attacking a Zeppelin"), an authored course its title, anything else
@@ -33,18 +33,18 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
             return course;
         }
 
-        if (launch.IaDef is { } def)
+        if (launch.World.IaDef is { } def)
         {
             return Mech3.InstantAction.MissionTypeLabel(def.MissionType);
         }
-        return launch.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
-            : launch.Versus ? "Dogfight" : "Free Flight";
+        return launch.Match.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
+            : launch.Kind.Versus ? Lines.Text("net.dogfight") : Lines.Text("shell.free_flight");
     }
 
     /// <summary>The display name of the authored course the launch flies, read from the library the
     /// flight reads (<see cref="Flight.Modes.CourseLibrary.DisplayName"/>), or null.</summary>
     public static string? FlownCourse(SessionSpec launch, string dataRoot) =>
-        launch.Course is { } course && launch.CourseRefusal == null
+        launch.Kind.Course is { } course && launch.Kind.CourseRefusal == null
             ? Flight.Modes.CourseLibrary.ForLaunch(dataRoot, launch.Det).DisplayName(course.Chapter, course.Name)
             : null;
 
@@ -92,27 +92,36 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     /// original's chart sheet for the mission at <paramref name="missionSeq"/>, the spec's own
     /// position by default. Everything else takes its blackboard (docs/org/loading-screen.md).
     /// <paramref name="teamedLobby"/> picks a Dogfight's team dialog, and a door's
-    /// <paramref name="briefingKey"/> names that dialog outright.</summary>
+    /// <paramref name="briefingKey"/> names that dialog outright. A career sortie's <paramref name="orders"/> stand in for
+    /// the blackboard (G91).</summary>
     public UI.Screens.LoadBoard LoadScreen(
-        bool campaign, string? missionType, int? missionSeq, bool teamedLobby, string? briefingKey = null)
+        bool campaign, string? missionType, int? missionSeq, bool teamedLobby, string? briefingKey = null, UI.Boards.ComposedBoard? orders = null)
     {
+        if (!campaign && orders != null)
+        {
+            var sortie = UI.Screens.LoadBoard.Build(paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, false, string.Empty, null,
+                orders: (orders, CareerSortieBriefing.LoadPropellerAt));
+            sortie.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
+            return sortie;
+        }
+
         // The blackboard writes its dialog's own texts, and takes this heading only when no dialog
         // describes the flight. The chart sheet writes no words of ours at all.
         string subject = campaign ? string.Empty : LaunchSubject().ToUpperInvariant();
         var sheet = campaign
-            ? CampaignLoadSheet(missionSeq ?? spec.CampaignMissionSeq ?? 0)
+            ? CampaignLoadSheet(missionSeq ?? spec.World.CampaignMissionSeq ?? 0)
             : null;
         string? briefing = briefingKey
             ?? (campaign || missionType != null ? null : LaunchBriefing(teamedLobby));
         // A course is ours too: its name heads the board, the one rule under it.
-        string? note = !campaign && spec.Course != null && spec.CourseRefusal == null ? CourseNote : null;
+        string? note = !campaign && spec.Kind.Course != null && spec.Kind.CourseRefusal == null ? CourseNote : null;
         var board = UI.Screens.LoadBoard.Build(
             paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, campaign, subject, missionType, sheet, briefing, note);
         if (briefing != null)
         {
-            Log.Info("ui", $"load screen: {spec.Chapter} Dogfight reads {briefing}");
+            Log.Info("ui", $"load screen: {spec.World.Chapter} Dogfight reads {briefing}");
         }
-        board.CaptureDir = spec.DebugLoad ?? string.Empty;
+        board.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
         return board;
     }
 
@@ -121,7 +130,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     public UI.Screens.LoadBoard SwitchScreen(string subject)
     {
         var board = UI.Screens.LoadBoard.Build(paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, false, subject, null);
-        board.CaptureDir = spec.DebugLoad ?? string.Empty;
+        board.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
         return board;
     }
 
@@ -159,8 +168,8 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     // A Dogfight's multiplayer dialog, from its chapter, its type and whether a lobby pilot joined a
     // team. The session's pause board resolves the same key off its seats. Null for anything else.
     private string? LaunchBriefing(bool teamedLobby) =>
-        spec.Versus
-            ? UI.Screens.LoadScreens.MultiplayerKey(spec.Chapter, spec.MissionType, teamedLobby)
+        spec.Kind.Versus
+            ? UI.Screens.LoadScreens.MultiplayerKey(spec.World.Chapter, spec.Match.MissionType, teamedLobby)
             : null;
 
     // The chart sheet a story position resolves. It is the loading dialog the mission's storage
@@ -290,7 +299,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         var pause = new Flight.Modes.PauseState();
         var board = OriginalPauseBoard.Build(
             pause, _ => new UI.Boards.MenuInput { Keyboard = true }, paths.DataRoot, paths.Data.Rimage, sheet, readout);
-        var layer = new CanvasLayer { Name = "pause_board_aid", Layer = UI.Boards.HudLayers.Board };
+        var layer = new CanvasLayer { Name = "pause_board_aid", Layer = Display.HudLayers.Board };
         layer.AddChild(board);
         parent.AddChild(layer);
         pause.TryToggle(0);
@@ -336,8 +345,8 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     // no profile behind it draws the seeded keepsake (docs/org/pause-screen.md).
     private string SeatedMemento() =>
         CampaignMementos.BitmapFor(
-            spec.CampaignProfile is { } name
-                ? CampaignProfileStore.ForSession(spec.ProfilesDir).Load(name)
+            spec.World.CampaignProfile is { } name
+                ? CampaignProfileStore.ForSession(spec.World.ProfilesDir).Load(name)
                 : null);
 
     private string LaunchSubject() => Subject(spec, paths.DataRoot);

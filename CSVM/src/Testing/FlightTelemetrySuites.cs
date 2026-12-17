@@ -57,7 +57,7 @@ internal static class FlightTelemetrySuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -162,6 +162,7 @@ internal static class FlightTelemetrySuites
     // Write back or the open is refused; a run without a sink answers 0 for both sides of an arm.
     private static long FileLines()
     {
+        Log.Flush();
         if (Log.SinkPath is not { } path || !File.Exists(path))
         {
             return 0;

@@ -122,8 +122,8 @@ The def is `ON_CALL` and every call site gives it the local name `local_letterbo
 install ever stops it: a scan of every `STOP_ANIMATION`, `INVALIDATE_ANIMATION` and
 `RESET_ANIMATION` in every reader finds **zero** that names `letterbox` or `local_letterbox`. The
 bars go away when the node returns to `INACTIVE`, which is what the def's own `RESET_STATE` does.
-`RESET_TIME [0]` is the scheduling field whose detail this project has not decoded, so the exact
-moment of that reset is an open question; see [limits](#evidence-and-limits).
+`RESET_TIME [0]` runs that reset in the frame the def ends, and the def ends when its calling
+cutscene's teardown stops it; see [limits](#evidence-and-limits).
 
 ### Where it is called from
 
@@ -190,6 +190,31 @@ CSVM stands such a frame up beside `camera1` and the `letterbox` bars
 mission's roster rig answers for the vehicle's own library-root name so the `AT_NODE` pose has a
 host (`Mech3/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
 launch from where the definition put it: see `docs/org/objectMotion.md`'s re-home rule.
+
+### A composition frame turns with its host
+
+CM22's `carney_front`, `carney_middle` and `carney_back` move `carney_pickup_parent` under
+`gasbag8`, `gasbag5` or `gasbag2` of `workersvoyagezep` and then write only its translation
+(`(0, 37.6, 0)`). The gas bags are translate-only children of the hull, so the frame, and the
+ladder, Waldo, the aircraft and the camera keyed inside it, run along the zeppelin's own axis
+whatever heading the zeppelin flies.
+
+`OBJECT_ADD_CHILD` is dispatch slot 15 (`LAB_004eab20`, written to `DAT_00727e1c` by
+`FUN_004ee1a0`). It skips a child the parent already lists and otherwise calls `FUN_004cd500`,
+which for an `Object3d` parent reaches `FUN_004cd610` through `FUN_004d1390`. `FUN_004cd610`
+appends each node to the other's child and parent arrays and sets dirty flags (`FUN_004cf830`
+propagates `0x2000000` down the subtree). It writes nothing into the child's class data, so the
+child keeps its local transform and its world pose becomes the new parent's world pose times that
+local.
+
+CSVM stands a composition frame up `TopLevel`, so the adoption in `AnimRuntime.HandleReparent`
+clears that flag and writes the frame's rest pose back as its local transform. Godot keeps the
+global pose when `TopLevel` is cleared, so a rest first recorded at that point is the inverse of
+the parent's rotation, and the whole shot stays world-aligned while the zeppelin turns.
+`WorldSession.BuildCompositionFrames` therefore records the frame's authored rest when it stands
+the frame up. A template copy the stage placed `TopLevel` is a different case: its pool records
+its rest when the copy is built, and `apassengers`, adopted under `pass_st` after a placement, keeps
+the adoption's existing reading.
 
 ### `AT_NODE_XYZ` takes the host's ROTATION FIELDS, `AT_NODE_MATRIX` its composed matrix
 
@@ -744,6 +769,84 @@ going in while its scale animates normally and reaches its authored end. A `.Sca
 only at the end therefore reads correct; only the rotation shows the defect. `FromToMotion.Create`
 carries the evicted motion's own channel and run time into its replacement instead of losing it.
 
+#### The Pandora's launch and hookup
+
+What opens the Pandora's hangar and moves its crane is four `pzep_hookup.zrd` definitions, each
+compiled into every mission that moors at the Pandora (C3/M04's `mis_anim`, for one) and none into
+any `IA1`:
+
+| definition | root | what it moves |
+|---|---|---|
+| `open_pzeplaunchdoors` / `close_pzeplaunchdoors` | `hangerdoors` (a `NAME1` over `piratezep`) | `front_door_left`/`front_door_right` 0 to ∓110° about Z over 5 s, the launch doors |
+| `open_pzepcargodoors` / `close_pzepcargodoors` | the same | `rear_door_left`/`rear_door_right` the same way, the cargo doors |
+| `pz_deploy_hook` | `piratezep` | activates `pzhookup_crane`, swings `top_seg` and `hoop` from 75° to 0 and the `wire` out over 10 s, lowers `mid_seg` 4.2 m over 5 s and then `hook_seg` 4.65 m over 5 s, and calls `pz_hookup_lights` |
+| `pz_retract_hook` | `piratezep` | the reverse over 10 s, then squeezes `scissor` and lifts `hook_base` 7 m |
+
+`pzhookpoint`, the hook the player hangs on, rides `hook_seg` under `top_seg`, so the deploy carries
+it out and down. Their callers:
+
+- **The missions' launch is `generic_intro`** (each chapter's `cam_anim`, so every `IA1` program
+  carries it compiled). CM01 (C3/M01) starts it from `StartAnims.zrd`'s `NEW_GAME_START`. It never
+  deploys the crane. The trapeze that carries the plane is the plane's own SI script, not a node of
+  the hull. Its `start_script` parents `camera1` and `player` under `piratezep` and plays, in order:
+
+  | from | definition (root) | what it plays |
+  |---|---|---|
+  | 0 s | `gi_scene1` (`camera1`) | the fade from black over 6 s, `camera1` on one of `gi_cam1`..`gi_cam1d`; stopped at 15.9 s |
+  | 15.9 s | `gi_scene2` (`piratezep`) | a pirate fighter's launch on `gi_pfighter1` under `piratezep`, `camera1` on `gi_cam2`..`gi_cam2c`, `open_pzeplaunchdoors` 5 s in; stopped 12.4 s later |
+  | 28.3 s | `gi_1stperson` (`player`) | `pzhookup_crane` INACTIVE, the hull's `interior` ACTIVE, `player` on `gi_player1` (20 fps, 9.95 s), `camera1` on `gi_cam3` (10 to 12 m behind the plane in the hangar), sounds `snd_scene3` and `snd_droplaunch` at 1.8 s; stopped at 9.9 s |
+  | 38.2 s | `gi_playerdrop` (`player`) | a second pirate fighter's drop on `gi_pfighter2`, `player` on `gi_player2` (30 fps, 1.97 s), `camera1` on `gi_cam4` or `gi_cam4b` (about 90 m off the hull's side); stopped at 1.95 s |
+  | 40.15 s | RESET_STATE | `camera1`, `player` and `piratefighter` off `piratezep`, codes 1, 914, 10 and 667, `player` under `world1`, the `interior` INACTIVE, both launch doors snapped shut |
+
+  `check_balmoral`/`check_warhawk` skip `gi_1stperson` when `player_balmoral` or `player_warhawk`
+  is active, so those two only drop. In `piratezep`'s frame `gi_player1` carries the plane 17 m
+  along the hull, from (1.2, -25.9, 32.7) to (0.8, -25.8, 15.3), pitching it nose down from about
+  14° to 64° (a rotation about X alone). `gi_player2` holds it at (0.7, -30.1, 2.8), 71° nose down,
+  for 0.67 s, then drops it to (0.6, -57.7, 2.7), leaving at 42.9 m/s straight down. CSVM's own run
+  of CM01 (`--campaign=<profile>:0 --debug-anim`) logs `'generic_intro' has the session` and
+  `its definition ended at t=40.2, handing off after 4 code(s)`, and the flown aircraft is handed
+  back at the mission's authored spawn, (-1426, 150, -1813) against the hull at (-1401, 500, -1412).
+- **`pzep_launch_player` is unfinished.** It parents `player` under `pzhookpoint`, calls
+  `pz_open_hanger_doors` and `pz_close_hanger_doors`, which no file in the install defines, starts
+  `pz_deploy_hook` and then `pz_retract_hook` at the same instant, flies `camera1` on
+  `pzhookup_cam1` (the hookup's own camera script), and asks for the sequence `alldone` where its
+  951 and code 1 sit in one named `all_done`. Played, it retracts the crane at once and never hands
+  the player back.
+- **`pzhomebase`** (the docking missions' `WAKE_ANIM`) activates `hookbay`, opens the cargo doors,
+  and 3 s later deploys the crane with `WAIT_FOR_COMPLETION` before it sets both rows' `land_on`
+  active, so the hookup arms about 13 s after the call.
+- **`hooked_to_klondike`** (`player` root) is the hookup film: `camera1` under `piratezep` on
+  `pzhookup_cam1a` (3 s), then `pzhookup_cam1` (14.3 s) or `pzhookup_cam2` (9.6 s) at even odds,
+  then `pzhookup_cam1b` (6.6 s) before its code 13; `player` under `pzhookpoint` on
+  `pzhookup_playerhold` (3 s), `hook_impact`, then `pzhookup_player` (7.7 s), then
+  `pz_retract_hook`. Its eight SI scripts live in the compiled `mis_anim` alone, so the reader form
+  of the closure plays in zero time. Between `pzhookup_player` and the retract, `move_player` calls
+  `stopprops` with OPERAND_NODE `player`: the docked aeroplane's propellers wind down to the still
+  blade over 2 s with `snd_propstop`, and `move_camera` calls `pzep_engines_stop` for the hull's own.
+  CSVM's `player` is a bodiless marker that carries none of the flown airframe's discs, so the
+  world runtime hands a call on it to `AnimRuntime.OperandCall`, where the cutscene host plays the
+  episode owner's own stop definition through its `PropellerSlot`, as a choke does.
+
+**CSVM.** Every career sortie admits `player_extend_hook` and `player_retract_hook` with their airframe branches (`Mooring.HookAnims`), compiled from the world's mooring mission: no `IA1` compiles the NAME1 hook definitions and no hookup film calls the retract. A career sortie at the gang's Pandora also admits these closures (`Mooring.HookupAnims`)
+compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
+`admitArchive`), so the hookup film runs its scripts. Its launch makes the films' own calls rather
+than playing one: `generic_intro` is a 40 s opening whose hand-back is the authored spawn, and
+`pzep_launch_player` cannot end. `HangOnTrapeze` plays CM01's launch on the gang's hull: it opens
+the launch doors, shows the `interior` and hides the crane, then carries the plane on a node under
+the hull posed by `gi_player1` for 9.9 s and `gi_player2` for 1.95 s (the drop alone, after the
+doors' 5 s, for the Balmoral and the Warhawk). At the drop's end the plane flies off level towards
+the flight's start at its spawn speed. That is CM01's hand-back at the career's own drop point,
+without the cut, so the 71° dive snaps level. The drop closes the doors (`close_pzeplaunchdoors`)
+and hides the `interior`. A relaunch stops a close still playing and replays the whole launch. The hookup crane
+(`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. The launch is an episode of its own
+(`CutsceneController.BeginScripted`: codes 2 and 11 and the skip, no world hold): `camera1` is
+parented under the hull as `start_script` does, flies `gi_cam3` and then `gi_cam4b`, and `letterbox`
+plays. The plane hangs by its hook (`player_extend_hook`, the hookup film's), retracted at the drop.
+The pirate fighters and the scene sounds are not played. Before the launch the hull takes the
+mooring mission's own RESET_STATEs for its nodes (`finish_pzepgasbagN`, `pzep_crane`, the engine and
+broadside-mark resets, and the broadside's deploys, which shut its hatches), which `IA1` lacks. The deploys
+and retracts are admitted with the hookup, so a base defence's broadside opens its hatches as it engages.
+
 #### Limits and readings
 
 - **Undecoded: whether the host reaches a called definition.** `FUN_004ee160` writes the host on the
@@ -787,10 +890,11 @@ carries the evicted motion's own channel and run time into its replacement inste
   node.
 - **A divergence: CSVM arms the table only in a story mission.** The original's mission load
   (`FUN_00464680`) arms it for every mission type, and the anim-not-found rejection is what keeps
-  most Instant Action missions out. It does not keep all of them out: C3/IA1 carries
-  `hooked_to_klondike` and C3 ships `pz_manual_land/land_on` active, so an Instant Action sortie
-  there would take a docking cutscene. Whether the original means that is undecoded, so CSVM scopes
-  by session (`WorldSession.Options.LandingTriggers`).
+  most Instant Action missions out. No `IA1` lists the shared `pzep_hookup.zrd` and no `IA1`'s
+  compiled `mis_anim` carries `hooked_to_klondike`, so in the gated program every Instant Action
+  mission's Pandora rows resolve to nothing. CSVM still scopes by session
+  (`WorldSession.Options.LandingTriggers`), and a career sortie at the gang's zeppelin admits the
+  closure itself (see [the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)).
 
 ### The intro defs run without a host
 
@@ -884,7 +988,7 @@ readers of this install; the compiled archives carry the same events.
 | 2 | 22 | `FUN_0042e5a0`: clears the view target (`FUN_0042c250(0)`) and `FUN_00455800(0)` hides the cockpit and HUD chrome. **The cutscene presentation, on.** |
 | 3 | 2 | The case at `0x0047e0ec`. `FUN_0042c280(DAT_0064ef78, 0)` selects camera mode 0, the chase view, and returns at once if the selection is already there; the case then clears the head-look angles `DAT_0064ef60` (elevation) and `DAT_0064ef64` (azimuth) whatever the selector did ([cameraViews.md](../../org/cameraViews.md), "Head-look controller"). Both occurrences are in the player aeroplane's own `player-player`, at the head of `destroy` and of `random_destroy`, so **this is what takes a pilot out of the cockpit as their own aeroplane comes apart** and, since `+0x14c` is the SELECTION, what makes them respawn in the chase view. CSVM answers it through `AnimRuntime.ResetPilotView`, bound by the rig that plays the def to `CameraController.ResetToChase` (the `callback-events` suite). The crash camera and the respawn's head re-centre were already native (`FlightController.CutToCrashView`, `CameraController.Snap`); the selection change is what the code adds. |
 | 10 | 5 | restores the in-flight systems as a block: engine audio (`FUN_004a0af0`/`FUN_004a0a30`), `FUN_00455800(1)` chrome on, `FUN_00494b20`, `FUN_00443d60(1)`, `FUN_004696f0`, and `FUN_004b24d0` on the player. |
-| 11 | 21 | `FUN_004b1510` releases the vehicle's four sound handles, sets the player's `+0x91d` and `+0x91e` cutscene flags, `FUN_00455800(0)` chrome off. **Takes the player out of flight.** |
+| 11 | 21 | `FUN_004b1510` (`0x0047e1a4`) stops and zeroes the vehicle's four sound handles `+0x70` to `+0x7c`, then the case sets the player's `+0x91d` and `+0x91e` cutscene flags (`0x0047e1ae`, `0x0047e1c4`) and `FUN_00455800(0)` turns the chrome off. **Takes the player out of flight.** ⚠ **The release is not a silence: the engine plays on, positioned at the aircraft.** The per-frame engine routine `FUN_004b18a0`, which the world update runs unless code 20 holds the world, takes the branch `0x004b18eb` when `+0x91d` is set with `+0x91f` clear, or when `+0x944` is clear (`0x004b18c7` to `0x004b18e9`), a branch a dead player shares ([vehicle.md](../vehicle.md)). On it, only the player with `+0x91e` set goes on (`0x004b18f7`). If the vehicle's node `+0xc` has its active bit `0x4` clear it releases the handles again and returns (`0x004b1910`). Otherwise it reads the world position of the node at `+0x3a0` (`FUN_004cf2c0` at `0x004b1929`) in place of the flown position, forces the view mode to 0 (`XOR EDI,EDI` at `0x004b1927`, so the exterior `engine_sound` and never the cockpit loop), restarts the zeroed slots with `FUN_004b1470(0, 1.0)` and `(1, 1.0)` (`0x004b1b72` to `0x004b1b88`), writes the throttle curve's level (`0x004b1e21`) and places the voice at that position (`FUN_00597af0` at `0x004b1e3b`). The engine definitions carry `3D` and `RANGE`, so the voice takes the falloff to the camera ([sounds.md](../sounds.md#the-gain-between-the-two-radii)): a film that moves its camera off the aeroplane hears the engine fade. None of C3/M01's `player-texdrop`, `piratezep-pzep_launch_player` or `player-hooked_to_klondike` raises 20. CSVM: `FlightAudio.SetOutOfFlight` releases the flat own-ship loops and `FlightAudio.StepFilmEngine`, called from `FlightController.StageAt` on every film tick, plays the slot at the posed aircraft, silent while the aircraft is unposed (the `cutscene-film-engine` suite). `+0x91d` is also the byte the state core tests before the objectives tick, so **no objective ticks until code 1 clears it** ([objectives.md](../objectives.md), "The fourth ending"). |
 | 12 | 4 | The case at `0x0047e1ed`, gated on the player vehicle existing with its out-of-flight byte `+0x91d` SET and `+0x91f` clear, so it does nothing while the pilot is flying. In multiplayer (`FUN_00440ad0`) it clears the active-cutscene slot if this animation owns it and hands control back through `FUN_00470a10`. In single player it silences the vehicle's sound handle at `+0x3a0`, then reads `DAT_0071bb68` for a crash animation to start: **that global is read at `0x0047e263` and written nowhere in the binary**, so `FUN_00523820` is never reached, `DAT_0071bb6c` cannot hold an instance, and the case falls straight through to `FUN_00443090`, the mission-end path ([objectives.md](../objectives.md)). All four occurrences are `RESET_STATE` events, of `player-player` and of the three `player_crash_*` defs. **Declined by design** in CSVM: a `RESET_STATE` raises no callbacks in this runtime, and the player's death ending and crash choreography are both native (`AircraftLifecycle`, `CampaignDirector`'s death wiring), so the code has no work left to do. |
 | 13 | 3 | The case at `0x0047e2ba`: `FUN_00494b20` (the player back in flight, the three cutscene/death flags cleared), `DAT_0071d290 = 1` (one frame of the presenter park), `FUN_00463c10(1)`, the same call the objectives runtime makes when a primary objective completes, then the mission-end path `FUN_00443090` (decoded in full in [objectives.md](../objectives.md), "The mission-end path"). **The mission-completion code.** ⚠ The player IS put back in flight here, but the frame that would show it is rendered and never presented, so the fade runs over the film's own last frame; objectives.md walks the park. The three reader sources are `hooked_to_klondike` (the shared docking, compiled into twenty missions), C4/M01's `carpkup_player` and C5/M02's `nypd_player`, and no objective in the shipped data completes on a landing or on either drop, so this code is the only ending those missions have. **It takes no wrap-up:** the case sets the won flag and calls `FUN_00443090` in the same breath, never touching the wrap-up timer at mission `+0xc40` that the objective endings run down (0.1 s for `INSTANTWIN`, 3 s otherwise), so the ending lands on the frame the film raises it and the world stops there, under the mission-end path's own 2 s fade. CSVM hosts it into `ObjectiveGraph.NotifyDockingComplete`, and the hold after it is `CampaignDirector.LeavingHoldS`. |
 | 14 | 6 | **not handled.** Falls through the host's switch. See the gap note below. |
@@ -1027,7 +1131,7 @@ three codes. Three divergences, each deliberate:
   only in `FUN_004735b0` at mission start, giving `wingman_4` the PLAYER's own scheme, the opposite
   direction. The original keeps the Fortune Hunters Balmoral seen at the controls; CSVM's carry is
   the user's own at-the-controls reading, taken over that trace by this project's standing rule
-  that a human's seen result outranks an instrument. `FlightController.Scheme`/`ShippedSkins`
+  that a human's seen result outranks an instrument. `AircraftPresentation.Scheme`/`ShippedSkins`
   record what painted a rig, so `FlightRoster.RunSwap` can read the captured rig's back even when a
   real enemy roster spawn's `ShippedSkins` reading resolved it to no scheme at all: that null has to
   carry too, or the rebuild falls back to the player's own default livery.
@@ -1105,9 +1209,10 @@ different subject ([objectives.md](../objectives.md)).
 The 14 occurrences are one per mission's `piratezep-pzep_launch_player` (12 missions) plus every
 mid-mission definition that moves the pilot: the drops, the hookups and unhooks, the pickups, the
 wing walk and the trailer. `pzep_launch_player` never puts `player` back under `world1`, so its 951
-lands the pilot on `pzhookpoint`; **no mission in this install calls it**, and `generic_intro` raises
-no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn rather than
-a re-placement.
+would land the pilot on `pzhookpoint`, but the 951 is unreachable and **no mission in this install
+calls it** ([the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)). `generic_intro`
+raises no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn
+rather than a re-placement.
 
 **Two shipped carriers raise it while naming no `player` node at all**, so there is no placement
 anywhere in them to read: `C2/M05`'s `balmoral-drop_paratroopers` (nodes `cargozep2`, `balmoral`,
@@ -1192,7 +1297,14 @@ Three properties make it a fast-forward rather than a cut:
 
 ⚠ **It is never offered where the original arms a real skip.** Callback 20 clears the rate as it
 sets `Skippable`, so an intro takes the key press as the force-stop the original performs and
-nothing else. The `campaign-cutscene-fast-forward` suite plays CM02's capture at both rates over
+nothing else.
+
+⚠ **It is never offered in a network session.** Each machine plays the episode on its own clock, so
+a raised rate would end the film for one player while the others still watch. A skip stays, because
+it ends the episode on every machine
+([../../org/multiplayer-messages.md](../../org/multiplayer-messages.md), "Cutscene skip").
+
+The `campaign-cutscene-fast-forward` suite plays CM02's capture at both rates over
 its built world and reads the two against each other.
 
 ## The intro defs' eight dispatches
@@ -1323,10 +1435,13 @@ beat deactivating it; the smooth phase between them is
 - Exe claims name the function they came from. The registration census is complete: `FUN_004ee160`
   is the only writer of the host pointer at `anim+0x74` on an animation instance, and its 13 call
   sites were each read.
-- **Undecoded: `RESET_TIME`.** The letterbox def's `RESET_TIME [0]` is the scheduling field the
-  landing page also marks undecoded, so *when* a running letterbox returns to its `INACTIVE` base
-  state inside a mission is not established here. Nothing stops the def by name, so a consumer has
-  to retract the bars itself at the handoff (`CutsceneController`, `docs/architecture.md`).
+- **When the bars go.** The letterbox def's `RESET_TIME [0]` applies its `INACTIVE` reset in the
+  frame the def ends ([sequences.md](../../org/sequences.md#what-a-definition-does-when-it-ends)).
+  Its loop never ends it, so what ends it is the teardown of the cutscene definition that called it,
+  which stops the callees in its call table that carry a `LOCAL_NAME`, as `generic_intro`'s
+  `local_letterbox` does. CSVM runs that teardown at a stop and at an end by running out; the host
+  also retracts the bars itself at the handoff, a skip included (`CutsceneController`,
+  `docs/architecture.md`).
 - **Undecoded: what field of view a cutscene is framed at.** The bars are a fixed card 7.5 m ahead
   of the eye, 13.2924 by 8.0948, so the frame they letterbox is 56.7° vertical on any window, the
   card's own height, and the card overhangs it horizontally up to its own 1.642 ratio and has to be

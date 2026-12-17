@@ -6,6 +6,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -51,6 +52,9 @@ public interface IHangarWallet
     bool Sell(string planeName);
 }
 
+/// <summary>One row of a paint list: an original pattern's index, or a paint job's id over the stock pattern.</summary>
+public readonly record struct PaintChoice(int Pattern, string? Job = null);
+
 /// <summary>
 /// The hangar as a shared feature: one scratch <see cref="CustomPlaneDef"/> with its lifecycle,
 /// started bare, from the default configuration or as a copy, then committed or discarded. It holds
@@ -65,20 +69,11 @@ public sealed class HangarFeature : IMenuFeature
     /// which is the plane the original's construction screens open over.</summary>
     public const int DefaultAirframe = 5;
 
-    /// <summary>The pattern a fresh build wears, Fortune Hunters: every airframe's stock template
-    /// at <c>0x00619f58</c> carries pattern 4 with decals 40/8/7 (docs/org/hangar.md).</summary>
-    public const int StockPattern = 4;
-
     /// <summary>The longest name a plane may carry, the model's own cap.</summary>
     public const int MaxNameLength = CustomPlaneDef.MaxNameLength;
 
     /// <summary>The GUNS dropdown's row count: five calibres single, five twinned, No Gun.</summary>
     public const int GunCycleRows = 11;
-
-    /// <summary>The prefix a presentation puts on a row the wallet cannot cover. A mark only:
-    /// the row stays pickable, since the decoded flow refuses at the purchase and never at the
-    /// part (docs/org/hangar.md, "The cash note").</summary>
-    public const string UnaffordableMark = "✕ ";
 
     // Beyond letters and digits: the separators a plane name uses. Every one is legal in a
     // filename, which is what keeps the store's own sanitisation from rewriting a typed name.
@@ -106,6 +101,7 @@ public sealed class HangarFeature : IMenuFeature
     // What AirframeChosen goes back to when the pending ask is cancelled: an unchosen build can be
     // edited on another tab first, and Cancel must not leave a row ticked nobody picked.
     private bool _askPreviousChosen;
+    private string? _askPreviousJob;
 
     /// <summary>A feature labelling from <paramref name="strings"/>. It resolves an airframe id to
     /// its planes.zbd node through <paramref name="nodeOfAirframe"/>, since the stock-fit and vehicle
@@ -132,6 +128,10 @@ public sealed class HangarFeature : IMenuFeature
     /// each import: one group per install, as <c>CustomPlaneRecord.FindSaves</c> answers.
     /// Null reads none.</summary>
     public Func<IReadOnlyList<IReadOnlyList<string>>>? OriginalSaves { get; init; }
+
+    /// <summary>Opens the paint editor over the menu for a build's paint. Null where it has no place: no paint folder, or a
+    /// headset. The paint tab then offers no button.</summary>
+    public Action<PaintVisit>? PaintEditor { get; set; }
 
     /// <summary>The airframe list's rows. Row 0-10 is the stock airframe id; row 11 + i is
     /// <see cref="Mods"/>' plane i, built on its parent. Every int airframe this feature takes is a row.</summary>
@@ -240,33 +240,6 @@ public sealed class HangarFeature : IMenuFeature
     public static (int Left, int Right) StockWingCounts(HardpointSpec? stock) =>
         Loadout.WingCounts(stock);
 
-    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto
-    /// <paramref name="def"/>, leaving every other field alone: stock caliber 30..70 is calibre row
-    /// 0..4 and a two-marker slot is the twin mount, and the pylons are split by
-    /// <see cref="StockWingCounts"/>. The airframe-defaults arm and the campaign's EXPORT of a plane
-    /// that has no build both read an airframe at rest through this one place.</summary>
-    public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
-    {
-        ArgumentNullException.ThrowIfNull(def);
-        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
-        {
-            def.Guns[slot] = default;
-        }
-
-        if (fit != null)
-        {
-            foreach (var gun in fit.Guns)
-            {
-                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
-                {
-                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, gun.Markers.Count >= 2);
-                }
-            }
-        }
-
-        (def.LeftHardpoints, def.RightHardpoints) = StockWingCounts(fit?.Hardpoints);
-    }
-
     /// <summary>Where a gun pick sits in the GUNS dropdown's eleven-row cycle: singles 0-4, twins
     /// 5-9, No Gun 10.</summary>
     public static int GunCycleIndex(GunChoice gun) =>
@@ -299,6 +272,148 @@ public sealed class HangarFeature : IMenuFeature
         }
     }
 
+    /// <summary>The paint patterns <paramref name="airframe"/> may wear, as <see cref="WearablePatterns()"/>; the career's
+    /// refit offers the same list.</summary>
+    public static IReadOnlyList<int> WearablePatterns(int airframe)
+    {
+        var roster = new List<int>();
+        for (int pattern = 0; pattern < HangarPaintTables.PatternCount; pattern++)
+        {
+            if (HangarPaintTables.Default.Available(pattern, airframe))
+            {
+                roster.Add(pattern);
+            }
+        }
+
+        return roster;
+    }
+
+    /// <summary><see cref="SetPattern(int)"/> on <paramref name="plane"/>, the paint tab's rule for any build.</summary>
+    public static bool SetPattern(CustomPlaneDef plane, int pattern) => SetPaint(plane, new PaintChoice(pattern));
+
+    /// <summary>The paint list a build is offered: the original patterns its airframe may wear, then the
+    /// <paramref name="jobs"/> that cover the plane it flies as.</summary>
+    public static IReadOnlyList<PaintChoice> PaintPicks(CustomPlaneDef plane, PaintJobs jobs)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        ArgumentNullException.ThrowIfNull(jobs);
+        return WearablePatterns(plane.Airframe).Select(p => new PaintChoice(p))
+            .Concat(jobs.For(plane.FlownNode(ModPlanes.Current)).Select(id => new PaintChoice(CustomPlaneDef.StockPattern, id))).ToList();
+    }
+
+    /// <summary>The paint a build wears. One that names a missing job wears Fortune and stands on it here.</summary>
+    public static PaintChoice PaintOf(CustomPlaneDef plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        return plane.PaintJob != null && PaintJobs.Current.Covering(plane.PaintJob, plane.FlownNode(ModPlanes.Current)) is { } id
+            ? new PaintChoice(CustomPlaneDef.StockPattern, id)
+            : new PaintChoice(plane.PaintPattern);
+    }
+
+    /// <summary>Puts <paramref name="pick"/> on a build with its default colours and decals. The paint it wears already
+    /// changes nothing, so a build keeps naming a missing job until another paint is picked.</summary>
+    public static bool SetPaint(CustomPlaneDef plane, PaintChoice pick)
+    {
+        if (PaintOf(plane) == pick)
+        {
+            return false;
+        }
+
+        if (pick.Job == null)
+        {
+            plane.LoadPatternDefaults(pick.Pattern);
+        }
+        else if (PaintJobs.Current.Jobs.TryGetValue(pick.Job, out var job))
+        {
+            plane.WearJob(pick.Job, job);
+        }
+
+        return true;
+    }
+
+    /// <summary>A paint's name in the list: the job's own, or the pattern's (<see cref="PatternLabel(int)"/>).</summary>
+    public static string PaintLabel(UiStrings strings, PaintChoice pick) =>
+        pick.Job != null && PaintJobs.Current.Jobs.TryGetValue(pick.Job, out var job) ? job.Name : PatternLabel(strings, pick.Pattern);
+
+    /// <summary><see cref="SetColour(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetColour(CustomPlaneDef plane, int slot, int colour)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        if (slot < 0 || slot >= HangarPaintTables.Slots || plane.PaintColours[slot] == colour)
+        {
+            return false;
+        }
+
+        plane.SetPaintColour(slot, colour);
+        return true;
+    }
+
+    /// <summary><see cref="SetShade(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetShade(CustomPlaneDef plane, int slot, int shade)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        if (slot < 0 || slot >= HangarPaintTables.Slots)
+        {
+            return false;
+        }
+
+        int count = Math.Max(1, HangarPaintTables.Default.ShadeCount(plane.PaintColours[slot]));
+        int next = Math.Clamp(shade, 0, count - 1);
+        if (plane.PaintShades[slot] == next)
+        {
+            return false;
+        }
+
+        plane.PaintShades[slot] = next;
+        return true;
+    }
+
+    /// <summary><see cref="SetDecal(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetDecal(CustomPlaneDef plane, int slot, int decal)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        int next = Math.Clamp(decal, 0, HangarPaintTables.DecalCount - 1);
+        bool own = slot is >= 0 and < HangarPaintTables.Slots && plane.CustomDecals[slot] != null;
+        if (Decal(plane, slot) == next && !own)
+        {
+            return false;
+        }
+
+        if (own)
+        {
+            plane.CustomDecals[slot] = null;
+        }
+
+        switch (slot)
+        {
+            case 0: plane.NoseDecal = next; break;
+            case 1: plane.TailDecal = next; break;
+            default: plane.WingDecal = next; break;
+        }
+
+        return true;
+    }
+
+    /// <summary><see cref="Decal(int)"/> of <paramref name="plane"/>.</summary>
+    public static int Decal(CustomPlaneDef plane, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        return slot switch
+        {
+            0 => plane.NoseDecal,
+            1 => plane.TailDecal,
+            _ => plane.WingDecal,
+        };
+    }
+
+    /// <summary><see cref="PatternLabel(int)"/> through <paramref name="strings"/>.</summary>
+    public static string PatternLabel(UiStrings strings, int pattern)
+    {
+        ArgumentNullException.ThrowIfNull(strings);
+        string name = HangarPaintTables.Default.PatternName(pattern);
+        return strings.Text(3425 + pattern, name.Length == 0 ? $"pattern {pattern}" : name.ToUpperInvariant());
+    }
+
     /// <summary>Opens a build over <paramref name="store"/>, funded by <paramref name="wallet"/> or
     /// wallet-free when null, with the roster read once and a bare scratch plane. Opening again
     /// drops whatever build was open, as leaving a presentation for another door does.</summary>
@@ -318,7 +433,7 @@ public sealed class HangarFeature : IMenuFeature
     public void StartNewPlane()
     {
         Scratch = new CustomPlaneDef();
-        Scratch.LoadPatternDefaults(StockPattern);
+        Scratch.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         EditingName = null;
         AirframeChosen = false;
         DefaultsWanted = false;
@@ -383,6 +498,7 @@ public sealed class HangarFeature : IMenuFeature
         bool edited = EditedSinceOpened;
         bool wasChosen = AirframeChosen;
         int was = AirframeRowOf(Scratch);
+        string? job = Scratch.PaintJob;
         PutOnRow(Scratch, airframe);
         AirframeChosen = true;
         NormalisePattern(airframe);
@@ -397,6 +513,7 @@ public sealed class HangarFeature : IMenuFeature
         if (edited)
         {
             RaiseDefaultsAsk(airframe, was, wasChosen);
+            _askPreviousJob = job;
         }
         else
         {
@@ -447,6 +564,7 @@ public sealed class HangarFeature : IMenuFeature
         }
 
         bool chosen = _askPreviousChosen;
+        Scratch.PaintJob ??= _askPreviousJob;
         ClearDefaultsAsk();
         PutOnRow(Scratch, was);
         AirframeChosen = chosen;
@@ -478,7 +596,7 @@ public sealed class HangarFeature : IMenuFeature
         PutOnRow(Scratch, airframe);
         Scratch.Engine = 1;
         var mod = ModOfRow(airframe);
-        LoadStockWeapons(Scratch, mod != null
+        CustomPlaneBuild.LoadStockWeapons(Scratch, mod != null
             ? StockFits is { } fits ? mod.StockLoadout(fits) : null
             : StockFits?.ForModel(_nodeOfAirframe(airframe)));
         int[] armour = StockArmourUnits(airframe);
@@ -566,90 +684,40 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>The paint patterns the scratch plane's airframe may wear, as record indices, from
     /// the pattern table's own availability masks. With no table loaded every pattern is offered,
     /// the hangar's missing-data idiom rather than an empty list.</summary>
-    public IReadOnlyList<int> WearablePatterns()
-    {
-        var roster = new List<int>();
-        for (int pattern = 0; pattern < HangarPaintTables.PatternCount; pattern++)
-        {
-            if (HangarPaintTables.Default.Available(pattern, Scratch.Airframe))
-            {
-                roster.Add(pattern);
-            }
-        }
-
-        return roster;
-    }
+    public IReadOnlyList<int> WearablePatterns() => WearablePatterns(Scratch.Airframe);
 
     /// <summary>Selects a paint pattern, copying its six colour/shade defaults over the plane's
     /// own and touching nothing else, which is all the original's SET handler does.</summary>
-    public bool SetPattern(int pattern)
-    {
-        if (Scratch.PaintPattern == pattern)
-        {
-            return false;
-        }
-
-        Scratch.LoadPatternDefaults(pattern);
-        return true;
-    }
+    public bool SetPattern(int pattern) => SetPattern(Scratch, pattern);
 
     /// <summary>Picks a paint slot's swatch row, which resets the slot's shade to that row's default.</summary>
-    public bool SetColour(int slot, int colour)
-    {
-        if (slot < 0 || slot >= HangarPaintTables.Slots || Scratch.PaintColours[slot] == colour)
-        {
-            return false;
-        }
-
-        Scratch.SetPaintColour(slot, colour);
-        return true;
-    }
+    public bool SetColour(int slot, int colour) => SetColour(Scratch, slot, colour);
 
     /// <summary>Picks a paint slot's shade within its colour's ramp.</summary>
-    public bool SetShade(int slot, int shade)
-    {
-        if (slot < 0 || slot >= HangarPaintTables.Slots)
-        {
-            return false;
-        }
-
-        int count = Math.Max(1, HangarPaintTables.Default.ShadeCount(Scratch.PaintColours[slot]));
-        int next = Math.Clamp(shade, 0, count - 1);
-        if (Scratch.PaintShades[slot] == next)
-        {
-            return false;
-        }
-
-        Scratch.PaintShades[slot] = next;
-        return true;
-    }
+    public bool SetShade(int slot, int shade) => SetShade(Scratch, slot, shade);
 
     /// <summary>Sets a decal slot (0 nose, 1 tail, 2 wing) to a texture of the 00-49 set.</summary>
-    public bool SetDecal(int slot, int decal)
+    public bool SetDecal(int slot, int decal) => SetDecal(Scratch, slot, decal);
+
+    /// <summary>Puts a player's own picture (<see cref="Mech3.DecalPixels"/>) on a decal slot, over
+    /// its index.</summary>
+    public bool SetCustomDecal(int slot, byte[] pixels)
     {
-        int next = Math.Clamp(decal, 0, HangarPaintTables.DecalCount - 1);
-        if (Decal(slot) == next)
+        ArgumentNullException.ThrowIfNull(pixels);
+        if (slot is < 0 or >= HangarPaintTables.Slots || ReferenceEquals(Scratch.CustomDecals[slot], pixels))
         {
             return false;
         }
 
-        switch (slot)
-        {
-            case 0: Scratch.NoseDecal = next; break;
-            case 1: Scratch.TailDecal = next; break;
-            default: Scratch.WingDecal = next; break;
-        }
-
+        Scratch.CustomDecals[slot] = pixels;
         return true;
     }
 
+    /// <summary>The player's own picture a decal slot wears, or null.</summary>
+    public byte[]? CustomDecal(int slot) => slot is >= 0 and < HangarPaintTables.Slots ? Scratch.CustomDecals[slot] : null;
+
     /// <summary>One decal slot's texture index, or <see cref="CustomPlaneDef.KeepDecal"/>.</summary>
-    public int Decal(int slot) => slot switch
-    {
-        0 => Scratch.NoseDecal,
-        1 => Scratch.TailDecal,
-        _ => Scratch.WingDecal,
-    };
+    public int Decal(int slot) => Decal(Scratch, slot);
 
     /// <summary>Why a commit would be refused right now, in the original's own words, or null when
     /// it would save: a name (langui 203), then the economy's verdict (1182 with 1227 OVERWEIGHT or
@@ -681,7 +749,7 @@ public sealed class HangarFeature : IMenuFeature
 
             if (!wallet.IsAirframeAvailable(Scratch.Airframe, Scratch.ModIn(ModSet)))
             {
-                return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " That airframe is not available yet.";
+                return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " " + Lines.Text("hangar.airframe_unavailable");
             }
 
             if (!wallet.CanAfford(bill.Total.Cost))
@@ -707,7 +775,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         if (Store is not { } store)
         {
-            Message = "No build is open.";
+            Message = Lines.Text("hangar.no_build_open");
             return false;
         }
 
@@ -780,25 +848,25 @@ public sealed class HangarFeature : IMenuFeature
         ReadRoster();
         if (result.Imported.Count + result.AlreadyThere.Count + result.Skipped.Count == 0)
         {
-            return "No saved Crimson Skies planes were found on this computer.";
+            return Lines.Text("hangar.import_none");
         }
 
         var line = new System.Text.StringBuilder();
-        line.Append(CultureInfo.InvariantCulture,
-            $"Imported {result.Imported.Count} {(result.Imported.Count == 1 ? "plane" : "planes")} from Crimson Skies, skipped {result.Skipped.Count}.");
+        line.Append(Lines.Format(result.Imported.Count == 1 ? "hangar.imported_one" : "hangar.imported_many",
+            result.Imported.Count, result.Skipped.Count));
         if (result.Renamed.Count > 0)
         {
-            line.Append($"  Renamed to keep your own: {string.Join(", ", result.Renamed)}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_renamed", string.Join(", ", result.Renamed)));
         }
 
         if (result.Skipped.Count > 0)
         {
-            line.Append($"  Unreadable or not saved: {string.Join(", ", result.Skipped)}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_unreadable", string.Join(", ", result.Skipped)));
         }
 
         if (result.AlreadyThere.Count > 0)
         {
-            line.Append(CultureInfo.InvariantCulture, $"  Already in your hangar: {result.AlreadyThere.Count}.");
+            line.Append("  ").Append(Lines.Format("hangar.import_present", result.AlreadyThere.Count));
         }
 
         return line.ToString();
@@ -945,11 +1013,7 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>The pattern dropdown's own label (langui 3425 + index), else the pattern table's
     /// name in capitals, else the index.</summary>
-    public string PatternLabel(int pattern)
-    {
-        string name = HangarPaintTables.Default.PatternName(pattern);
-        return Strings.Text(3425 + pattern, name.Length == 0 ? $"pattern {pattern}" : name.ToUpperInvariant());
-    }
+    public string PatternLabel(int pattern) => PatternLabel(Strings, pattern);
 
     /// <summary>The persistent totals line every build screen shows: the plane's total price and
     /// its weight against the airframe's capacity, flagged with the original's own word (langui
@@ -964,24 +1028,10 @@ public sealed class HangarFeature : IMenuFeature
             : line;
     }
 
-    /// <summary>The money on hand as the construction screens show it over a wallet, langui 1149
-    /// (<c>$$$ on Hand:</c>) with the funds, or "" on a wallet-free door, where nothing is drawn.</summary>
-    public string WalletLine() =>
-        Wallet is { } wallet
-            ? Strings.Text(1149, "$$$ on Hand:") + " $" + wallet.Funds.ToString(CultureInfo.InvariantCulture)
-            : string.Empty;
-
     /// <summary>Whether a build priced at <paramref name="cost"/> is beyond the wallet; always false
     /// on a wallet-free door. ⚠ Never gate a pick on this: the decoded flow refuses at the purchase
     /// (callback 2264), and hiding what cannot be afforded yet hides what is being saved toward.</summary>
     public bool Unaffordable(int cost) => Wallet is { } wallet && !wallet.CanAfford(cost);
-
-    /// <summary>The build's total cost were <paramref name="airframe"/> picked, every other pick
-    /// kept: what the wallet would have to cover after that row.</summary>
-    public int CostWithAirframe(int airframe) => BillWithAirframe(airframe).Total.Cost;
-
-    /// <summary>The build's total cost were <paramref name="engine"/> picked.</summary>
-    public int CostWithEngine(int engine) => BillWithEngine(engine).Total.Cost;
 
     /// <summary>The build's total cost were zone <paramref name="zone"/> at <paramref name="units"/>.
     /// A wing row prices both wings, since picking on either moves the other.</summary>
@@ -1071,7 +1121,13 @@ public sealed class HangarFeature : IMenuFeature
             plane.Engine, plane.LeftHardpoints, plane.RightHardpoints, plane.PaintPattern,
             plane.ArmourNose, plane.ArmourTail, plane.ArmourLeftWing, plane.ArmourRightWing,
             plane.NoseDecal, plane.TailDecal, plane.WingDecal,
+            plane.PaintJob == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(plane.PaintJob),
         };
+        foreach (var pixels in plane.CustomDecals)
+        {
+            fields.Add(pixels == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(pixels));
+        }
+
         for (int slot = 0; slot < HangarPaintTables.Slots; slot++)
         {
             fields.Add(plane.PaintColours[slot]);
@@ -1164,18 +1220,24 @@ public sealed class HangarFeature : IMenuFeature
         DefaultsAskPrevious = null;
         DefaultsAskText = string.Empty;
         _askPreviousChosen = false;
+        _askPreviousJob = null;
     }
 
     private void RememberAsOpened() => _asOpened = EditableFields(Scratch);
 
-    // A pattern the picked airframe may not wear snaps to its first available one, carrying that
-    // pattern's own colour/shade defaults: a fresh scratch holds pattern 0 (blackhat), which most
-    // airframes' availability masks exclude, and a paint screen must never open on a paint job the
-    // plane cannot wear.
+    // A pattern the picked airframe may not wear snaps to its first available one, with that pattern's
+    // own colour/shade defaults. A fresh scratch holds pattern 0 (blackhat), which most airframes'
+    // availability masks exclude. A paint screen must never open on a paint the plane cannot wear.
+    // A paint job that lacks the airframe comes off and leaves its colours.
     private void NormalisePattern(int row) => NormalisePattern(Scratch, row);
 
     private void NormalisePattern(CustomPlaneDef build, int row)
     {
+        if (build.PaintJob is { } id && PaintJobs.Current.Jobs.TryGetValue(id, out var job) && !job.Planes.ContainsKey(build.FlownNode(ModSet)))
+        {
+            build.PaintJob = null;
+        }
+
         int airframe = StockIdOfRow(row);
         var tables = HangarPaintTables.Default;
         if (tables.Available(build.PaintPattern, airframe))

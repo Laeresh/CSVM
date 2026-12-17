@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CSVM.Mech3;
@@ -30,6 +31,64 @@ public class WavFileTests
         Assert.Equal(Rate, wav.SampleRate);
         Assert.Equal(samples, wav.Samples);
         Assert.Equal(4, wav.Frames);
+    }
+
+    [Fact]
+    public void CloseLoopSeamJoinsTheEndToTheStartAndLeavesTheMiddleAlone()
+    {
+        // Stereo, 1000 frames: left steps 20000 across the wrap, right is already seamless.
+        var samples = new short[2000];
+        for (int i = 0; i < 1000; i++)
+            samples[i * 2] = (short)(i < 500 ? -10000 : 10000);
+        var wav = new WavFile { Channels = 2, SampleRate = Rate, Samples = samples };
+
+        wav.CloseLoopSeam();
+
+        // Both ends meet at the midpoint; the ramp is 10 ms (220 frames), so frame 500 is untouched.
+        Assert.Equal(0, wav.Samples[0]);
+        Assert.Equal(0, wav.Samples[999 * 2]);
+        Assert.Equal(-10000, wav.Samples[250 * 2]);
+        Assert.Equal(10000, wav.Samples[500 * 2]);
+        for (int i = 1; i < 1000; i++)
+            Assert.InRange(Math.Abs(wav.Samples[i * 2] - wav.Samples[(i - 1) * 2]), 0, i == 500 ? 20000 : 50);
+        Assert.All(Enumerable.Range(0, 1000), i => Assert.Equal(0, wav.Samples[(i * 2) + 1]));
+    }
+
+    [Fact]
+    public void CloseLoopSeamCrossfadesASteadyLoopsTailIntoItsStart()
+    {
+        // One second at one level: +8000 then -8000, so the wrap steps 16000.
+        var samples = new short[Rate];
+        for (int i = 0; i < Rate; i++)
+            samples[i] = (short)(i < Rate / 2 ? 8000 : -8000);
+        var wav = new WavFile { Channels = 1, SampleRate = Rate, Samples = samples };
+
+        wav.CloseLoopSeam();
+
+        // The last 50 ms (1102 frames) are folded into the start, which opens where the kept part
+        // ends. It climbs to the file's level in steps under 8000 * sqrt(2) * pi/2 / 1102.
+        Assert.Equal(Rate - 1102, wav.Frames);
+        Assert.Equal(-8000, wav.Samples[0]);
+        Assert.Equal(-8000, wav.Samples[^1]);
+        Assert.Equal(8000, wav.Samples[1102]);
+        for (int i = 1; i <= 1102; i++)
+            Assert.InRange(wav.Samples[i] - wav.Samples[i - 1], 0, 17);
+    }
+
+    [Fact]
+    public void CloseLoopSeamKeepsAShapedLoopsLength()
+    {
+        // A beeper: a quarter second of tone, then silence. Not steady, and already seamless.
+        var samples = new short[Rate];
+        for (int i = 0; i < Rate / 4; i++)
+            samples[i] = (short)(i % 2 == 0 ? 8000 : -8000);
+        samples[0] = 0;
+        var wav = new WavFile { Channels = 1, SampleRate = Rate, Samples = (short[])samples.Clone() };
+
+        Assert.False(wav.IsSteady());
+        wav.CloseLoopSeam();
+
+        Assert.Equal(samples, wav.Samples);
     }
 
     [Fact]

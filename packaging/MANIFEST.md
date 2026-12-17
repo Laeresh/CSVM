@@ -56,9 +56,11 @@ the archive before it reports success.
 
 ## macOS zip (experimental)
 
-`ExportRelease.ps1 -MacOS` exports the `macOS` preset into `.scratch\export-macos\`, re-signs
-`CSVM.app` with `rcodesign` and `packaging/macos-entitlements.plist`, and zips it with the rows
-below as `.scratch\CSVM-v<version>-macos.zip`. It is the tarball's payload with the macOS README
+The released zip is built by `.github/workflows/macos-release.yml` on a GitHub macOS runner,
+which exports the `macOS` preset with its shaders baked, signs `CSVM.app` with `codesign` and
+`packaging/macos-entitlements.plist`, and zips it with the rows below as
+`CSVM-v<version>-macos.zip`. `ExportRelease.ps1 -MacOS` makes the same layout locally, unbaked and
+signed with `rcodesign`, for testing. It is the tarball's payload with the macOS README
 and notices, text files staged LF. Every entry is marked Unix-made: `0755` for the executables
 Godot marked, `0644` for the rows below. No SDL2:
 the build reads flight sticks through Homebrew's `libSDL2-2.0.0.dylib` when the player installed

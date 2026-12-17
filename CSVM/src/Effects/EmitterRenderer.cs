@@ -56,7 +56,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     // on that byte over the opaque background. ⚠ Do not drop it for the raw alpha: a linear-space
     // mix draws a near-black plume at about half the original's darkening. Keep it a convex mix:
     // an additive form blows a stack of light sprites out to white. See docs/org/puffer.md.
-    // Internal so the head-locked colour quads composite the same way (UI.Boards.HeadLockedQuads).
+    // Internal so the head-locked colour quads composite the same way (Display.HeadLockedQuads).
     internal const string GammaMixComposite = """
             vec3 src_g = csky_linear_to_srgb(clamp(ALBEDO, 0.0, 1.0));
             vec3 dst_l = clamp(texture(screen_texture, SCREEN_UV).rgb, 0.0, 1.0);
@@ -399,16 +399,16 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         }
     }
 
-    /// <summary>Whether a puffer frame belongs to the original's fire flipbook, the sprites the
-    /// enhanced glow pass lifts over its threshold. Public because <c>Puffer.Create</c> reads the
+    /// <summary>Whether a puffer frame is a flame the enhanced glow pass lifts: the original's fire flipbook, or a
+    /// flame of our own (<c>Mech3.GeneratedEffects</c>). Public because <c>Puffer.Create</c> reads the
     /// frame names and this seam deliberately never sees a <c>TextureArchive</c>.</summary>
-    public static bool IsFireSprite(string frameName) => FireFlipbook.Contains(frameName);
+    public static bool IsFireSprite(string frameName) => FireFlipbook.Contains(frameName) || Mech3.GeneratedEffects.IsFire(frameName);
 
-    /// <summary>Whether a puffer frame is one of the original's smoke sprites, the columns the
-    /// enhanced sun grade shades. Public for the same reason as <see cref="IsFireSprite"/>:
+    /// <summary>Whether a puffer frame is one of the original's smoke sprites or one of our own, the
+    /// columns the enhanced sun grade shades. Public for the same reason as <see cref="IsFireSprite"/>:
     /// <c>Puffer.Create</c> reads the frame names and this seam never sees a
     /// <c>TextureArchive</c>.</summary>
-    public static bool IsSmokeSprite(string frameName) => SmokeSprites.Contains(frameName);
+    public static bool IsSmokeSprite(string frameName) => SmokeSprites.Contains(frameName) || Mech3.GeneratedEffects.IsSmoke(frameName);
 
     public void Attach(Node3D owner, int capacity, float cullMargin)
     {
@@ -679,7 +679,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
                     Mech3.ShaderTwins.Follow(_material, ShaderFor(true, _soft));
             }
             // Written only on a change, like the count below, and never over another system's mask.
-            if (_mmi != null && OwnsLayers && _mmi.Layers != layers)
+            if (_mmi != null && _ownLayers != layers && OwnsLayers)
             {
                 _mmi.Layers = layers;
                 _ownLayers = layers;

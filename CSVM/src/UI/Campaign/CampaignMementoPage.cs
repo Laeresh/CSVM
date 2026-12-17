@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -27,12 +28,12 @@ public sealed class CampaignMementoPage : CampaignPage
     private const int NextRow = 2;
     private const int PreviousRow = 3;
 
-    private static readonly string[] Rows =
+    private static readonly string[] RowKeys =
     {
-        "Accept Changes",
-        "Cancel Changes",
-        "Next Memento",
-        "Previous Memento",
+        "campaign.accept_changes",
+        "campaign.cancel_changes",
+        "campaign.next_memento",
+        "campaign.previous_memento",
     };
 
     // The picture the arrows have stepped onto, or "" for none stepped onto yet, which is the
@@ -53,7 +54,7 @@ public sealed class CampaignMementoPage : CampaignPage
     public override string Title => "CHANGE MEMENTO";
 
     /// <inheritdoc/>
-    public override int RowCount => Rows.Length;
+    public override int RowCount => RowKeys.Length;
 
     /// <inheritdoc/>
     /// <remarks>The forward arrow, so a cursor arrives on a control that steps rather than on the
@@ -108,16 +109,16 @@ public sealed class CampaignMementoPage : CampaignPage
     };
 
     /// <inheritdoc/>
-    public override string RowText(int row) => Rows[row];
+    public override string RowText(int row) => Lines.Text(RowKeys[row]);
 
     /// <inheritdoc/>
     public override string Detail(int row) => row switch
     {
-        AcceptRow => "Hangs this picture in the cabin",
-        CancelRow => "Leaves the cabin's picture as it was",
+        AcceptRow => Lines.Text("campaign.accept_memento_detail"),
+        CancelRow => Lines.Text("campaign.cancel_memento_detail"),
         _ => Awarded().Count > 1
-            ? "Steps through the pictures you have been awarded"
-            : "The campaign has awarded no other picture yet",
+            ? Lines.Text("campaign.step_memento_detail")
+            : Lines.Text("campaign.no_other_memento"),
     };
 
     /// <inheritdoc/>

@@ -35,13 +35,18 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
     /// </summary>
     public const double ReopenSeconds = 10.0;
 
+    /// <summary>How many guests a host negotiates with at once, apart from its linked ones. The
+    /// master server's own cap on a game's pending guests, so a real burst is never turned away.
+    /// </summary>
+    public const int MaxNegotiating = 16;
+
     private readonly bool _host;
     private readonly int _maxPeers;
     private readonly Func<IMasterSocket>? _reopen;
     private readonly Dictionary<int, Remote> _remotes = new();
     private readonly List<int> _peers = new();
     private readonly List<(int Peer, bool Joined)> _roster = new();
-    private readonly List<(int Peer, int Channel, byte[] Bytes)> _held = new();
+    private readonly Queue<(int Peer, int Channel, byte[] Bytes)> _held = new();
     private readonly WebRtcFraming _framing = new();
     private readonly WebRtcMultiplayerPeer _peer = new();
     private byte[] _sendFrame = new byte[256]; // Send's reused frame, grown to the largest payload sent
@@ -117,7 +122,8 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
     }
 
     /// <summary>Lists a game on the master server <paramref name="open"/> connects to and admits up
-    /// to <paramref name="maxPeers"/> guests negotiating through it. The host is peer 1. A socket
+    /// to <paramref name="maxPeers"/> linked guests, negotiating with at most
+    /// <see cref="MaxNegotiating"/> more at once. The host is peer 1. A socket
     /// that closes is reopened through <paramref name="open"/> after <see cref="ReopenSeconds"/>.
     /// </summary>
     public static WebRtcTransport Host(Func<IMasterSocket> open, int maxPeers)
@@ -338,7 +344,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
                     remote.LeftAt = double.IsNaN(remote.LeftAt) ? _clock : remote.LeftAt;
                     break;
                 case MasterWire.Error or MasterWire.Closed when !_host && !_linked:
-                    Fail(message.Why ?? "the host's game is gone");
+                    Fail(message.Why ?? Lines.Text("net.game_gone"));
                     break;
             }
         }
@@ -357,7 +363,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         {
             if (!_linked)
             {
-                Fail(_socket.Fault.Length > 0 ? _socket.Fault : "the master server closed the join");
+                Fail(_socket.Fault.Length > 0 ? _socket.Fault : Lines.Text("net.master_closed_join"));
             }
 
             _socket.Dispose();
@@ -390,7 +396,9 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
 
     private void Admit(int guest, string? address, List<MasterIceServer>? ice)
     {
-        if (_remotes.ContainsKey(guest) || guest < 2 || _remotes.Count >= _maxPeers)
+        // Only linked guests hold a slot. A join that never finishes ICE holds a negotiation,
+        // which its own cap bounds, until it times out.
+        if (_remotes.ContainsKey(guest) || guest < 2 || _peers.Count >= _maxPeers || Negotiating >= MaxNegotiating)
         {
             return;
         }
@@ -415,14 +423,14 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         var error = _peer.CreateClient(self);
         if (error != Error.Ok)
         {
-            Fail($"cannot open a WebRTC guest: {error}");
+            Fail(Lines.Format("net.webrtc_guest", error));
             return;
         }
 
         _local = self;
         if (Connect(1, ice) == null)
         {
-            Fail("cannot open a WebRTC connection to the host");
+            Fail(Lines.Text("net.webrtc_connect"));
         }
     }
 
@@ -489,7 +497,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
         {
             if (!_linked && Fault.Length == 0 && _clock >= JoinTimeoutSeconds)
             {
-                Fail($"no link to the host in {JoinTimeoutSeconds:0} seconds");
+                Fail(Lines.Format("net.no_link", JoinTimeoutSeconds));
             }
 
             return;
@@ -522,10 +530,19 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
 
     private void AnnounceRoster()
     {
-        foreach (var (peer, joined) in _roster)
+        // A snapshot: dropping a linked peer below raises its disconnect into the roster at once.
+        foreach (var (peer, joined) in _roster.ToArray())
         {
             if (joined && !_peers.Contains(peer) && _remotes.TryGetValue(peer, out var remote))
             {
+                // Several negotiations can race for the last slot; the first to link takes it.
+                if (_host && _peers.Count >= _maxPeers)
+                {
+                    Log.Info("core", $"net: WebRTC guest {peer} linked with every slot taken; dropped");
+                    Drop(peer);
+                    continue;
+                }
+
                 remote.Linked = true;
                 _peers.Add(peer);
                 if (!_host)
@@ -549,7 +566,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
 
                 if (!_host && _linked)
                 {
-                    Fail("the link to the host dropped");
+                    Fail(Lines.Text("net.link_dropped"));
                 }
             }
         }
@@ -576,12 +593,7 @@ public sealed class WebRtcTransport : INetTransport, INetLink, INetPeerAddress, 
             }
             else
             {
-                if (_held.Count >= INetLink.HeldPayloads)
-                {
-                    _held.RemoveAt(0);
-                }
-
-                _held.Add((from, channel, payload.ToArray()));
+                _held.EnqueueDroppingOldest((from, channel, payload.ToArray()), INetLink.HeldPayloads);
             }
         }
     }

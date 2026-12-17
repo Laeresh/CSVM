@@ -1,0 +1,34 @@
+{
+  "_about": "The career's Legends acts, read by src/Session/Career/Legends.cs. The acts in story order, each with an id (a save keys an act by it, so it never changes), its region (a CareerRegion name: Hawaii, Northwest, Hollywood, Colorado, Manhattan), where the zeppelin must be moored on the act's day for the act to start, its bonus (paid with its last mission met) and its missions in the order they are flown. A mission has its seq (the campaign's zero-based seq: CM01 is seq 0; docs/formats/campaign-missions.md is the lookup), its employer and target (career_factions.json ids, from the mission's briefing; employer null where the Fortune Hunters fly for themselves), its fee and its fame. A met mission pays its fee scaled by the economy, adds its fame, raises the employer's standing and lowers the target's as a contract does (CareerTunes.StandingGain, StandingTargetLoss). The story planes are the campaign's reward table, not listed here. Fees, fame and bonuses are TUNE, provisional, the user to confirm: an act's fee sits above the best board fee at the threat of its place in the story (1 to 5). The acts' days are tunes (CareerTunes.LegendsFirstWeek, LegendsWeeksApart), one act after another in this order.",
+  "acts": [
+    { "id": "hawaii", "region": "Hawaii", "bonus": 5000, "missions": [
+      { "seq": 0, "employer": null, "target": "medusa", "fee": 3000, "fame": 2 },
+      { "seq": 1, "employer": null, "target": "british", "fee": 3000, "fame": 2 },
+      { "seq": 2, "employer": null, "target": "british", "fee": 3000, "fame": 2 },
+      { "seq": 3, "employer": null, "target": "british", "fee": 3000, "fame": 2 },
+      { "seq": 4, "employer": null, "target": "medusa", "fee": 3000, "fame": 2 } ] },
+    { "id": "northwest", "region": "Northwest", "bonus": 10000, "missions": [
+      { "seq": 5, "employer": null, "target": "russian", "fee": 6000, "fame": 3 },
+      { "seq": 6, "employer": null, "target": "blake-aviation", "fee": 6000, "fame": 3 },
+      { "seq": 7, "employer": null, "target": "russian", "fee": 6000, "fame": 3 },
+      { "seq": 8, "employer": null, "target": "blake-aviation", "fee": 6000, "fame": 3 },
+      { "seq": 9, "employer": null, "target": "black-hat", "fee": 0, "fame": 3 } ] },
+    { "id": "hollywood", "region": "Hollywood", "bonus": 15000, "missions": [
+      { "seq": 10, "employer": null, "target": "studio-security", "fee": 9000, "fame": 4 },
+      { "seq": 11, "employer": null, "target": "studio-security", "fee": 9000, "fame": 4 },
+      { "seq": 12, "employer": null, "target": "hughes-aviation", "fee": 9000, "fame": 4 },
+      { "seq": 13, "employer": null, "target": "hughes-aviation", "fee": 9000, "fame": 4 },
+      { "seq": 14, "employer": null, "target": "blake-aviation", "fee": 9000, "fame": 4 } ] },
+    { "id": "colorado", "region": "Colorado", "bonus": 20000, "missions": [
+      { "seq": 15, "employer": null, "target": "black-hat", "fee": 13500, "fame": 5 },
+      { "seq": 16, "employer": null, "target": "black-hat", "fee": 13500, "fame": 5 },
+      { "seq": 17, "employer": null, "target": "black-hat", "fee": 13500, "fame": 5 },
+      { "seq": 18, "employer": null, "target": "black-hat", "fee": 13500, "fame": 5 },
+      { "seq": 19, "employer": "blake-aviation", "target": "black-hat", "fee": 13500, "fame": 5 } ] },
+    { "id": "manhattan", "region": "Manhattan", "bonus": 30000, "missions": [
+      { "seq": 20, "employer": null, "target": "sacred-trust", "fee": 18000, "fame": 6 },
+      { "seq": 21, "employer": "blake-aviation", "target": "black-hat", "fee": 18000, "fame": 6 },
+      { "seq": 22, "employer": "blake-aviation", "target": "sacred-trust", "fee": 18000, "fame": 6 },
+      { "seq": 23, "employer": null, "target": "sacred-trust", "fee": 18000, "fame": 6 } ] }
+  ]
+}

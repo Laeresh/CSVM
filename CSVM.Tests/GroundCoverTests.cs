@@ -180,6 +180,25 @@ public sealed class GroundCoverTests
         Assert.NotEqual(GroundCover.Loose(3, 1, 0u).Along, GroundCover.Loose(4, 1, 0u).Along);
     }
 
+    /// <summary>A pick that spaces its rows stands every card on a painted row's middle. That lies a quarter spacing past
+    /// each multiple of it in the picture's metres, so the cards and the picture show one set of rows.</summary>
+    [Fact]
+    public void SpacedRowsStandOnThePicturesRows()
+    {
+        const float rowM = 2f;
+        var t = new CoverTriangle("x.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
+            Vector2.Zero, new Vector2(2f, 0f), new Vector2(0f, 2f), Colors.White, Colors.White, Colors.White);
+        var g = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(Striped(64, alongV: false), 64, 64), rowM: rowM)!;
+        var wheat = Place(g, 0f, 0f, out _)[(int)Cover.Wheat];
+        Assert.NotEmpty(wheat);
+        // The triangle draws 200 m a repeat; the rows are in the picture's 256 m.
+        var off = wheat.Select(c => (c.Xf.Origin.Z / 200f * GeneratedWorld.MetresPerRepeat / rowM) - 0.25).Select(k => Math.Abs(k - Math.Round(k))).ToList();
+        Assert.True(off.Max() <= 0.081, $"a card stands {off.Max():0.###} of a spacing off its row");
+        // As many cards as the shared rows would stand: wider rows, closer cards.
+        float lattice = 64f * 64f * 256f / 200f / (GroundCover.RowSpacingM * GroundCover.CropStepM);
+        Assert.InRange(wheat.Count, 0.6f * lattice, 1.05f * lattice);
+    }
+
     /// <summary>A bare texel drops the cards over it and counts them; a hedge line turns a crop's cards to grass.</summary>
     [Fact]
     public void TheMaskClearsTheStripAndGrassesTheHedge()
@@ -238,6 +257,32 @@ public sealed class GroundCoverTests
         Assert.Equal(GroundCover.CropArt(), GroundCover.CropArt());
     }
 
+    /// <summary>A generated field's rows turn by a u/v swap. The wheat cards follow the painted rows into the turned
+    /// field, and a pick's height and keep scale the cards.</summary>
+    [Fact]
+    public void WheatRowsTurnWithASwappedFieldAndTakeThePicksHeight()
+    {
+        // Rows painted along u (stripes down V), as the Plains' field pictures paint them.
+        var rgba = Striped(64, alongV: false);
+        foreach (bool turned in new[] { false, true })
+        {
+            Vector2 Uv(float x, float z) => turned ? new Vector2(z / 200f, x / 200f) : new Vector2(x / 200f, z / 200f);
+            var t = new CoverTriangle("field_wheat_ripe.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
+                Uv(0f, 0f), Uv(400f, 0f), Uv(0f, 400f), Colors.White, Colors.White, Colors.White);
+            var full = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(rgba, 64, 64))!;
+            var wheat = Place(full, 0f, 0f, out _)[(int)Cover.Wheat];
+            Assert.NotEmpty(wheat);
+            var row = turned ? new Vector3(0f, 0f, 1f) : new Vector3(1f, 0f, 0f);
+            Assert.All(wheat, c => Assert.Equal(1f, Math.Abs(c.Xf.Basis.X.Normalized().Dot(row)), 4));
+            var low = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(rgba, 64, 64), height: 0.2f, keep: 0.5f)!;
+            var stubble = Place(low, 0f, 0f, out _)[(int)Cover.Wheat];
+            Assert.InRange(stubble.Count, wheat.Count * 0.4, wheat.Count * 0.6);
+            Assert.Equal(0.2f, stubble.Average(c => c.Xf.Basis.Y.Y) / wheat.Average(c => c.Xf.Basis.Y.Y), 1);
+            Assert.Empty(Place(full, 0f, 0f, out _)[(int)Cover.Grass]);
+        }
+        Assert.Equal(Cover.Wheat, GroundCover.Under(Cover.Wheat, 255));
+    }
+
     // A right triangle 400 m on its legs from `at`, its corners white. U runs along world X and V along world Z at
     // 200 m a repeat, and it rises `rise` metres per 200 m of Z.
     private static float Lin(byte c) => MathF.Pow(((c / 255f) + 0.055f) / 1.055f, 2.4f);
@@ -252,7 +297,7 @@ public sealed class GroundCoverTests
 
     private static List<GroundCover.Card>[] Place(GroundCover.Ground g, float x0, float z0, out int bare)
     {
-        var cards = new[] { new List<GroundCover.Card>(), new List<GroundCover.Card>() };
+        var cards = new[] { new List<GroundCover.Card>(), new List<GroundCover.Card>(), new List<GroundCover.Card>() };
         bare = GroundCover.Place(g, x0, z0, GroundCover.CellM, (_, _) => VegetationMask.NeutralByte, cards);
         return cards;
     }

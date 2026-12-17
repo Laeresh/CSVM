@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
@@ -206,13 +207,6 @@ public sealed partial class VegetationLab : Node
         var field = VegetationKind.Fields.FirstOrDefault(f => f.Key == key)
             ?? throw new ArgumentException($"'{key}' is not a vegetation field", nameof(key));
         _edit = _edit.With(model, field, value);
-        Commit();
-    }
-
-    /// <summary>Sets the seed salt and applies at once.</summary>
-    public void SetSeed(int seed)
-    {
-        _edit = _edit.WithSeed(seed);
         Commit();
     }
 

@@ -25,6 +25,9 @@ public enum PlaneRefusal : byte
 
     /// <summary>A picked rocket is outlawed; Ready resets every pylon's to none.</summary>
     Rockets = 6,
+
+    /// <summary>Remake-only: a custom plane over its airframe's weight capacity.</summary>
+    Overweight = 7,
 }
 
 /// <summary>
@@ -137,6 +140,14 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
     /// reads them off the course; the rules a lobby keeps never hold them.</summary>
     public ushort CourseBarred { get; init; }
 
+    /// <summary>Remake-only rule: whether players' custom decals reach the other machines. Off,
+    /// the host relays none and every seat flown elsewhere wears its stock decal.</summary>
+    public bool AllowDecals { get; init; }
+
+    /// <summary>Remake-only rule: whether players' own paint jobs reach the other machines. Off, every
+    /// plane in one wears Fortune Hunters' pattern in its three colours.</summary>
+    public bool AllowPaint { get; init; }
+
     /// <summary>Whether flag <paramref name="flag"/> is set on the list, ticked or not.</summary>
     public bool Has(int flag) => flag is >= 0 and < Flags && (Outlawed & (1UL << flag)) != 0;
 
@@ -164,8 +175,10 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
     public bool RocketAllowed(int row) => row == NoRocket || (row is >= 0 and < NoRocket && !Counts(AllRocketsFlag) && !Counts(RocketFlag + row));
 
     /// <summary>Why these rules refuse a plane, or <see cref="PlaneRefusal.None"/>. A null
-    /// <paramref name="custom"/> is the stock build of <paramref name="airframe"/>.</summary>
-    public PlaneRefusal Refuses(int airframe, NetPlaneBuild? custom)
+    /// <paramref name="custom"/> is the stock build of <paramref name="airframe"/>. The caller
+    /// prices <paramref name="overweight"/> (<c>CustomPlaneWire.Overweight</c>), since Net sits
+    /// below the hangar's economy; a stock seat ignores it.</summary>
+    public PlaneRefusal Refuses(int airframe, NetPlaneBuild? custom, bool overweight)
     {
         if (custom != null && !AllowCustom)
         {
@@ -191,11 +204,11 @@ public readonly record struct NetPlaneRules(bool AllowCustom, bool Outlawing, ul
             }
         }
 
-        return PlaneRefusal.None;
+        return custom != null && overweight ? PlaneRefusal.Overweight : PlaneRefusal.None;
     }
 
     /// <summary>Whether these rules admit a stock pick of <paramref name="airframe"/>.</summary>
-    public bool AdmitsStock(int airframe) => Refuses(airframe, null) == PlaneRefusal.None;
+    public bool AdmitsStock(int airframe) => Refuses(airframe, null, false) == PlaneRefusal.None;
 
     /// <summary>Whether any gun slot's ammunition is outlawed. An unpicked slot reads as its stock
     /// slug.</summary>
@@ -307,7 +320,7 @@ public readonly record struct LobbyPlaneRulesMessage(byte Epoch, NetPlaneRules R
         }
 
         message = new LobbyPlaneRulesMessage(epoch,
-            new NetPlaneRules((flags & 1) != 0, (flags & 2) != 0, NetPlaneRules.UnpackList(list)));
+            new NetPlaneRules((flags & 1) != 0, (flags & 2) != 0, NetPlaneRules.UnpackList(list)) { AllowDecals = (flags & 4) != 0, AllowPaint = (flags & 8) != 0 });
         return true;
     }
 
@@ -316,7 +329,7 @@ public readonly record struct LobbyPlaneRulesMessage(byte Epoch, NetPlaneRules R
     {
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Epoch);
-        writer.WriteByte((byte)((Rules.AllowCustom ? 1 : 0) | (Rules.Outlawing ? 2 : 0)));
+        writer.WriteByte((byte)((Rules.AllowCustom ? 1 : 0) | (Rules.Outlawing ? 2 : 0) | (Rules.AllowDecals ? 4 : 0) | (Rules.AllowPaint ? 8 : 0)));
         Span<byte> list = stackalloc byte[NetPlaneRules.ListBytes];
         Rules.PackList(list);
         for (int i = 0; i < list.Length; i++)
@@ -408,6 +421,15 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
     /// <summary>The nose, tail and wing decals, or <see cref="KeepDecal"/>.</summary>
     public sbyte[] Decals { get; } = { KeepDecal, KeepDecal, KeepDecal };
 
+    /// <summary>Each decal slot's custom pixels (<see cref="Mech3.DecalPixels"/>), worn over its index, or
+    /// null. They cross as <see cref="PlaneDecalMessage"/> parts, never inside the build's bytes.</summary>
+    public byte[]?[] CustomDecals { get; } = new byte[]?[PaintSlots];
+
+    /// <summary>The content hash of the paint job worn over <see cref="PaintPattern"/>, lower-case hex
+    /// (<see cref="Mech3.ReceivedPaint"/>), or null. It crosses as a <see cref="PlanePaintMessage"/>, never
+    /// inside the build's bytes.</summary>
+    public string? PaintJob { get; set; }
+
     /// <summary>The build a stock airframe flies: the stock engine and the template's guns. The
     /// lobby's gate reads a stock pick through this, as the original checks a stock record.</summary>
     public static NetPlaneBuild Stock(int airframe)
@@ -434,22 +456,44 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
         Span<byte> theirs = stackalloc byte[Bytes];
         Pack(mine);
         other.Pack(theirs);
-        return mine.SequenceEqual(theirs) && string.Equals(Name, other.Name, StringComparison.Ordinal);
+        if (!mine.SequenceEqual(theirs) || !string.Equals(Name, other.Name, StringComparison.Ordinal)
+            || !string.Equals(PaintJob, other.PaintJob, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        for (int slot = 0; slot < PaintSlots; slot++)
+        {
+            if (!ReferenceEquals(CustomDecals[slot], other.CustomDecals[slot])
+                && (CustomDecals[slot] is not { } a || other.CustomDecals[slot] is not { } b || !a.AsSpan().SequenceEqual(b)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => Equals(obj as NetPlaneBuild);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Airframe, Engine, Guns[0], PaintPattern, Name);
+    public override int GetHashCode() => HashCode.Combine(Airframe, Engine, Guns[0], PaintPattern, Name, PaintJob);
 
-    /// <summary>A field-for-field copy.</summary>
-    public NetPlaneBuild Copy()
+    /// <summary>A field-for-field copy, sharing the custom decals' pixels unless
+    /// <paramref name="decals"/> is false, and without its paint job when <paramref name="paint"/> is.</summary>
+    public NetPlaneBuild Copy(bool decals = true, bool paint = true)
     {
         Span<byte> body = stackalloc byte[Bytes];
         Pack(body);
         var copy = Unpack(body);
         copy.Name = Name;
+        copy.PaintJob = paint ? PaintJob : null;
+        if (decals)
+        {
+            CustomDecals.CopyTo(copy.CustomDecals, 0);
+        }
+
         return copy;
     }
 

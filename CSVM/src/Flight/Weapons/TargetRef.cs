@@ -19,6 +19,31 @@ public enum TargetClass
     NonAircraft,
 }
 
+/// <summary>An objective category by its message id, the original's entity <c>+0x40</c>.
+/// <c>Target::GetColor</c> compares the id against four destructive rows and nothing else, so every
+/// other key is <see cref="Other"/> (docs/org/targeting.md "Colour").
+/// ⚠ Never derive it from the category text. That text is translated.</summary>
+public enum CategoryId
+{
+    /// <summary>No category: the marker colours by team.</summary>
+    None,
+
+    /// <summary><c>MSG_OBJ_DESTROY</c>, row 8002.</summary>
+    Destroy,
+
+    /// <summary><c>MSG_OBJ_DISABLE</c>, row 8006.</summary>
+    Disable,
+
+    /// <summary><c>MSG_OBJ_DISABLEENG</c>, row 8009.</summary>
+    DisableEngines,
+
+    /// <summary><c>MSG_OBJ_DAMAGE</c>, row 8077.</summary>
+    Damage,
+
+    /// <summary>Any other key: defend, follow, fly through, a team mode's own lines.</summary>
+    Other,
+}
+
 /// <summary>One thing the player can select, whatever it actually is: an enemy Fury, a zeppelin
 /// engine, a turret emplacement. Every consumer (the pool, the cycles, the label formatter, the
 /// marker) reads this and never the underlying C# type, which is the whole point. Pure data with no
@@ -31,7 +56,7 @@ public readonly struct TargetRef
 {
     private TargetRef(AimCandidate candidate, AimTargetKind kind, TargetClass cls, bool objective,
         string name, string? displayName, string? typeLabel, string? category, float? health,
-        float? armor)
+        float? armor, CategoryId categoryId = CategoryId.None)
     {
         Candidate = candidate;
         Kind = kind;
@@ -41,6 +66,9 @@ public readonly struct TargetRef
         DisplayName = displayName ?? name;
         TypeLabel = typeLabel;
         Category = category;
+        // The label's presence is what GetColor tests first; a label with no id is a non-destructive one.
+        CategoryId = category is not { Length: > 0 } ? CategoryId.None
+            : categoryId == CategoryId.None ? CategoryId.Other : categoryId;
         Health = health;
         Armor = armor;
     }
@@ -84,6 +112,11 @@ public readonly struct TargetRef
     /// <summary>The category half of line 1 (entity <c>+0x3c</c>): <c>Destroy</c>, <c>Disable</c>,
     /// <c>Protect</c>. Null off an objective.</summary>
     public string? Category { get; }
+
+    /// <summary>Which category <see cref="Category"/> prints, by message id: what the marker's colour
+    /// and the lead marker read. <see cref="CategoryId.None"/> exactly when there is no category
+    /// text.</summary>
+    public CategoryId CategoryId { get; }
 
     /// <summary>Health as a fraction of its own maximum, or <b>null where the source has no health
     /// model at all</b>. A turret emplacement is the shipped case: its aliveness is its healthy
@@ -141,9 +174,10 @@ public readonly struct TargetRef
     /// prints the node name, which is what a source with no roster entry has.</param>
     public static TargetRef ForAircraft(AimCandidate candidate, TargetClass cls, string name,
         string? displayName = null, float? health = null, float? armor = null,
-        bool objective = false, string? typeLabel = null, string? category = null) =>
+        bool objective = false, string? typeLabel = null, string? category = null,
+        CategoryId categoryId = CategoryId.None) =>
         new(candidate, AimTargetKind.Vehicle, cls, objective, name, displayName, typeLabel,
-            category, health, armor);
+            category, health, armor, categoryId);
 
     /// <summary>A surface vehicle's hull, which the original's vehicle pool carries beside the
     /// aircraft. The same shape <see cref="ForAircraft"/> builds, with no health or armour
@@ -162,9 +196,9 @@ public readonly struct TargetRef
     /// site's own name on an objective; null prints the node name, as a sub-part does.</param>
     public static TargetRef ForStructure(AimCandidate candidate, TargetClass cls, string name,
         string? typeLabel = null, string? category = null, bool objective = false,
-        float? health = null, string? displayName = null) =>
+        float? health = null, string? displayName = null, CategoryId categoryId = CategoryId.None) =>
         new(candidate, AimTargetKind.Structure, cls, objective, name, displayName, typeLabel,
-            category, health, armor: null);
+            category, health, armor: null, categoryId);
 
     /// <summary>A turret. **No health figure exists** (see <see cref="Health"/>); do not invent one
     /// from the gate state.</summary>
@@ -187,6 +221,19 @@ public readonly struct TargetRef
     /// "no source, no figure" rule is decided, so a caller cannot accidentally default it.</summary>
     public static float? Fraction(float current, float max) =>
         max > 0f ? Mathf.Clamp(current / max, 0f, 1f) : null;
+
+    /// <summary>The category a help label key stands for: a <c>targets.zrd</c> <c>help_label</c>, a
+    /// <c>SET_HELP_LABEL</c> write or a roster block's slot 39. Null or blank is none. Matched
+    /// ignoring case, as the message table resolves the key.</summary>
+    public static CategoryId CategoryOf(string? key) => key?.Trim().ToUpperInvariant() switch
+    {
+        null or "" => CategoryId.None,
+        "MSG_OBJ_DESTROY" => CategoryId.Destroy,
+        "MSG_OBJ_DISABLE" => CategoryId.Disable,
+        "MSG_OBJ_DISABLEENG" => CategoryId.DisableEngines,
+        "MSG_OBJ_DAMAGE" => CategoryId.Damage,
+        _ => CategoryId.Other,
+    };
 
     /// <summary>Which cycle a candidate belongs to, or null when it is not selectable at all.
     /// <c>FUN_004b5cd0</c>'s order verbatim: liveness, <c>objectiveTarget</c>, <c>otherTarget</c>,

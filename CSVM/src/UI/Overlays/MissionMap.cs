@@ -17,14 +17,17 @@ namespace CSVM.UI.Overlays;
 /// </summary>
 public static class MissionMap
 {
+    /// <summary>The player's own plane. With <see cref="WingmanArt"/>, the only art the chart places that is not drawn
+    /// nose up (docs/org/pause-screen.md).</summary>
+    public const string OwnShipArt = "singledev";
+
+    /// <summary>The ownship's art in grey, which a career's chart marks its wingmen with.</summary>
+    public const string WingmanArt = "singlefur";
+
     // Where the ownship art's own nose is drawn, in revolutions clockwise from the top of the
     // sheet: an eighth of a turn counter-clockwise of it, measured off the bitmap's own mirror
     // axis. The original turns that art by the heading alone, so its own chart leans by this much.
     private const float OwnShipArtRevs = -0.125f;
-
-    // The bitmap the shared block names for the player, and the only art the chart places that is
-    // not drawn nose up (docs/org/pause-screen.md).
-    private const string OwnShipArt = "singledev";
 
     /// <summary>The chart sheet as a picture, cropped to the window the dialog authors and placed
     /// so the crop's top left lands on the map's own position. A map with no clip draws whole.</summary>
@@ -121,5 +124,6 @@ public static class MissionMap
     /// the sheet, which a turn has to take back off before the icon can read against an
     /// instrument.</summary>
     public static float ArtRevs(string bitmap) =>
-        bitmap.Equals(OwnShipArt, StringComparison.OrdinalIgnoreCase) ? OwnShipArtRevs : 0f;
+        bitmap.Equals(OwnShipArt, StringComparison.OrdinalIgnoreCase) || bitmap.Equals(WingmanArt, StringComparison.OrdinalIgnoreCase)
+            ? OwnShipArtRevs : 0f;
 }

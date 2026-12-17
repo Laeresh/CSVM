@@ -52,6 +52,7 @@ machine in a network match needs the same mods, which the content hash compares.
   "overrides": { "fd_speed": 120.0, "turrets": [] },
   "tint": { "mask": "avenger_mask.png", "detail": "avenger_detail.png", "materials": ["avenger"] },
   "hangar_capacity": 12500,
+  "engines": [[0.0, 0.0, -2.1]],
   "loadout": {
     "guns": [ { "calibre": 60 }, { "calibre": 30 }, { "calibre": 30 }, { "calibre": 30, "twin": true } ],
     "hardpoints_per_wing": 2
@@ -71,6 +72,7 @@ machine in a network match needs the same mods, which the content hash compares.
 | `tint` | How a livery colours the plane's own surfaces: `mask` and `detail`, each the path of a `.png` inside the mod, and `materials`, a non-empty list of `plane.glb` material names. All three are required; a `_` key inside is prose. Absent, the plane's own surfaces keep their paint under every livery. The rules are in [Paint](#paint). |
 | `description` | The prose the plane builder's AIRFRAME tab shows under the figures and the DESCRIPTION heading, in place of the parent's ([The hangar](#the-hangar)). Line breaks join into one paragraph, as the shipped prose does. Absent, the parent's. |
 | `hangar_capacity` | The hangar's weight capacity in lb, a whole number from 1 to 100000, replacing the parent's stat-table capacity in the overweight check ([The hangar](#the-hangar)). Absent, the parent's. |
+| `engines` | Where the plane's engines sit, for the career's refit blueprint: a list of `[x, y, z]` positions in metres in the plane's frame (nose -z, right +x), each a finite number, one pin per entry; an empty list pins none. Absent, the parent's entry of `CSVM/data/plane_engines.json`, which reads each stock airframe's propeller hubs from its model. |
 | `loadout` | The plane's default fit, replacing the parent's stock fit: see [Default loadout](#default-loadout). Absent, the parent's. |
 
 Every value is a literal. A key starting with `_` is prose and ignored; any other unknown key, a
@@ -80,7 +82,10 @@ wrong type, an empty string or a name outside the stock list skips the mod.
 
 The mod plane's stats are its parent's, loaded as the parent's are, then each override sets one
 field to its literal value in the units `vehicle.json` authors. Every name is spelt as in
-`vehicle.json`, matched with case.
+`vehicle.json`, matched with case. A value must stay finite as a 32-bit float (`1e39` fails), and
+`veh_weight`, `fd_speed` and `ref_area` must be above 0, since the flight model divides by the
+first two and scales lift and thrust by the third; a value that breaks either rule skips the mod
+with the field named.
 
 | Name | Where it lives in the def |
 |---|---|
@@ -158,7 +163,11 @@ its region mask itself and any pattern's colours reach it.
 | Detail | `tint.detail`, a greyscale PNG (its first channel is read) that shades the colour, so panel lines and grime survive a repaint. Grey 128 shows the colour unchanged, darker darkens it and lighter brightens it up to white. |
 | Composite | Per texel, `base * (1 - cover) + detail / 128 * (r * colour1 + g * colour2 + b * colour3)`, with `r`, `g`, `b` the mask's channels from 0 to 1 and `cover` their sum. A sum above 1 is shared out between the channels in proportion and hides the base. Alpha stays the base texture's. Mask and detail are sampled at the base texture's size, nearest texel, so a smaller mask works at coarser edges. |
 | Materials | Only the materials `tint.materials` names, matched without case, take the tint, and only where they carry a base-colour texture. Leave glass, blur discs and parts with their own UVs out of the list. |
-| No livery | `--paint=none`, or a mod without `tint`, shows the base texture everywhere. |
+| Part masks | `paint/<material>.mask.png`, with an optional `paint/<material>.detail.png`, is a mask and detail for that one material under every pattern, read as `tint`'s are and sampled in that material's own texture, so a model with a texture per part ships a mask per part. `paint/<PATTERN>/<material>.mask.png` (and `.detail.png`) does the same for one pattern, its folder spelt as crimson.rof's (`FORTUNE`, `HUGHES`). A missing detail falls back to `paint/<material>.detail.png`, then to flat grey 128. Names match without case. |
+| Pattern `.BM` | `paint/<PATTERN>/<skin>.BM`, in the original's format ([rof.md](rof.md)), paints the material named `<skin>` under that pattern as crimson.rof's `ASSETS/GRAPHICS/<PATTERN>/<SKIN>.BM` paints a stock skin. A pattern crimson.rof lacks is never offered, so its files go unread. |
+| Precedence | Per material and pattern: `paint/<PATTERN>/<skin>.BM`, then `paint/<PATTERN>/<material>.mask.png`, then `paint/<material>.mask.png`, then `tint`, then crimson.rof's `.BM` (a material named after an original skin). The model pack's `paint/` folder and `rig.json` `tint` follow the same rule ([model-packs.md](model-packs.md#liveries)). |
+| Paint jobs | A player's [paint job](paint-jobs.md#planes-drawn-by-a-pack-or-a-mod) names the mod by its id, and the paint editor lists the mod beside the stock planes. The job comes ahead of everything above, and what is above lies under its paint. A mod with no `tint` or `paint/` can be painted as well. |
+| No livery | `--paint=none`, or a mod without `tint` or `paint/`, shows the base texture everywhere. |
 | Decals | A material whose name ends in `_noselogo`, `_taillogo` or `_winglogo` (`avenger_noselogo`) takes the scheme's nose, tail or wing decal over its whole UV square, as an original placeholder does. Give it `alphaMode` `MASK` so the decal's transparent ground cuts out, put it after the body in the file's surface order, and lift it slightly off the skin. |
 | Pattern list | The patterns the paint pickers offer and `--paint=random` draws from are those of the airframe whose interior the mod carries (`cockpit`, else `kind_of`); a pattern outside that list still tints the mod with its colours. |
 | Where it applies | Everywhere the airframe is built: the flown aircraft, AI aircraft, a network seat (which sends the livery as pattern, colour and decal indices, so each machine tints from its own copy of the mod), the viewer's livery lab, the damage panels and the wreck. |
@@ -184,7 +193,7 @@ plane's damage stages at `prop1`, `lailer1`, `railer1`, `lft_elev` and `rt_elev`
 SHA-256 over every file of the mod, in the ordinal order of their paths, each as its path (lower
 case, `/` separated, from the mod's top) and a zero byte, its length as a little-endian 64-bit
 integer, then its bytes; written as 64 lower-case hex digits. A folder and a zip of the same files
-hash alike, a renamed or changed file changes the hash, and a hidden file does not. Two machines
+hash alike, a renamed or changed file changes the hash (`paint/` included), and a hidden file does not. Two machines
 fly a mod together only when id and hash both match.
 
 ## Reader rules and edge cases
@@ -361,7 +370,10 @@ refused.
   `CSVM.Tests/ModTintTests.cs`, `CSVM.Tests/ModPlanesTests.cs` and the `mod-plane-paint` suite: a
   hand-made mod's half-masked body takes each of two schemes' colour 1 on the masked half and keeps its
   base texture on the other, in a flown build, an AI build's shared painter and a livery lab repaint, no
-  livery leaves the base texture, and its `suite_noselogo` surface wears each scheme's nose decal.
+  livery leaves the base texture, and its `suite_noselogo` surface wears each scheme's nose decal. Its
+  `paint/FORTUNE/` `.BM` paints the whole body under that pattern alone. The `paint/` folder is
+  `Mech3/AirframeLivery.cs`, shared with model packs; the precedence chain and the part masks are
+  covered by the `hd-model-livery` suite over a pack, which reads the same class.
 - The two hangar fields, the economy over a mod's row, the custom plane file's `modAirframe` and
   the missing-mod fallback are covered by `CSVM.Tests/ModPlaneHangarTests.cs`, and the builder with
   a mod loaded by the `menu-original-hangar-mod` suite.

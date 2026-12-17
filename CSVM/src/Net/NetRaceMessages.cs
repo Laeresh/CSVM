@@ -239,16 +239,17 @@ public readonly struct RaceStandingMessage : INetMessage<RaceStandingMessage>, I
     /// <summary>One racer's line. <paramref name="splits"/> is cut at <see cref="MaxZones"/>.</summary>
     public RaceStandingMessage(byte seat, byte window, bool inRun, bool completed, ushort runsStarted,
         ushort runsFinished, float bestTime, float timeToMostZones, byte mostZones, byte currentZones,
-        IReadOnlyList<float> splits, bool left = false)
+        IReadOnlyList<float> splits, bool left = false, ushort lapsDone = 0)
         : this(Cut(splits), seat, window, inRun, completed, runsStarted, runsFinished, bestTime, timeToMostZones,
-            mostZones, currentZones, left)
+            mostZones, currentZones, left, lapsDone)
     {
     }
 
     // Takes the array it is handed, so a read allocates its splits once.
     private RaceStandingMessage(float[] splits, byte seat, byte window, bool inRun, bool completed, ushort runsStarted,
-        ushort runsFinished, float bestTime, float timeToMostZones, byte mostZones, byte currentZones, bool left)
+        ushort runsFinished, float bestTime, float timeToMostZones, byte mostZones, byte currentZones, bool left, ushort lapsDone)
     {
+        LapsDone = lapsDone;
         Seat = seat;
         Left = left;
         Window = window;
@@ -297,6 +298,10 @@ public readonly struct RaceStandingMessage : INetMessage<RaceStandingMessage>, I
 
     public byte CurrentZones { get; }
 
+    /// <summary>Laps the racer's run in progress, or its last, has closed. A build from before laps
+    /// writes 0 in this word.</summary>
+    public ushort LapsDone { get; }
+
     /// <summary>The ranking run's split per course zone, <see cref="NoSplit"/> where it cleared none.</summary>
     public IReadOnlyList<float> Splits => _splits ?? Array.Empty<float>();
 
@@ -337,13 +342,13 @@ public readonly struct RaceStandingMessage : INetMessage<RaceStandingMessage>, I
         float toMost = reader.ReadSingle();
         byte most = reader.ReadByte();
         byte current = reader.ReadByte();
-        _ = reader.ReadUInt16();
+        ushort laps = reader.ReadUInt16();
         var splits = new float[count];
         for (int i = 0; i < count; i++)
             splits[i] = reader.ReadSingle();
 
         message = new RaceStandingMessage(splits, seat, window, (flags & InRunFlag) != 0, (flags & CompletedFlag) != 0,
-            started, finished, best, toMost, most, current, (flags & LeftFlag) != 0);
+            started, finished, best, toMost, most, current, (flags & LeftFlag) != 0, laps);
         return reader.Valid;
     }
 
@@ -362,7 +367,7 @@ public readonly struct RaceStandingMessage : INetMessage<RaceStandingMessage>, I
         writer.WriteSingle(TimeToMostZones);
         writer.WriteByte(MostZones);
         writer.WriteByte(CurrentZones);
-        writer.WriteUInt16(0);
+        writer.WriteUInt16(LapsDone);
         for (int i = 0; i < splits.Count; i++)
             writer.WriteSingle(splits[i]);
 
@@ -375,7 +380,7 @@ public readonly struct RaceStandingMessage : INetMessage<RaceStandingMessage>, I
         if (Seat != other.Seat || Window != other.Window || InRun != other.InRun || Completed != other.Completed || Left != other.Left
             || RunsStarted != other.RunsStarted || RunsFinished != other.RunsFinished
             || !BestTime.Equals(other.BestTime) || !TimeToMostZones.Equals(other.TimeToMostZones)
-            || MostZones != other.MostZones || CurrentZones != other.CurrentZones
+            || MostZones != other.MostZones || CurrentZones != other.CurrentZones || LapsDone != other.LapsDone
             || Splits.Count != other.Splits.Count)
         {
             return false;

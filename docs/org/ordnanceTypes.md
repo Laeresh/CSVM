@@ -840,8 +840,9 @@ The surface id `FUN_005ac7a0` indexes the table with comes off the hit record it
 that record differently:
 
 - **A direct strike reads the struck material.** `FUN_005b05c0`, reached from the swept ray in
-  `FUN_005b03f0`, hands the ray's own hit record through, so an aircraft reads `player`(6) and a
-  chapter mesh its `soil` id.
+  `FUN_005b03f0`, hands the ray's own hit record through, so a chapter mesh reads its `soil` id and
+  an aircraft reads `default`(0), the soil every plane material carries
+  ([weaponImpact.md](weaponImpact.md) "Which row a struck aircraft reads").
 - **Every fused burst reads `default`(0).** Both fuse paths end in `FUN_005ac3a0`: the round's own
   fuse against its held target in `FUN_005afd50` (squared distance to the target at or under
   `+0x44`) and the vehicle-side sweep in `FUN_004b5fb0` (every live round whose `+0x44` exceeds
@@ -938,6 +939,15 @@ and the 32 winners are the nearest 32, since the original's grid order is placem
 occlusion ray does aim where the original's does, at the box centre: the bounds centre of the
 candidate's struck collision shape (`ProjectilePool.BlastCentre`), never its node origin, which a
 chapter mesh keeps at ground level.
+
+### A burst a script sets off (`DETONATE_WEAPON`, `FUN_004ec610`)
+
+The animation event takes its node's world position plus the authored offset, looks the weapon up by
+name (`FUN_005abfd0`) and runs the two halves above through `FUN_005ac210` with no round and no
+shooter. With no round to have struck anything, it finds its own surface: a segment from 1 m above
+the point to a tenth of `IMPACT_PROXIMITY` below it. A surface there plays its impact row first; with
+none the burst is splash alone. The install authors it twice, both `wep_25`: `bomb_away` (CM02's
+Balmorals) and `bombs_away` (CM24's Dante). CSVM: `ProjectilePool.Detonate`.
 
 ### The engine stores radii squared
 
@@ -1338,6 +1348,13 @@ choke itself; the branch is gated both on `(param_3 & 2) != 0` and on the bit ac
 same definition. `FUN_004b82d0` is reached from the collision death `FUN_0048ad20`, the shot-down
 death `FUN_004b9bc0` and the two network deaths `FUN_00498bf0` and `FUN_004995a0`.
 
+Those are the native sites. The data has one more: the zeppelin hookup film `hooked_to_klondike`
+(`player` root, compiled into every mission that docks at the Pandora) authors
+`CALL_ANIMATION [stopprops]` with OPERAND_NODE `player` in its `move_player` sequence, after
+`hook_impact` and the `pzhookup_player` script. A docked aeroplane's propellers therefore wind down
+through the same definition, with its `snd_propstop`
+([cutscenes.md](../formats/anim-definitions/cutscenes.md), "The Pandora's launch and hookup").
+
 `FUN_004b1630` (`spinprops`) also has exactly two. `0x004b1739` is the falling edge in the same mask
 setter, the choke timer running out. `0x0047b9ac` is the tail of `FUN_0047b790`, the `start_anims`
 (re)start, which starts every `def+0x170` entry on the `+0x38c` node handle and then spins the discs
@@ -1364,7 +1381,7 @@ reaches it.
 (`PlaneStats.SpinPropsAnim`/`StopPropsAnim`, read down the chain the vehicle spawns as, with
 `spinprops`/`stopprops` for a chain naming none), and the crash rig binds it beside the fixed
 propeller definitions. `FlightController.TryChokeEngine` plays the stop definition through
-`CrashRuntime` on the rising edge and `SimStep` plays the spin definition when the
+`CrashRig.Runtime` on the rising edge and `SimStep` plays the spin definition when the
 engine-out timer clears, the same `Play`/`Stop` call shape the nitro edges use, on the human rig and
 the AI one alike, and `PlaneBuilder` keeps `staticpropN` in the flight build for it. Both are played
 with their `RESET_STATE`, as the original's start runs it. The spin definition runs

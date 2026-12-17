@@ -101,11 +101,11 @@ internal static class LookStickSuites
         ctx.RequireData(chapterZrdr, $"C1 zrdr");
 
         var spec = SessionSpec.Parse(new[] { "--fly", $"--look={StickArg},0" });
-        ctx.Check(Mathf.Abs(spec.PinnedLook.X - StickX) < 1e-4f && spec.PinnedLook.Y == 0f,
-            $"--look= parses into a right-stick deflection ({spec.PinnedLook.X:0.##}, {spec.PinnedLook.Y:0.##})");
-        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=9,9" }).PinnedLook.X == 1f,
+        ctx.Check(Mathf.Abs(spec.Placement.PinnedLook.X - StickX) < 1e-4f && spec.Placement.PinnedLook.Y == 0f,
+            $"--look= parses into a right-stick deflection ({spec.Placement.PinnedLook.X:0.##}, {spec.Placement.PinnedLook.Y:0.##})");
+        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=9,9" }).Placement.PinnedLook.X == 1f,
             $"and clamps a past-full deflection into the stick's own [-1, 1]");
-        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=sideways" }).PinnedLook == Vector2.Zero,
+        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=sideways" }).Placement.PinnedLook == Vector2.Zero,
             $"while a malformed pair leaves the stick centred rather than killing the run");
 
         var report = new StringBuilder();
@@ -423,10 +423,6 @@ internal static class LookStickSuites
         StringBuilder report)
     {
         var settled = OffsetDir(ctx.Camera, plane);
-        ctx.Check(plane.Head is { } floored
-            && Mathf.Abs(floored.ElevationFloor - HeadLook.ChaseElevationFloor) < 1e-6f,
-            $"a chase frame floors the head at the decoded {HeadLook.ChaseElevationFloor:0.0000} rad rather than first person's level floor (read {plane.Head?.ElevationFloor:0.0000})");
-
         plane.Look.PinnedView = SnapDigit;
         Step(clock, plane, PanFrames);
         float panRad = plane.Head?.Azimuth ?? 0f;
@@ -466,11 +462,11 @@ internal static class LookStickSuites
     private static void PadlockSortie(TestContext ctx, GameClock clock, FlightController plane,
         StringBuilder report)
     {
-        plane.Targeting = new TargetSelection();
+        plane.Targeting.Selection = new TargetSelection();
         // Offered fresh every frame off the plane's CURRENT pose, so the bearing under test stays
         // put while the aeroplane flies: abeam to port and below, 500 m out.
         var offset = new Vector3(-500f, -250f, 0f);
-        plane.TargetInput.Objectives = list => list.Add(new AimCandidate
+        plane.Targeting.Objectives = list => list.Add(new AimCandidate
         {
             Position = plane.WorldPosition + (plane.GlobalBasis * offset),
             Team = InstantActionRuntime.EnemyTeam,
@@ -479,8 +475,8 @@ internal static class LookStickSuites
             ConeOverride = AimAssist.NoConeOverride,
         });
         Step(clock, plane, 2);
-        ctx.Check(plane.Targeting.Current is { } acquired && ReferenceEquals(acquired.Source, PadlockMark),
-            $"the pilot has a real selection to padlock onto before the key is pressed ({plane.Targeting.Current?.Name})");
+        ctx.Check(plane.Targeting.Selection.Current is { } acquired && ReferenceEquals(acquired.Source, PadlockMark),
+            $"the pilot has a real selection to padlock onto before the key is pressed ({plane.Targeting.Selection.Current?.Name})");
 
         Press(clock, plane, InputAction.TrackTarget);
         ctx.Check(plane.Head?.Mode == LookMode.Padlock,
@@ -498,10 +494,8 @@ internal static class LookStickSuites
         // starboard and above, the same sign the snap sortie above reads for a leftward azimuth.
         ctx.Check(held.X > 0.5f && held.Y > 0.3f,
             $"the chase camera swinging with it, opposite the target so both stay in frame (dir {Fmt(held)})");
-        // The chase floor is what lets the head follow a target BELOW the aeroplane; the cockpit's
-        // level floor would hold this same bearing flat, which is the pair's whole difference.
         ctx.Check((plane.Head?.Elevation ?? 0f) < -0.1f,
-            $"below level, which only the chase floor allows (elevation {plane.Head?.Elevation:0.###} rad)");
+            $"below level, following the target BELOW the aeroplane (elevation {plane.Head?.Elevation:0.###} rad)");
 
         Press(clock, plane, InputAction.TrackTarget);
         ctx.Check(plane.Head?.Mode == LookMode.Snap,
@@ -512,8 +506,8 @@ internal static class LookStickSuites
         report.AppendLine($"padlock: bearing {Mathf.RadToDeg(azimuth):0.##}°/{Mathf.RadToDeg(elevation):0.##}° " +
             $"off by {azDeg:0.##}°/{elDeg:0.##}°, camera dir {Fmt(held)}");
 
-        plane.TargetInput.Objectives = null;
-        plane.Targeting = null;
+        plane.Targeting.Objectives = null;
+        plane.Targeting.Selection = null;
     }
 
     // One press and release of a bound action, each on its own frame, so the head sees the press
@@ -589,7 +583,7 @@ internal static class LookStickSuites
             Shakes = ShakeDefs.Load(ctx.Zrdr),
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
             new FlightWorldBindings
             {

@@ -4,6 +4,7 @@ using System.Globalization;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -60,6 +61,11 @@ public sealed class CampaignScrapbookPage : CampaignPage
     // Which half of the record the results block and the stamps read. Most Recent on every entry,
     // the tab the original's own SB_STATCARD frame 1 default puts in front.
     private bool _bestToDate;
+
+    // The menu asks each row's kind, text and button every frame. Each answer rebuilds the row
+    // list, and re-reading the spread per answer held the book page near 200 fps.
+    private (CampaignProfileDef?, int, int, int, bool) _scrapRowsKey;
+    private IReadOnlyList<ScrapbookScrap>? _scrapRows;
 
     /// <summary>Binds the page to its flow.</summary>
     public CampaignScrapbookPage(CampaignFlow flow)
@@ -124,11 +130,11 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
             if (Result() is not { } result)
             {
-                lines.Add(CampaignScrapbookResults.NotYetFlown(Flow.Layout));
+                lines.Add(CampaignScrapbookResults.NotYetFlown(Flow.Layout, Flow.Strings));
                 return lines;
             }
 
-            lines.AddRange(CampaignScrapbookResults.Rows(result, _bestToDate, Flow.Layout));
+            lines.AddRange(CampaignScrapbookResults.Rows(result, _bestToDate, Flow.Layout, Flow.Strings));
             lines.AddRange(CampaignScrapbookResults.StampLabels(result, _bestToDate, Flow.Layout));
             return lines;
         }
@@ -165,8 +171,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
                     tab.Art, tab.X, tab.Y, ComposedBoard.PlaqueFrame(tab.Art.Frames, focused, false)));
             }
 
-            var (cardX, cardY) = Flow.Layout.At(Section, "SB_STATCARD", CardX, CardY);
-            pictures.Add(new BoardPicture(Flow.Layout.Art(Section, "SB_STATCARD", StatCard), cardX, cardY, _bestToDate ? 0 : 1));
+            pictures.Add(CardPicture(_bestToDate, Flow.Layout));
             if (result is { } r)
             {
                 pictures.AddRange(CampaignScrapbookResults.StampPictures(r, _bestToDate, Flow.Layout));
@@ -206,6 +211,22 @@ public sealed class CampaignScrapbookPage : CampaignPage
         }
     }
 
+    /// <summary>The left page's title, <c>SB_T_NAMEANDAREA</c>, reading <paramref name="text"/>.</summary>
+    public static BoardLine TitleLine(string text, CampaignLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var (x, y) = layout.At(Section, "SB_T_NAMEANDAREA", TitleX, TitleY);
+        return new BoardLine(text, x, y, 0f, TitleFont, BoardInk.Heading, Italic: true);
+    }
+
+    /// <summary>The results card, <c>SB_STATCARD</c>, on the frame the selected tab draws it with.</summary>
+    public static BoardPicture CardPicture(bool bestToDate, CampaignLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var (x, y) = layout.At(Section, "SB_STATCARD", CardX, CardY);
+        return new BoardPicture(layout.Art(Section, "SB_STATCARD", StatCard), x, y, bestToDate ? 0 : 1);
+    }
+
     /// <summary>Which authored button a row presses. The unselected results tab is not among them:
     /// it draws as a picture under the card, since a plaque always draws over one.</summary>
     public override BoardButtonRef Button(int row) => KindAt(row) switch
@@ -227,26 +248,26 @@ public sealed class CampaignScrapbookPage : CampaignPage
     /// strips, so only the labelled plaques need text here.</summary>
     public override string RowText(int row) => KindAt(row) switch
     {
-        RowKind.Replay => "REPLAY MISSION",
+        RowKind.Replay => Flow.Strings.Word(1129, "REPLAY MISSION"),
         RowKind.BestTab when _bestToDate => TabLabel(RowKind.BestTab),
         RowKind.MostTab when !_bestToDate => TabLabel(RowKind.MostTab),
         RowKind.CurrentMission => Flow.Strings.Text(1200, "Current Mission"),
-        RowKind.ViewAllMissions => "VIEW ALL MISSIONS",
-        RowKind.ReturnToCabin => "RETURN TO CABIN",
+        RowKind.ViewAllMissions => Lines.Text("campaign.view_all_missions"),
+        RowKind.ReturnToCabin => Lines.Text("campaign.return_to_cabin"),
         _ => string.Empty,
     };
 
     /// <inheritdoc/>
     public override string Detail(int row) => KindAt(row) switch
     {
-        RowKind.Replay => "Flies this mission again",
-        RowKind.BestTab => "The best run of this mission so far",
-        RowKind.MostTab => "The last run of this mission",
-        RowKind.PrevPage => Previous() != null ? "Back a page" : "Back to the mission overview",
-        RowKind.NextPage => "Forward a page",
-        RowKind.CurrentMission => "Jump to the current mission",
-        RowKind.ViewAllMissions => "The mission overview",
-        RowKind.ReturnToCabin => "Back to the cabin",
+        RowKind.Replay => Lines.Text("campaign.replay_mission_detail"),
+        RowKind.BestTab => Lines.Text("campaign.best_run_detail"),
+        RowKind.MostTab => Lines.Text("campaign.last_run_detail"),
+        RowKind.PrevPage => Previous() != null ? Lines.Text("campaign.page_back_detail") : Lines.Text("campaign.to_overview_detail"),
+        RowKind.NextPage => Lines.Text("campaign.page_forward_detail"),
+        RowKind.CurrentMission => Lines.Text("campaign.current_mission_detail"),
+        RowKind.ViewAllMissions => Lines.Text("campaign.overview_detail"),
+        RowKind.ReturnToCabin => Lines.Text("campaign.to_cabin_detail"),
         _ => ScrapAt(row) is { } scrap ? ScrapHint(scrap) : string.Empty,
     };
 
@@ -345,7 +366,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
             }
         }
 
-        return "Look closer";
+        return Lines.Text("campaign.look_closer");
     }
 
     // The rows this page offers right now, in the order the cursor steps them. Only the widgets
@@ -380,7 +401,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         rows.Add(RowKind.ViewAllMissions);
         rows.Add(RowKind.ReturnToCabin);
-        for (int i = 0; i < ScrapRows().Count; i++)
+        for (int i = 0, n = ScrapRows().Count; i < n; i++)
         {
             rows.Add(RowKind.Scrap);
         }
@@ -451,8 +472,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
             text = Flow.Strings.Has(1215) ? Flow.Strings.Format(1215, name, title) : $"{name} - {title}";
         }
 
-        var (x, y) = Flow.Layout.At(Section, "SB_T_NAMEANDAREA", TitleX, TitleY);
-        return new BoardLine(text, x, y, 0f, TitleFont, BoardInk.Heading, Italic: true);
+        return TitleLine(text, Flow.Layout);
     }
 
     // The browsed (mission, spread), reset to the opened mission's spread 1 whenever the flow has
@@ -542,8 +562,15 @@ public sealed class CampaignScrapbookPage : CampaignPage
 
         var (mission, spread) = Position();
         int bestMask = Result()?.Best.CompletedMask ?? 0;
-        return ScrapbookComposition.Openable(
-            Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+        var key = (Flow.Profile, mission, spread, bestMask, Flow.Cheats.RevealAll);
+        if (_scrapRows == null || !_scrapRowsKey.Equals(key))
+        {
+            _scrapRows = ScrapbookComposition.Openable(
+                Flow.DataRoot, mission, spread, bestMask, Flow.CapturePath, Flow.Cheats.RevealAll);
+            _scrapRowsKey = key;
+        }
+
+        return _scrapRows;
     }
 
     private ScrapbookScrap? ScrapAt(int row)

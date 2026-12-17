@@ -118,6 +118,42 @@ public class CourseScoreKeyTests
     }
 
     [Fact]
+    public void ALapRaceClosesEachLapOnItsFirstEntryAndTimesItsDeltasPerLap()
+    {
+        var run = StuntMission.ForCourse(Sample with { Laps = 2 })!;
+        void Cross(float y, float z, float dt)
+        {
+            run.Tick(dt);
+            run.Relocated();
+            run.Update(new Vector3(0f, y, z + 1f));
+            run.Update(new Vector3(0f, y, z - 1f));
+        }
+
+        Cross(15f, 0f, 0f);     // the start line
+        Assert.True(run.OnStartLine(run.Zones[0]));
+        Assert.Null(StuntRunHud.SplitDelta(run, run.Zones[0], new[] { 1f, 2f }));
+        Cross(50f, -200f, 10f);
+        Assert.False(run.AllComplete);
+        Cross(15f, 0f, 20f);    // lap 1 closes on the first entry
+        Assert.Equal(1, run.LapsDone);
+        Assert.Equal(30f, run.Zones[0].LapTime, 3);
+        Assert.Equal(20f, run.Zones[0].SegmentTime, 3);
+        Assert.Equal(1f, StuntRunHud.SplitDelta(run, run.Zones[0], new[] { 29f, 9f })!.Value, 3);
+        float? segmentDelta = null;
+        run.ZoneCompleted += z => segmentDelta = StuntRunHud.SegmentDelta(run, z, new[] { 20f, 13f }); // as the HUD reads it
+        Cross(50f, -200f, 12f);
+        Assert.Equal(12f, run.Zones[1].LapTime, 3);
+        Assert.Equal(-1f, segmentDelta!.Value, 3);
+        Assert.False(run.AllComplete);
+        Cross(15f, 0f, 18f);    // the finish, on the first entry again
+
+        Assert.True(run.AllComplete);
+        Assert.Equal(60f, run.Elapsed, 3);
+        Assert.Equal(new[] { 30f, 12f }, System.Linq.Enumerable.Select(ScoreStore.SplitsOf(run)!, t => System.MathF.Round(t, 3)));
+        Assert.Equal(new[] { run.Zones[1], run.Zones[0] }, run.InCompletionOrder());
+    }
+
+    [Fact]
     public void BestSegmentsKeepTheFasterOfEachAndGrowWithTheRun()
     {
         Assert.Equal(new[] { 0f, 4f, 2.5f }, ScoreStore.SegmentsOf(new[] { 0f, 4f, 6.5f }));

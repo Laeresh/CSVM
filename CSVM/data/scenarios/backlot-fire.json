@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "Backlot Fire",
+  "world": { "map": "C2" },
+  "job": "Strike",
+  "briefing": "Medusa has been stacking fuel drums behind a backlot east of the harbour, Captain. Two dumps, a few hundred yards apart.\nBurn them both. Their Brigands will be up to meet you.\nWhen the first flight starts losing, Kestrels will come running. Save some lead for them.",
+  "placement": "here",
+  "gang": { "captainPlane": null, "wingmanSeats": [null] },
+  "markers": [
+    { "kind": "start", "x": -2473, "z": -6933 },
+    { "kind": "target", "x": -5064, "z": -5228, "id": "supply_dump" },
+    { "kind": "target", "x": -5079, "z": -4690, "id": "supply_dump" }
+  ],
+  "enemies": {
+    "flights": [
+      { "militia": "Medusa", "plane": "Brigand", "count": 2, "wave": 1, "skill": "Regular" },
+      { "militia": "Medusa", "plane": "Kestrel", "count": 2, "wave": 2, "skill": "Veteran" }
+    ]
+  }
+}

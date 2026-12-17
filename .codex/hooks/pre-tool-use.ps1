@@ -29,11 +29,10 @@ if (Test-Path -LiteralPath $godot -PathType Leaf) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-# Format and StyleCop-check before a test run or a commit. The trigger (an invocation, never a
-# mention) and the tree resolution live in FormatBeforeTests.ps1, shared with the other harnesses.
-$format = Join-Path $here 'scripts/FormatBeforeTests.ps1'
-if (Test-Path -LiteralPath $format -PathType Leaf) {
-    & $format -Command $command
+# No in-place sed on Windows, which rewrites a CRLF file LF; the decision is CheckShellEdit.ps1's.
+$sedGuard = Join-Path $here 'scripts/CheckShellEdit.ps1'
+if (Test-Path -LiteralPath $sedGuard -PathType Leaf) {
+    & $sedGuard -Command $command
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

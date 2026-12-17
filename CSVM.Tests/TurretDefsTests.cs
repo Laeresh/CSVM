@@ -215,9 +215,11 @@ public class TurretDefsGoldenTests
     public void KeyCoverageMatchesTheDocumentedCensus()
     {
         var defs = TurretDefs.Load(ZrdrPath);
-        // 37, not the documented raw count of 38: MSG_TUR_TRAIN nests its one PITCH inside the
-        // WEAPON block, where the turret parser does not read it, that turret has no pitch arc.
-        Assert.Equal(37, defs.All.Count(d => d.PitchMinDeg != null));
+        // 38: MSG_TUR_TRAIN nests its PITCH inside WEAPON, and the engine's recursive key lookup
+        // (FUN_00579ff0) still finds it. Without it the train's gun cars shoot their own engine (#521).
+        Assert.Equal(38, defs.All.Count(d => d.PitchMinDeg != null));
+        var train = defs.FindByTitle("MSG_TUR_TRAIN")!;
+        Assert.Equal((20f, 80f), (train.PitchMinDeg!.Value, train.PitchMaxDeg!.Value));
         Assert.Equal(36, defs.All.Count(d => d.YawMinDeg != null));
         Assert.Equal(20, defs.All.Count(d => d.Team != null));
         Assert.Equal(17, defs.All.Count(d => d.Health != null));
@@ -226,6 +228,25 @@ public class TurretDefsGoldenTests
         Assert.Equal(1, defs.All.Count(d => d.YawMinDeg == 0f && d.YawMaxDeg == 0f));
         Assert.All(defs.All.Where(d => d.YawMinDeg == 0f && d.YawMaxDeg == 0f),
             d => Assert.False(d.YawRestricted));
+    }
+
+    [ExtractedDataFact]
+    public void TheTrainGunNeverOpensItsFireGateOnATargetAtItsOwnHeight()
+    {
+        // #521: the gun cars pick their own engine 15 to 31 m along the train. The nested arc
+        // holds the barrel at 20 degrees up or more. The 15-degree fire gate stays shut on a
+        // level target and opens on an aircraft above.
+        var train = TurretDefs.Load(ZrdrPath).FindByTitle("MSG_TUR_TRAIN")!;
+        bool Fires(float targetPitchDeg)
+        {
+            var solved = TurretController.LocalDir(0f, targetPitchDeg);
+            var barrel = TurretController.LocalDir(0f, TurretController.ClampPitchDeg(targetPitchDeg, train));
+            return barrel.Dot(solved) >= TurretController.FireGateCos;
+        }
+
+        Assert.False(Fires(-5f));
+        Assert.False(Fires(0f));
+        Assert.True(Fires(30f));
     }
 
     [ExtractedDataFact]

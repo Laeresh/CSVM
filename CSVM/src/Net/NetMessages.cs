@@ -204,6 +204,34 @@ public enum NetMessageType : ushort
     /// <summary>A host's plane mods by id, content hash and parent, sent to every guest on connect
     /// and at a join. A guest without them refuses the session.</summary>
     ModSet = 0x006E,
+
+    /// <summary>A co-op host's career sortie, its launch spec whole, sent to every guest before the
+    /// session's opener so each generates the same sortie.</summary>
+    CoopCareer = 0x006F,
+
+    /// <summary>One part of a seat's custom decal pixels, sent just before that seat's plane build.
+    /// </summary>
+    PlaneDecal = 0x0070,
+
+    /// <summary>Remake-only: the paint job of one seat's plane, by content hash, ahead of its build
+    /// (<see cref="PlanePaintMessage"/>). Kept in the lobby.</summary>
+    PlanePaint = 0x0071,
+
+    /// <summary>Remake-only: whether a guest wants other players' paint jobs (<see cref="PaintWantedMessage"/>).
+    /// A host sends no paint to a peer before it. Kept in the lobby.</summary>
+    PaintWanted = 0x0072,
+
+    /// <summary>Remake-only: a paint job the sender holds, with its size (<see cref="PaintOfferMessage"/>).
+    /// Kept in the lobby.</summary>
+    PaintOffer = 0x0073,
+
+    /// <summary>Remake-only: a request for one part of an offered paint job (<see cref="PaintAskMessage"/>).
+    /// Kept in the lobby.</summary>
+    PaintAsk = 0x0074,
+
+    /// <summary>Remake-only: one requested part of a paint job (<see cref="PaintPartMessage"/>). Kept in
+    /// the lobby.</summary>
+    PaintPart = 0x0075,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -242,6 +270,28 @@ public enum NetCoopScreen : byte
 
     /// <summary>The mission ended and the host stands on its debrief.</summary>
     Debrief = 5,
+}
+
+/// <summary>What a <see cref="CoopCareerMessage"/>'s text is.</summary>
+public enum CoopCareerKind : byte
+{
+    /// <summary>The host's launch spec, sent before the session's opener.</summary>
+    Launch = 0,
+
+    /// <summary>The host's sortie draft while its flight check is open, sent on each change (phase 6 C23).</summary>
+    Draft = 1,
+
+    /// <summary>A guest's pick for its seat, sent to the host on each change.</summary>
+    Pick = 2,
+
+    /// <summary>The host's career packed as it last saved it, which each guest's logbook browses (G68).</summary>
+    Saved = 3,
+
+    /// <summary>The host's debrief of the sortie just flown, which each guest opens over its round's debrief flow (G69).</summary>
+    Debrief = 4,
+
+    /// <summary>A guest's request to change its host's career, sent to the host, which applies it while it allows guest actions.</summary>
+    Request = 5,
 }
 
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>
@@ -356,6 +406,43 @@ public enum NetWorldEvent : ushort
     /// AI the line is about. The argument packs the trigger in bits 0 to 7, a broadcast flag in bit
     /// 15 and the broadcast's team in bits 16 to 31.</summary>
     AiVoice = 7,
+
+    /// <summary>A co-op career sortie ended on the host. The subject's bits are the primary met (0),
+    /// the captain down (1), the defended hull or site lost (2) and a quit (3). The value is the
+    /// sortie's seconds.</summary>
+    CareerEnded = 8,
+
+    /// <summary>A career relaunch. The subject is the human's seat and the argument the spare's place
+    /// among the launch's spares. A guest's own is an ask to the host. The host's is the grant every
+    /// machine applies, or argument -1 for a guest's refused ask.</summary>
+    CareerRelaunch = 9,
+
+    /// <summary>One field of a co-op guest's career plane report, guest to host. The subject is the
+    /// guest's seat, the argument the field's key and the value its number.</summary>
+    CareerReport = 10,
+
+    /// <summary>A co-op career sortie's objective markers on the host, sent when they change. The subject's
+    /// bits are the prize struck (0), the prize boarded (1), the hookup open (2) and the way out open (3).
+    /// Bits 4 and 5 are the way out's <c>MapEdge</c>, the argument its height as float bits, the value its
+    /// place along that edge. The bits from 6 count a waypoint patrol's waypoints reached.</summary>
+    CareerMarks = 11,
+
+    /// <summary>A co-op career film began on the machine that moves its plane: the host's to every guest, a guest's to
+    /// its host, which relays it. The subject is the seat whose plane it carries, the argument the film (1 the trapeze
+    /// launch, 2 the crane's docking).</summary>
+    CareerFilm = 12,
+
+    /// <summary>A race pilot's aeroplane left the world at its spectate handoff, or came back for a new window. Its owner
+    /// sends it, and a host relays a guest's. The subject is the seat and the argument 1 for in play, 0 for gone.</summary>
+    SeatPresence = 13,
+
+    /// <summary>A host zeppelin's broadside cannon started its deploy or retract. The subject is the zeppelin's
+    /// placement index and the argument the cannon's index in its broadside. The value is 1 for a deploy, 0 for a retract.</summary>
+    ZeppelinCannon = 14,
+
+    /// <summary>A co-op exhibition's danger zones flown on the host, sent when one more is. The argument is a bit each, by the
+    /// zone's place in the mission's <c>dzones</c> list.</summary>
+    CareerZones = 15,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
@@ -487,7 +574,8 @@ public readonly record struct NetSeatEntry(
 /// is quantised to the smallest form that still reads right at the controls, and
 /// <see cref="NetMessage.AircraftStateBudget"/> is the ceiling a layout change may not pass.
 /// The sequence number wraps; a sample older than the newest seen is dropped, not applied.
-/// <paramref name="Nitro"/> and <paramref name="Headlight"/> share one flags byte, bits 0 and 1.
+/// Flags bits 0 to 2 are nitro, headlight and <c>FlightController.NitroLoop</c>; a reader
+/// masks out the rest.
 /// </summary>
 public readonly record struct AircraftStateMessage(
     byte Seat,
@@ -500,7 +588,8 @@ public readonly record struct AircraftStateMessage(
     float Elevator,
     float Rudder,
     bool Nitro,
-    bool Headlight = false) : INetMessage<AircraftStateMessage>
+    bool Headlight = false,
+    bool NitroLoop = false) : INetMessage<AircraftStateMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 44;
@@ -532,7 +621,7 @@ public readonly record struct AircraftStateMessage(
         float rudder = reader.ReadSByte() / 127f;
         message = new AircraftStateMessage(
             seat, sequence, position, attitude, velocity,
-            throttle, aileron, elevator, rudder, (flags & 1) != 0, (flags & 2) != 0);
+            throttle, aileron, elevator, rudder, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
         return reader.Valid;
     }
 
@@ -541,7 +630,7 @@ public readonly record struct AircraftStateMessage(
     {
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Seat);
-        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0)));
+        writer.WriteByte((byte)((Nitro ? 1 : 0) | (Headlight ? 2 : 0) | (NitroLoop ? 4 : 0)));
         writer.WriteUInt16(Sequence);
         writer.WriteSingle(Position.X);
         writer.WriteSingle(Position.Y);
@@ -1745,6 +1834,13 @@ public static class NetMessage
         NetMessageType.RaceTouch => RaceTouchMessage.Reliability,
         NetMessageType.LobbyCourse => LobbyCourseMessage.Reliability,
         NetMessageType.ModSet => ModSetMessage.Reliability,
+        NetMessageType.CoopCareer => CoopCareerMessage.Reliability,
+        NetMessageType.PlaneDecal => PlaneDecalMessage.Reliability,
+        NetMessageType.PlanePaint => PlanePaintMessage.Reliability,
+        NetMessageType.PaintWanted => PaintWantedMessage.Reliability,
+        NetMessageType.PaintOffer => PaintOfferMessage.Reliability,
+        NetMessageType.PaintAsk => PaintAskMessage.Reliability,
+        NetMessageType.PaintPart => PaintPartMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

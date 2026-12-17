@@ -307,10 +307,8 @@ internal static class CampaignRacerSuites
             PlayerIndex = shooterId,
             IsHumanPiloted = human,
             Pilot = pilot,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = team,
         };
         rig.AddChild(model);

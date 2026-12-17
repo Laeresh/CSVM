@@ -57,6 +57,10 @@ public sealed class SuiteRenderTests
         // Windowed for their shader texts alone, so the gate runs them where they otherwise would.
         Assert.Equal("synthetic", SuiteRender.KindOf("wind-streaks", Limits, gate: true));
         Assert.Equal("headless", SuiteRender.KindOf("ocean-wake", Limits, gate: true));
+
+        // Windowed for the user's photographs alone: the gate runs them headless, a selection takes the photographs.
+        Assert.Equal("headless", SuiteRender.KindOf("career-cargo-raid", Limits, gate: true));
+        Assert.Equal("windowed", SuiteRender.KindOf("career-cargo-raid", Limits));
     }
 
     [Fact]

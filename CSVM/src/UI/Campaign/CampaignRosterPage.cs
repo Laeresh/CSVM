@@ -1,5 +1,6 @@
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -103,13 +104,13 @@ public sealed class CampaignRosterPage : CampaignPage
     {
         if (_confirming)
         {
-            return row == 0 ? $"Delete {_entry.Text}" : $"Keep {_entry.Text}";
+            return row == 0 ? Lines.Format("campaign.delete_name", _entry.Text) : Lines.Format("campaign.keep_name", _entry.Text);
         }
 
         if (row == 0)
         {
             string shown = _entry.Display.Length > 0 ? _entry.Display : Selected;
-            return "Name:  " + (shown.Length > 0 ? shown : "(none)");
+            return Lines.Format("campaign.name_field", shown.Length > 0 ? shown : Lines.Text("campaign.no_name"));
         }
 
         if (row <= Flow.Roster.Count)
@@ -118,7 +119,7 @@ public sealed class CampaignRosterPage : CampaignPage
             return name == Selected ? "✓ " + name : name;
         }
 
-        return row == ContinueRow ? "CONTINUE" : row == DeleteRow ? "DELETE PLAYER" : "CANCEL";
+        return row == ContinueRow ? Lines.Text("campaign.continue") : row == DeleteRow ? Lines.Text("campaign.delete_player") : Lines.Text("campaign.cancel");
     }
 
     /// <summary>The three plaques the panel carries. The delete confirm replaces the whole screen
@@ -155,20 +156,20 @@ public sealed class CampaignRosterPage : CampaignPage
         if (row == 0)
         {
             return _entry.Active
-                ? "Letters, digits and spaces, up to 32 characters"
-                : "Enter / A to type a player name";
+                ? Lines.Text("campaign.name_rule")
+                : Lines.Text("campaign.type_name_detail");
         }
 
         if (row <= Flow.Roster.Count)
         {
             return Flow.Roster[row - 1] == Selected
-                ? "Enter / A again to fly this player's campaign"
-                : "Enter / A selects this player";
+                ? Lines.Text("campaign.fly_player_detail")
+                : Lines.Text("campaign.select_player_detail");
         }
 
-        return row == ContinueRow ? "Creates the named player, or continues the one that exists"
-            : row == DeleteRow ? "Removes the named player and its campaign; hangar planes stay"
-            : "Back to the main menu";
+        return row == ContinueRow ? Lines.Text("campaign.continue_detail")
+            : row == DeleteRow ? Lines.Text("campaign.delete_player_detail")
+            : Lines.Text("campaign.to_main_menu_detail");
     }
 
     /// <inheritdoc/>
@@ -307,7 +308,7 @@ public sealed class CampaignRosterPage : CampaignPage
         string name = NameInPlay;
         if (name.Length == 0 || !Flow.Feature.HasPlayer(name))
         {
-            Flow.SetMessage($"There is no player named \"{name}\".");
+            Flow.SetMessage(Lines.Format("campaign.no_such_player", name));
             return true;
         }
 

@@ -243,7 +243,7 @@ public sealed class DogfightBots
 
         for (int n = 1; ; n++)
         {
-            string fallback = SessionSpec.BotCallsign(n);
+            string fallback = MatchSpec.BotCallsign(n);
             if (!Holds(held, fallback))
             {
                 return fallback;

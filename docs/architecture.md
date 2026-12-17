@@ -21,7 +21,7 @@ and landed-work stories go in the commit message.
   map and must not grow a per-module list again.
 
 **The family order.** The top-level namespaces are ranked families, lowest first: `Utils`,
-`Extraction`, `Mech3`, `Video`, `Bindings`, `Sticks`, `Effects`, `Net`, `UI.Boards`, `Flight`,
+`Extraction`, `Mech3`, `Video`, `Bindings`, `Sticks`, `Effects`, `Net`, `Display` and `UI.Boards`, `Flight`,
 `Spec`, `Session`, `Tooling`, `UI`, `Launch`, `Testing`. A type names only types in its own family
 or a lower one; `Tooling` naming `Testing` is the one standing exception, and the remaining
 inversions are listed pair by pair. The sub-namespace rules the index states under `Flight` and
@@ -54,12 +54,46 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/BodyTwins.cs`, a body cockpit's airframe twins for the flat pass and the stereo interior, and the per-frame pose copy both run.
 - `src/Mech3/NodeFrame.cs`, a built node's transform in an ancestor's frame, the plane frame below a model root.
 - `src/Mech3/CockpitTransplant.cs`, the rig's gauge table: the named gauge assemblies and the cut-loose sight glass moved onto the airframe in a body cockpit, or inside `cockpit1` otherwise.
+- `src/Mech3/CockpitInstruments.cs`, CSVM's own cockpit compass and artificial horizon, mounted on the original instruments' nodes in every interior.
 - `src/Mech3/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
 - `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight reticle lifted off the sight glass and drawn collimated at infinity.
 - `src/Mech3/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.
 - `src/Mech3/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
 - `src/Mech3/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
 - `src/Mech3/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
+- `src/Mech3/PaintJob.cs`, a new paint job in memory: its planes, skins, surface copies, placed items and pictures.
+- `src/Mech3/PaintJobFile.cs`, reads, checks and writes a paint job as a folder or zip, and hashes one plane's part.
+- `src/Mech3/PaintJobSkins.cs`, the finished skin of a paint job: the base `.BM` scaled up with the job's layers over it.
+- `src/Mech3/PaintDocument.cs`, one plane of a paint job while it is painted: strokes, eraser, fill, colour picker, undo, and its finished skins kept up to date.
+- `src/Mech3/PaintPlacing.cs`, how an editor's placed item lies on a view of the plane or on a skin, and its fields in the file.
+- `src/Mech3/PaintStamp.cs`, the texels a placed item covers, and a picture sampled at any size.
+- `src/Mech3/PaintTools.cs`, the values a paint document takes and answers with: target, area, mask, brush, pick.
+- `src/Mech3/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
+- `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
+- `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
+- `src/Mech3/PaintLayout.cs`, where on a plane a skin's texels show, as 64 points, and whether a model shows them there.
+- `src/Mech3/PaintModel.cs`, the textures of a plane that a model pack or a mod draws: size, surfaces, layout and what lies under the paint.
+- `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
+- `src/Mech3/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
+- `src/Mech3/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.
+- `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
+- `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
+- `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/PaintPast.cs`, what the earlier pieces of a stroke have settled.
+- `src/Mech3/PaintDetail.cs`, how rivets, panel lines, wear and smoothing cover a place on the plane, in metres.
+- `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
+- `src/Mech3/PaintClip.cs`, an outline in a view of the plane that paint stays inside of, and the texels it holds.
+- `src/Mech3/PaintParts.cs`, divides a plane into what a player calls a part: the body, one wing, one fin.
+- `src/Mech3/PaintShapes.cs`, rectangles, ellipses and lines as masks for a paint document.
+- `src/Mech3/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
+- `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
+- `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
+- `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
+- `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
+- `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
+- `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
+- `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
 - `src/Mech3/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
@@ -75,7 +109,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/VegetationSidecar.cs`, the shipped per-chapter vegetation list in `CSVM/data/vegetation.json`: the Rich variation per listed model, the sets the texture picks stamp and the textures that grow ground cover, read with warnings, one chapter's entry written by the vegetation lab.
 - `src/Mech3/VegetationMask.cs`, a chapter's vegetation brush mask over the world area, raw bytes beside the sidecar: sampled per listed stamp, painted by the lab's brush, and the density rule that keeps or drops a stamp under Rich.
 - `src/Mech3/GroundCoverShells.cs`, the Ground Cover word's `shells`: stacked shells drawing grass tufts and crop rows over the sidecar's cover textures near the camera, never on a brush-mask texel at 0 (C1's landing strips).
-- `src/Mech3/HangarFootprints.cs`, the floors of the rearm and Capture the Flag hangars a mission stands, which every Rich vegetation layer keeps off.
+- `src/Mech3/HangarFootprints.cs`, the floors of the rearm and Capture the Flag hangars and the chapter's listed buildings a mission stands, which every Rich vegetation layer keeps its clearance off.
 - `src/Mech3/VegetationGround.cs`, the ground textures under a world point and the coplanar layer among them that takes stamps, what the vegetation lab's texture pick names.
 - `src/Mech3/CanopyMask.cs`, where forest mass is drawn under Rich: a 32 m grid of canopy density, ground and tree-top height, baked from the Rich card stamps or from ground picked as painted canopy.
 - `src/Mech3/CanopyClumps.cs`, forest mass under Rich on C1 and C3: cards of a few trees composed at load from the listed card textures, placed per canopy-mask cell at the cards' trees per area, taking over from the cards past 1000 to 1600 m and past the map edge; on C3, crowns cut from the painted jungle's own texture rising out of it past 700 to 1300 m, and 3D crown models inside 700 m that dither over to them. A species with a clump tile rendered from its model fills its share of the atlas with it.
@@ -89,6 +123,27 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/CityTraffic.cs`, the cars driving the Enhanced city's streets and highway: closed paths round blocks and down streets and the highway deck with U-turns, cut into pieces whose cars the shader moves on the sim clock.
 - `src/Mech3/VegetationVariation.cs`, one listed stamp's Rich variation: a texture-space jitter clamped into its triangle, a card mirror for the yaw, an instance-colour tint, on its own fixed stream.
 - `src/Mech3/VegetationScatter.cs`, the remake's added stamps on a picked texture under Rich: a set's fixed scatter laid once per texture repeat on the triangle's own UV lattice, its count from the set's density a hectare, kept or dropped by the brush mask.
+- `src/Mech3/ParallelRidges.cs`, a ridge-and-valley world's parallel ridges: one strike a world, asymmetric round-topped crests with saddles, noses and flank hollows over level floors that fall along the valleys, and the crest and floor lines read back for the world layers.
+- `src/Mech3/GeneratedLines.cs`, a generated world's lines: a river routed along the valleys and through water gaps it cuts, its creeks, the regraded floors and carved beds, the bed ribbon drawn over the ground, a level lake behind a dam point, and the queries missions and lanes read.
+- `src/Mech3/GeneratedRail.cs`, a generated world's rail line beside its river: the route, grade and earthwork, creek bridges, sidings, and viaduct and tunnel marks.
+- `src/Mech3/ForestCover.cs`, where a generated world's forest stands: the lattice, the mask (`DensityAt`), the cut-overs and the bands per 3D Scenery word.
+- `src/Mech3/GeneratedForest.cs`, the forest drawn: tiered trees, impostor stand-ins, the canopy surface, leaf litter, the measure tour.
+- `src/Mech3/GeneratedTrack.cs`, the rail line drawn: the track ribbon and its earthwork skirts, sidings, girder bridges and their ground collider.
+- `src/Mech3/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
+- `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
+- `src/Mech3/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
+- `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
+- `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
+- `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
+- `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
+- `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
+- `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
+- `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
+- `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
+- `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
+- `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel or dam span of a given length and ground.
+- `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
+- `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
 - `src/Mech3/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
 - `src/Mech3/Zrdr.cs`, the modding path's reader of unzbd's zrdr zip or folder + `ZrdrDict`, the key/[values…] view over a reader's list.
 - `src/Mech3/GamePath.cs`, splits a path out of game data on `\` and `/` alike on every host, where `System.IO.Path` splits `\` on Windows only.
@@ -221,6 +276,9 @@ rows).
 - `src/Flight/Airframe/RespawnRule.cs`, a seat's respawn rule: the mode's named choice, which the wire may only tighten and a swap carries.
 - `src/Flight/Airframe/PlaneDamage.cs`, the decoded damage ledger: per-part pools plus the whole-vehicle pair, the armour-first take-hit flow, and the kill rule.
 - `src/Flight/Airframe/DamageVisuals.cs`, flips the torn-skin `pdpN` panels (paired by mesh position) at the data's injure thresholds, plus fire trails.
+- `src/Flight/Airframe/AircraftPresentation.cs`, what one aircraft shows and sounds like beyond its model: audio, wobble, animated parts, smoke and speed cues, livery, damage visuals.
+- `src/Flight/Airframe/AircraftWeapons.cs`, one aircraft's weapons: the loadout, the pool it fires into, ordnance, smoke screens, turrets and the fire-control machine.
+- `src/Flight/Airframe/CrashRig.cs`, one aircraft's crash rig: the runtime its crash and destroy defs play on, its deferred build, and a respawn's undo.
 - `src/Flight/Airframe/CraterGate.cs`, whether a round's ground strike asks for a crater: the original's `CAN_MODIFY` rule and the remake's carve option, as one `CraterAsk`.
 - `src/Flight/Airframe/EffectCatalogue.cs`, the name tables saying which authored anims are playable effects, and the anchor roots both effect binds stage from.
 - `src/Flight/Airframe/SurfaceDefTable.cs`, one of the original's per-surface anim-def vectors and the cascade that indexes it with a struck material's surface id.
@@ -229,6 +287,7 @@ rows).
 - `src/Flight/Airframe/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
 - `src/Flight/Airframe/PropellerSlot.cs`, one aircraft's propeller slot: the spinning discs or the stopped blade, and the engine-out, death and spawn edges that move it.
 - `src/Flight/Airframe/IFlightInputSource.cs`, the seam a sim step reads this frame's pilot intent through; `Bind` resolves one of its three adapters once per aircraft.
+- `src/Flight/Airframe/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
 - `src/Flight/Airframe/SeatControls.cs`, one seat's keymap and device readers: the latched commands, selectors, attitude axes, commanded lever and lab orbit.
 
 **`Flight.Weapons`**, fire control, the projectile pool, targeting and turrets.
@@ -257,6 +316,8 @@ rows).
 - `src/Flight/Weapons/ObjectiveTarget.cs`, one target-directive argument: a bare node name or an authored parent/child path, keyed by the joined path.
 - `src/Flight/Weapons/ObjectiveSite.cs`, one live objective site as targeting sees it: the flagged node, its two marker label lines, and where it is this frame.
 - `src/Flight/Weapons/PylonOrdnance.cs`, the rockets under the wings: one FLYOUT-model body per loaded pylon, hidden as its ammo depletes; `--fly` only.
+- `src/Flight/Weapons/GlidebombModel.cs`, the career glidebomb's own model: built from its glTF file, wings folded on the pylon and unfolding in the fall, the glide wobble and trail.
+- `src/Flight/Weapons/BombRing.cs`, the bomb sight: a ground ring where a drop now would land, from the same fall the bomb flies.
 - `src/Flight/Weapons/SweepCadence.cs`, the original's alternate-step collision sweep: which sim steps sweep, and the skipped step's motion carried into the next one.
 
 **`Flight.Ai`**, the AI pilot, its laws and voices, and the surface hulls driven by the scripted-path follower.
@@ -277,6 +338,7 @@ rows).
 - `src/Flight/Ai/DeathmatchBotObjective.cs`, where a Deathmatch bot with no target flies: the nearest live enemy aircraft at any range.
 - `src/Flight/Ai/CtfBotObjective.cs`, a Capture the Flag bot's order each step: carry home, chase the carrier, take a floating flag, defend or attack.
 - `src/Flight/Ai/StuntBotObjective.cs`, a stunt race bot's way round the course: steer for the next zone, run it on its ribbon, fluff by tier.
+- `src/Flight/Ai/StuntBotFlyer.cs`, a stunt race bot's hands between gates (#322 prototype): a proportional law flying the bridge to the next gate's line.
 - `src/Flight/Ai/ZvzBotObjective.cs`, a Zeppelin vs Zeppelin bot's target each step: its hull's attacker, its pursuer, then the other hull's parts by loadout.
 - `src/Flight/Ai/PursuitQuarry.cs`, the flight law's one-step snapshot of the standing target of any class: an aircraft, a turret or a zeppelin part.
 - `src/Flight/Ai/AiNetFollower.cs`, walks an `AiNet` patrol graph as waypoints, nose-picked edges and along-leg arrival; shared by `AiPilot` and `ZeppelinMotion`.
@@ -294,6 +356,7 @@ rows).
 - `src/Flight/Camera/StaticCameras.cs`, the crash, death and flyby cameras: one placement law, one terrain clearance, and the flyby's watch-and-switch re-site.
 - `src/Flight/Camera/HeadLook.cs`, the pilot's head in a first-person view: snap directions, free-look, the centre key and the smoothing to the shown angles.
 - `src/Flight/Camera/SeatLook.cs`, one seat's look controls read into the head, their scripted twins, the chase view's stick swing and the Auto Head Turn option.
+- `src/Flight/Camera/OpentrackReceiver.cs`, opentrack's UDP head-tracker output on a loopback port: the 48-byte datagram parser and the shared receiver the cockpit head aims by.
 - `src/Flight/Camera/MouseCapture.cs`, the mouse a flying seat captures: relative motion into a virtual cursor confined to the pane, the capture guard and what a board restores.
 - `src/Flight/Camera/SeatMouse.cs`, the desktop mouse one flight seat holds: the mode write and release, the stick's cursor offset and head-look's pan travel.
 - `src/Flight/Camera/Spyglass.cs`, the spyglass's decoded rules, engine-free: the fog-derived range gate with its engage/release pair, the framing field of view, and the camera pose.
@@ -337,6 +400,9 @@ rows).
 - `src/Flight/Hud/EdgeMarker.cs`, the off-screen marker's placement rules, engine-free: on-screen test, behind-mirror, edge clamp, and the o'clock bearing.
 - `src/Flight/Hud/MarkerDraw.cs`, the world marker's drawing primitives: reticle, edge arrow, centred text block and its clamped variant, marker blue and shadow; text drawn through the canvas item, so a suite can draw a HUD frame.
 - `src/Flight/Hud/HudMessages.cs`, the centred HUD message stack a kill, a crash and the mission clock post into: four slots, one colour and five seconds each.
+- `src/Flight/Hud/OrderPad.cs`, what the career captain's order d-pad shows: up or not, the standing order's glow, a given order's flash, the direction pressed.
+- `src/Flight/Hud/OrderPadHud.cs`, the order d-pad drawn in the lower left beside the left dial column, its labels at the arms the pad binds.
+- `src/Flight/Hud/RelaunchHud.cs`, a downed career captain's relaunch offer and spare plane list, on the message layer the crash camera leaves up.
 - `src/Flight/Hud/PromptLine.cs`, a control prompt's own centred line, three tenths of the way down the pane in the landings rig's pale yellow: the auto-dock offer and the respawn prompt.
 - `src/Flight/Hud/FlightChat.cs`, one machine's in-flight chat, engine-free: the panel's five lines and ten seconds, and the entry a pilot types into.
 - `src/Flight/Hud/ChatPanel.cs`, one pane's drawing of the in-flight chat at the top left in the original's green, the entry in the typing pane.
@@ -344,8 +410,12 @@ rows).
 - `src/Flight/Hud/ScreenSize.cs`, screen-space sizing for world sprites: the pixel-floor inversion, and the nearest-viewer floor one shared mesh takes.
 - `src/Flight/Hud/CompassTape.cs`, the top-centre heading tape from the game's own HUD textures, drawn as a cylindrical drum seen edge-on.
 - `src/Flight/Hud/GaugeCluster.cs`, the cockpit dials as HUD (altimeter/speedo/damage + gun/missile), geometry from the plane's `gauges` subtree.
+- `src/Flight/Hud/HeadingTape.cs`, CSVM's own heading tape in the original's place: a framed card, East right of North, the exact heading and the selected target's bearing.
+- `src/Flight/Hud/HorizonGauge.cs`, the outside views' artificial horizon at the bottom centre, with an optional heading ring that replaces the tape.
+- `src/Flight/Hud/HudSvg.cs`, one of CSVM's own HUD pictures, an SVG rasterised again whenever its drawn size moves.
+- `src/Flight/Hud/InstrumentInk.cs`, the lettering and target marks of CSVM's own instruments.
 - `src/Flight/Hud/ThrottlePlate.cs`, the optional throttle plate beside the speedometer, drawn from two SVGs at the pane's own size.
-- `src/Flight/Hud/HudLayoutPlacement.cs`, where a HUD layout puts the dial columns, compass tape and throttle plate on a pane: the original's own rectangles, the Sides preset, and the editor's drop.
+- `src/Flight/Hud/HudLayoutPlacement.cs`, where a HUD layout puts the dial columns, heading tape, throttle plate and horizon gauge on a pane: the original's own rectangles, the Sides preset, and the editor's drop.
 - `src/Flight/Hud/HudLayoutEditor.cs`, the HUD layout editor (Shift+F2): the halted view with the HUD over it, each element dragged or nudged, Enter saving the Custom layout.
 - `src/Flight/Hud/FlightHud.cs`, everything one pane draws for its pilot, fed one per-frame state struct; the controller's seven HUD collaborators live here.
 
@@ -355,7 +425,8 @@ rows).
 - `src/Flight/Modes/DangerZoneRibbons.cs`, a mission's ribbon set off the chapter gamez with its inactive list; one per session, lanes being occupancy-counted.
 - `src/Flight/Modes/SpawnPoints.cs`, flight spawn from the mission's own zrdr: ia.json `spawn_points`, a multiplayer `net.zrd` table by block, or objectives.json PLAYER_INIT as fallback.
 - `src/Flight/Modes/StuntMission.cs`, Stunt Flying state: ia.json `dzones` → a danger-zone run with completion, clock and splits, one per pilot; `ForCourse` makes the strict-order course run, with its debounced touch penalty and `ElementTouched`.
-- `src/Flight/Modes/StartCount.cs`, a run's start count, engine-free: the figures and their beats, GO, and the kinematic walk that ends on the spawn pose at GO.
+- `src/Flight/Modes/StartCircle.cs`, a race's flying start, engine-free: each seat's place on a level circle tangent to the course start, lifted clear of the ground, apart from the others at GO.
+- `src/Flight/Modes/StartCount.cs`, a run's start count, engine-free: the figures and their beats, GO, and the kinematic walk that ends on the spawn pose at GO, straight or round the start circle.
 - `src/Flight/Modes/StuntRunControl.cs`, a stunt seat's run control, engine-free: the tap/hold respawn split, the start count's stepping and the clock it holds, the pose a tap returns to.
 - `src/Flight/Modes/StuntSummary.cs`, one finished stunt run against its stored best, and its split table as flat text.
 - `src/Flight/Modes/StuntRunHud.cs`, the stunt run's readouts: clock and zones cleared, a race's live leaderboard line, intro banner, cleared flash, completion; a course run's GATE n/N line, penalty time, "+3 s" flash and the deltas to the best segment and the best run; one per player.
@@ -365,11 +436,11 @@ rows).
 - `src/Flight/Modes/ScoreStore.cs`, stunt best-time persistence: `user://stunt_scores.json` keyed chapter/mission/plane, a course run's under `course/` with its hash, penalty count and splits, faster runs only, and its best segments from any run; a scripted run's store is a throwaway.
 - `src/Flight/Modes/Course.cs`, one air race course, engine-free: gate pool, sequence entries with direction, start point, the optional display title, the JSON shape and the layout hash.
 - `src/Flight/Modes/CourseAperture.cs`, a course gate's scoring aperture: pylon gate rectangle or ring polygon, a directional crossing test, placed by the gate's idle motion.
-- `src/Flight/Modes/CourseElements.cs`, a course gate's touch volumes on `CourseGateShape`'s sizes (course pylon cones, ring rim tube, balloons), the +3 s penalty and the `CourseTouch` event record.
+- `src/Flight/Modes/CourseElements.cs`, a course gate's touch volumes on `CourseGateShape`'s sizes (course pylon cones, ring rim tube), the +3 s penalty and the `CourseTouch` event record.
 - `src/Flight/Modes/CourseLibrary.cs`, the course files of a launch: shipped and game-folder sources, the game folder winning a clash, list, load, save, and a network host's course kept where no file of its name stands.
 - `src/Flight/Modes/CourseMotion.cs`, a course gate's idle motion on sim time: the gate frame, a ring's bob, drift and roll as an offset in it, identity for a pylon gate.
-- `src/Flight/Modes/CourseGateShape.cs`, every dimension a course gate is drawn with, in its own frame: course pylon bases and taper, ring tube, balloons and tethers.
-- `src/Flight/Modes/CourseVisuals.cs`, a course's gates from primitives: banded course pylons, a striped ring under tethered balloons, each gate node at its motion pose, a touched course pylon cut and regrowing, a red cross on each pane's run's next gate seen from its wrong side and a dim fill on the one after.
+- `src/Flight/Modes/CourseGateShape.cs`, every dimension a course gate is drawn with, in its own frame: course pylon bases and taper, ring tube, tower sections.
+- `src/Flight/Modes/CourseVisuals.cs`, a course's gates: banded course pylons, the zep ring model, chequered towers, the solid parts as world colliders, each gate node at its motion pose, a touched course pylon cut and regrowing, a red cross on each pane's run's next gate seen from its wrong side and a dim fill on the one after.
 - `src/Flight/Modes/CoursePylonCut.cs`, a cut course pylon's look on sim time: stump top and sag, the falling top's tip and drop, gone as it lands, whole again after 3 s.
 - `src/Flight/Modes/MatchScores.cs`, what each network match scoring event is worth: `player.zrd`'s nine `score_*` keys, each with the executable's fallback.
 - `src/Flight/Modes/VersusMatch.cs`, Dogfight deathmatch bookkeeping: one signed score plus kills and deaths per player, team totals in a team match, the host-fed clock, threshold and time-out completion, standings.
@@ -379,6 +450,7 @@ rows).
 - `src/Flight/Modes/VersusSpawnRotation.cs`, Dogfight respawn placement: the per-seat spawn-list ledger and the roomy point a downed seat rotates onto.
 - `src/Flight/Modes/VersusStatusLine.cs`, per-pane versus match status line: remaining time, this player's kills and deaths, the leader.
 - `src/Flight/Modes/PauseState.cs`, who is holding the sim clock and why: the pause owner and the results-board halt, engine-free.
+- `src/Flight/Modes/SeatModes.cs`, one seat's links to the session's modes: the stunt run and its camera, the race or Dogfight, their boards, the rerun and restart.
 - `src/Flight/Modes/SeatPause.cs`, one seat's pause key and the halt it mirrors, the photo-mode and options-leaf silences, and the network sheet over a running flight.
 
 **`Flight.Hangar`**, the custom plane, its store and economy, the plane mods, and the difficulty setting.
@@ -387,6 +459,7 @@ rows).
 - `src/Flight/Hangar/CustomPlaneDef.cs`, a custom-built plane as a pure model: the saved record's chosen fields only, with the campaign loadout export alongside.
 - `src/Flight/Hangar/StockAirframes.cs`, the airframe id to stock `planes.zbd` node table and its inverse.
 - `src/Flight/Hangar/ModPlanes.cs`, the plane mods under `<dataRoot>/Mods/Planes`, folder or zip: `plane.json` checked against the stock nodes (its livery tint's files included), a content hash, the skipped mods with their reasons, a mod's stats and stock fit from its parent's.
+- `src/Flight/Hangar/PlaneEngines.cs`, each airframe's engine positions from `data/plane_engines.json`, read from the models' prop discs; a mod's own `engines`, else its parent's.
 - `src/Flight/Hangar/CustomPlaneStore.cs`, JSON persistence for a built plane, one file per name under `user://Planes/`, over a plain directory so it unit-tests.
 - `src/Flight/Hangar/CustomPlaneRecord.cs`, import-only reader for the original's 204-byte saved-plane files, one record to a def or a whole install's saves into the store.
 - `src/Flight/Hangar/CustomPlaneBuild.cs`, the join from a saved plane onto what a spawn consumes: the loadout over the stock fit, the paint, the armoured zones.
@@ -452,36 +525,22 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Boards/BoardMenuHost.cs`, menu, rows and reader kept together, so a board wires one in two lines.
 - `src/UI/Boards/BoardMenuPointer.cs`, the menu owner's pointer over a board menu: enter a row to move the cursor, release on the pressed row to fire it.
 - `src/UI/Boards/CursorRow.cs`, one centred list row and its cursor marker, shared by the launchscreen's lists and every board menu.
-- `src/UI/Boards/ControlGlyphs.cs`, the swappable per-control picture set, keyed by kind, index and sign the way a binding's control is.
-- `src/UI/Boards/ControlLine.cs`, one prompt line with a control in the message table's own `%1` slot, as words or as a glyph, and the hint row boards draw.
-- `src/UI/Boards/HudLayers.cs`, the canvas-layer order for everything drawn over the 3D view: flare, whiteout, cockpit pass, HUD, sun wash, debug overlays, labs, boards, cinemas.
-- `src/UI/Boards/SplitScreen.cs`, the splitscreen rig: one SubViewport pane per player (2-4), a shared `World3D`, every pane a 3D audio listener.
 - `src/UI/Boards/LanguiFace.cs`, a langui `[FONTID]` tag read as a typeface: the Windows family it abbreviates, its size in board pixels, bold and italic.
 - `src/UI/Boards/ListWindow.cs`, a scrolled list as a pointer sees it: the window's box, the thumb on its track, and where a wheel step or a thumb drag puts the window.
 - `src/UI/Boards/SpatialFocus.cs`, the one cursor rule over rectangles as drawn: the nearest stop ahead in the band, else the band's far end, else the nearest ahead anywhere.
 - `src/UI/Boards/SliderTrack.cs`, a slider's track as a pointer sees it: the slot, the thumb on it, and the clamped value a press, a drag or a sideways step lands on.
-- `src/UI/Boards/BoardFit.cs`, how the original's fixed 800x600 dialog space lands on any window: one uniform scale, the board centred, the rest letterboxed.
 - `src/UI/Boards/AuthoredPointer.cs`, a keyboard seat's mouse mapped back into a board's authored 800x600 pixels, the Original race and pause boards' pointer.
 - `src/UI/Boards/ComposedBoard.cs`, what a composed screen is made of: a backdrop that may be a movie, fills, pictures, strokes, lines, plaques and flowed lists in draw order.
 - `src/UI/Boards/BoardMarquee.cs`, how far a one-line caption too wide for its box has scrolled: rest, scroll, rest, return, and the pin a deterministic run holds it at.
 - `src/UI/Boards/ComposedBoardView.cs`, the Godot half of the boards: a composed board drawn through `BoardFit` at nearest filtering, the art and movie cache, the hint band.
 - `src/UI/Boards/BoardPalette.cs`, the ink a campaign board writes in, one palette per background family.
-- `src/UI/Boards/ChromeType.cs`, the type scale for chrome the original never painted: one face, one size ladder in frame units, and metres for a printed distance.
-- `src/UI/Boards/ChromeSize.cs`, the rungs of that ladder, largest first, from a board's page heading down to an in-flight marker label.
 - `src/UI/Boards/SeatStrip.cs`, the shape of the player chip strip: the face, the corner inset, the cell a chip centres in, the ink a seat takes, and the chip marks.
 - `src/UI/Boards/ScreenFlash.cs`, the full-screen wash, two channels per pane: the proximity-routed burst ramp and the victim-routed blend, composited at paint time.
-- `src/UI/Boards/HeadLockedQuads.cs`, a stereo session's whiteout, flash, sun wash and mission-end fade as head-locked quads copying the flat layers' colours.
-- `src/UI/Boards/TheaterScreen.cs`, a stereo session's menus, boards, cinemas and cutscenes on a quad ahead of the seated eye, in a dark surround (drawing no world behind a cutscene) or over a dimmed flight.
-- `src/UI/Boards/CanvasRehost.cs`, the root's canvas layers of chosen numbers drawn into a SubViewport, their controls left in the root's tree.
-- `src/UI/Boards/TheaterLayout.cs`, the theater screen's seat, size, resolution, hosted layers, cutscene rect and pointer hit, engine-free.
-- `src/UI/Boards/StereoPair.cs`, the 3D-cinema pair a cutscene plays as on the theater screen: eye cameras, converging frusta and the parallax law, engine-free.
 - `src/UI/Boards/ComfortQuads.cs`, the headset's comfort fade and tunnel vignette as two black quads on the headset layer, the fade over the theater unless a board shows.
-- `src/UI/Boards/XrFade.cs`, the comfort fade's clock: every cut lands on a black frame, a view key darkening first, engine-free.
 - `src/UI/Boards/XrVignette.cs`, the tunnel vignette's curve over the XR origin's own turn rate, engine-free.
-- `src/UI/Boards/TheaterPointer.cs`, the hand controllers' laser on the theater screen: beam, dot, trigger clicks pushed into the root, and the override of the one pointer source.
-- `src/UI/Boards/ScreenPointer.cs`, the one pointer the polled readers take: the desktop mouse, or the laser while it stands in.
+- `src/UI/Boards/TheaterPointer.cs`, the hand controllers' laser on the theater screen: beam, dot, trigger clicks pushed into the root, the held mouse's virtual cursor, and the override of the one pointer source.
+- `src/UI/Boards/ScreenPointer.cs`, the one pointer the polled readers take: the desktop mouse, or the theater screen's laser or virtual cursor while it stands in.
 - `src/UI/Boards/BlendWash.cs`, one pane's victim-routed wash: the sonic, flash and smoke blend rule and its attack, sustain and release envelope.
-- `src/UI/Boards/PanelFocus.cs`, the one rule every flight-hosted panel applies: no widget takes keyboard focus, or a focused button eats the fire key.
 - `src/UI/Boards/MenuInput.cs`, one player's menu input source: keyboard flag, a `Pads` binding, edge and auto-repeat polling, and the typed characters a field needs.
 - `src/UI/Boards/TypedText.cs`, the typed-character feed every menu seat reads: each key event's own character under the pilot's layout, and the paste chords.
 - `src/UI/Boards/MovieSurface.cs`, a movie as a texture the composition can draw: one `ImageTexture` the playback's pixels are uploaded into, and no node at all.
@@ -495,7 +554,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Campaign/CampaignBriefingPage.cs`, the mission briefing: the revealed map, the parchment objectives note, the narration a shell plays, and the three buttons.
 - `src/UI/Campaign/CampaignFlightCheckPage.cs`, the FLIGHT CHECK screen: each crew slot's plane, guns and rockets, the ammo and plane doors, and FLY MISSION.
 - `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen: four gun-group and eight pylon drop-downs over a working copy, written only by ACCEPT LOADOUT.
-- `src/UI/Campaign/CampaignPlaneSelectionPage.cs`, the PLANE SELECTION screen: a drop-down, silhouette, ratings and weapon lists per slot, EXPORT, and its refusal.
+- `src/UI/Campaign/CareerSortiePages.cs`, a career contract's sortie draft and its ammo selection, which the logbook's armourer's chit edits.
+- `src/UI/Campaign/CareerDebriefPage.cs`, a flown career sortie's debrief as text: objectives, the planes' damage, pay and stock lines, and the original results block.
+- `src/UI/Campaign/CampaignPlaneSelectionPage.cs`, the PLANE SELECTION screen: a drop-down, silhouette, ratings and weapon lists per slot, EXPORT, and its refusal; the pilot's list greys the planes the mission refuses.
 - `src/UI/Campaign/CampaignPreviousMissionsPage.cs`, the scrapbook's contents list, the career row then one row per mission below the campaign's position, plus the results page a mission's records compute.
 - `src/UI/Campaign/CampaignScrapbookPage.cs`, the scrapbook itself: the browsed spread's scraps, the results card with its tabs and stamps, and the page arrows.
 - `src/UI/Campaign/CampaignScrapbookZoomPage.cs`, one scrap's detail view: the zoom family's background, the inset image where the row names one, its three text lines in their own faces, and EXPORT TO DESKTOP.
@@ -529,10 +590,11 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Screens/CinemaSkips.cs`, the one member that decides what skips what, and the reading of a device event that feeds it: the three authored sets against a press, a pad button among them.
 - `src/UI/Screens/BootSequence.cs`, `fmv.zrd`'s boot block engine-free: the copyright card's composition, the block's eight actions in the reader's own order over three injected calls, and how much of a hold reaches the screen.
 - `src/UI/Screens/BootCard.cs`, the boot sequence's engine half: the black the block runs on, the node the copyright card draws on, and the clock its holds run down.
+- `src/UI/Screens/LogoCard.cs`, CSVM's own logo held on black ahead of the boot sequence, ended early by the boot sequence's skip rule.
 - `src/UI/Screens/LoadBoard.cs`, the node that hangs the load screen over a build, tracking the window until the world appears.
 - `src/UI/Screens/LoadScreens.cs`, what the load screen is made of: the campaign chart sheet, and the Instant Action blackboard carrying its dialog's own four texts, or a course's title and rule.
 - `src/UI/Screens/PausePreferences.cs`, the Preferences leaf over a paused mission: the Original Options screen hosted on the pause, its exit returning to the sheet with the settings applied.
-- `src/UI/Screens/MissionEndFade.cs`, the mission-end black-out, painting `CampaignDirector.LeavingFade` onto a full-screen rect every frame, one instance per rig.
+- `src/UI/Screens/MissionEndFade.cs`, the mission-end black-out, painting a campaign's or a career sortie's `LeavingFade` onto a full-screen rect every frame, one instance per rig.
 - `src/UI/Screens/SessionStartFade.cs`, the cover a session starts under, painting `StartCover`'s ramp over the HUD and the world until the session's first real frame, then up from dark.
 - `src/UI/Screens/BuildStamp.cs`, the build's version as `CSVM v<version>` in the menu's bottom-right corner, with mouse-only icons that open the logs and user folders and a line naming a newer release, over every presentation's main menu and the extraction screen; hidden elsewhere.
 - `src/UI/Screens/ScreenKeyboardEcho.cs`, the strip across the top repeating the field Steam's on-screen keyboard types into, above everything while it is up.
@@ -551,10 +613,45 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/PlaneFit.cs`, what one campaign aircraft carries, resolved from its hangar build or its airframe's stock fit; engine-free.
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
-- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing and drag orbit; engine-free.
+- `src/UI/Hangar/DecalFolder.cs`, the player's `Mods/Decals` folder: its PNG and JPG files scaled to fit a transparent 256x256 square, centred, the hangar picker's tiles after the stock fifty.
+- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing, drag orbit and straight views of six sides; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
+- `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
 - `src/UI/Hangar/ModPlaneArt.cs`, each plane mod's menu pictures: its portrait, else a cached three-quarter render, and plan and head-on silhouettes.
 - `src/UI/Hangar/PlaneRatings.cs`, the four Poor-to-Excellent ratings the plane selection screen prints beside an aircraft; only agility is decoded.
+
+**`UI.Paint`**, the paint editor's window, a plain tool window over the hangar or in the menu's place.
+- `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
+- `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
+- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs and the factions they repaint, with New, Open, Duplicate, Rename, Remove and Assign.
+- `src/UI/Paint/PaintHand.cs`, the mouse on the flat view and the keys of both: one undo step from press to release.
+- `src/UI/Paint/PaintPlaneHand.cs`, the mouse on the 3D view: one undo step from press to release, however late its projections come.
+- `src/UI/Paint/PaintItemHand.cs`, the mouse and keys on placed items: place, pick, move, turn, resize, reorder, flatten, import and paste.
+- `src/UI/Paint/PaintItemFrame.cs`, a picked item's handles in a view and what a drag on them makes of it.
+- `src/UI/Paint/PaintItemPanel.cs`, the list of placed items with its buttons, and a text's words and font.
+- `src/UI/Paint/PaintArt.cs`, the checked import of a picture file, and a text drawn in a shipped font.
+- `src/UI/Paint/PaintSelection.cs`, the paint editor's polygon tool and the outline it sets, drawn on both views.
+- `src/UI/Paint/PaintQueue.cs`, a 3D stroke's projections on another thread, their masks handed back in order, engine-free.
+- `src/UI/Paint/PaintTool.cs`, the tools of both views: brush, eraser, line, rectangle, ellipse, fill, colour picker.
+- `src/UI/Paint/PaintDetailTool.cs`, the rivet, panel-line, wear and smoothing tools of both views.
+- `src/UI/Paint/PaintPen.cs`, what every tool paints with: zone, free paint or light and dark, size, hardness, strength.
+- `src/UI/Paint/PaintPartTool.cs`, the paint editor's tools that hide whole parts of the plane.
+- `src/UI/Paint/PaintToolBar.cs`, the tools' column: undo, redo, a button per tool and the picked tool's options.
+- `src/UI/Paint/PaintSkinList.cs`, the open plane's textures, one picked.
+- `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, with zoom, UV outline and cursor.
+- `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
+- `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
+- `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
+- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
+- `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
+- `src/UI/Paint/PaintOutsideHand.cs`, hands layers out to other paint programs and takes each of their saves as one undo step.
+- `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
+- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, a faction, and the export.
+- `src/UI/Paint/PaintPagePictures.cs`, draws the pictures by which the faction page shows a shipped paint job.
+- `src/UI/Paint/PaintPlates.cs`, a plane's picture as a mask for each colour and a plate over them, engine-free.
+- `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
+- `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
 **`UI.Overlays`**, the debug overlays and keys, the HUD readouts drawn over a pane, and the mission chart.
 
@@ -582,6 +679,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Labs/MeshLab.cs`, the geometry and shading lab (M): normal lines, smoothing seams, cull and normal overrides, on the parked plane or on the selection.
 - `src/UI/Labs/WeaponLab.cs`, the weapon lab panel (B): steppers that arm the held plane's live loadout, and click-to-place on a world surface. Fires nothing.
 - `src/UI/Labs/NodeLab.cs`, the node lab (N): a lazy `cs_name` tree, search, frame, hide and glTF export, a dependency readout and a destructibles view.
+- `src/UI/Labs/BiomeLab.cs`, the biome lab (Shift+F6, `--freecam` over a generated world): a slider per biome profile number, Apply restarts the session on the edit, Save writes the profile file.
+- `src/UI/Labs/ForestLab.cs`, the forest distance lab (Ctrl+F9, any flight or `--freecam` over a generated forest): a slider per draw band of the current 3D Scenery word, applied live, the cost per tier beside them, Save writes the profile file.
 - `src/UI/Labs/OceanLab.cs`, the ocean lab (Shift+F1, `--freecam` only): a slider per sea field, applied live, with Save into the shipped seas file.
 - `src/UI/Labs/LightingLab.cs`, the lighting lab (Shift+F5, `--freecam` only): a slider per zone lighting field over a held or followed zone, editing the layer the options make active, a parked plane to turn through the sun, with Save into the shipped lighting file.
 - `src/UI/Labs/LabParking.cs`, the clear-reach ray the weapon and lighting labs park an aircraft along.
@@ -605,11 +704,12 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/MenuHost.cs`, the process-lifetime host: it selects, shows and ticks the presentation and owns everything a switch outlives.
 - `src/UI/Menu/IMenuFeature.cs`, the shared-feature contract: typed state and semantic operations; `Discard()` drops transient setup.
 - `src/UI/Menu/MenuFeatureSet.cs`, the host-owned feature registry, fetched by concrete type; `DiscardTransient()` is what a switch drops.
+- `src/UI/Menu/PaintVisit.cs`, what a hangar screen hands the paint editor: the plane being built, its paint, and what to call with the job picked.
 - `src/UI/Menu/MenuNoticeFeature.cs`, one launcher notice the active presentation shows once at its next show: VR mode's fall back to flat, an aircraft flown without its bad rig.
 - `src/UI/Menu/MenuCommands.cs`, one seat's semantic commands plus `IMenuInputSource`, the device-neutral seam every device sits behind.
 - `src/UI/Menu/IMenuAudio.cs`, the shared menu audio contract: presentations ask for cues, narration and a mix preview, the service owns everything else.
 - `src/UI/Menu/MenuExit.cs`, the one typed menu exit `Launcher` consumes: launch, campaign mission, quit, options-apply. No presentation builds a session.
-- `src/UI/Menu/MenuReturnDestination.cs`, semantic return destinations (top level, cabin, debrief) each presentation maps into its own graph.
+- `src/UI/Menu/MenuReturnDestination.cs`, semantic return destinations (top level, cabin, debrief, career debrief) each presentation maps into its own graph.
 - `src/UI/Menu/MenuChapters.cs`, the shared chapter roster: the eight chapter worlds, which carry Danger Zones, the per-mode filter, and the one name each chapter shows in every mode.
 - `src/UI/Menu/DisplaySettingRows.cs`, the monitor, size, mode and V-Sync as rows, shared by both Options screens: a label per store word, the forgiving reads, the wrap.
 - `src/UI/Menu/OptionsChoices.cs`, the Options settings the Original pages stage before the apply: the rules that couple them, and the exit.
@@ -619,6 +719,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/HangarFeature.cs`, the shared hangar: one scratch build over a plane store and an optional wallet, and the purchase gate.
 - `src/UI/Menu/HangarDescriptions.cs`, a construction tab's description box: the shipped figures string, the heading it ends with, and the component's own prose.
 - `src/UI/Menu/CampaignFeature.cs`, the campaign as a shared feature: the profile roster, the seated player, the mission, and every write.
+- `src/UI/Menu/CareerFeature.cs`, the career as a shared feature: the saved gangs, the one open, and every action a career screen offers, each saved.
 - `src/UI/Menu/CampaignBriefing.cs`, one mission's briefing as the feature holds it: the state, the narration, the note, the reveal's progress.
 - `src/UI/Menu/CampaignWallet.cs`, the seated profile as the hangar's wallet: funds, affordability, availability, the builds, purchase and sale.
 - `src/UI/Menu/TypedCheat.cs`, one screen's typed-word latch: the click that arms it, the buffer, the reset on a character off the prefix, the case-sensitive fire.
@@ -645,7 +746,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalShellDialog.cs`, the standing messagebox the shell holds: the box raised and taken down, the `DIALOG:*` answer keys, its rows and how it composes over the screen.
 - `src/UI/Menu/Original/OriginalCheats.cs`, the three typed cheats the shell holds: each screen's authored region, its latch, the arming click and what a word fires.
 - `src/UI/Menu/Original/OriginalScreenHost.cs`, the two sides of the screen-module seam: what a module reads off the shell, and the dispatch members the shell calls on a module.
-- `src/UI/Menu/Original/BoardLayers.cs`, the eight lists a composed board is built out of, gathered into one collector every Original composer takes.
+- `src/UI/Menu/Original/BoardLayers.cs`, the eight lists a composed board is built out of, gathered into one collector every Original composer takes, and `AddPage`, which lays a page's own layers over the screen.
+- `src/UI/Menu/Original/PageOverlayProbe.cs`, the `--debug-page-overlay` test board: notes under a laid page, a dialog over both, and the rows with the page's cover.
 - `src/UI/Menu/Original/OriginalWidgets.cs`, the layout-widget readings two screen modules share: a numbered widget key's slot, a section's background pane, a strip's size, a board page's rows.
 - `src/UI/Menu/Original/OriginalDropList.cs`, the one open-dropdown window rule every Original page stands on: the authored window, the hidden rows outside it, the arrows and the thumb.
 - `src/UI/Menu/Original/SliderControl.cs`, the shell's continuous control: a slider row's hold-and-move under the pointer, and the clamped sideways step.
@@ -654,6 +756,58 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/KeysStickColumn.cs`, the KEYS AND BUTTONS page's split of a row's bindings between Control A/B and the port's Stick column.
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
+- `src/UI/Menu/Original/LogbookMotion.cs`, the career logbook's flat motion: one clock, the arrival a screen change plays, the prototype's timings and easing, settled under `--det`.
+- `src/UI/Menu/Original/MapSheets.cs`, a map on paper: the painted political sheet with the nations and their names, the ports' names, a city per port and the gang's zeppelin, through linear latitude/longitude windows.
+- `src/UI/Menu/Original/CareerMapContent.cs`, what the Chart writes of travel: a port's tag, the moored note's lines and whether TRAVEL can go.
+- `src/UI/Menu/Original/CareerContractsPage.cs`, the contract board's keys and presses: the pick and its negotiation, ACCEPT, FLY and ABANDON.
+- `src/UI/Menu/Original/CareerContractsContent.cs`, what the contract board shows: offers' heads, sides and terms, the reveals, THE JOB's lines, the negotiation's terms and ACCEPT's refusal.
+- `src/UI/Menu/Original/CareerHangarPage.cs`, the hangar's keys and presses: the work queue's QUEUE, DROP, UP, FIRST and QUEUE ALL, and STRIP ALL.
+- `src/UI/Menu/Original/CareerHangarContent.cs`, what the hangar shows: each plane's lines, which queue rows are live, the work tickets and the hold's stock.
+- `src/UI/Menu/Original/CareerPortPage.cs`, the port's keys and presses: the shelf, the market and the sale with the prizes, and the zeppelin's modules, for four tabs.
+- `src/UI/Menu/Original/CareerPortContent.cs`, what the port's shelf, market and sale pages show: the shelf's lines, the trade rows and the port's lines.
+- `src/UI/Menu/Original/CareerPrizesContent.cs`, the prizes the port's sale settles: their rows and tags and KEEP's asking.
+- `src/UI/Menu/Original/CareerZeppelinContent.cs`, what the Zeppelin tab shows: the modules' and the cells' rows with their tags, and the lines under them.
+- `src/UI/Menu/Original/CareerCrewPage.cs`, the crew's keys and presses: FIRE after asking, a pilot's raises, HIRE and the Articles.
+- `src/UI/Menu/Original/CareerCrewContent.cs`, what the crew shows: morale cells, caption lines, raise rows, recruits, HIRE's refusal and the Articles' words.
+- `src/UI/Menu/Original/CareerLedgerContent.cs`, what the ledger shows: the entries' lines and the week's in and out, whole and by kind.
+- `src/UI/Menu/Original/CareerSalvageContent.cs`, what the debrief's salvage sheet shows: the items' names, a take's refusal, the sale prices and the picks left.
+- `src/UI/Menu/Original/CareerPlanePickContent.cs`, what the flight check's plane list shows: each plane's cells and its state.
+- `src/UI/Menu/Original/CareerPoseAid.cs`, the `--menu=career[:page]` aid's state: a scratch career posed for each screen, which the logbook's `Pose` finishes.
+- `src/UI/Menu/Original/CareerSortieHost.cs`, the career's sortie state: the draft FLY opens with its ammo content, LAUNCH's exit and the debrief and its way on, and each co-op guest's seat, result and debrief.
+- `src/UI/Menu/Original/CareerBridgePage.cs`, the bridge's keys and presses: WAIT A DAY, the skip, the event sortie, a pending event's box and SCUTTLE's question.
+- `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge's rows say: the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
+- `src/UI/Menu/Original/CareerRosterPage.cs`, the gang roster's keys and presses: a saved gang opened, the typed name and START.
+- `src/UI/Menu/Original/CareerRosterContent.cs`, the roster's words and name rule: a gang's label, the name's refusal and the typed draft.
+- `src/UI/Menu/Original/CareerRosterShelf.cs`, the logbook's gang roster: the gangs' logs standing spine out on a bookshelf, the last flown one leaning out on a ribbon, a picked one lying open with its figures, what's next, OPEN and SCUTTLE, the blank log last, opening on the name box.
+- `src/UI/Menu/Original/OriginalLogbookScreen.cs`, the career's screens behind the CAREER door: the roster, the ten tabs as screens and cursor rows, the sortie's steps, the doors between them and the pose aids, over the action pages it holds.
+- `src/UI/Menu/Original/CareerActionPage.cs`, the base of one career page's keys, state and presses with no drawing, which the logbook's spreads press through.
+- `src/UI/Menu/Original/CareerLogbookPage.cs`, the base of one logbook tab: its rows, a press, Back and its drawing on the open log or the chart; as it stands, a blank spread.
+- `src/UI/Menu/Original/CareerSortiePage.cs`, the base of one sortie step on the logbook's table: the sortie chart over the dimmed strategic chart, the stopwatches on its corners, the rail's steps (the sortie's four by default) and the document rectangle a step fills.
+- `src/UI/Menu/Original/CareerSortieBriefing.cs`, the sortie's briefing on that frame: the objectives and known threats pinned on the sortie's map, and the typed orders slip beside it.
+- `src/UI/Menu/Original/CareerClipboard.cs`, a clipboard in a sortie step's document column: the board, its sheets and clip, the sheet showing and a lifted sheet's scrolled list.
+- `src/UI/Menu/Original/ScenarioEditorScreen.cs`, the scenario editor on the logbook's table (`--scenario-editor`): the scenario list, the order sheet beside the world's chart, markers placed on it, and Save, Import, Export, Duplicate and Remove.
+- `src/UI/Menu/Original/CareerSortieFlightCheck.cs`, the sortie's flight check on that frame: the roster clipboard of four seats with their pilot, plane and load cells, and the pick lists a cell lifts it to.
+- `src/UI/Menu/Original/CareerSortieDebrief.cs`, the sortie's debrief on that frame: the after-action report and the salvage sheet on a clipboard, beside the chart with each objective stamped met or missed, the wrecks and the ambush pencilled; a co-op guest's is its host's report, read-only.
+- `src/UI/Menu/Original/CareerGuestPage.cs`, a co-op guest's page while its host flies a career: the session on a clipboard, the last sortie's result (kills, the fee), FLIGHT LOG onto the host's career read-only, and LEAVE.
+- `src/UI/Menu/Original/CareerCoopPage.cs`, a career host's co-op page: the player list on a clipboard, each guest's ACTS switch, HOST CO-OP or CLOSE NETWORK, and CHART.
+- `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab, the career's hub: the wide map, a port's tag with TRAVEL, the moored note over WAIT A DAY, the skip and the event sortie, the notes (COMING EVENTS opens the Timeline), the stopwatches, CO-OP and the closed log.
+- `src/UI/Menu/Original/CareerChartContent.cs`, what the Chart hub writes on its paper: the standing-orders telegram, the coming events and the figures.
+- `src/UI/Menu/Original/CareerTimelineContent.cs`, what the Timeline writes: every dated fact the career knows on its day, and the two weeks shown.
+- `src/UI/Menu/Original/CareerContractsSpread.cs`, the logbook's Contracts tab: the offers on the left page, the job with its terms and ACCEPT, FLY and ABANDON on the right, on the contract board page's keys and actions.
+- `src/UI/Menu/Original/CareerHangarSpread.cs`, the logbook's Hangar tab: the planes and the hold on the left page, the picked plane's condition and the shop queue's job tickets on the right, with QUEUE REPAIR, QUEUE ALL, REFIT (the refit visit on the table), STRIP ALL and the ticket's UP, FIRST and DROP on the hangar page's keys and actions.
+- `src/UI/Menu/Original/CareerRefitBlueprint.cs`, REFIT's blueprint on the table: the plane's smoothed top view with its pins, the work order's slot lit, a one-line parts list and the armour and hardpoints.
+- `src/UI/Menu/Original/CareerRefitPage.cs`, REFIT's visit on the Hangar tab: the blueprint and the work order's clipboard, its parts, presses and paint sheets, the name box, BOOK THE WORK and SCRAP IT.
+- `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
+- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's personnel file laid over them with FIRE and the raises, on the crew page's keys and actions.
+- `src/UI/Menu/Original/CareerMarketSpread.cs`, the logbook's Market tab: one Hold, Item, Shelf and Price table under four filter tabs on the left page, the picked line's text, figures, facts and BUY, BUY ALL, SELL and SELL ALL on the right, with the double-click and Shift-click trades.
+- `src/UI/Menu/Original/CareerMarketContent.cs`, what the Market tab trades and says: one line a stock across the shelf and the hold, its prices, buys and sales, flavour text, figures and fits.
+- `src/UI/Menu/Original/CareerMarketTexts.cs`, the Market tab's own flavour texts from `CSVM/data/market_texts.json`, overriding the original's prose.
+- `src/UI/Menu/Original/CareerAircraftSpread.cs`, the logbook's Aircraft tab: BUY lists the shelf's airframes, SELL the found planes marked PRIZE and the gang's planes; the right page is the pick's sheet (fit, condition, price) with BUY, SELL or KEEP, and a KEEP on a full deck asks which plane to sell, on the port page's keys and actions.
+- `src/UI/Menu/Original/CareerZeppelinSpread.cs`, the logbook's Zeppelin tab: the modules' table with the wrecked cells' repairs and the captured zeppelins on the left page, the picked module on the cutaway with its tag, refusals, UPGRADE and repairs on the right, on the port page's keys.
+- `src/UI/Menu/Original/CareerLedgerSpread.cs`, the logbook's Ledger tab: the week's money in and out by kind on the left page, the cash, the debt and every entry, scrolled, on the right.
+- `src/UI/Menu/Original/CareerTimelineSpread.cs`, the logbook's Timeline tab: this week's days from today on the left page, the next week's on the right, each fact on its day, later ones at the foot, the bridge's WAIT A DAY and skip as the right page's foot plaques.
+- `src/UI/Menu/Original/CareerLogbookChrome.cs`, the logbook chrome: the table, the brass tab rail with the gang, day and cash, the tab plates, the open log's two pages and a spread's metrics, plaques, list rows, scrolled lists, tags, the stopwatch and the closed log.
+- `src/UI/Menu/Original/CareerWords.cs`, the words every career page's content shares: money, an enum as words, stock names, table cells and the refusals.
 - `src/UI/Menu/Original/OriginalBotPanel.cs`, the join board's bot rows: the Bots block with Add Bot and Fill to, and the Edit Bot panel in the lobby's bot faces.
 - `src/UI/Menu/Original/OriginalSeats.cs`, the seat rules every Original screen shares (a `partial`): joining, a later seat's frame, the campaign strip.
 - `src/UI/Menu/Original/OriginalLocalLobby.cs`, the local Free Flight and Dogfight screens on the Multiplayer Lobby's layout as one standalone module: the map, the rules, seat 0's aircraft, FLY.
@@ -669,6 +823,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCampaignScreen.cs`, the campaign as one standalone module: the ten decoded screens over the shared board component.
 - `src/UI/Menu/Original/OriginalConnectionScreen.cs`, the Multiplayer Games list the Multiplayer plaque opens, a standalone module over the network door: the search, the Join by Code box, a join followed on a messagebox.
 - `src/UI/Menu/Original/OriginalLobbyScreen.cs`, the Multiplayer Lobby as one standalone module: its four tabs, the player list and Ready, the bot controls, chat, LAUNCH! and Leave Game.
+- `src/UI/Menu/Original/OriginalPlaneSettings.cs`, the lobby's Plane Settings page behind Mission Options' plaque: the four plane rules and Select....
 - `src/UI/Menu/Original/OriginalOutlawList.cs`, the lobby's outlaw list pane behind Select..., and the map from its rows to the outlaw flags.
 - `src/UI/Menu/Original/OriginalTeamBox.cs`, the lobby's CREATE TEAM box behind Create Team.
 - `src/UI/Menu/Original/OriginalNetInfoBox.cs`, the GAME INFORMATION and PLAYER INFORMATION boxes the shell stands over a page before a host or a join.
@@ -680,17 +835,35 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalRosters.cs`, the Original local lobby's chapters and the eleven stock airframes with their nodes.
 - `src/UI/Menu/Original/OriginalCues.cs`, the four cue names Original asks for: a rollover, a press, and an edit box's two sounds.
 - `src/UI/Menu/Original/PointerSeat.cs`, seat 0 with the mouse as its `MenuPointer`, the click a press edge and the wheel's steps; device reads injected.
-- `src/UI/Menu/InstantActionPresets.cs`, the Table of Contents: the 19 decoded preset scenarios by name, resolved to the setup screens' own cursor positions.
+- `src/UI/Menu/InstantActionPresets.cs`, the Table of Contents: the 19 decoded preset scenarios (`Mech3.InstantAction.Presets`) resolved to the setup screens' own cursor positions.
 - `src/UI/Menu/CampaignFlightField.cs`, a campaign sortie's humans: joined count, the check showing, and a copy of each guest's allocated plane.
 - `src/UI/Menu/BriefingScript.cs`, the reveal script, engine-free: the `Briefing.zrd` reader and the interpreter that runs a state's beat sheet.
 - `src/UI/Menu/EscapeDialog.cs`, the `escape.zrd` and `Loading.zrd` reader: the per-mission map with its crop and world window, the memento slot, and the shared parchment, icons and strips.
 - `src/UI/Menu/BriefingObjectives.cs`, the briefing's parchment note from a mission's `objectives.zrd`, ordered by priority, which a reveal opcode indexes.
+
+### `src/Display/`, the display rig shared by flight, HUD, boards and headset
+
+- `src/Display/ControlGlyphs.cs`, the swappable per-control picture set, keyed by kind, index and sign the way a binding's control is.
+- `src/Display/ControlLine.cs`, one prompt line with a control in the message table's own `%1` slot, as words or as a glyph, and the hint row boards draw.
+- `src/Display/HudLayers.cs`, the canvas-layer order for everything drawn over the 3D view: flare, whiteout, cockpit pass, HUD, sun wash, debug overlays, labs, boards, cinemas.
+- `src/Display/SplitScreen.cs`, the splitscreen rig: one SubViewport pane per player (2-4), a shared `World3D`, every pane a 3D audio listener.
+- `src/Display/BoardFit.cs`, how the original's fixed 800x600 dialog space lands on any window: one uniform scale, the board centred, the rest letterboxed.
+- `src/Display/ChromeType.cs`, the type scale for chrome the original never painted: one face, one size ladder in frame units, and metres for a printed distance.
+- `src/Display/ChromeSize.cs`, the rungs of that ladder, largest first, from a board's page heading down to an in-flight marker label.
+- `src/Display/HeadLockedQuads.cs`, a stereo session's whiteout, flash, sun wash and mission-end fade as head-locked quads copying the flat layers' colours.
+- `src/Display/TheaterScreen.cs`, a stereo session's menus, boards, cinemas and cutscenes on a quad ahead of the seated eye, in a dark surround (drawing no world behind a cutscene) or over a dimmed flight.
+- `src/Display/CanvasRehost.cs`, the root's canvas layers of chosen numbers drawn into a SubViewport, their controls left in the root's tree.
+- `src/Display/TheaterLayout.cs`, the theater screen's seat, size, resolution, hosted layers, cutscene rect and pointer hit, engine-free.
+- `src/Display/StereoPair.cs`, the 3D-cinema pair a cutscene plays as on the theater screen: eye cameras, converging frusta and the parallax law, engine-free.
+- `src/Display/XrFade.cs`, the comfort fade's clock: every cut lands on a black frame, a view key darkening first, engine-free.
+- `src/Display/PanelFocus.cs`, the one rule every flight-hosted panel applies: no widget takes keyboard focus, or a focused button eats the fire key.
 
 ### `src/Utils/`, session-wide services
 
 The things every subsystem depends on: the clock, the log, the seed. Changing one of these changes
 determinism repo-wide; read `docs/verification.md` first.
 
+- `src/Utils/CullLayers.cs`, the visual-layer bits cameras and geometry agree on (sun, spyglass sun, flat sea, headset, head overlay, world flare band), below every layer that reads them.
 - `src/Utils/AiStepCost.cs`, the wall cost of one AI walk over the flight roster and the aircraft it walked, the `--perf` term that attributes frame cost to the AI rather than to the whole frame.
 - `src/Utils/AtomicFile.cs`, whole-file replacement through a sibling temp file and one rename, the write path every store of player data uses so a kill or a full disk never leaves a truncated save.
 - `src/Utils/AudioBuses.cs`, the four bus names `CSVM/default_bus_layout.tres` ships, so every site that builds an audio player names its category instead of a string.
@@ -710,9 +883,12 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/HostAddress.cs`, the stable global IPv6 address and the LAN IPv4 address a host names to its guests, with the temporary, deprecated, ULA and link-local addresses excluded.
 - `src/Utils/MasterAddress.cs`, a master server's address as the option and the flag spell it, and the URLs of its paths, the socket's under the WebSocket scheme.
 - `src/Utils/LocalNetworks.cs`, the IPv4 address and mask of every adapter that is up, read from the system for the LAN search, outside `Net` because that may not name `System.Net`.
+- `src/Utils/LineBreaks.cs`, where text may wrap: at spaces and between Japanese characters under the kinsoku rules, shared by the board and subtitle wraps.
+- `src/Utils/Lines.cs`, the remake's own player-facing lines by key, from `data/text/<language>/<area>.json`, in the install's language with English as the fallback.
 - `src/Utils/Log.cs`, the diagnostic log: a fixed category vocabulary over four levels, a filtered console and an always-complete file sink (`.scratch/logs/`, `logs/` in an exported build).
 - `src/Utils/MeasuredRenderTime.cs`, the root viewport's measured render CPU and GPU times, published by the render thread so a frame reads them without waiting for it.
 - `src/Utils/MasterVolume.cs`, the developer gain on bus 0: `--volume=` over the `audio.volume` key over silence in a repo run, resolution only, with the player's mix a separate product underneath it.
+- `src/Utils/ModFolders.cs`, the folders a mod folder name reads: `Mods/<name>`, and the older `<name>` beside `Mods` before it.
 - `src/Utils/MonitorSetting.cs`, the screen the window sits on: the machine's screens labelled, the saved index dropped where no screen answers to it, and the one place the window's screen is set.
 - `src/Utils/UserData.cs`, the folder the player's own files live in: Godot's user folder, or `userdata/` beside the executable in portable mode (`portable.txt` or `--portable`).
 - `src/Utils/OptionsStore.cs`, version-tolerant JSON persistence of the process-wide options (words, display settings, volume levels) in `user://options.json`, written atomically.
@@ -728,8 +904,12 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/RenderScaleSetting.cs`, the render scale: the saved/config `WordSetting` lookup over 50 to 200 percent of native, capped at native under FSR 2.2, resolved once at launch for the four 3D viewports.
 - `src/Utils/VrRenderScaleSetting.cs`, the headset's render scale: the flag/saved `WordSetting` lookup over 50 to 125 percent of the runtime's eye size, applied live as OpenXR's multiplier.
 - `src/Utils/VrVignetteSetting.cs`, the headset's comfort vignette (off, mild, strong): the flag/saved `WordSetting` lookup over off and the level the comfort quads read.
+- `src/Utils/OthersDecalsSetting.cs`, whether other players' own decal pictures and paint jobs are drawn: the flag/saved `WordSetting` lookup over show, read as a seat's build is made.
+- `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
+- `src/Utils/InstrumentsSetting.cs`, which heading tape, cockpit compass and cockpit horizon are drawn (New or Original): the flag/saved/config `WordSetting` lookup over new.
+- `src/Utils/HorizonGaugeSetting.cs`, the artificial horizon of the outside views (Off, Horizon, Horizon + Compass): the flag/saved/config `WordSetting` lookup over horizon.
 - `src/Utils/HudModeSetting.cs`, the HUD mode of the outside views (Full, Minimal, None): the saved `WordSetting` lookup, the process-wide mode every pilot pane follows, and the cycle key's step and save.
 - `src/Utils/HudLayoutSetting.cs`, the HUD layout of the outside views (Original, Sides, Custom): the saved word and custom placement, the process-wide layout every pilot pane follows, and the editor's save.
 - `src/Utils/HudLayout.cs`, a stored HUD layout: one edge-anchored placement in reference pixels per element, and its options-file spelling.
@@ -740,6 +920,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/ShaderCensus.cs`, every shader text a suite hands to Godot, as hashes in its report row, so a headless shard's shaders can be shown compiled by a windowed one.
 - `src/Utils/Rng.cs`, the session's one master seed and the named subsystem generators every random draw derives from.
 - `src/Utils/SceneCopy.cs`, a node subtree's copy in place of `Duplicate()`, which under the separate render thread corrupts memory on any geometry node.
+- `src/Utils/WindowResizeGuard.cs`, the render thread finishes its frame before the window takes a new size, so dragging the window's edge does not lose the graphics device (Windows).
 - `src/Utils/ScriptedWindow.cs`, Win32-only window hiding for scripted runs; `ScriptedWindow.Hide()` uses `ShowWindow(SW_HIDE)` on the native window.
 - `src/Utils/ShaderTime.cs`, the `csky_time` global uniform: the clock's GPU twin, replacing `TIME` in every generated shader; wraps at 3600 s.
 - `src/Utils/LoadProgress.cs`, the load screen's progress under a blocking build: the authored milestone table, the monotonic setter and the throttled repaint pump.
@@ -834,6 +1015,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/LiveSettings.cs`, the Options page's settings on the running process: the pacing, window, graphics mode and word settings at launch, the Options apply's save, and the live graphics switch.
 - `src/Launch/LaunchBoards.cs`, the boards the launcher stands with no flight in front of them: the load screen, the graphics switch's blackboard and the `--menu=pauseboard` doors.
 - `src/Launch/LaunchAudio.cs`, the process's sound outside a flight: the music channel, the cinemas and boot sequence over it, and the master bus's gain and focus mute.
+- `src/Launch/ProcessEnd.cs`, the end of a player's own quit: the process ends after the game's teardown instead of waiting out Godot's.
 - `src/Launch/ProcessMenu.cs`, the process's one menu: its host with the presentation and the shared features, seat 0's pointer, the menu's audio, the Original layout and the pause Preferences leaf.
 - `src/Launch/GameSession.cs`, the per-launch session node: ordered build steps over one `BuildState`, composing the step modules and mode directors and owning the clock, world root, panes and tick order.
 - `src/Launch/BuildState.cs`, the per-build state the session's ordered steps share: paths, archives, the world build's outputs and the running counts.
@@ -843,6 +1025,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/SessionProbes.cs`, the build's scripted probes that report and quit, and the `--destroy=`/`--debug-objective=` build-time forces.
 - `src/Launch/InspectionLabs.cs`, the build's inspection steps: the parked-plane view and its labs, freecam, anim lab, selection labs, the ocean and vegetation labs, flight labs and debug overlays.
 - `src/Launch/SessionBoards.cs`, the whole-window boards over a flight: the pause board and options leaf, the results boards, the menu readers and photo mode.
+- `src/Launch/SessionSoundPause.cs`, the game's sound and score held where they stopped while the pause menu halts the clock, and left running under a network match's overlay pause.
 - `src/Launch/SessionNet.cs`, the session's end of the wire: the join, the seat list, the state relay, combat, chat, the clock and start gate, and the world links.
 - `src/Launch/ProjectileStage.cs`, the flight's shared projectile pool build step and its world, crater, scorch and wash sinks.
 - `src/Launch/SessionVoices.cs`, the mission radio and combat voice build step, with the AI skills table the voice and the activation floor read.
@@ -865,7 +1048,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 
 ### `src/Session/`, the session-build layer
 
-The session-build clusters `GameSession` delegates to, in five sub-namespaces, one folder each.
+The session-build clusters `GameSession` delegates to, in six sub-namespaces, one folder each.
 `Objectives` sits at the bottom and names one other (`Campaign`, once).
 
 **`Session.InstantAction`**, one Instant Action mission.
@@ -909,7 +1092,7 @@ The session-build clusters `GameSession` delegates to, in five sub-namespaces, o
 - `src/Session/Roster/SpawnPicker.cs`, each player's flight spawn: the shared spawn-list index and the per-player point; also the plain `IFlightStarts`.
 - `src/Session/Roster/IFlightStarts.cs`, the spawn-placement seam: one call answering for the whole field, and the `FlightStart` pair every rig is placed from.
 - `src/Session/Roster/StartGrid.cs`, the abreast starting grid: every pilot fanned about one anchor spawn, the whole field lifted as one to clear terrain.
-- `src/Session/Roster/SharedSpawnStarts.cs`, a time-attack race's start: every pilot on player 1's one spawn point and start state.
+- `src/Session/Roster/SharedSpawnStarts.cs`, a race's start: every pilot respawns on player 1's one spawn point and start state, and opens on its own place round the start circle.
 - `src/Session/Roster/SpectateHandoff.cs`, the shared pane handoff for a downed pilot whose teammates fly on: the wreck pinned, a spectator camera in the freed pane.
 - `src/Session/Roster/RaceSpectate.cs`, a race's final-run spectators: a pane with no run left watches a racer still in one, after the crash camera's time.
 - `src/Session/Roster/AirframeSwap.cs`, the three `CALLBACK` codes that hand the player a different airframe in mid mission, and the def and node each names.
@@ -921,6 +1104,7 @@ The session-build clusters `GameSession` delegates to, in five sub-namespaces, o
 
 - `src/Session/World/SessionSimulation.cs`, the plain-C# owner of one haltable, ordered session-simulation step; `GameSession` maps its named phases to their owners.
 - `src/Session/World/WeatherRig.cs`, loads the mission's weather and drives the per-rig skydome, whiteout, deck and zone gate each frame.
+- `src/Session/World/BiomeSky.cs`, a generated biome's own weather state: its weather file as the reader, and the dome, the chapter sky's code takes.
 - `src/Session/World/VolumetricClouds.cs`, the raymarched cloud slab in place of the deck, the cloud field and the placed cloud sprites (the Volumetric Clouds option), with rifts in a deck and light shafts under them.
 - `src/Session/World/LightingTable.cs`, the shipped Enhanced lighting tune in `CSVM/data/lighting.json`: per chapter, mission and zone sparse blocks with their `clouds` and `gi` layers and the mission `night` flag, read with warnings and written by the lighting lab.
 - `src/Session/World/FogViewTable.cs`, the per-view fog and vertex-light table the atmosphere shaders search, so each pane wears its own zone's.
@@ -956,6 +1140,72 @@ The session-build clusters `GameSession` delegates to, in five sub-namespaces, o
 - `src/Session/Objectives/NetDirectorLink.cs`, the objectives graph over the wire: the host publishes every event its graph raises, stamped with its clock, and a guest's replicated graph replays them in order.
 - `src/Session/Objectives/NetDirectorCatchUp.cs`, a guest's catch-up on a late director event: applies it, then advances the timers, cutscenes and sounds it started by how late it arrived.
 
+**`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
+
+- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands, Jobs, Legends), and its operations: the day loop with its paydays, restocks and board refreshes, travel, and completing a sortie.
+- `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
+- `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
+- `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
+- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
+- `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
+- `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
+- `src/Session/Career/Notoriety.cs`, the gang's heat and fame as an owned module of the career state: the region and week a gain marks, the lines' facts, the law's fee and the weekly decay.
+- `src/Session/Career/CareerDice.cs`, the career's keyed randomness: a pure function of the career's seed, a stream name and integer keys.
+- `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
+- `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
+- `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
+- `src/Session/Career/CareerPorts.cs`, the ports read from `CSVM/data/career_ports.json`, one per original chapter world, Barstow over the generated desert, Waimea over the generated islands, Amarillo over the generated plains and Bluefield over the generated ridge-and-valley, with their regions, positions, owner nations and each region's start port, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/Zeppelin.cs`, the gang's zeppelin as an owned module of the career state: nine modules at levels 1 to 3 with their caps and factors, the upkeep, the shipyard's upgrades and gas cell repair, and the wrecked gas cells.
+- `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
+- `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.
+- `src/Session/Career/Market.cs`, the port's trade as an owned module of the career state: buy and sell prices with the quartermaster and standing, the weekly brokers, and every purchase and sale of rounds, rockets, airframes, guns, engines, planes and crates.
+- `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience, levels and stat raises, injury, the best fit skills other rules read, and the traitors.
+- `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
+- `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
+- `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
+- `src/Session/Career/PortShelf.cs`, one port's shelf: weekly-rolled specialist rounds and rockets, the market's planes and parts, and crates of the port's cheap goods.
+- `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
+- `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.
+- `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.
+- `src/Session/Career/Cargo.cs`, the goods a crate holds, each port's price for them, a captured zeppelin's sale and ransom, and the fitted-plane find a captured transport rolls.
+- `src/Session/Career/Brig.cs`, a captive held in the brig for ransom: its rank, its fixed ransom and its name, pure in its seed.
+- `src/Session/Career/RolledAce.cs`, a bounty's or a duel's ace, pure in its contract's seed: a name from the committed remake-authored list, a stock airframe, a militia's paint, skills 7 to 9 and its budget value.
+- `src/Session/Career/SiteCatalogue.cs`, the places on one chapter a generated sortie can use: fixed patrol nets, ground candidates, mission starts, zeppelin starts.
+- `src/Session/Career/GeneratedSites.cs`, a site catalogue filled from a generated world's solved ground: lanes joined from the tiles' path pieces over its middle, the lane points on flat ground as candidates, the borrowed chapter's zeppelins re-placed on lane routes, and the world's landmarks, a volcano with a route circling it.
+- `src/Session/Career/MissionSpec.cs`, a generated sortie as plain data: the flight's start, wingman seats, enemies by wave, ground targets, objectives, the reserve trigger.
+- `src/Session/Career/MissionGenerator.cs`, a contract and a site catalogue into a `MissionSpec`: patrol and strike templates, enemies bought against a threat budget.
+- `src/Session/Career/GroundPlacer.cs`, stands a spec's ground targets on the built world through `IGroundProbe`: land, slope, clearance and spacing, searched outward or dropped.
+- `src/Session/Career/WorldGroundProbe.cs`, the placer's probe over a built world: rays down, water by surface id, ground by the build's terrain sheets, anything else occupying.
+- `src/Session/Career/SortieResult.cs`, what a flown sortie hands back (objectives met, per-plane damage, crashes and bail-outs, kills, stock fired, a record per enemy down) and the outcome the debrief shows.
+- `src/Session/Career/SortieOrder.cs`, what the flight check hands the launch: the contract and each seat's plane and full loads, checked against the hold.
+- `src/Session/Career/CareerDirector.cs`, the session's career sortie on its contract's world: generates the spec, refusing what that world cannot place, and builds its start, wingmen, enemy waves, copied targets, objectives and ending.
+- `src/Session/Career/CareerSorties.cs`, a career sortie's pure builders: the world a contract flies and what it can place, the generated spec, the launch spec and seats, and the in-flight rules the director asks.
+- `src/Session/Career/CareerCoop.cs`, a career sortie carried to co-op guests: the host's launch spec as one JSON word, a guest's launch in the seat its host gave it, and the host's debrief as its guests show it.
+- `src/Session/Career/Relaunch.cs`, a career captain's relaunch after a down: the spares, the refusal or the standing offer and its pick, and each gang plane's injury roll.
+- `src/Session/Career/Site.cs`, a career sortie's targets, hulls and prize: the placed copies, each hull's arming, the broadside, the surrender, boarding and docking, and each objective's test.
+- `src/Session/Career/Mooring.cs`, a near career sortie's mooring on the gang's zeppelin: the hull's stow, the cargo-bay drop, the trapeze launch and its film, and the hookup's arming, opening and marker.
+- `src/Session/Career/Opposition.cs`, a career sortie's opposition: the enemies, rebels and third parties spawned and counted down, the waves, the double-cross and the raiders' picks.
+- `src/Session/Career/Pickup.cs`, a rescue's pickup plane: landed at the site on the path follower, held for its wait, and flown away.
+- `src/Session/Career/Train.cs`, a train on a generated world's rail: the rolling stock's copies posed car by car along the line, each a target, stopped by a dead locomotive.
+- `src/Session/Career/TrainWorlds.cs`, the generated worlds a train job may fly per biome: a table of the seeds whose solved rail gives a route.
+- `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
+- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Talker delay before it obeys, the Hothead's refusal of Cover.
+- `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
+- `src/Session/Career/CareerProse.cs`, a contract's story from the committed prose pool: the employer's pitch for the board and its briefing words, drawn on the contract's seed.
+- `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.
+- `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
+- `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
+- `src/Session/Career/ShippedPaint.cs`, gives a faction a paint job in a source checkout: the shipped copy, and one field of the faction table.
+- `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
+- `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
+- `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.
+- `src/Session/Career/ScenarioMission.cs`, a scenario flown as a career sortie: its flights as the enemies over the generated spec, and its markers (start, entries, targets, assets, waypoints, checkpoints, drop) where it is placed by hand.
+- `src/Session/Career/UniqueContracts.cs`, the Instant Action presets and then the loaded scenarios as unique board contracts from a fame line, each flown once and paid by a threat computed from its opposition, a stunt preset as an exhibition paid by the danger zones flown.
+- `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
+- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions and the hated security companies and nations, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
+- `src/Session/Career/CareerEvents.cs`, the committed table of events between sorties (trigger, conditions, weight, text, choices and their outcomes) and the draw that fires one on arrival, at payday or on a trip.
+- `src/Session/Career/Legends.cs`, the Legends acts on the calendar as an owned module of the career state: the committed act table, each act's day and outcome, starting or skipping it on its day, the running act's next mission, the events and base defences it holds until it ends, giving it up, and a met mission's pay, fame, standing and story plane.
+
 ### `src/Bindings/`, the input binding model
 
 What a binding is, how one resolves against hardware, and the named actions a polling site asks
@@ -984,9 +1234,10 @@ both sit on top of these types.
 - `src/Bindings/BindingLabels.cs`, what a rebinding screen prints: an action's name, a control's keycap name, and a row that counts what it is not showing.
 - `src/Bindings/ActionSnapshot.cs`, the tick's resolved values, so two consumers reading one action in one tick get the same answer. No edges and no history.
 - `src/Bindings/PlayerActions.cs`, the seam a polling site holds: a map, the tick's snapshot, and the pad-only keyboard gate for splitscreen players.
-- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: the rule flight's re-entry latch and the load gate share.
+- `src/Bindings/HandoverLatch.cs`, a control held through a handover reads released until let go: flight's re-entry latch over whole actions.
 - `src/Bindings/InputContext.cs`, which set of controls a seat is reading (flight, menu, camera), because one control means different things per mode.
 - `src/Bindings/DefaultBindings.cs`, the shipped keymap as data, one map per context, reproducing `docs/controls.md`, and the placeholder a pad default uses.
+- `src/Bindings/FlightOrderKeys.cs`, the four flight orders as a seat reads them: a key alone, a pad control only pressed under the held respawn button, which takes the d-pad from its flight actions.
 - `src/Bindings/BindingProfile.cs`, one seat's whole input: a map and a `PlayerActions` per context, plus the keyboard gate that applies to all of them.
 - `src/Bindings/ControlScheme.cs`, a seat's two remake-only flying choices: the control scheme (Original or Assisted) and the chase camera (Original or Level).
 - `src/Bindings/ActiveDevice.cs`, which side of a seat's hardware produced its last real input, and which of an action's bindings a prompt on that side names.
@@ -1095,6 +1346,7 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Net/NetCarrier.cs`, which carrier a match runs over, chosen once: the door's registration and the command line both open through it, so no edit above the seam changes carrier.
 - `src/Net/WebRtcTransport.cs`, the WebRTC carrier: a host listed on the master server and a guest joining by code, negotiated through its socket with STUN and a TURN fallback, the third type allowed to name a Godot networking type.
 - `src/Net/WebRtcFraming.cs`, the frame a WebRTC payload rides in: the session channel and a per-channel sequence, with the sequenced discard a WebRTC data channel lacks.
+- `src/Net/BoundedQueue.cs`, the one drop-oldest cap on a queue of arrivals held for a later reader.
 - `src/Net/MergedTransport.cs`, several host carriers as one roster, so a host takes ENet and WebRTC guests in one session, each guest renumbered from 2.
 - `src/Net/ShapedTransport.cs`, a real carrier shaped both ways at one end under the loopback's latency, jitter and loss model, what `--net-shape` puts on the command line's socket.
 - `src/Net/NetEndpoint.cs`, a host and port parsed from a typed or command-line address, a bare IPv6 address all host, and written back with the host bracketed.
@@ -1122,6 +1374,9 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Net/MasterRegistration.cs`, a host's listing on the master server: the first send once the socket opens, a change at once, the rest on the heartbeat, and the code back.
 - `src/Net/MasterDirectory.cs`, the games list's master-server half: a fetch at most every five seconds, each listed game a row joined by its code, and the listing a host's advert makes.
 - `src/Net/NetMessages.cs`, the message vocabulary: one struct per message, each declaring its type word and reliability class, over a shared four-byte header.
+- `src/Net/NetPaintMessages.cs`, the five messages paint jobs cross in, and the content hash on the wire.
+- `src/Net/NetPaintShare.cs`, moves paint jobs between the machines of a lobby: offers, asks, parts at a limited rate, and the limits on a stranger.
+- `src/Net/NetDecalMessages.cs`, a seat's own decal picture in up to five parts, and the inbox that takes them in order and hands a whole picture to that seat's build.
 - `src/Net/NetWorldMessages.cs`, the host-owned world's messages: an AI's pose, fire and hit claim, a generator launch, a zeppelin's and a surface vehicle's path sample, and the world event.
 - `src/Net/NetCoopMessages.cs`, the co-op boards' lobby messages: the host's flow one guest follows (screen, mission, round, Ready mask, hangar, result), the host's campaign films, its hangar with each plane's holder, and a guest's plane pick and Ready under a round.
 - `src/Net/NetDogfightMessages.cs`, the Multiplayer Lobby's messages: the host's options under a round, the player list, one chat line, the team action and team list, a Stunt Race host's course, and Capture the Flag's ask and flag table.
@@ -1144,6 +1399,15 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 ### `src/Spec/`, the launch spec
 
 - `src/Spec/SessionSpec.cs`, the launch args as one immutable, engine-free value: `Parse` parses **and** resolves, plus the pure arg parsers the tests reach.
+- `src/Spec/HostSpec.cs`, the part of the launch spec about the process: data root, packs and mods, audio, vsync, focus, the control port, logging and the perf probes.
+- `src/Spec/LookSpec.cs`, the part of the launch spec about how the world is rendered: sky zone, fog, flare, clutter, enhanced passes, shadows, the map-edge fold, graphics mode, MSAA, mips and texture drop-ins.
+- `src/Spec/ProbeSpec.cs`, the part of the launch spec that captures a session or drives and ends it: screenshots, glTF export, the dumps, the headless tests and the texture census.
+- `src/Spec/LabSpec.cs`, the part of the launch spec that opens an overlay or a lab: the debug readouts, the weapon lab and the collision views.
+- `src/Spec/PlacementSpec.cs`, the part of the launch spec that says where the subject and camera start and how they are seated: the seed and spawn pick, `--pos`/`--direction` and their routing, the view, the look stick and the headset's options.
+- `src/Spec/MatchSpec.cs`, the part of the launch spec that holds a match's rules and its network endpoints: co-op, the Dogfight limits, the bot field, the lobby type, the race window, and the host, join, shaping, port and master server flags.
+- `src/Spec/AircraftSpec.cs`, the part of the launch spec about the aircraft flown and fought: the planes and panes, weapons and fire, the AI opposition, the assists, the scripted stick and lever, and the liveries.
+- `src/Spec/WorldSpec.cs`, the part of the launch spec that says which world and mission a session loads and what populates it: the chapter, mission and scenario, the Instant Action and campaign picks, the stage and node, and the zeppelins, generators, turrets and craters.
+- `src/Spec/ModeSpec.cs`, the part of the launch spec that says what kind of session this is and how it starts: the mode votes and their arbitration, the stunt, versus and damage-lab modifiers, the course and course lab, the world build, and the menu, movie, presentation and intro flags.
 - `src/Spec/XrSimSpec.cs`, the `--xr-sim[=spec]` stand-in headset as one value: head pose, IPD, eye size, field of view and what a screenshot saves.
 - `src/Spec/BasePaths.cs`, the repo and data roots, the located game-file source and the game data read through it, as one value.
 - `src/Spec/GameData.cs`, the models a launch reads from the game files (boot scripts, message table, `rimage` art, `planes.zbd`, `soundsh.zbd`, the root `zrdr.zbd`, the UI half's `RofFiles`) and its per-session chapter part (the chapter's textures, world and reader scopes), handed down in place of paths.

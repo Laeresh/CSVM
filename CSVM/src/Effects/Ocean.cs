@@ -86,9 +86,6 @@ public sealed partial class Ocean : Node3D
     /// <summary>The sea the ocean draws, clamped.</summary>
     public SeaState Sea { get; private set; }
 
-    /// <summary>The grids' shader text, as the sea last wrote it.</summary>
-    public string ShaderText => _material.Shader.Code;
-
     /// <summary><c>--debug-wake</c>: the speed in m/s and the turn in degrees a second. The first wake
     /// ship on the water sails at them from where it stands, along its own -Z. Null leaves hulls alone.</summary>
     public Vector2? DebugDrive { get; set; }
@@ -368,11 +365,11 @@ public sealed partial class Ocean : Node3D
             if (wake is not MeshInstance3D sheet || !IsInstanceValid(sheet))
                 continue;
             bool hide = ZoneHullOf(wake, _zoneHulls, held) >= 0;
-            if (hide && sheet.Layers != UI.Boards.SplitScreen.FlatSeaLayer)
+            if (hide && sheet.Layers != CullLayers.FlatSeaLayer)
             {
                 // A sheet written since it was hidden (an object's zone gate) keeps that mask for later.
                 _sheetLayers[sheet] = sheet.Layers;
-                sheet.Layers = UI.Boards.SplitScreen.FlatSeaLayer;
+                sheet.Layers = CullLayers.FlatSeaLayer;
             }
             else if (!hide && _sheetLayers.Remove(sheet, out uint own))
             {

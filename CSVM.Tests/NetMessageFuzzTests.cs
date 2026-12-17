@@ -64,6 +64,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_random_payload_of_every_length_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed);
@@ -110,6 +111,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void Every_truncated_prefix_of_a_valid_encoding_is_refused()
     {
         foreach (var bytes in Valid.Value)
@@ -125,6 +127,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_length_word_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed + 2);
@@ -144,6 +147,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_type_word_is_refused()
     {
         foreach (var bytes in Valid.Value)
@@ -166,6 +170,7 @@ public sealed class NetMessageFuzzTests
     // A NaN or an infinity laid over every payload offset of every valid encoding. Wherever one
     // lands in a float field the read must refuse it, so nothing accepted may hold one.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_non_finite_float_anywhere_in_a_valid_encoding_is_refused()
     {
         var patterns = new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity };
@@ -198,6 +203,7 @@ public sealed class NetMessageFuzzTests
     // A guest's lobby first, holding what arrives before a session binds, then the guest session it
     // replays into and every payload again. The join's own two readers reach this session's seats.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_lobby_and_the_guest_session_behind_it_take_every_payload_and_keep_their_seats_in_range()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(FuzzSeed));
@@ -235,6 +241,7 @@ public sealed class NetMessageFuzzTests
     // A host with every type routed and relayed, the widest set of listeners one session can
     // carry. Its roster is its own, so no arrival may change it.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_host_session_with_every_type_routed_and_relayed_takes_every_payload()
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(FuzzSeed));
@@ -272,16 +279,19 @@ public sealed class NetMessageFuzzTests
     {
         long used = Allocated(subject, bytes, out bool read);
 
+        // A decal or paint part's value is a copy of its bytes, so it may allocate them, and no more past the bound.
+        long bound = AllocationBound + (subject.Name is nameof(PlaneDecalMessage) or nameof(PaintPartMessage) ? bytes.Length : 0);
+
         // A retired allocation context charges this window its unused remainder (docs/verification.md
         // PERF-29). A collection per read is too slow here, so only a window over the bound is
         // measured again on an emptied context.
-        for (int retry = 0; used > AllocationBound && retry < MeasurementRetries; retry++)
+        for (int retry = 0; used > bound && retry < MeasurementRetries; retry++)
         {
             GC.Collect(0, GCCollectionMode.Forced, true);
             used = Math.Min(used, Allocated(subject, bytes, out _));
         }
 
-        Assert.True(used <= AllocationBound, $"{subject.Name} allocated {used} bytes reading {what}");
+        Assert.True(used <= bound, $"{subject.Name} allocated {used} bytes reading {what}");
         if (read)
         {
             AssertReadsBackWhole(subject, bytes, what);

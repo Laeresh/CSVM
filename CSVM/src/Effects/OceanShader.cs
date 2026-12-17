@@ -28,77 +28,116 @@ public static class OceanShader
     /// SprayLead metres seaward of the foot and start it SprayLag cycles after the crest arrives.</summary>
     public const float SprayWidth = 20f, SprayHeight = 16f, SprayLead = 4f, SprayLag = 0f;
 
-    // Remake-only rule: set by the look. The wake's Kelvin waves are off until they are retuned. Off, the
-    // shader draws a hull's foam trail and arm foam but no V of waves, in height or in shading.
-    private const bool WakeWaves = false;
+    // Remake-only rule: set by the look. Off, the shader draws a hull's foam trail and arm foam but no V
+    // of waves, in height or in shading.
+    private const bool WakeWaves = true;
 
     // Remake-only rule: set by the look. A hull's wake scales its lengths by the square root of its length
     // over WakeRefHull. A small hull's V and trail are then not a ship's shrunk by its length alone.
     private const float WakeRefHull = 250f;
 
-    // Remake-only rule: set by the look. The wake's height at the reference hull, at WakeRefSpeed and
-    // over, in metres. The transverse waves fall off as R / (R + x) behind the bow, R being WakeVReach
-    // scaled; the diverging ones as its square root. Both calm with the water's age over WakeCalmSecs.
-    private const float WakeHeight = 1.6f;
-    private const float WakeVReach = 400f;
+    // Remake-only rule: set by the look. The wake's crest height at the reference hull, at WakeRefSpeed and
+    // over, in metres. The V reads in the shading, so the water rises by only WakeLift of it. A wave falls
+    // off as 1 / sqrt(1 + x / R) behind the bow, R being WakeFadeHulls hull lengths. It calms with the
+    // water's age over WakeCalmSecs.
+    private const float WakeHeight = 1.5f;
+    private const float WakeLift = 0.3f;
+    private const float WakeFadeHulls = 1f;
     private const float WakeRefSpeed = 8f;
-    private const float WakeCalmSecs = 20f;
+    private const float WakeCalmSecs = 60f;
+
+    // Remake-only rule: set by the look. The share of the track's life over which its waves fade out.
+    private const float WakeLifeFade = 0.3f;
+
+    // Remake-only rule: set by the look. A crest's profile is exp(WakeCrestSharp * (cos phase - 1)). That is a
+    // thin bright line between flat troughs, as on calm water; a sine read as rows of humps. It eases to
+    // a sine where the pixel can no longer hold the crest's width.
+    private const float WakeCrestSharp = 2f;
+
+    // Remake-only rule: set by the look. The crests fade out at WakeCrestFade times the footprint fade's
+    // wavelength, before they alias. They wander by WakePhaseJitter radians and break into runs about
+    // WakeRunLength hull-scaled metres long (at least WakeRunMin), WakeRunKeep of them kept. The wake's
+    // normal tilt is capped at WakeTiltMax.
+    private const float WakeCrestFade = 1.2f;
+    private const float WakePhaseJitter = 1.2f;
+    private const float WakeRunLength = 30f;
+    private const float WakeRunMin = 6f;
+    private const float WakeRunKeep = 0.5f;
+    private const float WakeTiltMax = 0.2f;
+    private const float WakeTint = 0.35f;
+
+    // Remake-only rule: set by the look. The diverging waves stand tallest at an angle off the track. Up to
+    // a Froude number of WakeMachFroude it is 17.8 degrees, just inside the cusp where the edge has faded
+    // in. Past it, that angle times WakeMachFroude / Fr, so a fast small hull draws a narrow V. They fall
+    // off inward over WakeArmInner of that angle and outward over WakeArmOuter of it.
+    private const float WakeMachFroude = 0.5f;
+    private const float WakeArmInner = 0.45f;
+    private const float WakeArmOuter = 0.25f;
+
+    // Remake-only rule: set by the look. Inside the V the sea's ripples calm by up to WakeGlass, as behind
+    // a real hull, so the thin crests read on near-mirror water. The calm fades in over WakeGlassEdge of
+    // the wedge and dies away over WakeGlassHulls hull lengths, at least WakeGlassMin metres. It calms
+    // the sea's waves under WakeGlassLength metres, its whitecaps, and WakeGlassSmooth of its roughness.
+    private const float WakeGlass = 0.95f;
+    private const float WakeGlassEdge = 0.25f;
+    private const float WakeGlassHulls = 15f;
+    private const float WakeGlassMin = 300f;
+    private const float WakeGlassLength = 16f;
+    private const float WakeGlassSmooth = 0.8f;
+
+    // Remake-only rule: set by the look. The diverging crests beside the hull break white where their
+    // profile passes WakeBowFoamCrest, dying away over WakeBowFoamHulls hull lengths.
+    private const float WakeBowFoamCrest = 0.85f;
+    private const float WakeBowFoamHulls = 0.6f;
 
     // Remake-only rule: set by the look. The wake's slope in the shading runs this many times its height's.
-    // A V of long, low waves then reads over a rough sea without raising the water that far.
-    private const float WakeSlopeGain = 3f;
+    private const float WakeSlopeGain = 6f;
 
     // Remake-only rule: a hull under WakeMinSpeed m/s draws no wake; it grows in over three times that.
     private const float WakeMinSpeed = OceanWakeTrack.HeadingSpeed;
 
-    // Remake-only rule: set by the look. The Kelvin waves run at this share of their deep-water
-    // length. A fast hull's V then reads from the air, not as a 100 m swell.
-    private const float WakeLengthScale = 0.6f;
+    // Remake-only rule: set by the look. The Kelvin waves run at this share of their deep-water length.
+    // Shorter than the real ones, so a V shows many fine crests from the air.
+    private const float WakeLengthScale = 0.35f;
 
-    // Remake-only rule: set by the look. The two Kelvin families' shares of the height. The diverging
-    // waves rise by WakeCusp toward the cusp line at the V's edge, over WakeCuspWidth of the wedge.
+    // Remake-only rule: set by the look. The two Kelvin families' shares of the height. The transverse
+    // waves fade out between the Froude numbers given, as a fast hull makes none longer than itself.
     private const float WakeTransverse = 0.35f;
-    private const float WakeDiverging = 0.7f;
-    private const float WakeCusp = 1.5f;
-    private const float WakeCuspWidth = 0.4f;
+    private const float WakeDiverging = 1f;
+    private const float WakeTransverseFroude0 = 0.4f;
+    private const float WakeTransverseFroude1 = 0.8f;
 
-    // Remake-only rule: set by the look. The diverging waves shorten toward the track. They fade out
-    // between the cusp's sec^2 of 1.5 and this, so the V's middle shows no fine grain.
-    private const float WakeDivergingSec2 = 4f;
-
-    // Remake-only rule: set by the look. A noise field on the water breaks the crests into groups.
-    // These are its cell in metres on the reference hull (at least WakeGroupCellMin), its share of a
-    // crest's height and its phase shift in radians.
+    // Remake-only rule: set by the look. A noise field on the water varies the crests' height in groups.
+    // These are its cell in metres on the reference hull (at least WakeGroupCellMin) and its share of a
+    // crest's height.
     private const float WakeGroupCell = 40f;
-    private const float WakeGroupGain = 0.9f;
-    private const float WakeGroupPhase = 2.5f;
+    private const float WakeGroupGain = 0.4f;
     private const float WakeGroupCellMin = 15f;
 
-    // Remake-only rule: set by the look. A finer field on the water makes the crests irregular. Its cell
-    // is in metres on the reference hull, with a least cell. It warps a crest's phase by up to the given
-    // radians. A threshold, its band and bias given, breaks each crest into separate lengths.
+    // Remake-only rule: set by the look. A finer field on the water breaks each crest into separate
+    // lengths, the echelon of short crests along a ship's arms. Its cell is in metres on the reference
+    // hull, with a least cell. A threshold, its band and bias given, cuts the crests.
     private const float WakeJitterCell = 40f;
     private const float WakeJitterCellMin = 12f;
-    private const float WakeCrestJitter = 3f;
     private const float WakeCrestBreak = 0.4f;
-    private const float WakeCrestKeep = 0.05f;
+    private const float WakeCrestKeep = 0.3f;
 
     // Remake-only rule: set by the look. The share of the wedge over which the V's edge fades in.
-    private const float WakeEdge = 0.05f;
+    private const float WakeEdge = 0.06f;
 
     // Remake-only rule: set by the look. Foam along the V's arms, broken up by the trail's own noise and
     // not by the crests. These are the band of the wedge either side of the cusp line, the foam's density
     // there and its reach in hulls.
     private const float WakeCuspFoamBand = 0.35f;
-    private const float WakeCuspFoamCover = 0.9f;
+    private const float WakeCuspFoamCover = 0.45f;
     private const float WakeCuspFoamReach = 4f;
 
     // Remake-only rule: set by the look. The foam trail's half width grows from the half beam by
     // WakeFoamSpread metres per metre behind the stern, scaled as the hull's lengths are. It is dense
     // over WakeFoamCore of that width.
     // It ramps in over WakeFoamRamp of a half length ahead of the stern.
-    private const float WakeFoamSpread = 0.06f;
-    private const float WakeFoamCore = 0.55f;
+    private const float WakeFoamSpread = 0.025f;
+    private const float WakeFoamCore = 0.3f;
     private const float WakeFoamRamp = 0.25f;
 
     // Remake-only rule: set by the look. The white the wake's foam reaches at its densest. Then the cell
@@ -108,7 +147,7 @@ public static class OceanShader
 
     // Remake-only rule: set by the look. On the reference hull the trail's foam thins by e over this many
     // metres behind the stern. Its cell is at least WakeFoamCellMin metres on any hull.
-    private const float WakeFoamReach = 600f;
+    private const float WakeFoamReach = 150f;
     private const float WakeFoamCellMin = 2f;
 
     // Remake-only rule: set by the look. The wake's foam churns: its warp field moves this many cells
@@ -859,8 +898,9 @@ float wake_foam(vec2 p, vec2 spread, float age, float cover, float cell, float f
 // The ships' Kelvin wakes and foam trails at p: x the height, yz its slope, w the foam. The foam is
 // drawn for a pixel of footprint metres, none at 0. A wave under fade.x metres long is left out, one over fade.y
 // kept. The nearest point on a track gives the metres behind the bow, the side, age and speed.
-vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
+vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
     vec4 sum = vec4(0.0);
+    glass = 0.0;
     for (int i = 0; i < " + MaxShips.ToString(CultureInfo.InvariantCulture) + @"; i++) {
         vec4 bounds = wake_bounds[i];
         vec2 o = p - bounds.xy;
@@ -907,28 +947,24 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         float speed = mix((e2.z - e0.z) / max(e2.w - e0.w, 1e-3), (e3.z - e1.z) / max(e3.w - e1.w, 1e-3), at_t);
         float x = s + half_size.x;
         float life = 1.0 - clamp(age / " + Literal(OceanWakeTrack.LifeSecs) + @", 0.0, 1.0);
-        float gain = smoothstep(" + Literal(WakeMinSpeed) + @", " + Literal(3f * WakeMinSpeed) + @", speed)
-            * min(speed / " + Literal(WakeRefSpeed) + @", 1.0) * life * life;
+        float drive = smoothstep(" + Literal(WakeMinSpeed) + @", " + Literal(3f * WakeMinSpeed) + @", speed)
+            * min(speed / " + Literal(WakeRefSpeed) + @", 1.0);
+        float gain = drive * life * life;
         if (gain <= 0.0 || x <= 0.0) {
             continue;
         }
         float hull = max(2.0 * half_size.x, " + Literal(WakeMinHull) + @");
         float scale = sqrt(hull / " + Literal(WakeRefHull) + @");
-        // The field that breaks the crests into groups, fixed on the water: x scales a crest's height,
-        // y shifts its phase. Its cells scale with the hull, so a small hull's V breaks up as well.
+        // The field that varies the crests' height in groups, fixed on the water. Its cells scale with the
+        // hull, so a small hull's V varies as well.
         float group_cell = max(" + Literal(WakeGroupCell) + @" * scale, " + Literal(WakeGroupCellMin) + @");
         vec2 grp = 0.65 * sea_noise(p / group_cell + vec2(23.0, -41.0))
             + 0.35 * sea_noise(p * 2.7 / group_cell + vec2(-5.0, 19.0));
-        // The transverse waves fall off as the inverse of the distance behind the bow, the diverging
-        // ones slower. Both calm with the water's age.
-        float reach = " + Literal(WakeVReach) + @" * scale;
-        float near_bow = reach / (reach + x);
         float calm = exp(-age / " + Literal(WakeCalmSecs) + @");
-        float height = " + Literal(WakeHeight) + @" * min(sqrt(scale), 1.0) * gain * max(1.0 + " + Literal(WakeGroupGain) + @" * grp.x, 0.0);
-        // A finer field warps each crest's phase, so the spacing varies from crest to crest, and breaks
-        // each crest into separate lengths along its line.
+        // The waves hold their height along the track and fade out over its last stretch only.
+        float height = " + Literal(WakeHeight) + @" * min(sqrt(scale), 1.0) * drive * smoothstep(0.0, " + Literal(WakeLifeFade) + @", life) * max(1.0 + " + Literal(WakeGroupGain) + @" * grp.x, 0.0);
+        // A finer field breaks each crest into separate lengths along its line.
         vec2 jit = sea_noise(p / max(" + Literal(WakeJitterCell) + @" * scale, " + Literal(WakeJitterCellMin) + @") + vec2(-37.0, 11.0));
-        float shift = " + Literal(WakeGroupPhase) + @" * grp.y + " + Literal(WakeCrestJitter) + @" * jit.x;
         float unbroken = smoothstep(-" + Literal(WakeCrestBreak) + @", " + Literal(WakeCrestBreak) + @", jit.y + " + Literal(WakeCrestKeep) + @");
         float ay = abs(side);
         float sy = side < 0.0 ? -1.0 : 1.0;
@@ -944,32 +980,51 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         float arm_foam = gain * arm * " + Literal(WakeCuspFoamCover) + @" * smoothstep(-0.3, 0.3, grp.x) * sqrt(calm)
             * exp(-x / (" + Literal(WakeCuspFoamReach) + @" * hull));
         vec2 grad = vec2(0.0);
+        float bow_foam = 0.0;
         if (" + (WakeWaves ? "edge > 0.0" : "false") + @") {
             float sq = sqrt(max(disc, 0.0));
             float tt = 2.0 * ta / (1.0 + sq);
             float td = (1.0 + sq) / max(4.0 * ta, 1e-3);
-            float cusp = 1.0 + " + Literal(WakeCusp) + @" * (1.0 - smoothstep(0.0, " + Literal(WakeCuspWidth) + @", disc));
             vec2 tans = vec2(tt, td);
-            vec2 shares = vec2(" + Literal(WakeTransverse) + @" * near_bow * calm, " + Literal(WakeDiverging) + @" * cusp * sqrt(near_bow * calm));
+            // The hull's Froude number sets the angle the diverging crests stand tallest at. A slow ship's is
+            // the cusp; a fast small hull's narrows as 1 / Fr (Darmon et al. 2014).
+            float froude = speed / sqrt(9.81 * hull);
+            float peak = 0.31 * min(1.0, " + Literal(WakeMachFroude) + @" / max(froude, 1e-3));
+            float off = (atan(ta) - peak) / peak;
+            float arm_w = exp(-pow(off / (off < 0.0 ? " + Literal(WakeArmInner) + @" : " + Literal(WakeArmOuter) + @"), 2.0));
+            float fade_x = inversesqrt(1.0 + x / (" + Literal(WakeFadeHulls) + @" * hull)) * calm;
+            vec2 shares = vec2(" + Literal(WakeTransverse) + @" * (1.0 - smoothstep(" + Literal(WakeTransverseFroude0) + @", " + Literal(WakeTransverseFroude1) + @", froude)),
+                " + Literal(WakeDiverging) + @" * arm_w) * fade_x;
             for (int f = 0; f < 2; f++) {
                 float tn = tans[f];
                 float sec2 = 1.0 + tn * tn;
+                float sec = sqrt(sec2);
                 float kn = k0 * sec2;
-                // The diverging waves shorten toward the track and fade past the cusp's wavenumber. The
-                // V's middle then carries the transverse waves alone, not a fine grain.
-                float keep = smoothstep(fade.x, fade.y, 6.2831853 / kn)
-                    * (f == 0 ? 1.0 : 1.0 - smoothstep(1.5, " + Literal(WakeDivergingSec2) + @", sec2));
-                if (keep <= 0.0) {
+                float wave = 6.2831853 / kn;
+                float keep = smoothstep(fade.x, fade.y, wave / " + Literal(WakeCrestFade) + @");
+                if (keep * shares[f] <= 0.0) {
                     continue;
                 }
-                float sec = sqrt(sec2);
-                float ph = k0 * x * sec * (1.0 + tn * ta) + shift;
-                float amp = height * edge * shares[f] * keep * unbroken;
-                sum.x += amp * cos(ph);
+                // A thin crest between flat troughs; it eases toward a sine where the pixel cannot hold it.
+                float sharp = mix(1.0, " + Literal(WakeCrestSharp) + @", smoothstep(fade.x, fade.y, wave / " + Literal(WakeCrestSharp) + @"));
+                float ph = k0 * x * sec * (1.0 + tn * ta) + " + Literal(WakePhaseJitter) + @" * jit.x;
+                // Each crest breaks into short runs along its length, as in the photos; regular lines beat with the pixels.
+                float run = sea_noise(vec2(ph * 0.159155, x / max(" + Literal(WakeRunLength) + @" * scale, " + Literal(WakeRunMin) + @")) + vec2(13.0 * float(f), 5.0)).y;
+                float crest = exp(sharp * (cos(ph) - 1.0));
+                float amp = height * edge * shares[f] * keep * unbroken * smoothstep(-0.5, 0.5, run + " + Literal(WakeRunKeep) + @");
+                sum.x += amp * crest;
                 // The phase's slope is the wavenumber vector, along the track and to the side.
-                grad -= amp * sin(ph) * kn * vec2(1.0, tn * sy) / sec;
+                grad -= amp * sharp * sin(ph) * crest * kn * vec2(1.0, tn * sy) / sec;
+                // The first diverging crests beside the hull break white at their tops.
+                if (f == 1) {
+                    bow_foam = smoothstep(" + Literal(WakeBowFoamCrest) + @", 1.0, crest) * arm_w * unbroken * drive
+                        * exp(-x / (" + Literal(WakeBowFoamHulls) + @" * hull));
+                }
             }
         }
+        // Inside the V the hull's waves have flattened the ripples: near-mirror water the crests read on.
+        glass = max(glass, " + Literal(WakeGlass) + @" * drive * smoothstep(0.0, " + Literal(WakeLifeFade) + @", life)
+            * smoothstep(0.0, " + Literal(WakeGlassEdge) + @", disc) * exp(-x / max(" + Literal(WakeGlassHulls) + @" * hull, " + Literal(WakeGlassMin) + @")));
         vec2 across = vec2(-back.y, back.x);
         sum.yz += grad.x * back + grad.y * across;
         if (footprint > 0.0) {
@@ -978,7 +1033,7 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
             float trail = (1.0 - smoothstep(" + Literal(WakeFoamCore) + @" * width, width, ay))
                 * smoothstep(-" + Literal(WakeFoamRamp) + @" * half_size.x, 0.0, behind) * gain * sqrt(life)
                 * exp(-max(behind, 0.0) / (" + Literal(WakeFoamReach) + @" * scale));
-            float cover = max(trail, arm_foam);
+            float cover = max(max(trail, arm_foam), bow_foam);
             if (cover > 0.0) {
                 // The foam's age counts from the stern's passing, not the hull's middle.
                 float churned = max(age - half_size.x / max(speed, " + Literal(WakeMinSpeed) + @"), 0.0);
@@ -1004,7 +1059,8 @@ void vertex() {
         float amp = shore * (1.0 - surf) * ship_calm(p) * wave_scale;
         // The wakes ride on the swell whatever the sea's height. The hulls calm only the swell, so
         // a wake stands tallest beside its own hull.
-        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0).x, 0.0);
+        float wake_glass;
+        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0, wake_glass).x * " + Literal(WakeLift) + @", 0.0);
         vec2 group = sea_group(p);
         mat2 dwarp;
         vec4 warp = sea_warp(p, dwarp);
@@ -1061,6 +1117,9 @@ void fragment() {
     float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
     vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
     float footprint = max(max(length(dFdx(flat_p)), length(dFdy(flat_p))), 0.001);
+    // A hull's V calms the ripples inside it, so the wake is read before the sea's own waves.
+    float glass;
+    vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint, glass);
     vec3 n = vec3(0.0, 1.0, 0.0);
     // The horizontal displacement's slope (columns: along x, along z), for the foam's Jacobian.
     // Summed from the fragment's own waves, not the grid's, so the foam reads the same at every
@@ -1084,7 +1143,7 @@ void fragment() {
         vec2 kv = sea_wavevector(w, SWELL_MOD[i], dwarp);
         float fade = smoothstep(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @", 6.2831853 / length(kv) / footprint);
         vec2 sm = sea_mod(SWELL_MOD[i], SWELL_FINE[i], group, warp.xy, fine);
-        float f = " + SwellAmp(sea) + @" * fade * sm.x;
+        float f = " + SwellAmp(sea) + @" * fade * sm.x * (1.0 - glass * (1.0 - smoothstep(" + Literal(0.5f * WakeGlassLength) + @", " + Literal(WakeGlassLength) + @", len)));
         float th = w.z * dot(w.xy, p) - SWELL_QW[i].y * csky_time + sm.y;
         float ka = w.z * w.w * f;
         float s = sin(th);
@@ -1106,11 +1165,12 @@ void fragment() {
         vec2 side = vec2(-l.y, l.x);
         vec2 q = vec2(dot(p, l.xy), dot(p, side)) * l.z - vec2(l.w * csky_time, 0.0);
         vec3 nd = detail_noise(q);
-        float f = amp * fade * " + Literal(sea.DetailSlope) + @" * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8);
+        float f = amp * fade * " + Literal(sea.DetailSlope) + @" * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8) * (1.0 - glass);
         n.xz -= (l.xy * nd.y + side * nd.z) * f;
     }
-    vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint);
-    n.xz -= wake.yz * " + Literal(WakeSlopeGain) + @";
+    // The wake tilts the normal by at most WakeTiltMax, so crest and trough stay a gentle swing about the sea's shade.
+    vec2 wake_tilt = wake.yz * " + Literal(WakeSlopeGain) + @";
+    n.xz -= wake_tilt * min(1.0, " + Literal(WakeTiltMax) + @" / max(length(wake_tilt), 1e-4));
     float fog_amt = csky_fog_amount(world, CAMERA_POSITION_WORLD);
     // How calm and smooth this fragment shades: flat normals, no foam, the sheet's roughness. The
     // sea's look ramp fades the waves' look in from the shore. The fog hands the far sea back to a
@@ -1124,6 +1184,8 @@ void fragment() {
     // texture reads as a lattice from the air. The last mip is the mean the GPU samples.
     vec3 tex_mean = " + OpenSeaColour(sea) + @";
     vec3 col = tex_mean * tint;
+    // The calm water inside the V reads a shade lighter, so the wedge shows where its crests have faded out.
+    col *= 1.0 + " + Literal(WakeTint) + @" * glass;
     // Foam forms where the swell bunches the surface, its Jacobian below 1, which rides each crest.
     // A drifting patch field decides where whitecaps can form and moves each crest's threshold.
     float bunch = (1.0 - ((1.0 - bx.x) * (1.0 - bz.y) - bz.x * bx.y)) / FOAM_JAC_SIGMA;
@@ -1135,7 +1197,7 @@ void fragment() {
         float crest = smoothstep(" + Literal(sea.FoamThreshold) + @", " + Literal(foamFull) + @", bunch + (patches - 0.5) * " + Literal(FoamPatchShift) + @")
             * smoothstep(0.5, 0.75, patches);
         crest *= smoothstep(0.42, 0.62, 0.5 + foam_noise(pw * " + Literal(1f / FoamBreakupCell) + @", 65536.0));
-        foam = crest;
+        foam = crest * (1.0 - glass);
         // Up close a whitecap breaks into patches whose mean is the crest's foam. They fade in with
         // the footprint as the detail layers do; their edge widens with it, so none shimmers.
         float near = smoothstep(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @", " + Literal(FoamCellFine) + @" / footprint);
@@ -1147,7 +1209,7 @@ void fragment() {
             float hole = 1.3 - 1.6 * cover;
             float edge = max(0.04, " + Literal(2f / FoamCellFine) + @" * footprint);
             float lump = smoothstep(hole - edge, hole + edge + 0.35, s) * min(cover * 20.0, 1.0);
-            foam = mix(crest, lump * " + Literal(1f / sea.FoamCover) + @", near);
+            foam = mix(crest, lump * " + Literal(1f / sea.FoamCover) + @", near) * (1.0 - glass);
         }
     }
     float wake_foam = " + Literal(WakeFoamWhite) + @" * wake.w;
@@ -1158,7 +1220,7 @@ void fragment() {
     SPECULAR = " + Literal(SceneBuilder.WaterSpecular) + @";
     // Lost slope detail turns into roughness, so the far sea keeps a glossy sheen, not a mirror.
     // Foam is matte where it covers the water.
-    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)), " + Literal(SceneBuilder.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
+    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - " + Literal(WakeGlassSmooth) + @" * glass), " + Literal(SceneBuilder.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
     FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
     // SDFGI's floor, as on the terrain (SceneBuilder's giFloor): GI alone leaves the sea dark." + (ShadowQualitySetting.TerrainShadows ? @"
     AO = csky_cloud_ao(v_shade);

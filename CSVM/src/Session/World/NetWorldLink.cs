@@ -63,6 +63,9 @@ internal sealed class NetWorldLink
         {
             net.RequireSeatOwner<AiHitMessage>(hit => hit.ShooterSeat);
             net.On<AiHitMessage>((_, hit) => TakeAiHit(hit));
+            // A guest's only world events are its own seat's career words and race presence.
+            net.RequireSeatOwner<WorldEventMessage>(e => e.Subject);
+            net.On<WorldEventMessage>((_, e) => TakeGuestWord(e));
             if (world != null)
             {
                 world.DestructibleDamaged += SendDestructible;
@@ -86,6 +89,10 @@ internal sealed class NetWorldLink
 
     /// <summary>How many AI aircraft this end has admitted, which is also the next ordinal.</summary>
     internal int Admitted => _admitted.Count;
+
+    /// <summary>Takes every career word that arrives: a guest's report, ask and film on the host, the host's ending,
+    /// grant, markers and films on a guest. A co-op career sortie's director sets it.</summary>
+    internal Action<WorldEventMessage>? CareerWord { get; set; }
 
     /// <summary>The world runtime whose pools this end publishes or follows, or null.</summary>
     internal AnimRuntime? World => _world;
@@ -168,7 +175,8 @@ internal sealed class NetWorldLink
 
     /// <summary>Puts the mission's zeppelins under the link. The host samples each path every
     /// <see cref="ZeppelinSendSteps"/> from <see cref="StepSends"/>; a guest hands every path over
-    /// to the host (<see cref="ZeppelinRuntime.Replicate"/>) and steers to the samples. Call once
+    /// to the host (<see cref="ZeppelinRuntime.Replicate"/>) and steers to the samples. The host sends each broadside
+    /// cannon's deploy and retract, which a guest plays (<see cref="ZeppelinRuntime.MoveCannon"/>). Call once
     /// the runtime has placed its hulls.</summary>
     internal void FollowZeppelins(ZeppelinRuntime zeppelins)
     {
@@ -176,6 +184,8 @@ internal sealed class NetWorldLink
         _zeppelins = zeppelins;
         if (_net.IsHost)
         {
+            zeppelins.CannonMoved += (zeppelin, cannon, deploy) => _net.Broadcast(
+                new WorldEventMessage((ushort)NetWorldEvent.ZeppelinCannon, (ushort)zeppelin, cannon, deploy ? 1f : 0f), NetChannels.Events);
             return;
         }
 
@@ -309,8 +319,21 @@ internal sealed class NetWorldLink
             _net.Broadcast(
                 new AiStateMessage((ushort)i, _sequence[i]++, ai.WorldPosition,
                     ai.Attitude.GetRotationQuaternion(), ai.WorldVelocity, ai.Throttle,
-                    stick.Roll, stick.Pitch, stick.Yaw, ai.Nitro.Boosting),
+                    stick.Roll, stick.Pitch, stick.Yaw, ai.Nitro.Boosting, ai.NitroLoop),
                 NetChannels.Events);
+        }
+    }
+
+    /// <summary>One career word: from the host to every guest, from a guest to its host alone.</summary>
+    internal void SendCareerWord(in WorldEventMessage word) => SendWord(word);
+
+    /// <summary>Tells every other machine that local seat <paramref name="seat"/>'s aeroplane left the world
+    /// (<paramref name="inPlay"/> false) or came back: a guest tells its host, which relays it.</summary>
+    internal void SendSeatPresence(int seat, bool inPlay)
+    {
+        if (seat is >= 0 and <= ushort.MaxValue)
+        {
+            SendWord(new WorldEventMessage((ushort)NetWorldEvent.SeatPresence, (ushort)seat, inPlay ? 1 : 0, 0f));
         }
     }
 
@@ -594,8 +617,8 @@ internal sealed class NetWorldLink
         return true;
     }
 
-    // Every hull that moves, by placement index. A hull out of the world, held or dead is skipped
-    // with its sequence unspent. The guest's copy holds where the last sample left it.
+    // Every hull that moves, by placement index. A hull out of the world, switched off or dead is
+    // skipped with its sequence unspent. A surrendered one drifts on and is still sent.
     private void SendZeppelins()
     {
         if (_zeppelins is not { } zeppelins)
@@ -729,12 +752,13 @@ internal sealed class NetWorldLink
 
         if (weapon.SmokeScreenTime is { } screenTime)
         {
-            ai.SmokeScreens?.Lay(ai, screenTime);
+            ai.Weapons.SmokeScreens?.Lay(ai, screenTime);
             return;
         }
 
         pool.Spawn(weapon, new Transform3D(ai.Attitude, fire.Origin), ai.WorldVelocity, ai.PlayerIndex,
             null, fire.Direction, ai.Team);
+        ai.HearRemoteFire(weapon);
     }
 
     private void TakeWorldEvent(in WorldEventMessage e)
@@ -809,6 +833,64 @@ internal sealed class NetWorldLink
                 }
 
                 break;
+            case NetWorldEvent.SeatPresence:
+                TakeSeatPresence(e);
+                break;
+            case NetWorldEvent.ZeppelinCannon:
+                if (_zeppelins?.MoveCannon(e.Subject, e.Argument, e.Value > 0.5f) == true)
+                {
+                    WorldEventsApplied++;
+                }
+
+                break;
+            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks or NetWorldEvent.CareerZones or NetWorldEvent.CareerFilm:
+                TakeCareerWord(e);
+                break;
+        }
+    }
+
+    // A word from a guest, its seat already checked: race presence the host applies and relays, else a career word.
+    private void TakeGuestWord(in WorldEventMessage e)
+    {
+        if ((NetWorldEvent)e.Code != NetWorldEvent.SeatPresence)
+        {
+            TakeCareerWord(e);
+            return;
+        }
+
+        TakeSeatPresence(e);
+        _net.Broadcast(e, NetChannels.Events);   // its sender ignores it: that seat is flown there
+    }
+
+    // A word of this machine's own: the host's to every guest, a guest's to its host alone.
+    private void SendWord(in WorldEventMessage word)
+    {
+        if (_net.IsHost)
+        {
+            _net.Broadcast(word, NetChannels.Events);
+        }
+        else
+        {
+            _net.Send(_net.HostPeer, word, NetChannels.Events);
+        }
+    }
+
+    private void TakeSeatPresence(in WorldEventMessage e)
+    {
+        if (_seats.SeatPresence?.Invoke(e.Subject, e.Argument != 0) == true)
+        {
+            WorldEventsApplied++;
+        }
+    }
+
+    // A career word for the sortie's director. A host takes a guest's report, relaunch ask and film alone.
+    private void TakeCareerWord(in WorldEventMessage e)
+    {
+        bool fromGuest = (NetWorldEvent)e.Code is NetWorldEvent.CareerReport or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerFilm;
+        if ((!_net.IsHost || fromGuest) && CareerWord is { } take)
+        {
+            take(e);
+            WorldEventsApplied++;
         }
     }
 }
@@ -837,4 +919,7 @@ internal sealed class NetWorldSeats
 
     /// <summary>Takes a departed guest's seat out of play, answering whether it was still in.</summary>
     public Func<int, bool>? SeatLeft { get; init; }
+
+    /// <summary>Takes a remote seat's aeroplane out of the world or back (the flag is in play), answering whether it moved.</summary>
+    public Func<int, bool, bool>? SeatPresence { get; init; }
 }

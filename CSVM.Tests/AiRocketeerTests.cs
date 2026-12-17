@@ -503,6 +503,20 @@ public class AiRocketeerTests
         Assert.Equal(15, launches);
     }
 
+    // A career raider's torpedo floor: inside it the gas bag is out of band, beyond it the launch goes.
+    [Theory]
+    [InlineData(500f, false)]
+    [InlineData(700f, true)]
+    public void ARaidersTorpedoWaitsBeyondItsFloor(float separation, bool fires)
+    {
+        var r = new AiRocketeer(() => 1f) { QuickDrawChance = 0.05f, FiresOnFailedRoll = true, GasbagMinRangeM = 600f };
+        r.UseWingmanRule();
+        var ownPos = new Vector3(0f, 0f, separation);
+        r.Solve(ownPos, Vector3.Zero, Basis.LookingAt(TargetPos - ownPos, Vector3.Up),
+            TargetPos, Vector3.Zero, TargetForward, targetIsGasbag: true, Pylons(ownPos, damagesZeppelin: true));
+        Assert.Equal(fires, r.WantsFire);
+    }
+
     private static void Solve(AiRocketeer r, float separation)
     {
         var ownPos = new Vector3(0f, 0f, separation);

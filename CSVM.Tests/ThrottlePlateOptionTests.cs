@@ -13,21 +13,21 @@ public class ThrottlePlateOptionTests
 {
     [Fact]
     public void ThePlateIsOffWithNoFlagAndNothingSaved() =>
-        Assert.False(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(null).ThrottlePlate);
+        Assert.False(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(null).Aircraft.ThrottlePlate);
 
     [Fact]
     public void ASavedSwitchShowsItAndTheFlagBeatsASavedOff()
     {
-        Assert.True(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(true).ThrottlePlate);
-        Assert.False(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(false).ThrottlePlate);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--throttle-plate" }).WithSavedThrottlePlate(false).ThrottlePlate);
+        Assert.True(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(true).Aircraft.ThrottlePlate);
+        Assert.False(SessionSpec.Parse(new[] { "--fly" }).WithSavedThrottlePlate(false).Aircraft.ThrottlePlate);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--throttle-plate" }).WithSavedThrottlePlate(false).Aircraft.ThrottlePlate);
     }
 
     [Fact]
     public void ADetRunReadsNoSavedSwitchButKeepsItsFlag()
     {
-        Assert.False(SessionSpec.Parse(new[] { "--fly", "--det" }).WithSavedThrottlePlate(true).ThrottlePlate);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--det", "--throttle-plate" }).WithSavedThrottlePlate(false).ThrottlePlate);
+        Assert.False(SessionSpec.Parse(new[] { "--fly", "--det" }).WithSavedThrottlePlate(true).Aircraft.ThrottlePlate);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--det", "--throttle-plate" }).WithSavedThrottlePlate(false).Aircraft.ThrottlePlate);
     }
 
     [Fact]

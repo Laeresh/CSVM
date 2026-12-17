@@ -433,15 +433,19 @@ public sealed class TemplateStage<TNode>
     /// The placement for a death's effects on a site that moves (a zeppelin's gun ring); a site that
     /// never moves reads exactly as a <see cref="PlaceOn"/>. The root's basis is left as placed;
     /// only the site's translation and yaw carry the offset (docs/architecture.md).</summary>
-    public void PlaceFollowing(IEnumerable<TNode?> roots, TNode site, Vector3 origin, bool level = false)
+    public void PlaceFollowing(IEnumerable<TNode?> roots, TNode site, Vector3 origin, bool level = false,
+        Basis? orient = null)
     {
         var siteXf = _transformOf(site);
         var local = siteXf.AffineInverse() * origin;
         var placed = roots.Where(r => r != null && _isValid(r)).ToList();
-        PlaceOn(placed, origin, level);
+        PlaceOn(placed, origin, level, orient);
         foreach (var root in placed)
             _follows.Add((root!, site, local));
     }
+
+    /// <summary>Ends every follow whose site matches; those roots hold where they stand.</summary>
+    public void Unfollow(Func<TNode, bool> siteMatches) => _follows.RemoveAll(f => siteMatches(f.Site));
 
     /// <summary>Re-places every following root on its site's current pose, once per frame from the
     /// runtime's advance, BEFORE the emitters read their hosts. A root whose site was freed stops

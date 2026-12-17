@@ -103,6 +103,7 @@ public class PartThrottleEquilibriumTests
     /// alike. Monotonicity is what makes the lever usable as a speed control, and it is not free:
     /// the thrust curve itself rises with speed, so a steeper one would fold the curve over.</summary>
     [ExtractedDataFact]
+    [Trait("Tier", "Release")]
     public void TheEquilibriumRisesWithEveryLeverStep()
     {
         foreach (string plane in Planes)

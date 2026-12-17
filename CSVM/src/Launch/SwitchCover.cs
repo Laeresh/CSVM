@@ -78,7 +78,7 @@ public sealed class SwitchCover
         Action work, string why)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var layer = new CanvasLayer { Name = "switch_cover", Layer = UI.Boards.HudLayers.Board };
+        var layer = new CanvasLayer { Name = "switch_cover", Layer = Display.HudLayers.Board };
         var cover = new SwitchCover(layer, pause, clock, work, why);
         pause?.Raise(HaltReason.Switching);
         if (clock != null)

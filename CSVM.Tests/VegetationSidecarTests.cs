@@ -313,6 +313,27 @@ public sealed class VegetationSidecarTests
         Assert.Equal(c4.Cover, back.For("C4").Cover);
     }
 
+    /// <summary>An entry names its buildings and clearance, 5 m when absent. A name that is not a string and a clearance
+    /// below zero warn. Every lab copy and Save keep both, so a lab edit never drops a building list.</summary>
+    [Fact]
+    public void BuildingsAndClearanceReadAndRoundTrip()
+    {
+        const string text = "{ \"C3\": { \"kinds\": {}, \"buildings\": [\"town_buildings\", \"g_tower*\", 7], \"clearance\": 6.5 },"
+            + " \"C4\": { \"kinds\": {}, \"clearance\": -1 } }";
+        var sidecar = VegetationSidecar.Parse(text);
+        var c3 = sidecar.For("C3");
+        Assert.Equal(2, sidecar.Warnings.Count);
+        Assert.Equal(new[] { "town_buildings", "g_tower*" }, c3.Buildings);
+        Assert.Equal(6.5f, c3.Clearance);
+        Assert.True(c3.IsBuilding("g_tower3"));
+        Assert.Equal(VegetationEntry.DefaultClearance, sidecar.For("C4").Clearance);
+        Assert.Equal(VegetationEntry.DefaultClearance, sidecar.For("C2").Clearance);
+        var edited = c3.WithSeed(3).WithMask("m.png").WithPick("a.tif", Enumerable.Empty<string>());
+        var back = VegetationSidecar.Parse(VegetationSidecar.WithEntry(text, "C3", edited)).For("C3");
+        Assert.Equal(c3.Buildings, back.Buildings);
+        Assert.Equal(c3.Clearance, back.Clearance);
+    }
+
     /// <summary>C1 picks its grassland to a sparse scrub of bushes and the odd fir. Its fields take a hedge set,
     /// which the mask holds to the field edges. Neither is forest, so no clump rises over them.</summary>
     [Fact]

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
@@ -114,6 +115,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>The paint tab's pattern dropdown.</summary>
     public const string PatternDropKey = "PT_D_PATTERN";
 
+    /// <summary>The paint tab's Edit button, into the paint editor on the build's plane. CSVM's own, framed as the page's
+    /// dropdown boxes are.</summary>
+    public const string PaintEditKey = "PT_B_EDIT";
+
     /// <summary>The paint tab's nose decal dropdown, the first of its three.</summary>
     public const string NoseDecalKey = "PT_D_DECALS0";
 
@@ -131,6 +136,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // engine-free half cannot make.
     private const float HubNameX = 120f;
     private const float HubNameRight = 302f;
+
+    // The Edit button between the pattern list's right end and the paper's edge, where no strip art fits. TUNE.
+    private const float PaintEditGap = 6f;
+    private const float PaintEditWidth = 74f;
 
     // The caret an edit box draws after its text, in the box's own CursorColor. It is two authored
     // pixels wide and a pixel clear of the box top and bottom. That is how it stands in the
@@ -206,20 +215,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private const int HardpointsNameString = 1151;
     private const int PaintNameString = 1152;
 
-    // What the wallet-free inventory calls removing a plane, on the button, over the page and in
-    // the confirm. A remake-only word, as the hub's export strips are. Nothing is paid for a
-    // wallet-free build, so the shipped Sell words all read wrong, and the table carries no delete
-    // word.
-    private const string DeleteLabel = "Delete";
-    private const string DeletePrompt = "Delete a Plane";
-    private const string DeleteQuestion = "Are you sure you want to delete it?";
-
-    // A remake-only word too. The paper strip is 117 pixels wide, too narrow for "Import from
-    // Crimson Skies", so the result line names the game instead.
-    private const string ImportLabel = "Import";
-
     private static readonly Regex FontTag = new(@"\[[A-Za-z0-9]+\]", RegexOptions.Compiled);
 
+    // Langui 501 to 505, Poor to Excellent.
     private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
 
     private static readonly (OriginalScreen Screen, string Key, string Section)[] Tabs =
@@ -296,9 +294,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>The name the last completed build saved under, or null when none has this session.</summary>
     public string? LastBuiltPlane => _builtPlane;
 
-    /// <summary>The tab the hub last showed, which SELL PLANES and Back on the totals page return to.</summary>
-    public OriginalScreen HangarTab => _hangarTab;
-
     /// <summary>Whether the screen showing is the plane-construction hub, a tab or the purchase
     /// page: where the cash figure and the hub's own name box stand.</summary>
     public bool IsHub => IsHangarTab || _host.Screen == OriginalScreen.HangarPurchase;
@@ -339,7 +334,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     /// <summary>Whether the screen showing is one of the hangar's: the name screen, a tab, the
     /// totals page or the inventory.</summary>
-    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName;
+    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName && screen <= OriginalScreen.HangarInventory;
 
     /// <summary>Opens one of the showing tab's dropdowns as a press on it would, for a scripted
     /// pose. False when the key names no list on the tab showing. A grid opens on the row its pick
@@ -457,8 +452,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         return words;
     }
 
-    private static string Rating(int stars) => RatingWords[Math.Clamp(stars, 0, RatingWords.Length - 1)];
-
     private static string ListKey(string key, int index) => key + ":" + index.ToString(CultureInfo.InvariantCulture);
 
     private static (float X, float Y, float Width, float Height) HubBox(MenuLayoutWidget widget) =>
@@ -491,19 +484,6 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         return screen == OriginalScreen.HangarPurchase ? PurchaseSection : PlaneConstructionSection;
-    }
-
-    private static int IndexOf(IReadOnlyList<int> values, int value)
-    {
-        for (int i = 0; i < values.Count; i++)
-        {
-            if (values[i] == value)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // Which numbered dropdown of a family the focus is on or in, or null.
@@ -663,7 +643,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     // One frame of typing into a plane-name box.
-    private static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
+    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
     {
         bool changed = false;
         foreach (char c in commands.Typed)
@@ -844,6 +824,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     private void AddPane(MenuLayoutScreen screen, List<BoardPicture> pictures, string key) =>
         OriginalWidgets.AddPane(screen, pictures, key, _host.Measure);
+
+    private string Rating(int stars)
+    {
+        int at = Math.Clamp(stars, 0, RatingWords.Length - 1);
+        return _hangar?.Strings.Text(501 + at, RatingWords[at]) ?? RatingWords[at];
+    }
 
     // Enters one of the hub's screens. The tabs remember themselves for the inventory's Done and
     // the totals page's Back, and no list stays open across the change.
@@ -1038,7 +1024,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         var row = rows[focus];
-        if (row.Kind != OriginalRowKind.Dropdown || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
+        if (row.Kind != OriginalRowKind.Dropdown || !row.Enabled || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
         {
             return false;
         }
@@ -1143,6 +1129,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                     string value = list.Current >= 0 && list.Current < list.Items.Count ? list.Items[list.Current] : string.Empty;
                     rows.Add(new OriginalRow(widget.Key, value, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height,
                         true, 0, StripArt(widget.Art, 4)));
+                    if (widget.Key == PatternDropKey)
+                    {
+                        AddPaintEdit(rows, box);
+                    }
                 }
             }
         }
@@ -1159,6 +1149,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         AddStrip(hub, rows, SellPlanesKey, OriginalRowKind.Button, true, 0);
         AddStrip(hub, rows, ReadyKey, OriginalRowKind.Button, _host.Screen != OriginalScreen.HangarPurchase, 0);
+
         AddStrip(hub, rows, CancelBuildKey, OriginalRowKind.Button, true, 0);
         // The name box comes last so the page still opens on its own first control. It sits at the
         // top left of the page, which is where the pointer finds it.
@@ -1175,6 +1166,28 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             ExportVariant(rows, ReadyKey, "PX_B_ReadyToExport.png");
             ExportVariant(rows, CancelBuildKey, "PX_B_CancelExport.png");
         }
+    }
+
+    // Beside the pattern list it edits.
+    private void AddPaintEdit(List<OriginalRow> rows, (float X, float Y, float Width, float Height) list)
+    {
+        if (_hangar is { PaintEditor: not null })
+        {
+            rows.Add(new OriginalRow(PaintEditKey, Lines.Text("paint.edit"), OriginalRowKind.TextButton,
+                list.X + list.Width + PaintEditGap, list.Y, PaintEditWidth, list.Height, true, 0, null));
+        }
+    }
+
+    private void EditPaint()
+    {
+        var build = _hangar!.Scratch;
+        _hangar.PaintEditor?.Invoke(PaintVisit.Of(build, job =>
+        {
+            if (job != null)
+            {
+                HangarFeature.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
+            }
+        }));
     }
 
     private void ExportVariant(List<OriginalRow> rows, string key, string art)
@@ -1207,14 +1220,14 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         AddStrip(screen, rows, InventorySellKey, OriginalRowKind.TextButton, _hangar.Saved.Count > 0, 0);
         if (_hangar.Wallet == null)
         {
-            // Wallet-free the removal is a delete, and there is nowhere to export to. The export
-            // door's own store is the one the shared pickers already read. So no Export row is
-            // built, Sell takes the delete word, and the Export strip carries the import instead.
-            Relabel(rows, InventorySellKey, DeleteLabel);
+            // Wallet-free the removal is a delete, since nothing was paid, and there is nowhere to
+            // export to. So Sell takes the delete word and the Export strip carries the import.
+            // That paper strip is 117 pixels wide, so its word stays short.
+            Relabel(rows, InventorySellKey, Lines.Text("hangar.delete"));
             AddStrip(screen, rows, InventoryExportKey, OriginalRowKind.TextButton, true, 0);
             if (rows.Count > 0 && rows[^1].Key == InventoryExportKey)
             {
-                rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = ImportLabel };
+                rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = Lines.Text("hangar.import") };
             }
         }
         else
@@ -1262,7 +1275,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             }
         }
 
-        _hangarListTop = Math.Clamp(_hangarListTop, 0, Math.Max(0, count - window));
+        // A grid's last row may be partial, so its top rounds up to a whole row, not down.
+        int lastTop = Math.Max(0, count - window);
+        _hangarListTop = Math.Clamp(_hangarListTop, 0, lastTop + ((list.Columns - (lastTop % list.Columns)) % list.Columns));
         _hangarListTop -= _hangarListTop % list.Columns;
         var up = StripArt(widget.Art, 3);
         var down = StripArt(widget.Art, 4);
@@ -1420,7 +1435,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 }
 
                 return PricedList(names, hangar.AirframeChosen ? hangar.AirframeRowOf(scratch) : -1,
-                    i => hangar.PickAirframe(i), hangar.BillWithAirframe);
+                    i => _ = hangar.PickAirframe(i), hangar.BillWithAirframe);
             case EngineDropKey:
                 var engines = new string[CustomPlaneDef.EngineNone + 1];
                 for (int i = 0; i < engines.Length; i++)
@@ -1430,14 +1445,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
                 return PricedList(engines, scratch.Engine, i => hangar.SetEngine(i), hangar.BillWithEngine);
             case PatternDropKey:
-                var patterns = hangar.WearablePatterns();
-                var labels = new string[patterns.Count];
-                for (int i = 0; i < labels.Length; i++)
-                {
-                    labels[i] = hangar.PatternLabel(patterns[i]);
-                }
-
-                return new HangarList(labels, IndexOf(patterns, scratch.PaintPattern), i => hangar.SetPattern(patterns[i]));
+                var paints = HangarFeature.PaintPicks(scratch, PaintJobs.Current);
+                return new HangarList(paints.Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToArray(),
+                    paints.ToList().IndexOf(HangarFeature.PaintOf(scratch)), i => HangarFeature.SetPaint(scratch, paints[i]));
             case InventoryPlanesKey:
                 var saved = new string[hangar.Saved.Count];
                 for (int i = 0; i < saved.Length; i++)
@@ -1457,8 +1467,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 units[i] = hangar.ArmourLabel(i);
             }
 
-            return PricedList(units, hangar.ArmourUnits(zone), i => hangar.SetArmour(zone, i),
-                i => hangar.BillWithArmour(zone, i));
+            return PricedList(units, hangar.ArmourUnits(zone), i => hangar.SetArmour(zone, i), i => hangar.BillWithArmour(zone, i));
         }
 
         if (OriginalWidgets.Indexed(key, "GN_D_GUN") is { } slot && slot < CustomPlaneDef.GunSlots)
@@ -1481,8 +1490,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 counts[i] = hangar.HardpointsLabel(i);
             }
 
-            return PricedList(counts, wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints,
-                i => hangar.SetHardpoints(wing, i), i => hangar.BillWithHardpoints(wing, i));
+            int fitted = wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints;
+            return PricedList(counts, fitted, i => hangar.SetHardpoints(wing, i), i => hangar.BillWithHardpoints(wing, i));
         }
 
         var tables = HangarPaintTables.Default;
@@ -1505,17 +1514,23 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 Swatch: i => Tint(tables.Resolve(colour, i)));
         }
 
+        // The player's own pictures follow the fifty stock decals, one tile each.
         if (OriginalWidgets.Indexed(key, "PT_D_DECALS") is { } decalSlot && decalSlot < HangarPaintTables.Slots)
         {
-            var decals = new string[HangarPaintTables.DecalCount];
+            const int stock = HangarPaintTables.DecalCount;
+            var own = UI.Hangar.DecalFolder.Current;
+            var decals = new string[stock + own.Pictures.Count];
             for (int i = 0; i < decals.Length; i++)
             {
-                string name = tables.DecalName(i);
+                string name = i < stock ? tables.DecalName(i) : own.Pictures[i - stock].Name;
                 decals[i] = name.Length == 0 ? i.ToString("00", CultureInfo.InvariantCulture) : name;
             }
 
+            int worn = own.IndexOf(hangar.CustomDecal(decalSlot));
             return new HangarList(
-                decals, hangar.Decal(decalSlot), i => hangar.SetDecal(decalSlot, i), Tile: i => i,
+                decals, worn >= 0 ? stock + worn : hangar.Decal(decalSlot),
+                i => _ = i < stock ? hangar.SetDecal(decalSlot, i) : hangar.SetCustomDecal(decalSlot, own.Pictures[i - stock].Pixels),
+                Tile: i => i < stock ? i : null, Picture: i => i >= stock && i - stock < own.Pictures.Count ? own.Pictures[i - stock].Shown : null,
                 Columns: HangarPaintTables.DecalGridColumns);
         }
 
@@ -1536,7 +1551,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         var plane = _hangar.Saved[_inventoryIndex];
         string question = _hangar.Wallet == null
-            ? $"This {_hangar.AirframeShortName(_hangar.AirframeRowOf(plane))} will be removed from your hangar.  {DeleteQuestion}"
+            ? Lines.Format("hangar.delete_question", _hangar.AirframeShortName(_hangar.AirframeRowOf(plane)))
             : _hangar.Strings.Format(700, _hangar.AirframeShortName(_hangar.AirframeRowOf(plane)), _hangar.Price(plane).Total.Cost);
         if (question.Length == 0)
         {
@@ -1615,19 +1630,23 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case NameFieldKey:
             case HubNameFieldKey:
-                // An edit box takes the focus and nothing else; the typing is the screen's.
+                // The hub's box renames the build with every keystroke and has no OK of its own.
+                // Enter there presses nothing, since READY would leave the tab.
                 return null;
             case NameDefaultsKey:
                 _hangarDefaults = !_hangarDefaults;
                 return null;
+            case NameFieldKey:
             case NameOkKey:
                 AcceptName();
                 return null;
             case NameCancelKey:
             case CancelBuildKey:
                 CancelHangar();
+                return null;
+            case PaintEditKey:
+                EditPaint();
                 return null;
             case SellPlanesKey:
                 _hangarOpen = null;
@@ -1828,13 +1847,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (hub.Widget("PX_T_AGILITY") is { } agility)
         {
-            lines.Add(new BoardLine("AGILITY:  " + Rating(bill.AgilityStars), agility.Int("X"), agility.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
+            lines.Add(new BoardLine(hangar.Strings.Word(1020, "AGILITY:") + "  " + Rating(bill.AgilityStars), agility.Int("X"), agility.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
             ComposeBar(hub, layers.Pictures, "PX_P_AD", bill.AgilityStars);
         }
 
         if (hub.Widget("PX_T_ARMOR") is { } armour)
         {
-            lines.Add(new BoardLine("ARMOR:  " + Rating(bill.ArmourStars), armour.Int("X"), armour.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
+            lines.Add(new BoardLine(hangar.Strings.Word(1019, "ARMOR:") + "  " + Rating(bill.ArmourStars), armour.Int("X"), armour.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
             ComposeBar(hub, layers.Pictures, "PX_P_SI", bill.ArmourStars);
         }
     }
@@ -1893,9 +1912,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // The 2D picture's own rectangle, which the live one takes under Enhanced: the corner the
     // panes share and the blueprint's size. Null under Original, off the hub, or with no blueprint
-    // art to size it by.
+    // art to size it by. A paint job has no 2D art, so a plane wearing one is live under Original too.
     private (float X, float Y, float Width, float Height)? PreviewRect() =>
-        GraphicsMode.Enhanced && IsHub && _hangar is { IsOpen: true }
+        IsHub && _hangar is { IsOpen: true } && (GraphicsMode.Enhanced
+                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarFeature.PaintOf(_hangar.Scratch).Job != null))
             && _host.Measure($"PX_{_hangar.StockIdOfRow(FocusedAirframe())}_BLUEPRINT.TGA") is { } size
             ? (PlaneX, PlaneY, size.Width, size.Height)
             : null;
@@ -2128,7 +2148,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         var lines = layers.Lines;
         AddHangarText(screen, lines, "HA_T_TITLE", HubTitleFont, BoardInk.Heading);
         AddHangarText(screen, lines, "HA_T_PROMPT", HubLabelFont, BoardInk.Row,
-            hangar.Wallet == null ? DeletePrompt : null);
+            hangar.Wallet == null ? Lines.Text("hangar.delete_prompt") : null);
         if (_inventoryIndex >= 0 && _inventoryIndex < hangar.Saved.Count)
         {
             var plane = hangar.Saved[_inventoryIndex];
@@ -2143,8 +2163,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             // there and none to HA_T_PILOTPLANE, which the shipped build authors and never draws.
             // The wide row starts the line inside the box and wraps it onto the pull-down.
             InventoryLine(screen, lines, "HA_T_PLANE", PlaneLine(hangar, plane), HubLabelFont, InventoryPlaneRow);
-            InventoryLine(screen, lines, "HA_T_AGILITYP", "AGILITY: " + Rating(bill.AgilityStars), HubTextFont);
-            InventoryLine(screen, lines, "HA_T_ARMORP", "ARMOR: " + Rating(bill.ArmourStars), HubTextFont);
+            InventoryLine(screen, lines, "HA_T_AGILITYP", hangar.Strings.Word(1020, "AGILITY:") + " " + Rating(bill.AgilityStars), HubTextFont);
+            InventoryLine(screen, lines, "HA_T_ARMORP", hangar.Strings.Word(1019, "ARMOR:") + " " + Rating(bill.ArmourStars), HubTextFont);
             // ⚠ Draw no Value row without a wallet. A sale is what 1258 prices, and a plane built on
             // the export door is never bought, so it is deleted rather than sold. What the cabin path
             // supplies and this one cannot is left out, never invented (docs/org/menu-inventory.md).
@@ -2208,6 +2228,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 return;
             case OriginalRowKind.Dropdown:
                 ComposeHangarDropdown(row, focused, pressed, index, layers);
+                return;
+            case OriginalRowKind.TextButton when row.Key == PaintEditKey:
+                if (focused)
+                {
+                    layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, pressed ? 0.25f : 0.10f));
+                }
+
+                layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, 1f, Border: true));
+                layers.Lines.Add(new BoardLine(row.Label, row.X, row.Y + CaretInset, row.Width, HubItemFont, BoardInk.Row, index, Justify: BoardJustify.Center));
                 return;
             case OriginalRowKind.TextButton when row.Art != null && TabOf(row.Key) == _host.Screen:
                 // The standing tab is latched, not gated. It draws its depressed frame in that
@@ -2287,11 +2316,22 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 layers.Pictures.Add(new BoardPicture(sheet, row.X + 2f, row.Y + ((row.Height - tileSize.Height) / 2f), tile));
                 return;
             }
+
+            if (list.Picture?.Invoke(list.Current) is { } picture)
+            {
+                float side = DecalArt() is { } stockSheet ? StripSize(stockSheet, DecalTile, DecalTile).Height : DecalTile;
+                layers.Pictures.Add(OwnDecal(picture, row.X + 2f, row.Y + ((row.Height - side) / 2f), side));
+                return;
+            }
         }
 
         layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, row.Y + 1f, Math.Max(1f, row.Width - arrowWidth - 6f), HubItemFont,
             focused ? BoardInk.RowFocused : BoardInk.Row, index));
     }
+
+    // A player's own decal picture drawn as a square tile of the stock tiles' side.
+    private BoardPicture OwnDecal(Godot.Image picture, float x, float y, float side) =>
+        new(new BoardArt(BoardArtLibrary.Held, "own decal", 1, picture), x, y, Width: side, Height: side);
 
     // The decal sheet, the paint section's own fifty-frame pane.
     private BoardArt? DecalArt()
@@ -2341,7 +2381,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (top < bottom)
         {
-            panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0xE6, 0xDA, 0xBE, 0.97f));
+            panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0xE6, 0xDA, 0xBE, grid != null ? 1f : 0.97f));
             panelFills.Add(new BoardFill(left, top, panelWidth, bottom - top, 0, 0, 0, 1f, Border: true));
         }
 
@@ -2375,6 +2415,18 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             if (index >= 0 && list.Swatch?.Invoke(index) is { } swatch)
             {
                 panelFills.Add(new BoardFill(item.X + 2f, item.Y + 2f, item.Width - 4f, item.Height - 4f, swatch.R, swatch.G, swatch.B));
+                continue;
+            }
+
+            if (index >= 0 && list.Picture?.Invoke(index) is { } picture)
+            {
+                float side = grid?.Tile ?? (sheet != null ? StripSize(sheet, DecalTile, DecalTile).Height : DecalTile);
+                panelPictures.Add(OwnDecal(picture, item.X, item.Y + (grid == null ? (item.Height - side) / 2f : 0f), side));
+                if (grid == null)
+                {
+                    panelLines.Add(new BoardLine(item.Label, item.X + side + 6f, item.Y + 2f, Math.Max(1f, item.Width - side - 8f), DescFont, BoardInk.Row, i));
+                }
+
                 continue;
             }
 
@@ -2458,12 +2510,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // One dropdown's list, its standing pick, and what picking one does. A row draws a swatch or
     // decal tile in place of words where the list has one. The list also carries what the build
-    // would cost and weigh with a row taken. A list whose rows change nothing priced carries no
-    // bill. Columns over one makes the open list a grid, which the decal picker alone is. Its
-    // window scrolls a row of Columns at a time, and its flat index is the grid's own row *
-    // Columns + column.
+    // would cost and weigh with a row taken; a list changing nothing priced carries no bill. Columns
+    // over one makes the decal picker's grid, scrolled a row of Columns at a time.
     private sealed record HangarList(
         IReadOnlyList<string> Items, int Current, Action<int> Select,
         Func<int, BoardTint?>? Swatch = null, Func<int, int?>? Tile = null,
-        Func<int, HangarBill>? BillWith = null, int Columns = 1);
+        Func<int, HangarBill>? BillWith = null, int Columns = 1, Func<int, Godot.Image?>? Picture = null);
 }

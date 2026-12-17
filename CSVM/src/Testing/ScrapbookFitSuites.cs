@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;

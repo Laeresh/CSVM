@@ -32,9 +32,13 @@ public static class WordSettings
         GlobalIlluminationSetting.Lookup,
         SpeedWispsSetting.Lookup,
         FlagMarksSetting.Lookup,
+        OthersDecalsSetting.Lookup,
         ReduceFlashingSetting.Lookup,
+        HeadTrackingSetting.Lookup,
         SpyglassScaleSetting.Lookup,
         BracketScaleSetting.Lookup,
+        InstrumentsSetting.Lookup,
+        HorizonGaugeSetting.Lookup,
     };
 
     /// <summary>The panes the running session draws, which a fallback may read. 1 until

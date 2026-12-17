@@ -72,6 +72,176 @@ internal static class HdModelSwapSuites
         new[] { 0, 1, 5, 4 },
     };
 
+    [Suite("hd-model-livery",
+        "a model pack's paint for an airframe under planes/<model>/, over a crimson.rof of four patterns, per material and "
+        + "pattern: paint/PATA/sui_wing.BM beats every tint under PATA, paint/PATD/sui_wing.mask.png beats the all-pattern "
+        + "paint/sui_wing.mask.png under PATD alone, which beats rig.json's tint block on sui_wing alone, the block paints its "
+        + "other material sui_fin in place of crimson.rof's .BM, an uncovered skin keeps crimson.rof's .BM, and the "
+        + "airframe's own paint keeps a pattern that ships none of its skins from missing it")]
+    internal static void PackLivery(TestContext ctx)
+    {
+        TextureSet texturesPath = ctx.ChapterTextures(Chapter);
+        ctx.RequireData(texturesPath, $"{Chapter} textures");
+        using var textures = new TextureArchive(texturesPath);
+        string root = Path.Combine(ctx.ScratchDir, "hd-model-livery");
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        const string Node = "suite_livery_plane";
+        string folder = Path.Combine(root, "HDModels", "pack", "planes", Node);
+        string paint = Path.Combine(folder, "paint");
+        Directory.CreateDirectory(Path.Combine(paint, "PATA"));
+        Directory.CreateDirectory(Path.Combine(paint, "PATD"));
+        File.WriteAllBytes(Path.Combine(paint, "PATA", "sui_wing.BM"), FlatBm(4, 0));
+        SavePng(Path.Combine(paint, "PATD"), "sui_wing.mask.png", Image.Format.Rgb8, new Color(0f, 1f, 1f));
+        SavePng(paint, "sui_wing.mask.png", Image.Format.Rgb8, new Color(1f, 1f, 0f));
+        SavePng(folder, "mask.png", Image.Format.Rgb8, new Color(0f, 1f, 0f));
+        SavePng(folder, "detail.png", Image.Format.L8, Color.Color8(128, 128, 128));
+        File.WriteAllText(Path.Combine(folder, "rig.json"),
+            """{ "tint": { "mask": "mask.png", "detail": "detail.png", "materials": ["sui_wing", "sui_fin"] } }""");
+        var rof = new Dictionary<string, byte[]>();
+        foreach (string file in new[] { "PATA/sui_wing", "PATA/sui_tail", "PATB/sui_wing", "PATB/sui_fin", "PATB/sui_tail", "PATD/sui_wing", "PATC/oth_wing" })
+        {
+            rof[$"ASSETS/GRAPHICS/{file}.BM"] = FlatBm(4, 2);
+        }
+        var library = PatternLibrary.Load(RofFiles.Of(rof));
+        using var pack = HdModels.Open(root, "HDModels");
+        var livery = AirframeLivery.FromPack(pack, Node);
+        ctx.Check(livery?.Tint != null, $"the pack's livery for {Node} loads with its tint");
+        var baseImage = Image.CreateEmpty(4, 4, false, Image.Format.Rgba8);
+        baseImage.Fill(new Color(0.2f, 0.2f, 0.2f));
+        var original = TextureUpload.Create(baseImage);
+        PlanePainter Painter(string pattern, AirframeLivery? with) => new(textures, library,
+            new PaintScheme { Pattern = pattern, Color1 = new Color(1f, 0f, 0f), Color2 = new Color(0f, 1f, 0f), Color3 = new Color(0f, 0f, 1f) },
+            "sui", with);
+        string Painted(string pattern, string skin, AirframeLivery? with) =>
+            Painter(pattern, with).Substitute(skin, original)?.GetImage()?.GetPixel(1, 1).ToHtml(false) ?? "none";
+        foreach (var (pattern, skin, with, want, what) in new[]
+        {
+            ("pata", "sui_wing", livery, "ff0000", "paint/PATA's .BM (colour 1) over every tint and crimson.rof"),
+            ("patd", "sui_wing", livery, "008080", "paint/PATD's part mask (half colour 2, half colour 3) over the all-pattern one"),
+            ("patb", "sui_wing", livery, "808000", "the all-pattern part mask (half colour 1, half colour 2) over the tint block"),
+            ("patb", "sui_fin", livery, "00ff00", "the tint block (colour 2) over crimson.rof, no part mask reaching it"),
+            ("patb", "sui_tail", livery, "0000ff", "crimson.rof's .BM (colour 3) on a skin the pack does not paint"),
+            ("pata", "sui_wing", null, "0000ff", "crimson.rof's .BM (colour 3) without the pack"),
+        })
+        {
+            string got = Painted(pattern, skin, with);
+            ctx.Check(got == want, $"{skin} under {pattern} paints {want}, {what}: got {got}");
+        }
+
+        ctx.Check(!Painter("patc", livery).PatternMissesAircraft && Painter("patc", null).PatternMissesAircraft,
+            $"PATC ships no sui skin, yet the airframe's own paint keeps it from missing the aircraft");
+    }
+
+    /// <summary>A uniform <c>.BM</c> (<see cref="PaintBitmap"/>) of side <paramref name="size"/>: full shading,
+    /// every texel in colour slot <paramref name="slot"/> (0-2), no overlay.</summary>
+    internal static byte[] FlatBm(int size, int slot) => FlatBm(size, size, slot);
+
+    /// <summary><see cref="FlatBm(int, int)"/> of <paramref name="width"/> by <paramref name="height"/>, each below 256.</summary>
+    internal static byte[] FlatBm(int width, int height, int slot)
+    {
+        int n = width * height;
+        var bytes = new byte[4 + (6 * n)];
+        bytes[0] = (byte)height;
+        bytes[2] = (byte)width;
+        Array.Fill(bytes, (byte)255, 4, 3 * n);
+        Array.Fill(bytes, (byte)255, 4 + ((3 + slot) * n), n);
+        return bytes;
+    }
+
+    [Suite("paint-skin-alpha",
+        "a painted skin keeps the original skin's alpha at 1x, 2x and 4x: over a hand-made 8x4 cut-out, an 8-bit "
+        + "ramp and a 4-bit ramp, every painted texel carries the alpha of the original texel it lies in, the cut-out "
+        + "holds 0 and 255 alone, the mip level at the original's size equals the 1x skin's alpha, and the 4-bit ramp is cut to its "
+        + "top nibble under faithful graphics alone. An opaque original, and a size that is no "
+        + "whole multiple of the original's (half, 1.5x, twice as wide alone), paint opaque")]
+    internal static void PaintedAlpha(TestContext ctx)
+    {
+        const int Width = 8, Height = 4;
+
+        // No two rows or columns alike, so a flipped or shifted copy fails.
+        static byte Cut(int i) => (byte)(i % Width > i / Width ? 255 : 0);
+        static byte Ramp(int i) => (byte)(i * 8);
+        TextureImage Skin(string name, TextureArchive.AlphaClass alpha, int flags, Func<int, byte> at)
+        {
+            var pixels = new byte[Width * Height * 4];
+            for (int i = 0; i < Width * Height; i++)
+            {
+                pixels[(i * 4) + 3] = at(i);
+            }
+
+            return new TextureImage(name, null, Width, Height, alpha, flags, true, pixels);
+        }
+
+        // Render-flags bit 3 is the 8-bit alpha upload (docs/org/textures.md).
+        using var textures = new TextureArchive(new TextureSet("probe", new[]
+        {
+            Skin("sui_cut", TextureArchive.AlphaClass.Full, 0, Cut),
+            Skin("sui_soft", TextureArchive.AlphaClass.Full, 8, Ramp),
+            Skin("sui_four", TextureArchive.AlphaClass.Full, 0, Ramp),
+            new TextureImage("sui_flat", null, Width, Height, TextureArchive.AlphaClass.None, 0, false, new byte[Width * Height * 3]),
+        }));
+        PlanePainter Painter(int w, int h) => new(textures, PatternLibrary.Empty, new PaintScheme { Pattern = "pata" }, "sui",
+            new AirframeLivery(null, new[] { "sui_cut", "sui_soft", "sui_four", "sui_flat" }.Select(s => $"paint/PATA/{s}.BM"), _ => FlatBm(w, h, 0)));
+        static byte[] Alpha(Image image, int level)
+        {
+            var data = image.GetData();
+            int start = (int)image.GetMipmapOffset(level);
+            return Enumerable.Range(0, Math.Max(1, image.GetWidth() >> level) * Math.Max(1, image.GetHeight() >> level))
+                .Select(i => data[start + (i * 4) + 3]).ToArray();
+        }
+
+        void Check(ImageTexture? painted, string skin, int scale, Func<int, byte> want, string when)
+        {
+            using var image = painted?.GetImage();
+            if (image == null || image.GetWidth() != Width * scale || image.GetHeight() != Height * scale)
+            {
+                ctx.Check(false, $"{skin} {when} paints at {scale}x, got {image?.GetWidth()}x{image?.GetHeight()}");
+                return;
+            }
+
+            var alpha = Alpha(image, 0);
+            int wrong = Enumerable.Range(0, alpha.Length)
+                .Count(i => alpha[i] != want((i / image.GetWidth() / scale * Width) + (i % image.GetWidth() / scale)));
+            ctx.Check(wrong == 0, $"{skin} {when} at {scale}x carries the original's alpha, {wrong} of {alpha.Length} texels differ");
+            int level = scale == 4 ? 2 : scale - 1;
+            var small = Alpha(image, level);
+            ctx.Check(small.SequenceEqual(Enumerable.Range(0, Width * Height).Select(want)),
+                $"{skin} {when} at {scale}x has the 1x skin's alpha on mip level {level}: {string.Join(' ', small)}");
+        }
+
+        static byte Nibble(int i) => (byte)((Ramp(i) >> 4) * 17);
+        bool standing = GraphicsMode.Enhanced;
+        try
+        {
+            foreach (int scale in new[] { 1, 2, 4 })
+            {
+                GraphicsMode.Set(false);
+                var painter = Painter(Width * scale, Height * scale);
+                Check(painter.Substitute("sui_cut", textures.Find("sui_cut")), "sui_cut", scale, Cut, "faithful");
+                Check(painter.Substitute("sui_soft", textures.Find("sui_soft")), "sui_soft", scale, Ramp, "faithful");
+                Check(painter.Substitute("sui_four", textures.Find("sui_four")), "sui_four", scale, Nibble, "faithful");
+                Check(painter.Substitute("sui_flat", textures.Find("sui_flat")), "sui_flat", scale, _ => 255, "faithful");
+                GraphicsMode.Set(true);
+                Check(Painter(Width * scale, Height * scale).Substitute("sui_four", textures.Find("sui_four")), "sui_four", scale, Ramp, "enhanced");
+            }
+
+            foreach (var (w, h) in new[] { (Width / 2, Height / 2), (Width * 3 / 2, Height * 3 / 2), (Width * 2, Height) })
+            {
+                using var image = Painter(w, h).Substitute("sui_cut", textures.Find("sui_cut"))?.GetImage();
+                ctx.Check(image?.GetWidth() == w && image.GetHeight() == h && Alpha(image, 0).All(a => a == 255),
+                    $"a {w}x{h} skin over the {Width}x{Height} cut-out paints opaque at its own size");
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(standing);
+        }
+    }
+
     [Suite("hd-model-swap",
         "a model pack replacement swaps the mesh SceneBuilder draws for a world node by its chapter key, "
         + "a plane node by its airframe key and a flyout body node by its bare name; each keeps its "
@@ -554,7 +724,7 @@ internal static class HdModelSwapSuites
         {
             var a = plain.CockpitInterior!;
             var b = scaled.CockpitInterior!;
-            ctx.Check(b.Transform.IsEqualApprox(PlaneBuilder.StereoMount(scaled.CockpitCameraOffset, PlaneBuilder.InteriorScale * factor))
+            ctx.Check(b.Transform.IsEqualApprox(PlaneBuilder.InteriorMount(scaled.CockpitCameraOffset, PlaneBuilder.InteriorScale * factor))
                     && scaled.ReplacedPlateTriangles == plain.ReplacedPlateTriangles && plain.ReplacedPlateTriangles > 0,
                 $"scaled: the round trip with the table mounts at {factor} times InteriorScale and cuts its plate the same");
             var glassA = a.GetNodeOrNull<Node3D>(CockpitTransplant.GlassName);
@@ -616,7 +786,8 @@ internal static class HdModelSwapSuites
     // Every triangle the interior's meshes draw, the reticle overlay's left out.
     private static int Triangles(Node3D interior) =>
         interior.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>()
-            .Where(mi => mi.Name.ToString() != "gunsight_reticle").Select(mi => mi.Mesh).OfType<ArrayMesh>()
+            .Where(mi => mi.Name.ToString() != "gunsight_reticle"
+                && mi.GetParent().Name.ToString() is not (CockpitInstruments.CompassName or CockpitInstruments.HorizonName)).Select(mi => mi.Mesh).OfType<ArrayMesh>()
             .Sum(mesh => Enumerable.Range(0, mesh.GetSurfaceCount()).Sum(s =>
                 (mesh.SurfaceGetArrayIndexLen(s) is > 0 and var index ? index : mesh.SurfaceGetArrayLen(s)) / 3));
 
@@ -1574,6 +1745,13 @@ internal static class HdModelSwapSuites
     private static string Hulls(Node3D plane) =>
         string.Join("|", PlaneCollider.Build(plane)?.Parts.Select(p => $"{p.Name}@{p.Local.Origin}:{string.Join(";", p.Hull.Points)}")
             ?? Array.Empty<string>());
+
+    private static void SavePng(string folder, string name, Image.Format format, Color colour)
+    {
+        var image = Image.CreateEmpty(2, 2, false, format);
+        image.Fill(colour);
+        image.SavePng(Path.Combine(folder, name));
+    }
 
     private static MeshInstance3D? MeshChild(Node3D? node) => node?.GetNodeOrNull<MeshInstance3D>("mesh");
 

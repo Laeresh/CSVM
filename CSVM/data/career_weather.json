@@ -1,0 +1,84 @@
+{
+  "C1": {
+    "night": false,
+    "weather": [
+      {
+        "mission": "M02",
+        "label": "clear, bright"
+      },
+      {
+        "mission": "M04",
+        "label": "clear"
+      },
+      {
+        "mission": "M05",
+        "label": "clear, bright"
+      }
+    ]
+  },
+  "C1B": {
+    "night": true,
+    "weather": [
+      {
+        "mission": "M03",
+        "label": "bright"
+      }
+    ]
+  },
+  "C1C": {
+    "night": false,
+    "weather": [
+      {
+        "mission": "M01",
+        "label": "bright"
+      }
+    ]
+  },
+  "C2": {
+    "night": false,
+    "weather": [
+      {
+        "mission": "M02",
+        "label": "bright"
+      },
+      {
+        "mission": "M01",
+        "label": "bright"
+      },
+      {
+        "mission": "M03",
+        "label": "bright"
+      }
+    ]
+  },
+  "C2B": {
+    "night": false,
+    "weather": [
+      {
+        "mission": "M04",
+        "label": "bright"
+      }
+    ]
+  },
+  "C3": {
+    "night": false,
+    "weather": []
+  },
+  "C4": {
+    "night": false,
+    "weather": [
+      {
+        "mission": "M01",
+        "label": "fog"
+      },
+      {
+        "mission": "M05",
+        "label": "rain, fog"
+      }
+    ]
+  },
+  "C5": {
+    "night": true,
+    "weather": []
+  }
+}

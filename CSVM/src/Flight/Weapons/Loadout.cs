@@ -587,6 +587,12 @@ public sealed class Loadout
             hardpoint.MinRangeM = WingmanMinRangeM;
             hardpoint.MaxRangeM = WingmanMaxRangeM;
             hardpoint.RefireSeconds = WingmanOrdnanceRefireS;
+
+            // ⚠ An AI pilot carries no bomb: its rocketeer would loose one at an aircraft. The pylon flies empty.
+            if (hardpoint.Weapon.IsBomb)
+            {
+                hardpoint.Capacity = hardpoint.Ammo = 0;
+            }
         }
 
         return loadout;

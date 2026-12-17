@@ -6,6 +6,13 @@ One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traf
 
 Traps do not live here; the rule is in `docs/architecture.md`.
 
+## src/Utils/CullLayers.cs
+The visual-layer bits shared across the world build, effects and the display rig: the Enhanced sun,
+the spyglass sun, the flat-sea marker, layer 1, the headset layer, the head overlay and the world
+flare band. They live here so `Mech3` and `Effects` can name them without depending on
+`Display.SplitScreen`, which keeps the private per-player, own-airframe and first-person bands and
+builds the masks.
+
 ## src/Utils/HoldToRepeat.cs
 Tap-versus-hold timing for a single button: `Press` arms the timer, `Tick(dt)` returns true once
 the initial delay has elapsed and then once per repeat interval until `Release`. A zero repeat
@@ -25,7 +32,8 @@ The session's simulation clock: `BeginFrame(wallDelta)` sets `Steps` and `Dt`, a
 turns those into requests to `SessionSimulation`, so pausing, single-stepping and fixed-dt replay
 all enter through one ordered step. Modes are Realtime, FixedAccum (the interactive anim lab) and
 FixedStep (scripted runs and `--det`); `Halted`, `SimHeld`, `AuthoredAnimationHeld` and
-`StartHeld` (a network flight waiting for every machine to load) are orthogonal holds, each carrying its own rule at its own field. Published as `GameClock.Current`,
+`StartHeld` (a network flight waiting for every machine to load) are orthogonal holds, each carrying its own rule at its own field. `HeldDt` is the time a frame
+still spends while a pause or a cutscene hold stops the step. Published as `GameClock.Current`,
 session-scoped and nulled on teardown, where null reads as the raw frame delta. Read
 `RenderPoses.cs` for the render half of the same tick and `ShaderTime.cs` for the shaders' view.
 
@@ -38,6 +46,21 @@ one gate and one fraction: a node writer calls `Record(node)` right after writin
 coordinates (`Projectile`'s rounds) reads `Fraction` and interpolates its own pair. `Restore(tick)`
 opens every physics callback, so nothing the simulation seeds from a node's transform can observe
 a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
+
+## src/Utils/LineBreaks.cs
+Where a line of text may break. A space is always a break; between two characters where either is
+Japanese or Chinese (U+2E80 and up) is one too, since the localized game data writes those without
+spaces. The kinsoku rules hold a closing mark or small kana off the start of a line and an opening
+bracket off its end. `ComposedBoardView` (newspapers, briefings, map objectives) and `SubtitleLine`
+wrap greedily over these pieces.
+
+## src/Utils/Lines.cs
+The remake's own player-facing lines: `Lines.Text("lobby.team_first")` reads `team_first` from
+`CSVM/data/text/<language>/lobby.json`, `Lines.Format` fills its `{0}` slots, and `Lines.Texts` reads
+a list. The launch binds the language from the install's string table
+([`src/Mech3/UiStrings.cs`](Mech3.md)), the system's language only while there are no game files. A
+line the language lacks reads in English, so a new language is a new folder and one arm in `Use` and
+`OfResource`. The original's own rows come from `UiStrings` and `Messages` instead.
 
 ## src/Utils/Log.cs
 The diagnostic log: `Log.Info("world", $"…")` and its `Warn` / `Error` / `Debug` siblings over a
@@ -393,7 +416,7 @@ the saved `vegetationQuality` word, the `graphics.vegetationQuality` key, then `
 `FallbackFor(integrated, panes)`: `original` on an integrated GPU (the Steam Deck) drawing two or more panes, under
 `default_integrated_gpu_panes`, and `rich` otherwise, whatever the OS. A splitscreen session resolves it again (`WordSettings.FollowPanes`).
 The clutter reads `RichOn`, the word and the Enhanced mode together, never the word alone, so the faithful path stays Original.
-A live change runs `EnhancedLook.ApplyVegetationQuality`, which has `Launch/VegetationStage.cs` recut the clutter and the map edge's copies
+A live change runs `EnhancedLook.FollowWordSettings`, which has `Launch/VegetationStage.cs` recut the clutter and the map edge's copies
 (`Follow`); a mode switch recuts them too. The VIDEO page shows it as the Vegetation dropdown under View Distance.
 
 ## src/Utils/VegetationModelsSetting.cs
@@ -402,7 +425,7 @@ How far the Rich vegetation draws its near 3D models (`Mech3/VegetationModels.cs
 `veryfar` and `extreme` also push the Rich cards' fade, their cells' ranges, the clump handover and C3's crown models out 1.5x or 2x
 (`VegetationModels.Reach`), so the models stand where cards still draw; other clutter keeps the View Distance fade. It resolves as `VegetationQualitySetting` does: `--vegetation-models=`,
 the saved `vegetationModels` word, the `graphics.vegetationModels` key, then `near` on every machine and under `--det`, the Steam Deck
-included. A live change runs `EnhancedLook.ApplyVegetationModels`, which recuts the clutter with no rebuild: the model cells drop
+included. A live change runs `EnhancedLook.FollowWordSettings`, which recuts the clutter with no rebuild: the model cells drop
 or stand and take the word's range, the cards and models take its band. The VIDEO page shows it as the 3D Scenery dropdown under
 Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/CityModels.cs`).
 
@@ -433,12 +456,42 @@ Whether a Capture the Flag pane marks the flags and bases that matter beside its
 `--flag-marks=`, the saved `flagMarks` word, the `hud.flagMarks` key, then `on`. It has no live-apply hook: the HUD
 reads `Drawn` every frame. The GAME OPTIONS page shows it as the Flag Markers checkbox under Keep Camera Zoom.
 
+## src/Utils/OthersDecalsSetting.cs
+Whether other players' own decal pictures and paint jobs are drawn: `show` or `hide`, a remake-only option. It resolves as
+`FlagMarksSetting` does: `--others-decals=`, the saved `othersDecals` word, the `net.othersDecals` key, then
+`show`. `Launch/SeatFields.SeatBuildFor` reads `Hidden` as it builds another seat's plane, which then wears
+its stock decals and the Fortune pattern. `Net/NetPaintShare.cs` then fetches no paint for this player. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
+
+## src/Utils/InstrumentsSetting.cs
+Which heading tape, cockpit compass and cockpit horizon are drawn: `new` (CSVM's own) or `original`, a remake-only
+option. It resolves as `FlagMarksSetting` does: `--instruments=`, the saved `instruments` word, the
+`hud.instruments` key, then `new`, so a `--det` run draws the new ones. The HUD and the cockpit read `OwnDrawn` every
+frame. The GAME OPTIONS page shows it as the Instruments dropdown under HUD Layout.
+
+## src/Utils/HorizonGaugeSetting.cs
+The artificial horizon of the outside views: `off`, `horizon` or `horizonCompass`, a remake-only aid. It resolves as
+`FlagMarksSetting` does: `--horizon-gauge=`, the saved `horizonGauge` word, the `hud.horizonGauge` key, then
+`horizon`. `Drawn` shows the gauge; `Ring` adds its heading ring and hides the tape. The GAME OPTIONS page shows it
+as the Horizon Gauge dropdown under Instruments.
+
+## src/Utils/AimAssistSetting.cs
+The gun aim assist level, `AimAssistLevel` Off, Original or Strong, and its words `off`, `original` and `strong`.
+It is no registered word setting: the level reaches each human seat through the spec (`--aim-assist=`, then the
+saved `aimAssist` word, which `--det` ignores, then `original`) and a pause apply. The GAME OPTIONS page shows it as
+the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.FireDirection`.
+
 ## src/Utils/ReduceFlashingSetting.cs
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:
 `--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply
 hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash or a round in flight, and
 `Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. The
 GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
+
+## src/Utils/HeadTrackingSetting.cs
+The Head Tracking option: `off` or `on`. It resolves as `ReduceFlashingSetting` does: `--head-tracking=`, the saved
+`headTracking` word, the `headLook.tracking` key, then `off`. It also names `headLook.trackingPort` (4242), the loopback port
+`Flight/Camera/OpentrackReceiver.cs` binds. It has no live-apply hook: the cockpit head reads `Active` every frame through
+`OpentrackReceiver.SharedAim`. The GAME OPTIONS page shows it as the Head Tracking checkbox under Reduce Flashing.
 
 ## src/Utils/ShadowDistanceSetting.cs
 How far the Enhanced sun casts: `normal` (the zone's shadow distance, where its haze begins), `far` (1.5 times it) or `extreme`
@@ -483,7 +536,7 @@ other rebuild. The VIDEO page shows it as the Ground Cover dropdown under 3D Sce
 ## src/Utils/ViewportQuality.cs
 What `AntiAliasingSetting` and `RenderScaleSetting` write on a 3D viewport, gathered here because
 there are four viewports to write them on: the root viewport `Launch/Launcher.cs` owns, and the SubViewports
-`Flight/Hud/CockpitOverlay.cs`, `Flight/Camera/SpyglassView.cs` and `UI/Boards/SplitScreen.cs` build. `Apply` runs once per viewport at
+`Flight/Hud/CockpitOverlay.cs`, `Flight/Camera/SpyglassView.cs` and `Display/SplitScreen.cs` build. `Apply` runs once per viewport at
 construction and remembers it weakly; `ReapplyAll` writes the settings resolved now on every one still alive (a live mode switch, an Options apply). FXAA and SMAA go to `ScreenSpaceAA`, TAA to `UseTaa`. Below native the scale runs through
 `Scaling3DModeEnum.Fsr2` under `fsr2` and `Fsr` otherwise, and above native through `Bilinear`, the one mode Godot
 supersamples in. At native only `fsr2` writes a scaling mode, `Fsr2` at 1.0, which runs as anti-aliasing alone. `off` at
@@ -536,6 +589,12 @@ the `--det` guard. `Resolve` layers the saved `resolution` over the list, a size
 nearest, which would hand the player an aspect ratio they did not pick; a `Pinned` mode, which borderless is, takes the fallback whatever is saved, and both
 Options screens draw the size row dead under it. `Apply` sizes only a windowed window and re-centres it, a resize growing off-screen; Godot's exclusive
 fullscreen keeps the screen's size on Windows and switches no display mode, so the chosen size becomes the render target through `Window.ContentScaleSize`.
+
+## src/Utils/ModFolders.cs
+`Existing` resolves a mod folder name to the folders that exist, in load order. `Mods/<name>` also
+reads the older `<name>` beside `Mods`, first, so a file in `Mods` wins; any other name is one folder.
+`PackIndex.cs`, `Subtitles.cs` and `UI/Hangar/DecalFolder.cs` read through it. Coverage:
+`CSVM.Tests/ModFoldersTests.cs`.
 
 ## src/Utils/MonitorSetting.cs
 The screen the window sits on. `Screens` labels the machine's screens one per index, "Screen 0 (1920x1080)"
@@ -611,9 +670,10 @@ placement rides beside it as `hudLayoutCustom` (`HudLayout.cs`'s spelling). `Sav
 
 ## src/Utils/HudLayout.cs
 A stored HUD layout, immutable: one `HudPlacement` per `HudElement` (the two dial columns, the
-compass tape, the throttle plate), each an anchor per axis (`HudAnchor`: start, centre, end of the
+heading tape, the throttle plate, the horizon gauge), each an anchor per axis (`HudAnchor`: start, centre, end of the
 reading box, or of the pane for a `PaneRelative` custom layout) and an offset in 1440p reference pixels. `Format` and `TryParse` are the options file's
-spelling; a hand-edited one that does not parse reads as never saved. The pixels are
+spelling; a hand-edited one that does not parse reads as never saved, and one without a gauge reads with it at
+`GaugePlace`, so a layout saved by an earlier build keeps its placement. The pixels are
 `Flight/Hud/HudLayoutPlacement.cs`'s.
 
 ## src/Utils/SoundModeSetting.cs
@@ -640,6 +700,13 @@ search radius takes the cascade's world-space near plane against a view-space de
 drawn in the main world, pays at every pixel: at 3072x3264 per eye Ultra cost 20-43 ms where `low` costs 5.7-6.3. A setting's
 own flag beats the profile, `--xr-quality=flat` keeps the flat words, `--xr-foveation=on` sets the root's VRS mode to XR
 (about -0.9 ms at 3072x3264, but the night city's window textures drop toward coarser mips at each eye's edge, hence off). The shadow trap is `docs/verification.md` PERF-49.
+## src/Utils/WindowResizeGuard.cs
+Stands before the engine's window procedure on Windows and lets the render thread finish before the window takes a new size.
+Godot 4.7 writes the surface's size from the window's thread without a lock (`RenderingContextDriverVulkan::surface_set_size`), and
+`RenderingDevice::draw_list_begin_for_screen` reads it after the frame's image is acquired, so a window that grows in between is drawn
+past its image ("WIDTH CT Violation" in the Windows event log, then a lost device). `Launcher` installs it once the window has its
+launch size and removes it first thing at teardown. `render-thread-handoffs` checks it.
+
 ## src/Utils/ScriptedWindow.cs
 Win32-only window hiding for scripted runs: `ScriptedWindow.Hide()` calls `ShowWindow(SW_HIDE)` on
 the native window handle. Fully static, one call site in `Launcher._Ready` right after the `--det`
@@ -656,14 +723,17 @@ distinct from never set, and a JSON-kind check for the switch, `bool?` for the s
 directory (`DirectoryOverride`), so no suite touches the player's file; `Launch/LiveSettings.cs`'s `Persist` (the menu's Options apply and the pause leaf's) and those boxes' OK are its writers.
 
 ## src/Utils/AtomicFile.cs
-Whole-file replacement for player data: `WriteAllText` writes BOM-less UTF-8 to `<path>.tmp`, then
-one `File.Move` with overwrite puts it over the target. A kill or a full disk mid-write therefore
-leaves the previous file, or none on a first save, never a truncated one, which `File.WriteAllText`
+Whole-file replacement for player data: `WriteAllText` writes BOM-less UTF-8 to `<path>.tmp` and flushes it to disk, then one `File.Move` with overwrite puts it over the target.
+The flush comes first because NTFS can persist the rename ahead of the data, which after a power cut leaves a zero-filled file.
+A kill or a full disk mid-write therefore leaves the previous file, or none on a first save, never a truncated one, which `File.WriteAllText`
 on the target would. A temp file a killed write left is overwritten by the next. IO failures reach
 the caller, since each store keeps its own policy for a failed save. The writers are the player-data
-stores, the two UPnP memories and the labs' sidecars; `WriteAllBytes` is the same for bytes, the vegetation mask's. The options, keymap and stick-profile stores also read through
+stores, the two UPnP memories, the labs' sidecars and the VR cockpit tuner; `WriteAllBytes` is the same for bytes, the vegetation mask's. The options, keymap and stick-profile stores also read through
 `ReadAllText`: a failed read leaves the path unwritable until a reread succeeds, and `SetAside` moves
-a file their parser refuses to `.bad`, so defaults saved in its place never replace a hand edit.
+a file their parser refuses to `.bad`, so defaults saved in its place never replace a hand edit. `ScoreStore` reads through Godot but sets a malformed file aside the same way.
+
+## src/Utils/JsonRead.cs
+Small readers the JSON stores and data files share: `BomLength` (a UTF-8 byte order mark an editor saved, which `JsonDocument.Parse` over bytes refuses) and `ReadInt` (an integer field with a fallback), used by `CustomPlaneStore` and `CampaignProfileStore`.
 
 ## src/Utils/AudioBuses.cs
 The names of the four buses `CSVM/default_bus_layout.tres` ships: `Master`, and `Music`, `Effects`
@@ -679,7 +749,7 @@ The player's mix: four 0..100 levels (Master, Music, Effects, Voice) into one li
 `category/100 x master/100`, floored at -80 dB so a level of 0 is silence rather than negative infinity. Master multiplies
 the other three instead of being a level of its own, so `Apply` writes only the three child buses and refuses index 0,
 which keeps `--volume=0` silencing a scripted run whatever the levels say. `Apply` takes a nullable level per category
-and falls back to the shipped default; it is the startup apply (`Launch/Launcher.cs`), the live one, and idempotent.
+and falls back to the shipped default (Music 77, Effects 50, Voice 98, the original's category balance); it is the startup apply (`Launch/Launcher.cs`), the live one, and idempotent.
 `SavedLevels(det)` is the levels' one reader and answers four nulls under `--det`, so a mix saved at one machine's
 controls never reaches a scripted run. `Capture`/`Restore` take and put back the three child buses' gains verbatim, for
 the AUDIO page's preview, which owes back the mix it opened over. The arithmetic is pure and unit-tested.

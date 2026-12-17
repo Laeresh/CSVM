@@ -5,8 +5,7 @@ namespace CSVM.Bindings;
 /// <summary>A control held through a handover reads released until it reads up. An armed action
 /// disarms the moment it reads up, so the next real press reads through. Flight's re-entry latch
 /// arms its discrete commands on a cutscene skip or a pause dismiss
-/// (<c>Flight/Airframe/FlightReentryLatch.cs</c>). Each reader arms every action but the absolute
-/// lever as the load gate opens (<see cref="PlayerActions"/>). Pure state, public for the unit tests.</summary>
+/// (<c>Flight/Airframe/FlightReentryLatch.cs</c>). Pure state, public for the unit tests.</summary>
 public sealed class HandoverLatch
 {
     private readonly bool[] _armed = new bool[Enum.GetValues<InputAction>().Length];

@@ -156,6 +156,15 @@ and `FlightController` builds `_ordnanceTypes` by collecting the **distinct** we
 bound hardpoints in pylon order. A mixed stock fit such as `"stock": ["wep_06", "wep_06",
 "wep_08"]` therefore produces a three-entry ordnance selector without another runtime change.
 
+**The career's glidebomb is a pylon id this file never names.** A career plane's pylons are
+`wep_*` strings end to end (the order's seat picks, the career save's per-plane `rockets` cells,
+the hold), so `wep_25` hangs on a pylon through `LoadoutChoice.SetWingCell` with no schema change.
+This file's `options.pylonOrdnance` and every stock fit stay `wep_05` to `wep_15`, so Instant
+Action, the campaign and multiplayer lobbies never offer it, and a campaign profile's 1-based
+ordnance index still resolves into that list. An AI-flown pylon holding it binds empty
+(`Loadout.BindWingman`). The release rule is in [weapons.md](weapons.md), "The glidebomb on a
+pylon".
+
 ## Evidence & limits
 
 This page states current format facts. Claim-specific evidence and limits remain beside the claims they support.

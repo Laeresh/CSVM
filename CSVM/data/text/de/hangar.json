@@ -1,0 +1,14 @@
+{
+  "no_build_open": "Es ist kein Bau geöffnet.",
+  "import_none": "Auf diesem Computer wurden keine gespeicherten Flugzeuge aus Crimson Skies gefunden.",
+  "airframe_unavailable": "Dieses Flugwerk ist noch nicht verfügbar.",
+  "imported_one": "{0} Flugzeug aus Crimson Skies importiert, {1} übersprungen.",
+  "imported_many": "{0} Flugzeuge aus Crimson Skies importiert, {1} übersprungen.",
+  "import_renamed": "Umbenannt, damit deine erhalten bleiben: {0}.",
+  "import_unreadable": "Nicht lesbar oder nicht gespeichert: {0}.",
+  "import_present": "Bereits in deinem Hangar: {0}.",
+  "delete": "Löschen",
+  "delete_prompt": "Flugzeug löschen",
+  "import": "Importieren",
+  "delete_question": "{0} wird aus deinem Hangar entfernt.  Möchtest du das Flugzeug wirklich löschen?"
+}

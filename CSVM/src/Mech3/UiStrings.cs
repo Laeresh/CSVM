@@ -175,6 +175,16 @@ public sealed class UiStrings
     public string Text(int id, string fallback = "") =>
         _byId.TryGetValue(id, out var text) ? text : fallback;
 
+    /// <summary>The game's own word for a label the remake names in English: row
+    /// <paramref name="id"/> on a translated install. Otherwise, or where the row is blank, it is
+    /// <paramref name="english"/>. A leading ] marks some rows and is not drawn
+    /// (docs/formats/strings.md).</summary>
+    public string Word(int id, string english)
+    {
+        string word = IsTranslation ? Text(id).Trim().TrimStart(']').Trim() : string.Empty;
+        return word.Length > 0 ? word : english;
+    }
+
     /// <summary>A string id with its positional placeholders filled. An id the table lacks, or a
     /// row whose specifiers do not match the arguments given, yields the empty string rather than
     /// throwing: a menu label is never worth a crash.</summary>

@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 using Xunit;
 
@@ -231,8 +233,8 @@ public class SpyglassTests
         Assert.Equal(0u, disc & own);
         Assert.NotEqual(0u, pane & own);            // the control: the pane itself still draws it
         Assert.NotEqual(0u, pane & SplitScreen.WorldFlareLayer(0));
-        Assert.Equal(0u, disc & SplitScreen.WorldFlareBand);
-        Assert.Equal(pane & ~own & ~SplitScreen.WorldFlareBand, disc);
+        Assert.Equal(0u, disc & CullLayers.WorldFlareBand);
+        Assert.Equal(pane & ~own & ~CullLayers.WorldFlareBand, disc);
         Assert.NotEqual(0u, disc & 1u);             // the shared world's own layer 1
         for (int other = 1; other < 4; other++)
         {
@@ -245,24 +247,24 @@ public class SpyglassTests
     [Fact]
     public void UnderAHeadsetTheDiscAlsoDropsTheHeadsetsTwoLayersAndNothingElse()
     {
-        uint headset = SplitScreen.HeadsetLayer | SplitScreen.HeadOverlayLayer;
+        uint headset = CullLayers.HeadsetLayer | CullLayers.HeadOverlayLayer;
         uint[] taken =
         {
-            1u, ZoneGate.LayerBand, SplitScreen.SunLayer, SplitScreen.SpyglassSunLayer,
+            1u, ZoneGate.LayerBand, CullLayers.SunLayer, CullLayers.SpyglassSunLayer,
             SplitScreen.FirstPersonLayer(0) | SplitScreen.FirstPersonLayer(1)
                 | SplitScreen.FirstPersonLayer(2) | SplitScreen.FirstPersonLayer(3),
             SplitScreen.OwnAirframeLayer(0) | SplitScreen.OwnAirframeLayer(1)
                 | SplitScreen.OwnAirframeLayer(2) | SplitScreen.OwnAirframeLayer(3),
             SplitScreen.PlayerVisualLayer(0) | SplitScreen.PlayerVisualLayer(1)
                 | SplitScreen.PlayerVisualLayer(2) | SplitScreen.PlayerVisualLayer(3),
-            SplitScreen.WorldFlareBand,
+            CullLayers.WorldFlareBand,
         };
         foreach (uint band in taken)
         {
             Assert.Equal(0u, band & headset);
         }
 
-        Assert.NotEqual(SplitScreen.HeadsetLayer, SplitScreen.HeadOverlayLayer);
+        Assert.NotEqual(CullLayers.HeadsetLayer, CullLayers.HeadOverlayLayer);
         uint own = SplitScreen.OwnAirframeLayer(0);
         foreach (bool enhanced in new[] { false, true })
         {
@@ -287,42 +289,42 @@ public class SpyglassTests
                 | SplitScreen.OwnAirframeLayer(2) | SplitScreen.OwnAirframeLayer(3),
             SplitScreen.PlayerVisualLayer(0) | SplitScreen.PlayerVisualLayer(1)
                 | SplitScreen.PlayerVisualLayer(2) | SplitScreen.PlayerVisualLayer(3),
-            SplitScreen.WorldFlareBand,
-            SplitScreen.HeadsetLayer | SplitScreen.HeadOverlayLayer,
+            CullLayers.WorldFlareBand,
+            CullLayers.HeadsetLayer | CullLayers.HeadOverlayLayer,
         };
         foreach (uint band in taken)
         {
-            Assert.Equal(0u, band & SplitScreen.SunLayer);
-            Assert.Equal(0u, band & SplitScreen.SpyglassSunLayer);
-            Assert.Equal(0u, band & SplitScreen.FlatSeaLayer);
+            Assert.Equal(0u, band & CullLayers.SunLayer);
+            Assert.Equal(0u, band & CullLayers.SpyglassSunLayer);
+            Assert.Equal(0u, band & CullLayers.FlatSeaLayer);
         }
-        Assert.NotEqual(SplitScreen.SunLayer, SplitScreen.SpyglassSunLayer);
-        Assert.Equal(0u, SplitScreen.FlatSeaLayer & (SplitScreen.SunLayer | SplitScreen.SpyglassSunLayer));
+        Assert.NotEqual(CullLayers.SunLayer, CullLayers.SpyglassSunLayer);
+        Assert.Equal(0u, CullLayers.FlatSeaLayer & (CullLayers.SunLayer | CullLayers.SpyglassSunLayer));
 
         for (int i = 0; i < SplitScreen.MaxPlayers; i++)
         {
             uint pane = ZoneGate.CullMask(SplitScreen.PlayerCullMask(i), 1);
             uint own = SplitScreen.OwnAirframeLayer(i);
             uint disc = SpyglassView.DiscMask(pane, own, enhanced: true);
-            Assert.NotEqual(0u, pane & SplitScreen.SunLayer);
-            Assert.Equal(0u, pane & SplitScreen.SpyglassSunLayer);
-            Assert.Equal(0u, disc & SplitScreen.SunLayer);
-            Assert.NotEqual(0u, disc & SplitScreen.SpyglassSunLayer);
+            Assert.NotEqual(0u, pane & CullLayers.SunLayer);
+            Assert.Equal(0u, pane & CullLayers.SpyglassSunLayer);
+            Assert.Equal(0u, disc & CullLayers.SunLayer);
+            Assert.NotEqual(0u, disc & CullLayers.SpyglassSunLayer);
             // The flat-sea marker: the disc carries it, the pane does not.
-            Assert.Equal(0u, pane & SplitScreen.FlatSeaLayer);
-            Assert.NotEqual(0u, disc & SplitScreen.FlatSeaLayer);
+            Assert.Equal(0u, pane & CullLayers.FlatSeaLayer);
+            Assert.NotEqual(0u, disc & CullLayers.FlatSeaLayer);
             // The near vegetation models: the pane and the photograph draw them, the disc does not.
             Assert.Equal(0u, VegetationModels.Layer & ~pane);
             Assert.Equal(0u, VegetationModels.Layer & ~DangerZonePhotograph.PhotoMask(pane));
             Assert.Equal(0u, disc & VegetationModels.Layer);
             // Nothing else moves but the world flare: the world, the zone gate and every other airframe stay as the pane has them.
-            Assert.Equal(pane & ~own & ~SplitScreen.SunLayer & ~SplitScreen.WorldFlareBand, disc & ~SplitScreen.SpyglassSunLayer & ~SplitScreen.FlatSeaLayer);
+            Assert.Equal(pane & ~own & ~CullLayers.SunLayer & ~CullLayers.WorldFlareBand, disc & ~CullLayers.SpyglassSunLayer & ~CullLayers.FlatSeaLayer);
         }
 
         // The single-player camera, whose mask the launcher's fresh camera starts at all 20 layers.
-        Assert.Equal(0u, SplitScreen.PaneCullMask(0xFFFFF) & SplitScreen.SpyglassSunLayer);
-        Assert.Equal(0u, SplitScreen.PaneCullMask(0xFFFFF) & SplitScreen.FlatSeaLayer);
-        Assert.NotEqual(0u, SplitScreen.PaneCullMask(0xFFFFF) & SplitScreen.SunLayer);
+        Assert.Equal(0u, SplitScreen.PaneCullMask(0xFFFFF) & CullLayers.SpyglassSunLayer);
+        Assert.Equal(0u, SplitScreen.PaneCullMask(0xFFFFF) & CullLayers.FlatSeaLayer);
+        Assert.NotEqual(0u, SplitScreen.PaneCullMask(0xFFFFF) & CullLayers.SunLayer);
         Assert.Equal(0u, VegetationModels.Layer & ~SplitScreen.PaneCullMask(0xFFFFF));
         Assert.Equal(0u, SpyglassView.DiscMask(SplitScreen.PaneCullMask(0xFFFFF), SplitScreen.OwnAirframeLayer(0), enhanced: true) & VegetationModels.Layer);
     }

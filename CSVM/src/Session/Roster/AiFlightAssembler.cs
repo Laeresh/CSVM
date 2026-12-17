@@ -111,13 +111,19 @@ internal sealed class AiFlightAssembler
     public FlightController Assemble(AiSpawn spawn, int index, Action<FlightController> onCreated)
     {
         var baseStats = _aircraft.AiStatsFor(spawn.PlaneName, spawn.AiDef);
+        // A built plane's engine pick, the human path's registry override.
+        if (spawn.Build is { } engineBuild && CustomPlaneBuild.EnginePowerFor(_aircraft.Zrdr, engineBuild) is { } enginePower)
+        {
+            baseStats = baseStats.WithEnginePower(enginePower);
+        }
+
         PreparePilot(spawn, baseStats);
         // The engine's spawn order: the roster's own override lands first, then the difficulty
         // scale, then the per-spawn jitter on the scaled pools, never any step out of that order
         // (docs/org/vehicleDamage.md).
         var stats = baseStats
             .WithRosterDurability(spawn.InitHealth, spawn.Armor)
-            .WithEnemyDurability(Difficulty.FactorForSpawn(spawn.Team, spawn.Difficulty, _policy.Difficulty))
+            .WithEnemyDurability(Difficulty.FactorForSpawn(spawn.Team, spawn.Difficulty, _policy.Difficulty, _policy.CoopGuests))
             .WithAiSpawnJitter(Rng.NewSystemRandom(Rng.Spawn, index, 0));
         // The name the targeting readout prints, resolved here because this is where the string
         // table and the loaded def meet; a rig with no table keeps the def-name derivation.
@@ -130,6 +136,8 @@ internal sealed class AiFlightAssembler
         if (spawn.Pilot.Machine is { } machine)
         {
             ApplyRanges(machine, stats);
+            // Only a career spawn carries a hangar build, and only the career closes with nitro.
+            machine.EngagesWithNitro = spawn.Build != null;
         }
 
         FlightController controller;
@@ -151,7 +159,7 @@ internal sealed class AiFlightAssembler
                 scheme = _liveries.SchemeFor(
                     _humanCount + index, _aircraft.Zrdr,
                     _aircraft.PaintRng, _liveries.PatternsForPlane(_aircraft.PlanesGamez, spawn.PlaneName),
-                    useDefaultPattern: !spawn.ShippedSkins);
+                    useDefaultPattern: !spawn.ShippedSkins, plane: spawn.PlaneName);
             }
 
             prepared ??= BuildAirframe(spawn.PlaneName, scheme);
@@ -160,10 +168,8 @@ internal sealed class AiFlightAssembler
 
             controller = new FlightController
             {
-                Scheme = scheme,
-                ShippedSkins = spawn.ShippedSkins,
-                Painter = planeBuilder.Painter,
-                Racing = _world.Racing,
+                Presentation = { Scheme = scheme, ShippedSkins = spawn.ShippedSkins, Painter = planeBuilder.Painter },
+                Modes = { Racing = _world.Racing },
             };
             controller.Bind(new FlightControllerBuild
             {
@@ -175,7 +181,10 @@ internal sealed class AiFlightAssembler
                 WingLights = prepared.WingLights,
                 Surfaces = prepared.Surfaces,
                 Collider = prepared.Collider,
-                Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
+                // A built plane takes the person's zoned ledger with its bought armour: the AI def's
+                // pair has no zones to carry its damage on.
+                Damage = spawn.Build is { } armoured ? CustomPlaneBuild.DamageFor(_aircraft.StatsFor(spawn.PlaneName), armoured)
+                    : stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
                     ? PlaneDamage.For(stats) : null,
                 CollideDamageSink = _world.WorldRuntime != null ? _world.WorldRuntime.CollideDamageAt : null,
                 GrazeEffectSink = _world.WorldEffects is { } fx ? (name, pt) => fx.PlayEffectAt(name, pt) : null,
@@ -197,6 +206,7 @@ internal sealed class AiFlightAssembler
             {
                 controller.ObjectiveTypeLabel = MarkerLabel(spawn.ObjectiveTypeLabel);
                 controller.ObjectiveCategory = MarkerLabel(spawn.ObjectiveCategory);
+                controller.ObjectiveCategoryId = TargetRef.CategoryOf(spawn.ObjectiveCategory);
             }
             onCreated(controller);
 
@@ -207,16 +217,17 @@ internal sealed class AiFlightAssembler
             {
                 if (spawn.Fit is { } fit && _aircraft.StockLoadouts.For(stats.DefName) is { } fitBase)
                 {
-                    controller.Loadout = Loadout.BindWingman(fit.ApplyTo(fitBase), planeModel, _aircraft.WeaponDefs);
+                    var built = spawn.Build is { } gunned ? CustomPlaneBuild.LoadoutFor(gunned, fitBase) : fitBase;
+                    controller.Weapons.Loadout = Loadout.BindWingman(fit.ApplyTo(built), planeModel, _aircraft.WeaponDefs);
                 }
                 else if (stats.AiWeapons.Count > 0)
                 {
-                    controller.Loadout = Loadout.BindAi(stats.AiWeapons,
+                    controller.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons,
                         stats.AiDefName ?? stats.DefName, planeModel, _aircraft.WeaponDefs);
                 }
                 else if (_aircraft.StockLoadouts.For(stats.DefName) is { } loadout)
                 {
-                    controller.Loadout = Loadout.Bind(loadout, planeModel, _aircraft.WeaponDefs);
+                    controller.Weapons.Loadout = Loadout.Bind(loadout, planeModel, _aircraft.WeaponDefs);
                 }
                 else
                 {
@@ -235,12 +246,12 @@ internal sealed class AiFlightAssembler
             // so a block whose net holds its pilot out of combat still shoots back.
             if (_aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
             {
-                controller.Turrets = TurretController.BuildCarried(
+                controller.Weapons.Turrets = TurretController.BuildCarried(
                     turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                     new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
-                if (controller.Turrets.Length > 0)
+                if (controller.Weapons.Turrets.Length > 0)
                 {
-                    Log.Info("weapons", $"ai: '{stats.DefName}' carries {controller.Turrets.Length} turret gunner(s) under shooter id {controller.PlayerIndex}");
+                    Log.Info("weapons", $"ai: '{stats.DefName}' carries {controller.Weapons.Turrets.Length} turret gunner(s) under shooter id {controller.PlayerIndex}");
                 }
             }
 
@@ -249,7 +260,7 @@ internal sealed class AiFlightAssembler
             // BuildFlightCrashRuntime below, once the runtime it plays into exists.
             if (controller.Damage != null)
             {
-                controller.Visuals = HumanFlightAdapter.BuildDamageVisuals(
+                controller.Presentation.Visuals = HumanFlightAdapter.BuildDamageVisuals(
                     planeBuilder, planeModel, stats, _world.CrashProgram);
             }
 
@@ -258,7 +269,7 @@ internal sealed class AiFlightAssembler
             controller.ArmSpawnTimers();
             // The same exhaust smoke the flown aircraft carries, since the original builds it for
             // every airframe with exhaust markers; the flight step feeds it this pilot's own gap.
-            controller.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
+            controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
                 _world.Ambience);
             // The authored identity wins where the caller has one, because the ranking reads this
             // name against patterns written for it. The counter form is the fallback for the
@@ -270,12 +281,12 @@ internal sealed class AiFlightAssembler
             // ⚠ Both voices take the SAME listener seam, the human pilots the projectile pool's
             // one-shots measure against. An aircraft answering two listener models let a
             // splitscreen pane hear its engine and not its guns, or the reverse.
-            controller.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
+            controller.Presentation.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
                 stats, _world.HumanPositions, _world.VoiceDuck);
             // Attach no-ops to null when the session found no sound archive; the own-ship
             // FlightAudio is never built for an AI. The engine loop culls at 2000 units, each
             // weapon cue at its own authored audible distance.
-            controller.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
+            controller.Presentation.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
                 _aircraft.WeaponDefs, _world.HumanPositions);
 
             if (_world.CrashProgram != null && _world.WorldScene != null)
@@ -321,7 +332,8 @@ internal sealed class AiFlightAssembler
         // bot's team reads to the hostility gate.
         var spawn = new AiSpawn(planeName, Vector3.Zero, Vector3.Zero, pilot, Team: team,
             AttackRating: _policy.AiAttackSkill ?? SeatRating,
-            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard);
+            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard,
+            Bait: tier != Net.NetBotSkill.Ace);
         PreparePilot(spawn, stats, Rng.Bots);
         if (arms == SeatArms.Race)
         {
@@ -366,14 +378,29 @@ internal sealed class AiFlightAssembler
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>
     internal static void HangLoadout(FlightController controller, FlightWorldBindings world)
     {
-        if (controller.Loadout == null)
+        if (controller.Weapons.Loadout == null)
         {
             return;
         }
 
         controller.Destructibles = world.WorldRuntime?.Destructibles;
         controller.SurfaceVehicles = world.SurfaceVehicles;
-        controller.Ordnance = PylonOrdnance.Build(controller.Loadout, world.Projectiles, controller.InfiniteAmmo);
+        controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, world.Projectiles, controller.Weapons.InfiniteAmmo);
+    }
+
+    // One hull set per airframe, reused by every aeroplane of it (PERF-22). Keyed on the airframe
+    // name because the geometry is the airframe's; a livery substitutes textures and moves no
+    // triangle.
+    internal PlaneCollider? HullsFor(string key, Node3D model)
+    {
+        if (_hulls.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var built = PlaneCollider.Build(model);
+        _hulls[key] = built;
+        return built;
     }
 
     // The airframe def's engagement volumes and dwell timers onto a mode machine.
@@ -423,25 +450,10 @@ internal sealed class AiFlightAssembler
             return null;
         }
 
-        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, ModAirframes.TintFor(planeName));
+        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModel.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
         _painters[key] = made;
         Log.Info("world", $"[paint] {planeName} ({prefix}): {scheme}{(made.PatternMissesAircraft ? $": pattern '{scheme.FolderName}' ships no {prefix} skins, decals only" : "")}");
         return made;
-    }
-
-    // One hull set per airframe, reused by every aeroplane of it (PERF-22). Keyed on the airframe
-    // name because the geometry is the airframe's; a livery substitutes textures and moves no
-    // triangle.
-    private PlaneCollider? HullsFor(string planeName, Node3D model)
-    {
-        if (_hulls.TryGetValue(planeName, out var cached))
-        {
-            return cached;
-        }
-
-        var built = PlaneCollider.Build(model);
-        _hulls[planeName] = built;
-        return built;
     }
 
     // The livery wherever it is a function of the block alone: the caller's own scheme, then the
@@ -546,6 +558,8 @@ internal sealed class AiFlightAssembler
                     : 0f,
                 Library = _maneuvers,
                 AssistEnabled = !_policy.NoAssist,
+                Baits = spawn.Bait ?? !spawn.Ace,
+                HeadOnBreakTimeS = AiPilot.HeadOnBreakTimeFor(SkillFor(defSkills.DareDevil, rating, roster.DareDevil)),
             };
             if (_policy.NoAssist && !_noAssistLogged)
             {
@@ -574,8 +588,6 @@ internal sealed class AiFlightAssembler
         if (_liveryDefsLogged.Add(def))
         {
             // Once per def, not per spawn: a mission fields fourteen of one militia variant.
-            // A def authoring none is the Balmoral and the Broadway Bomber's masks, which ship
-            // under no def at all, so there are no colours to fill them with and none are invented.
             if (scheme != null)
             {
                 Log.Info("world", $"[paint] ai def '{def}' wears its authored '{scheme.Pattern}'");

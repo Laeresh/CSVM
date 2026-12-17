@@ -21,7 +21,7 @@ public class XrSimTests
     [Fact]
     public void ABareFlagIsTheSeatedEyeWithTwoGoldenSizedEyes()
     {
-        var spec = SessionSpec.Parse(new[] { "--fly", "--xr-sim" }).XrSim;
+        var spec = SessionSpec.Parse(new[] { "--fly", "--xr-sim" }).Placement.XrSim;
         Assert.Equal(XrSimSpec.Default, spec);
         Assert.Equal(Vector3.Zero, spec!.Head);
         Assert.Equal(0f, spec.YawDeg);
@@ -32,7 +32,7 @@ public class XrSimTests
     [Fact]
     public void NoFlagNoStandIn()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).XrSim);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Placement.XrSim);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class XrSimTests
     public void ABadTokenKeepsItsDefaultAndIsReported()
     {
         var parsed = SessionSpec.Parse(new[] { "--fly", "--xr-sim=yaw=400,fov=wide,eye=10x10,tilt=5,shot=left" });
-        Assert.Equal(XrSimSpec.Default with { Shot = XrSimShot.Left }, parsed.XrSim);
+        Assert.Equal(XrSimSpec.Default with { Shot = XrSimShot.Left }, parsed.Placement.XrSim);
         Assert.Equal(4, parsed.Warnings.Count);
     }
 

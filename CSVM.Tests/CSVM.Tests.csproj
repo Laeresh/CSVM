@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <RootNamespace>CSVM.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <!-- The engine project builds under Godot.NET.Sdk; only its managed output is referenced
          here, so the test host never needs the Godot editor or its export presets. -->
     <EnableDynamicLoading>false</EnableDynamicLoading>
+    <!-- One test host runs every class in parallel; under the workstation collector each blocking
+         collection of the decode-heavy tests stalls all of them, which doubled the units stage. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <!-- No InvariantGlobalization here, unlike the engine: the culture-safety units build de-DE
          to prove every format is invariant, which only a host with ICU can construct. -->
   </PropertyGroup>
@@ -25,7 +28,7 @@
     <!-- The master server, run on an in-memory host against the game's own socket code. It
          compiles the game's wire file too, so its types live behind an alias. -->
     <ProjectReference Include="..\server\MasterServer\MasterServer.csproj" Aliases="master" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.20" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

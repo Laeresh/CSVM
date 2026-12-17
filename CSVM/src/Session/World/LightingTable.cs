@@ -77,16 +77,16 @@ public sealed class LightingTable
     public static IReadOnlyList<string> ActiveLayers(bool clouds, bool gi) =>
         clouds && gi ? Layers : clouds ? new[] { CloudsLayer } : gi ? new[] { GiLayer } : Array.Empty<string>();
 
-    /// <summary>Reads the shipped table, logging each warning. A missing file tunes nothing.</summary>
-    public static LightingTable Load()
+    /// <summary>Reads the shipped table, or a generated biome's own at <paramref name="path"/>, logging each warning. A missing file tunes nothing.</summary>
+    public static LightingTable Load(string path = DefaultPath)
     {
-        if (!Godot.FileAccess.FileExists(DefaultPath))
+        if (!Godot.FileAccess.FileExists(path))
         {
-            Utils.Log.Warn("world", $"lighting: {DefaultPath} not found, every zone lights untuned");
+            Utils.Log.Warn("world", $"lighting: {path} not found, every zone lights untuned");
             return None;
         }
 
-        var table = Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(DefaultPath)));
+        var table = Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path)));
         foreach (var w in table.Warnings)
             Utils.Log.Warn("world", $"lighting: {w}");
         return table;
@@ -208,8 +208,8 @@ public sealed class LightingTable
 
     /// <summary>The project's copy of the file on disk while the game runs from the source tree. Null in
     /// an exported build, whose copy lives in the pck and cannot be written.</summary>
-    public static string? SourceTreePath() =>
-        Godot.OS.HasFeature("editor") ? Godot.ProjectSettings.GlobalizePath(DefaultPath) : null;
+    public static string? SourceTreePath(string path = DefaultPath) =>
+        Godot.OS.HasFeature("editor") ? Godot.ProjectSettings.GlobalizePath(path) : null;
 
     /// <summary>Whether the file flags <paramref name="chapter"/>'s <paramref name="mission"/> as night.</summary>
     public bool Night(string chapter, string mission) =>

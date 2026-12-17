@@ -60,6 +60,11 @@ public sealed partial class CutsceneController : Node
     /// director alongside its own per-step world update (code 20 stops both).</summary>
     public Action<bool>? WorldHeld;
 
+    /// <summary>Raised whenever the out-of-flight state is applied: code 11, the handoff, an
+    /// airframe swap. The session stops the objectives update while it stands, as the original's
+    /// gate on the same flag does.</summary>
+    public Action<bool>? OutOfFlightChanged;
+
     /// <summary>Raised as an episode takes the window and again as it gives it back, so a
     /// splitscreen session can play the cutscene across the whole window rather than in N small
     /// copies of one camera path. Both exits (the definition ending and a skip) go through the
@@ -104,6 +109,11 @@ public sealed partial class CutsceneController : Node
     /// the ask (skipper, key, ordinal) through this and ends nothing here. The episode ends when the
     /// host's decision reaches <see cref="TakeSkip"/>.</summary>
     public Action<int, int, int>? SkipAsked;
+
+    /// <summary>Set on every end of a network session, where each machine plays the episode on its
+    /// own clock. A held input then raises no rate, since it would end the film here ahead of the
+    /// others. A skip is shared, so it stays.</summary>
+    public bool SharedAcrossMachines;
 
     // The presentation code: the chrome goes down and the view leaves the aircraft.
     internal const int CodePresentation = 2;
@@ -152,6 +162,8 @@ public sealed partial class CutsceneController : Node
     // otherwise leave the picture running at the raised rate for the rest of the episode.
     private readonly HashSet<Key> _keysDown = new();
     private readonly HashSet<(int Device, JoyButton Button)> _padsDown = new();
+    // Each pane's plane that was flying as the film took it out of flight, with its velocity and lever then.
+    private readonly Dictionary<FlightController, (Vector3 Velocity, float Throttle)> _flying = new();
     // Episodes each definition has owned on this end, by name key. An episode's ordinal counts
     // these, so every end names the same episode the same way.
     private readonly Dictionary<int, int> _episodesByKey = new();
@@ -159,6 +171,9 @@ public sealed partial class CutsceneController : Node
     // replay can start an episode after the host's skip of it arrives.
     private (int Key, int Ordinal, int Skipper)? _pendingSkip;
     private bool _scriptedHold;
+    // Whether the playing episode is a scripted one (BeginScripted), which its caller ends rather
+    // than a definition ending.
+    private bool _scripted;
     // The stick's skip, re-read through its own reader each tick like the keys above; null while
     // no stick is holding the fast-forward.
     private Func<bool>? _stickHeld;
@@ -245,12 +260,13 @@ public sealed partial class CutsceneController : Node
     public bool HeldForEnding { get; private set; }
 
     /// <summary>Whether the player is out of flight: input suspended, the airframe pinned and
-    /// undrawn, engine audio released (code 11).</summary>
+    /// undrawn unless posed, the engine heard at the aircraft (code 11).</summary>
     public bool OutOfFlight { get; private set; }
 
     /// <summary>The rate this episode's own definitions are running at, 1 at real speed. A
     /// remake-only rule, offered where <see cref="Skippable"/> is false, so a scene the original
-    /// plays out in full can be held through rather than cut short.</summary>
+    /// plays out in full can be held through rather than cut short. Never raised while
+    /// <see cref="SharedAcrossMachines"/>.</summary>
     public float FastForwardRate => _fastForward.Rate;
 
     /// <summary>Whether the AI vehicles are parked (code 913), the state code 914 reverses.</summary>
@@ -444,6 +460,7 @@ public sealed partial class CutsceneController : Node
         // The rate rides the runtime's own advance, so it reaches a realtime flown session and the
         // parent-driven probe clock through the one path both step through.
         runtime.FastForward = _fastForward;
+        runtime.OperandCall = StopOwnerPropellers;
 
         _cutsceneCamera = First(runtime.FindNodes(CameraNode));
         // ⚠ The runtime's root, not the camera's parent right now: this binds AFTER the bootstrap,
@@ -638,7 +655,7 @@ public sealed partial class CutsceneController : Node
         FrameBars();
         PinBars();
         WatchBars();
-        if (_runtime != null && Anim != null && _runtime.AnimStateOf(Anim) != AnimRunning
+        if (!_scripted && _runtime != null && Anim != null && _runtime.AnimStateOf(Anim) != AnimRunning
             && !AnyRaiserRunning())
         {
             if (KeepsTheShot())
@@ -672,6 +689,43 @@ public sealed partial class CutsceneController : Node
 
         EndBySkip(playerIndex, false);
         return true;
+    }
+
+    /// <summary>Opens an episode no definition owns, for a film the session plays from definitions' scripts.
+    /// The career's trapeze launch and crane docking are two (<c>Mooring</c>, <c>Site</c>). It raises codes 2 and 11 and holds no world. With
+    /// <paramref name="skippable"/> it arms the skip as an intro's code 20 does. Both
+    /// <see cref="EndScripted"/> and a skip end it through the one restore. False while another
+    /// episode plays.</summary>
+    public bool BeginScripted(string name, bool skippable = true)
+    {
+        if (Playing)
+        {
+            return false;
+        }
+
+        _hosted.Add(name);
+        _scripted = true;
+        // The `player` node switched on, as gi_1stperson's own state event does. A hidden marker
+        // stages no pose, so the airframe out of flight would go undrawn.
+        if (_playerMarker != null)
+        {
+            _playerMarker.Visible = true;
+        }
+
+        Host(CodePresentation, name);
+        Host(CodeOutOfFlight, name);
+        Skippable = skippable;
+        return true;
+    }
+
+    /// <summary>Ends the scripted episode <see cref="BeginScripted"/> opened, handing the view and
+    /// flight back. Nothing once a skip or another episode has taken it.</summary>
+    public void EndScripted()
+    {
+        if (Playing && _scripted)
+        {
+            Restore("its scripted film ended");
+        }
     }
 
     /// <summary>A skip decided elsewhere, for the episode named by <paramref name="key"/> and
@@ -885,7 +939,7 @@ public sealed partial class CutsceneController : Node
         }
 
         bool down = _scriptedHold || _keysDown.Count > 0 || _padsDown.Count > 0 || _stickHeld != null;
-        _fastForward.Held = down && !Skippable && !HeldForEnding;
+        _fastForward.Held = down && !Skippable && !HeldForEnding && !SharedAcrossMachines;
         if (!_fastForward.Held || _fastForwardLogged)
         {
             return;
@@ -916,9 +970,9 @@ public sealed partial class CutsceneController : Node
     }
 
     // The gameplay end state the intro definitions author in their own RESET_STATE, raised here
-    // because a CSVM RESET_STATE dispatch deliberately raises no callbacks and the original's
-    // RESET_TIME schedule is undecoded. Also retracts the bars: nothing stops the letterbox
-    // definition by name, in this engine or the original.
+    // because a CSVM RESET_STATE dispatch raises no callbacks. The runtime's end-of-definition
+    // reset skips a block that carries one. Also retracts the bars: the caller's teardown stops
+    // the letterbox only at an end, and a skip hands off first.
     private void Restore(string why)
     {
         Log.Info("anim", $"cutscene: '{Anim}' {why} at t={Utils.GameClock.Current?.Time ?? 0.0:0.##}, handing off after {_codes.Count} code(s)");
@@ -998,6 +1052,7 @@ public sealed partial class CutsceneController : Node
 
         _fov.Clear();
         Playing = false;
+        _scripted = false;
         Anim = null;
         // Last, with the state it was raised alongside already down: the panes come back to a
         // session that is flying again rather than to one still holding the world.
@@ -1136,7 +1191,7 @@ public sealed partial class CutsceneController : Node
             case CodeRestoreSystems:
                 foreach (var pilot in Pilots())
                 {
-                    pilot.Audio?.SetPaused(false);
+                    pilot.Presentation.Audio?.SetPaused(false);
                     pilot.SetPilotHudVisible(true);
                 }
 
@@ -1203,6 +1258,24 @@ public sealed partial class CutsceneController : Node
         }
     }
 
+    // The hookup film's CALL_ANIMATION stopprops with OPERAND_NODE player: the owner's propeller
+    // slot plays the wind-down on its own airframe, as a choke does. Docs: cutscenes.md.
+    private bool StopOwnerPropellers(string anim, Node3D operand)
+    {
+        // A freed host stays on the runtime until the next bind replaces it.
+        if (!IsInstanceValid(this) || !ReferenceEquals(operand, _playerMarker)
+            || OwnerPilot is not { } pilot || !IsInstanceValid(pilot)
+            || !string.Equals(anim, pilot.Propellers.StopAnim, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // A slot already stopped (a choke) or without a rig declines, so the world still plays the call.
+        bool wasStopped = pilot.Propellers.Stopped;
+        pilot.Propellers.Stop(pilot.PlaneModel, () => pilot.CrashRig.Runtime);
+        return !wasStopped && pilot.Propellers.Stopped;
+    }
+
     // The chrome and the view target: CameraOwned is what silences the whole per-frame camera arm,
     // which is also what stops the cockpit rules being re-asserted over the cutscene every frame.
     // The rig's world overlays go down with the chrome: a CanvasLayer ignores depth, so the flare
@@ -1230,18 +1303,35 @@ public sealed partial class CutsceneController : Node
     }
 
     // Out of flight: the airframe holds its pose, takes no input and is neither drawn nor hittable,
-    // and its sound handles go with it. This IS the original's OBJECT_ACTIVE_STATE [player, false]:
-    // its `player` node is the flown aircraft, resolved by name at runtime and carrying whichever
-    // airframe the pilot bought (docs/formats/anim-definitions/cutscenes.md). What CSVM has no node
-    // for is the POSE half, so an intro's own aircraft motion drops instead of playing and the
-    // airframe stays undrawn for the whole cutscene (BL-482).
+    // and its flat loops are released. This IS the original's OBJECT_ACTIVE_STATE [player, false].
+    // Its `player` node is the flown aircraft, resolved by name at runtime, whatever airframe the
+    // pilot bought (docs/formats/anim-definitions/cutscenes.md). The pose half is
+    // StagePlayerAircraft's.
     private void ApplyOutOfFlight(bool on)
     {
+        OutOfFlightChanged?.Invoke(on);
         foreach (var pilot in Pilots())
         {
+            // A plane flying as the film takes it flies on at its own speed after (G64), where a bare release would
+            // let it go stalled. One already held is the film's own, whose caller lets it go.
+            if (on && !pilot.Held && !pilot.Crashed && pilot.HasModel)
+            {
+                _flying.TryAdd(pilot, (pilot.WorldVelocity, pilot.Throttle));
+            }
+            else if (!on && _flying.Remove(pilot, out var flew))
+            {
+                pilot.ReleaseHeld(flew.Velocity, flew.Throttle, reseatWalk: false);
+            }
+
             pilot.Held = on;
             pilot.Inert = on;
-            pilot.Audio?.SetPaused(on);
+            pilot.Presentation.Audio?.SetOutOfFlight(on);
+        }
+
+        if (!on)
+        {
+            // A pane rebuilt under the film (an airframe swap) has no speed of its own to fly on.
+            _flying.Clear();
         }
 
         // A pilot the film is posing is no longer where a PLAYER_RANGE poll should read him:

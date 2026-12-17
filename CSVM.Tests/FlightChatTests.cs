@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hud;
 using CSVM.Net;
@@ -137,10 +138,22 @@ public sealed class FlightChatTests
         Assert.Single(links[2].Chat.Lines);
 
         // ABLE-TO-FAIL CONTROL: a guest's line under another machine's seat is dropped, not relayed.
-        sessions[2].Send(sessions[2].HostPeer, new FlightChatMessage(1, false, "not me"), NetChannels.Events);
-        Pump(sessions);
+        // The session's seat-owner check drops it and logs that peer's repeats once.
+        var logged = new List<string>();
+        using (CSVM.Utils.Log.PushConsoleSink(logged.Add))
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                sessions[2].Send(sessions[2].HostPeer, new FlightChatMessage(1, false, "not me"), NetChannels.Events);
+            }
+
+            Pump(sessions);
+        }
+
         Assert.Single(links[0].Chat.Lines);
         Assert.Single(links[1].Chat.Lines);
+        Assert.Equal(3, sessions[0].Forged);
+        Assert.Single(logged, line => line.Contains("FlightChat", StringComparison.Ordinal));
     }
 
     [Fact]

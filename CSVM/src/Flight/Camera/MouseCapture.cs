@@ -25,8 +25,16 @@ public sealed class MouseCapture
     /// original's value for the desktop pointer (<see cref="Centred"/>).</summary>
     public const float CentreBand = 0.2f;
 
+    private static readonly System.Collections.Generic.HashSet<object> Panels = new();
+    private static bool? _realDisplay;
+    private static bool _pointerInside;
+    private static bool _theaterHolds;
     private Vector2 _pendingCursor;
     private Vector2 _pendingLook;
+
+    /// <summary>Whether a lab panel stands open. No seat holds the mouse then, so the pointer can work the panel, and a
+    /// mouse-flown stick holds where it stood (<see cref="SeatMouse"/>).</summary>
+    public static bool PanelOpen => Panels.Count > 0;
 
     /// <summary>Whether this process's own command line is <c>--det</c> or scripted, set once by the
     /// launcher and read as <see cref="Allowed"/>'s scripted arm beside the session's spec. ⚠ A
@@ -35,12 +43,63 @@ public sealed class MouseCapture
     /// test desktop, whose <c>ClipCursor</c> still reaches the user's pointer.</summary>
     public static bool ScriptedLaunch { get; set; }
 
+    /// <summary><see cref="DrawnPointer(bool)"/> for this process, confined on a real display in a
+    /// launch nobody scripted, while the OS pointer stands over the window's client area. The
+    /// display is read once, on the first call. Captured while the theater screen holds the mouse
+    /// (<see cref="HoldForTheater"/>), so a board re-asserting its mode does not fight it.</summary>
+    public static Input.MouseModeEnum DrawnPointerMode => _theaterHolds
+        ? Input.MouseModeEnum.Captured
+        : DrawnPointer(_pointerInside && Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
+
     /// <summary>Whether the mouse is held right now.</summary>
     public bool Holding { get; private set; }
 
     /// <summary>Where the virtual cursor stands in the pane, in pane pixels, meaningless while
     /// nothing is held.</summary>
     public Vector2 Cursor { get; private set; }
+
+    /// <summary>The desktop mouse mode <see cref="HoldForTheater"/> reads and writes while set, as
+    /// <see cref="SeatMouse.ModeForTest"/> is a seat's. Set, it also stands in for a real display.</summary>
+    internal static Input.MouseModeEnum? TheaterModeForTest { get; set; }
+
+    /// <summary>Records whether the OS pointer is over the window's client area, and moves a drawn-pointer
+    /// screen's mode to match. ⚠ A title-bar click focuses the window and Godot clips a confined pointer
+    /// into the client area below. The drag follows the pointer, so the window walks down the screen.
+    /// The confine therefore waits until the pointer has entered the client area.</summary>
+    public static void PointerInside(bool inside)
+    {
+        _pointerInside = inside;
+        if (Input.MouseMode is Input.MouseModeEnum.Hidden or Input.MouseModeEnum.ConfinedHidden)
+        {
+            Input.MouseMode = DrawnPointerMode;
+        }
+    }
+
+    /// <summary>One frame of the theater screen's hold on the mouse, and whether it holds it. It takes
+    /// a <paramref name="wanted"/> frame with the window focused, no lab panel open and no seat flying
+    /// by the mouse. ⚠ The release leaves the mode alone once a seat holds the mouse. A resume takes it for
+    /// the seat first, and showing the pointer here would end that capture.</summary>
+    public static bool HoldForTheater(bool wanted)
+    {
+        bool seat = SeatMouse.Holder != null;
+        var mode = TheaterModeForTest ?? Input.MouseMode;
+        if (wanted && Pads.Focused && !PanelOpen && !seat
+            && (TheaterModeForTest.HasValue || Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch)))
+        {
+            _theaterHolds = true;
+            // Every frame: a board coming up, or the load screen's question, writes a mode of its own.
+            if (mode != Input.MouseModeEnum.Captured)
+                SetTheaterMode(Input.MouseModeEnum.Captured);
+        }
+        else if (_theaterHolds)
+        {
+            _theaterHolds = false;
+            if (!seat && mode == Input.MouseModeEnum.Captured)
+                SetTheaterMode(Input.MouseModeEnum.Visible);
+        }
+
+        return _theaterHolds;
+    }
 
     /// <summary>Whether a session may take the mouse at all. ⚠ Guarded on a real display and on
     /// nobody being at the controls: the hidden test desktop and every <c>--det</c> run must leave
@@ -58,6 +117,13 @@ public sealed class MouseCapture
     public static Input.MouseModeEnum Restorable(Input.MouseModeEnum saved) =>
         saved == Input.MouseModeEnum.Captured ? Input.MouseModeEnum.Visible : saved;
 
+    /// <summary>The mode a board that draws its own pointer hides the OS one under. Confined, the
+    /// real pointer cannot leave a window whose drawn stand-in stops at its edge. ⚠ Confine only
+    /// where <see cref="Allowed"/> says yes: the test desktop's <c>ClipCursor</c> reaches the
+    /// user's pointer.</summary>
+    public static Input.MouseModeEnum DrawnPointer(bool confine) =>
+        confine ? Input.MouseModeEnum.ConfinedHidden : Input.MouseModeEnum.Hidden;
+
     /// <summary>The captured cursor's offset with <see cref="CentreBand"/> taken out of the middle,
     /// placed so <see cref="MouseFlight.Read"/>'s own 0.1 gate lands the band's edge on zero and the
     /// pane's edge on full deflection. The desktop pointer's offset never passes through here.
@@ -70,13 +136,23 @@ public sealed class MouseCapture
     public static float DeflectionCounts(float sensitivity) =>
         FullDeflectionCounts / SensitivityScale.Clamp(sensitivity);
 
-    /// <summary>Takes the mouse with the virtual cursor at the middle of <paramref name="pane"/>, so
-    /// the stick starts centred. ⚠ Never seed it from the OS pointer. A take follows the launch or a
-    /// halt, when the pointer stands on the menu button last clicked. A seed there flies that
-    /// button's offset with nothing touched.</summary>
-    public void Take(Vector2 pane)
+    /// <summary>Marks <paramref name="panel"/> shown or hidden over the flight. A lab calls it on every toggle and false on
+    /// leaving the tree, so a freed panel never keeps the mouse from the seat.</summary>
+    public static void Panel(object panel, bool shown)
     {
-        Cursor = new Vector2(Mathf.Max(pane.X, 0f), Mathf.Max(pane.Y, 0f)) * 0.5f;
+        if (shown)
+            Panels.Add(panel);
+        else
+            Panels.Remove(panel);
+    }
+
+    /// <summary>Takes the mouse with the virtual cursor at the middle of <paramref name="pane"/>, so
+    /// the stick starts centred. A lab panel's close resumes at <paramref name="at"/> instead. ⚠ Never seed
+    /// it from the OS pointer. A take follows the launch or a halt, when the pointer stands on the menu
+    /// button last clicked. A seed there flies that button's offset with nothing touched.</summary>
+    public void Take(Vector2 pane, Vector2? at = null)
+    {
+        Cursor = at ?? new Vector2(Mathf.Max(pane.X, 0f), Mathf.Max(pane.Y, 0f)) * 0.5f;
         _pendingCursor = Vector2.Zero;
         _pendingLook = Vector2.Zero;
         Holding = true;
@@ -124,6 +200,14 @@ public sealed class MouseCapture
         var look = _pendingLook;
         _pendingLook = Vector2.Zero;
         return look;
+    }
+
+    private static void SetTheaterMode(Input.MouseModeEnum mode)
+    {
+        if (TheaterModeForTest.HasValue)
+            TheaterModeForTest = mode;
+        else
+            Input.MouseMode = mode;
     }
 
     private static float Widen(float offset)

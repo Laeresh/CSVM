@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -35,6 +37,12 @@ public sealed class CampaignFeature : IMenuFeature
     // reward-table entry is ungated, which the screen grants on entry through uiData 2021.
     private const int FirstGrantOrdinal = 13;
     private const int SecondGrantOrdinal = 17;
+
+    // A remake-only rule (docs/formats/campaign-screens.md, "Plane change"): the second grant
+    // mission's pilot may fly any owned autogyro. Airframe 0, pautogyro, is the only one there is.
+    // A mod plane carries its stock parent.
+    private const int AutogyroOrdinal = SecondGrantOrdinal;
+    private const int AutogyroAirframe = 0;
 
     // The owned-plane count both CHANGE PLANE buttons need, uiData 2018 against the script's own
     // floor (docs/formats/campaign-screens.md, "Plane change").
@@ -343,6 +351,9 @@ public sealed class CampaignFeature : IMenuFeature
     // uiData 2018's answer: the owned count, less one on the two grant missions.
     private int ChangePlaneCount => (Profile?.Planes.Count ?? 0) - (GrantMission ? 1 : 0);
 
+    // Whether MissionSeq is the mission whose pilot takes any autogyro rather than the granted one.
+    private bool AutogyroMission => MissionSeq + 1 == AutogyroOrdinal;
+
     /// <summary>Whether one character may be typed into a player name: the original's
     /// alphanumeric-and-space rule (langui 707). Restricting the alphabet this far is also what
     /// keeps <see cref="CampaignProfileStore.DirFor"/>'s sanitisation from ever having anything to
@@ -439,7 +450,7 @@ public sealed class CampaignFeature : IMenuFeature
     /// style of <c>PLANESELECTION.SCRIPT</c>'s own 10015: which player holds it, and the rule.
     /// </summary>
     public string SeatRefusal(int holder) =>
-        $"P{holder + 1} is already flying this plane. Each player must fly a different plane.";
+        Lines.Format("campaign.plane_taken", holder + 1);
 
     /// <summary>What a co-op guest's player <paramref name="player"/> asks its host to fly: the
     /// airframe, the fit, and the plane of the host's hangar or <see cref="CoopPlanePool.Stock"/>.
@@ -597,7 +608,7 @@ public sealed class CampaignFeature : IMenuFeature
     {
         if (Store is not { } store)
         {
-            return "No campaign is open.";
+            return Lines.Text("campaign.none_open");
         }
 
         name = name.Trim();
@@ -631,6 +642,10 @@ public sealed class CampaignFeature : IMenuFeature
             }
 
             profile = CampaignProfileDef.NewProfile(name);
+
+            // The starting pair's names come from the install's language, as the original's do.
+            profile.Planes[0].Name = Strings.Text(511, profile.Planes[0].Name).TrimStart(']');
+            profile.Planes[1].Name = Strings.Text(512, profile.Planes[1].Name).TrimStart(']');
             store.Save(profile);
             RefreshRoster();
         }
@@ -700,16 +715,24 @@ public sealed class CampaignFeature : IMenuFeature
 
     /// <summary>Whether the flight check may offer CHANGE PLANE for crew slot
     /// <paramref name="slot"/>, 0 the pilot's and 1 the wingman's, by <c>FLIGHTCHECK.SCRIPT</c>'s
-    /// two rules. The pilot's alone is barred outright on the two grant missions. Both are barred
-    /// while <see cref="ChangePlaneCount"/> is under the floor.</summary>
+    /// two rules. The pilot's alone is barred outright on the first grant mission. On the second
+    /// it needs an autogyro to change to (<see cref="PilotMayFly"/>). Both are barred while
+    /// <see cref="ChangePlaneCount"/> is under the floor.</summary>
     public bool ChangePlaneAllowed(int slot) => IsGuest
         ? slot == 0 && (Profile?.Planes.Count ?? 0) >= GuestChangePlaneFloor
+        : slot == 0 && AutogyroMission ? Profile is { } profile && PilotChoices(profile).Count() >= (SeatedMayFly(profile) ? 2 : 1)
         : (slot != 0 || !GrantMission) && ChangePlaneCount >= ChangePlaneFloor;
 
-    /// <summary>The flight check's own <c>uiData</c> 2021 on entry: on the two missions whose
-    /// reward-table entry is ungated, the story aircraft joins the profile the first time and
+    /// <summary>Whether the seated pilot may fly <paramref name="plane"/> on the current mission:
+    /// any plane, except on the autogyro mission, where only an autogyro. A co-op guest is never
+    /// restricted, since the rule binds the host's pilot alone.</summary>
+    public bool PilotMayFly(OwnedPlane plane) => IsGuest || !AutogyroMission || plane.Airframe == AutogyroAirframe;
+
+    /// <summary>The flight check's own <c>uiData</c> 2021 on entry. On the two missions whose
+    /// reward-table entry is ungated, the story aircraft joins the profile the first time. It
     /// becomes the pilot's plane on every entry (<c>docs/formats/campaign-screens.md</c>, "Plane
-    /// change"). Returns whether the profile was written; every other mission grants nothing.</summary>
+    /// change"). On the autogyro mission an autogyro the pilot already picked is kept. Returns
+    /// whether the profile was written; every other mission grants nothing.</summary>
     public bool GrantMissionAircraft()
     {
         if (IsGuest || !GrantMission || Profile is not { } profile || AwardDue(profile) is not { } reward)
@@ -722,19 +745,26 @@ public sealed class CampaignFeature : IMenuFeature
         {
             if (profile.GrantedAircraft.Contains(reward.Airframe))
             {
-                return false;
+                // The award gone, the autogyro mission still seats the pilot in an autogyro.
+                at = AutogyroMission && !SeatedMayFly(profile) ? FirstPilotChoice(profile) : -1;
+                if (at < 0)
+                {
+                    return false;
+                }
             }
-
-            profile.GrantedAircraft.Add(reward.Airframe);
-            profile.Planes.Add(new OwnedPlane
+            else
             {
-                Name = reward.Name,
-                Airframe = reward.Airframe,
-                Special = true,
-            });
-            at = profile.Planes.Count - 1;
+                profile.GrantedAircraft.Add(reward.Airframe);
+                profile.Planes.Add(new OwnedPlane
+                {
+                    Name = reward.Name,
+                    Airframe = reward.Airframe,
+                    Special = true,
+                });
+                at = profile.Planes.Count - 1;
+            }
         }
-        else if (profile.SelectedPlane == at)
+        else if (profile.SelectedPlane == at || (AutogyroMission && SeatedMayFly(profile)))
         {
             return false;
         }
@@ -932,12 +962,13 @@ public sealed class CampaignFeature : IMenuFeature
     /// <summary>A co-op guest's launch, once <paramref name="net"/>'s host has launched the mission
     /// this guest is seated for. It holds one pane per seat the host gave this machine. Each flies
     /// on the devices <paramref name="padsOf"/> names for its local seat, and the exit carries the
-    /// door's wire. Null until then, and on a campaign that is not a guest's.</summary>
+    /// door's wire. Null until then, on a campaign that is not a guest's, and for a host's career sortie, which
+    /// <see cref="CareerGuestExit"/> flies instead.</summary>
     public CampaignMissionExit? CoopGuestExit(NetPlayFeature net, Func<int, IReadOnlyList<int>> padsOf)
     {
         ArgumentNullException.ThrowIfNull(net);
         ArgumentNullException.ThrowIfNull(padsOf);
-        if (!IsGuest || !net.CoopLaunchDue || net.CoopFlow is not { } flow)
+        if (!IsGuest || !net.CoopLaunchDue || net.CoopCareer != null || net.CoopFlow is not { } flow)
         {
             return null;
         }
@@ -988,30 +1019,6 @@ public sealed class CampaignFeature : IMenuFeature
         }
 
         return lostTo;
-    }
-
-    /// <summary>Steps a co-op guest's own pick by <paramref name="dir"/> through its planes,
-    /// wrapping and passing over any plane an earlier seat holds. The plane flies its stored fit.
-    /// False when no other plane may be picked.</summary>
-    public bool StepGuestPlane(int dir)
-    {
-        if (!IsGuest || dir == 0 || Profile is not { Planes.Count: > 0 } profile)
-        {
-            return false;
-        }
-
-        int count = profile.Planes.Count;
-        for (int step = 1; step < count; step++)
-        {
-            int at = (((profile.SelectedPlane + (Math.Sign(dir) * step)) % count) + count) % count;
-            if (at >= _guestHangar.Count || !LostToEarlier(_guestHangar[at]))
-            {
-                profile.SelectedPlane = at;
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Whether a co-op host's launch waits: its last local check is showing and a seated
@@ -1417,6 +1424,32 @@ public sealed class CampaignFeature : IMenuFeature
             : $"Your player name is limited to {MaxNameLength} characters.";
     }
 
+    // A plane PilotMayFly allows that the plane screen's refusal would not turn down, being
+    // neither the wingman's nor another human's.
+    private bool PilotCanTake(CampaignProfileDef profile, int i) =>
+        PilotMayFly(profile.Planes[i]) && Field.HolderOf(0, profile.Planes[i]) < 0
+        && !(MissionHasWingman && SeatedPairClashes(i, profile.WingmanPlane));
+
+    // The planes the pilot could really pick on this mission (PilotCanTake), in list order.
+    private IEnumerable<int> PilotChoices(CampaignProfileDef profile)
+    {
+        for (int i = 0; i < profile.Planes.Count; i++)
+        {
+            if (PilotCanTake(profile, i))
+            {
+                yield return i;
+            }
+        }
+    }
+
+    // The first plane the pilot could really pick, or -1.
+    private int FirstPilotChoice(CampaignProfileDef profile) => PilotChoices(profile).DefaultIfEmpty(-1).First();
+
+    // Whether the pilot's seated plane is one PilotMayFly allows.
+    private bool SeatedMayFly(CampaignProfileDef profile) =>
+        profile.SelectedPlane >= 0 && profile.SelectedPlane < profile.Planes.Count
+        && PilotMayFly(profile.Planes[profile.SelectedPlane]);
+
     // The reward-table entry uiData 2021 would grant on MissionSeq, or null when the mission has
     // none, its record awards no aircraft, or its objective gate is unmet. An objective field of 0
     // is the table's "no gate", which is what makes the two grant missions unconditional.
@@ -1460,7 +1493,7 @@ public sealed class CampaignFeature : IMenuFeature
     private CustomPlaneDef StockBuild(OwnedPlane plane)
     {
         var def = new CustomPlaneDef { Name = plane.Name, Airframe = plane.Airframe };
-        HangarFeature.LoadStockWeapons(def, Stock?.ForModel(_nodeOfAirframe(plane.Airframe)));
+        CustomPlaneBuild.LoadStockWeapons(def, Stock?.ForModel(_nodeOfAirframe(plane.Airframe)));
         return def;
     }
 

@@ -34,6 +34,8 @@ public class MenuInputBindingTests
         { Key.Escape, InputAction.MenuBack },
         { Key.L, InputAction.MenuLoadout },
         { Key.P, InputAction.MenuPresets },
+        { Key.Pageup, InputAction.MenuPreviousTab },
+        { Key.Pagedown, InputAction.MenuNextTab },
     };
 
     public static TheoryData<JoyButton, InputAction> ButtonSites => new()
@@ -47,6 +49,8 @@ public class MenuInputBindingTests
         { JoyButton.Start, InputAction.MenuStart },
         { JoyButton.Y, InputAction.MenuLoadout },
         { JoyButton.X, InputAction.MenuPresets },
+        { JoyButton.LeftShoulder, InputAction.MenuPreviousTab },
+        { JoyButton.RightShoulder, InputAction.MenuNextTab },
     };
 
     public static TheoryData<JoyAxis, float, InputAction> AxisSites => new()
@@ -55,16 +59,21 @@ public class MenuInputBindingTests
         { JoyAxis.LeftY, PastDeadzone, InputAction.MenuDown },
         { JoyAxis.LeftX, -PastDeadzone, InputAction.MenuLeft },
         { JoyAxis.LeftX, PastDeadzone, InputAction.MenuRight },
+        { JoyAxis.RightY, -PastDeadzone, InputAction.MenuScrollUp },
+        { JoyAxis.RightY, PastDeadzone, InputAction.MenuScrollDown },
+        { JoyAxis.TriggerLeft, PastDeadzone, InputAction.MenuPreviousFilter },
+        { JoyAxis.TriggerRight, PastDeadzone, InputAction.MenuNextFilter },
     };
 
     // The keys a screen taking a profile name types with, which are exactly the ones the old
     // AliasDown suppressed there.
     public static TheoryData<Key> TypeableSites => new() { Key.W, Key.S, Key.A, Key.D, Key.Space, Key.L, Key.P };
 
-    // The keys that stayed live under text entry, because none of them types a character.
+    // The keys that stayed live under text entry, because none of them types a character. Page Up
+    // and Page Down stay in the map too; MenuInput itself holds the tab edges under text entry.
     public static TheoryData<Key> DedicatedSites => new()
     {
-        Key.Up, Key.Down, Key.Left, Key.Right, Key.Enter, Key.KpEnter, Key.Escape,
+        Key.Up, Key.Down, Key.Left, Key.Right, Key.Enter, Key.KpEnter, Key.Escape, Key.Pageup, Key.Pagedown,
     };
 
     [Theory]

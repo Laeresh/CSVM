@@ -31,7 +31,7 @@ This is an early build; the release page lists what is known broken in it.
 
 ## Download and play
 
-You need Windows 10 or 11, 64-bit, a graphics card with a working Vulkan or Direct3D 12 driver,
+You need Windows 10 or 11, 64-bit (or a Mac, see below), a graphics card with a working Vulkan or Direct3D 12 driver,
 and a retail Crimson Skies install, the game's disc or an image of it. Nothing else: the .NET
 runtime the engine needs is inside the download, so there is no runtime or framework to install.
 
@@ -49,6 +49,29 @@ the zip as the `README.md` beside `CSVM.exe`: the SHA-256 to check the download 
 Windows SmartScreen warning an unsigned download raises, where your logs and saved games live,
 and what to read when the game vanishes after it starts.
 
+### On a Mac (experimental)
+
+The release also carries `CSVM-v<version>-macos.zip`, a universal `CSVM.app` for Apple Silicon
+and Intel Macs. It needs the same game files as the Windows build.
+
+1. Download the zip and double-click it, then move the unpacked folder somewhere you can write
+   to, such as `Documents`. Logs and screenshots are written next to `CSVM.app`.
+2. The app is not notarized by Apple, so macOS refuses to open it at first. Open Terminal and
+   clear the download mark, dragging `CSVM.app` into the window in place of the path:
+
+   ```
+   xattr -dr com.apple.quarantine ~/Documents/CSVM/CSVM.app
+   ```
+
+3. Double-click `CSVM.app`. It asks for the game's folder or a disc image, as on Windows.
+4. A flight stick needs SDL2 from Homebrew (`brew install sdl2`); a gamepad, the keyboard and
+   the mouse do not.
+
+A MacBook Air has no fan, so it gets warm during a long flight and macOS slows it down to cool
+it, which lowers the frame rate. A lower Render Scale or Shadow Quality on the VIDEO page keeps
+it cooler. [`packaging/README-macos.md`](packaging/README-macos.md) ships in the zip and is the
+long form of these steps.
+
 ## Reporting a problem, and contributing
 
 Bugs go in an [issue](https://github.com/Laeresh/CSVM/issues/new?template=bug_report.yml).
@@ -58,8 +81,8 @@ worked on in its own issue and is not copied into the author's `backlog` issues,
 is the thread to follow.
 
 Small self-contained pull requests are welcome for `packaging/`, the repo scripts,
-the documentation and typo fixes. A change under `CSVM/src` needs an issue first, because
-engine changes land through a golden-image tier a contributor cannot run.
+the documentation and typo fixes. A change under `CSVM/src` needs an issue first, and the
+full test run it lands through needs a retail install.
 [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) has the detail. Security problems go through
 [`SECURITY.md`](.github/SECURITY.md) rather than an issue.
 
@@ -72,7 +95,7 @@ git clone https://github.com/Laeresh/CSVM.git
 ```
 
 You need a legally-owned copy of Crimson Skies, [Godot 4.7 (.NET)](https://godotengine.org/)
-and the .NET 8 SDK. Put your install (or a copy of it) in `CrimsonSkiesGame\` at the repo
+and the .NET 10 SDK. Put your install (or a copy of it) in `CrimsonSkiesGame\` at the repo
 root, or point `CSVM_INSTALL_ROOT` at it, then see [`CSVM/README.md`](CSVM/README.md) to build
 and run. The engine reads the game files in place through its own readers
 (`CSVM/src/Extraction/`, `CSVM/src/Mech3/`); there is no extraction step and no external tool.
@@ -84,7 +107,22 @@ which keeps it for later launches and also offers an old `extracted` folder, or 
 launch with `--mod-folder=<folder>`. CSVM loads each
 archive the folder holds from there and everything else from the game files; [`docs/mods/modding.md`](docs/mods/modding.md) lists the files it reads.
 A new plane is a plane mod in `Mods/Planes/`: [`docs/mods/plane-mods.md`](docs/mods/plane-mods.md) walks through
-preparing a model for it.
+preparing a model for it. [`docs/mods/hd-textures.md`](docs/mods/hd-textures.md) covers HD texture
+packs that replace a plane decal or a cabin memento.
+Texture packs go in `Mods/HD/`, model packs in `Mods/HDModels/`, sound packs in `Mods/HDSounds/` and
+subtitle tables in `Mods/Subtitles/`. The same folders beside `Mods/` are still read.
+PNG and JPG files in `Mods/Decals/` beside the game files are your own decals: the hangar's decal
+picker lists them after the stock ones, cut to a square at 256x256. In multiplayer they reach other
+players only where the host ticks Allow Custom Decals, and nobody checks them: share only pictures you
+have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
+stock decals and without their paint jobs.
+Paint jobs go in `Mods/Paint/`, and the hangar lists them beside the original's patterns. The
+[plane painter](docs/guides/plane-painter.md) makes them.
+
+**Editors.** [`docs/guides/`](docs/guides/) walks through CSVM's editors: your own paint jobs
+(the Edit button on the hangar's Paint tab, or `--paint-editor`), air race courses
+(`--course-edit=`), career scenarios (`--scenario-editor`) and, from a source checkout, the career
+factions' paint (`scripts/livery-editor.html`).
 
 ### Build and run
 
@@ -163,6 +201,25 @@ to everyone whether they contribute or not. You can even host your own.
 Playing CSVM still requires your own legally-owned copy of
 Crimson Skies. This is an unofficial fan project and is not affiliated
 with, endorsed by, or sponsored by Microsoft or Zipper Interactive.
+
+## Credits
+
+- **Plane painter**: the idea and the prototype are by p3r3gr1ne.
+- **Air race gate models**: the zeppelin ring and the chequered tower gate are by
+  unknown.skymaster (Discord: @unknown.skymaster). The sources are in
+  `CSVM/data/race_gate_models/source/`.
+- **PromptFont** by Yukari "Shinmera" Hafner
+  ([github.com/Shinmera/promptfont](https://github.com/Shinmera/promptfont)) draws the
+  controller button pictures.
+- **Libre Baskerville** by Pablo Impallari and Rodrigo Fuenzalida
+  ([github.com/impallari/Libre-Baskerville](https://github.com/impallari/Libre-Baskerville)) sets
+  the career chart's names.
+- **Natural Earth** ([naturalearthdata.com](https://www.naturalearthdata.com)) supplies the
+  public-domain coasts, lakes, rivers and relief the career chart is painted from.
+- **Poly Haven** ([polyhaven.com](https://polyhaven.com)) supplies the CC0 photo materials in
+  the coal-town, set-piece and farm models (`CSVM/data/generated_models/MATERIALS.md`).
+- The libraries a release bundles, with their licences, are listed in
+  [`packaging/LICENSE-thirdparty.txt`](packaging/LICENSE-thirdparty.txt).
 
 ## Legal
 

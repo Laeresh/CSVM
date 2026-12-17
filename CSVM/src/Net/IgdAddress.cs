@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
+using CSVM.Utils;
 
 namespace CSVM.Net;
 
@@ -72,11 +73,11 @@ public static class IgdAddress
     /// <summary>The kind as a board and a log line word it, such as "shared (carrier-grade NAT)".</summary>
     public static string Word(ExternalAddressKind kind) => kind switch
     {
-        ExternalAddressKind.Shared => "shared (carrier-grade NAT)",
-        ExternalAddressKind.Private => "private",
-        ExternalAddressKind.Reserved => "reserved",
-        ExternalAddressKind.Public => "public",
-        _ => "unknown",
+        ExternalAddressKind.Shared => Lines.Text("net.address_shared"),
+        ExternalAddressKind.Private => Lines.Text("net.address_private"),
+        ExternalAddressKind.Reserved => Lines.Text("net.address_reserved"),
+        ExternalAddressKind.Public => Lines.Text("net.address_public"),
+        _ => Lines.Text("net.address_unknown"),
     };
 
     /// <summary>Every WANIPConnection and WANPPPConnection service in the device description

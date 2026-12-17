@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Net;
 using CSVM.Session.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -15,6 +17,10 @@ namespace CSVM.UI.Menu;
 public sealed class CoopHostFlow
 {
     private readonly Dictionary<int, Told> _told = new();
+
+    // The guests with a career host's leave, by peer. Never by callsign: a guest types its own and can take another's.
+    private readonly HashSet<int> _acting = new();
+
     private CoopHangarMessage[] _hangar = Array.Empty<CoopHangarMessage>();
     private int[] _seatPlanes = Array.Empty<int>();
     private byte _seq;
@@ -23,6 +29,9 @@ public sealed class CoopHostFlow
     private bool _won;
     private int _objectives;
     private int _cash;
+
+    // A career result's kills by player number, which replace the shared objectives per guest; null for a campaign's.
+    private Dictionary<int, int>? _bySlot;
 
     // The last film's ordinal, which the next one counts on from.
     private byte _filmOrdinal;
@@ -48,6 +57,16 @@ public sealed class CoopHostFlow
         _won = won;
         _objectives = objectives;
         _cash = cash;
+        _bySlot = null;
+    }
+
+    /// <summary>A career host's sortie result (phase 6 C23): whether the primary was met and the fee, with each guest's kills
+    /// by player number in <paramref name="killsBySlot"/>. Each guest's flow carries its own kills where a campaign's
+    /// carries the objectives mask. A guest knows this because its host's flow names no mission.</summary>
+    public void ShowCareerResult(bool met, int fee, IReadOnlyDictionary<int, int> killsBySlot)
+    {
+        ShowResult(met, 0, fee);
+        _bySlot = new Dictionary<int, int>(killsBySlot);
     }
 
     /// <summary>The plane seat <paramref name="seat"/> flies as the host last settled every pick
@@ -55,6 +74,24 @@ public sealed class CoopHostFlow
     /// <see cref="CoopPlanePool.Stock"/> for a seat it names nothing for.</summary>
     public int PlaneOf(int seat) =>
         seat >= 0 && seat < _seatPlanes.Length && _seatPlanes[seat] < _hangar.Length ? _seatPlanes[seat] : CoopPlanePool.Stock;
+
+    /// <summary>Whether a career host lets the guest on <paramref name="peer"/> press its Hangar, Market and Crew
+    /// tabs, the refit included, as it does. That guest's flow carries it, and the host applies its requests only while it
+    /// holds. It ends when the guest leaves or the door closes.</summary>
+    public bool GuestActs(int peer) => _acting.Contains(peer);
+
+    /// <summary>Gives the guest on <paramref name="peer"/> leave, or takes it back.</summary>
+    public void SetGuestActs(int peer, bool acts)
+    {
+        if (acts)
+        {
+            _acting.Add(peer);
+        }
+        else
+        {
+            _acting.Remove(peer);
+        }
+    }
 
     /// <summary>Hangar plane <paramref name="index"/> as the guests hear it, or null past the hangar.
     /// </summary>
@@ -128,8 +165,8 @@ public sealed class CoopHostFlow
         foreach (var (peer, seats) in seated)
         {
             var flow = new CoopFlowMessage(Screen, _seq, round, (byte)Math.Min(slot, byte.MaxValue), mask, humans,
-                _progress, _won, _airframes, _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
-                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue));
+                _progress, _won, _airframes, _bySlot is { } kills ? kills.GetValueOrDefault(slot) : _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
+                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue), GuestActs(peer));
             slot += seats;
             var told = TellingTo(peer);
             if (told.Flow == flow)
@@ -171,6 +208,7 @@ public sealed class CoopHostFlow
     internal void Forget()
     {
         ClearSent();
+        _acting.Clear();
         _hangar = Array.Empty<CoopHangarMessage>();
         _seatPlanes = Array.Empty<int>();
         Screen = NetCoopScreen.Cabin;
@@ -180,6 +218,7 @@ public sealed class CoopHostFlow
         _won = false;
         _objectives = 0;
         _cash = 0;
+        _bySlot = null;
         FilmShown = null;
     }
 
@@ -217,6 +256,8 @@ public sealed class CoopHostFlow
                 _told.Remove(peer);
             }
         }
+
+        _acting.RemoveWhere(peer => !Seated(seated, peer));
     }
 
     // Every player's callsign rides the Dogfight lobby's player list, names alone: no Ready, no

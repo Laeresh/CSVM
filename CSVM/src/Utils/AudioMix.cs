@@ -37,17 +37,19 @@ public static class AudioMix
     /// at its own default.</summary>
     public const int DefaultMaster = 100;
 
-    /// <summary>The Music level a fresh install opens on, the authored <c>CurrentValue</c> of the
-    /// Music Volume row.</summary>
-    public const int DefaultMusic = 50;
+    /// <summary>The Music level a fresh install opens on, 3.75 dB over Effects on the bus curve.
+    /// The original's <c>MusicVolume</c> 0.65 stands 3.79 dB over its <c>SfxVolume</c> 0.5
+    /// (docs/formats/sounds.md, "The whole level path").</summary>
+    public const int DefaultMusic = 77;
 
     /// <summary>The Effects level a fresh install opens on, the authored <c>CurrentValue</c> of the
-    /// Effects Volume row.</summary>
+    /// Effects Volume row. ⚠ The other two defaults are measured from it. Its gain of 0.5 is the
+    /// original's <c>SfxVolume</c> default, which the engine voice duck compares against.</summary>
     public const int DefaultEffects = 50;
 
-    /// <summary>The Voice level a fresh install opens on, the authored <c>CurrentValue</c> of the
-    /// Voice Volume row.</summary>
-    public const int DefaultVoice = 50;
+    /// <summary>The Voice level a fresh install opens on, 5.85 dB over Effects on the bus curve.
+    /// The original's <c>VoiceVolume</c> 0.75 stands 5.85 dB over its <c>SfxVolume</c> 0.5.</summary>
+    public const int DefaultVoice = 98;
 
     // Gain floor for the dB conversion, the value Launch/LaunchAudio.cs floors the developer volume
     // at: LinearToDb(0) is negative infinity, and -80 dB is inaudible.

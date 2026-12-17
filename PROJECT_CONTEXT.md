@@ -57,7 +57,7 @@ previews, debug dumps, golden-test captures, etc., always write them into
 - **Format reverse engineering:** recorded in `docs/formats/`, checked by model diffs of the C# readers against unzbd's output (`CSVM.Tests/ModelDiff.cs`) and by the goldens. CSVM's readers build on the format research of [TerranMechworks/mech3ax](https://github.com/TerranMechworks/mech3ax). The local, git-ignored `tools/mech3ax/` checkout is a read-only reference for edge cases; nothing from it is pushed, mirrored or shipped.
 - **Flight model:** parameterized by plane stats from the zrdr reader files, over the model decoded from the retail executable in [`docs/org/flightModel.md`](docs/org/flightModel.md), which is the authority for every flight quantity.
 - **Division of labor:** the AI agent writes the C# readers, Godot code, and docs; the user reviews, playtests flight feel, and owns upstream/community communication.
-- **Git: commit to `main`.** This is a single-developer repo with no internal PR workflow, so **do not create a branch** when asked to commit, commit straight to `main`. The user will say so explicitly if a particular change should go on its own branch. Pushing is still never automatic: commit when asked, push only when asked.
+- **Git: commit to `main`.** This is a single-developer repo with no internal PR workflow, so **do not create a branch** when asked to commit, commit straight to `main`. The user will say so explicitly if a particular change should go on its own branch. Pushing is still never automatic: commit when asked, push only when asked. On Linux, a branch and a PR instead (`docs/tooling.md`, "Developing on Linux").
 
 ## Coding conventions
 - Comments state what and why, briefly, never provenance (dates, plan/milestone/item references), never history, never instructions to a reviewer. If a comment's only content is where a change came from, it should not exist.
@@ -88,6 +88,11 @@ previews, debug dumps, golden-test captures, etc., always write them into
   `--debug-*` flag is used, so an ordinary run and the pinned golden sweep never see it.
 - **Every formatted number uses `CultureInfo.InvariantCulture`.** A German-locale machine
   otherwise renders `0,5` and corrupts logs, reports and parsed round-trips.
+- **UI text is labels, figures, and refusals.** A refusal stands only where the player would otherwise try
+  and fail. No sentence explains a feature, a rule, a side effect or what is missing; the
+  [`stop-describing-ui`](.claude/skills/stop-describing-ui/SKILL.md) skill applies this rule to a screen.
+- **A player-facing line of the remake's own lives in `CSVM/data/text/<language>/<area>.json`**, read
+  through `Lines`, never as a literal in C#. `en` holds every key; a line added there gets its `de` and `ja` too.
 - **Log through `Log`, never `GD.Print`, `GD.PushWarning` or `GD.PushError`.** Only `Log` reaches
   the file sink and the `--log=` filter, so a line printed or pushed past it is invisible to every
   scripted run and suite. Report a failure with `Log.Warn` or `Log.Error`.
@@ -104,7 +109,8 @@ One line each, **the game files, the launch scripts and the release scripts are 
 - `extracted/`, a developer's unzbd output (git-ignored), the model diffs' oracle and an example modding folder; nothing reads it unless named. Layout: `docs/tooling.md`.
 - `RunGame.ps1` / `RunDev.ps1`, play and dev launch scripts (build + Godot; dev one prompts). Details: `docs/tooling.md`.
 - `scripts/`, every other tooling script below; the root keeps only `RunGame.ps1`, `RunDev.ps1` and `GamingMode.ps1`. Run them as `.\scripts\<name>.ps1` from the repo root.
-- `RunTests.ps1`, one command, one exit code: build → `dotnet test` → `--run-tests` (`-Shards`, default 7 shared shards, plus one per alone suite) → goldens (`-GoldenWorkers`, default 4) → perf (`-Perf`, A/B'd via the git-ignored `perf-history.jsonl`) → hitch (`-Hitch`, opt-in and last). The complete run is the landing gate; `-Release`, the battery before a release, adds the suites of `SuiteCatalog.ReleaseTier`, the windowed shader-text check and the golden shots marked `"release": true`. Details: `docs/tooling.md`.
+- `RunTests.ps1`, one command, one exit code: build → `dotnet test` → `--run-tests` (`-Shards`, default 6 shared shards, plus one per alone suite) → goldens (`-GoldenWorkers`, default 4) → perf (`-Perf`, A/B'd via the git-ignored `perf-history.jsonl`) → hitch (`-Hitch`, opt-in and last). The complete run is the landing gate; `-Release`, the battery before a release, adds the suites of `SuiteCatalog.ReleaseTier`, the windowed shader-text check and the golden shots marked `"release": true`. Details: `docs/tooling.md`.
+- `SetupLinux.sh`, one-time Linux / Steam Deck setup. Details: `docs/tooling.md`, "Developing on Linux".
 - `RunCiSuites.ps1`, CI's engine stage, runnable on Linux or macOS: `--run-tests=tier:ci` headless over the `--synthetic-data` tree, judged from the report. Details: `docs/tooling.md`.
 - `ExportRelease.ps1`, builds, headless-imports, and exports the "Windows Desktop" release preset to `.scratch/export/CSVM.exe`; checks the export templates are installed and creates `.scratch/export/` if missing before starting. Details: `docs/tooling.md`.
 - `PublishRelease.ps1`, the publish in one run: version, `ExportRelease.ps1 -Linux`, `sandbox/LinuxRelease.ps1` on the tarball, both archives' SHA-256s, the annotated tag on the commit that was built, and the GitHub release carrying the zip and the tarball (`-NotesFile` for the prose above the generated sections, `-DryRun`, `-TagSuffix` for a rehearsal run). Refuses a dirty tree or an existing tag, and never re-points one. Details: `docs/tooling.md`.
@@ -115,18 +121,23 @@ One line each, **the game files, the launch scripts and the release scripts are 
 - `XrSimFeature.ps1`, dot-sourced by `RunTests.ps1`, `RunProbe.ps1` and `RunGame.ps1`: sets the `csvm_xr_sim` feature tag around a launch that asks for `--xr-sim`. Details: `docs/tooling.md`.
 - `JobObjectCore.ps1`, dot-sourced through `HiddenDesktop.ps1`: one kill-on-close job object per `RunTests.ps1`/`RunProbe.ps1` run, so a killed runner takes its children with it (`JobObject.ps1 -SelfTest`). Details: `docs/tooling.md`.
 - `MemoryLedger.ps1` over `MemoryLedgerCore.ps1`, the machine-wide memory ledger admitting every scripted Godot launch (`RunTests.ps1`, `RunProbe.ps1`, a scripted `RunGame.ps1`/`RunDev.ps1`), so concurrent sessions queue instead of exhausting RAM; `status` prints it, `-SelfTest` checks it, and `CheckGodotCommand.ps1` blocks a direct Godot launch from an agent shell. Details: `docs/tooling.md`.
-- `GamingMode.ps1 on|off|status`, the command line over `GamingModeCore.ps1` (which the runners dot-source), gaming mode: while the user plays, a `RunTests.ps1` run of the whole engine catalog or the goldens is deferred at once and listed as owed, smaller `RunTests.ps1` and `RunProbe.ps1` runs from every worktree queue behind one machine-wide lock and run throttled (priority, CPU threads), and the format hook throttles without waiting; `-SelfTest` checks it. Details: `docs/tooling.md`.
+- `GamingMode.ps1 on|off|status`, the command line over `GamingModeCore.ps1` (which the runners dot-source), gaming mode: while the user plays, a `RunTests.ps1` run of the whole engine catalog or the goldens is deferred at once and listed as owed, smaller `RunTests.ps1` and `RunProbe.ps1` runs from every worktree queue behind one machine-wide lock and run throttled (priority, CPU threads), and the format gate throttles without waiting; `-SelfTest` checks it. Details: `docs/tooling.md`.
 - `TreeStampCore.ps1`, dot-sourced by `RunTests.ps1`, `FormatBeforeTests.ps1` and `CheckPushGreen.ps1`: a key over chosen paths as a working tree or a commit holds them, and the stamps (in the common git directory, shared by every worktree) that record a complete battery PASS or a clean format gate on a key. `CheckPushGreen.ps1` is the pre-push check over the green stamp (`-Install` copies `scripts/hooks/pre-push` into the git directory, `-SelfTest` checks keys, stamps and the hook).
+- `GoldenBaseCore.ps1`, dot-sourced by `RunTests.ps1`: the goldens' baseline, this machine's own render of the code a tree grew from, kept in the git directory. Details: `docs/tooling.md`.
 - `GoldenLedger.ps1` over `GoldenLedgerCore.ps1`, the goldens ledger: every goldens run and every golden move (an Enhanced `FLAKE`, a move that stayed, a re-render with no hash or one a deferral stopped, a Faithful red) appended by any worktree's goldens stage to the main checkout's git-ignored `goldens-ledger.jsonl`, which outlives the run tree; bare prints it grouped by shot, `-SelfTest` checks it. Details: `docs/tooling.md`.
 - `CleanScratch.ps1`, sweeps `.scratch/` artifacts, finished `.claude/worktrees/` agent worktrees **and the unit suite's `%TEMP%\csvm-tests` scratch** (`-?` lists its switches). Spares backups, dirty worktrees and a temp root a live test run owns; leaves branches alone by default.
 - `CheckCommentCaps.ps1`, the comment-length caps above, over `CSVM/src` and `CSVM.Tests`. Bare for the file:line list, `-Summary` for one line per file worst-first, or with paths for just those files. The line caps cover the whole scope; the 25-word sentence cap and the six-sentence block cap cover only the comment blocks the working tree has changed against HEAD (every block of a file named on the command line), since the tree carries older debt and a block is fixed by whoever next edits it. Scans the worktree the script file itself lives in, not the caller's working directory, so it is correct from any worktree regardless of where it is invoked. A pre-commit hook runs it; run it yourself while editing.
 - `New-ItemId.ps1`, mints the next `CAP-`/`PT-` item ID (`-Kind PT`, optional `-Count n` to reserve a block). The counter sits in `.git/item-id-counters.json`, shared by all worktrees, incremented under an exclusive lock, so concurrent sessions can't mint the same number. **Never assign an item ID any other way, and run it for EVERY id rather than once per session**, deriving the next id by adding 1 (or reusing one it handed you earlier) leaves the counter behind the file, so the invented number is handed out again on the next call. Use `-Count n` when you need several at once. A pre-commit hook fails the commit if `playtest.md` defines an ID twice.
 - `MakeVegetationModel.ps1 -Species <name>`, regenerates one vegetation model headless in Blender 5.2, with renders beside its card in `.scratch/vegetation/`. Details: `docs/tooling.md`.
+- `ConvertCareerNations.ps1 -Kmz <path>`, rewrites `CSVM/data/career_nations.json`, the career map's nation polygons, from the local fan atlas KMZ (never committed); the same KMZ gives a byte-identical file. Details: `docs/career-mode.md`, "The strategic map".
+- `python PaintCareerChart.py <tmp>`, repaints the career chart's sheet, `CSVM/data/career_map_chart.jpg.bin`, as a printed political map with the nations' names, from Natural Earth's 1:10m vectors and relief raster under `<tmp>` (public domain, kept local, never committed); the same inputs give byte-identical files. Details: its header, `docs/architecture/UI.md`.
+- `RenderLogbookPlaceholders.ps1`, rewrites the career logbook's placeholder art, `CSVM/data/logbook/*.png.bin` and `slots.json` (the slot list), by drawing each object of the career UI prototype (`analysis/career-ui-prototype/`) in headless Edge or Chrome at twice its authored size on a transparent ground; a contact sheet goes to `.scratch/logbook-placeholders/`. The pixels follow the browser's version. Details: the script's header.
+- `RenderLogbookArt.ps1 [-Slots a,b]`, renders the career logbook's final art over the placeholders from the Blender scene `CSVM/data/logbook/blender/logbook_scene.py`, headless in Blender 5.3, and saves the built scene as `logbook_scene.blend` beside it; a slot the scene does not draw keeps its placeholder. Details: the script's header.
 - `InstallSdl2.ps1`, downloads the pinned SDL2 runtime the game reads flight sticks through into `tools/sdl2/`, SHA-256 checked; run once in the primary checkout (`-Verify` checks without installing). Details: `docs/tooling.md`.
 - `server/`, the master server for internet play (games list, join codes, WebRTC signalling, TURN credentials) and its deployment; `InstallWebRtc.ps1` fetches the WebRTC library the game needs for it. Details: `server/README.md`, `docs/tooling.md`.
 - `tools/`, downloaded binaries (git-ignored): the Godot 4.7 .NET editor, the SDL2 runtime, and the local `tools/mech3ax/` checkout, a read-only reference that nothing builds, ships or pushes. The Linux release (`ExportRelease.ps1 -Linux`) also needs WSL Debian with `tar`. Details: `docs/tooling.md` (`-Linux`).
 - `analysis/`, **committed** read-only analysis scripts + their `FINDINGS.md`, one dir per question. For instruments whose result `docs/` cites, because `.scratch/` is swept. No game data in them, ever. A directory no live file cites is deleted; the tag `analysis-archive` marks the tree before the bulk retirement, so `git show analysis-archive:analysis/<dir>/FINDINGS.md` recovers a retired one.
-- `analysis/goldens/manifest.json`, the golden-image tripwire: the pinned `--det` shots as command line + raw-pixel md5. Hashes only, never pixels.
+- `analysis/goldens/manifest.json`, the golden-image tripwire: the pinned `--det` shots as command lines. No hash and no pixel is committed; each machine renders its own baseline (`docs/tooling.md`).
 - `analysis/verification-budgets.json`, `RunTests.ps1`'s per-stage and total wall-time budgets ("Development verification loop" below has the awareness-only rule that reads them).
 - `analysis/engine-suite-weights.json`, the measured per-suite engine weights the shard planner divides the catalog by, so one tree shards the same way every run.
 - `docs/tooling.md`, the game files read in place, the launch scripts, and the export and publish scripts.
@@ -155,19 +166,27 @@ One line each, **the game files, the launch scripts and the release scripts are 
   empty.
 - **A commit on a worktree branch needs its targeted surface and `-Quick` green; the complete
   `.\scripts\RunTests.ps1` runs once per merge into main, on the merged tree.** `.\scripts\Land.ps1
-  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the complete run, a
-  `Verification:` commit, the `--no-ff` merge into main) under one machine-wide lock, so concurrent
+  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the format gate, the
+  complete run, a `Verification:` commit, the `--no-ff` merge into main) under one machine-wide lock, so concurrent
   landings queue instead of each invalidating the last one's run; land every branch through it, and
   its header lists the exit codes. Targeted and quick runs are partial by
   design and never satisfy that landing gate, with one exception: a landing with others queued
   behind it lands on `-Quick` and owes the complete run to the last of the queue, which runs it on
   main plus every such landing (a failure names them as suspects). `CSVM.Tests/`-only,
   documentation, and tooling changes do not require the full run to land.
+- **Formatting and StyleCop are checked once, at the landing.** `Land.ps1` runs
+  `FormatBeforeTests.ps1` (`dotnet format`, then a Rebuild that blocks on StyleCop warnings) on the
+  merged tree when `CSVM/`, `.editorconfig` or `Directory.Build.props` differ from main's, commits
+  what it reformats on the branch as a `Format:` commit before the battery, and stops with exit 6
+  on a warning it cannot fix. No hook runs it before `dotnet test`, a commit or `RunTests.ps1`;
+  run `.\scripts\FormatBeforeTests.ps1 -Root <wt>` by hand for an early verdict.
+- **A commit that moves a golden on purpose names the shots on a line of its message**,
+  `Goldens: <shot>, <shot>`; an undeclared move fails the stage on any machine.
 - **A complete PASS writes a green stamp** keyed on the content of `CSVM/`, `CSVM.Tests/` and
   `analysis/goldens/`, shared by every worktree. The plain complete run on stamped content prints
   `already green` and exits 0 without running (`-Force` runs it), so main after a merge of a
   stamped tree costs nothing. The pre-push hook (`CheckPushGreen.ps1`) refuses a push to main whose
-  tip carries no stamp; `-Commit <rev>` asks about one commit.
+  tip carries no stamp or whose new lines fail the content checks; `-Commit <rev>` asks about one commit.
 - **A landing over a red battery carries a waiver in its own commit body**, one line per failing
   suite: `Waiver: <suite> (owned by #N): <why the landing does not wait for it>`. The
   owner is the open issue that tracks the failure, filed before the landing if nothing tracks it
@@ -195,7 +214,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
 
 ## Godot project (`CSVM/`)
 
-Godot 4.7 .NET, C# / net8.0. Build & run:
+Godot 4.7 .NET, C# / net10.0. Build & run:
 
 ```
 dotnet build CSVM/CSVM.sln
@@ -252,3 +271,10 @@ Full validated format documentation lives in **`docs/formats/`**, one page per f
 
 Use the targeted/quick development loop above, then verify landed code with the complete
 **`.\scripts\RunTests.ps1`**;
+
+
+The plane painter is in (`--paint-editor`, or Edit on the hangar's paint tab): [`docs/guides/plane-painter.md`](docs/guides/plane-painter.md) is the players' guide, [`docs/formats/paint-jobs.md`](docs/formats/paint-jobs.md) the format. The idea and the prototype are by p3r3gr1ne.
+
+Generated worlds: the desert, island, plains and Appalachia biomes are in (`--stage=generated:<biome>,<seed>`); [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. PLAN-appalachia-biome is closed: its at-the-controls checks are #626, the dam is #618 and the tunnel and viaduct cosmetics are #617.
+
+Career mode phases 1 to 6 are closed (PLAN-career-loop, PLAN-career-wingmen-market, PLAN-career-zeppelin-travel, PLAN-career-full-board, PLAN-career-living-sky and PLAN-career-legends-coop); the at-the-controls checks of phases 1 to 5 are PLAN-career-logbook E54's batch. In progress: [`docs/PLAN-career-logbook.md`](docs/PLAN-career-logbook.md), the career's screens redrawn at 16:9 in the chart-table design. Trains on the generated rails (#496, PLAN-trains) are closed: the train defence and train attack jobs on the railed biomes; the train rescue job is #604. Authored scenarios are in: [`docs/guides/scenario-editor.md`](docs/guides/scenario-editor.md) is how to make one (`--scenario-editor`).

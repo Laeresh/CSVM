@@ -306,7 +306,7 @@ public class OriginalRaceBoardTests
         Assert.Equal(new[] { (105f, 325f), (577f, 548f), (655f, 548f) }, plaques.Select(p => (p.X, p.Y)));
         Assert.Equal(new[] { 1, 3, 1 }, plaques.Select(p => p.Frame));
 
-        var labels = board.Lines.Where(l => l.Text is OriginalRaceResults.PhotoLabel or OriginalRaceResults.RestartLabel or "Back").ToList();
+        var labels = board.Lines.Where(l => l.Text == OriginalRaceResults.PhotoLabel || l.Text == OriginalRaceResults.RestartLabel || l.Text == "Back").ToList();
         Assert.Equal(new[] { "Photo Mode", "Restart", "Back" }, labels.Select(l => l.Text));
         Assert.Equal(MultiplayerBoardText.LabelPressed, labels[1].Colour);
         Assert.Equal(MultiplayerBoardText.LabelNormal, labels[2].Colour);

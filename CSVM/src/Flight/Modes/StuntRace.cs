@@ -28,7 +28,7 @@ public enum StuntRacePhase
 /// holds the counts, the best or furthest run, the ranking run's splits and whether the pilot left.</summary>
 public readonly record struct RacerLine(
     bool InRun, int RunsStarted, int RunsFinished, float? BestTime, int MostZones, float TimeToMostZones,
-    int CurrentZones, IReadOnlyList<float?> Splits, bool Left = false);
+    int CurrentZones, IReadOnlyList<float?> Splits, bool Left = false, int LapsDone = 0);
 
 /// <summary>One pilot of a time-attack stunt race: their best completed run, their furthest run,
 /// and the run they are flying now. Every field is fed through <see cref="StuntRace"/>'s event
@@ -87,6 +87,10 @@ public sealed class Racer
     /// <summary>Zones the run in progress has cleared.</summary>
     public int CurrentZones { get; private set; }
 
+    /// <summary>Laps the run in progress, or the last run, has closed: each crossing of the first
+    /// zone again once every zone is cleared.</summary>
+    public int LapsDone { get; private set; }
+
     public bool Finished => BestTime != null;
 
     /// <summary>Whether the pilot left the race. The record stays on the boards and ranks as it
@@ -99,7 +103,7 @@ public sealed class Racer
 
     /// <summary>The player's identity colour, shared with the launchscreen's join strip and plane
     /// select so a player recognises "their" colour from menu to results.</summary>
-    public Color Color => UI.Boards.SplitScreen.PlayerColor(Index);
+    public Color Color => Display.SplitScreen.PlayerColor(Index);
 
     public string Tag => Net.NetSeats.PlayerTag(Index);
 
@@ -109,7 +113,7 @@ public sealed class Racer
 
     /// <summary>This record as a network host sends it.</summary>
     public RacerLine Line() => new(InRun, RunsStarted, RunsFinished, BestTime, MostZones, TimeToMostZones,
-        CurrentZones, Splits.ToArray(), Left);
+        CurrentZones, Splits.ToArray(), Left, LapsDone);
 
     internal void Leave()
     {
@@ -132,6 +136,7 @@ public sealed class Racer
         OnApproach = false;
         RunsStarted++;
         CurrentZones = 0;
+        LapsDone = 0;
         Array.Clear(_current);
         Revision++;
     }
@@ -148,6 +153,13 @@ public sealed class Racer
     // A first clearing of a course zone in the run in progress; the furthest run follows it.
     internal bool ClearZone(int zone, float runTime)
     {
+        if (InRun && !OnApproach && zone == 0 && CurrentZones == _current.Length)
+        {
+            LapsDone++;
+            Revision++;
+            return false;
+        }
+
         if (!InRun || OnApproach || zone < 0 || zone >= _current.Length || _current[zone] != null)
             return false;
         _current[zone] = runTime;
@@ -186,6 +198,7 @@ public sealed class Racer
         MostZones = line.MostZones;
         TimeToMostZones = line.TimeToMostZones;
         CurrentZones = line.CurrentZones;
+        LapsDone = line.LapsDone;
         Left |= line.Left;
         var into = line.BestTime != null ? _best : _furthest;
         Array.Clear(into);
@@ -205,6 +218,7 @@ public sealed class Racer
         InRun = false;
         OnApproach = false;
         CurrentZones = 0;
+        LapsDone = 0;
         Array.Clear(_current);
         Array.Clear(_best);
         Array.Clear(_furthest);
@@ -226,10 +240,6 @@ public sealed class StuntRace
     /// <summary>How long after time up a run in progress may still finish, seconds.</summary>
     public const float FinalRunCap = 120f;
 
-    /// <summary>What the leaderboard line and the boards' rows add to the name of a pilot who left
-    /// the race.</summary>
-    public const string LeftSuffix = " (left)";
-
     // The start count's own boundary rule. A window opening on the seats' steps then opens on
     // the step of their GO.
     private const float OpeningTolerance = 1e-4f;
@@ -238,6 +248,7 @@ public sealed class StuntRace
     private float _openingSeconds;
     private float _openingElapsed;
     private double _windowElapsed;
+    private double _finalFrom;
     private int _shed;    // Revision's share from racers no longer in the field
 
     /// <param name="windowSeconds">The window's length from the opening GO to time up.</param>
@@ -254,7 +265,18 @@ public sealed class StuntRace
     /// <summary>Fired when a completed run is its pilot's fastest in this race so far.</summary>
     public event Action<Racer>? BestImproved;
 
+    /// <summary>What the leaderboard line and the boards' rows add to the name of a pilot who left
+    /// the race.</summary>
+    public static string LeftSuffix => Lines.Text("race.left_suffix");
+
     public float WindowSeconds { get; }
+
+    /// <summary>#322 research: a lap race, whose first completed run is the winner's whole race and
+    /// starts the final run at once, as time up does.</summary>
+    public bool FirstFinishStartsFinal { get; init; }
+
+    /// <summary>The course's laps, which a run flies whole; 1 on a time trial.</summary>
+    public int Laps { get; init; } = 1;
 
     public int ZoneCount { get; }
 
@@ -285,7 +307,7 @@ public sealed class StuntRace
 
     /// <summary>Seconds of the final-run stretch left while it runs, zero otherwise.</summary>
     public float FinalRunLeft => Phase == StuntRacePhase.FinalRun
-        ? Mathf.Max(0f, (float)(WindowSeconds + FinalRunCap - _windowElapsed))
+        ? Mathf.Max(0f, (float)(_finalFrom + FinalRunCap - _windowElapsed))
         : 0f;
 
     /// <summary>Whether a run may start or rerun now: only while the window is open.</summary>
@@ -318,10 +340,10 @@ public sealed class StuntRace
     /// <summary>"1st" / "2nd" / "3rd" / "4th", placings, shared by the run HUD and the boards.</summary>
     public static string Ordinal(int rank) => rank switch
     {
-        1 => "1st",
-        2 => "2nd",
-        3 => "3rd",
-        _ => $"{rank}th",
+        1 => Lines.Text("race.first"),
+        2 => Lines.Text("race.second"),
+        3 => Lines.Text("race.third"),
+        _ => Lines.Format("race.nth", rank),
     };
 
     /// <summary>A window clock as "m:ss", rounded up so it reads 0:00 only at time up.</summary>
@@ -406,7 +428,7 @@ public sealed class StuntRace
             case StuntRacePhase.FinalRun:
                 _windowElapsed += dt;
                 // ⚠ Never on a replica: the cap is the host's to decide, and its ending arrives.
-                if (!Replicated && _windowElapsed >= WindowSeconds + FinalRunCap)
+                if (!Replicated && _windowElapsed >= _finalFrom + FinalRunCap)
                     End();
                 break;
         }
@@ -446,7 +468,11 @@ public sealed class StuntRace
         if (Phase == StuntRacePhase.Opening)
             return CatchUpOpening(phase == StuntRacePhase.Opening ? elapsed : double.PositiveInfinity, stepSeconds);
         if (phase == StuntRacePhase.FinalRun && Phase == StuntRacePhase.Open)
+        {
+            // The host's final run may start before time up; a step's lateness off is the replica's error.
             Phase = StuntRacePhase.FinalRun;
+            _finalFrom = Math.Min(elapsed, WindowSeconds);
+        }
         if (phase == Phase)
             _windowElapsed = elapsed;
         return 0f;
@@ -532,6 +558,12 @@ public sealed class StuntRace
             $"stunt race: {racer.Tag} run {racer.RunsFinished} in {StuntMission.FormatTime(runTime)}{(best ? ", best so far" : "")} ({racer.PlaneDisplay})");
         if (best)
             BestImproved?.Invoke(racer);
+        if (FirstFinishStartsFinal && Phase == StuntRacePhase.Open)
+        {
+            TimeUp();
+            return;
+        }
+
         EndIfNoRunLeft();
     }
 
@@ -575,9 +607,9 @@ public sealed class StuntRace
     {
         string clock = Phase switch
         {
-            StuntRacePhase.Opening or StuntRacePhase.Open => $"TIME {FormatClock(TimeLeft)}",
-            StuntRacePhase.FinalRun => $"FINAL RUN {FormatClock(FinalRunLeft)}",
-            _ => "TIME UP",
+            StuntRacePhase.Opening or StuntRacePhase.Open => Lines.Format("race.time", FormatClock(TimeLeft)),
+            StuntRacePhase.FinalRun => Lines.Format("race.final_run", FormatClock(FinalRunLeft)),
+            _ => Lines.Text("race.time_up"),
         };
         var order = Standings();
         int place = order.FindIndex(r => r.Index == index) + 1;
@@ -585,10 +617,10 @@ public sealed class StuntRace
             return clock;
         var me = order[place - 1];
         var leader = order[0];
-        string line = $"{clock}   {Ordinal(place)}/{order.Count}   LEADER "
+        string line = $"{clock}   {Ordinal(place)}/{order.Count}   {Lines.Text("race.leader")} "
             + (leader.BestTime is { } lead ? $"{leader.Callsign}{(leader.Left ? LeftSuffix : "")} {StuntMission.FormatTime(lead)}" : "--");
         if (me.BestTime is not { } mine)
-            return line + "   NO TIME";
+            return line + "   " + Lines.Text("race.no_time");
         if (me != leader)
             return line + "   " + FormatGap(mine - leader.BestTime!.Value);
         return order.Count > 1 && order[1].BestTime is { } second ? line + "   " + FormatGap(mine - second) : line;
@@ -630,8 +662,9 @@ public sealed class StuntRace
     private void TimeUp()
     {
         Phase = StuntRacePhase.FinalRun;
+        _finalFrom = _windowElapsed;
         int running = _racers.FindAll(r => r.InRun).Count;
-        Log.Info("flight", $"stunt race: time up, {running} run(s) in progress may finish inside {FinalRunCap:0} s");
+        Log.Info("flight", $"stunt race: {(_windowElapsed < WindowSeconds ? "the first racer is home" : "time up")}, {running} run(s) in progress may finish inside {FinalRunCap:0} s");
         EndIfNoRunLeft();
     }
 

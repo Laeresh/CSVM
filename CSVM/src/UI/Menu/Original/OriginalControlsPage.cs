@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Bindings;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -240,14 +241,14 @@ public sealed class OriginalControlsPage : IOriginalOptionsPage
         var lines = layers.Lines;
         if (screen.Widget("CP_T_JoystickTitle") is { } title)
         {
-            lines.Add(new BoardLine("Player", title.Int("X", (int)TitleX), title.Int("Y"),
+            lines.Add(new BoardLine(Lines.Text("options.player"), title.Int("X", (int)TitleX), title.Int("Y"),
                 title.Int("Width", (int)TitleWidth), OriginalOptionsChrome.TitleFont, BoardInk.Row));
         }
 
         if (screen.Widget("CP_T_JoystickDesc") is { } description)
         {
             lines.Add(new BoardLine(
-                "Whose keymap KEYS AND BUTTONS edits. Each seat holds its own.",
+                Lines.Text("options.player_detail"),
                 description.Int("X", (int)DescX), description.Int("Y"),
                 description.Int("Width", (int)DescWidth), OriginalOptionsChrome.DescriptionFont, BoardInk.Row));
         }
@@ -257,15 +258,14 @@ public sealed class OriginalControlsPage : IOriginalOptionsPage
             // The title stops where the scheme chooser on its line starts.
             float titleX = mouseTitle.Int("X", (int)TitleX);
             float titleWidth = Math.Min(mouseTitle.Int("Width", (int)TitleWidth), MouseBox(screen).X - titleX);
-            lines.Add(new BoardLine("Mouse", titleX, mouseTitle.Int("Y", (int)MouseTitleY),
+            lines.Add(new BoardLine(Lines.Text("options.mouse"), titleX, mouseTitle.Int("Y", (int)MouseTitleY),
                 Math.Max(1f, titleWidth), OriginalOptionsChrome.TitleFont, BoardInk.Row));
         }
 
         if (screen.Widget("CP_T_MouseDesc") is { } mouseDescription)
         {
             lines.Add(new BoardLine(
-                "Fly steers the aeroplane with the mouse, Look turns the head. The slider sets how "
-                + "fast a flying mouse moves the stick.",
+                Lines.Text("options.mouse_detail"),
                 mouseDescription.Int("X", (int)DescX),
                 mouseDescription.Int("Y", (int)MouseDescY),
                 mouseDescription.Int("Width", (int)DescWidth), OriginalOptionsChrome.DescriptionFont, BoardInk.Row));
@@ -274,12 +274,12 @@ public sealed class OriginalControlsPage : IOriginalOptionsPage
         // The grown panel's chooser carries its title on its own line, left of the box.
         float assistTitleX = screen.Widget("CP_T_JoystickTitle")?.Int("X", (int)TitleX) ?? TitleX;
         var scheme = SchemeBox(screen);
-        lines.Add(new BoardLine("Controls", assistTitleX, scheme.Y, Math.Max(1f, scheme.X - assistTitleX),
+        lines.Add(new BoardLine(Lines.Text("options.scheme"), assistTitleX, scheme.Y, Math.Max(1f, scheme.X - assistTitleX),
             OriginalOptionsChrome.TitleFont, BoardInk.Row));
 
         var joystickDesc = screen.Widget("CP_T_JoystickDesc");
         lines.Add(new BoardLine(
-            "Assisted turns and climbs where the stick points, and keeps the chase camera level.",
+            Lines.Text("options.scheme_detail"),
             joystickDesc?.Int("X", (int)DescX) ?? DescX,
             (joystickDesc?.Int("Y", (int)JoystickDescY) ?? JoystickDescY) + AssistDy,
             joystickDesc?.Int("Width", (int)DescWidth) ?? DescWidth, OriginalOptionsChrome.DescriptionFont, BoardInk.Row));
@@ -368,17 +368,17 @@ public sealed class OriginalControlsPage : IOriginalOptionsPage
     }
 
     private string SchemeWord() => !Seated ? string.Empty
-        : _controls!.ControlScheme == ControlScheme.Assisted ? "Assisted" : "Original";
+        : _controls!.ControlScheme == ControlScheme.Assisted ? Lines.Text("options.scheme_assisted") : Lines.Text("options.scheme_original");
 
     private string PlayerWord() => _controls is { } controls && controls.Players.Count > 0
-        ? "Player " + controls.Player.ToString(CultureInfo.InvariantCulture)
+        ? Lines.Format("options.player_number", controls.Player)
         : string.Empty;
 
     private string MouseWord() => !MouseSchemeLive ? string.Empty
-        : _controls!.MouseFlying ? "Fly" : "Look";
+        : _controls!.MouseFlying ? Lines.Text("options.mouse_fly") : Lines.Text("options.mouse_look");
 
     private string SensitivityWord() => !MouseSchemeLive ? string.Empty
-        : "Sensitivity " + SensitivityScale.Label(_controls!.MouseSensitivity);
+        : Lines.Format("options.sensitivity", SensitivityScale.Label(_controls!.MouseSensitivity));
 
     // The seat chooser steps to the next registered player with wrap. A lone seat has nobody to
     // step to, and the row stays where it is.

@@ -113,7 +113,7 @@ public sealed class FlightDamageTarget : IDamageLabTarget
                 var after = damage.Apply(name, (1f - f.Health) * state.Def.MaxHp, 0f);
                 applied[name] = after?.HealthFraction ?? f.Health;
             }
-        if (rebuildVisuals && _controller.Visuals is { } visuals)
+        if (rebuildVisuals && _controller.Presentation.Visuals is { } visuals)
         {
             visuals.Reset();
             foreach (var (name, health) in applied)
@@ -136,6 +136,8 @@ public sealed class FlightDamageTarget : IDamageLabTarget
 /// full, mirroring the real armor-first damage path.</summary>
 public sealed partial class DamageLab : Node
 {
+    private const ulong QuickCloseMs = 1000;
+
     private readonly PlaneStats _stats;
     private readonly IDamageLabTarget _target;
     private readonly IReadOnlyList<(string Part, float Frac)> _preset;
@@ -149,6 +151,7 @@ public sealed partial class DamageLab : Node
     private CanvasLayer? _gaugeLayer;
     private HashSet<string> _applied = new(StringComparer.OrdinalIgnoreCase);
     private bool _gaugesWanted = true; // the panel's HUD-gauges checkbox, remembered across F19
+    private ulong _openedAtMs;
     private int _dragging; // sliders under the mouse right now, the read-back leaves those alone
 
     public DamageLab(PlaneStats stats, IDamageLabTarget target,
@@ -171,6 +174,10 @@ public sealed partial class DamageLab : Node
     /// paused and crashed lines, which grow to about six and would print straight through the
     /// sliders. The right edge is clear above the dials.</summary>
     public bool RightAligned { get; init; }
+
+    /// <summary>Runs when the panel closes within <see cref="QuickCloseMs"/> of opening, so a double
+    /// tap of F19 repairs the flown plane. Null on the parked viewer.</summary>
+    public Action? QuickRepair { get; init; }
 
     public override void _Ready()
     {
@@ -202,7 +209,11 @@ public sealed partial class DamageLab : Node
         Reapply(); // sync the readouts even when no preset moved a slider
         if (StartHidden)
             SetLabVisible(false);
+        else
+            Camera.MouseCapture.Panel(this, true);
     }
+
+    public override void _ExitTree() => Camera.MouseCapture.Panel(this, false);
 
     /// <summary>Mirrors whatever the target's own model says before letting it tick, on sim time,
     /// so a halted clock freezes the parked plane's fires for a still capture.</summary>
@@ -216,9 +227,20 @@ public sealed partial class DamageLab : Node
     {
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F19 })
         {
-            SetLabVisible(!_ui.Visible);
+            Toggle();
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    /// <summary>F19's press: shows or hides the panel, and a quick close runs <see cref="QuickRepair"/>.</summary>
+    internal void Toggle()
+    {
+        bool open = !_ui.Visible;
+        SetLabVisible(open);
+        if (open)
+            _openedAtMs = Time.GetTicksMsec();
+        else if (Time.GetTicksMsec() - _openedAtMs < QuickCloseMs)
+            QuickRepair?.Invoke();
     }
 
     // Threshold-line shorthand: pdpanel4 → p4 (the wired torn-skin flip),
@@ -282,6 +304,7 @@ public sealed partial class DamageLab : Node
     private void SetLabVisible(bool on)
     {
         _ui.Visible = on;
+        Camera.MouseCapture.Panel(this, on);
         if (_gaugeLayer != null)
             _gaugeLayer.Visible = on && _gaugesWanted;
     }
@@ -361,7 +384,7 @@ public sealed partial class DamageLab : Node
         AddChild(_ui);
         // This lab has a flight host (F19 while flying), where Space is the trigger and a focused
         // "repair all" would swallow it, the same defect the weapon lab's panel had.
-        UI.Boards.PanelFocus.Strip(_ui, "damage lab: panel built");
+        Display.PanelFocus.Strip(_ui, "damage lab: panel built");
     }
 
     // One slider, the shape shared by a part's armor and health controls.

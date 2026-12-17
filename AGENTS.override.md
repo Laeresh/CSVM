@@ -8,7 +8,8 @@
 ## Non-negotiables (in effect every session — no reading required)
 
 - **Commit to `main`, never a branch.** Single-developer repo, no internal PR workflow. Push only
-  when explicitly asked.
+  when explicitly asked. **Exception, Linux (Steam Deck):** work there goes on a branch, pushed and opened as a PR when
+  asked, and is landed through `Land.ps1` (`docs/tooling.md`, "Developing on Linux").
 - **Every landed commit carries a `Co-Authored-By:` trailer naming the acting agent + model**
   (e.g. `Co-Authored-By: DeepSeek V4 Flash <noreply@deepseek.com>`, taken from `PI_MODEL`).
   Body = what landed, how it was verified, the outcome — brief; not a narrative.

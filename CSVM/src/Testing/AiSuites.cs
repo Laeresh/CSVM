@@ -24,6 +24,9 @@ namespace CSVM.Testing;
 /// combat voice, and the inert state they wait in.</summary>
 internal static class AiSuites
 {
+    /// <summary>The step every suite pumps the mission radio by.</summary>
+    internal const float RadioStep = 0.1f;
+
     // The margin the sound manager leaves over a definition's audible distance before it silences
     // the voice (docs/formats/sounds.md). Held here as the decode's own figure rather than read
     // off WeaponSoundCue. A build that culls an aircraft's gun loop at the RANGE pair then fails.
@@ -87,7 +90,7 @@ internal static class AiSuites
             var pauseState = new PauseState();
             System.Action<List<AimCandidate>> targetSource = _ => { };
             var humanRoster = new FlightRoster(FlightRosterPolicy.From(spec),
-                new LiveryResolver(spec, ctx.DataRoot),
+                new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
                 new FlightWorldBindings
                 {
@@ -132,9 +135,9 @@ internal static class AiSuites
                       && rigs[0].Controller?.PlayerIndex == 0
                       && rigs[1].Controller?.PlayerIndex == 1,
                 $"successful human batch preserves player identity and order");
-            ctx.Check(rigs.All(rig => rig.Controller?.PauseState == pauseState
-                                      && rig.Controller.TargetInput.SubParts == targetSource
-                                      && rig.Controller.SmokeScreens == null),
+            ctx.Check(rigs.All(rig => rig.Controller?.Seat.PauseState == pauseState
+                                      && rig.Controller.Targeting.SubParts == targetSource
+                                      && rig.Controller.Weapons.SmokeScreens == null),
                 $"finished humans publish pause and target bindings while optional smoke stays absent");
             var humanControllers = rigs.Select(rig => rig.Controller!).ToArray();
             humanRoster.ClearMembership();
@@ -143,7 +146,7 @@ internal static class AiSuites
 
             bool failAiCommit = true;
             var roster = new FlightRoster(FlightRosterPolicy.From(spec),
-                new LiveryResolver(spec, ctx.DataRoot),
+                new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 null, ctx.Host, resources,
                 new FlightWorldBindings { Projectiles = pool, Gamez = planesGamez },
                 new HumanRosterBindings(), aiAssemblyFault: () =>
@@ -233,7 +236,7 @@ internal static class AiSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -441,9 +444,8 @@ internal static class AiSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // AI rigs on purpose: the gunner is read by its victim's ledger, and the
                     // incoming-fire shield would discard the first seconds of it on a HUMAN one.
                     IsHumanPiloted = false,
@@ -461,13 +463,13 @@ internal static class AiSuites
 
             var hostPos = new Vector3(0f, 500f, 0f);
             host = BuildRig(HostPlane, stats, 0, hostPos);
-            host.Turrets = TurretController.BuildCarried(
+            host.Weapons.Turrets = TurretController.BuildCarried(
                 turretDefs, stats, host.PlaneModel!, weapons, host, live);
-            ctx.Check(host.Turrets.Length == 1,
-                $"the mount resolves against the built model turrets={host.Turrets.Length}");
-            if (host.Turrets.Length != 1)
+            ctx.Check(host.Weapons.Turrets.Length == 1,
+                $"the mount resolves against the built model turrets={host.Weapons.Turrets.Length}");
+            if (host.Weapons.Turrets.Length != 1)
                 return;
-            var turret = host.Turrets[0];
+            var turret = host.Weapons.Turrets[0];
             ctx.Check(turret.YawNode != null && turret.Firepoints.Length == 1,
                 $"the PARTS chain resolved yaw={turret.YawNode?.Name} muzzles={turret.Firepoints.Length}");
             ctx.Check(turret.Weapon.Id == turret.Def.WeaponName,
@@ -625,7 +627,7 @@ internal static class AiSuites
             {
                 var stats = PlaneStats.Load(ctx.Zrdr, plane);
                 var model = new PlaneBuilder(ctx.Planes, textures).Build(plane);
-                var host = new FlightController { PlaneModel = model, Projectiles = pool, UseKeyboard = false, AllowPause = false };
+                var host = new FlightController { PlaneModel = model, Weapons = { Projectiles = pool }, Seat = { UseKeyboard = false, AllowPause = false }, };
                 host.AddChild(model);
                 try
                 {
@@ -848,9 +850,8 @@ internal static class AiSuites
                         Collider = PlaneCollider.Build(model),
                         Damage = new PlaneDamage(st.DestroyableParts),
                         PlayerIndex = playerIndex,
-                        Projectiles = live,
-                        UseKeyboard = false,
-                        AllowPause = false,
+                        Weapons = { Projectiles = live },
+                        Seat = { UseKeyboard = false, AllowPause = false },
                         // AI rigs on purpose: the emplacement is read by its victim's ledger, and
                         // the incoming-fire shield discards the first seconds of it on a HUMAN one.
                         IsHumanPiloted = false,
@@ -1238,9 +1239,8 @@ internal static class AiSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 target.AddChild(model);
                 var start = guns[0].WorldPosition + new Vector3(0f, 200f, 300f);
@@ -1459,9 +1459,8 @@ internal static class AiSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 target.AddChild(model);
                 var start = guns[0].WorldPosition + new Vector3(0f, 200f, 300f);
@@ -1563,9 +1562,8 @@ internal static class AiSuites
                 Collider = PlaneCollider.Build(shooterModel),
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 0,
-                Projectiles = live,
-                UseKeyboard = false,
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             shooter.AddChild(shooterModel);
             shooter.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -1590,10 +1588,8 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Setup(new FlightModel(stats), null, new CamParams(), spawnPos, spawnPos + Vector3.Forward);
@@ -1605,8 +1601,8 @@ internal static class AiSuites
                 $"the AI plane is in the tree with an AircraftBody");
             if (ai.Body == null)
                 return;
-            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Player,
-                $"the AI body answers surface id {SurfaceRegistry.Player} (player), weapon IMPACT rows fire on it");
+            ctx.Check(ProjectilePool.SurfaceIdOf(ai.Body) == SurfaceRegistry.Default,
+                $"the AI body answers surface id {SurfaceRegistry.Default} (default), the IMPACT row a struck plane plays");
             var space = live.GetWorld3D().DirectSpaceState;
             var probe = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                 spawnPos + new Vector3(0f, 0f, -30f), spawnPos, CollisionLayers.WorldAndAircraft));
@@ -1747,9 +1743,7 @@ internal static class AiSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + index,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     HumanPositions = () => humans,
                 };
                 rig.AddChild(model3d);
@@ -1891,10 +1885,8 @@ internal static class AiSuites
                 Collider = PlaneCollider.Build(targetModel),
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 0,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             target.AddChild(targetModel);
             target.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), targetPos, targetPos + Vector3.Forward);
@@ -1921,19 +1913,17 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.Bind(stock, aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, targetPos);
             ctx.Host.AddChild(ai);
             ai.Held = true;
             ai.PlaceHeld(aiPos, targetPos);
 
-            var gun = ai.Loadout.FirableGuns.First();
+            var gun = ai.Weapons.Loadout.FirableGuns.First();
             float armorDmg = gun.Weapon.ArmorDamage ?? 0f;
             ctx.Check(armorDmg > 0f && Mathf.IsEqualApprox(armorDmg, gun.Weapon.HealthDamage ?? -1f),
                 $"the stock gun's two damage magnitudes are equal ({gun.Weapon.Id}, {armorDmg:0.#}), the hit counter's precondition");
@@ -2064,7 +2054,7 @@ internal static class AiSuites
             // gunner disarmed, trigger held raw. As an AI the rounds leave along the muzzle axis and all miss;
             // the same rig flagged human gets the assist, which snaps onto the target and lands hits.
             pilot.Gunner = null;
-            ai.AutoFire = true;
+            ai.Weapons.AutoFire = true;
             target.Respawn();
             target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
             live.Clear(); // the kill phase's last rounds must not land on this ledger
@@ -2085,7 +2075,7 @@ internal static class AiSuites
             // ranking, and a candidate beyond the activation radius scores the engine's 1e21 and is never picked.
             target.IsHumanPiloted = true;  // the weight under test is the PLAYER's
             ai.IsHumanPiloted = false;
-            ai.AutoFire = false;
+            ai.Weapons.AutoFire = false;
             pilot.Gunner = gunner;
             gunner.AutoTarget = true;
             gunner.Target = null;
@@ -2102,10 +2092,8 @@ internal static class AiSuites
                 Collider = PlaneCollider.Build(rivalModel),
                 PlayerIndex = FlightRoster.ShooterIdBase + 1,
                 IsHumanPiloted = false,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             rival.AddChild(rivalModel);
             rival.Setup(new FlightModel(stats), null, new CamParams(), rivalPos,
@@ -2252,10 +2240,8 @@ internal static class AiSuites
                 PlaneModel = targetModel,
                 Collider = PlaneCollider.Build(targetModel),
                 PlayerIndex = 0,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             target.AddChild(targetModel);
             target.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), targetPos,
@@ -2309,13 +2295,11 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.Bind(StockLoadouts.Load().All.Values
+            ai.Weapons.Loadout = Loadout.Bind(StockLoadouts.Load().All.Values
                 .First(d => d.Model == ctx.PlaneName), aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, targetPos);
             ctx.Host.AddChild(ai);
@@ -2800,9 +2784,7 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = new AiPilot(),
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             var aiPos = new Vector3(0f, 500f, 0f);
@@ -2874,7 +2856,7 @@ internal static class AiSuites
             int spokenTrigger = played[0].Trigger;
             int otherSpeaker = ai.PlayerIndex + 1;
             runtime.Dispatcher.Register(otherSpeaker, speaker.VoId, ai.Team,
-                isPlayer: false, talkerChance: 1f, constitutionChance: 1f);
+                isPlayer: false, talkerChance: 1f);
             float armedBefore = speaker.NextAllowedAt(spokenTrigger);
             var over = runtime.Dispatcher.Dispatch(ai.PlayerIndex, spokenTrigger, runtime.Now);
             ctx.Check(over.Clip == null && over.Outcome == "already talking",
@@ -2948,9 +2930,7 @@ internal static class AiSuites
                     Team = team,
                     IsHumanPiloted = human,
                     Pilot = human ? null : new AiPilot(),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(rigModel);
                 var at = new Vector3(0f, 500f, 0f);
@@ -3117,10 +3097,8 @@ internal static class AiSuites
                     Team = team,
                     IsHumanPiloted = human,
                     Pilot = human ? null : new AiPilot(),
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(poolModel);
                 rig.Setup(new FlightModel(rigStats), null, new CamParams(), at, at + Vector3.Forward);
@@ -3468,7 +3446,7 @@ internal static class AiSuites
             }
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -3499,9 +3477,9 @@ internal static class AiSuites
             b = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, posB, posB + Vector3.Forward,
                 AiPilot.HoldingCourse(posB, posB + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(a.EngineAudio != null && b.EngineAudio != null,
+            ctx.Check(a.Presentation.EngineAudio != null && b.Presentation.EngineAudio != null,
                 $"both AI aircraft built a real engine-audio component");
-            if (a.EngineAudio is not { } engineA || b.EngineAudio is not { } engineB)
+            if (a.Presentation.EngineAudio is not { } engineA || b.Presentation.EngineAudio is not { } engineB)
             {
                 return;
             }
@@ -3639,7 +3617,7 @@ internal static class AiSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -3675,11 +3653,11 @@ internal static class AiSuites
             b = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, posB, posB + Vector3.Forward,
                 AiPilot.HoldingCourse(posB, posB + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(a.Audio == null && b.Audio == null,
+            ctx.Check(a.Presentation.Audio == null && b.Presentation.Audio == null,
                 $"neither AI rig carries the own-ship FlightAudio, which is what left their guns silent");
-            ctx.Check(a.WeaponAudio != null && b.WeaponAudio != null,
-                $"both AI aircraft built a positional weapon voice (a={a.WeaponAudio != null} b={b.WeaponAudio != null})");
-            if (a.WeaponAudio is not { } weaponA || b.WeaponAudio is not { } weaponB)
+            ctx.Check(a.Presentation.WeaponAudio != null && b.Presentation.WeaponAudio != null,
+                $"both AI aircraft built a positional weapon voice (a={a.Presentation.WeaponAudio != null} b={b.Presentation.WeaponAudio != null})");
+            if (a.Presentation.WeaponAudio is not { } weaponA || b.Presentation.WeaponAudio is not { } weaponB)
             {
                 return;
             }
@@ -3700,8 +3678,8 @@ internal static class AiSuites
                 // nothing here reaches into the audio component to fake a burst.
                 foreach (var rig in new[] { a, b })
                 {
-                    rig.AutoFire = true;
-                    rig.InfiniteAmmo = true;
+                    rig.Weapons.AutoFire = true;
+                    rig.Weapons.InfiniteAmmo = true;
                 }
                 const float dt = 1f / 60f;
                 for (int i = 0; i < 30; i++)
@@ -3816,7 +3794,7 @@ internal static class AiSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -3849,9 +3827,9 @@ internal static class AiSuites
             ai = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, pos, pos + Vector3.Forward,
                 AiPilot.HoldingCourse(pos, pos + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(ai.EngineAudio != null && ai.WeaponAudio != null,
-                $"the spawned aircraft built both voices (engine={ai.EngineAudio != null} weapons={ai.WeaponAudio != null})");
-            if (ai.EngineAudio is not { } engine || ai.WeaponAudio is not { } weapons)
+            ctx.Check(ai.Presentation.EngineAudio != null && ai.Presentation.WeaponAudio != null,
+                $"the spawned aircraft built both voices (engine={ai.Presentation.EngineAudio != null} weapons={ai.Presentation.WeaponAudio != null})");
+            if (ai.Presentation.EngineAudio is not { } engine || ai.Presentation.WeaponAudio is not { } weapons)
             {
                 return;
             }
@@ -3962,12 +3940,12 @@ internal static class AiSuites
     internal static float FlatDb(IReadOnlyDictionary<string, SoundDef> defs, string name) =>
         Mathf.LinearToDb(System.Math.Max(defs[name].Volume, 0.0001f));
 
-    // Steps the radio until its channel and queue are empty, at most a minute of clips.
+    // Steps the radio until it is idle, gap included, at most a minute of clips.
     internal static void PumpRadio(MissionRadio radio)
     {
-        for (int i = 0; i < 600 && (radio.OnAir != null || radio.Pending > 0); i++)
+        for (int i = 0; i < 600 && !radio.Idle; i++)
         {
-            radio.Tick(0.1f);
+            radio.Tick(RadioStep);
         }
     }
 
@@ -4036,9 +4014,7 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Setup(new FlightModel(stats), null, new CamParams(), spawn, look);
@@ -4181,7 +4157,7 @@ internal static class AiSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(new[] { "--stage=empty" });
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,

@@ -126,6 +126,8 @@ public sealed class TeamMarkerTests
 
         Assert.Equal("Defend", site.CategoryFor(Blue));
         Assert.Equal("Destroy", site.CategoryFor(Red));
+        Assert.Equal(CategoryId.Destroy, site.CategoryIdFor(Red));
+        Assert.NotEqual(CategoryId.Destroy, site.CategoryIdFor(Blue));
         Assert.Equal("Blue Angels", site.Side!.Value.Name);
 
         // ABLE-TO-FAIL CONTROL: with no side the record's own line stands for every pane.

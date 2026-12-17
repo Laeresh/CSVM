@@ -46,20 +46,25 @@ internal sealed class StuntRaceDirector
 
     /// <summary>The race of a stunt run over <paramref name="zoneCount"/> danger zones, or null when
     /// the run flies alone. <paramref name="openLink"/> wires it to the network before the roster.
-    /// The roster feeds each local seat's run through that link.</summary>
+    /// The roster feeds each local seat's run through that link. Over more than one of
+    /// <paramref name="laps"/> the first racer home starts the final run.</summary>
     internal static StuntRaceDirector? TryCreate(SessionSpec spec, int zoneCount, Field field,
-        Func<StuntRace, NetRaceLink?> openLink)
+        Func<StuntRace, NetRaceLink?> openLink, int laps = 1)
     {
         // A stunt run races once it has a second seat, a network guest's included. A lobby Stunt
         // Race races even a host left alone.
-        if (field.SeatRigs.Count < 2 && spec.MissionType != DogfightMissionType.StuntRace)
+        if (field.SeatRigs.Count < 2 && spec.Match.MissionType != DogfightMissionType.StuntRace)
         {
             return null;
         }
 
         // A --debug-scoreboard race closes its window at once: its staggered forced finishes then
         // run as the final run, and the last wakes the board.
-        var race = new StuntRace(spec.DebugScoreboard ? 0f : spec.StuntRaceMinutes * 60f, zoneCount);
+        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount)
+        {
+            FirstFinishStartsFinal = laps > 1,
+            Laps = laps,
+        };
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)
         {
@@ -83,14 +88,14 @@ internal sealed class StuntRaceDirector
     {
         var race = Race;
         Bots = StuntRaceBots.For(race, _field.SeatRigs, _field.NetSeats);
-        _spectate = new RaceSpectate(race, panes: _field.Panes, seats: _field.SeatRigs, inputs.WorldRoot, inputs.SpectatorCameras);
+        _spectate = new RaceSpectate(race, panes: _field.Panes, seats: _field.SeatRigs, inputs.WorldRoot, inputs.SpectatorCameras, inputs.SeatPresence);
         if (Link is { IsHost: false } guestLink)
         {
             guestLink.Rerun = RerunWindow;
         }
 
         // --debug-race-end poses a split screen race's board as a network one's, P2 left.
-        string? posed = Link == null ? _spec.DebugRaceEnd : null;
+        string? posed = Link == null ? _spec.Labs.DebugRaceEnd : null;
         if (posed != null)
         {
             race.BestImproved += racer => _ = racer.Index == 1 && race.MarkLeft(1);
@@ -102,12 +107,12 @@ internal sealed class StuntRaceDirector
         {
             if (rig.Controller != null)
             {
-                rig.Controller.RerunRace = inputs.Rerun;
+                rig.Controller.Modes.RerunRace = inputs.Rerun;
             }
         }
 
-        var bests = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
-        race.BestImproved += racer => RecordBest(bests, racer, course: _spec.Course != null);
+        var bests = ScoreStore.ForSession(_spec.World.ScoresPath, _spec.ScoresThrowaway);
+        race.BestImproved += racer => RecordBest(bests, racer, course: _spec.Kind.Course != null);
         race.BeginOpening(OpeningSeconds(inputs.FirstCount));
         Log.Info("flight", $"stunt race: {_field.SeatRigs.Count} pilots over {race.ZoneCount} danger zones, a {StuntRace.FormatClock(race.WindowSeconds)} time attack, best run ranks{(race.Replicated ? ", the host's board and window replicated here" : "")}");
     }
@@ -176,14 +181,14 @@ internal sealed class StuntRaceDirector
                 continue;
             }
 
-            seat.Stunt?.Reset();
-            seat.StuntShots?.Reset();
+            seat.Modes.Stunt?.Reset();
+            seat.Modes.StuntShots?.Reset();
             seat.Respawn();
             // ⚠ Only a seat that carries a rerun count opens on one: under --det none does.
-            if (seat.RerunCount != null)
+            if (seat.Modes.RerunCount != null)
             {
                 opening = StartCount.Opening(ReadySeconds);
-                seat.BeginStartCount(opening);
+                seat.BeginStartCount(opening, onCircle: true);
             }
         }
 
@@ -222,5 +227,9 @@ internal sealed class StuntRaceDirector
 
         public Node3D WorldRoot = null!;
         public List<SpectatorCamera> SpectatorCameras = null!;
+
+        /// <summary>Tells the other machines a local seat's aeroplane left the world at its handoff (false) or came
+        /// back for a new window. Null outside a network race.</summary>
+        public Action<int, bool>? SeatPresence;
     }
 }

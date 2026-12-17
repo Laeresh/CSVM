@@ -364,6 +364,42 @@ Its writers are the constructor's zero (`FUN_004aff80`, `0x004b00ee`), the def c
 `0x0046587f` write, raise-only). **No script command writes it**: `SET_AI_ATTACK_RADIUS` has no
 activation counterpart anywhere in the image.
 
+### The awake test
+
+`FUN_004897c0`'s second vehicle walk computes the awake byte `+0x944` for every vehicle whose dead
+byte `+0x91d` is clear or whose wreck flag `+0x91f` is set, and that is not the player and has
+`+0xf8` clear. The player is awake outright; a `+0xf8` vehicle is awake and takes `FUN_00470210`
+alone. For the rest, with `d` the player's position (`DAT_0071c298 + 0x204`) minus the vehicle's:
+
+| Disjunct | Where | What it is | CSVM |
+|---|---|---|---|
+| `+0x91f` set | `0x004899d6` | the wreck is falling | the crash branch of `FlightController.SimStep` runs ahead of the gate |
+| `+0x354` set forces sleep | `0x004899e0` | the cutscene AI park (`FUN_0041f250`) | `Inert` with `Parked`, which takes no step at all |
+| `+0xcc` set | `0x004899ea` | the scripted-path flag | `Held`, the generator run and the roster path follower |
+| `+0x2f4 == 2` | `0x004899f4` | the goal-net task | none: no shipped net carries a goal node |
+| `+0x2fc` live | `0x004899fd`-`0x00489a0e` | `primary_target`, its vtable `+0x14` (`0x004a5a70` for a vehicle) reading its dead byte | the escort's `Leader` while in play, else a named `PrimaryTargetName` |
+| `+0x324` set | `0x00489a10` | the roster block's activation flag (`FUN_0047c210`, `0x0047c867`, off block `+0x54`) | none: every shipped block leaves the slot `0.0` |
+| the cylinder | `0x00489a28`–`0x00489a48` | `d.x² + d.z² <= +0x318` and `+0x31c <= d.y <= +0x320` | `ActivationRange`, carried and not read |
+
+The floor (`FUN_00476250`, `0x004763f4`–`0x00476445`) raises `+0x318` to `r²` and the band to `-r`
+and `+r` for `r = min_ai_active_dist`; the `DEDG` widening writes `9000²` and `±9000` the same way.
+So the band is the radius above and below wherever a shipped writer sets it.
+
+An awake vehicle takes, in order, the obstacle probe `FUN_0041f810` (states below 4), the AI update
+`FUN_0041c270`, the physics (`FUN_00489ea0`, or `FUN_00490590` in state 5), the per-weapon tick
+`FUN_004b7670`, `FUN_004b6820` and the engine-sound update `FUN_004b18a0`. An asleep one takes none
+of them and its scene node is not moved, so it hangs where it stopped, drawn. Its dead byte is
+untouched, so `DEDG` and `TRAVELERS` count it and rounds still reach it. The target candidate list
+`TargetVehicle` admits only awake vehicles (`0x004a5b20`), so no AI picks a sleeper. On the edge
+into sleep the walk releases the selected target `+0x948` and both engine-sound slots
+(`FUN_004b14e0(0)` and `(1)`, `0x00489b57`-`0x00489b7f`); on the edge back it re-arms the dwell
+`+0x300` to the clock plus `rand()/32767 × +0x308` (`0x00489b31`-`0x00489b4f`).
+
+⚠ **CSVM does not port the gate: every AI aircraft is simulated at any distance.** The awake test
+is the original's way of saving CPU, and the remake keeps full simulation by design, so a
+left-behind aircraft keeps flying and fighting. The CSVM column names where each wake condition
+lives, for a reader comparing the two.
+
 ⚠ **So a `DEDG` widening never reaches acquisition.** Both volumes ship at 2,000 m and the widening
 raises the activation triple alone ([../formats/objectives.md](../formats/objectives.md)), so a
 watched group is SIMULATED out to 9,000 m while every member still admits candidates only inside
@@ -511,6 +547,13 @@ beyond the wingman slot's 900 m engagement edge (`Loadout.WingmanMaxRangeM`, `FU
 torpedo bot's long approach to a gas bag therefore stays in pursue, where its rocketeer fires, and
 the dwell counts normally inside the band, so the break-off after a pass is kept. The return-range
 leash is unchanged. Campaign and Instant Action AI keep the decoded dwell.
+
+**Remake-only rule for a freed career wingman.** The decoded escort never pursues, so nothing
+decoded leashes a wingman a career order frees to fight. While its escort releases it
+(`AiModeMachine.LeashedToLeader`, set each step by `AiPilot`), the escort's break-off from the
+captain is its leash: the return cylinder is not tested, and the non-vehicle dwell holds beyond the
+900 m edge as a bot seat's does. Without it a far chase reverted at 1200 m and handed the pilot to
+the formation station for the 5 or 15 s wait, which turned it away from its target mid-chase.
 
 Where it still diverges:
 
@@ -672,7 +715,15 @@ a human-flown plane is the exception: it keeps both classes at a weight of 1.25
 ([`targeting.md`](targeting.md)), so a player's rear gunner still shoots an objective in a dogfight. The same preference
 runs inside the hold through `AiTargetRanking.KeepsStandingTarget`, so an enemy aeroplane coming
 into reach takes an ally off a camp building at once rather than at the hold's end. A hull is neither
-class and keeps its ranked place. `--ai-targeting=decoded` puts the single running minimum back and
+class and keeps its ranked place. So does a turret or structure whose `rating_biases` term attracts,
+that is, an objective bias below zero after the turret's flat `+37.5`
+(`AiTargetRanking.WithdrawnByAircraftFirst`): the preference answers what an ally does with no
+authored intent, and a roster that names a structure with a positive weight has authored one. Every
+such entry in the install is on team 2 and names a zeppelin or its engines (`piratezep`,
+`cargozep*`, `workersvoyagezep`, `g_engine*`), so the allies the preference was chosen for are
+untouched, while CM19's Warhawks (`["piratezep", 0.8]`, −600 rank units on every Pandora gun and
+engine through the parent walk) rank the Pandora against the player on the decoded arithmetic
+instead of dropping it whenever any aeroplane is in reach. `--ai-targeting=decoded` puts the single running minimum back and
 the bare decoded hold with it, and the order is then the two biases' alone.
 `Flight/Ai/SurfaceGunner` never takes the preference, since it
 drops non-aircraft candidates anyway.
@@ -1126,6 +1177,42 @@ is pushed away from the leader along the leader-to-follower vector scaled by `80
 point alternates between the station itself and a point about 99 m out along the current
 leader-to-wingman line, and the hold that results is a weave around the leader rather than a
 parade-tight join.
+
+**The co-op start grid keeps this radius.** The push protects the leader alone. The avoidance
+nudge ("Remake-only: steering clear of other aircraft") steers a wingman clear of a second human
+once the two are closing, and the grid keeps the start itself outside 80 m. A two-seat line centred
+on CM03's `PLAYER_INIT` puts the second seat 71 m ahead of `wingman_1` and 3 m off its track, on a
+collision course. `StartGrid.AiClearanceM` is therefore this 80 m. A field of two or more moves
+sideways in 10 m steps, least shift first and the right of the heading before the left at each
+step, to the first line whose every slot (after the ground lift) is 80 m from every AI aircraft's
+start. The starts are `CampaignRosterPlan.AircraftStarts`, placed through the same `PlacedPose`
+the roster spawns through (a world node of the block's name where one exists), except that a
+block authoring a taxi path the world carries is listed at the path's first waypoint, where the
+path placement seats it (C1/M04's `blakepeace_2_3` to `_6`, C2/M02's `secgyro_1` to `_4` and
+`devastator_1`). Only the seat is listed, not the rest of the path: in the built world the
+closest any point of those paths comes to a chosen slot of a 2-, 3- or 4-seat line is 1806 m on
+C1/M04 and 871 m on C2/M02 (`devastator_1`'s two-waypoint path), measured without the ground lift,
+which only raises the slots. The bound wingman airframe is passed as the roster passes it. Deactivated
+blocks do not collide and are left out; in the shipped data the nearest is 113 m from any slot,
+and the nearest surface hull 1966 m. The shift is capped at `MaxShiftSpacings`, four slot
+spacings (240 m): a four-seat line's span plus one spacing, so the field still opens beside the
+authored start. The cap is a remake-only rule, not a decode. The engine suite
+`campaign-coop-start-grid-all` walks every campaign mission in its built world, with the starts
+listed as above and the field lifted over the built colliders. Every mission clears inside the cap
+at two, three and four seats, and five move: C3/M02 100, 130 and 160 m; C1B/M03 10, 40 and 70 m;
+C2/M02 50, 80 and 110 m; C2/M01 20, 50 and 200 m; C4/M01 0, 30 and 60 m. The largest is CM12's
+(C2/M01) 200 m at four seats. C1/M04 and C2/M02 are the only missions whose built world moves a
+start, and C1/M04 needs no shift. The tightest margins are C2/M02's: each of its moved lines
+clears at 80 m with nothing to spare. C1C/M01, C1/M05 and C4/M05 start over open water, which
+carries no collider, so their fields are not lifted. When no line inside the cap clears, the least-bad line is flown
+only if its nearest AI start is at least `MinFallbackGainM` (20 m, a quarter of the clearance)
+farther than the centred line's; otherwise the field stays on the centred `PLAYER_INIT` line.
+Either way a warning is logged. The 20 m is a remake-only rule: about a second of flight, below which
+moving the field changes nothing a pilot could act on. No shipped mission reaches this fallback.
+At the 18 m/s nearly every `PLAYER_INIT` starts on
+([spawns](../formats/spawns.md)), 80 m is about four and a half seconds of flight. ⚠ The check is
+distance alone: an AI start more than 80 m astern can still sit in a slot's lane, as the original's
+own solo layouts do (CM02's `devastator_2`, 103 m astern of `PLAYER_INIT` and 7 m off its track).
 
 **Two AI modes short-circuit the law.** Avoid crash (`+0x358 == 3`) steers at the aircraft's own
 position plus **1000 m** of altitude, and stunned (`+0x358 == 4`) returns immediately with no input
@@ -1850,8 +1937,8 @@ it reuses. A stunt race's bots (`Flight/Ai/StuntBotObjective.cs`, stepped by
    course passes over the gate rather than the line's start. A balloon ring's line moves with the
    ring, read at the run's sim time as the aperture is. The cone, steering, tiers, return ride and
    shooting along the line are those above.
-   Regressions: the `stunt-race-bot-course`, `stunt-race-bot-course-blocker` and
-   `stunt-race-bot-course-world` suites, and `CourseRunTests`.
+   Regressions: the `stunt-race-bot-course-blocker` suite, `StuntBotObjectiveTests` and
+   `CourseRunTests`.
 
 A bot is seated by a lobby's Stunt Race, by `--stunt` with `--vs-bots=` or `--vs-bot=`, or by the
 join board's bot rows on a menu Stunt Flying run with its race toggle on, which they make a race.
@@ -1898,8 +1985,8 @@ extra try.
 ## The merge rule: what pursue does when two aircraft close nose to nose
 
 Decoded 2026-08-16 to answer "is there a proximity check against other planes?". There is no
-separate one. Beyond the ray above, the ONLY aircraft-aware term in the whole AI is a block inside
-pursue, `FUN_0041d9f0` at `0x0041e130`–`0x0041e297`. The net follower `FUN_0041d1f0` has none at
+separate one. Beyond the ray above, the only aircraft-aware terms in the whole AI are inside pursue:
+the break-off below, which is for the player alone, and a block in `FUN_0041d9f0` at `0x0041e130`–`0x0041e297`. The net follower `FUN_0041d1f0` has none at
 all (its only correction is a cross-track nudge, the perpendicular error × 0.9 clamped to 200 m),
 and `FUN_0041afe0`, which pursue calls every frame, is the gunnery lead solve.
 
@@ -1923,28 +2010,149 @@ What it then does is **not** a break-off:
   between them. ⚠ `u` is already normalised here, so the whole term is worth **0.3 m at most**. It
   is a real branch and it does effectively nothing.
 
-So the engine's answer to a head-on is to throttle back and hold the line. The aim point itself is
-unchanged, and it is the victim's own position whenever the aspect test at `0x0041dd49` reads
+So the engine's answer to a head-on with another AI aircraft, or from a pilot the break-off below
+refuses, is to throttle back and hold the line. The aim point itself is unchanged, and it is the victim's own position whenever the aspect test at `0x0041dd49` reads
 head-on or tail-chase (`|dot(u, victimBackwardAxis)|` over the pilot's `quick_draw_angle` cosine at
 vehicle `+0x960`, default `0.70697`, cos 45°).
 
-⚠ **A second arm exists and is a player-only special case**, the **reversed arm**: pursue's aim
-direction is negated, so the pilot steers away from its victim rather than at it, and the block it
-passes the steering law is `DAT_0061fb68` instead of `DAT_0061fb08` (see the parameter table below).
-It is gated by the global `DAT_0064ee4d`, so at most one aircraft per frame may take it, plus the
-roster byte at vehicle `+0x989` (written by `FUN_0047c210` at `0x0047ca5a`, defaulted to 1 by the
-vehicle constructor `FUN_004aff80`) and the per-vehicle flag `+0xba`. Inside 400 m the merge block
-gives this arm its own response instead of the two above: aim 500 m along the victim's own forward
-axis, past it, and demand `−31.292799 ×` that axis. A jousting pass at the player, not avoidance.
-CSVM does not port it.
-
 ⚠ The aspect test takes **both** of the victim's cones, since it compares a magnitude. A pursuer
 sitting on its victim's tail reads the same as one merging with it, and both aim the law at the
-victim itself; only a beam aspect flies to the lead point. Nothing downstream tells the two apart
-except the reversed arm's own gate.
+victim itself. Only a beam aspect flies to the standoff point, which lies **behind** the victim:
+`FUN_0041d9f0` adds the standoff along the victim's backward axis (target `+0x180`, row 2), where the
+break-off below and the escort law `FUN_0041e760` negate it and aim ahead.
 
-Ported 2026-08-16: `AiPilot.IsOnGunAxis` (the aspect test, both cones), `AiPilot.IsMerging` and
-`AiPilot.MergeVerticalBias`, all applied in `FlyPursuit`.
+### The break-off: an attacker in front of the player turns away
+
+The player alone gets a second arm, decided at `0x0041dd74`-`0x0041de3d` every frame. All five
+conditions must hold:
+
+- the victim is the player (target vtable `+0x38`, `0x004a5b70`, a compare against `DAT_0071c298`);
+- no other AI has taken the arm this frame (`DAT_0064ee4d`, cleared by the world tick);
+- the pilot's evade flag `+0xba` is clear;
+- the pilot's `bait` byte `+0x989` is set;
+- the pilot is not on the player's tail: `dot(u, victimBackwardAxis)` is not below minus the
+  `quick_draw_angle` cosine. Head-on and beam aspects both qualify.
+
+The arm aims ahead of the player's nose. The player's forward axis has its Y scaled by 0.8 and
+clamped to ±0.18, and is renormalised; the aim lies along it at the standoff, 106.68 m to 259.08 m.
+Inside the merge block's 400 m and two cones, X and Z move to **500 m** along it (Y keeps the earlier
+value) and the desired velocity becomes `31.292799 ×` that axis (`0x0041e17c`-`0x0041e1e3`). In a
+head-on that point is behind the pilot, so it cuts its speed demand and turns away. The arm flies
+`DAT_0061fb68` with no engaged bonus and no lead flag, and the fire decision still runs.
+
+`bait` is roster slot 42 (block `+0xa5`, stored at `0x00437c75` and written back
+out in the same position by `FUN_00438010`). The block constructor `FUN_00437360` and the vehicle constructor both default it to 1.
+
+| pilots | `bait` |
+|---|---|
+| campaign roster blocks | 1 on 369 of 414, 0 on 25, absent on 20 (reads 1) |
+| the 26 blocks flagged `ace` | 0 on 17, 1 on 9 |
+| Instant Action waves (`FUN_0045a390`) | 1 |
+| the Instant Action ace, and the player's wingmen | 0 |
+
+The port is `AiPilot.OrderFor`'s break-off branch, gated in `FlyPursuit`. `BreakOffTurn` is the one
+claim per frame. It sits on each human's aircraft, since a session can hold several. `--no-assist`
+switches the arm off with the lay-off assist. A bot seat baits below the Ace tier, a remake-only
+choice.
+
+Ported beside it: `AiPilot.IsOnGunAxis` (the aspect test), `AiPilot.IsOnTail`, `AiPilot.IsMerging` and
+`AiPilot.MergeVerticalBias`.
+
+### Remake-only: the late break
+
+**Remake-only rule.** The decoded arm leaves collisions: an ace holds the line, so does a second
+attacker in the same frame, and a pass that starts dead-on still comes close. Any pilot whose aircraft
+quarry flies at it therefore turns away shortly before the predicted pass (`AiPilot.OrderFor`). The
+turn is `AvoidAim`'s break, below, on a 70 m bubble (`HeadOnBubbleM`).
+
+The time is the pilot's `dare_devil` rating: 3.0 s before the pass at rating 0, 2.0 s at rating 9
+(`HeadOnBreakTimeFor`). The original spends `dare_devil` on the danger-zone roll alone.
+`constitution` is the bail-out chance and is not read here. A tail chase and a quarry flying elsewhere
+never take the turn.
+
+Measured on the real law and flight model over 189 starts from 1400 m, against a quarry that holds its
+course, with no avoid-crash ray. Closest approach is between centres, and 15 m is a collision:
+
+| airframe | bait | break time | under 15 m | under 30 m | median | guns on |
+|---|---|---|---|---|---|---|
+| Bloodhawk | no | none | 30 | 115 | 25.5 m | 2.92 s |
+| Bloodhawk | no | 2.0 s | 3 | 46 | 47.1 m | 2.12 s |
+| Bloodhawk | no | 2.5 s | 0 | 9 | 54.9 m | 1.71 s |
+| Bloodhawk | no | 3.0 s | 0 | 7 | 57.1 m | 1.29 s |
+| Bloodhawk | yes | none | 10 | 46 | 46.3 m | 0.41 s |
+| Bloodhawk | yes | 2.5 s | 0 | 6 | 63.5 m | 0.31 s |
+| Balmoral | no | none | 27 | 93 | 30.1 m | 3.56 s |
+| Balmoral | no | 3.0 s | 12 | 36 | 49.8 m | 2.70 s |
+| Balmoral | yes | none | 59 | 105 | 23.3 m | 0.41 s |
+| Balmoral | yes | 3.0 s | 50 | 86 | 32.5 m | 0.40 s |
+
+⚠ A heavy airframe turns too slowly for these times, so a Balmoral attacker can still collide.
+
+### Remake-only: steering clear of other aircraft
+
+**Remake-only rule.** The original has no proximity term beyond the ray and the merge block, and
+its escort push (`AiEscort.Separated`) moves the station off the leader only. CSVM adds
+`AiPilot.AvoidAim`. Each sim step the host hands the pilot the aircraft on the deepest predicted
+conflict (`ProjectilePool.DeepestConflict`), and `AiPilot.Fly` swings the aim point away from it
+before the steering law runs.
+
+- The pair must be closing. The separation is predicted at the closest approach, or 7 s ahead
+  (`AvoidHorizonS`) when the closest approach is later than that.
+- Inside 175 m (`AvoidBubbleM`) the conflict has a depth, `1 − miss / 175`. The aim direction is
+  blended toward a 45° break off the pilot's own track by twice that depth, so the break has the
+  whole aim from half depth (`AvoidFullDepth`) and a shallow conflict is a nudge.
+- The break leads away from the sum of two offsets, where the other aircraft is and where it will
+  be at the predicted miss, taken across the pilot's own track. A dead-on one goes right of the
+  ground track, the climb-out's convention, so two pilots meeting head-on separate.
+- The break is never downward, since the rule knows nothing of the ground: an intruder passing
+  above is answered level. An aim already further to the away side than the break is left alone.
+- The pilot's own quarry is never the intruder. A gun pass closes as before, the break-off and the
+  late break above own a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
+- Two aircraft walking the same patrol net are never each other's intruder. A net is flown as a
+  formation inside the bubble: CM02's three bombers spawn 112 m apart, and their worst spread over
+  40 s is 135 m with the rule off, 806 m with the rule between them and 117 m with this skip.
+  A gate on how far the pair will close does not separate the two cases: requiring the predicted
+  separation to be under half the present one keeps the bombers at 112 m and returns the
+  wingman's worst join to 1.6 m.
+- The climb-out and the danger-zone approach keep their aim, since the ground outranks traffic. A
+  stun, a maneuver and the rail never reach the nudge. A racing aircraft neither avoids nor is
+  avoided.
+- Two aircraft on one velocity are not closing, so a held formation is left to the escort law.
+
+Measured as the wingman's closest approach to its leader, centre to centre, over sixteen joins of
+90 s each: eight starts around a level leader holding 85 m/s on a low lever, each flown behind a
+player leader and behind an AI one. The first set is `wingman-station`'s keep-out sweep, which
+fails under 30 m; the second is eight other starts, flown once to check the tuning carries over.
+
+| joins | rule | worst | mean | inside 30 m | wingman's lowest point below the leader, mean |
+|---|---|---|---|---|---|
+| the suite's | off | 1.5 m | 20.7 m | 12 of 16 | 254 m |
+| the suite's | on | 40.1 m | 66.7 m | 0 of 16 | 279 m |
+| eight other starts | off | 1.0 m | 17.2 m | 13 of 16 | 247 m |
+| eight other starts | on | 44.0 m | 64.4 m | 0 of 16 | 333 m |
+
+The three choices were each measured on the suite's sweep:
+
+- **Bubble and horizon.** With the bubble at 150, 175 or 200 m and the horizon at 6, 7 or 8 s, all
+  eight settings tried keep the worst join between 36 m and 52 m. At 100 m and 4 s the worst join
+  is 14 m and six are inside 30 m.
+- **Both offsets.** Breaking away from the predicted miss alone leaves the worst join between 17 m
+  and 42 m over the same settings. The miss collapses toward zero while the wingman turns toward a
+  leader abeam of it, which is when the direction matters most.
+- **Full authority at half depth.** A blend by the depth itself only reverses a turn toward the
+  leader at about 0.7 depth, 1.5 s from the pass. With the miss alone at 150 m and 6 s its worst
+  join is 0.4 m, against 38.6 m for the doubled blend.
+
+⚠ The weave is chaotic (`docs/verification.md` METHOD-34): one join's figure moves by tens of
+metres under any change, so only the sweep's worst and mean are evidence.
+
+⚠ The rule does not hold the wingman's height. In this terrain-less rig the decoded weave already
+takes it a mean 254 m below its leader with the rule off, and the rule's extra banked turning adds
+to that. Over terrain the avoid-crash state owns the ground.
+
+⚠ All three constants are invented. The cost is one range test per other aircraft per AI step, with
+the conflict solve run only inside 2300 m (`AvoidReachM`), so it grows with the square of the field
+and its share of `ai_ms` is unmeasured. So is its effect on the 5-versus-5 rig's mid-air rate.
 
 ## The steering law both behaviours call
 
@@ -1958,7 +2166,7 @@ of its **four** 8-float parameter blocks each behaviour passes.
 | `DAT_0061fb08` | 0.3, 1.3 | pursue, `FUN_0041d9f0`'s normal arm |
 | `DAT_0061fb28` | 0.4, 1.5 | the escort law, and its avoid-crash climb-out |
 | `DAT_0061fb48` | 0.6, 1.3 | the net follower's avoid-crash climb-out |
-| `DAT_0061fb68` | 0.8, 1.1 | the net follower's normal patrol, and pursue's reversed arm (above) |
+| `DAT_0061fb68` | 0.8, 1.1 | the net follower's normal patrol, and pursue's break-off (above) |
 
 ⚠ `DAT_0061fb08` is the one block that does not share the others' tail: it carries
 `0.08, 0.01, 0.2, 0.025, 0.9, 0.0`. Pursue also scales its own desired-velocity vector by **0.9**
@@ -2072,7 +2280,7 @@ law is a campaign behaviour and the wrong fix for a wingman that leaves the figh
 | `FUN_0041c270` | the per-frame AI update and its behaviour fork |
 | `FUN_0041fe10` | target selection, writes `+0x948` |
 | `FUN_0041d1f0` | the patrol-net follower |
-| `FUN_0041d9f0` | pursue, including the 400 m merge rule at `0x0041e130` |
+| `FUN_0041d9f0` | pursue, including the player-only break-off at `0x0041dd74` and the 400 m merge rule at `0x0041e130` |
 | `FUN_0041e760` | the formation escort law |
 | `FUN_0041f040` | the promotion to pursue: the `+0x300` dwell refusal, the anchor, the dwell re-arm |
 | `FUN_0041b560` | the shared steering law: point in, stick and throttle out |

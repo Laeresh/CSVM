@@ -86,14 +86,14 @@ internal static class NetChatSuites
     {
         var guest = peers[1];
         var pilot = guest.SeatRigs[1].Controller!;
-        ctx.Check(pilot.KeyboardHeld?.Invoke() == false, $"the guest's keyboard seat flies on its keys with no line open");
+        ctx.Check(pilot.Seat.KeyboardHeld?.Invoke() == false, $"the guest's keyboard seat flies on its keys with no line open");
         guest.Wire.Chat!.Open(1, team: true);
         ctx.Check(guest.Wire.Chat.Chat is { Typing: true, ToTeam: true } && guest.Wire.Chat.Chat.Prompt == strings.Get(NetChatLink.TeamPromptKey),
             $"the team key opens the entry under {strings.Get(NetChatLink.TeamPromptKey)} ({guest.Wire.Chat.Chat.Prompt})");
-        ctx.Check(pilot.KeyboardHeld?.Invoke() == true,
+        ctx.Check(pilot.Seat.KeyboardHeld?.Invoke() == true,
             $"ABLE-TO-FAIL CONTROL: and while it is open the seat reads its keyboard idle");
         guest.Wire.Chat.Chat.Cancel();
-        ctx.Check(pilot.KeyboardHeld?.Invoke() == false, $"and has its keys back once the line is dropped");
+        ctx.Check(pilot.Seat.KeyboardHeld?.Invoke() == false, $"and has its keys back once the line is dropped");
     }
 
     // A team line from the first guest: the host flies team 1 and shows it, the second guest does not.

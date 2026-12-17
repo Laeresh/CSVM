@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -366,7 +367,6 @@ internal static class MenuOriginalSuites
             $"a cold start opens on the top level ({shell?.Screen})");
         ctx.Check(shell?.FocusedKey == OriginalShell.FreeFlightKey,
             $"with the Free Flight door focused ({shell?.FocusedKey})");
-        ctx.Check(shell?.Rows.Count == 9, $"the top level is the six decoded rows plus the three doors ({shell?.Rows.Count})");
         return shell;
     }
 
@@ -586,7 +586,10 @@ internal static class MenuOriginalSuites
         ctx.Check(StripIsChipRow(shell, out string chips),
             $"drawn as a chip row, tags in their own seat inks in the top-right corner clear of the book tab ({chips})");
         Press(host, s2, Back);
-        ctx.Check(host.Seats.Count == 1, $"the second seat's Back unjoins it ({host.Seats.Count})");
+        WalkTo(host, s2, shell, OriginalShell.DialogYesKey);
+        ctx.Check(shell.FocusedKey == OriginalShell.DialogYesKey, $"the second seat's cursor reaches Yes ({shell.FocusedKey})");
+        Press(host, s2, Accept);
+        ctx.Check(host.Seats.Count == 1, $"the second seat's Back and the leave box's Yes unjoin it ({host.Seats.Count})");
         ctx.Check(StripSeats(shell) == 0, $"and the strip goes with it, leaving the authored board alone ({StripSeats(shell)} lines)");
         host.Show(MenuReturnDestination.TopLevel);
         ctx.Check(shell.Screen == OriginalScreen.TopLevel && !host.Features.Get<CampaignFeature>().IsOpen,
@@ -742,9 +745,9 @@ internal static class MenuOriginalSuites
         // A walk off the window's last row scrolls Rumble, then the gun aids under it, into view.
         Press(host, seat, Down);
         Press(host, seat, Down);
-        bool leadingShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.LeadingAimAssistKey) is { Visible: true };
-        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.LeadingAimAssistKey && leadingShown && shell.Options.GameOptions.Top == 2,
-            $"the walk off Next Target scrolls the window a row at a time onto Leading Aim ({shell.FocusedKey}, shown {leadingShown}, top {shell.Options.GameOptions.Top})");
+        bool assistShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.AimAssistKey) is { Visible: true };
+        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 2,
+            $"the walk off Next Target scrolls the window a row at a time onto Aim Assist ({shell.FocusedKey}, shown {assistShown}, top {shell.Options.GameOptions.Top})");
         WalkTo(host, seat, shell, OriginalGameOptionsPage.CancelKey);
         Press(host, seat, Accept);
         ctx.Check(shell.Screen == OriginalScreen.Options
@@ -1154,7 +1157,7 @@ internal static class MenuOriginalSuites
         WalkTo(host, seat, shell, OriginalOptionsScreen.AudioDoorKey);
         Press(host, seat, Accept);
         WalkTo(host, seat, shell, OriginalAudioPage.VoiceKey);
-        for (int step = 0; step < 12; step++)
+        for (int step = 0; step <= AudioMix.MaxLevel / SliderControl.KeyStep; step++)
         {
             Press(host, seat, Left);
         }

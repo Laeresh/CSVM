@@ -181,7 +181,7 @@ internal sealed class RearmRuntime
     private void StepOrder(int seat, FlightController pilot, AiRearmOrder order, int team, bool entered)
     {
         var was = order.Leg;
-        bool rocketsOut = AiRearmOrder.RocketsOut(pilot.Loadout?.Hardpoints ?? Enumerable.Empty<Hardpoint>(), pilot.InfiniteAmmo);
+        bool rocketsOut = AiRearmOrder.RocketsOut(pilot.Weapons.Loadout?.Hardpoints ?? Enumerable.Empty<Hardpoint>(), pilot.Weapons.InfiniteAmmo);
         float hull = pilot.Damage?.SummaryHealthFraction ?? 1f;
         order.Update(pilot.WorldPosition, pilot.WorldVelocity, rocketsOut, hull, _rules.NearestServing(pilot.WorldPosition, team, _bases), entered);
         if (order.Leg == was)

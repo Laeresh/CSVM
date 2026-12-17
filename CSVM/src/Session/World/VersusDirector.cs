@@ -26,12 +26,12 @@ public sealed class VersusDirector
 {
     /// <summary>Seconds a downed pilot watches the crash cam before auto-respawning; R skips
     /// early. The return is at the pilot's own spawn point, full, with no invulnerability.
-    /// UNDECODED: the original's delay is the crash def's RESET_TIME
-    /// (docs/org/multiplayer-scoring.md). An Instant Action life spends the same delay.</summary>
+    /// UNMEASURED: the original's delay is the crash def's own run, whose RESET_TIME 0 raises the
+    /// respawn as it ends (docs/org/multiplayer-scoring.md). An Instant Action life spends the same delay.</summary>
     internal const float RespawnDelay = 3f;
 
     /// <summary>Seconds the ended world flies on, its end lines up, before a lobby match lands on
-    /// Game Scores or a local match's results board rises. It is the original's wait at
+    /// Game Scores or any other match's results board rises. It is the original's wait at
     /// <c>0071c19c</c> (docs/org/multiplayer-scoring.md).</summary>
     internal const float EndHoldS = 5f;
 
@@ -66,7 +66,7 @@ public sealed class VersusDirector
     private Action? _toLobby;
     // The landing on Game Scores, null where a results board takes the ending. Spent once taken.
     private Action? _landOnScores;
-    // Raises a local match's results board once the end has held, null where none waits on it.
+    // Raises the match's results board once the end has held, null where none waits on it.
     private Action? _raiseBoard;
     // Sim seconds since the match ended, counted here because no board halts this world.
     private float _endHeld;
@@ -135,9 +135,9 @@ public sealed class VersusDirector
     /// <summary>Each seat's lobby team in a team Dogfight, by seat, or null for any other flight.
     /// Every machine reads the same roster, so every machine puts the same seats on the same teams.
     /// </summary>
-    internal static int[]? SeatTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats)
+    internal static int[]? SeatTeams(ModeSpec kind, IReadOnlyList<Net.NetSeat> seats)
     {
-        if (!spec.Versus || !seats.Any(seat => seat.TeamId > 0))
+        if (!kind.Versus || !seats.Any(seat => seat.TeamId > 0))
         {
             return null;
         }
@@ -149,9 +149,9 @@ public sealed class VersusDirector
     /// the block the map lays around its own hull, whatever the side's lobby team number is.
     /// </summary>
     internal static int[]? SpawnTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats) =>
-        spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec, seats) is { } teams
+        spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec.Kind, seats) is { } teams
             ? ZeppelinVersus.SpawnBlocks(teams)
-            : SeatTeams(spec, seats);
+            : SeatTeams(spec.Kind, seats);
 
     /// <summary>The match of a <c>--vs</c> launch, built ahead of the rigs because every pane's
     /// HUD binds this one instance; null for any other launch. The score and respawn plumbing runs
@@ -159,14 +159,14 @@ public sealed class VersusDirector
     internal static VersusDirector? TryCreate(SessionSpec spec, Field field, ZrdrSet zrdr,
         IReadOnlyDictionary<int, string>? teamNames)
     {
-        if (!spec.Versus)
+        if (!spec.Kind.Versus)
         {
             return null;
         }
 
-        var match = new VersusMatch(field.SeatRigs.Count, spec.VsKills, spec.VsTimeMinutes * 60f, spec.VsLives,
+        var match = new VersusMatch(field.SeatRigs.Count, spec.Match.VsKills, spec.Match.VsTimeMinutes * 60f, spec.Match.VsLives,
             MatchScores.Load(zrdr, why => Log.Warn("flight", $"dogfight: player.zrd unreadable, scoring the executable's fallbacks: {why}")));
-        if (SeatTeams(spec, field.NetSeats) is { } seatTeams)
+        if (SeatTeams(spec.Kind, field.NetSeats) is { } seatTeams)
         {
             match.AssignTeams(seatTeams, teamNames);
         }
@@ -208,16 +208,16 @@ public sealed class VersusDirector
             if (rig.Controller is { } pilot)
             {
                 int seat = rig.Index;
-                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _spec.VsAutoRespawn);
+                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _spec.Match.VsAutoRespawn);
                 if (Wired)
                     rule = rule with { Placement = new ReturnPlacement.AskHost(() => AskSpawn(seat)) };
                 else if (_rotation != null)
                     rule = rule with { Placement = new ReturnPlacement.Rotation(() => Respawn(seat, lastKiller[seat])) };
                 pilot.Rule = rule;
-                pilot.Match = match;                  // R-ownership gate: board-up ⇒ rematch
+                pilot.Modes.Match = match;                  // R-ownership gate: board-up ⇒ rematch
                 // ⚠ No rematch key on the way to Game Scores. The next round is a lobby launch, and
                 // Zeppelin vs Zeppelin's Restart would land twice.
-                pilot.RestartMatch = _landOnScores == null ? RestartFromKey : null;
+                pilot.Modes.RestartMatch = _landOnScores == null ? RestartFromKey : null;
                 pilot.Downed += (victim, killer) =>
                 {
                     if (victim >= 0 && victim < lastKiller.Length)
@@ -307,7 +307,7 @@ public sealed class VersusDirector
     /// console's ejectflag typed into the chat.</summary>
     internal void WireFlags(FlagInputs inputs)
     {
-        if (_spec.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec, _field.NetSeats) is not { } teams)
+        if (_spec.Match.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams)
         {
             return;
         }
@@ -324,7 +324,7 @@ public sealed class VersusDirector
             IsLocal = IsLocal,
             Match = Match,
             SendScore = SendScore,
-            FlagHomeToCapture = _spec.FlagHomeToCapture,
+            FlagHomeToCapture = _spec.Match.FlagHomeToCapture,
             World = inputs.World,
             WorldScene = worldRoot,
             BuildLoose = name => BuildLoose(worldRoot, gamez, scene, name),
@@ -358,8 +358,8 @@ public sealed class VersusDirector
     /// side. The parts they lose are scored, and the first hull lost ends the match.</summary>
     internal void WireZeppelinVersus(ZeppelinVersusWireInputs inputs)
     {
-        if (_spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
-            || SeatTeams(_spec, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
+        if (_spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
+            || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
         {
             return;
         }
@@ -389,7 +389,7 @@ public sealed class VersusDirector
     /// at all. On the empty stage the bases stand in its match <paramref name="arena"/>.</summary>
     internal void WireRearmBases(AnimRuntime? world, Node3D? arena, ZrdrSet zrdr, ZeppelinRuntime? hulls)
     {
-        if ((world == null && arena == null) || (_spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
+        if ((world == null && arena == null) || (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
         {
             return;
         }
@@ -398,10 +398,10 @@ public sealed class VersusDirector
         {
             SeatRigs = _field.SeatRigs,
             IsLocal = seat => _field.NetSeats.Count == 0 || IsLocal(seat),
-            SeatTeams = SeatTeams(_spec, _field.NetSeats),
+            SeatTeams = SeatTeams(_spec.Kind, _field.NetSeats),
             World = world,
             Arena = arena,
-            CaptureTheFlag = _spec.MissionType == DogfightMissionType.CaptureTheFlag,
+            CaptureTheFlag = _spec.Match.MissionType == DogfightMissionType.CaptureTheFlag,
             Zeppelins = ZvzPlay,
             Hulls = hulls,
             RadiusSquared = RearmBases.LoadRadiusSquared(zrdr, why => Log.Warn("flight", $"rearm: player.zrd unreadable, the radius keeps its initialised value: {why}")),
@@ -602,7 +602,7 @@ public sealed class VersusDirector
         // A local match puts back every seat it flies, a bot included, from its own rotation. The
         // last round's live ordnance goes once here: the pool is shared, so no respawn may clear it.
         if (seatRigs.Count > 0)
-            seatRigs[0].Controller?.Projectiles?.Clear();
+            seatRigs[0].Controller?.Weapons.Projectiles?.Clear();
         foreach (var rig in seatRigs)
         {
             if (rig.Controller is not { } controller)
@@ -643,7 +643,7 @@ public sealed class VersusDirector
         return built;
     }
 
-    // R and pad Y on an ended match. ⚠ Nothing while a held board waits out the end's hold: the
+    // R and pad Y on an ended match. ⚠ Nothing while the board waits out the end's hold: the
     // key answers the board, which is not up yet. The pause sheet's Restart calls Restart itself.
     private void RestartFromKey()
     {
@@ -844,7 +844,7 @@ public sealed class VersusDirector
         }
     }
 
-    // A lobby match's end on Game Scores, or a local match's results board. The world flies on
+    // A lobby match's end on Game Scores, or any other match's results board. The world flies on
     // under its end lines, then this machine lands or raises the board once. A guest's match
     // completes on the host's end message alone, and a match running again starts the next hold
     // from zero.
@@ -916,7 +916,7 @@ public sealed class VersusDirector
     // breaking off to rearm has its gunner disengaged and keeps its own course (#268).
     private void StepDeathmatchBots()
     {
-        if (_spec.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
+        if (_spec.Match.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
         {
             return;
         }
@@ -1176,8 +1176,7 @@ public sealed class VersusDirector
         // Land on the lobby's Game Scores once the end has held, null where a results board takes
         // the ending instead.
         public Action? LandOnScores;
-        // Raise the results board once the end has held, null where the board rises on the end
-        // itself or none stands.
+        // Raise the results board once the end has held, null where none stands.
         public Action? RaiseBoard;
     }
 

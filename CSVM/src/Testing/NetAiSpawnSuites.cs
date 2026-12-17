@@ -295,11 +295,11 @@ internal static class NetAiSpawnSuites
         var owned = host.Wire.World!.AiAt(first)!;
         var copy = guest.Wire.World!.AiAt(first)!;
         bool built = false;
-        copy.ArmPendingCrashRig(() => built = true);
+        copy.CrashRig.Arm(() => built = true);
 
         // ABLE-TO-FAIL CONTROL. Stepping alone builds nothing, so the build below is the report's.
         Lockstep(SettleSteps, host, guest);
-        ctx.Check(copy.CrashRigPending && !built,
+        ctx.Check(copy.CrashRig.Pending && !built,
             $"ABLE-TO-FAIL CONTROL: ordinal {first}'s pending crash rig stays pending while nothing reports its hull ({(built ? "built" : "pending")})");
 
         // Half the armour off, health untouched: a spend no hull stage reads, which only the
@@ -307,7 +307,7 @@ internal static class NetAiSpawnSuites
         var damage = owned.Damage!;
         damage.Apply("hull", 0f, damage.WholeArmorMax * 0.5f);
         Lockstep(SettleSteps, host, guest);
-        ctx.Check(built && !copy.CrashRigPending,
+        ctx.Check(built && !copy.CrashRig.Pending,
             $"the host's hull report for ordinal {first} builds the guest copy's pending crash rig ({(built ? "built" : "pending")})");
         var mirrored = copy.Damage!;
         float hostArmor = damage.WholeArmor / damage.WholeArmorMax;

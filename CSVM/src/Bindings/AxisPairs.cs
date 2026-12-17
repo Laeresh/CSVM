@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace CSVM.Bindings;
 
@@ -12,8 +11,9 @@ namespace CSVM.Bindings;
 /// resolve a stick backwards on one path only.</summary>
 public static class AxisPairs
 {
-    /// <summary>Every pair as (positive, negative).</summary>
-    public static IReadOnlyList<(InputAction Positive, InputAction Negative)> All { get; } = new[]
+    // Every pair as (positive, negative). An array, since a foreach over an interface allocates and this is read per
+    // bound action per poll.
+    private static readonly (InputAction Positive, InputAction Negative)[] All =
     {
         (InputAction.PitchUp, InputAction.PitchDown),
         (InputAction.RollRight, InputAction.RollLeft),
@@ -65,6 +65,16 @@ public static class AxisPairs
 
     /// <summary>Whether that row may hold a full axis at all: a pair row or an absolute one.</summary>
     public static bool TakesFullAxis(InputAction action) => SideOf(action) != 0 || IsAbsolute(action);
+
+    /// <summary>Whether the game reads that row's half axis as an analog deflection rather than as held
+    /// or not. These are the flight pairs and the head and free camera rows. A capture stamps such a row with a
+    /// small deadzone, since a switch's threshold would hold the value back until mid travel.</summary>
+    public static bool ReadsDeflection(InputAction action) => TakesFullAxis(action) || action is
+        InputAction.LookAimUp or InputAction.LookAimDown or InputAction.LookAimLeft or InputAction.LookAimRight
+        or InputAction.CameraLookUp or InputAction.CameraLookDown or InputAction.CameraLookLeft
+        or InputAction.CameraLookRight or InputAction.CameraForward or InputAction.CameraBack
+        or InputAction.CameraLeft or InputAction.CameraRight or InputAction.CameraUp or InputAction.CameraDown
+        or InputAction.CameraDollyIn or InputAction.CameraDollyOut;
 
     /// <summary>The full axis a capture on <paramref name="row"/> means when the player moved
     /// <paramref name="axis"/> toward <paramref name="movedSign"/> (+1 or -1). Moving toward the row's

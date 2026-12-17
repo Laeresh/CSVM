@@ -1,0 +1,18 @@
+{
+  "team": "チーム {0}",
+  "host_rematch": "再戦はホストが開始する",
+  "bot": "BOT",
+  "wins": "{0}の勝利",
+  "draw": "引き分け",
+  "score": "得点",
+  "kills": "撃墜",
+  "deaths": "被撃墜",
+  "wait_host": "ホストを待っている",
+  "back": "戻る",
+  "lobby": "ロビー",
+  "leave": "退出",
+  "guest_leave": "このゲームを抜けてゲーム一覧に戻る？",
+  "host_leave": "このゲームを中止して全員をロビーに戻す？",
+  "other_players_count": "他のプレイヤー（{0}/{1}）",
+  "other_players": "他のプレイヤー"
+}

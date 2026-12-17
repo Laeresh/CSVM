@@ -150,6 +150,14 @@ internal sealed class MotionRuntime : IAnimMotion
 
     public bool Finished => _landed || _t >= _ceiling;
 
+    /// <summary>Whether this body writes the translation alone, so a tween that turns or scales the
+    /// same node can run beside it (<see cref="MotionSet.Add"/>).</summary>
+    public bool MovesOnly => _hasBallistic && !_hasScale && !Tumbles && _spinRate.IsZeroApprox();
+
+    /// <summary>Set once a tween turns or scales this body's node: the rotation and scale are then
+    /// read off the node instead of held from launch.</summary>
+    public bool SharesNode { get; set; }
+
     /// <summary>Whether this body carries either of the original's contact tiers, in a session that
     /// wired a mask. False is the no-collision-world fallback and nothing else.</summary>
     public bool TestsContact => _contactTier != MotionContactTier.None;
@@ -423,7 +431,9 @@ internal sealed class MotionRuntime : IAnimMotion
         // absolute, the install's commonest value is a NEGATIVE scale.
         var scale = _hasScale ? Vector3.One + _scaleInit + _scaleDelta * u : _heldScale;
 
-        Target.Transform = new Transform3D(basis.Scaled(scale), origin);
+        Target.Transform = SharesNode
+            ? new Transform3D(Target.Transform.Basis, origin)
+            : new Transform3D(basis.Scaled(scale), origin);
     }
 
     /// <summary>The launch direction one <c>translation_range</c> draw asks for, from its azimuth

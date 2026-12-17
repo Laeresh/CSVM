@@ -80,8 +80,14 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
 
 ### Missions and AI
 
-- [spawns.md](spawns.md), [net-spawns.md](net-spawns.md), [missions.md](missions.md), [objectives.md](objectives.md), [mission-entities.md](mission-entities.md), and [instant-action.md](instant-action.md).
+- [spawns.md](spawns.md) and [net-spawns.md](net-spawns.md).
+- [missions.md](missions.md), stunt and campaign Danger Zones and target labels.
+  - [Campaign mission bundles](missions/campaign-authoring.md), the complete story-mission input
+    set, cross-file joins, and whole-scope modding rules.
+- [objectives.md](objectives.md).
+- [mission-entities.md](mission-entities.md).
   - [Enemy generators](mission-entities/enemy-generators.md), host, launch cycle, and capacity rules.
+- [instant-action.md](instant-action.md).
   - [Instant Action wrap-up](instant-action/wrap-up.md), scoring and friendly-fire rules.
 - [ai-nets.md](ai-nets.md), [ai-rosters.md](ai-rosters.md), and [combat-voice.md](combat-voice.md).
 - [saved-games.md](saved-games.md), the `SavedGames\` container, the campaign profile, and what
@@ -107,6 +113,10 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
   writes: folder and keys, materials, the UV-compatible livery rule, and what is never replaced.
 - [mod-planes.md](mod-planes.md), the plane mod a modder writes to add an airframe: the
   `Mods/Planes` folder or zip, `plane.json`, the checks that skip a mod, and the content hash.
+- [paint-jobs.md](paint-jobs.md), the paint job the plane painter writes: `job.json`, its layer pictures
+  and placed items, how a finished skin is rebuilt from them, and the limits a shared file has to meet.
+- [scenarios.md](scenarios.md), the career scenario file (`format: 1`): its world, job, markers,
+  flights, zeppelins and seats, and the reader's refusals.
 
 ## Shared conventions (zrdr readers)
 

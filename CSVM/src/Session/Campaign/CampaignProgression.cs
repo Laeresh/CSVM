@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.Session.Campaign;
 
@@ -83,11 +84,6 @@ public static class CampaignProgression
     /// consecutive-failure count (<c>docs/org/debrief.md</c>, "The four-attempt skip offer").</summary>
     public const int SkipOfferAttempts = 4;
 
-    /// <summary>The skip offer's words, langui string 191, read off a capture of the original because
-    /// the shipped extraction lacks the id. It carries no placeholder, so the 4 the original passes
-    /// it is unused (<c>docs/org/debrief.md</c>).</summary>
-    public const string SkipOfferPrompt = "Do you want to skip this mission?";
-
     /// <summary>The mission reward table, keyed by the 1-based mission ordinal (not by <c>seq</c>
     /// and not by the save id). Ten records, six paying cash and five granting an aircraft, ordinal
     /// 19 doing both. Each reward is taken once per profile: the original gates on the objective bit
@@ -127,6 +123,11 @@ public static class CampaignProgression
     // The paint the five templates share, byte for byte: pattern, the three swatch rows, their
     // shade variants, and the nose, tail and wing decals.
     private static readonly int[] AwardPaint = { 4, 1, 26, 26, 8, 0, 9, 40, 8, 7 };
+
+    /// <summary>The skip offer's words, langui string 191, read off a capture of the original because
+    /// the shipped extraction lacks the id. It carries no placeholder, so the 4 the original passes
+    /// it is unused (<c>docs/org/debrief.md</c>).</summary>
+    public static string SkipOfferPrompt => Lines.Text("campaign.skip_offer");
 
     /// <summary>The build a granted award flies, out of the original's special-plane template array
     /// at <c>0x0061a9b8</c>: class-2 204-byte records matched on airframe id, which

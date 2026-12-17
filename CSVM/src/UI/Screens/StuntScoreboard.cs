@@ -1,3 +1,4 @@
+using CSVM.Display;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
@@ -71,14 +72,12 @@ public sealed partial class StuntScoreboard : ResultsBoard
         Log.Info("flight", $"stunt: run complete {StuntMission.FormatTime(total)}{bestSuffix}");
         // Log the split table too (the splits are otherwise only visible on the rendered board,
         // this makes a run's scoring reviewable from the headless log).
-        float prev = 0f;
         int n = 1;
         foreach (var z in _mission.InCompletionOrder())
         {
             string name = z.Description.Length > 0 ? z.Description : z.DzName;
             Log.Info("flight",
-                $"  split {n}. {name}: +{StuntMission.FormatTime(z.CompletedAt - prev)} (@ {StuntMission.FormatTime(z.CompletedAt)})");
-            prev = z.CompletedAt;
+                $"  split {n}. {name}: +{StuntMission.FormatTime(z.SegmentTime)} (@ {StuntMission.FormatTime(z.CompletedAt)})");
             n++;
         }
         Populate(new StuntSummary(_mission, total, prevBest, newBest));
@@ -90,7 +89,7 @@ public sealed partial class StuntScoreboard : ResultsBoard
         float s = BoardScale();
         var body = BeginPanel(s);
 
-        body.AddChild(Centered(Label("STUNT FLYING COMPLETE", (int)(TitleFont * s), TitleColor)));
+        body.AddChild(Centered(Label(Lines.Text("race.stunt_complete"), (int)(TitleFont * s), TitleColor)));
         string ctx = _context.Length > 0 ? $"{_context}   ·   {_planeDisplay}" : _planeDisplay;
         body.AddChild(Centered(Label(ctx, (int)(ContextFont * s), ContextColor)));
         body.AddChild(Separator(s));

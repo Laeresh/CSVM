@@ -269,6 +269,22 @@ public class SunlightEnergyTests
         Assert.True(lit.X < lit.Z && lit.Z < 1f);
     }
 
+    // The vegetation's shadow split follows the tune, not the authored pair. A zero ambient leaves a shaded tree
+    // nothing. Under SDFGI the ambient is the fill.
+    [Fact]
+    public void AVegetationSunPairFollowsTheTune()
+    {
+        var day = Zone(diffuse: 1f, ambient: 1f);
+        var dark = WeatherRig.VegetationSunOf(day, ZoneLighting.Default with { AmbientEnergy = 0f }, giLive: false);
+        Assert.Equal(0f, dark.X);
+        Assert.True(dark.Y > 0f);
+        var tune = ZoneLighting.Default with { AmbientFloor = 0.5f };
+        var gi = WeatherRig.VegetationSunOf(day, tune, giLive: true);
+        var plain = WeatherRig.VegetationSunOf(day, tune, giLive: false);
+        Assert.Equal(plain.X * 0.5f, gi.X, 5);
+        Assert.Equal(plain.Y, gi.Y);
+    }
+
     // The default fog is the install's modal DAY colour, so a case that says nothing about the
     // sky gets the day arm of the night rule.
     private static WeatherState.ZoneWeather Zone(float diffuse, float ambient, Color? fog = null)

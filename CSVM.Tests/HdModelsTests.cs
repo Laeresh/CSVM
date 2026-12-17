@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using Xunit;
@@ -195,6 +196,30 @@ public class HdModelsTests
         Assert.Equal("rig mesh", Text(hd.For("rig", airframe: "player_bhawk")));
         Assert.Null(hd.For("rig", airframe: "player_fury"));
         Assert.Null(hd.For("notes", airframe: "player_bhawk"));
+    }
+
+    /// <summary>An airframe's paint files are a .png anywhere below its folder and a .bm only as
+    /// paint/&lt;pattern&gt;/&lt;skin&gt;.bm. They are read by path and count as no replacement.</summary>
+    [Fact]
+    public void AnAirframesPaintFilesAreReadByPathAlone()
+    {
+        var root = TestData.TempDir();
+        Zip(Path.Combine(root, "HDModels", "pack.zip"),
+            ("pack/planes/Player_Fury/Paint/FORTUNE/fur_wing.BM", "bm"),
+            ("pack/planes/player_fury/tint/mask.FORTUNE.png", "png"),
+            ("pack/planes/player_fury/fur_wing.bm", "stray"),
+            ("pack/planes/player_fury/paint/fur_wing.bm", "stray"),
+            ("pack/fur_wing.bm", "stray"),
+            ("pack/planes/player_fury/wing.glb", "wing"));
+
+        using var hd = HdModels.Open(root, "HDModels");
+
+        Assert.Equal(1, hd.Count);
+        Assert.Equal("bm", Text(hd.PaintFile("player_fury", "paint/fortune/FUR_WING.bm")!));
+        Assert.Equal("png", Text(hd.PaintFile("PLAYER_FURY", "tint\\mask.fortune.png")!));
+        Assert.Null(hd.PaintFile("player_fury", "fur_wing.bm"));
+        Assert.Equal(new[] { "paint/fortune/fur_wing.bm", "tint/mask.fortune.png" }, hd.PaintFiles("Player_Fury").OrderBy(p => p));
+        Assert.Null(hd.KeyFor("fur_wing", airframe: "player_fury"));
     }
 
     [Fact]

@@ -175,36 +175,36 @@ public class XrViewsTests
     public void AHeadsetFlightOpensInTheCockpitWhateverTheSavedView()
     {
         var spec = SessionSpec.Parse(new[] { "--fly" }).WithSavedDefaultView("chase");
-        Assert.Equal(PilotViewMode.Chase, spec.ViewMode);
-        Assert.Equal(PilotViewMode.Cockpit, spec.WithHeadsetView(true).ViewMode);
-        Assert.Equal(PilotViewMode.Chase, spec.WithHeadsetView(false).ViewMode);
+        Assert.Equal(PilotViewMode.Chase, spec.Placement.ViewMode);
+        Assert.Equal(PilotViewMode.Cockpit, spec.WithHeadsetView(true).Placement.ViewMode);
+        Assert.Equal(PilotViewMode.Chase, spec.WithHeadsetView(false).Placement.ViewMode);
         var scripted = SessionSpec.Parse(new[] { "--fly", "--det" });
-        Assert.Equal(PilotViewMode.Cockpit, scripted.WithHeadsetView(true).ViewMode);
+        Assert.Equal(PilotViewMode.Cockpit, scripted.WithHeadsetView(true).Placement.ViewMode);
     }
 
     [Fact]
     public void ANamedViewBeatsTheHeadsetOpeningView()
     {
         Assert.Equal(PilotViewMode.Chase,
-            SessionSpec.Parse(new[] { "--fly", "--view=chase" }).WithHeadsetView(true).ViewMode);
+            SessionSpec.Parse(new[] { "--fly", "--view=chase" }).WithHeadsetView(true).Placement.ViewMode);
         Assert.Equal(PilotViewMode.Nose,
-            SessionSpec.Parse(new[] { "--fly", "--view=nose" }).WithHeadsetView(true).ViewMode);
+            SessionSpec.Parse(new[] { "--fly", "--view=nose" }).WithHeadsetView(true).Placement.ViewMode);
         Assert.Equal(PilotViewMode.Chase,
-            SessionSpec.Parse(new[] { "--fly", "--view=flyby" }).WithHeadsetView(true).ViewMode);
+            SessionSpec.Parse(new[] { "--fly", "--view=flyby" }).WithHeadsetView(true).Placement.ViewMode);
         Assert.Equal(PilotViewMode.Chase,
-            SessionSpec.Parse(new[] { "--viewer" }).WithHeadsetView(true).ViewMode);
+            SessionSpec.Parse(new[] { "--viewer" }).WithHeadsetView(true).Placement.ViewMode);
     }
 
     [Fact]
     public void TheChaseFrameFlagParsesAndAnUnknownWordIsIgnoredWithANote()
     {
-        Assert.Equal(XrChase.Rigid, SessionSpec.Parse(new[] { "--fly" }).XrChase);
-        Assert.Equal(XrChase.Level, SessionSpec.Parse(new[] { "--fly", "--xr-chase=level" }).XrChase);
-        Assert.Equal(XrChase.Level, SessionSpec.Parse(new[] { "--fly", "--xr-chase=LEVEL" }).XrChase);
+        Assert.Equal(XrChase.Rigid, SessionSpec.Parse(new[] { "--fly" }).Placement.XrChase);
+        Assert.Equal(XrChase.Level, SessionSpec.Parse(new[] { "--fly", "--xr-chase=level" }).Placement.XrChase);
+        Assert.Equal(XrChase.Level, SessionSpec.Parse(new[] { "--fly", "--xr-chase=LEVEL" }).Placement.XrChase);
         foreach (string word in new[] { "sideways", "1", "" })
         {
             var spec = SessionSpec.Parse(new[] { "--fly", "--xr-chase=level", $"--xr-chase={word}" });
-            Assert.Equal(XrChase.Level, spec.XrChase);
+            Assert.Equal(XrChase.Level, spec.Placement.XrChase);
             Assert.Contains(spec.Warnings, n => n.Message.Contains("--xr-chase=", System.StringComparison.Ordinal));
         }
     }

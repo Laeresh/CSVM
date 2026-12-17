@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Roster;
@@ -50,6 +51,10 @@ internal sealed class FlightRosterPolicy
     /// armour and health at spawn and nothing else. An Instant Action wave's skill overrides it per
     /// spawn through <see cref="AiSpawn.Difficulty"/>.</summary>
     public int Difficulty { get; init; } = CSVM.Flight.Hangar.Difficulty.Normal;
+
+    /// <summary>The guests whose co-op flight scales enemy aircraft hulls
+    /// (<see cref="CSVM.Flight.Hangar.Difficulty.CoopGuestFactor"/>), 0 off such a flight.</summary>
+    public int CoopGuests { get; init; }
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
     /// off by default, which is the decoded head rule.</summary>
     public bool NearestAfterKill { get; init; }
@@ -58,10 +63,10 @@ internal sealed class FlightRosterPolicy
     /// leaves the <c>headLook.autohead</c> config key deciding.</summary>
     public bool? AutoHeadTurn { get; init; }
 
-    /// <summary>The leading aim assist (<see cref="FlightController.LeadingAimAssist"/>), off by default.</summary>
-    public bool LeadingAimAssist { get; init; }
+    /// <summary>The gun aim assist level (<see cref="SeatTargeting.AimAssistLevel"/>), Original by default.</summary>
+    public AimAssistLevel AimAssistLevel { get; init; }
 
-    /// <summary>The lead marker (<see cref="FlightController.LeadMarker"/>), off by default.</summary>
+    /// <summary>The lead marker (<see cref="SeatTargeting.LeadMarker"/>), off by default.</summary>
     public bool LeadMarker { get; init; }
 
     /// <summary>The throttle plate beside the speedometer (<see cref="FlightHud.ThrottlePlate"/>),
@@ -112,53 +117,54 @@ internal sealed class FlightRosterPolicy
     public static FlightRosterPolicy From(SessionSpec spec, bool spyglassOn = Spyglass.DefaultOn) => new()
     {
         SpyglassOn = spyglassOn,
-        HoldSets = spec.HoldSets,
-        LeverSteps = spec.LeverSteps,
-        MenuLoadouts = spec.MenuLoadouts,
-        MenuCustomPlanes = spec.MenuCustomPlanes,
-        PlaneNames = spec.PlaneNames,
-        PlaneName = spec.PlaneName,
-        Chapter = spec.Chapter,
-        Mission = spec.Mission,
-        Scenario = spec.Scenario,
-        LoadoutOverride = spec.LoadoutOverride,
-        RocketOverride = spec.RocketOverride,
-        TargetSelect = spec.TargetSelect,
-        HudFontTestText = spec.HudFontTestText,
-        AnimLod = spec.AnimLod,
-        GunSelect = spec.GunSelect,
-        View = spec.View,
-        ViewMode = spec.ViewMode,
-        PinnedLook = spec.PinnedLook,
-        AmmoCap = spec.AmmoCap,
-        AiAttackSkill = spec.AiAttackSkill,
-        AiAttackSkillExplicit = spec.AiAttackSkillExplicit,
-        Difficulty = spec.Difficulty,
-        NearestAfterKill = spec.NearestAfterKill,
-        AutoHeadTurn = spec.AutoHeadTurn,
-        LeadingAimAssist = spec.LeadingAimAssist,
-        LeadMarker = spec.LeadMarker,
-        ThrottlePlate = spec.ThrottlePlate,
-        AutoFire = spec.AutoFire,
-        AutoFireRockets = spec.AutoFireRockets,
-        HeadlightOn = spec.HeadlightOn,
-        DebugMarkers = spec.DebugMarkers,
-        DebugScoreboard = spec.DebugScoreboard,
-        DebugRaceGhost = spec.DebugRaceGhost,
-        EmptyStage = spec.EmptyStage,
-        HudFontTest = spec.HudFontTest,
-        InfiniteAmmo = spec.InfiniteAmmo,
-        NoAssist = spec.NoAssist,
-        WeaponLab = spec.WeaponLab,
+        HoldSets = spec.Aircraft.HoldSets,
+        LeverSteps = spec.Aircraft.LeverSteps,
+        MenuLoadouts = spec.Aircraft.MenuLoadouts,
+        MenuCustomPlanes = spec.Aircraft.MenuCustomPlanes,
+        PlaneNames = spec.Aircraft.PlaneNames,
+        PlaneName = spec.Aircraft.PlaneName,
+        Chapter = spec.World.Chapter,
+        Mission = spec.World.Mission,
+        Scenario = spec.World.Scenario,
+        LoadoutOverride = spec.Aircraft.LoadoutOverride,
+        RocketOverride = spec.Aircraft.RocketOverride,
+        TargetSelect = spec.Aircraft.TargetSelect,
+        HudFontTestText = spec.Probes.HudFontTestText,
+        AnimLod = spec.Look.AnimLod,
+        GunSelect = spec.Aircraft.GunSelect,
+        View = spec.Placement.View,
+        ViewMode = spec.Placement.ViewMode,
+        PinnedLook = spec.Placement.PinnedLook,
+        AmmoCap = spec.Aircraft.AmmoCap,
+        AiAttackSkill = spec.Aircraft.AiAttackSkill,
+        AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
+        Difficulty = spec.Aircraft.Difficulty,
+        CoopGuests = spec.Match.CoopGuests,
+        NearestAfterKill = spec.Aircraft.NearestAfterKill,
+        AutoHeadTurn = spec.Placement.AutoHeadTurn,
+        AimAssistLevel = spec.Aircraft.AimAssistLevel,
+        LeadMarker = spec.Aircraft.LeadMarker,
+        ThrottlePlate = spec.Aircraft.ThrottlePlate,
+        AutoFire = spec.Aircraft.AutoFire,
+        AutoFireRockets = spec.Aircraft.AutoFireRockets,
+        HeadlightOn = spec.Aircraft.HeadlightOn,
+        DebugMarkers = spec.Labs.DebugMarkers,
+        DebugScoreboard = spec.Labs.DebugScoreboard,
+        DebugRaceGhost = spec.Labs.DebugRaceGhost,
+        EmptyStage = spec.World.EmptyStage,
+        HudFontTest = spec.Probes.HudFontTest,
+        InfiniteAmmo = spec.Aircraft.InfiniteAmmo,
+        NoAssist = spec.Aircraft.NoAssist,
+        WeaponLab = spec.Labs.WeaponLab,
         // The display is read here, a property of the launch, not the seat; the hidden test desktop is a
         // real one. The scripted arm keeps a suite's mouse mode its own. The weapon lab parks by a click,
         // so it keeps the pointer free.
-        MouseCaptureAllowed = !spec.WeaponLab && MouseCapture.Allowed(
+        MouseCaptureAllowed = !spec.Labs.WeaponLab && MouseCapture.Allowed(
             DisplayServer.GetName() != "headless", spec.Det, spec.IsScripted || MouseCapture.ScriptedLaunch),
         // Read here for the same reason: the stereo path is the process's, booted before any session.
         XrInterior = XrCockpit.Live,
         XrCockpits = XrCockpit.Live ? VrCockpits.Load() : VrCockpits.Defaults,
-        XrChase = spec.XrChase,
+        XrChase = spec.Placement.XrChase,
     };
 }
 
@@ -215,7 +221,7 @@ internal sealed class FlightWorldBindings
     public Func<int, float>? WashWeight { get; init; }
 
     /// <summary>The session's race flag: true wherever the session runs a race, whatever carries
-    /// it. Both assemblers stamp it on every aircraft (<c>FlightController.Racing</c>), and the human
+    /// it. Both assemblers stamp it on every aircraft (<c>SeatModes.Racing</c>), and the human
     /// one also builds the pilot unarmed, ghosted and labelled. False leaves every build as it was.
     /// </summary>
     public bool Racing { get; init; }

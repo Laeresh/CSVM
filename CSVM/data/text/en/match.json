@@ -1,0 +1,18 @@
+{
+  "team": "Team {0}",
+  "host_rematch": "The host calls the rematch",
+  "bot": "BOT",
+  "wins": "{0} WINS",
+  "draw": "DRAW",
+  "score": "SCORE",
+  "kills": "KILLS",
+  "deaths": "DEATHS",
+  "wait_host": "Waiting for the host",
+  "back": "Back",
+  "lobby": "Lobby",
+  "leave": "Leave",
+  "guest_leave": "Leave this game and go back to the games list?",
+  "host_leave": "Call this game off and take every player back to the lobby?",
+  "other_players_count": "other players ({0}/{1})",
+  "other_players": "other players"
+}

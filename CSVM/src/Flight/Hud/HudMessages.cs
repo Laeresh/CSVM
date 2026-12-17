@@ -121,6 +121,8 @@ public sealed partial class HudMessages : Control
     private static readonly Color FriendlyColor = new(0.55f, 0.78f, 1f);
     private static readonly Color NeutralColor = new(0.9f, 0.9f, 0.9f);
 
+    private static readonly Color WarningColor = new(1f, 0.1f, 0.1f);
+
     private readonly string[] _text = new string[Slots];
     private readonly float[] _life = new float[Slots];
     private readonly Side[] _side = new Side[Slots];
@@ -154,6 +156,20 @@ public sealed partial class HudMessages : Control
 
         /// <summary>Cause 4, a turret owner's kill.</summary>
         Turret,
+    }
+
+    /// <summary>A red line one pitch above the stack, drawn for as long as it is set. Remake-only.</summary>
+    public string? Warning
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                QueueRedraw();
+            }
+        }
     }
 
     /// <summary>Whether a victim counts as an aeroplane, which is what decides between the
@@ -299,7 +315,7 @@ public sealed partial class HudMessages : Control
     /// the other team's. Remake-only: the original announces a capture by voice and score text
     /// alone, and its table has no such row.</summary>
     public static string CaptureLine(string team, int scored, int other) =>
-        FormattableString.Invariant($"{team} scores! {scored} - {other}");
+        Lines.Format("hud.capture", team, scored, other);
 
     /// <summary>Posts <see cref="CaptureLine"/> into one pane's stack in its default colour, as
     /// the flag lines are.</summary>
@@ -318,7 +334,7 @@ public sealed partial class HudMessages : Control
     /// null winner. Remake-only: the original's second line there is row 7005 "Time" or 7006
     /// "Score", and its table has no winner row (docs/org/multiplayer-scoring.md).</summary>
     public static string WinnerLine(string? winner) =>
-        winner is { Length: > 0 } name ? $"{name} Wins" : "Draw";
+        winner is { Length: > 0 } name ? Lines.Format("hud.wins", name) : Lines.Text("hud.draw");
 
     /// <summary>Posts a time or score end, "Game Over:" above <paramref name="result"/>, a
     /// <see cref="WinnerLine"/>, as <see cref="PostAllAlone"/> posts reason 4's. A null result
@@ -430,6 +446,12 @@ public sealed partial class HudMessages : Control
         }
         var font = GetThemeDefaultFont();
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
+        if (Warning is { Length: > 0 } warning)
+        {
+            _one[0] = warning;
+            MarkerDraw.Lines(this, font, SlotAnchor(Size, -1, s), _one, fontSize, WarningColor, topAnchored: true);
+        }
+
         for (int i = 0; i < Slots; i++)
         {
             if (_life[i] <= 0f || _text[i] is not { Length: > 0 } line)

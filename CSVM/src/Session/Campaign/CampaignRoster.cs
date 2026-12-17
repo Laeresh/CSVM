@@ -5,6 +5,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Campaign;
@@ -31,7 +32,7 @@ public enum GeneratorLaunch
 /// from the block's fields, the vehicle def table and the chapter's nets, and nothing read from
 /// the engine. <see cref="Escorts"/> and <see cref="Net"/> are the decoded fork and are never
 /// both set (docs/org/aiPilot.md "A net demotes a wingman").</summary>
-public sealed class RosterSpawnPlan
+public sealed record RosterSpawnPlan
 {
     public required string Name { get; init; }
 
@@ -106,6 +107,9 @@ public sealed class RosterSpawnPlan
     /// debrief's starred tally (docs/org/debrief.md#what-the-tallies-count).</summary>
     public bool Ace { get; init; }
 
+    /// <summary>The block's <c>bait</c> flag (slot 42, <see cref="AiSkills.RosterBait"/>).</summary>
+    public bool Bait { get; init; } = true;
+
     /// <summary>The block's <c>init_health</c> (slot 7): the whole-vehicle health-pool override,
     /// or null when the slot is unset, <c>0.0</c> or absent (docs/org/vehicleDamage.md "Where the
     /// numbers come from at spawn").</summary>
@@ -145,6 +149,9 @@ public sealed class RosterSpawnPlan
     /// own livery because it is about to be handed the player's own aeroplane.</summary>
     public PaintScheme? Scheme { get; init; }
 
+    /// <summary>The hangar build the block flies, its guns, engine and armour: a Legends mission's gang wingman alone.</summary>
+    public Flight.Hangar.CustomPlaneDef? Build { get; init; }
+
     /// <summary>The spawn nose, from the block's yaw in the mission-data convention.</summary>
     public Vector3 Forward => new Basis(Vector3.Up, Mathf.DegToRad(YawDeg)) * Vector3.Forward;
 }
@@ -174,6 +181,47 @@ public sealed class CampaignRosterPlan
 
     /// <summary>Blocks that plan to nothing, with the reason.</summary>
     public IReadOnlyList<(string Name, string Why)> Skipped { get; private set; } = Array.Empty<(string, string)>();
+
+    /// <summary>Where a planned block really spawns: a world node of its name in the tree, else
+    /// its authored coordinates and yaw. The node lets a mission that animates the aircraft into
+    /// place agree with the roster. <c>CampaignDirector.BuildRoster</c> places through this, and
+    /// <see cref="AircraftStarts"/> through <see cref="StartPosition"/>, which adds the path seat.</summary>
+    public static (Vector3 Position, Vector3 Forward) PlacedPose(RosterSpawnPlan spawn,
+        Func<string, IReadOnlyList<Node3D>>? findNodes) =>
+        findNodes?.Invoke(spawn.Name) is { Count: > 0 } nodes && nodes[0].IsInsideTree()
+            ? (nodes[0].GlobalPosition, -nodes[0].GlobalTransform.Basis.Z)
+            : (spawn.Position, spawn.Forward);
+
+    /// <summary>The start of every aircraft in play at mission start: the points a co-op
+    /// <see cref="StartGrid"/> keeps its slots clear of. A deactivated block is left out, since an
+    /// inert aircraft does not collide. Surface hulls are left out too: none starts within reach
+    /// of a shipped line. <paramref name="wingmanNode"/> is the profile's bound wingman airframe,
+    /// as <c>CampaignDirector.BuildRoster</c> passes it. Empty, with a warning, when the roster
+    /// cannot be read.</summary>
+    public static List<Vector3> AircraftStarts(ZrdrSet zrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
+        Func<string, IReadOnlyList<Node3D>>? findNodes, string? wingmanNode = null)
+    {
+        CampaignRosterPlan plan;
+        try
+        {
+            plan = Build(AiSkills.LoadRoster(missionZrdr), VehicleDefs.Load(zrdr), AiNets.Load(chapterZrdr),
+                wingmanNode);
+        }
+        catch (Exception e)
+        {
+            Log.Warn("core", $"campaign: cannot read the roster ({e.Message}): the grid keeps clear of no AI start");
+            return new List<Vector3>();
+        }
+        var starts = new List<Vector3>();
+        foreach (var spawn in plan.Spawns)
+        {
+            if (!spawn.Surface && !spawn.Inert)
+            {
+                starts.Add(StartPosition(spawn, findNodes));
+            }
+        }
+        return starts;
+    }
 
     /// <summary>Plans the roster. The block named <paramref name="wingmanName"/> flies
     /// <paramref name="wingmanNode"/>, the profile's wingman airframe, or its own def on null.
@@ -321,6 +369,7 @@ public sealed class CampaignRosterPlan
                 AccentId = AiSkills.RosterAccentId(fields),
                 Nitro = AiSkills.RosterNitro(fields),
                 Ace = AiSkills.RosterAce(fields),
+                Bait = AiSkills.RosterBait(fields),
                 InitHealth = AiSkills.RosterInitHealth(fields),
                 Armor = AiSkills.RosterArmor(fields),
                 TaxiPath = AiSkills.RosterTaxiPath(fields),
@@ -397,9 +446,9 @@ public sealed class CampaignRosterPlan
             AiDef: plan.AiDef, LiveryDef: plan.LiveryDef, Fit: plan.Fit,
             AttackRating: InstantActionRuntime.RepresentativeRating(plan.Skills),
             Nitro: plan.Nitro, RosterSkills: plan.Skills, NodeName: nodeName ?? plan.Name,
-            PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace,
+            PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace, Bait: plan.Bait,
             ObjectiveMarker: plan.ObjectiveTarget,
-            ObjectiveTypeLabel: plan.CategoryLabel, ObjectiveCategory: plan.HelpLabel);
+            ObjectiveTypeLabel: plan.CategoryLabel, ObjectiveCategory: plan.HelpLabel, Build: plan.Build);
 
     /// <summary>The generator parameter blocks of one mission, keyed by the
     /// <c>vehicle.params</c> label a generator names. Mission data, so a launch resolves its block
@@ -482,4 +531,14 @@ public sealed class CampaignRosterPlan
             return player;
         return rigsByName.TryGetValue(leaderName, out var rig) ? rig : null;
     }
+
+    /// <summary>Where a planned aircraft stands once the roster is built. A taxi path the world
+    /// carries seats it on the path's first waypoint; otherwise it stands at
+    /// <see cref="PlacedPose"/>.</summary>
+    private static Vector3 StartPosition(RosterSpawnPlan spawn, Func<string, IReadOnlyList<Node3D>>? findNodes) =>
+        spawn.TaxiPath is { } taxi && findNodes != null
+        && findNodes(taxi + ScriptedPath.RootSuffix) is { Count: > 0 } roots && roots[0].IsInsideTree()
+        && ScriptedPath.Resolve(taxi, findNodes) is { } path
+            ? path.Waypoints[0]
+            : PlacedPose(spawn, findNodes).Position;
 }

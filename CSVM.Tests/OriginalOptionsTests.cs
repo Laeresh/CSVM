@@ -109,12 +109,19 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.RumbleChoice);
 
-        // The two remake-only gun aids, each off while nothing is saved.
+        // The aim assist, Original while nothing is saved, Off before it and Strong after it.
         Down(host);
-        Assert.Equal(OriginalGameOptionsPage.LeadingAimAssistKey, host.FocusedKey);
-        Assert.Null(host.Module.GameOptions.LeadingAimAssistChoice);
-        Accept(host);
-        Assert.True(host.Module.GameOptions.LeadingAimAssistChoice);
+        Assert.Equal(OriginalGameOptionsPage.AimAssistKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.AimAssistChoice);
+        Assert.Equal("Original", Row(host, OriginalGameOptionsPage.AimAssistKey).Label);
+        StepX(host, -1);
+        Assert.Equal("off", host.Module.GameOptions.AimAssistChoice);
+        StepX(host, 1);
+        StepX(host, 1);
+        Assert.Equal("strong", host.Module.GameOptions.AimAssistChoice);
+        Assert.Equal("Strong", Row(host, OriginalGameOptionsPage.AimAssistKey).Label);
+
+        // The lead marker, off while nothing is saved.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.LeadMarkerKey, host.FocusedKey);
         Accept(host);
@@ -142,6 +149,18 @@ public class OriginalOptionsTests
         Assert.Equal("Original", Row(host, OriginalGameOptionsPage.HudLayoutKey).Label);
         StepX(host, 1);
         Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
+
+        // The remake-only instruments and horizon gauge, New and Horizon while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.InstrumentsKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(InstrumentsSetting.Lookup));
+        Assert.Equal("New", Row(host, OriginalGameOptionsPage.InstrumentsKey).Label);
+        StepX(host, 1);
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.HorizonGaugeKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(HorizonGaugeSetting.Lookup));
+        Assert.Equal("Horizon", Row(host, OriginalGameOptionsPage.HorizonGaugeKey).Label);
+        StepX(host, 1);
 
         // The remake-only spyglass size, 100% while nothing is saved, and a sideways step takes 125%.
         Down(host);
@@ -176,6 +195,15 @@ public class OriginalOptionsTests
         Assert.Equal(OriginalGameOptionsPage.ReduceFlashingKey, host.FocusedKey);
         Accept(host);
 
+        // The remake-only Head Tracking, OFF while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.HeadTrackingKey, host.FocusedKey);
+
+        // The remake-only Hide Others' Decals, OFF while nothing is saved, so its first press hides them.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.OthersDecalsKey, host.FocusedKey);
+        Accept(host);
+
         // The remake-only Modding Folder row, Off while nothing is saved and nothing is offered.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.ModFolderKey, host.FocusedKey);
@@ -185,16 +213,19 @@ public class OriginalOptionsTests
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.AcceptKey, host.FocusedKey);
         var exit = Assert.IsType<OptionsApplyExit>(Accept(host));
-        Assert.True(exit.LeadingAimAssist);
+        Assert.Equal("strong", exit.AimAssist);
         Assert.True(exit.LeadMarker);
         Assert.True(exit.ThrottlePlate);
         Assert.Equal("minimal", exit.HudMode);
         Assert.Equal("sides", exit.HudLayout);
+        Assert.Equal(InstrumentsSetting.Original, exit.Words[InstrumentsSetting.Lookup]);
+        Assert.Equal(HorizonGaugeSetting.HorizonCompass, exit.Words[HorizonGaugeSetting.Lookup]);
         Assert.Equal("125", exit.Words[SpyglassScaleSetting.Lookup]);
         Assert.Equal("125", exit.Words[BracketScaleSetting.Lookup]);
         Assert.False(exit.KeepCameraZoom);
         Assert.Equal(FlagMarksSetting.Off, exit.Words[FlagMarksSetting.Lookup]);
         Assert.Equal(ReduceFlashingSetting.On, exit.Words[ReduceFlashingSetting.Lookup]);
+        Assert.Equal(OthersDecalsSetting.Hide, exit.Words[OthersDecalsSetting.Lookup]);
         Assert.True(exit.NearestAfterKill);
         Assert.True(exit.Rumble);
         Assert.Equal("cockpit", exit.DefaultView);
@@ -288,7 +319,11 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.False(host.Module.GameOptions.RumbleChoice);
 
-        Down(host);
+        while (host.FocusedKey != OriginalGameOptionsPage.AcceptKey)
+        {
+            Down(host);
+        }
+
         MoveX(host, 1);
         Assert.Equal(OriginalGameOptionsPage.CancelKey, host.FocusedKey);
         Assert.Null(Accept(host));
@@ -396,7 +431,7 @@ public class OriginalOptionsTests
 
         Down(host);
         StepX(host, -1);
-        Assert.Equal(45, host.Module.Audio.MusicChoice);
+        Assert.Equal(AudioMix.DefaultMusic - SliderControl.KeyStep, host.Module.Audio.MusicChoice);
         Down(host);
         Down(host);
         Down(host);
@@ -533,9 +568,13 @@ public class OriginalOptionsTests
         Assert.Equal(130f, masterSlot.X);
         var masterThumb = board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 267f);
         Assert.Equal(258f, masterThumb.X);
-        // The music row stands at the shipped default of 50, which is half a run along its slot.
+        // The music row stands at its shipped default, that fraction of the 128-pixel run along its
+        // slot. The Master thumb crosses the same run from 130 to 258.
         Assert.Equal(130f, board.Pictures.Single(p => p.Art.Name == "PP_B_SliderSlot.png" && p.Y == 336f).X);
-        Assert.Equal(194f, board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 327f).X);
+        Assert.Equal(
+            130f + (128f * AudioMix.DefaultMusic / AudioMix.MaxLevel),
+            board.Pictures.Single(p => p.Art.Name == "PP_B_Slider.png" && p.Y == 327f).X,
+            2);
     }
 
     /// <summary>The VIDEO page opens on the saved words with its first row focused. The checkbox
@@ -1086,18 +1125,19 @@ public class OriginalOptionsTests
         Assert.Equal(CSVM.Flight.Hangar.Difficulty.Hardest, host.Module.GameOptions.DifficultyChoice);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
         Assert.False(host.Module.GameOptions.RumbleChoice);
-        // Sixteen option rows, none of them a menu presentation: the command line alone picks one.
+        // The option rows, none of them a menu presentation: the command line alone picks one.
         Assert.Equal(
             new[]
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey, OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.LeadingAimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
-                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
+                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
+                OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
@@ -1209,7 +1249,7 @@ public class OriginalOptionsTests
                 && l.X == 340f && l.Y == 470f && l.Width == descWidth);
         // Four titles, four descriptions and the page's own tab title. Rumble and the two gun aids wait below.
         Assert.Equal(9, board.Lines.Count(l => l.Row < 0));
-        Assert.DoesNotContain(board.Lines, l => l.Text is "Rumble" or "Leading Aim" or "Lead Marker");
+        Assert.DoesNotContain(board.Lines, l => l.Text is "Rumble" or "Aim Assist" or "Lead Marker");
         // The scroll column's two arrows on the window's right edge, the up one dead at the top.
         Assert.False(Row(host, OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix).Enabled);
         Assert.True(Row(host, OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix).Enabled);
@@ -1756,18 +1796,19 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey,
                 OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.LeadingAimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
-                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
+                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
+                OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
             },
             rows.Select(r => r.Key));
-        // Four rows stand in the window at a time, one to a frame, the twelve below it unseen until it scrolls.
+        // Four rows stand in the window at a time, one to a frame, the rest below it unseen until it scrolls.
         RowsAreClearOfEachOther(host, rows.Where(r => r.Visible).ToArray(), "GAME OPTIONS", 8);
         for (int i = 0; i < 4; i++)
         {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CSVM.Utils;
@@ -29,6 +30,7 @@ internal static class ShaderTwins
 
     // The one shader per text, and its family.
     private static readonly Dictionary<string, Shader> ByText = new(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<Shader, StrongBox<bool>> OpacityReaders = new();
     private static readonly Dictionary<Shader, string> FamilyByShader = new(ReferenceEqualityComparer.Instance);
     private static readonly List<ModeShader> All = new();
 
@@ -40,6 +42,9 @@ internal static class ShaderTwins
     // remade from an id can release its material twice at exit.
     private static readonly Dictionary<ShaderMaterial, (ModeShader Twins, bool Fade, object? World)> Tracked =
         new(ReferenceEqualityComparer.Instance);
+
+    // The one-faced keys FaceCopy made, by the two-sided key and whether it is the back.
+    private static readonly Dictionary<(ModeShader Twins, bool Back), ModeShader> Faces = new();
 
     // Each shader RetextInPlace rewrote, worn by a material of its own until two frames have drawn.
     // ⚠ Keep a rewritten shader pinned until then. Godot recompiles new text only on a wearer's
@@ -113,6 +118,28 @@ internal static class ShaderTwins
         if (Tracked.TryGetValue(source, out var follow))
             Tracked[copy] = follow;
         return copy;
+    }
+
+    /// <summary>Whether <paramref name="material"/> follows a key and draws both faces of its surface.</summary>
+    public static bool IsTwoSided(ShaderMaterial material) =>
+        Tracked.TryGetValue(material, out var follow) && follow.Twins.Current.Code.Contains("cull_disabled", StringComparison.Ordinal);
+
+    /// <summary>A copy of a two-sided <paramref name="source"/> that draws one face alone, its
+    /// <paramref name="back"/> or its front, shaded as the pair shades it. It follows a key of its own.</summary>
+    public static ShaderMaterial FaceCopy(ShaderMaterial source, bool back)
+    {
+        var copy = Copy(source);
+        var follow = Tracked[source];
+        if (!Faces.TryGetValue((follow.Twins, back), out var face))
+        {
+            // The models show the side Godot culls as a back face (docs/formats/gotchas.md).
+            string cull = back ? "cull_back" : "cull_front";
+            Faces[(follow.Twins, back)] = face = Make(
+                () => follow.Twins.TextFor(GraphicsMode.Enhanced).Replace("cull_disabled", cull, StringComparison.Ordinal),
+                follow.Twins.Family, $"{follow.Twins.Label} {cull}");
+        }
+
+        return Follow(copy, face, fade: false, follow.World);
     }
 
     /// <summary>A translucent copy of <paramref name="source"/> for one instance's fade, its shader
@@ -278,6 +305,12 @@ internal static class ShaderTwins
         return $"keys={All.Count} sharing=[{string.Join(" ", byFamily)}] e.g.=[{string.Join(" ", examples)}]";
     }
 
+    /// <summary>The labels of <paramref name="family"/>'s keys some live material follows, for an
+    /// instrument: which key bits a chapter's drawn shaders differ in.</summary>
+    public static IEnumerable<string> WornKeys(string family) =>
+        Tracked.Where(kv => kv.Value.Twins.Family == family && GodotObject.IsInstanceValid(kv.Key))
+            .Select(kv => kv.Value.Twins.Label).Distinct().OrderBy(l => l, StringComparer.Ordinal);
+
     /// <summary>Reads the warm list at <paramref name="path"/> at launch, compiling nothing yet
     /// (<see cref="StartWarm"/>). Returns how many entries it holds. A null path keeps no list.</summary>
     public static int LoadWarmList(string? path)
@@ -328,7 +361,9 @@ internal static class ShaderTwins
         if (_warm is not { IsCompleted: false } warm)
             return 0;
         long start = Stopwatch.GetTimestamp();
-        warm.Wait();
+        // In slices, so the load screen or a command-line build's window check keeps running through a long wait.
+        while (!warm.Wait(TimeSpan.FromSeconds(LoadProgress.PumpSeconds)))
+            LoadProgress.Tick();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
@@ -398,7 +433,13 @@ internal static class ShaderTwins
         ShaderCensus.Note(text);
         shader.Code = "";
         shader.Code = text;
+        OpacityReaders.Remove(shader);
     }
+
+    /// <summary>Whether a shader's text multiplies its alpha by the instance opacity. Remembered per shader until
+    /// <see cref="Rewrite"/>, since reading <c>Code</c> copies the whole text out of the engine.</summary>
+    internal static bool ReadsOpacity(Shader shader) => OpacityReaders.GetValue(shader,
+        s => new StrongBox<bool>(s.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))).Value;
 
     // A fade copy's text off its source's: the source with an ALPHA line before fragment()'s closing
     // brace. That brace is the last one unless a light() follows, as on the terrain shadow's arms.

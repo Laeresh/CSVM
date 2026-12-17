@@ -320,9 +320,9 @@ internal static class GeminiGasbagBaySuites
             runtime.Advance(Tick);
             zeps.SimStep(Tick);
             ran += Tick;
-            // ⚠ The whole post-condition, never the INVALID count alone. A bay's destruction slot
-            // invalidates BOTH deploys of its pair, so three bay deaths latch all six states while
-            // their three sister POOLS are still waiting on the +1 s and +8 s section burns.
+            // ⚠ The whole post-condition, never the INVALID count alone. A bay's death sequence
+            // invalidates BOTH deploys of its pair, so three bay deaths latch all six states. Their
+            // three sister POOLS are still waiting on the +1 s and +8 s section burns then.
             if (Destroyed(pools) == LeftBays.Length && InvalidDeploys(runtime) == LeftBays.Length
                 && runtime.AnimStateOf("killgmzep") != 0)
             {

@@ -71,16 +71,21 @@ public sealed partial class SubtitleLine : Control
     public static string Compose(Subtitles.Line line) =>
         line.Speaker is { } who ? $"{who}: {line.Text}" : line.Text;
 
-    /// <summary>Splits <paramref name="text"/> at spaces into lines no wider than
+    /// <summary>Splits <paramref name="text"/> at spaces, and between Japanese characters, into lines no wider than
     /// <paramref name="maxWidth"/> by <paramref name="width"/>. A word wider than that keeps a line
     /// of its own rather than being cut.</summary>
     public static List<string> Wrap(string text, float maxWidth, Func<string, float> width)
     {
         var lines = new List<string>();
         string current = string.Empty;
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var (word, spaced) in LineBreaks.Pieces(text))
         {
-            string joined = current.Length == 0 ? word : current + " " + word;
+            if (word.Length == 0)
+            {
+                continue;
+            }
+
+            string joined = current.Length == 0 ? word : current + (spaced ? " " : string.Empty) + word;
             if (current.Length > 0 && width(joined) > maxWidth)
             {
                 lines.Add(current);

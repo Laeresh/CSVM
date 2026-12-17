@@ -64,19 +64,26 @@ public sealed class AnimProgram
     /// scope.</summary>
     public IReadOnlyCollection<string> ChapterFilesSkipped => _chapterFilesSkipped;
 
+    /// <summary>The admit archive's definitions (<see cref="Load"/>) that carry a RESET_STATE and
+    /// were not loaded. Each reset is the quiet-stage pose that mission gives a node it shares with
+    /// this world. Read by <c>AnimRuntime.ApplyAdmittedResetsWithin</c>; empty without an admit.</summary>
+    public IReadOnlyList<AnimDefinition> AdmittedResets { get; private set; } = Array.Empty<AnimDefinition>();
+
     public int CompiledCount { get; private set; }
     public int ReaderCount { get; private set; }
     public int ScriptPoolCount { get; private set; }
 
-    /// <summary>Loads one mission's animation program from the three zrdr scopes (shared,
-    /// chapter, mission) and the chapter's <c>cam_anim</c> and the mission's <c>mis_anim</c>
-    /// archive. Any of them may be missing: a mission without the anim archives gets reader-only
-    /// behaviour. The archives' defs become this program's, so a caller hands each archive to the
-    /// one mission it belongs to (see <see cref="Add"/>).</summary>
+    /// <summary>Loads one mission's animation program from the three zrdr scopes and the
+    /// <c>cam_anim</c>/<c>mis_anim</c> archives, any of them missing gives reader-only behaviour.
+    /// A caller hands each archive to the one mission it belongs to (see <see cref="Add"/>). Each
+    /// <paramref name="admit"/> name's call closure loads although the mission lists none of it,
+    /// compiled from <paramref name="admitArchive"/> (another mission's) where that carries it.</summary>
     public static AnimProgram Load(ZrdrSet sharedZrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
-        AnimArchive? chapterAnim, AnimArchive? missionAnim)
+        AnimArchive? chapterAnim, AnimArchive? missionAnim, IReadOnlyCollection<string>? admit = null,
+        AnimArchive? admitArchive = null)
     {
         var program = new AnimProgram();
+        var everyShared = admit is { Count: > 0 } ? new AnimProgram() : null;
 
         // Compiled first, so it wins every collision.
         var missionManifest = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -96,6 +103,25 @@ public sealed class AnimProgram
             }
         }
 
+        // Before the readers, so the admitted closure's compiled twins win: the reader form has no
+        // script pool, and its films play in zero time.
+        if (admit is { Count: > 0 } && admitArchive != null)
+        {
+            var other = new AnimProgram();
+            foreach (var def in admitArchive.Defs)
+            {
+                other.Add(def, compiled: true);
+            }
+
+            var admitted = other.Subset(admit).Defs;
+            foreach (var def in admitted)
+            {
+                program.Add(def, compiled: true);
+            }
+
+            program.AdmittedResets = admitArchive.Defs.Where(d => d.ResetState != null).Except(admitted).ToList();
+        }
+
         // The readers fill in what was never compiled. Both shared and chapter scope are gated by
         // the compiled manifest when one loaded (docs/formats/anim-definitions.md "Shared-scope
         // files are listed per mission too"), else this degrades to reader-only behaviour.
@@ -109,6 +135,11 @@ public sealed class AnimProgram
         {
             foreach (var def in AnimDefs.LoadArchive(zrdr))
             {
+                if (shared)
+                {
+                    everyShared?.Add(def, compiled: false);
+                }
+
                 if (listedShared != null && shared
                     && !listedShared.Contains(StemOf(def.SourceFile)))
                 {
@@ -130,6 +161,17 @@ public sealed class AnimProgram
                     program._missionLibrarySkipped.Add($"{def.AnimName} (NAME1)");
                     continue;
                 }
+                program.Add(def, compiled: false);
+            }
+        }
+
+        // A career sortie at the gang's zeppelin flies the Pandora's hookup, which no Instant
+        // Action mission lists (Mooring.HookupAnimsOf). A name already loaded compiled is
+        // skipped by name, since a NAME1 reader def is keyed apart from its compiled twin.
+        foreach (var def in everyShared?.Subset(admit!).Defs ?? Array.Empty<AnimDefinition>())
+        {
+            if (admitArchive == null || def.AnimName is not { } name || program.ByAnimName(name).Count == 0)
+            {
                 program.Add(def, compiled: false);
             }
         }
@@ -251,6 +293,18 @@ public sealed class AnimProgram
         return leaf;
     }
 
+    /// <summary>A program of this one's definitions and then <paramref name="extra"/>, which are built in code.
+    /// This program is left as it is, since other runtimes bind it.</summary>
+    internal AnimProgram Plus(IEnumerable<AnimDefinition> extra)
+    {
+        var sum = new AnimProgram { ScriptPoolCount = ScriptPoolCount };
+        foreach (var def in _defs)
+            sum.Add(def, compiled: def.Archive != null);
+        foreach (var def in extra)
+            sum.Add(def, compiled: false);
+        return sum;
+    }
+
     /// <summary>The shared-scope reader files a mission sees, by stem: the closure of the shared
     /// <c>anim.zrd</c> index plus the shared entries of the chapter's <c>cam_anim.zrd</c> and the
     /// mission's <c>mis_anim.zrd</c>. Null when the index is absent, which leaves the scope
@@ -350,18 +404,6 @@ public sealed class AnimProgram
             if (def.ResetState is { } reset)
             {
                 foreach (var name in NamesIn(new[] { reset }, kind))
-                {
-                    if (seen.Add(name))
-                    {
-                        yield return name;
-                    }
-                }
-            }
-            // The compiled destruction slot is dispatched at death (RunDeathSequence), same
-            // reachability rule as the death/damage sequences above it.
-            if (def.DeathSlot is { } slot)
-            {
-                foreach (var name in NamesIn(new[] { slot }, kind))
                 {
                     if (seen.Add(name))
                     {

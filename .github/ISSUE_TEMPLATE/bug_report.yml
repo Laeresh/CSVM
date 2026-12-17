@@ -83,11 +83,12 @@ body:
     id: os
     attributes:
       label: Operating system
-      description: Which system ran the build, the Windows zip or the Linux download.
+      description: Which system ran the build, the Windows zip, the Linux download or the macOS zip.
       options:
         - Windows
         - Linux
         - Steam Deck
+        - macOS
         - Other
     validations:
       required: true

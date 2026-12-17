@@ -140,6 +140,57 @@ public enum OriginalScreen
 
     /// <summary>The <c>[@Hangar@]</c> inventory, SELL PLANES' destination.</summary>
     HangarInventory,
+
+    /// <summary>The remake-only career's gang roster (<see cref="OriginalLogbookScreen"/>), its logs on a shelf.</summary>
+    CareerRoster,
+
+    /// <summary>The career's hub, the logbook's Chart tab.</summary>
+    CareerBridge,
+
+    /// <summary>The career's contract board, the Contracts tab.</summary>
+    CareerContracts,
+
+    /// <summary>The career's hangar, the Hangar tab: the gang's planes, their repairs and refits, and the hold.</summary>
+    CareerHangar,
+
+    /// <summary>The career's ledger, the Ledger tab.</summary>
+    CareerLedger,
+
+    /// <summary>The career's port, the Market tab: ammunition and parts, bought and sold.</summary>
+    CareerPort,
+
+    /// <summary>The career sortie's briefing on the sortie chart.</summary>
+    CareerBriefing,
+
+    /// <summary>The career sortie's flight check, the roster clipboard with its pick sheets and armourer's chit.</summary>
+    CareerFlightCheck,
+
+    /// <summary>The career sortie's debrief on the stamped sortie chart.</summary>
+    CareerDebrief,
+
+    /// <summary>The debrief's salvage sheet after a won sortie: the wreck pool and its picks.</summary>
+    CareerSalvage,
+
+    /// <summary>The career's crew, the Crew tab: the crew, the week's recruits and the brig.</summary>
+    CareerCrew,
+
+    /// <summary>The career's standing, the Standing tab: standing per faction and the rival gangs.</summary>
+    CareerReputation,
+
+    /// <summary>The logbook's Aircraft tab.</summary>
+    CareerAircraft,
+
+    /// <summary>The logbook's Zeppelin tab.</summary>
+    CareerZeppelin,
+
+    /// <summary>The logbook's Timeline tab.</summary>
+    CareerTimeline,
+
+    /// <summary>A co-op guest's page while its host flies a career: the session and the last sortie's result.</summary>
+    CareerGuest,
+
+    /// <summary>A career host's co-op page: the players, each guest's leave to act and the network door.</summary>
+    CareerCoop,
 }
 
 /// <summary>How a row draws and reacts.</summary>
@@ -191,6 +242,37 @@ public sealed record OriginalRow(
 
     /// <summary>The key a Down press lands on, as <see cref="UpTo"/> is for Up.</summary>
     public string? DownTo { get; init; }
+
+    /// <summary>The key a Left press lands on, as <see cref="UpTo"/> is for Up: the Chart's walk between ports.</summary>
+    public string? LeftTo { get; init; }
+
+    /// <summary>The key a Right press lands on, as <see cref="UpTo"/> is for Up.</summary>
+    public string? RightTo { get; init; }
+
+    /// <summary>Whether the row only stands for a page laid over the screen, which no press reaches.</summary>
+    public bool Covers { get; init; }
+
+    /// <summary>A page's area laid over the screen (<see cref="BoardLayers.AddPage"/>). It is listed
+    /// after the screen's rows and before the page's. A press on the page that misses the page's rows
+    /// stops on it, so no row under the page sees it. It is never drawn, focused or activated.</summary>
+    public static OriginalRow Cover(string key, float x, float y, float width, float height) =>
+        new(key, string.Empty, OriginalRowKind.Button, x, y, width, height, false, 0, null) { Covers = true };
+
+    /// <summary>The index of the row a press at an authored point lands on, or -1 for none.</summary>
+    public static int HitTest(IReadOnlyList<OriginalRow> rows, float x, float y)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        // Later rows draw over earlier ones, so the last hit wins. A cover hit is nobody's.
+        for (int i = rows.Count - 1; i >= 0; i--)
+        {
+            if (rows[i].Visible && rows[i].Contains(x, y))
+            {
+                return rows[i].Covers ? -1 : i;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>Whether an authored point lies on the row.</summary>
     public bool Contains(float x, float y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
@@ -247,6 +329,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// <summary>The join board's door on the top level.</summary>
     public const string JoinBoardKey = "JOINBOARD";
 
+    /// <summary>The career's door, a plaque under the join board's.</summary>
+    public const string CareerKey = "CAREER";
+
     /// <summary>The local lobby's leave button, and the Options screen's where its section is missing.</summary>
     public const string BackKey = "BACK";
 
@@ -290,6 +375,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     // The join board's door, a third plaque under the two local match doors.
     private const float JoinBoardDoorY = DoorY + 72f;
+
+    // The career's door, a fourth plaque under the join board's.
+    private const float CareerDoorY = DoorY + 108f;
 
     // The remake-only Options hub's text: one authored text height (STDTEXTH, 16) per row, its
     // heading, and the plaque column.
@@ -377,11 +465,17 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // frame while the button is down and fires only when the button comes up still on it. A press
     // released anywhere else fires nothing.
     private string? _armed;
+    // How the armed press went down (a double-click, Shift held), and so how the row it fires was pressed while it is
+    // activated. Every other press is a plain one.
+    private OriginalPress _armedPress;
+    private OriginalPress _press;
     // Which bitmap the pointer wears. It answers an enter or a leave and is recomputed only when
     // the pointer moves. A screen drawn under a still pointer keeps the bitmap it arrived with.
     private bool _pointerLive;
     private (float X, float Y)? _pointer;
     private CopyWay _copyWay;
+    // The screen the standing box was raised over, so a box raised over it there keeps its focus.
+    private OriginalScreen _boxScreen;
     // A thumb drag in progress: which list, where the pointer took hold and where the window stood.
     private (string Key, float StartY, int StartTop)? _drag;
 
@@ -428,7 +522,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         NetPlayFeature? net = null,
         // Where the network boxes read and remember the callsign, the voice and the game name; null
         // remembers nothing, which is what an engine-free test wants.
-        Func<CSVM.Utils.OptionsStore>? netOptions = null)
+        Func<CSVM.Utils.OptionsStore>? netOptions = null,
+        // The career the CAREER door stands over; null leaves the door off the main menu.
+        CareerFeature? career = null)
     {
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
         _free = free ?? throw new ArgumentNullException(nameof(free));
@@ -442,6 +538,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _controls = controls;
         _net = net;
         _netOptions = netOptions;
+
         _profiles = profiles;
         Data = data ?? Spec.GameData.Empty;
         _campaignLayout = CampaignLayout.Over(layout);
@@ -464,9 +561,24 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         Connection = new OriginalConnectionScreen(
             () => _net, this, dataRoot, Lobby.OpenHost, (hosting, then, password) => AskNetInfo(hosting, then, asksPassword: password));
         LocalLobby = new OriginalLocalLobby(this, Lobby, _setup, _free, _chapters, _flightDevices, _stock ?? (() => null), BeginLocalSeatWalk);
-        _modules = Hangar != null
-            ? new IOriginalScreenModule[] { InstantAction, Options, Campaign, Hangar, Wrapup, JoinBoard, Connection, Lobby, LocalLobby }
-            : new IOriginalScreenModule[] { InstantAction, Options, Campaign, Wrapup, JoinBoard, Connection, Lobby, LocalLobby };
+        Logbook = career != null
+            ? new OriginalLogbookScreen(
+                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(), canRefit: Hangar != null,
+                () => _net, (hosting, then) => AskNetInfo(hosting, then))
+            : null;
+        var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
+        if (Hangar != null)
+        {
+            modules.Add(Hangar);
+        }
+
+        modules.AddRange(new IOriginalScreenModule[] { Wrapup, JoinBoard, Connection, Lobby, LocalLobby });
+        if (Logbook != null)
+        {
+            modules.Add(Logbook);
+        }
+
+        _modules = modules;
         _cheats = new OriginalCheats(Campaign, Hangar);
         var plaqueRow = layout.Screen("FlightCheck")?.Widget("FC_B_CHANGEPLANE");
         _plaque = plaqueRow is { Art.Count: > 0 } ? new BoardArt(BoardArtLibrary.Ui, plaqueRow.Art[0], plaqueRow.Frames) : null;
@@ -517,11 +629,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// <summary>The row under the pointer, or -1.</summary>
     public int Hover => _hover;
 
-    /// <summary>Whether the pointer wears the active bitmap. Set on an enter or a leave and on
-    /// nothing else, so it can disagree with <see cref="Hover"/> on a screen the pointer did not
-    /// move onto.</summary>
-    public bool PointerLive => _pointerLive;
-
     /// <summary>The key of the row a press is holding, or "". It fires when the button comes up
     /// still on it and never otherwise.</summary>
     public string ArmedKey => _armed ?? string.Empty;
@@ -566,7 +673,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     public bool CapturingText =>
         _box.Standing == null
         && (NetInfo.CapturingText || TypingCheat || _screen == OriginalScreen.CampaignRoster || (Hangar?.CapturingText ?? false)
-            || Connection.CapturingText || Lobby.CapturingText || JoinBoard.CapturingText || LocalLobby.CapturingText);
+            || Connection.CapturingText || Lobby.CapturingText || JoinBoard.CapturingText || LocalLobby.CapturingText
+            || (Logbook?.CapturingText ?? false));
 
     /// <summary>The hangar module behind the hangar screens, with its own state and inks, or null
     /// on a shell built without a hangar feature.</summary>
@@ -595,6 +703,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// </summary>
     public OriginalJoinBoard JoinBoard { get; }
 
+    /// <summary>The module behind the career's 16:9 logbook screens, or null on a shell built without a career
+    /// feature.</summary>
+    public OriginalLogbookScreen? Logbook { get; }
+
     /// <summary>The module behind the Multiplayer Games list. It stands on a shell built without a
     /// network door too, with the Multiplayer plaque disabled.</summary>
     public OriginalConnectionScreen Connection { get; }
@@ -620,10 +732,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// <summary>The list whose thumb the pointer is dragging, or null.</summary>
     public string? Dragging => _drag?.Key;
 
-    /// <summary>The slider row the pointer is dragging, or null. Kept apart from
-    /// <see cref="Dragging"/> so a drag can never change which of the two it belongs to.</summary>
-    public string? DraggingSlider => _slider.Held;
-
     /// <summary>The pointer's last authored position, or null when the seat has none.</summary>
     public (float X, float Y)? Pointer => _pointer;
 
@@ -631,6 +739,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// the pad or the keyboard by the seat's hint side, and a pointer's move or press names it.
     /// </summary>
     public CopyWay CopyWay => _copyWay;
+
+    /// <summary>The first seat's control hints (<see cref="MenuInput.Hint"/>) on the side it last pressed, which the
+    /// presentation hands over; null names no control.</summary>
+    public Func<string, Bindings.InputAction, Display.ControlLine>? Hints { get; set; }
 
     // The campaign's table where one is open, the hangar's otherwise, empty with neither: the words
     // the messagebox answers and the per-seat screen's ratings take. Either family may have loaded one.
@@ -734,7 +846,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         int revision = net.Revision;
         net.LocalSeats = _setup.Seats.Count;
         net.Step(dt);
-        bool changed = FollowCoopGuest(net) | FollowDogfight(net) | Campaign.StepCoop() | (net.Revision != revision);
+        bool changed = FollowCoopGuest(net) | FollowDogfight(net) | Campaign.StepCoop() | (Logbook?.StepCoop() ?? false) | (net.Revision != revision);
         return Connection.Tick(dt) | Lobby.Tick(dt) || changed;
     }
 
@@ -749,7 +861,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     /// <summary>A co-op or Dogfight guest's launch once its host has launched, taken after
     /// <see cref="StepNet"/>, or null.</summary>
-    public MenuExit? TakeNetExit() => _net != null ? Lobby.GuestLaunch() ?? Campaign.GuestLaunch() : null;
+    public MenuExit? TakeNetExit() => _net != null ? Lobby.GuestLaunch() ?? Campaign.GuestLaunch() ?? Logbook?.GuestLaunch() : null;
+
+    /// <summary>A co-op guest back from its host's flight. A career host's guest lands on the career's guest page (phase 6 C23),
+    /// another onto the campaign's boards with its <paramref name="attempt"/>. False when the link has ended.</summary>
+    public bool ShowCoopGuest(CSVM.Session.Campaign.MissionAttempt? attempt) =>
+        _net is { FollowsCareer: true } && Logbook != null ? Logbook.OpenGuest() : Campaign.ShowGuestDebrief(attempt);
 
     /// <summary>Stands the network boxes over the page showing: Game Information then Player
     /// Information for a host of <paramref name="hosting"/>, Player Information alone for null.
@@ -782,13 +899,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // It goes back to the list when the link ends, and the list then says why.
     private bool FollowCoopGuest(NetPlayFeature net)
     {
-        if (Campaign.IsGuest)
+        if (Campaign.IsGuest || Logbook?.FollowsHost == true)
         {
             if (net.IsCoopGuest)
             {
                 return false;
             }
 
+            Logbook?.DropGuest();
             ReturnToConnection();
             return true;
         }
@@ -799,7 +917,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         Connection.StopFollowing();
-        return Campaign.OpenGuestCampaign();
+        return net.FollowsCareer && Logbook != null ? Logbook.OpenGuest() : Campaign.OpenGuestCampaign();
     }
 
     // A joined Dogfight guest leaves the games list for the lobby once its host's lobby answers. A
@@ -903,6 +1021,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.Lobby => Lobby.TypeText(commands, cues),
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
+            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 
@@ -968,7 +1087,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         Campaign.SyncField();
         // A typed cheat holding the keyboard swallows the frame's characters: the script's own
         // focus moved the caret off whatever edit box the screen carries.
-        bool changed = TypingCheat ? _cheats.Type(_screen, commands) : TypeName(commands, cues);
+        // A standing box takes no text, whichever seat's frame this is: the field under it is hidden.
+        bool changed = TypingCheat ? _cheats.Type(_screen, commands) : _box.Standing == null && TypeName(commands, cues);
         var copyWay = FollowCopyWay(_copyWay, commands, _pointer);
         changed |= copyWay != _copyWay;
         _copyWay = copyWay;
@@ -1017,7 +1137,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
             rows = Rows;
             focus = EnsureFocus(rows);
-            int over = dragging ? -1 : HitTest(rows, pointer.X, pointer.Y);
+            int over = dragging ? -1 : OriginalRow.HitTest(rows, pointer.X, pointer.Y);
             if (pointerMoved)
             {
                 bool live = over >= 0 && rows[over].Enabled;
@@ -1052,6 +1172,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             if (pointer.Clicked && !dragging && over >= 0 && rows[over].Enabled)
             {
                 _armed = rows[over].Key;
+                _armedPress = new OriginalPress(true, pointer.DoubleClicked, pointer.Shift);
             }
 
             bool onArmed = _armed != null && over >= 0 && rows[over].Enabled && rows[over].Key == _armed;
@@ -1077,7 +1198,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                     _focus[(int)_screen] = focus;
                 }
 
+                _press = _armedPress;
                 exit = Activate(rows[over], cues, byPointer: true);
+                _press = default;
                 changed = true;
                 rows = Rows;
                 focus = EnsureFocus(rows);
@@ -1094,8 +1217,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
         if (commands.MoveY != 0)
         {
-            // Inside an open campaign list the axis walks the list's entries.
-            if (!MoveCombo(commands.MoveY))
+            // Inside an open campaign list the axis walks the list's entries. A sortie step may scroll its document
+            // under the focused row instead (the debrief's report under its buttons).
+            if (!(_box.Standing == null && MoveCombo(commands.MoveY))
+                && !(_box.Standing == null && !NetInfo.IsOpen && ModuleFor(_screen) is OriginalLogbookScreen sortie
+                    && sortie.StepVertical(rows, focus, commands.MoveY)))
             {
                 focus = OriginalFocus.Move(() => Rows, Lists, focus, 0, commands.MoveY);
                 rows = Rows;
@@ -1125,13 +1251,34 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             changed = true;
         }
 
+        if (commands.ScrollY != 0 && _box.Standing == null && ScrollList(rows, focus, commands.ScrollY))
+        {
+            // The right stick scrolls a list and leaves the cursor where it stood, on whatever row now stands there.
+            rows = Rows;
+            focus = EnsureFocus(rows);
+            changed = true;
+        }
+
         _focus[(int)_screen] = focus;
-        if (commands.Unbind && _screen == OriginalScreen.Keys && focus >= 0 && Options.Keys.ClearCell(rows[focus]))
+        if (commands.Unbind && _box.Standing == null && _screen == OriginalScreen.Keys && focus >= 0 && Options.Keys.ClearCell(rows[focus]))
         {
             changed = true;
         }
 
-        if (exit == null && commands.Accept && focus >= 0 && rows[focus].Enabled)
+        // A tab step changes the screen, so the frame's Accept and Back are not read against it.
+        bool tabbed = exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousTab != commands.NextTab
+            && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
+        bool filtered = !tabbed && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousFilter != commands.NextFilter
+            && Logbook is { } book && book.StepFilter(commands.NextFilter ? 1 : -1);
+        // The contents binding (P, the pad's X) replays a career Legends briefing, as its REPLAY plaque does (#474).
+        bool replayed = !tabbed && !filtered && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.Contents
+            && _screen == OriginalScreen.CareerBriefing && Logbook is { } briefed && briefed.ReplayBriefing();
+        if (tabbed || filtered || replayed)
+        {
+            cues.Add(OriginalCues.Click);
+            changed = true;
+        }
+        else if (exit == null && commands.Accept && focus >= 0 && rows[focus].Enabled)
         {
             exit = Activate(rows[focus], cues, byPointer: false, keyless: commands.KeylessAccept);
             changed = true;
@@ -1200,7 +1347,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             NetInfo.Compose(_box.Standing == null ? rows : BuildRows(), _box.Standing == null ? focus : -1, layers);
         }
 
-        _box.Compose(rows, focus, _hover, _pressed, _pointer, layers.Overlays);
+        // The box centres on the board just composed; its rows are re-read at that shift.
+        _box.Shift = (layers.AuthoredWidth - CSVM.Display.BoardFit.AuthoredWidth) / 2f;
+        _box.Compose(_box.Rows(), focus, _hover, _pressed, _pointer, layers.Overlays);
 
         if (_pointer is { } at)
         {
@@ -1211,7 +1360,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return new ComposedBoard(layers.Pictures, layers.Strokes, layers.Lines, layers.Plaques, layers.Notes,
-            backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays);
+            backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays)
+        {
+            AuthoredWidth = layers.AuthoredWidth,
+        };
     }
 #pragma warning restore SA1202
 
@@ -1269,20 +1421,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return commands.Pointer is { } at && (at.Clicked || pointer != (at.X, at.Y)) ? CopyWay.Pointer : was;
-    }
-
-    private static int HitTest(IReadOnlyList<OriginalRow> rows, float x, float y)
-    {
-        // Later rows draw over earlier ones, so the last hit wins.
-        for (int i = rows.Count - 1; i >= 0; i--)
-        {
-            if (rows[i].Visible && rows[i].Contains(x, y))
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // A strip's one-frame size from this shell's own measurer, the shared reading.
@@ -1369,6 +1507,43 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return false;
+    }
+
+    // The right stick's step moves a list's window a row. The list is the one the focused row stands in,
+    // else the first on screen that runs past its window. A list at its end that way takes nothing.
+    private bool ScrollList(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        OriginalList? scrolled = null;
+        OriginalList? first = null;
+        foreach (var list in Lists)
+        {
+            if (!list.Window.Scrolls)
+            {
+                continue;
+            }
+
+            first ??= list;
+            if (scrolled == null && focus >= 0 && focus < rows.Count
+                && list.Window.Contains(rows[focus].X + (rows[focus].Width / 2f), rows[focus].Y + (rows[focus].Height / 2f)))
+            {
+                scrolled = list;
+            }
+        }
+
+        scrolled ??= first;
+        if (scrolled == null)
+        {
+            return false;
+        }
+
+        int top = scrolled.Window.TopAfterWheel(Math.Sign(direction));
+        if (top == scrolled.Window.Top)
+        {
+            return false;
+        }
+
+        scrolled.ScrollTo(top);
+        return true;
     }
 
     // A wheel step over a list moves its window by that many rows. The first list containing the
@@ -1473,7 +1648,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                 layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, logo.Art[0], logo.Frames), logo.Int("X"), logo.Int("Y")));
             }
 
-            layers.Lines.Add(new BoardLine("OPTIONS", OptionsX, OptionsTop - 44f, 0f, HeadingFont, BoardInk.Heading));
+            layers.Lines.Add(new BoardLine(Lines.Text("shell.options_heading"), OptionsX, OptionsTop - 44f, 0f, HeadingFont, BoardInk.Heading));
             return;
         }
 
@@ -1596,6 +1771,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                     case JoinBoardKey:
                         JoinBoard.Open();
                         break;
+                    case CareerKey:
+                        Logbook?.Open();
+                        break;
                     case CampaignKey:
                         Campaign.OpenCampaign();
                         break;
@@ -1707,9 +1885,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         switch (_screen)
         {
             case OriginalScreen.TopLevel:
-                rows.Add(TextButton(FreeFlightKey, "FREE FLIGHT", DoorX, DoorY, true, 0));
-                rows.Add(TextButton(DogfightKey, "DOGFIGHT", DoorX, DogfightDoorY, true, 0));
-                rows.Add(TextButton(JoinBoardKey, "JOIN BOARD", DoorX, JoinBoardDoorY, true, 0));
+                rows.Add(TextButton(FreeFlightKey, Lines.Text("shell.door_free_flight"), DoorX, DoorY, true, 0));
+                rows.Add(TextButton(DogfightKey, Lines.Text("shell.door_dogfight"), DoorX, DogfightDoorY, true, 0));
+                rows.Add(TextButton(JoinBoardKey, Lines.Text("shell.door_join_board"), DoorX, JoinBoardDoorY, true, 0));
+                if (Logbook != null)
+                {
+                    rows.Add(TextButton(CareerKey, Lines.Text("shell.door_career"), DoorX, CareerDoorY, true, 0));
+                }
+
                 var main = _layout.Screen(OriginalAvailability.MainMenuSection);
                 foreach (string key in TopLevelButtons)
                 {
@@ -1753,10 +1936,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         var screen = _layout.Screen(PreferencesSection);
         if (screen == null)
         {
-            rows.Add(TextButton(OriginalOptionsScreen.GameOptionsDoorKey, "GAME OPTIONS", OptionsX, OptionsTop, true, 0));
-            rows.Add(TextButton(OriginalOptionsScreen.AudioDoorKey, "AUDIO", OptionsX, OptionsTop + OptionsPitch, true, 0));
-            rows.Add(TextButton(OriginalOptionsScreen.VideoDoorKey, "VIDEO", OptionsX, OptionsTop + (2f * OptionsPitch), true, 0));
-            rows.Add(TextButton(BackKey, "BACK", OptionsX, OptionsTop + (3f * OptionsPitch), true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.GameOptionsDoorKey, Lines.Text("shell.door_game_options"), OptionsX, OptionsTop, true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.AudioDoorKey, Lines.Text("shell.door_audio"), OptionsX, OptionsTop + OptionsPitch, true, 0));
+            rows.Add(TextButton(OriginalOptionsScreen.VideoDoorKey, Lines.Text("shell.door_video"), OptionsX, OptionsTop + (2f * OptionsPitch), true, 0));
+            rows.Add(TextButton(BackKey, Lines.Text("shell.door_back"), OptionsX, OptionsTop + (3f * OptionsPitch), true, 0));
             return;
         }
 
@@ -1774,7 +1957,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
         else
         {
-            rows.Add(TextButton(BackKey, "BACK", OptionsX, OptionsTop, true, 0));
+            rows.Add(TextButton(BackKey, Lines.Text("shell.door_back"), OptionsX, OptionsTop, true, 0));
         }
     }
 
@@ -1924,7 +2107,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private void RaiseDialog(
         CampaignBoards.DialogChrome? chrome, string message, DialogIcon icon, params OriginalDialogAnswer[] answers)
     {
-        _box.Raise(chrome, message, icon, _focus[(int)_screen], answers);
+        // Over a standing box on the same screen, the focus showing is that box's, not the screen's.
+        int focus = _box.Standing != null && _boxScreen == _screen ? _box.FocusBefore : _focus[(int)_screen];
+        _boxScreen = _screen;
+        _box.Raise(chrome, message, icon, focus, answers);
         _hover = -1;
         _pressed = -1;
         _armed = null;
@@ -1966,9 +2152,13 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     CopyWay IOriginalScreenHost.CopyWay => _copyWay;
 
+    Display.ControlLine IOriginalScreenHost.Hint(Bindings.InputAction action) => Hints?.Invoke("%1", action) ?? Display.ControlLine.Empty;
+
     int IOriginalScreenHost.FocusBeforeDialog => _box.FocusBefore;
 
     (float X, float Y)? IOriginalScreenHost.Pointer => _pointer;
+
+    OriginalPress IOriginalScreenHost.Press => _press;
 
     CSVM.Flight.Hangar.CustomPlaneStore? IOriginalScreenHost.CampaignPlanes => Campaign.Planes;
 

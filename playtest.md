@@ -201,15 +201,19 @@ draws its authored 800x600 space one-to-one.
 reasons that have nothing to do with any of these checks.
 
 - `PT-84` `[Own]` **A graze no longer drops the engine to a sputter.** The engine slot swaps to
-  `snd_damagedengine` only once the worst zone falls below a quarter of its health, which is the
+  `snd_damagedengine` only once an engine zone falls below a quarter of its health, which is the
   original's own threshold and not a tuned one, so light damage should sound completely healthy and
-  the swap when it comes should be a hard cut rather than a fade.
+  the swap when it comes should be a hard cut rather than a fade. The engine zone is the tail on the
+  Devastator and Bloodhawk, both wings on the Firebrand, Hellhound and Kestrel, and the nose on the
+  rest; any other zone in the red leaves the engine note healthy.
   *Variations:* take a beating rather than give one, with
   `--ai=player_pfighter,player_pfighter --ai-attack=9 --volume=1.0`. To hear the two states back to
-  back without combat, `--fly --damage=nose:0.30` then `--fly --damage=nose:0.20`.
+  back without combat, `--plane=player_bhawk --fly --damage=tail:0.30` then
+  `--plane=player_bhawk --fly --damage=tail:0.20`, and `--plane=player_bhawk --fly
+  --damage=nose:0.20` for a red zone that is not the engine.
   *Look for:*
   - (a) the first hits, and a scrape along a cliff, leave the engine note untouched;
-  - (b) once a zone is deep into the red the loop changes to the rough one and holds, at one pitch
+  - (b) once an engine zone is deep into the red the loop changes to the rough one and holds, at one pitch
     rather than drifting;
   - (c) that rough loop sounds the same on every fresh flight, and reads as an engine running
     rough rather than as a slowed-down recording.

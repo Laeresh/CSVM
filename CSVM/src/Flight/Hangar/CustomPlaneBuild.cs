@@ -44,6 +44,9 @@ public static class CustomPlaneBuild
         "medusas", "cccp", "sactrust", "german", "studio", "broadway", "itstaxi",
     };
 
+    /// <summary>Gets the names of the original's fourteen patterns, by index.</summary>
+    public static IReadOnlyList<string> Patterns => PatternNames;
+
     /// <summary>The archive folder / table name for a pattern index, or "" outside 0-13.</summary>
     public static string PatternName(int pattern) =>
         pattern >= 0 && pattern < PatternNames.Length ? PatternNames[pattern] : string.Empty;
@@ -76,6 +79,32 @@ public static class CustomPlaneBuild
         return built;
     }
 
+    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto <paramref name="def"/>.
+    /// The twin bit is <see cref="GunSpec.Single"/> clear, and <see cref="Loadout.WingCounts"/> splits
+    /// the pylons. ⚠ Never take the twin bit from the marker count: it twins the Hellhound's and
+    /// Balmoral's single turrets past their weight capacity.</summary>
+    public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            def.Guns[slot] = default;
+        }
+
+        if (fit != null)
+        {
+            foreach (var gun in fit.Guns)
+            {
+                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
+                {
+                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, !gun.Single);
+                }
+            }
+        }
+
+        (def.LeftHardpoints, def.RightHardpoints) = Loadout.WingCounts(fit?.Hardpoints);
+    }
+
     /// <summary>The livery a custom plane wears: the record's three resolved paint colours and its
     /// three decals under <paramref name="patternName"/>. The caller resolves the record's 0-13
     /// index through <see cref="PatternName"/>. The decal indices are the 0-49 space
@@ -84,13 +113,24 @@ public static class CustomPlaneBuild
     public static PaintScheme PaintFor(CustomPlaneDef def, string patternName)
     {
         ArgumentNullException.ThrowIfNull(def);
-        return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal);
+        return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal, def.CustomDecals);
+    }
+
+    /// <summary>The livery <paramref name="def"/> flies in as model node <paramref name="node"/>: its paint job. Its
+    /// pattern stands in where it names none, or one that is missing or lacks the plane.</summary>
+    public static PaintScheme PaintOn(CustomPlaneDef def, string node)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        var scheme = PaintFor(def, PatternName(def.PaintPattern));
+        return def.PaintHash is { } hash ? ReceivedPaint.Current.Wear(scheme, hash, node) : PaintJobs.Current.Wear(scheme, def.PaintJob, node);
     }
 
     /// <summary>The <see cref="PaintFor(CustomPlaneDef, string)"/> livery from the record's resolved
-    /// fields, for a caller holding them without a record (the hangar's live plane picture).</summary>
+    /// fields, for a caller holding them without a record (the hangar's live plane picture). The
+    /// slots' own pictures are copied, so a later edit of the record does not repaint this livery.</summary>
     public static PaintScheme PaintFor(
-        string patternName, PaintColour colour1, PaintColour colour2, PaintColour colour3, int noseDecal, int tailDecal, int wingDecal) => new()
+        string patternName, PaintColour colour1, PaintColour colour2, PaintColour colour3, int noseDecal, int tailDecal, int wingDecal,
+        IReadOnlyList<byte[]?>? customDecals = null) => new()
         {
             Pattern = patternName,
             Color1 = PaintScheme.FromBytes(colour1.R, colour1.G, colour1.B),
@@ -99,6 +139,7 @@ public static class CustomPlaneBuild
             NoseDecal = noseDecal,
             TailDecal = tailDecal,
             WingDecal = wingDecal,
+            CustomDecals = customDecals?.Any(d => d != null) == true ? customDecals.ToArray() : null,
         };
 
     /// <summary>The pylons two hardpoint counts open: the left wing's first <paramref name="left"/>

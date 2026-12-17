@@ -153,7 +153,7 @@ public sealed record EnhancedSoundTuning
     /// throws: a missing or unreadable file warns and leaves its baseline.</summary>
     public static EnhancedSoundTuning Reload(string? path = null)
     {
-        var file = Load(path);
+        var file = LoadFile(path, null, keepBytes: true);
         Current = WithPack(file, HdSounds.Current);
         _withoutPack = HdSounds.Current.HasOverride ? file : null;
         return Current;
@@ -175,19 +175,8 @@ public sealed record EnhancedSoundTuning
     /// <summary>The tuning <paramref name="path"/> holds over <paramref name="baseline"/>
     /// (<see cref="Neutral"/> when null). Never throws: a missing or unreadable file warns and
     /// yields the baseline.</summary>
-    public static EnhancedSoundTuning Load(string? path = null, EnhancedSoundTuning? baseline = null)
-    {
-        path ??= DefaultPath;
-        baseline ??= Neutral;
-        bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
-        if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
-        {
-            Log.Warn("sound", $"enhanced sound: {path} not found, the remix plays at Original Sound's values");
-            return baseline;
-        }
-
-        return Read(path, () => viaGodot ? Godot.FileAccess.GetFileAsBytes(path) : File.ReadAllBytes(path), baseline);
-    }
+    public static EnhancedSoundTuning Load(string? path = null, EnhancedSoundTuning? baseline = null) =>
+        LoadFile(path, baseline, keepBytes: false);
 
     /// <summary>Parses the file's bytes over <paramref name="baseline"/>, with no file access and
     /// no engine calls. Throws <see cref="JsonException"/> on bytes that are not JSON. A field left
@@ -196,10 +185,8 @@ public sealed record EnhancedSoundTuning
     public static EnhancedSoundTuning Parse(byte[] json, List<string> problems, EnhancedSoundTuning? baseline = null)
     {
         baseline ??= Neutral;
-        // An editor may save the file with a byte order mark, which the JSON reader refuses.
-        int bom = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
         // Comments are skipped as Save's read (VegetationSidecar.ParseWhole) skips them.
-        using var doc = JsonDocument.Parse(json.AsMemory(bom), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+        using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -308,6 +295,33 @@ public sealed record EnhancedSoundTuning
         EnginePitchIdle, EnginePitchFull, EngineGainIdle, EngineGainFull, BulletHitGain, CanopyHitGain,
         HitConfirmSound, HitConfirmGain, HitConfirmPitch, HitConfirmInterval,
         WindGainSlow, WindGainFast, WindPitchSlow, WindPitchFast);
+
+    // keepBytes hands the file's bytes to SoundDefs, whose volume, range and swap blocks lie in it too.
+    private static EnhancedSoundTuning LoadFile(string? path, EnhancedSoundTuning? baseline, bool keepBytes)
+    {
+        path ??= DefaultPath;
+        baseline ??= Neutral;
+        bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+        if (keepBytes)
+        {
+            Mech3.SoundDefs.ShippedEnhanced = null;
+        }
+        if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+        {
+            Log.Warn("sound", $"enhanced sound: {path} not found, the remix plays at Original Sound's values");
+            return baseline;
+        }
+
+        return Read(path, () =>
+        {
+            byte[] bytes = viaGodot ? Godot.FileAccess.GetFileAsBytes(path) : File.ReadAllBytes(path);
+            if (keepBytes)
+            {
+                Mech3.SoundDefs.ShippedEnhanced = bytes;
+            }
+            return bytes;
+        }, baseline);
+    }
 
     private static EnhancedSoundTuning Read(string origin, Func<byte[]> bytes, EnhancedSoundTuning baseline)
     {

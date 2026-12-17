@@ -120,6 +120,10 @@ public sealed class ModPlane
     /// the parent's; null keeps the parent's.</summary>
     public string? Description { get; internal init; }
 
+    /// <summary><c>engines</c>: the plane-frame positions of its engines, which the hangar's blueprint pins, in place of
+    /// the parent's <see cref="PlaneEngines"/> entry; null keeps the parent's.</summary>
+    public IReadOnlyList<Godot.Vector3>? Engines { get; internal init; }
+
     /// <summary>The plane's stats: the parent's, as <see cref="PlaneStats.Load"/> or, for a bot,
     /// <see cref="PlaneStats.LoadForAi"/> with the parent's AI def loads them, then the overrides and
     /// <see cref="ClearsTurrets"/>. Engine sounds come from <see cref="Sound"/> when set.
@@ -193,6 +197,10 @@ public sealed class ModPlane
         }
     }
 
+    /// <summary>The paint the plane brings: its <see cref="Tint"/> and its <c>paint/</c> masks. Throws <see cref="InvalidDataException"/> for a tint image that does not read or decode.</summary>
+    public AirframeLivery Livery() =>
+        new(Tint is { } t ? new RigTint(t.Mask, t.Detail, t.Materials) : null, _files.Keys, Read);
+
     /// <summary>Checks a mission or chapter <see cref="Unlock"/> against the campaign's
     /// <paramref name="missions"/>: <c>c1b</c> names a chapter by its world folder, <c>c1b/m02</c> one
     /// mission. An id the list does not hold is warned about and the plane unlocks with its parent.</summary>
@@ -263,7 +271,7 @@ public sealed class ModPlanes
     public const string ModelFile = "plane.glb";
 
     /// <summary>The mods folder under the data root, the one <c>--mods=</c> replaces.</summary>
-    public const string DefaultFolder = "Mods";
+    public const string DefaultFolder = ModFolders.Root;
 
     private const string TurretsKey = "turrets";
 
@@ -273,6 +281,9 @@ public sealed class ModPlanes
 
     // Mod ids already warned about, so a picker or a price redrawn every frame warns once.
     private static readonly HashSet<string> MissingMods = new(StringComparer.OrdinalIgnoreCase);
+
+    // The flight model divides by weight and rated speed and scales lift and thrust by area, so zero or less breaks the flight.
+    private static readonly HashSet<string> PositiveOverrides = new(StringComparer.Ordinal) { "veh_weight", "fd_speed", "ref_area" };
 
     private ModPlanes(IReadOnlyList<ModPlane> planes, IReadOnlyList<SkippedMod> skipped)
     {
@@ -285,6 +296,9 @@ public sealed class ModPlanes
 
     /// <summary>The mods that passed every check, in name order.</summary>
     public IReadOnlyList<ModPlane> Planes { get; }
+
+    /// <summary>The model nodes of every plane here to fly and paint: the stock ones, then the mods.</summary>
+    public IReadOnlyList<string> Nodes => StockAirframes.Nodes.Concat(Planes.Select(p => p.Id)).ToList();
 
     /// <summary>The mods left out, in name order, each with its reason.</summary>
     public IReadOnlyList<SkippedMod> Skipped { get; }
@@ -335,6 +349,8 @@ public sealed class ModPlanes
         return new(planes, skipped);
     }
 
+    /// <summary>The stock airframe at a model node, a mod's being its parent's. Null where no plane has the node.</summary>
+    public int? AirframeOf(string node) => StockAirframes.IdOf(node) ?? (Find(node) is { } mod ? StockAirframes.IdOf(mod.KindOf) : null);
 
     /// <summary>The mod whose id is <paramref name="id"/>, matched without case, or null.</summary>
     public ModPlane? Find(string id) =>
@@ -386,6 +402,50 @@ public sealed class ModPlanes
         }
 
         using var archive = ZipFile.OpenRead(source);
+        return Entry(archive, at);
+    }
+
+    // Every file under a folder, keyed as PathKey does; ScenarioLibrary reads player scenario folders through it.
+    internal static Dictionary<string, string> FolderFiles(string source)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            AddFile(files, Path.GetRelativePath(source, file), file);
+        }
+
+        return files;
+    }
+
+    // The definition (plane.json, or a scenario's) at the zip's root, or under one top folder, sets the prefix the mod's own files sit under.
+    internal static Dictionary<string, string> ZipFiles(string source, string definition = DefinitionFile)
+    {
+        using var archive = ZipFile.OpenRead(source);
+        var names = archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/') && !n.EndsWith('\\')).ToList();
+        var prefixes = names.Select(PathKey)
+            .Where(n => n == definition || (n.EndsWith("/" + definition, StringComparison.Ordinal) && n.Split('/').Length == 2))
+            .Select(n => n[..^definition.Length])
+            .ToList();
+        if (!prefixes.Contains(string.Empty) && prefixes.Count > 1)
+        {
+            throw new InvalidDataException($"{definition} under several top folders ({string.Join(", ", prefixes)})");
+        }
+
+        string prefix = prefixes.Contains(string.Empty) ? string.Empty : prefixes.FirstOrDefault() ?? string.Empty;
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string name in names)
+        {
+            if (PathKey(name).StartsWith(prefix, StringComparison.Ordinal))
+            {
+                AddFile(files, name[prefix.Length..], name);
+            }
+        }
+
+        return files;
+    }
+
+    private static byte[] Entry(ZipArchive archive, string at)
+    {
         using var stream = archive.GetEntry(at)!.Open();
         using var bytes = new MemoryStream();
         stream.CopyTo(bytes);
@@ -440,12 +500,16 @@ public sealed class ModPlanes
         int? hardpoints = null;
         int? capacity = null;
         string? description = null;
+        IReadOnlyList<Godot.Vector3>? engines = null;
         foreach (var field in doc.RootElement.EnumerateObject())
         {
             switch (field.Name)
             {
                 case "description":
                     description = Text(field);
+                    break;
+                case "engines":
+                    engines = PlaneEngines.Points(field.Value) ?? throw new InvalidDataException("engines is not a list of [x, y, z] positions in metres");
                     break;
                 case "loadout":
                     (guns, hardpoints) = DefaultLoadout(field.Value);
@@ -507,6 +571,7 @@ public sealed class ModPlanes
             DefaultHardpointsPerWing = hardpoints,
             HangarCapacity = capacity,
             Description = description,
+            Engines = engines,
         };
     }
 
@@ -670,13 +735,17 @@ public sealed class ModPlanes
 
                 clearsTurrets = true;
             }
-            else if (field.Value.ValueKind == JsonValueKind.Number && double.IsFinite(field.Value.GetDouble()))
+            else if (field.Value.ValueKind != JsonValueKind.Number || !float.IsFinite((float)field.Value.GetDouble()))
             {
-                into[field.Name] = field.Value.GetDouble();
+                throw new InvalidDataException($"overrides.{field.Name} is not a finite number");
+            }
+            else if (field.Value.GetDouble() <= 0 && PositiveOverrides.Contains(field.Name))
+            {
+                throw new InvalidDataException($"overrides.{field.Name} is not above 0");
             }
             else
             {
-                throw new InvalidDataException($"overrides.{field.Name} is not a finite number");
+                into[field.Name] = field.Value.GetDouble();
             }
         }
 
@@ -692,44 +761,6 @@ public sealed class ModPlanes
         StockAirframes.IdOf(Text(field)) is { } stock
             ? StockAirframes.Nodes[stock]
             : throw new InvalidDataException($"{field.Name} {Text(field)} is not a stock airframe node ({string.Join(", ", StockAirframes.Nodes)})");
-
-    private static Dictionary<string, string> FolderFiles(string source)
-    {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            AddFile(files, Path.GetRelativePath(source, file), file);
-        }
-
-        return files;
-    }
-
-    // plane.json at the zip's root, or under one top folder, sets the prefix the mod's own files sit under.
-    private static Dictionary<string, string> ZipFiles(string source)
-    {
-        using var archive = ZipFile.OpenRead(source);
-        var names = archive.Entries.Select(e => e.FullName).Where(n => !n.EndsWith('/') && !n.EndsWith('\\')).ToList();
-        var prefixes = names.Select(PathKey)
-            .Where(n => n == DefinitionFile || (n.EndsWith("/" + DefinitionFile, StringComparison.Ordinal) && n.Split('/').Length == 2))
-            .Select(n => n[..^DefinitionFile.Length])
-            .ToList();
-        if (!prefixes.Contains(string.Empty) && prefixes.Count > 1)
-        {
-            throw new InvalidDataException($"{DefinitionFile} under several top folders ({string.Join(", ", prefixes)})");
-        }
-
-        string prefix = prefixes.Contains(string.Empty) ? string.Empty : prefixes.FirstOrDefault() ?? string.Empty;
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string name in names)
-        {
-            if (PathKey(name).StartsWith(prefix, StringComparison.Ordinal))
-            {
-                AddFile(files, name[prefix.Length..], name);
-            }
-        }
-
-        return files;
-    }
 
     // ponytail: dot files (.DS_Store, .git) are left out so a copy's hidden files never split the hash; other OS litter still does.
     private static void AddFile(Dictionary<string, string> files, string relative, string at)
@@ -751,9 +782,10 @@ public sealed class ModPlanes
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[8];
+        using var archive = zip ? ZipFile.OpenRead(source) : null;
         foreach (string key in files.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
-            byte[] bytes = ReadAt(source, zip, files[key]);
+            byte[] bytes = archive == null ? File.ReadAllBytes(files[key]) : Entry(archive, files[key]);
             sha.AppendData(Encoding.UTF8.GetBytes(key + "\0"));
             BinaryPrimitives.WriteInt64LittleEndian(length, bytes.LongLength);
             sha.AppendData(length);

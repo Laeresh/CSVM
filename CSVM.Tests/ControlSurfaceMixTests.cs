@@ -162,6 +162,30 @@ public class ControlSurfaceMixTests
         Assert.Equal(-0.5f, human[SurfaceSlot.AileronLeft], 4);
     }
 
+    /// <summary>A canard rolls the plane the way the tail elevator on its side does. It pitches the
+    /// opposite way, so it raises the nose.</summary>
+    [Fact]
+    public void ACanardKeepsTheRollDifferentialAndReversesPitch()
+    {
+        var roll = Settled(new FlightInput { Roll = 1f });
+        Assert.Equal(-0.18f, roll.CanardAngle(SurfaceSlot.ElevatorLeft), 4);
+        Assert.Equal(0.18f, roll.CanardAngle(SurfaceSlot.ElevatorRight), 4);
+        Assert.Equal(roll[SurfaceSlot.ElevatorLeft], roll.CanardAngle(SurfaceSlot.ElevatorLeft), 6);
+        Assert.Equal(roll[SurfaceSlot.ElevatorRight], roll.CanardAngle(SurfaceSlot.ElevatorRight), 6);
+
+        var pitch = Settled(new FlightInput { Pitch = 1f });
+        Assert.Equal(0.6f, pitch.CanardAngle(SurfaceSlot.ElevatorLeft), 4);
+        Assert.Equal(-pitch[SurfaceSlot.ElevatorRight], pitch.CanardAngle(SurfaceSlot.ElevatorRight), 6);
+
+        // Mixed, the clamp binds on the canard's own sum: 0.6 − 0.18 left, 0.78 clamped right.
+        var mixed = Settled(new FlightInput { Pitch = 1f, Roll = 1f });
+        Assert.Equal(0.42f, mixed.CanardAngle(SurfaceSlot.ElevatorLeft), 4);
+        Assert.Equal(0.6f, mixed.CanardAngle(SurfaceSlot.ElevatorRight), 4);
+
+        // Every other slot reads as it is.
+        Assert.Equal(mixed[SurfaceSlot.AileronLeft], mixed.CanardAngle(SurfaceSlot.AileronLeft), 6);
+    }
+
     /// <summary>Node names classify to the slot the original's own list population gives them:
     /// six lists, filled by sprintf'd name from index 1 upward.</summary>
     [Fact]
@@ -203,6 +227,14 @@ public class ControlSurfaceMixTests
         Assert.True(ControlSurfaces.InNumbering("l_rudder_rotate", none));
         Assert.True(ControlSurfaces.InNumbering("r_elevator", none));
         Assert.False(ControlSurfaces.InNumbering("l_aileron0", none));
+    }
+
+    private static ControlSurfaceMix Settled(FlightInput input)
+    {
+        var mix = default(ControlSurfaceMix);
+        for (int i = 0; i < 600; i++)
+            mix.Advance(Dt, input, 1f, animate: true);
+        return mix;
     }
 
     private static float Target(SurfaceSlot slot, FlightInput input, float reverseAuthority = 1f) =>

@@ -276,6 +276,10 @@ public sealed class FlightModel
 
     public PlaneStats Stats { get; }
 
+    /// <summary>The share of the thrust curve the engine delivers, 1 unless a career sortie set it
+    /// lower for a damaged engine. Kept off <see cref="Stats"/>, which may be the shared airframe cache.</summary>
+    public float ThrustScale { get; set; } = 1f;
+
     /// <summary>The body rates as physical angular velocity: <see cref="BodyRates"/> carries the
     /// original's quaternion half-angle, so an instrument reading rad/s wants twice it.</summary>
     public Vector3 PhysicalBodyRates => BodyRates * 2f;
@@ -318,11 +322,6 @@ public sealed class FlightModel
     /// ⚠ Re-decided every step from the distance the input carries, unlike
     /// <see cref="UsesAiForcePath"/>: an aircraft crosses the boundary in both directions.</summary>
     public bool FarFieldPlant { get; private set; }
-
-    /// <summary>Airspeed as a fraction of fd_speed, the airframe-independent speed scale the
-    /// authored stats are quoted on. ⚠ NOT a stall cue: neither threshold reads it. The lamp gates
-    /// on <see cref="AvailableLoadFactor"/> and the nose-drop on <see cref="StallSpeed"/>.</summary>
-    public float StallFraction => Stats.FdSpeed > 0f ? Speed / Stats.FdSpeed : 0f;
 
     /// <summary>The speed (m/s) below which the wings' maximum available lift, the same aerodynamic
     /// ceiling <see cref="Step"/> caps lift with, can no longer equal the aircraft's weight: the
@@ -385,9 +384,9 @@ public sealed class FlightModel
     /// <summary>The speed <paramref name="stats"/> settles at flown level at full lever, m/s, on the
     /// player or the AI force path's near field. It is flown from <c>fd_speed</c> until it holds within
     /// 5 mm/s over a second. The Balmoral's lies well under its <c>fd_speed</c>.</summary>
-    public static float LevelTopSpeed(PlaneStats stats, bool aiForcePath)
+    public static float LevelTopSpeed(PlaneStats stats, bool aiForcePath, float thrustScale = 1f)
     {
-        var model = new FlightModel(stats, aiForcePath);
+        var model = new FlightModel(stats, aiForcePath) { ThrustScale = thrustScale };
         model.Reset(Vector3.Zero, Basis.Identity, stats.FdSpeed, 1f);
         int perSecond = Mathf.RoundToInt(1f / GameClock.FixedDt);
         for (int second = 0; second < 600; second++)
@@ -415,7 +414,7 @@ public sealed class FlightModel
         float cRef = DragPolarScale * (DragPolarParasite - mach * ThrustMachTrim);
         float avail = qRef * cRef / (mach * Mathf.Pow(ThrustPowBase, ThrustPowMach * mach));
         return Stats.VehWeight > 1e-3f
-            ? Stats.EnginePower * Stats.RefArea * avail * throttle * StandardG / Stats.VehWeight
+            ? Stats.EnginePower * ThrustScale * Stats.RefArea * avail * throttle * StandardG / Stats.VehWeight
             : 0f;
     }
 

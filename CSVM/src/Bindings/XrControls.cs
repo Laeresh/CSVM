@@ -1,3 +1,5 @@
+using CSVM.Utils;
+
 namespace CSVM.Bindings;
 
 /// <summary>Which hand an XR control, or the screen pointer, belongs to.</summary>
@@ -60,35 +62,36 @@ public static class XrControls
     /// <summary>The triggers' click, which the runtime thresholds from the pull.</summary>
     public const string TriggerClick = "trigger_click";
 
-    // One row per XrButton, in its order: the hand, the action map's boolean action, the caption.
+    // One row per XrButton, in its order: the hand, the action map's boolean action, and the caption,
+    // a face button's letter or a line's key.
     private static readonly (XrHand Hand, string Action, string Caption)[] Buttons =
     {
-        (XrHand.Left, TriggerClick, "L Trigger"),
-        (XrHand.Left, "grip_click", "L Grip"),
-        (XrHand.Left, "primary_click", "L Stick Click"),
+        (XrHand.Left, TriggerClick, "controls.l_trigger"),
+        (XrHand.Left, "grip_click", "controls.l_grip"),
+        (XrHand.Left, "primary_click", "controls.l_stick_click"),
         (XrHand.Left, "ax_button", "X"),
         (XrHand.Left, "by_button", "Y"),
-        (XrHand.Left, "menu_button", "Menu"),
-        (XrHand.Right, TriggerClick, "R Trigger"),
-        (XrHand.Right, "grip_click", "R Grip"),
-        (XrHand.Right, "primary_click", "R Stick Click"),
+        (XrHand.Left, "menu_button", "controls.menu"),
+        (XrHand.Right, TriggerClick, "controls.r_trigger"),
+        (XrHand.Right, "grip_click", "controls.r_grip"),
+        (XrHand.Right, "primary_click", "controls.r_stick_click"),
         (XrHand.Right, "ax_button", "A"),
         (XrHand.Right, "by_button", "B"),
-        (XrHand.Right, "menu_button", "R Menu"),
+        (XrHand.Right, "menu_button", "controls.r_menu"),
     };
 
     // One row per XrAxis, in its order: the hand, the action, which component of a vector action
-    // (-1 for a float one), and the caption.
+    // (-1 for a float one), the caption's key.
     private static readonly (XrHand Hand, string Action, int Component, string Caption)[] Axes =
     {
-        (XrHand.Left, Trigger, -1, "L Trigger"),
-        (XrHand.Left, "grip", -1, "L Grip"),
-        (XrHand.Left, "primary", 0, "L Stick"),
-        (XrHand.Left, "primary", 1, "L Stick"),
-        (XrHand.Right, Trigger, -1, "R Trigger"),
-        (XrHand.Right, "grip", -1, "R Grip"),
-        (XrHand.Right, "primary", 0, "R Stick"),
-        (XrHand.Right, "primary", 1, "R Stick"),
+        (XrHand.Left, Trigger, -1, "controls.l_trigger"),
+        (XrHand.Left, "grip", -1, "controls.l_grip"),
+        (XrHand.Left, "primary", 0, "controls.l_stick"),
+        (XrHand.Left, "primary", 1, "controls.l_stick"),
+        (XrHand.Right, Trigger, -1, "controls.r_trigger"),
+        (XrHand.Right, "grip", -1, "controls.r_grip"),
+        (XrHand.Right, "primary", 0, "controls.r_stick"),
+        (XrHand.Right, "primary", 1, "controls.r_stick"),
     };
 
     /// <summary>How many buttons the table names, the capture's scan range.</summary>
@@ -129,7 +132,10 @@ public static class XrControls
     {
         if (control.Kind == ControlKind.Button)
         {
-            return control.Index >= 0 && control.Index < Buttons.Length ? Buttons[control.Index].Caption : Unknown(control);
+            if (control.Index < 0 || control.Index >= Buttons.Length)
+                return Unknown(control);
+            string caption = Buttons[control.Index].Caption;
+            return caption.Length == 1 ? caption : Lines.Text(caption);
         }
 
         if (control.Kind != ControlKind.Axis || control.Index < 0 || control.Index >= Axes.Length)
@@ -138,11 +144,12 @@ public static class XrControls
         }
 
         var axis = Axes[control.Index];
+        string name = Lines.Text(axis.Caption);
         return axis.Component switch
         {
-            0 => axis.Caption + (control.Sign < 0 ? " Left" : " Right"),
-            1 => axis.Caption + (control.Sign < 0 ? " Down" : " Up"),
-            _ => axis.Caption,
+            0 => name + " " + (control.Sign < 0 ? Lines.Text("controls.left") : Lines.Text("controls.right")),
+            1 => name + " " + (control.Sign < 0 ? Lines.Text("controls.down") : Lines.Text("controls.up")),
+            _ => name,
         };
     }
 

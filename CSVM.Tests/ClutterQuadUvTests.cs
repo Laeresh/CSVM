@@ -236,6 +236,7 @@ public class ClutterQuadUvTests
     /// height and nothing else anywhere.
     /// </summary>
     [ExtractedDataFact]
+    [Trait("Tier", "Release")]
     public void OnlyTheLampGlowCarriesAMeshNodeTranslationInstallWide()
     {
         int decorations = 0, lifted = 0;

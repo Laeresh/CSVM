@@ -140,7 +140,7 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -400,8 +400,8 @@ internal static class InstantActionSuites
             runtime = new AiVoiceRuntime(voice, sounds, radio, new System.Random(5));
             ctx.Host.AddChild(runtime);
             var speaker = runtime.Dispatcher.Register(900, vo, InstantActionRuntime.EnemyTeam,
-                isPlayer: false, talkerChance: 2f, constitutionChance: 0.5f);
-            var cry = runtime.Dispatcher.DeathCry(speaker.Id, onPlayersTeam: false, now: 10f);
+                isPlayer: false, talkerChance: 2f);
+            var cry = runtime.Dispatcher.DeathCry(speaker.Id, onPlayersTeam: false, bailed: true, now: 10f);
             ctx.Check(cry.Clip != null,
                 $"the registered ace's forced death cry resolves a clip: {cry.Clip ?? "null"} ({cry.Outcome})");
         }
@@ -467,7 +467,7 @@ internal static class InstantActionSuites
                     Messages = ctx.Data.Messages,
                     SpawnList = SpawnPoints.LoadIa(missionZrdr, def.MissionType),
                     SpawnBase = 0,
-                    LiveryResolver = new LiveryResolver(spec, ctx.DataRoot),
+                    LiveryResolver = new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                     NetTrailers = new NetTrailerTargets(null, null),
                     Spawn = spawn =>
                     {
@@ -612,7 +612,7 @@ internal static class InstantActionSuites
             pool = live;
             ctx.Host.AddChild(live);
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -901,7 +901,7 @@ internal static class InstantActionSuites
             pool = live;
             ctx.Host.AddChild(live);
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -1414,7 +1414,7 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -1605,7 +1605,7 @@ internal static class InstantActionSuites
 
         // The solo board, completed the way --debug-scoreboard completes it.
         var soloRun = Fresh();
-        var soloStore = ScoreStore.ForSession(scripted.ScoresPath, scripted.ScoresThrowaway, player);
+        var soloStore = ScoreStore.ForSession(scripted.World.ScoresPath, scripted.ScoresThrowaway, player);
         var board = StuntScoreboard.Build(soloRun, "Test Plane", chapter, soloStore, key, exitsToMenu: true,
             new PauseState(), _ => new MenuInput());
         ctx.Host.AddChild(board);
@@ -1626,7 +1626,7 @@ internal static class InstantActionSuites
         // over from the first, so the board reads the same whatever ran before it.
         var iaRun = Fresh();
         iaRun.DebugCompleteAll();
-        var iaSummary = InstantActionDirector.BuildStuntSummary(iaRun, ScoreStore.ForSession(scripted.ScoresPath, scripted.ScoresThrowaway, player), key);
+        var iaSummary = InstantActionDirector.BuildStuntSummary(iaRun, ScoreStore.ForSession(scripted.World.ScoresPath, scripted.ScoresThrowaway, player), key);
         ctx.Check(iaSummary.NewBest && iaSummary.PrevBest == null,
             $"the scripted Instant Action summary claims NEW BEST over no stored best: prev={iaSummary.PrevBest} new={iaSummary.NewBest}");
         ctx.Check(seeded.SequenceEqual(File.ReadAllBytes(player)),
@@ -1636,7 +1636,7 @@ internal static class InstantActionSuites
         var namedRun = Fresh();
         namedRun.DebugCompleteAll();
         var namedSpec = SessionSpec.Parse(scriptedArgs.Append($"--scores={named}").ToArray());
-        InstantActionDirector.BuildStuntSummary(namedRun, ScoreStore.ForSession(namedSpec.ScoresPath, namedSpec.ScoresThrowaway, player), key);
+        InstantActionDirector.BuildStuntSummary(namedRun, ScoreStore.ForSession(namedSpec.World.ScoresPath, namedSpec.ScoresThrowaway, player), key);
         ctx.Check(ScoreStore.Load(named).GetBest(key) == namedRun.Elapsed && seeded.SequenceEqual(File.ReadAllBytes(player)),
             $"--scores= records into the named file and leaves the player's alone: named best={ScoreStore.Load(named).GetBest(key)}");
 
@@ -1644,13 +1644,38 @@ internal static class InstantActionSuites
         var playedRun = Fresh();
         playedRun.DebugCompleteAll();
         var played = SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}", "--stunt" });
-        var playedStore = ScoreStore.ForSession(played.ScoresPath, played.ScoresThrowaway, player);
+        var playedStore = ScoreStore.ForSession(played.World.ScoresPath, played.ScoresThrowaway, player);
         var playedSummary = InstantActionDirector.BuildStuntSummary(playedRun, playedStore, key);
         var reloaded = ScoreStore.Load(player);
         ctx.Check(!playedStore.Throwaway && playedSummary.NewBest && reloaded.GetBest(key) == playedRun.Elapsed,
             $"the control, a played run, records into the player's file: throwaway={playedStore.Throwaway} new={playedSummary.NewBest} best={reloaded.GetBest(key)}");
         ctx.Check(reloaded.GetBest(other) == 300f,
             $"…and the entry already there survives the write: {reloaded.GetBest(other)}");
+    }
+
+    // A scratch file stands in for the player's store; the real one is never touched.
+    [Suite("stunt-scores-malformed",
+        "a stunt-score file that does not parse is moved to .bad on load, and the next record " +
+        "writes a fresh file beside it instead of replacing the player's text")]
+    internal static void StuntScoresMalformed(TestContext ctx)
+    {
+        string dir = Path.Combine(ctx.ScratchDir, "StuntScoresMalformed");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "stunt_scores.json");
+        string bad = path + ".bad";
+        File.Delete(bad);
+        string malformed = "{\n  \"C1/IA1/player_other\": { \"best\": 300.0, \"date\": \"2000-01-01\" },\n";
+        File.WriteAllText(path, malformed);
+
+        var store = ScoreStore.Load(path);
+        ctx.Check(store.GetBest("C1/IA1/player_other") == null && !File.Exists(path) && File.Exists(bad),
+            $"a malformed store loads empty and is moved aside: path exists={File.Exists(path)} bad exists={File.Exists(bad)}");
+
+        const string key = "stunt-scores-malformed/IA1/player_test";
+        ctx.Check(store.RecordIfBest(key, 42f) && ScoreStore.Load(path).GetBest(key) == 42f,
+            $"…the next record writes a fresh file: best={ScoreStore.Load(path).GetBest(key)}");
+        ctx.Check(File.Exists(bad) && File.ReadAllText(bad) == malformed,
+            $"…and the player's text survives in {bad}");
     }
 
     // The inert state: an aircraft built complete and held out until Activate.
@@ -1777,10 +1802,10 @@ internal static class InstantActionSuites
             boards++;
         };
         seat.ControlHold = FlightControlHold.None;
-        seat.Stunt = run;
-        seat.StuntShots = camera;
-        seat.Scoreboard = null;
-        seat.Race = null;
+        seat.Modes.Stunt = run;
+        seat.Modes.StuntShots = camera;
+        seat.Modes.Scoreboard = null;
+        seat.Modes.Race = null;
         try
         {
             var shot = run.Zones[0];
@@ -1798,9 +1823,9 @@ internal static class InstantActionSuites
             // The completing frame: DebugCompleteStunt completes the run inside SimStep, ahead of
             // the return the solo scoreboard's finish pose takes, as the last gate pair would.
             seat.WarpTo(Above(late), 0f, 80f);
-            seat.DebugCompleteStunt = true;
+            seat.Modes.DebugCompleteStunt = true;
             seat.SimStep(Dt);
-            seat.DebugCompleteStunt = false;
+            seat.Modes.DebugCompleteStunt = false;
             mission.Advance(Dt);
             ctx.Check(run.AllComplete && mission.Outcome == InstantActionOutcome.Won && mission.HoldingWrapup
                     && seat.ControlHold == FlightControlHold.CommandsOnly,
@@ -1842,12 +1867,12 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(scoreboard);
             try
             {
-                seat.Scoreboard = scoreboard;
+                seat.Modes.Scoreboard = scoreboard;
                 seat.Rerun();
                 seat.WarpTo(Above(late), 0f, 80f);
-                seat.DebugCompleteStunt = true;
+                seat.Modes.DebugCompleteStunt = true;
                 seat.SimStep(Dt);
-                seat.DebugCompleteStunt = false;
+                seat.Modes.DebugCompleteStunt = false;
                 var posed = seat.WorldPosition;
                 for (int i = 0; i < 30; i++)
                 {
@@ -1858,15 +1883,15 @@ internal static class InstantActionSuites
             }
             finally
             {
-                seat.Scoreboard = null;
+                seat.Modes.Scoreboard = null;
                 scoreboard.Free();
             }
         }
         finally
         {
             run.RunCompleted -= ZonesFlown;
-            seat.Stunt = null;
-            seat.StuntShots = null;
+            seat.Modes.Stunt = null;
+            seat.Modes.StuntShots = null;
             seat.ControlHold = FlightControlHold.None;
         }
     }

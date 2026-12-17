@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using CSVM.Utils;
 
 namespace CSVM.Flight.Airframe;
 
@@ -35,6 +36,15 @@ public static class PlaneRoster
 
         return ByDefName[d] = Humanize(d.Length > 1 && (d[0] == 'p' || d[0] == 'P') ? d[1..] : d);
     }
+
+    /// <summary>What a results board calls the scenario flown: its mission type's or the Dogfight's name, else
+    /// the scenario's own words.</summary>
+    public static string ScenarioLabel(string scenario) => scenario switch
+    {
+        "dogfight" => Lines.Text("net.dogfight"),
+        "stunt_flying" => Lines.Text("instant.stunt_flying"),
+        _ => Humanize(scenario),
+    };
 
     /// <summary>"stunt_flying" → "Stunt Flying": underscores to spaces, each word title-cased.</summary>
     public static string Humanize(string s)

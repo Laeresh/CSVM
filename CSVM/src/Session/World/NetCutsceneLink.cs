@@ -1,6 +1,5 @@
 using System;
 using CSVM.Net;
-using CSVM.Utils;
 
 namespace CSVM.Session.World;
 
@@ -29,13 +28,14 @@ internal sealed class NetCutsceneLink
 
     /// <summary>Wires <paramref name="cutscene"/> to <paramref name="net"/>.
     /// <paramref name="seatOf"/> turns a local pane index (the skipper the controller reports)
-    /// into that human's seat.</summary>
+    /// into that human's seat. It also turns the held fast-forward off on this end.</summary>
     internal static NetCutsceneLink Open(NetSession net, CutsceneController cutscene, Func<int, int> seatOf)
     {
         ArgumentNullException.ThrowIfNull(net);
         ArgumentNullException.ThrowIfNull(cutscene);
         ArgumentNullException.ThrowIfNull(seatOf);
         var link = new NetCutsceneLink(net, cutscene, seatOf);
+        cutscene.SharedAcrossMachines = true;
         if (net.IsHost)
         {
             link.Decide();
@@ -60,16 +60,8 @@ internal sealed class NetCutsceneLink
         };
         // ⚠ Only the seat's own machine asks for it. The ordinal still guards a late ask: the
         // episode it names is over, so it is dropped rather than ending the next one.
-        _net.On<CutsceneSkipMessage>((peer, message) =>
-        {
-            if (_net.PeerOfSeat(message.Seat) != peer)
-            {
-                Log.Warn("anim", $"net cutscene: a skip for seat {message.Seat} from a peer that does not fly it, ignored");
-                return;
-            }
-
-            _cutscene.TakeSkip(message.Key, message.Episode, message.Seat);
-        });
+        _net.RequireSeatOwner<CutsceneSkipMessage>(message => message.Seat);
+        _net.On<CutsceneSkipMessage>((_, message) => _cutscene.TakeSkip(message.Key, message.Episode, message.Seat));
     }
 
     private void Ask()

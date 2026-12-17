@@ -60,9 +60,6 @@ public sealed class MpegMovie
     /// cinemas is mono, so no caller may assume two.</summary>
     public int AudioChannels => Audio?.Channels ?? 0;
 
-    /// <summary>How many sound frames have been handed out so far.</summary>
-    public int AudioFramesDecoded => Audio?.FramesDecoded ?? 0;
-
     // Opened on first use rather than in the constructor, so a movie played silent never pays
     // for joining its audio packets.
     private MpegAudioDecoder? Audio

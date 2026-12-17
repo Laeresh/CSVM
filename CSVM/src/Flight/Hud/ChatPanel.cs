@@ -58,7 +58,7 @@ public sealed partial class ChatPanel : Control
     public static ChatPanel ForPane(FlightChat chat, PlayerRig pane) => new()
     {
         Chat = chat,
-        ShowsEntry = pane.Controller is { UseKeyboard: true },
+        ShowsEntry = pane.Controller is { Seat.UseKeyboard: true },
         HiddenWhile = () => pane.Controller is { ScoresShown: true },
         MouseFilter = MouseFilterEnum.Ignore,
         FocusMode = FocusModeEnum.None,

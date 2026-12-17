@@ -607,6 +607,28 @@ public class NameResolverTests
     }
 
     [Fact]
+    public void ARememberedStagedCopyAnswerFollowsTheIndex()
+    {
+        var dead = new HashSet<TestNode>();
+        var resolver = new NameResolver<TestNode>(isLive: n => !dead.Contains(n));
+        Assert.Null(resolver.ClaimedNode(2703, "switch", null)); // none yet, and remembered
+
+        var first = Node("switch");
+        resolver.Add(first, "switch", null, gamezIndex: 2703, indexByPointer: false);
+        Assert.Same(first, resolver.ClaimedNode(2703, "switch", null));
+
+        var second = Node("switch");
+        resolver.Add(second, "switch", null, gamezIndex: 2703, indexByPointer: false);
+        Assert.Null(resolver.ClaimedNode(2703, "switch", null));
+
+        dead.Add(first); // freed with no drop: the live copy is the only one left
+        Assert.Same(second, resolver.ClaimedNode(2703, "switch", null));
+
+        resolver.DropNodes(new[] { second });
+        Assert.Null(resolver.ClaimedNode(2703, "switch", null));
+    }
+
+    [Fact]
     public void AClaimInsideAStagedCopyNarrowsToThatCopysOwnNode()
     {
         // CM07's shape: the parked aircraft-archive figure binds the flare def's cp_lh by index,

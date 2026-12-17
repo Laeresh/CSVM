@@ -149,10 +149,15 @@ The carrier for internet play through the master server, over Godot's `WebRtcMul
 the webrtc-native extension (`Available` is the test for it; `InstallWebRtc.ps1` fetches it). `Host`
 lists through `MasterRegistration` and offers each guest the server announces; `Join` asks for a
 code, answers the host's offer and closes its socket once linked. The server relays SDP and ICE
-candidates only; STUN and TURN come with each announcement. Three default data channels carry the
-classes, the session channel rides `WebRtcFraming`. A host reopens a dropped socket after
-`ReopenSeconds`; a guest that has not linked in `JoinTimeoutSeconds` is down with a `LinkFault`.
-An unlinked guest the server says left is kept `LeftGraceSeconds`. Read `Testing/WebRtcTransportSuites.cs`.
+candidates only, with STUN and TURN; three data channels carry the classes, the session one over
+`WebRtcFraming`. A host reopens a dropped socket after `ReopenSeconds`; a guest unlinked after
+`JoinTimeoutSeconds` is down (`LinkFault`), one the server says left is kept `LeftGraceSeconds`.
+Only linked guests fill `maxPeers`, `MaxNegotiating` caps the rest. Read `Testing/WebRtcTransportSuites.cs`.
+
+## src/Net/BoundedQueue.cs
+`EnqueueDroppingOldest`, the drop-oldest cap on a `Queue` of arrivals held for a later reader: the
+ENet and WebRTC carriers' unbound payloads and the lobby's chat lines. The lobby's held payloads and
+team actions stay lists, since a leaving peer's entries are removed from the middle.
 
 ## src/Net/WebRtcFraming.cs
 The four-byte header every WebRTC payload rides in: the session channel, a flags byte and, for a
@@ -208,7 +213,7 @@ master server is set.
 A host and the port a join opens on, as one value. `Parse` splits an address as a player types it
 or `--net-join` names it: a port follows a closing bracket or a lone colon, so a bare IPv6 address
 is all host, and a missing or out-of-range port takes the fallback. `ToString` writes it back with
-an IPv6 host bracketed. The menu door's `JoinTarget` and `SessionSpec.ParseJoin` both parse through
+an IPv6 host bracketed. The menu door's `JoinTarget` and `MatchSpec.ParseJoin` both parse through
 it; the carriers' `Join` still takes the host and the port apart.
 
 ## src/Net/NetPorts.cs
@@ -299,11 +304,11 @@ a host opens and closes it on the way out. Read `RouterAccessTests.cs`.
 A carrier's first listener and itself the `INetTransport` the session later binds. A host's
 `Advertise` reaches every peer on connect and on change; a guest keeps `Advert` and `Closed`. Lobby
 messages stay here (a host's `Picks`, each seat's by `PickAt` with `SeatsWanted`, each seat's build by `BuildAt` and team actions, a guest's flow, fits, builds,
-rules, teams, wingman, film and Stunt Race `LobbyCourse`); others are held up to `HeldPayloads` until a session binds. ⚠ A new round seen while bound
+rules, teams, wingman, career sortie (`Career`), draft (`CareerDraft`) and saved career (`CareerSaved`), film and Stunt Race `LobbyCourse`); others are held up to `HeldPayloads` until a session binds. ⚠ A new round seen while bound
 marks `FlightOver` until the next bind, so the opener survives both unbinds a restart makes. It is
 the host's admission: a clashing build, a peer `AwaitingPassword`, and one `TurnedAway` (a banned
 address after `Boot`, a wrong password, a full game) stand off every peer list at once, before the
-carrier's hang-up lands. A host's `CallOffStart` drops the link of an older build whose loaded word reaches a called-off start. `Mods` is a host's own plane mod set, sent on connect, or its guest's copy; ⚠ a host never takes a peer's. Read `NetLobbyTests.cs` and `NetLobbyAdmissionTests.cs`.
+carrier's hang-up lands. A host's `CallOffStart` drops the link of an older build whose loaded word reaches a called-off start. `Mods` is a host's own plane mod set, sent on connect, or its guest's copy; ⚠ a host never takes a peer's. A lobby handed its mods is the host, and drops every word only a host sends (adverts, close notices, flows, hangar, fits, wingman, persist log, film, career words other than a pick or request, and the Multiplayer Lobby's options, course, teams, roster and rules) when a guest sends it. Read `NetLobbyTests.cs` and `NetLobbyAdmissionTests.cs`.
 
 ## src/Net/NetModSet.cs
 A host's plane mods (`NetMod`: id, content hash, parent's stock id) and the session's airframe rows:
@@ -388,7 +393,7 @@ result. `CoopPickMessage` is one seat's airframe, `CoopFit`, name, Ready, Left a
 under its round, with its `Local` place at the guest's machine and whether `More` follow. `CoopHangarMessage` is one host hangar plane with its fit, build, name and holding
 seat. Before the opener `CoopSeatFitMessage` gives a seat's fit, `CoopWingmanMessage` the wingman's
 and `CoopPersistMessage` one host persist-log object, a launch's first replacing the lobby's whole
-set; `CoopFilmMessage` names a film. [Layout](../org/multiplayer-messages.md).
+set; `CoopFilmMessage` names a film. `CoopCareerMessage` is a career's text under its round, width following it: by `CoopCareerKind` a launch's whole spec, the host's sortie draft, a guest's pick, the host's career as last saved (`Saved`, which the lobby keeps as `CareerSaved`, G68), or the host's debrief (`Debrief`, kept as `CareerDebrief` with the round it came under, G69), or a guest's request to change the host's career (`Request`, queued on the host with its peer in arrival order until `TakeCareerRequests`, at most `MaxCareerRequests`, a leaving peer's dropped). `CoopFlowMessage.GuestActions` is the career host's leave for that guest's requests. [Layout](../org/multiplayer-messages.md).
 
 ## src/Net/NetDogfightMessages.cs
 The Multiplayer Lobby's six messages, all reliable and kept in `NetLobby` rather than a session.
@@ -419,12 +424,37 @@ asks (`TeamLaunchRefusal`): Restrict Number of Teams' bounds, two players and tw
 teamless, and sizes within one, splitscreen seats weighed as players. `NetTeamAction` is the
 original's `0x1a` subtypes. Decode: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
+## src/Net/NetDecalMessages.cs
+A seat's own decal pictures (#561). `PlaneDecalMessage` carries one part of one slot's deflated pixels,
+60,000 bytes at most, five parts at most, under the seat byte its `PlaneBuildMessage` uses and sent just
+before it. `NetDecalInbox` takes a peer's parts in order, part 0 starting the slot over, and inflates the
+last through `Mech3/DecalPixels.TryInflate`; a fault drops the slot and warns once per peer. `Dress`
+moves the whole pictures onto the build that follows. A host takes a guest's parts under that guest's own
+seat bytes only. Whether pictures fly is the host's `NetPlaneRules.AllowDecals`, off by default;
+`Launch/SeatFields.cs` strips them otherwise, and from every co-op build. Tests: `CSVM.Tests/CustomDecalTests.cs`,
+the `net-custom-planes` suite.
+
+## src/Net/NetPaintMessages.cs
+The five paint-job messages: the job a seat's build wears, whether a guest takes paint, an offer, an ask for one part and the
+part. `PaintHash` turns the 32 raw bytes of a content hash into text and back. Layout and limits:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
+## src/Net/NetPaintShare.cs
+Moves paint jobs between the machines of one `NetLobby`, which owns it as `Paint` and steps it in the lobby and in flight.
+Machines offer what they fly, and the receiver asks for what `Mech3/ReceivedPaint.cs` lacks. ⚠ Every peer is a
+stranger: nothing is taken that was not asked for, and each limit bounds what one peer costs the others. A host names
+jobs only to a guest that said it wants them, so an older build hears no message it does not know. `Launch/SeatFields.cs`
+strips the job where the rules, co-op or Hide Others' Decals say so. `Coming` says whether a missing job can still arrive,
+which the start waits on, and `InFlight` (set by `Launch/SessionNet.cs`, cleared by each bind) picks the rate. Protocol:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, the
+`net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites.
+
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns
 and paint as the saved record holds them, and `PlaneBuildMessage` carries one: a guest seat's pick under
 `MineAt` its place, or a seat's build at launch. A build on a plane mod keeps its parent in `Airframe` and names the mod's row of the session's `NetModSet` in `ModRow`. `NetPlaneRules` is the host's Allow Custom Planes, Outlaw Components and the
 original's 34-flag outlaw list; `Refuses` and `Enforce` are the original's Ready check, so every end
-judges a plane alike. `CourseBarred` holds the airframes a Stunt Race's course leaves out, read off the course on every end and never sent. `LobbyPlaneRulesMessage` sends the rules. Decode:
+judges a plane alike. Its remake-only `Overweight` refusal takes the caller's price (`CustomPlaneWire.Overweight`, the hangar's economy, which ranks above Net). `CourseBarred` holds the airframes a Stunt Race's course leaves out, read off the course on every end and never sent. `LobbyPlaneRulesMessage` sends the rules. Decode:
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
 ## src/Net/NetPositionalMessages.cs
@@ -470,8 +500,8 @@ when the last one arrives, drops, or after `TimeoutSeconds` (TUNE, under the ENe
 ceiling), then broadcasts `Start` and answers a later `Loaded` with one of its own; one under
 another round is answered with `Hold`. A guest opens on `Start` under its round or on its host's
 link dropping. While held the host sends `Count` for the guests' load boards and puts it in each
-`Hold`; `Cancel` calls the held start off, heard by a build whose `Loaded` is `AnswersCancel`.
-Pure state: `GameSession` holds `GameClock.StartHeld` and steps the wire.
+`Hold`; `Cancel` calls the held start or a lobby game in flight off, heard by a build whose `Loaded`
+is `AnswersCancel`. `WaitOn` has a host wait on its own machine too, which still lacks paint. Pure state: `GameSession` holds `GameClock.StartHeld` and steps the wire.
 
 ## src/Net/NetHandshake.cs
 What a host hands a joining guest before either flies: the master seed and the host's session
@@ -495,7 +525,7 @@ aeroplane without a pane.
 The roster's rules: `MaxPlayers = 16` pilots admitted, the count the original's lobby shows and
 its data holds, every seat-indexed table built `SeatCapacity = 16` wide, each seat's identity
 colour, and `Validate`: seats numbered from zero with no gap, at least one with a pane here, a
-person at seat 0, and every bot owned and flown where seat 0 is. `Field` builds a host's roster from its local planes and the peers on its wire; `CoopField` does so for co-op, a guest's several seats side by side, each named by its pick. `Bot` makes a host's bot seat and `AddBots` appends several after the guests, leaving out any past the field, `LocalPanes` opens a local match's roster with its panes on `OfflinePeer`, `LocalOrdinal` a seat's pane ordinal, `SeatName` the callsign the match readouts name a seat by (null for none, so they fall back to the player tag), `PlayerTag` that tag (P1 upward), the one spelling every screen and readout uses, `ShownName` the name a Dogfight machine's first seat shows ("Host" or "Pilot" for one with no callsign), `FurtherSeatName` a further seat's (that name and its pane tag there, "Gabriel P2", which the roster's 40-byte callsign field carries whole), and `LeavingWith` the seats a dropped guest takes with it, never a bot.
+person at seat 0, and every bot owned and flown where seat 0 is. `Field` builds a host's roster from its local planes and the peers on its wire; `CoopField` does so for co-op, a guest's several seats side by side, each named by its pick. `Bot` makes a host's bot seat and `AddBots` appends several after the guests, leaving out any past the field, `LocalPanes` opens a local match's roster with its panes on `OfflinePeer`, `LocalOrdinal` a seat's pane ordinal, `SeatName` the callsign the match readouts name a seat by (null for none, so they fall back to the player tag), `PlayerTag` that tag (P1 upward), the one spelling every screen and readout uses, `ShownName` the name a Dogfight machine's first seat shows ("Host" or "Pilot" for one with no callsign), `FurtherSeatName` a further seat's (that name and its pane tag there, "Gabriel P2", which the roster's 40-byte callsign field carries whole), `LeavingWith` the seats a dropped guest takes with it, never a bot, and `Guests` the human seats past the first, the same count on every machine.
 Seats 0 to 7 take the original's authored dwords at `00628eb4` in order, low byte red as the
 original's one reader takes them (the remake's index is 0-based where the original's was 1-based
 and its eighth pilot read past the table); seats 8 to 15 take the channel-wise complement of seat
@@ -536,7 +566,7 @@ discard each other by sequence number: `ForSeat` gives every seat its own, and `
 the join and everything reliable, where nothing is discarded. `ForFire` gives each seat's fire a
 channel above the whole state range, since a burst judged against the pose samples around it
 would be discarded as overtaken. `Count` is the layout's width. A seat past the roster's ceiling
-falls back to `Events`, which costs ordering rather than delivery.
+falls back to `Events`, which costs ordering rather than delivery. `Paint`, the last, carries paint jobs.
 
 ## src/Net/NetSession.cs
 The one object a session owns to talk to its peers: it holds the transport, sends a typed message
@@ -545,7 +575,7 @@ peer with the handshake (which names its first seat and the run after it, `Local
 and a guest refuses a join `NetSeats.Validate` would throw on, or one whose host names a `NetModSet` mod it lacks (`RefusedMods`). The star's relay: `SendToSeat`
 addresses a seat through whoever owns it, and a host's `RelayToOthers`, `RelayToSeatOwner` and
 `RelayToPeers` (each machine a predicate admits, once) forward an arrival's own bytes, never back to
-its sender; `FliesOnTeam` answers a team line's addressing by the persons a machine seats, never its bots. A host's `RequireSeatOwner` drops, before relay and handler, a type whose seat the sender does not fly. A suite reads the counters (`Sent`,
+its sender; `FliesOnTeam` answers a team line's addressing by the persons a machine seats, never its bots. A host's `RequireSeatOwner` drops, before relay and handler, a type whose seat the sender does not fly, and counts one whose body will not read as `Malformed`. A suite reads the counters (`Sent`,
 `Received`, `Relayed`, `DroppedUnknown`, `Malformed`, `Forged`) and `Instruments`, fed before any handler.
 
 ## src/Net/NetInstruments.cs

@@ -222,7 +222,8 @@ public class TargetCycleTests
                     Position = new Vector3(0f, 0f, 2000f), Velocity = Vector3.Zero,
                     Team = AimAssist.WorldTeam, Live = true, Source = objective,
                 },
-                TargetClass.Enemy, "promised_land", "Zeppelin", "Destroy", objective: true));
+                TargetClass.Enemy, "promised_land", "Zeppelin", "Destroy", objective: true,
+                categoryId: CategoryId.Destroy));
             selection.Resolve(Vector3.Zero, Basis.Identity);
         }
 

@@ -1,0 +1,16 @@
+{
+  "_note": "Each stock airframe's engines: per planes.zbd model node, the plane-frame position [x, y, z] in metres (nose -z, right +x) of each propeller hub, the middle of the model's geometry/dontmove/staticpropN disc. The hangar's blueprint pins them (docs/architecture/Flight.md, PlaneEngines).",
+  "planes": {
+    "player_autogyro": [[0.06, 0.22, -1.73]],
+    "player_avenger": [[-2.36, -0.89, -4.59], [2.36, -0.89, -4.68]],
+    "player_balmoral": [[4.78, -1.76, -2.68], [-4.83, -1.70, -2.90]],
+    "player_bhawk": [[0.00, -0.02, 4.68]],
+    "player_brigand": [[0.00, 0.00, -2.10]],
+    "player_fbrand": [[-2.71, 0.41, 5.14], [2.71, 0.41, 5.15]],
+    "player_fury": [[0.00, 0.00, -3.32]],
+    "player_kestrel": [[1.97, 0.11, -3.56], [-1.97, 0.11, -3.56]],
+    "player_peacemaker": [[0.00, 0.00, 3.75]],
+    "player_pfighter": [[0.00, 0.00, 3.75]],
+    "player_warhawk": [[0.07, 0.50, -4.54], [-8.20, 0.30, -4.00], [8.21, 0.30, -4.00]]
+  }
+}

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -170,9 +171,9 @@ public sealed class OptionsDef
     /// key deciding: the row exposes the existing key rather than replacing its default.</summary>
     public bool? AutoHeadTurn { get; set; }
 
-    /// <summary>Whether each gun round leaves along its own shot's intercept
-    /// (<c>FlightController.LeadingAimAssist</c>). Null is never set, which reads as off.</summary>
-    public bool? LeadingAimAssist { get; set; }
+    /// <summary>The gun aim assist level, one of <see cref="AimAssistSetting.Words"/>
+    /// (<c>SeatTargeting.AimAssistLevel</c>). Null is never set, which reads as original.</summary>
+    public string? AimAssist { get; set; }
 
     /// <summary>Whether the targeting HUD marks the tracked hostile's intercept point
     /// (<c>TargetHud</c>'s lead marker). Null is never set, which reads as off.</summary>
@@ -181,6 +182,10 @@ public sealed class OptionsDef
     /// <summary>Whether the flight HUD draws the throttle plate beside the speedometer
     /// (<c>ThrottlePlate</c>). Null is never set, which reads as off.</summary>
     public bool? ThrottlePlate { get; set; }
+
+    /// <summary>Whether the paint editor shows the flat texture beside the plane
+    /// (<c>PaintWorkbench.ShowsTexture</c>). Null is never set, which reads as off.</summary>
+    public bool? PaintTextureView { get; set; }
 
     /// <summary>The HUD mode of the outside views, one of <see cref="HudModeSetting.Words"/>. Null is
     /// "never set" and reads as full.</summary>
@@ -412,9 +417,10 @@ public sealed class OptionsStore
             WriteFlag(w, "rumble", def.Rumble);
             Write(w, "defaultView", def.DefaultView);
             WriteFlag(w, "autoHeadTurn", def.AutoHeadTurn);
-            WriteFlag(w, "leadingAimAssist", def.LeadingAimAssist);
+            Write(w, "aimAssist", def.AimAssist);
             WriteFlag(w, "leadMarker", def.LeadMarker);
             WriteFlag(w, "throttlePlate", def.ThrottlePlate);
+            WriteFlag(w, "paintTextureView", def.PaintTextureView);
             Write(w, "hudMode", def.HudMode);
             Write(w, "hudLayout", def.HudLayout);
             Write(w, "hudLayoutCustom", def.HudLayoutCustom);
@@ -497,9 +503,12 @@ public sealed class OptionsStore
                 Rumble = ReadFlag(root, "rumble"),
                 DefaultView = Read(root, "defaultView", ValidDefaultViews),
                 AutoHeadTurn = ReadFlag(root, "autoHeadTurn"),
-                LeadingAimAssist = ReadFlag(root, "leadingAimAssist"),
+                // A file from before the level reads its Leading Aim box: checked is Strong, unchecked Original.
+                AimAssist = ReadShaped(root, "aimAssist", AimAssistSetting.IsWord)
+                    ?? ReadFlag(root, "leadingAimAssist") switch { true => AimAssistSetting.WordOf(AimAssistLevel.Strong), false => AimAssistSetting.Default, null => null },
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
+                PaintTextureView = ReadFlag(root, "paintTextureView"),
                 HudMode = ReadShaped(root, "hudMode", HudModeSetting.Lookup.IsWord),
                 HudLayout = ReadShaped(root, "hudLayout", HudLayoutSetting.Lookup.IsWord),
                 HudLayoutCustom = ReadShaped(root, "hudLayoutCustom", Utils.HudLayout.IsValid),

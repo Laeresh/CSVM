@@ -87,12 +87,12 @@ internal sealed class SessionVoices
         // further down and every carried gunner report through one seam.
         voice.WatchTurrets(projectiles);
         RegisterPlayers(voice);
-        if (_spec.MissionType == DogfightMissionType.CaptureTheFlag)
+        if (_spec.Match.MissionType == DogfightMissionType.CaptureTheFlag)
         {
             worldSounds.Prewarm(FlagRuntime.VoiceLines);
         }
 
-        if (_spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
+        if (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
         {
             worldSounds.Prewarm(ZeppelinVersusRuntime.VoiceLines);
         }
@@ -118,20 +118,27 @@ internal sealed class SessionVoices
     /// <summary>Gives a spawned AI aircraft its voice. Each chance comes from ai_skill_parameters
     /// at its own override when given, else the session's skill rating, so talker and
     /// constitution read two independent curves. A missing accent or skills table means a silent
-    /// pilot whose mode machine is still watched; no voice runtime means nothing, never an error.
+    /// pilot whose mode machine is still watched. The constitution chance is the aircraft's bail
+    /// chance, set with or without a voice runtime.
     /// </summary>
     public void RegisterAi(FlightController? ai, int? accentId, int? talkerOverride = null,
         int? constitutionOverride = null)
     {
-        if (ai == null || Voice == null)
+        if (ai == null)
         {
-            if (accentId != null && Voice == null)
+            return;
+        }
+        _aiSkills ??= _roster?.AiSkills;
+        float constitution = _aiSkills?.At("constitution_chance", constitutionOverride ?? _spec.Aircraft.AiAttackSkill ?? 5) ?? 0f;
+        if (Voice == null)
+        {
+            ai.BailChance = constitution;
+            if (accentId != null)
             {
                 Log.Info("sound", $"ai voice: accent {accentId} ignored, no voice runtime in this session");
             }
             return;
         }
-        _aiSkills ??= _roster?.AiSkills;
         // ⚠ Hand over every AI, accent or none. The runtime watches an accentless aircraft's mode
         // machine, and the shipped rosters leave nearly every enemy on accentID -1. Dropping those
         // here silences the call-outs the player's own flight speaks about them.
@@ -140,10 +147,8 @@ internal sealed class SessionVoices
             Voice.RegisterAi(ai, null, 0f, 0f);
             return;
         }
-        int talkerRating = talkerOverride ?? _spec.AiAttackSkill ?? 5;
-        int constitutionRating = constitutionOverride ?? _spec.AiAttackSkill ?? 5;
-        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating),
-            skills.At("constitution_chance", constitutionRating));
+        int talkerRating = talkerOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
+        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating), constitution);
     }
 
     // One subtitle per pane over the shared radio, on a layer of its own so a cutscene's hidden HUD
@@ -158,7 +163,7 @@ internal sealed class SessionVoices
         foreach (var rig in _rigs)
         {
             (rig.ChromeParent ?? rig.HudParent).AddChild(Flight.Hud.SubtitleLine.OnLayer(
-                UI.Boards.HudLayers.Subtitles, "subtitles", () => (radio.OnAirWav, radio.OnAirSeconds, radio.OnAirSpeaker), table));
+                Display.HudLayers.Subtitles, "subtitles", () => (radio.OnAirWav, radio.OnAirSeconds, radio.OnAirSpeaker), table));
         }
     }
 
@@ -196,7 +201,7 @@ internal sealed class SessionVoices
             Log.Warn("sound", $"player voice: cannot load ai_skill_parameters, so no player speaks: {e.Message}");
         }
 
-        int rating = _spec.AiAttackSkill ?? 5;
+        int rating = _spec.Aircraft.AiAttackSkill ?? 5;
         float talker = _aiSkills?.At("talker_chance", rating) ?? 0f;
         float constitution = _aiSkills?.At("constitution_chance", rating) ?? 0f;
         for (int seat = 0; seat < seats.Count && seat < _seatRigs.Count; seat++)
@@ -218,7 +223,7 @@ internal sealed class SessionVoices
             int? voId = UI.Menu.PilotVoices.SpeakerFor(seats[seat].Voice);
             if (seats[seat].HasPane)
             {
-                voice.RegisterPlayer(human, voId, talker, constitution);
+                voice.RegisterPlayer(human, voId, talker);
             }
             else
             {

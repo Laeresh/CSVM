@@ -44,6 +44,7 @@ public sealed partial class AiWeaponAudio : Node3D
     // audible distance is 150-550 m and traffic engages further out than that, so a first frame
     // seeded `culled` would leave the common case with no line at all (INSTR-45).
     private bool? _culled;
+    private float _leaseLeft;                 // seconds a copy's loop sounds on without another fire event
 
     /// <summary>Whether the gun loop is sounding, read off the live player rather than off a flag
     /// this component keeps, which could agree with itself while the voice is stopped. Internal for
@@ -128,7 +129,39 @@ public sealed partial class AiWeaponAudio : Node3D
     }
 
     /// <summary>The trigger came off, or the aircraft respawned.</summary>
-    public void StopGunLoop() => _gunLoop?.Stop();
+    public void StopGunLoop()
+    {
+        _leaseLeft = 0f;
+        _gunLoop?.Stop();
+    }
+
+    /// <summary>Holds the gun loop sounding for <paramref name="lease"/> seconds from now. A copy
+    /// of an aeroplane flown elsewhere keys its loop this way. One fire event per round is
+    /// all it gets of its owner's trigger, and <see cref="StepLease"/> lets it run out.</summary>
+    public void RenewGunLoop(string? sndName, float lease)
+    {
+        _leaseLeft = lease;
+        StartGunLoop(sndName);
+    }
+
+    /// <summary>Runs a renewed lease down by one sim step, keeping the cull current while it
+    /// lasts and stopping the loop once the events stop. A loop nothing leased is left alone.</summary>
+    public void StepLease(float dt)
+    {
+        if (_leaseLeft <= 0f)
+        {
+            return;
+        }
+        _leaseLeft -= dt;
+        if (_leaseLeft > 0f)
+        {
+            StartGunLoop(_gunLoopName);
+        }
+        else
+        {
+            StopGunLoop();
+        }
+    }
 
     /// <summary>The dry-trigger cue, one shot when this aircraft's guns or pylons come up empty.
     /// Positional by decision: the original plays every aircraft's flat and at full volume from any
@@ -150,7 +183,7 @@ public sealed partial class AiWeaponAudio : Node3D
 
     /// <summary>Kills the loop for good, because the aircraft is down and its crash animation owns
     /// everything audible from here on.</summary>
-    public void Stop() => _gunLoop?.Stop();
+    public void Stop() => StopGunLoop();
 
     /// <summary>How many positional players this aircraft's weapon voice holds, and where they are.
     /// Internal so the emitter-count suite can read the pairing the log prints.</summary>

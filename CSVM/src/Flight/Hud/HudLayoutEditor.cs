@@ -34,9 +34,6 @@ public sealed partial class HudLayoutEditor : Control
     private const float HelpLift = 1.5f;
     private const float HelpPlateAlpha = 0.6f;
 
-    private const string HelpText =
-        "HUD LAYOUT   Drag an instrument, or Tab and the arrows   S Sides   O Original   Enter save   Esc cancel";
-
     private static readonly Color Outline = new(1f, 1f, 1f, 0.7f);
     private static readonly Color Chosen = new(1f, 0.86f, 0.38f);
     private static readonly Color ChosenFill = new(1f, 0.86f, 0.38f, 0.15f);
@@ -86,6 +83,8 @@ public sealed partial class HudLayoutEditor : Control
 
     /// <summary>Whether the editor still stands over its pane.</summary>
     public bool IsOpen { get; private set; } = true;
+
+    private static string HelpText => Lines.Text("hud.layout_help");
 
     /// <summary>Opens the editor over <paramref name="pilot"/>'s pane, starting from the layout the
     /// panes draw now. Null, with a log line, when the session cannot take it. That is no shared

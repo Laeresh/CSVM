@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "name": "Mojave Tanks",
+  "world": { "map": "desert", "seed": 1937 },
+  "job": "Strike",
+  "briefing": "Somebody is selling stolen aviation fuel out of the Mojave, Captain, and Hughes Aviation wants it stopped for good.\nFind the tanks in the dunes and set them burning.\nThe sellers hired Kestrels to sit over the depot. Expect company.",
+  "placement": "generated",
+  "gang": { "captainPlane": null, "wingmanSeats": [null] },
+  "enemies": {
+    "flights": [
+      { "militia": "Medusa", "plane": "Kestrel", "count": 3, "wave": 1, "skill": "Regular" }
+    ]
+  }
+}

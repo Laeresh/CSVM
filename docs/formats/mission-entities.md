@@ -122,11 +122,10 @@ four of the six left bays to the hull death alone, and C2B/M04's third primary i
 count of five of the six `deploy_gmzep_lbroadNN` going INVALID
 ([objectives.md](objectives.md)), which only a bay's destruction writes.
 
-⚠ **A call to a bay's destroy definition credits nothing unless it runs through that definition's
-pool.** The four `deploy_*`/`retract_*` invalidations sit in the compiled destruction slot, which
-only a death dispatches ([destructibles.md](destructibles.md), "The slot is loaded and dispatched
-at death"); a plain start on the caller's anchor runs the listed sequences alone and writes no
-objective-visible state.
+⚠ **A call to a bay's destroy definition runs through that definition's pool.** The four
+`deploy_*`/`retract_*` invalidations sit in the definition's last sequence, which the extraction
+files as `unknown_seq` and which its death's start runs ([destructibles.md](destructibles.md), "The
+death runs the array"). The pool route is what also marks the bay's own pool destroyed.
 
 Those four invalidations are the section's PAIR, not the one bay: `destroy_gmzep_lbroad11` and
 `destroy_gmzep_lbroad12` each latch both `deploy_gmzep_lbroad11` and `deploy_gmzep_lbroad12` off.
@@ -326,6 +325,31 @@ What the remake's implementation (M4 F19, `Flight/Airframe/ZeppelinBroadside.cs`
   `COMPLETED_ZEPCANNONS` and is engaged by the Zeppelin vs Zeppelin side setup instead, so both
   hulls fire in that mode. C1B/M03's `vostokzep` ↔ `piratezep` authors the lists and nothing
   engages it, so it never fires in a shipped session.
+
+### Part damage
+
+A hit on a gasbag goes to `FUN_004c0640`, and a hit on a record cannon (the `cannon_health`
+part, with its staged anims) goes to `FUN_004c0880`. Both are reached through the ordinary hit
+applier `FUN_005abcf0`, which passes the weapon's health damage unscaled.
+
+- **The gasbag gate.** `FUN_004c0640` refuses the hit outright when the bag's health is already
+  below zero (`0x004c0648`) or the weapon lacks `DAMAGES_ZEPPELIN`: it reads the flags through
+  the pointer stored at `weapon+0x210` and tests `& 0x1000` (`TEST AH,0x10` at `0x004c0665`).
+  Nothing else is checked: no team, no shooter, no splash scaling. The record-cannon handler
+  `FUN_004c0880` has no `DAMAGES_ZEPPELIN` gate.
+- **A part dies below zero, not at zero.** Both handlers subtract the hit's health damage and
+  store the result unclamped (`FST [ESI+0xc]` at `0x004c06cb`), then compare it with 0.0
+  (`0x006032c8`) and run the part's death list only when it is strictly less (`TEST AH,0x1` at
+  `0x004c06d6`). The cannon handler subtracts at `0x004c090b` and makes the same strict test. A
+  bag spent to exactly 0 hp stands, stays in the survivor walk and stays a broadside pick (the
+  pick reads health ≥ 0). With `wep_28`'s 20 against an 80 hp bag that is five rounds per bag,
+  not four. C2B/M04's Pandora, dead at 3 of 6 bags down, then needs 15 rounds, which is more
+  than two full six-cannon volleys can deliver.
+- **Who damages a hull in the three zeppelin fights.** In C2B/M04, C4/M05 and C5/M04, all gasbag
+  damage comes from the enemy hull's `wep_28` broadside rounds. Turret guns (`wep_29`), AA flak
+  (`wep_27`) and aircraft guns (`wep_130`, `wep_140`) strike hull parts but are refused on the
+  bags. `ZeppelinRuntime` marks its gasbag and record cannon pools `DiesBelowZero` so they die by
+  this rule; every other destructible keeps its death at zero, which no decode has contradicted.
 
 ### Engine loss
 

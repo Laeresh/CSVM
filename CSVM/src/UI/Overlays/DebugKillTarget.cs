@@ -49,7 +49,7 @@ public sealed partial class DebugKillTarget : Node
         {
             return;
         }
-        if (pilot.Targeting?.Current is not { } target)
+        if (pilot.Targeting.Selection?.Current is not { } target)
         {
             Log.Info("weapons", $"debug kill (F17): nothing selected");
             return;
@@ -62,7 +62,7 @@ public sealed partial class DebugKillTarget : Node
     /// cannon round. Null when the fit carries none.</summary>
     internal static WeaponDef? LethalWeapon(FlightController? pilot)
     {
-        if (pilot?.Loadout is not { } loadout)
+        if (pilot?.Weapons.Loadout is not { } loadout)
         {
             return null;
         }

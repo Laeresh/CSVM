@@ -6,6 +6,7 @@ using CSVM.Session;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -721,6 +722,26 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
         }
     }
 
+    // The career's flight check lays it with its foot at `bottom`, clear of the logbook's rail (phase 6 C23).
+    internal static void ComposeBand(string band, BoardLayers layers, float? bottom = null)
+    {
+        if (band.Length == 0)
+        {
+            return;
+        }
+
+        string[] lines = band.Split('\n');
+        float pitch = CoopBandSize + 4f;
+        float height = CoopBandSize + 8f + ((lines.Length - 1) * pitch);
+        float top = bottom is { } foot ? foot - height + 3f : CoopBandY;
+        layers.Fills.Add(new BoardFill(CoopDoorX - 4f, top - 3f, CoopBandWidth, height, 0, 0, 0, CoopBandGround));
+        for (int i = 0; i < lines.Length; i++)
+        {
+            layers.Lines.Add(new BoardLine(lines[i], CoopDoorX, top + (i * pitch), CoopBandWidth, CoopBandSize,
+                BoardInk.Row, -1, Colour: new BoardTint(226, 224, 206)));
+        }
+    }
+
     /// <summary>One frame's co-op upkeep. An open host door re-offers the mission the cabin stands
     /// on and names the board showing to its guests, the lobby sending only a change. A guest's
     /// campaign follows the board its host names. Returns whether the picture changed.</summary>
@@ -862,24 +883,6 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
     // The band line the COPY row spans: its first with a code, else its second, the address line.
     private static float CopyLineY(NetPlayFeature door) =>
         CoopBandY + (door.Internet.JoinCode != null ? 0f : CoopBandSize + 4f);
-
-    private static void ComposeBand(string band, BoardLayers layers)
-    {
-        if (band.Length == 0)
-        {
-            return;
-        }
-
-        string[] lines = band.Split('\n');
-        float pitch = CoopBandSize + 4f;
-        layers.Fills.Add(new BoardFill(CoopDoorX - 4f, CoopBandY - 3f, CoopBandWidth,
-            CoopBandSize + 8f + ((lines.Length - 1) * pitch), 0, 0, 0, CoopBandGround));
-        for (int i = 0; i < lines.Length; i++)
-        {
-            layers.Lines.Add(new BoardLine(lines[i], CoopDoorX, CoopBandY + (i * pitch), CoopBandWidth, CoopBandSize,
-                BoardInk.Row, -1, Colour: new BoardTint(226, 224, 206)));
-        }
-    }
 
     private bool RosterHas(string name)
     {
@@ -1372,7 +1375,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
         string name = entry.Text.Trim();
         if (name.Length == 0 || !_campaign.HasPlayer(name))
         {
-            _host.RaiseDialog($"There is no player named \"{name}\".", DialogIcon.Warning, Ok());
+            _host.RaiseDialog(Lines.Format("campaign.no_such_player", name), DialogIcon.Warning, Ok());
             return;
         }
 
@@ -1462,7 +1465,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
         StepCoop();
         if (net.Fault.Length > 0)
         {
-            _host.RaiseDialog($"The network did not open: {net.Fault}", DialogIcon.Warning, Ok());
+            _host.RaiseDialog(Lines.Format("campaign.network_failed", net.Fault), DialogIcon.Warning, Ok());
         }
     }
 

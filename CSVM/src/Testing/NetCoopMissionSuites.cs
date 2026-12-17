@@ -125,7 +125,8 @@ internal static class NetCoopMissionSuites
         + "host's seat in Nathan Zachary's, each pane marks its partners' aeroplanes by those names "
         + "and the nameless guest's as Unknown, "
         + "every machine builds each "
-        + "seat with its own pilot's ammunition, a guest's director has no profile store and the "
+        + "seat with its own pilot's ammunition and scales the enemy aircraft for the same guest "
+        + "count, two and then one after a guest leaves, a guest's director has no profile store and the "
         + "user's profiles are untouched, a guest walking out through its pause sheet leaves at "
         + "once, the host alone ends the mission and a guest holds its result, Retry clears every "
         + "Ready, and a dropped host ends the guest's flight with Host left the game")]
@@ -133,7 +134,7 @@ internal static class NetCoopMissionSuites
     {
         var mission = Mission(ctx);
         var stock = StockLoadouts.Load();
-        string profiles = Path.Combine(ProjectSettings.GlobalizePath("user://"), "Profiles");
+        string profiles = Path.Combine(UserData.Root, "Profiles");
         var before = Snapshot(profiles);
 
         var mesh = LoopbackTransport.Mesh(3, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2403));
@@ -968,7 +969,7 @@ internal static class NetCoopMissionSuites
         var picked = StockLoadouts.Load().ForModel(want)?.Guns
             .Select(g => StockLoadouts.GunWeaponId(g.Caliber, CampaignLoadout.AmmoNames[WingAmmo[g.Slot - 1]]))
             .ToArray() ?? Array.Empty<string>();
-        var flown = hostWing.Loadout?.Guns.Select(g => g.Weapon.Id).ToArray() ?? Array.Empty<string>();
+        var flown = hostWing.Weapons.Loadout?.Guns.Select(g => g.Weapon.Id).ToArray() ?? Array.Empty<string>();
         ctx.Check(picked.Length > 0 && flown.SequenceEqual(picked),
             $"the host's wingman fires the picked ammunition [{string.Join(",", picked)}] rather than its AI def's guns ([{string.Join(",", flown)}])");
     }
@@ -995,7 +996,7 @@ internal static class NetCoopMissionSuites
             ? string.Join(",", damage.Parts.Keys.OrderBy(k => k, StringComparer.Ordinal))
               + Log.Format($"@{damage.WholeHealthMax:0.#}/{damage.WholeArmorMax:0.#}")
             : "none";
-        string weapons = rig.Loadout is { } loadout
+        string weapons = rig.Weapons.Loadout is { } loadout
             ? string.Join(",", loadout.Guns.Select(g => g.Weapon.Id).Concat(loadout.Hardpoints.Select(h => $"{h.Index}:{h.Weapon.Id}")))
             : "";
         return $"{rig.Stats?.DefName}/{rig.Stats?.AiDefName}/{parts}/{weapons}";
@@ -1145,14 +1146,14 @@ internal static class NetCoopMissionSuites
             $"ABLE-TO-FAIL CONTROL: the hut stands on both machines before the guest fires");
         gunner.Held = true;
         gunner.PlaceHeld(perch.From, perch.At);
-        gunner.AutoFire = true;
+        gunner.Weapons.AutoFire = true;
         int steps = 0;
         for (; steps < ShotSteps && hostLive.Status != DestructibleRegistry.State.Destroyed; steps++)
         {
             FlyAnimated(ends, doors, runtimes);
         }
 
-        gunner.AutoFire = false;
+        gunner.Weapons.AutoFire = false;
         // A guest that spent its own rounds would stamp its seat on its own pool before the event came.
         var guestLive = Live(guestWorld, guestPool);
         ctx.Check(guestWorld.DamageReplicated && guestLive.LastShooter != gunner.PlayerIndex,
@@ -1466,6 +1467,7 @@ internal static class NetCoopMissionSuites
             SkipAcross(ctx, "Lucy", lucyEnd, ends, doors);
             Fly(SettleSteps, ends, doors);
             Starts(ctx, ends);
+            ScaledFor(ctx, ends, 2);
             Names(ctx, ends);
             Fits(ctx, ends, seatFits);
             Stores(ctx, lucyEnd, thirdEnd, mission);
@@ -1508,6 +1510,7 @@ internal static class NetCoopMissionSuites
 
             var ends = new[] { hostEnd, thirdEnd };
             var doors = new[] { host, third };
+            ScaledFor(ctx, ends, 1);
             SkipAcross(ctx, "the host", hostEnd, ends, doors);
             Fly(SettleSteps, ends, doors);
             ctx.Check(third.Stage == NetDoorStage.Joined && !NetFlight.CoopGuestFlightOver(third),
@@ -1530,6 +1533,15 @@ internal static class NetCoopMissionSuites
             thirdEnd?.Close();
             hostEnd.Close();
         }
+    }
+
+    // The guests every machine scales its enemy aircraft for, off the roster each built from. A
+    // guest gone before the retry is out of its roster.
+    private static void ScaledFor(TestContext ctx, Ends[] ends, int guests)
+    {
+        var counts = ends.Select(e => NetSeats.Guests(e.Session.NetSeats)).ToArray();
+        ctx.Check(counts.All(c => c == guests),
+            $"every machine scales its enemy aircraft for {guests} guest(s) ({string.Join(", ", counts)})");
     }
 
     // The field starts abreast on every machine, one grid slot a seat, so no two humans open inside
@@ -1955,7 +1967,7 @@ internal static class NetCoopMissionSuites
 
     // The first gun's ammunition on one machine's copy of a seat.
     private static string? Ammo(Ends end, int seat) =>
-        seat < end.Session.SeatRigs.Count && end.Session.SeatRigs[seat].Controller?.Loadout?.Def is { Guns.Count: > 0 } def
+        seat < end.Session.SeatRigs.Count && end.Session.SeatRigs[seat].Controller?.Weapons.Loadout?.Def is { Guns.Count: > 0 } def
             ? def.Guns[0].Ammo
             : null;
 

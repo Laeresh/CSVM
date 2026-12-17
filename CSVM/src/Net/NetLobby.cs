@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Net;
 
@@ -24,6 +25,19 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// A build a patch older never answers, so it is refused rather than admitted.</summary>
     public const double PasswordWaitSeconds = 10.0;
 
+    /// <summary>The most guests' career requests a host holds untaken; more are dropped.</summary>
+    public const int MaxCareerRequests = 32;
+
+    // The lobby words only a host sends. A career word is the host's too, unless a guest's pick or
+    // request, so its kind is checked where it is read.
+    private static readonly HashSet<NetMessageType> HostWords = new()
+    {
+        NetMessageType.SessionAdvert, NetMessageType.SessionClosed, NetMessageType.CoopFlow, NetMessageType.CoopHangar,
+        NetMessageType.CoopSeatFit, NetMessageType.CoopWingman, NetMessageType.CoopPersist, NetMessageType.CoopFilm,
+        NetMessageType.DogfightOptions, NetMessageType.LobbyCourse, NetMessageType.LobbyTeams, NetMessageType.DogfightRoster,
+        NetMessageType.LobbyPlaneRules,
+    };
+
     private readonly INetTransport _inner;
     private readonly NetBuildVersion _version;
     private readonly string _hostPassword;
@@ -38,21 +52,25 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<int> _bound = new();
     private readonly Dictionary<int, CoopPickMessage> _picks = new();
     private readonly Dictionary<int, CoopPickMessage?[]> _seatPicks = new();
+    private readonly Dictionary<int, CoopCareerMessage> _careerPicks = new();
+    private readonly List<(int Peer, CoopCareerMessage Word)> _careerRequests = new();
     private readonly Dictionary<int, CoopFit> _seatFits = new();
     private readonly Dictionary<int, NetPlaneBuild?[]> _pickBuilds = new();
     private readonly Dictionary<int, NetPlaneBuild?> _seatBuilds = new();
+    private readonly NetDecalInbox _decals = new();
+    private readonly NetPaintShare _paint;
     private readonly List<int> _unpicked = new();
     private readonly List<CoopHangarMessage?> _hangar = new();
     private readonly Dictionary<(byte Chapter, int Node), CoopPersistMessage> _persisted = new();
 
-    private readonly List<(int Peer, LobbyChatMessage Line)> _chat = new();
+    private readonly Queue<(int Peer, LobbyChatMessage Line)> _chat = new();
     private readonly List<(int Peer, LobbyTeamActionMessage Action)> _teamActions = new();
 
     // The guests whose loaded word reached a called-off start unmarked, dropped after the step.
     private readonly List<int> _deafToCallOff = new();
 
     // Wide enough for the widest lobby message, a course at its limit.
-    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize)];
+    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize), Math.Max(PlaneDecalMessage.MaxSize, PaintPartMessage.MaxSize))];
 
     // Whether this end was handed its own mods, a host's. It then never takes a peer's set, so no
     // guest can push one through it.
@@ -85,6 +103,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         Mods = mods ?? NetModSet.None;
         _hostPassword = hostPassword ?? "";
         _joinPassword = joinPassword;
+        _paint = new NetPaintShare(this);
         _inner.Bind(this);
     }
 
@@ -171,9 +190,34 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The Dogfight host's latest plane rules, or null while none has arrived.</summary>
     public LobbyPlaneRulesMessage? PlaneRules { get; private set; }
 
+    /// <summary>The plane rules this end hands out as a Dogfight host, null on a guest and in co-op.</summary>
+    public LobbyPlaneRulesMessage? HostRules { get; set; }
+
+    /// <summary>The peer <see cref="PlaneRules"/> came from.</summary>
+    public int RulesFrom { get; private set; } = NetSession.NoPeer;
+
+    /// <summary>The paint jobs crossing this lobby.</summary>
+    public NetPaintShare Paint => _paint;
+
     /// <summary>The campaign wingman's aeroplane as the co-op host last launched it, or null while
     /// no host has named one. Every launch names it again before its opener.</summary>
     public CoopWingmanMessage? Wingman { get; private set; }
+
+    /// <summary>The co-op host's latest career sortie, or null while none has arrived. A career launch
+    /// names it again, under its own round, before its opener.</summary>
+    public CoopCareerMessage? Career { get; private set; }
+
+    /// <summary>The co-op host's latest career sortie draft (<see cref="CoopCareerKind.Draft"/>), or null while none has arrived.</summary>
+    public CoopCareerMessage? CareerDraft { get; private set; }
+
+    /// <summary>The co-op host's career as it last saved it (<see cref="CoopCareerKind.Saved"/>), or null while none has arrived.</summary>
+    public CoopCareerMessage? CareerSaved { get; private set; }
+
+    /// <summary>The co-op host's last debrief (<see cref="CoopCareerKind.Debrief"/>), under the round it was sent in; null while none has arrived.</summary>
+    public CoopCareerMessage? CareerDebrief { get; private set; }
+
+    /// <summary>Each guest's latest career pick (<see cref="CoopCareerKind.Pick"/>) on this host, by peer.</summary>
+    public IReadOnlyDictionary<int, CoopCareerMessage> CareerPicks => _careerPicks;
 
     /// <summary>The co-op host's persist log as its latest launch named it, one state per chapter and
     /// node. A launch's opening word drops the earlier launch's whole log, whatever profile flew it.
@@ -263,6 +307,20 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// none.</summary>
     public bool TryVersionOf(int peer, out NetBuildVersion version) => _heard.TryGetValue(peer, out version);
 
+    /// <summary>The guests' career requests (<see cref="CoopCareerKind.Request"/>) this host has heard and not yet taken, each
+    /// with its peer, in arrival order. Taking them empties the queue; with none queued it allocates nothing.</summary>
+    public IReadOnlyList<(int Peer, CoopCareerMessage Word)> TakeCareerRequests()
+    {
+        if (_careerRequests.Count == 0)
+        {
+            return Array.Empty<(int, CoopCareerMessage)>();
+        }
+
+        var requests = _careerRequests.ToArray();
+        _careerRequests.Clear();
+        return requests;
+    }
+
     /// <summary>How many seats <paramref name="peer"/>'s latest picks ask for: its first, and one
     /// more for each pick that says another follows. A peer that has picked nothing asks one.</summary>
     public int SeatsWanted(int peer)
@@ -290,6 +348,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// counted from 0 among its own, or null for a stock pick.</summary>
     public NetPlaneBuild? BuildAt(int peer, int local) =>
         _pickBuilds.TryGetValue(peer, out var builds) && local >= 0 && local < builds.Length ? builds[local] : null;
+
+    /// <summary>The paint jobs the planes <paramref name="peer"/> picked wear, by hash.</summary>
+    public IReadOnlyList<string> PaintOf(int peer) => _pickBuilds.TryGetValue(peer, out var builds)
+        ? builds.Select(b => b?.PaintJob).OfType<string>().ToList() : Array.Empty<string>();
 
     /// <summary>Hands <paramref name="advert"/> to every peer now and to every peer that connects
     /// later. Sent only when it differs from the last one, so a board may call this every frame.
@@ -321,6 +383,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _boundFlow = Flow;
         _flightOver = false;
         _startCalledOff = false;
+        _paint.InFlight = false;
         _bound.Clear();
         _bound.AddRange(AllPeers);
         foreach (int peer in new List<int>(_bound))
@@ -342,6 +405,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     public void Unbind()
     {
         _listener = null;
+        _paint.InFlight = false;
         _bound.Clear();
         if (!_flightOver)
         {
@@ -411,11 +475,41 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
 
     /// <summary>Sends one lobby message to <paramref name="peer"/>, outside any session.</summary>
     /// <typeparam name="T">The message being sent.</typeparam>
-    public void Tell<T>(int peer, in T message)
+    public void Tell<T>(int peer, in T message, int channel = NetChannels.Events)
         where T : struct, INetMessage<T>
     {
         int length = message.Write(_scratch);
-        _inner.Send(peer, _scratch.AsSpan(0, length), T.Reliability);
+        _inner.Send(peer, _scratch.AsSpan(0, length), T.Reliability, channel);
+    }
+
+    /// <summary>Sends <paramref name="build"/> under <paramref name="seat"/> to <paramref name="peer"/>,
+    /// each custom decal's parts and its paint job's hash first, so the build arrives wearing them.</summary>
+    public void TellBuild(int peer, byte seat, NetPlaneBuild? build)
+    {
+        for (int slot = 0; build != null && slot < NetPlaneBuild.PaintSlots; slot++)
+        {
+            if (build.CustomDecals[slot] is { } pixels)
+            {
+                foreach (var part in PlaneDecalMessage.For(seat, slot, pixels))
+                {
+                    Tell(peer, part);
+                }
+            }
+        }
+
+        string? paint = _paint.Tells(peer) ? build?.PaintJob : null;
+        if (paint != null)
+        {
+            Tell(peer, new PlanePaintMessage(seat, paint));
+        }
+
+        // A guest offers a job only once the host heard which seat wears it, or the host drops the offer.
+        if (PlaneBuildMessage.LocalOf(seat) is >= 0 and var local)
+        {
+            _paint.Wear(local, paint);
+        }
+
+        Tell(peer, new PlaneBuildMessage(seat, build));
     }
 
     /// <inheritdoc/>
@@ -440,6 +534,8 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
                 TurnAway(peer, NetCloseReason.WrongPassword);
             }
         }
+
+        _paint.Step(dt);
     }
 
     /// <summary>The address <paramref name="peer"/> reached this end from, or null when the carrier
@@ -570,6 +666,13 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     // to a bound session, or dropped, is not.
     private bool Keep(int peer, int channel, ReadOnlySpan<byte> payload)
     {
+        // ⚠ A guest that speaks a host's word could end the host's flight or grow its tables. The
+        // host's own words go out through Tell and never come back here.
+        if (_hosting && NetMessage.TryReadHeader(payload, out var type, out _) && HostWords.Contains(type))
+        {
+            return false;
+        }
+
         if (BuildVersionMessage.TryRead(payload, out var named))
         {
             Heard(peer, named.Version);
@@ -657,9 +760,68 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
+        if (_paint.Take(peer, payload))
+        {
+            return false;
+        }
+
         if (PlaneBuildMessage.TryRead(payload, out var built))
         {
             TakeBuild(peer, built);
+            return true;
+        }
+
+        // ⚠ A host files a guest's parts under that guest's own seat bytes alone. Any other byte would
+        // let one guest hold up to 256 seats' decals here.
+        if (PlaneDecalMessage.TryRead(payload, out var decal))
+        {
+            if (!_hosting || PlaneBuildMessage.LocalOf(decal.Seat) >= 0)
+            {
+                _decals.Take(peer, decal);
+            }
+
+            return true;
+        }
+
+        // A guest's career pick is a pick too, heard before the host's own words wait on one.
+        if (CoopCareerMessage.TryRead(payload, out var career))
+        {
+            if (career.Kind == CoopCareerKind.Pick)
+            {
+                if (_hosting)
+                {
+                    _careerPicks[peer] = career;
+                }
+            }
+            else if (career.Kind == CoopCareerKind.Request)
+            {
+                // A host that takes none for a while, off the logbook, keeps the oldest; a guest presses one at a time.
+                if (_hosting && _careerRequests.Count < MaxCareerRequests)
+                {
+                    _careerRequests.Add((peer, career));
+                }
+            }
+            else if (_hosting)
+            {
+                return false;
+            }
+            else if (career.Kind == CoopCareerKind.Draft)
+            {
+                CareerDraft = career;
+            }
+            else if (career.Kind == CoopCareerKind.Saved)
+            {
+                CareerSaved = career;
+            }
+            else if (career.Kind == CoopCareerKind.Debrief)
+            {
+                CareerDebrief = career;
+            }
+            else if (!_unpicked.Contains(peer))
+            {
+                Career = career;
+            }
+
             return true;
         }
 
@@ -747,15 +909,11 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
-        // ⚠ Do not take a course on a host that advertises, or a guest could push one through it.
-        // A guest takes its course from its host alone, the one end it is linked to.
+        // A host never reaches here with a course (Keep drops a host's word from a guest). A guest
+        // takes its course from its host alone, the one end it is linked to.
         if (LobbyCourseMessage.TryRead(payload, out var course))
         {
-            if (_advertising == null)
-            {
-                LobbyCourse = course.IsNone ? null : course;
-            }
-
+            LobbyCourse = course.IsNone ? null : course;
             return true;
         }
 
@@ -785,6 +943,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (LobbyPlaneRulesMessage.TryRead(payload, out var rules))
         {
             PlaneRules = rules;
+            RulesFrom = peer;
             return true;
         }
 
@@ -793,12 +952,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return false;
         }
 
-        if (_chat.Count >= HeldPayloads)
-        {
-            _chat.RemoveAt(0);
-        }
-
-        _chat.Add((peer, line));
+        _chat.EnqueueDroppingOldest((peer, line), HeldPayloads);
         return true;
     }
 
@@ -888,13 +1042,23 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     {
         _picks.Remove(peer);
         _seatPicks.Remove(peer);
+        _careerPicks.Remove(peer);
+        _careerRequests.RemoveAll(r => r.Peer == peer);
         _pickBuilds.Remove(peer);
+        _decals.Forget(peer);
+        _paint.Forget(peer);
     }
 
     // A guest's own build goes with its seat's pick, by peer and place. A host's build names a seat
     // of its launch.
     private void TakeBuild(int peer, PlaneBuildMessage built)
     {
+        if (built.Build is { } build)
+        {
+            _decals.Dress(peer, built.Seat, build);
+            build.PaintJob = _paint.NameOf(peer, built.Seat);
+        }
+
         int local = PlaneBuildMessage.LocalOf(built.Seat);
         if (local < 0)
         {

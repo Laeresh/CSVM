@@ -77,6 +77,42 @@ public class NitroSystemTests
         Assert.True(running.Boosting);
         running.EngineLost(Dt);
         Assert.False(running.Boosting);
+
+        // The arm's engage call is refused on a dead engine, so it neither drops a running boost
+        // nor keys the loop. Only the engine setter's own release call does either.
+        var choked = Installed();
+        Tick(choked, held: true);
+        Tick(choked, held: true, engineOut: true);
+        Assert.True(choked.Boosting);
+        Assert.False(choked.LoopRefreshedThisTick, "a refused engage keys nothing");
+        choked.BeginStep();
+        choked.EngineLost(Dt);
+        Assert.False(choked.Boosting);
+        Assert.True(choked.LoopRefreshedThisTick, "inside the first second the release keys the loop");
+        Assert.False(choked.ReleasedThisTick, "and leaves the boost animation alive");
+    }
+
+    [Fact]
+    public void RefusedEngagesAgeAStaleBoostAnimationOut()
+    {
+        // A boost dropped inside its first second leaves its animation alive. Each later engage
+        // is refused, keys the loop and ages it, until the release; only then does one engage.
+        var n = Installed();
+        Tick(n, held: true);
+        n.BeginStep();
+        n.EngineLost(Dt);
+        int keyed = 0;
+        while (!n.ReleasedThisTick)
+        {
+            n.BeginStep();
+            n.HumanCommand(true, false, Dt);
+            Assert.False(n.Boosting);
+            keyed += n.LoopRefreshedThisTick ? 1 : 0;
+        }
+        Assert.InRange(keyed, 57, 59);
+        n.DecayFinished();
+        Tick(n, held: true);
+        Assert.True(n.EngagedThisTick);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace CSVM.Utils;
 
 /// <summary>
@@ -20,20 +22,17 @@ public static class ViewDistance
     /// <summary>The words the option carries, nearest first.</summary>
     public static readonly string[] Words = { "normal", "far", "veryfar", "unlimited" };
 
-    /// <summary>What a screen shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly string[] Labels = { "Normal", "Far", "Very Far", "Unlimited" };
-
     /// <summary>The setting's registry entry, beaten by <c>--view-distance=</c>. Its row stops at
     /// either end.</summary>
     public static readonly WordSetting Lookup = new(Key, Words, "--view-distance")
     {
         SavedField = "viewDistance",
         LogName = "view_distance",
-        Labels = ViewDistance.Labels,
+        LabelSource = static () => ViewDistance.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "How far scenery, smoke and fire draw before they fade; the haze stays. Applies at once."
-            : "Enhanced Graphics only: choose Enhanced above to set how far scenery, smoke and fire draw.",
+            ? Lines.Text("settings.view_distance_detail")
+            : Lines.Text("settings.view_distance_original"),
         Shown = static _ => Default,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),
         Take = static resolved =>
@@ -49,6 +48,9 @@ public static class ViewDistance
     private static readonly float[] Reaches = { 1f, 2f, 4f, float.PositiveInfinity };
 
     private static float _reach = Reaches[Lookup.IndexOf(Default)];
+
+    /// <summary>What a screen shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.normal", "settings.far", "settings.very_far", "settings.unlimited");
 
     /// <summary>The word whose reach is set, so a caller that changes it can put it back.</summary>
     public static string Word { get; private set; } = Default;

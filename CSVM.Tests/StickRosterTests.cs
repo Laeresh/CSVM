@@ -57,6 +57,22 @@ public class StickRosterTests
     }
 
     [Fact]
+    public void AFlightStickGodotMapsAsAGamepadIsStillOpened()
+    {
+        var throttle = new StickModel(0x044F, 0xB687);
+        var stick = new StickModel(0x044F, 0xB10A);
+        var native = new FakeStickNative();
+        native.Plug(1, "TWCS Throttle", throttle, axes: 8, buttons: 14, hats: 1);
+        native.Plug(2, "T.16000M", stick, axes: 4, buttons: 16, hats: 1);
+        native.Plug(3, "Xbox Wireless Controller", XboxPad, axes: 6, buttons: 11, hats: 1);
+        using var roster = new StickRoster(native, () => new[] { throttle, stick, XboxPad }, () => false);
+
+        roster.Update();
+
+        Assert.Equal(new[] { throttle, stick }, roster.Sticks.Select(s => s.Model));
+    }
+
+    [Fact]
     public void HotPlugAddsAndRemovesSticksOnTheNextUpdate()
     {
         var native = new FakeStickNative();

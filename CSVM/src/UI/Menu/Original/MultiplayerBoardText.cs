@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -14,10 +16,6 @@ internal sealed class MultiplayerBoardText
 {
     /// <summary>The text height a line takes when its string names no face.</summary>
     internal const float TextFallback = 12f;
-
-    /// <summary>The word a bot row shows for a Random plane. No langui row words one, so it is the
-    /// remake-only word.</summary>
-    internal const string RandomPlaneWord = "Random";
 
     // The scripts' label colours on the plaques and radios: greyed, normal, rollover and pressed.
     internal static readonly BoardTint LabelDisabled = new(142, 142, 142);
@@ -36,6 +34,14 @@ internal sealed class MultiplayerBoardText
         _host = host;
         _dataRoot = dataRoot;
     }
+
+    /// <summary>The word a bot row shows for a Random plane. No langui row words one, so it is the
+    /// remake-only word.</summary>
+    internal static string RandomPlaneWord => Lines.Text("lobby.random_plane");
+
+    /// <summary>The labels before a plane's four rating words, speed, armour, agility and offence.</summary>
+    internal static IReadOnlyList<string> RatingLabels =>
+        Lines.Texts("lobby.top_speed", "lobby.armor", "lobby.agility", "lobby.offense");
 
     /// <summary>The string table, loaded on first read. Empty when the data root has none.</summary>
     internal UiStrings Strings => _strings ??= (_dataRoot is { } root ? UiStrings.TryLoad(root) : null) ?? UiStrings.Empty;
@@ -87,6 +93,14 @@ internal sealed class MultiplayerBoardText
         return new BoardLine(
             text ?? Word(id, fallback), x, y, width, face?.Pixels ?? TextFallback, BoardInk.Row, -1,
             Justify: justify, Face: face, Colour: colour);
+    }
+
+    /// <summary>A plaque's label centred on <paramref name="row"/>, in the face its string names or
+    /// that of <paramref name="faceId"/> when that is set.</summary>
+    internal BoardLine Label(OriginalRow row, int id, string word, BoardTint tint, int faceId = 0)
+    {
+        var line = Line(id, word, row.X, row.Y, row.Width, tint, BoardJustify.Center, faceId: faceId);
+        return line with { Y = row.Y + ((row.Height - line.Size) / 2f) - 1f };
     }
 
     /// <summary>A plaque button drawn from a strip of <paramref name="frames"/> frames, sized by

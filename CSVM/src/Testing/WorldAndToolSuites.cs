@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -16,7 +17,6 @@ using CSVM.UI.Labs;
 using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
-
 using static CSVM.Testing.SuiteConstants;
 namespace CSVM.Testing;
 
@@ -39,6 +39,59 @@ internal static class WorldAndToolSuites
         ("poleflare", true), ("lightpole", true),
         ("cblock1", false), ("bldg1", false), ("wtr00000", false),
     };
+
+    [Suite("capture-poses",
+        "a --poses= file shoots one PNG per row in one launch: the camera stands at each row's eye and "
+        + "angle in turn, waits --frames before each shot, names the file after the row, returns a row "
+        + "with no fov to the camera's own, and quits once, cleanly, after the last")]
+    internal static void CapturePoses(TestContext ctx)
+    {
+        string dir = Path.Combine(ctx.ScratchDir, "capture-poses");
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, true);
+        }
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "poses.csv");
+        File.WriteAllText(file, "name,x,y,z,dx,dy,dz,fov\nnear,0,10,0,0,0,-1,30\nfar,100,20,0,1,0,0,\n");
+        var spec = SessionSpec.Parse(new[] { "--freecam", $"--poses={file}", "--frames=2" });
+        var camera = new Camera3D { Fov = 70f };
+        var plane = new Node3D();
+        ctx.Host.AddChild(camera);
+        ctx.Host.AddChild(plane);
+        var shots = new List<(Vector3 Eye, float Fov)>();
+        var quits = new List<int>();
+        var director = new CaptureDirector(spec)
+        {
+            FrameForTest = () =>
+            {
+                shots.Add((camera.GlobalPosition, camera.Fov));
+                return Image.CreateEmpty(4, 4, false, Image.Format.Rgb8);
+            },
+            QuitForTest = quits.Add,
+        };
+        try
+        {
+            int ticks = 0;
+            for (; ticks < 20 && quits.Count == 0; ticks++)
+            {
+                director.Tick(ctx.Host.GetViewport(), ctx.Host.GetTree(), spec, null, null!, camera, plane, false);
+            }
+            ctx.Check(quits.Count == 1 && quits[0] == 0 && ticks == 4,
+                $"one clean quit after two poses of two frames each (quits [{string.Join(",", quits)}], ticks {ticks})");
+            ctx.Check(File.Exists(Path.Combine(dir, "near.png")) && File.Exists(Path.Combine(dir, "far.png")),
+                $"both PNGs land beside the pose file, named after their rows");
+            ctx.Check(shots.Count == 2 && shots[0].Eye.IsEqualApprox(new Vector3(0f, 10f, 0f)) && shots[1].Eye.IsEqualApprox(new Vector3(100f, 20f, 0f)),
+                $"each shot is taken from its row's eye ({string.Join(" ", shots.Select(s => s.Eye))})");
+            ctx.Check(shots.Count == 2 && Mathf.IsEqualApprox(shots[0].Fov, 30f) && Mathf.IsEqualApprox(shots[1].Fov, 70f),
+                $"a row's fov holds for its shot and a row without one returns to the camera's own ({string.Join(" ", shots.Select(s => s.Fov))})");
+        }
+        finally
+        {
+            camera.QueueFree();
+            plane.QueueFree();
+        }
+    }
 
     // Exports a built plane to a temp .glb and asserts the file lands and re-imports textured, the
     // right way out: the round trip the viewer's export paths rely on.
@@ -192,7 +245,7 @@ internal static class WorldAndToolSuites
         "Enhanced Graphics only: every cutout surface of the built world, and every clutter sprite "
         + "card, carries the alpha-to-coverage render mode with the edge built-ins that feed it, the "
         + "edge offset at 0 so it sits on the scissor's own threshold, no "
-        + "blended surface carries either, and the faithful presentation compiles the same world "
+        + "blended surface carries either, no aircraft cutout does (TAA would smear its decals), and the faithful presentation compiles the same world "
         + "with no coverage token anywhere")]
     internal static void AlphaCoverageText(TestContext ctx)
     {
@@ -201,6 +254,7 @@ internal static class WorldAndToolSuites
         {
             Utils.GraphicsMode.Resolve(Utils.GraphicsMode.EnhancedWord);
             CoverageTextArm(ctx, enhanced: true);
+            AircraftCoverageTextArm(ctx);
             Utils.GraphicsMode.Resolve(Utils.GraphicsMode.Default);
             CoverageTextArm(ctx, enhanced: false);
         }
@@ -501,7 +555,7 @@ internal static class WorldAndToolSuites
     // marker. Able to fail: without the Skip arm the interior build finds no cockpit1; without the
     // mount it sits at the plane origin at authored (~20x) scale.
     [Suite("cockpit-interior",
-        "the player plane's cockpit1 interior builds hidden at the cockpit_camera marker, an AI-style build gains nothing, and the per-mode hiding follows the pilot's view (B11) in that pilot's own pane alone, while another pane and the Danger Zone photograph still draw the whole airframe")]
+        "the player plane's cockpit1 interior builds hidden at the cockpit_camera marker, an AI-style build gains nothing, and the per-mode hiding follows the pilot's view (B11) in that pilot's own pane alone, while another pane and the Danger Zone photograph still draw the whole airframe, and the viewer's orbit framing leaves the hidden interior out")]
     internal static void CockpitInterior(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -527,8 +581,11 @@ internal static class WorldAndToolSuites
                 return;
 
             ctx.Check(!interior.Visible, $"the interior is built hidden");
-            ctx.Check(interior.Position.IsEqualApprox(builder.CockpitCameraOffset),
-                $"mounted at the cockpit_camera marker pos={interior.Position}");
+            OrbitFraming(ctx, exterior, withInterior);
+            ctx.Check(builder.InteriorEye == builder.CockpitCameraOffset
+                    && (interior.Transform * builder.InteriorEye).IsEqualApprox(builder.CockpitCameraOffset)
+                    && interior.Basis.Orthonormalized().IsEqualApprox(Basis.Identity),
+                $"mounted untilted with the marker's numbers on the cockpit_camera marker pos={interior.Position}");
             ctx.Check(interior.Scale.IsEqualApprox(Vector3.One * PlaneBuilder.InteriorScale),
                 $"scaled to the port's interior scale scale={interior.Scale.X:0.###}");
             ctx.Check(builder.MeshInstanceCount > plain.MeshInstanceCount,
@@ -605,6 +662,30 @@ internal static class WorldAndToolSuites
             exterior?.Free();
             withInterior?.Free();
             textures.Dispose();
+        }
+    }
+
+    // The viewer orbits the box GameSession merges with drawnOnly, so the hidden interior must not
+    // reach it. Able to fail: the merge over every mesh, the control, differs from the exterior's box.
+    internal static void OrbitFraming(TestContext ctx, Node3D exterior, Node3D withInterior)
+    {
+        ctx.Host.AddChild(exterior);
+        ctx.Host.AddChild(withInterior);
+        try
+        {
+            var plain = Flight.Camera.OrbitCamera.MergedAabb(exterior, drawnOnly: true);
+            var drawn = Flight.Camera.OrbitCamera.MergedAabb(withInterior, drawnOnly: true);
+            var every = Flight.Camera.OrbitCamera.MergedAabb(withInterior);
+            ctx.Check(drawn.IsEqualApprox(plain),
+                $"the orbit framing box leaves the hidden interior out drawn={drawn} exterior={plain}");
+            // The synthetic interior sits inside its airframe's box, so only the install can fail it.
+            ctx.Check(ctx.SyntheticData || !every.IsEqualApprox(plain),
+                $"ABLE-TO-FAIL CONTROL: a merge over every mesh takes the interior in every={every}");
+        }
+        finally
+        {
+            ctx.Host.RemoveChild(exterior);
+            ctx.Host.RemoveChild(withInterior);
         }
     }
 
@@ -775,7 +856,7 @@ internal static class WorldAndToolSuites
     // that leaves the mount translation on the interior, a camera placed anywhere but the origin,
     // or an FOV taken from a second copy of the per-mode table instead of the camera's own.
     [Suite("cockpit-overlay-pass",
-        "--cockpit-pass moves the interior into a world of its own, where it and the camera both sit at the origin and no chapter-scale coordinate reaches the panel's transform")]
+        "--cockpit-pass moves the interior into a world of its own, where its eye and the camera both sit at the origin and no chapter-scale coordinate reaches the panel's transform")]
     internal static void CockpitOverlayPass(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -798,15 +879,15 @@ internal static class WorldAndToolSuites
             }
             var mountBasis = interior.Transform.Basis;
             host = new Node();
-            var overlay = CockpitOverlay.Build(host, interior, null, null);
+            var overlay = CockpitOverlay.Build(host, interior, builder.CockpitCameraOffset, null, null);
             ctx.Check(overlay != null, $"the pass builds over a rig's HUD parent");
             if (overlay == null)
                 return;
 
-            ctx.Check(interior.Position == Vector3.Zero,
-                $"the interior sits at the overlay world's origin pos={interior.Position}");
+            ctx.Check((interior.Transform * builder.InteriorEye).IsEqualApprox(Vector3.Zero),
+                $"the interior's eye sits at the overlay world's origin pos={interior.Position}");
             ctx.Check(interior.Transform.Basis.IsEqualApprox(mountBasis),
-                $"the head-pitch tilt and the interior scale survive the move");
+                $"the interior's basis and scale survive the move");
             ctx.Check(interior.Scale.IsEqualApprox(Vector3.One * PlaneBuilder.InteriorScale),
                 $"still at the port's interior scale scale={interior.Scale.X:0.###}");
             ctx.Check(overlay.Camera.Transform.Origin == Vector3.Zero,
@@ -1686,137 +1767,6 @@ internal static class WorldAndToolSuites
         ctx.Same(0, unlistedRich, $"no unlisted card's shader sways");
     }
 
-    // The canopy mask bakes from what Rich draws: C1's listed cards after the jitter and the brush, and C3's
-    // ground picked as painted canopy. Each chapter's mask is drawn over its height map into .scratch.
-    [Suite("canopy-mask",
-        "C1's canopy mask bakes from its listed kinds' Rich stamps: jittered, it follows the Rich placements and not the Original ones; "
-        + "a Clear stroke empties the cells it covers while their Original stamps stay, and a Neutral stroke gives the first mask back; "
-        + "its densest cells stand a fir's height over their ground; added stamps from a C1 pick leave it as it was unless "
-        + "their set is forest, when they cover more cells; C3's bakes from the ground its entry picks as canopy, "
-        + "covering the 22 km2 of painted jungle the survey measured and its palm transitions; a build with no entry has none")]
-    internal static void CanopyMaskBake(TestContext ctx)
-    {
-        foreach (var chapter in new[] { "C1", "C3" })
-        {
-            ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter} gamez");
-            ctx.RequireData(ctx.ChapterTextures(chapter), $"{chapter} textures");
-        }
-        var interp = ctx.RequireInterp();
-        // Each build's root and textures live to the end, since a brush re-bake recuts the drawn nodes.
-        var held = new List<TextureArchive>();
-        var roots = new List<Node3D>();
-
-        CanopyMask? Bake(string chapter, VegetationEntry? entry, out ClutterBuilder builder, out GameZ gamez, out GameZNode world)
-        {
-            gamez = ctx.ChapterGamez(chapter)!;
-            var textures = new TextureArchive(ctx.ChapterTextures(chapter));
-            held.Add(textures);
-            world = gamez.FindByName("world1")!;
-            var mask = VegetationMask.Neutral(world.AreaLeft, world.AreaTop, world.AreaRight, world.AreaBottom);
-            builder = new ClutterBuilder(gamez, textures, null, ClutterTemplateSpec.Load(ctx.ChapterZrdr(chapter)),
-                null, entry, entry != null ? mask : null);
-            if (builder.Build(ClutterBuilder.TemplateNames(interp, chapter)) is { } root)
-                roots.Add(root);
-            return builder.Canopy();
-        }
-
-        static IEnumerable<(Transform3D, float, float)> Stamps(ClutterBuilder b, bool rich) =>
-            b.ExportedKinds!.Where(k => k.Rich != null).SelectMany(k => (rich ? k.Rich!.Placements : k.Placements).Select(p => (p, k.Width, k.Height)));
-
-        // The mask in green over the chapter's solid ground heights in grey, two pixels a cell, row 0 at the lowest Z.
-        void Draw(string name, CanopyMask mask, GameZ gamez, GameZNode world)
-        {
-            var ground = CanopyMask.FromPainted(VegetationGround.Triangles(gamez), world.AreaLeft, world.AreaTop, world.AreaRight, world.AreaBottom);
-            var heights = Enumerable.Range(0, ground.Density.Count).Where(c => ground.Density[c] > 0f).Select(c => ground.Ground[c]).ToList();
-            float lo = heights.Count > 0 ? heights.Min() : 0f, hi = Mathf.Max(lo + 1f, heights.Count > 0 ? heights.Max() : 0f);
-            var image = Image.CreateEmpty(mask.Width * 2, mask.Height * 2, false, Image.Format.Rgb8);
-            for (int c = 0; c < mask.Density.Count; c++)
-            {
-                float g = ground.Density[c] > 0f ? 0.25f + (0.6f * (ground.Ground[c] - lo) / (hi - lo)) : 0.1f;
-                float d = mask.Density[c];
-                image.FillRect(new Rect2I(c % mask.Width * 2, c / mask.Width * 2, 2, 2), new Color(g * (1f - (0.6f * d)), Mathf.Lerp(g, 0.95f, 0.6f * d), g * (1f - (0.6f * d))));
-            }
-            Directory.CreateDirectory(ctx.ScratchDir);
-            string path = Path.Combine(ctx.ScratchDir, name);
-            image.SavePng(path);
-            Log.Info("test", $"artifact file={path}");
-        }
-
-        try
-        {
-            var c1 = VegetationSidecar.Load().For("C1");
-            ctx.Check(Bake("C1", null, out _, out _, out _) == null, $"a C1 build with no vegetation entry has no canopy mask");
-            var jittered = new VegetationEntry { Kinds = c1.Kinds.Select(k => k with { JitterUv = 0.3f }).ToList() };
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var moved = Bake("C1", jittered, out var jb, out _, out _)!;
-            var (lft, top, rgt, bot) = (jb.Mask!.MinX, jb.Mask.MinZ, jb.Mask.MaxX, jb.Mask.MaxZ);
-            ctx.Check(moved.Density.SequenceEqual(CanopyMask.FromStamps(Stamps(jb, true), lft, top, rgt, bot).Density)
-                && !moved.Density.SequenceEqual(CanopyMask.FromStamps(Stamps(jb, false), lft, top, rgt, bot).Density),
-                $"a jittered C1 mask is the Rich placements' and not the Original ones'");
-
-            var first = Bake("C1", c1, out var b1, out var g1, out var w1)!;
-            long c1Ms = watch.ElapsedMilliseconds;
-            int shippedCandidates = b1.AddedCandidates;
-            int densest = Enumerable.Range(0, first.Density.Count).MaxBy(c => first.Density[c]);
-            var sorted = first.Density.Where(d => d > 0f).OrderBy(d => d).ToList();
-            var rises = Enumerable.Range(0, first.Density.Count).Where(c => first.Density[c] >= 1f)
-                .Select(c => first.Top[c] - first.Ground[c]).OrderBy(r => r).ToList();
-            float rise = rises.Count > 0 ? rises[rises.Count / 2] : 0f;
-            ctx.Note($"C1 covered cells {sorted.Count}, density p10={sorted[sorted.Count / 10]:0.000} p50={sorted[sorted.Count / 2]:0.000} p90={sorted[sorted.Count * 9 / 10]:0.000}, {rises.Count} full");
-            ctx.Check(rises.Count > 0 && rise > 10f && rise < 25f,
-                $"C1's full canopy cells ({rises.Count}) stand a median {rise:0.0} m over their ground, a fir's height");
-
-            float cx = first.MinX + (((densest % first.Width) + 0.5f) * CanopyMask.CellM);
-            float cz = first.MinZ + (((densest / first.Width) + 0.5f) * CanopyMask.CellM);
-            var brush = b1.Mask!.Clone();
-            brush.Stroke(cx, cz, 200f, 1f, VegetationBrush.Clear);
-            b1.ApplyVegetationMask(brush);
-            watch.Restart();
-            var cleared = b1.Canopy()!;
-            long stampMs = watch.ElapsedMilliseconds;
-            int originalsLeft = Stamps(b1, false).Count(s => cleared.CellAt(s.Item1.Origin.X, s.Item1.Origin.Z) == densest);
-            ctx.Check(cleared.Density[densest] == 0f && originalsLeft > 0,
-                $"a Clear stroke empties the densest cell ({cleared.Density[densest]:0.00}) while its {originalsLeft} Original stamps stay");
-            brush.Stroke(cx, cz, 200f, 1f, VegetationBrush.Neutral);
-            b1.ApplyVegetationMask(brush);
-            ctx.Check(b1.Canopy()!.Density.SequenceEqual(first.Density) && b1.Canopy()!.Top.SequenceEqual(first.Top),
-                $"a Neutral stroke gives the first C1 mask back");
-
-            // The remake-added stamps feed the mass only as forest. Bushes stamped on C1's grassland leave the mask as it
-            // was, and the same pick marked forest covers more cells. The shipped entry gives the first mask back.
-            var grass = c1.WithPick("terpat03.tif", new[] { "bush1.flt", "bush2.flt" });
-            b1.ApplyVegetation(grass);
-            int grassKept = b1.AddedKept;
-            ctx.Check(grassKept > 0 && b1.Canopy()!.Density.SequenceEqual(first.Density),
-                $"a bush pick on terpat03 adds {grassKept} stamps and leaves the canopy mask as it was");
-            b1.ApplyVegetation(grass.WithSet(grass.SetFor("terpat03.tif")!.Name, VegetationSet.DefaultDensity, mass: true));
-            int forestCells = b1.Canopy()!.Density.Count(d => d > 0f);
-            ctx.Check(forestCells > sorted.Count, $"the same pick as forest covers {forestCells} cells against {sorted.Count}");
-            b1.ApplyVegetation(c1);
-            ctx.Check(b1.Canopy()!.Density.SequenceEqual(first.Density) && b1.AddedCandidates == shippedCandidates,
-                $"the shipped entry gives the first mask back and its own {shippedCandidates} added candidates");
-
-            watch.Restart();
-            var painted = Bake("C3", VegetationSidecar.Load().For("C3"), out var b3, out var g3, out var w3)!;
-            long c3Ms = watch.ElapsedMilliseconds;
-            b3.ApplyVegetation(b3.Vegetation!);
-            watch.Restart();
-            ctx.Check(b3.Canopy()!.Density.SequenceEqual(painted.Density), $"a C3 re-bake gives the same painted canopy");
-            long paintMs = watch.ElapsedMilliseconds;
-            float km2 = painted.Density.Sum() * CanopyMask.CellM * CanopyMask.CellM / 1e6f;
-            ctx.Check(km2 > 22f && km2 < 29f, $"C3's painted canopy covers {km2:0.0} km2: the survey's 22.0 of jungle (forest1, forest1-128, cliff1) and the palm transitions");
-            ctx.Note($"canopy bake: C1 two builds and the mask {c1Ms} ms, C3 build and mask {c3Ms} ms, C3 canopy {km2:0.00} km2; a re-bake's canopy alone {stampMs} ms on C1, {paintMs} ms on C3; C1 {first.Width}x{first.Height} cells, C3 {painted.Width}x{painted.Height}");
-
-            Draw("canopy-C1.png", first, g1, w1);
-            Draw("canopy-C3.png", painted, g3, w3);
-        }
-        finally
-        {
-            roots.ForEach(r => r.Free());
-            held.ForEach(t => t.Dispose());
-        }
-    }
-
     // A decoration model is a node chain, and the mesh node under its `.flt` top may translate.
     // C5's w_lightglow sits 4.75 m up, the lamp head's height. Asserted as an A/B against the same
     // build with that chain transform cleared. The control both fails able and shows the move is
@@ -2486,6 +2436,95 @@ internal static class WorldAndToolSuites
         ctx.Check(held == heldStill.Count, $"every held-still interior aileron was found held={held}");
     }
 
+    // The drawn canard against the drawn wing, in the airframe's frame, so a yaw-π mount and the
+    // node name cannot hide a wrong side. Able to fail: a canard posed from its whole slot negated
+    // turns against the aileron on its side under roll.
+    [Suite("canard-roll-sense",
+        "every elevator hinged forward of the canard line, outside or in the cockpit interior of every stock airframe, is listed with its hinge and side; under pure roll each turns its trailing edge the way the aileron on its physical side does, and under pure pitch the opposite way to a tail elevator")]
+    internal static void CanardRollSense(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        ctx.RequirePlane("player_pfighter", "player_bhawk");
+        var gamez = ctx.Planes;
+        using var textures = new TextureArchive(texturesPath);
+        int canards = 0;
+        foreach (string plane in CSVM.Flight.Hangar.StockAirframes.Nodes)
+        {
+            if (gamez.FindByName(plane) == null)
+                continue;
+            var model = new PlaneBuilder(gamez, textures, cockpitInterior: true).Build(plane);
+            try
+            {
+                var surfaces = model.FindChildren("*", "Node3D", owned: false).OfType<Node3D>()
+                    .Select(n => (Node: n, Kind: ControlSurfaces.Classify(n)))
+                    .Where(s => s.Kind is ControlSurfaces.Kind.AileronLeft or ControlSurfaces.Kind.AileronRight
+                        or ControlSurfaces.Kind.ElevatorLeft or ControlSurfaces.Kind.ElevatorRight)
+                    .Select(s => (s.Node, s.Kind, Pose: AirframeTransform(s.Node, model))).ToList();
+                var animator = ControlSurfaceAnimator.Build(model);
+                if (animator == null)
+                    continue;
+
+                // Positive when the surface's trailing edge (+Z, aft) rises under the held stick.
+                Dictionary<Node3D, float> Lift(FlightInput input)
+                {
+                    animator.Reset();
+                    animator.Advance(5.0, input, animate: true);
+                    var lift = surfaces.ToDictionary(s => s.Node,
+                        s => (AirframeTransform(s.Node, model).Basis * s.Pose.Basis.Inverse() * Vector3.Back).Y);
+                    animator.Reset();
+                    return lift;
+                }
+                float SideX(Node3D node)
+                {
+                    var xs = node.GetChildren().OfType<MeshInstance3D>().Where(mi => mi.Mesh is ArrayMesh)
+                        .SelectMany(mi => Enumerable.Range(0, mi.Mesh.GetSurfaceCount()).SelectMany(i =>
+                            ((ArrayMesh)mi.Mesh).SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
+                                .Select(v => (AirframeTransform(node, model) * mi.Transform * v).X)))
+                        .ToList();
+                    return xs.Count > 0 ? xs.Average() : AirframeTransform(node, model).Origin.X;
+                }
+
+                var roll = Lift(new FlightInput { Roll = 1f });
+                var pitch = Lift(new FlightInput { Pitch = 1f });
+                var ailerons = surfaces.Where(s => s.Kind is ControlSurfaces.Kind.AileronLeft or ControlSurfaces.Kind.AileronRight)
+                    .Select(s => (X: SideX(s.Node), Lift: roll[s.Node], Left: s.Kind == ControlSurfaces.Kind.AileronLeft)).ToList();
+                // The animator's canard side reads −X as left; every aileron's name anchors that.
+                foreach (var a in ailerons)
+                    ctx.Check((a.X < 0f) == a.Left, $"{plane}: a {(a.Left ? "left" : "right")} aileron sits at x {a.X:F2} m");
+                // A tail elevator's pitch slot carries the left aileron's roll sign (both negative).
+                float tailPitch = ailerons.Where(a => a.Lift != 0f).Select(a => a.X < 0f ? a.Lift : -a.Lift).FirstOrDefault();
+                // The hinge the animator reads: a rig's pivot where one is placed, else the origin.
+                float HingeZ(Node3D n, Transform3D pose) => n.HasMeta(ControlSurfaces.HingePivotMeta)
+                    ? (pose * n.GetMeta(ControlSurfaces.HingePivotMeta).AsVector3()).Z : pose.Origin.Z;
+                foreach (var s in surfaces.Where(s => s.Kind is ControlSurfaces.Kind.ElevatorLeft or ControlSurfaces.Kind.ElevatorRight
+                    && HingeZ(s.Node, s.Pose) < ControlSurfaceAnimator.CanardMaxZ))
+                {
+                    float x = SideX(s.Node);
+                    // Where the yaw π sits: the original overwrites the node's own rotation, so only
+                    // a mount above the node turns its hinge axis there.
+                    string mount = (s.Node.Basis.X.X < 0f ? "node yaw π" : "node upright")
+                        + ((s.Pose.Basis * s.Node.Basis.Inverse()).X.X < 0f ? ", ancestors yaw π" : ", ancestors upright");
+                    ctx.Note($"{plane}/{s.Node.Name}: canard, hinge z {HingeZ(s.Node, s.Pose):F2} m, mesh x {x:F2} m, {mount}; trailing edge lift roll {roll[s.Node]:F3}, pitch {pitch[s.Node]:F3}");
+                    var sameSide = ailerons.Where(a => (a.X < 0f) == (x < 0f) && a.Lift != 0f).ToList();
+                    ctx.Check(sameSide.Count > 0, $"{plane}/{s.Node.Name} has a driven aileron on its side");
+                    foreach (var a in sameSide)
+                        ctx.Check(System.MathF.Sign(roll[s.Node]) == System.MathF.Sign(a.Lift),
+                            $"{plane}/{s.Node.Name} rolls with the aileron on its side canard={roll[s.Node]:F3} aileron={a.Lift:F3}");
+                    ctx.Check(tailPitch != 0f && System.MathF.Sign(pitch[s.Node]) == -System.MathF.Sign(tailPitch),
+                        $"{plane}/{s.Node.Name} pitches against a tail elevator canard={pitch[s.Node]:F3} tail={tailPitch:F3}");
+                    canards++;
+                }
+            }
+            finally
+            {
+                model.Free();
+            }
+        }
+        ctx.Check(canards > 0, $"canards were judged count={canards}");
+    }
+
     internal static Transform3D AirframeTransform(Node3D node, Node3D root)
     {
         var acc = Transform3D.Identity;
@@ -2790,7 +2829,7 @@ internal static class WorldAndToolSuites
             var litRig = new WeatherRig(litSpec, ctx.Host, sun, env: env);
             litRig.Build(litZrdr, System.Array.Empty<PlayerRig>(),
                 System.Array.Empty<HorizonZone>(), _ => { });
-            pass = CockpitOverlay.Build(ctx.Host, panel, sun, env);
+            pass = CockpitOverlay.Build(ctx.Host, panel, Vector3.Zero, sun, env);
             if (pass?.Sun is not { } clone)
             {
                 ctx.Check(false, $"the pass clones the session sun");
@@ -3028,7 +3067,7 @@ internal static class WorldAndToolSuites
             // interior over it, chase view takes the pass off and leaves the pane white.
             var panel = new Node3D { Name = "whiteout-panel" };
             pane0.AddChild(panel);
-            pass = CockpitOverlay.Build(pane0, panel, null, null);
+            pass = CockpitOverlay.Build(pane0, panel, Vector3.Zero, null, null);
             if (pass == null)
             {
                 ctx.Check(false, $"the cockpit pass builds over the pane");
@@ -3114,187 +3153,6 @@ internal static class WorldAndToolSuites
         // ⚠ C2's flare is PREDICTED, not verified: the data says it has one and there is no
         // footage of it. Only C3 was ever captured.
         ctx.Note($"C2's flare is predicted from data only, no capture of the original exists");
-    }
-
-    // ---- node lab tree rows must follow live Visible --------------------------------------------
-
-    // Hides a node through the lab's own Hide action, then re-shows it through a real RESET_STATE def,
-    // the same path a world animation uses, and checks the tree row both times, never through the
-    // button, only through Node3D.Visible. A def re-showing a node the user hid is correct behaviour,
-    // so the row must follow it. ⚠ Use a chapter other than TestContext.Chapter: that one is cached
-    // and shared with damage-hd, so the candidate search would otherwise depend on suite run order.
-    [Suite("nodelab-visibility", "the node lab's tree row follows live Visible, not the hide button's last action")]
-    internal static void NodeLabVisibility(TestContext ctx)
-    {
-        EffectStageSuiteHelper.WithAnimWorld(ctx, "C2", world =>
-        {
-            DestructibleRegistry.Instance? chosen = null;
-            Node3D? healthy = null;
-            foreach (var inst in world.Runtime.Destructibles.All)
-            {
-                if (inst.Def.ResetState == null)
-                {
-                    continue;
-                }
-                if (FindVariant(inst.Anchor, "healthy") is { Visible: true } found)
-                {
-                    chosen = inst;
-                    healthy = found;
-                    break;
-                }
-            }
-            ctx.Check(chosen != null,
-                $"chapter has a destructible with a visible 'healthy' variant and a RESET_STATE chapter={ctx.Chapter}");
-            if (chosen == null || healthy == null)
-            {
-                return;
-            }
-
-            var selection = new SelectionService(world.Root, ctx.Camera);
-            var lab = new NodeLab(world.Root, selection, world.Runtime, world.Program,
-                world.Scene, collisionBuilt: false);
-            ctx.Host.AddChild(selection);
-            ctx.Host.AddChild(lab);
-            try
-            {
-                lab.Toggle();
-                selection.Select(healthy);
-                lab.RevealSelectionForTest();
-                lab.ToggleHide();
-                ctx.Check(!healthy.Visible, $"ToggleHide actually hides the node node={SelectionService.NameOf(healthy)}");
-
-                var hidden = lab.RowStateForTest(healthy);
-                ctx.Check(hidden is { Dim: true } row1 && row1.Text.Contains("(hidden)"),
-                    $"row reads hidden right after the button node={SelectionService.NameOf(healthy)} text={hidden?.Text} dim={hidden?.Dim}");
-
-                // The re-show is a real def, not the lab: RESET_STATE's OBJECT_ACTIVE_STATE events
-                // are what an animation uses to bring the healthy subtree back, with no button
-                // press and nothing telling the lab this node exists.
-                world.Runtime.ResetDestructible(chosen);
-                ctx.Check(healthy.Visible, $"RESET_STATE re-shows the node node={SelectionService.NameOf(healthy)}");
-
-                lab.RefreshStatusForTest();
-                var shown = lab.RowStateForTest(healthy);
-                ctx.Check(shown is { Dim: false } row2 && !row2.Text.Contains("(hidden)"),
-                    $"row follows the def's re-show without user input node={SelectionService.NameOf(healthy)} text={shown?.Text} dim={shown?.Dim}");
-            }
-            finally
-            {
-                lab.Free();
-                selection.Free();
-            }
-        });
-    }
-
-    // Clicks a lazily loaded branch's fold arrow through the viewport, the path where Godot refuses
-    // Tree.CreateItem. The first click also fills the branch from inside the click, which must
-    // leave it collapsed on its placeholder. The second must expand it with no engine error and
-    // leave the fill to the deferred call. ExpandForTest stands in for that call.
-    [Suite("nodelab-click-expand", "a click on a node lab fold arrow expands a lazy branch with no engine error, and a fill Godot refuses inside the click leaves the branch collapsed on its placeholder for the next expand")]
-    internal static void NodeLabClickExpand(TestContext ctx)
-    {
-        EffectStageSuiteHelper.WithAnimWorld(ctx, "C2", world =>
-        {
-            var selection = new SelectionService(world.Root, ctx.Camera);
-            var lab = new NodeLab(world.Root, selection, world.Runtime, world.Program,
-                world.Scene, collisionBuilt: false);
-            ctx.Host.AddChild(selection);
-            ctx.Host.AddChild(lab);
-            try
-            {
-                lab.Toggle();
-                var tree = lab.TreeForTest()!;
-                var target = tree.GetRoot()?.GetChildren().FirstOrDefault(OnPlaceholder);
-                ctx.Check(target != null, $"the world root has a collapsed branch on its placeholder");
-                if (target == null)
-                {
-                    return;
-                }
-                Control top = tree;
-                while (top.GetParent() is Control parent)
-                {
-                    top = parent;
-                }
-                PauseBoardSuites.Settle(top);
-
-                // Godot's fold check for a depth-1 row is x below two item margins past the panel's
-                // content edge. The row's y comes from asking the tree, not from its layout.
-                var panel = tree.GetThemeStylebox("panel").GetOffset();
-                float x = panel.X + 1.5f * tree.GetThemeConstant("item_margin");
-                float? y = null;
-                for (float probe = 0f; probe < tree.Size.Y && y == null; probe += 2f)
-                {
-                    if (tree.GetItemAtPosition(new Vector2(tree.Size.X / 2f, probe)) == target)
-                    {
-                        y = probe + 4f;
-                    }
-                }
-                ctx.Check(y != null, $"the target row is on screen in a tree of size {tree.Size}");
-                if (y == null)
-                {
-                    return;
-                }
-                var at = tree.GetGlobalTransform() * new Vector2(x, y.Value);
-                void Click()
-                {
-                    var viewport = tree.GetViewport();
-                    viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
-                    viewport.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
-                }
-
-                // The refused fill: Godot prints its refusal by design, so printing is off for it.
-                bool ranInside = false;
-                System.Exception? thrown = null;
-                void FillInside(TreeItem item)
-                {
-                    if (item != target || item.Collapsed)
-                    {
-                        return;
-                    }
-                    ranInside = true;
-                    Engine.PrintErrorMessages = false;
-                    try
-                    {
-                        lab.ExpandForTest(item);
-                    }
-                    catch (System.Exception e)
-                    {
-                        thrown = e;
-                    }
-                    finally
-                    {
-                        Engine.PrintErrorMessages = true;
-                    }
-                }
-                tree.ItemCollapsed += FillInside;
-                Click();
-                tree.ItemCollapsed -= FillInside;
-                ctx.Check(ranInside, $"the click at {at} reached the fold arrow and expanded the branch");
-                ctx.Check(thrown == null, $"a fill inside the click does not throw ({thrown?.GetType().Name}: {thrown?.Message})");
-                ctx.Check(OnPlaceholder(target),
-                    $"and leaves the branch collapsed on its placeholder collapsed={target.Collapsed} rows={target.GetChildCount()} first='{target.GetFirstChild()?.GetText(0)}'");
-
-                int? errorsBefore = TestHarness.EngineErrorsSoFar();
-                Click();
-                int? errorsAfter = TestHarness.EngineErrorsSoFar();
-                ctx.Check(!target.Collapsed && target.GetChildCount() == 1 && target.GetFirstChild().GetText(0) == "…",
-                    $"a plain click expands the branch and leaves the fill for later collapsed={target.Collapsed} rows={target.GetChildCount()} first='{target.GetFirstChild()?.GetText(0)}'");
-                ctx.Check((errorsAfter ?? 0) == (errorsBefore ?? 0),
-                    $"with no engine error ({(errorsAfter ?? 0) - (errorsBefore ?? 0)} new line(s), log {(errorsBefore != null ? "read" : "missing")})");
-
-                lab.ExpandForTest(target);
-                ctx.Check(target.GetChildCount() >= 1 && target.GetFirstChild().GetText(0) != "…",
-                    $"the fill after the click turns the placeholder into real rows rows={target.GetChildCount()} first='{target.GetFirstChild()?.GetText(0)}'");
-            }
-            finally
-            {
-                lab.Free();
-                selection.Free();
-            }
-        });
-
-        static bool OnPlaceholder(TreeItem item) =>
-            item.Collapsed && item.GetChildCount() == 1 && item.GetFirstChild().GetText(0) == "…";
     }
 
     // Aims straight down at a sample of C4's 1024 m terrain tiles with the cloud deck hidden. The
@@ -4030,6 +3888,27 @@ internal static class WorldAndToolSuites
             ctx.Same(0, blendsCovered,
                 $"{mode}: blended shaders carrying any coverage token={blendsCovered} of {blends}");
         });
+    }
+
+    // An aircraft's decals stay in the opaque pass, which writes the motion vectors TAA reads.
+    private static void AircraftCoverageTextArm(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        using var textures = new TextureArchive(texturesPath);
+        var plane = new PlaneBuilder(ctx.Planes, textures).Build("player_bhawk");
+        try
+        {
+            var cutouts = ShaderTextUnder(plane).Where(s => s.Code.Contains("ALPHA_SCISSOR_THRESHOLD")).ToList();
+            ctx.Check(cutouts.Count > 0, $"enhanced: the Bloodhawk builds cutout surfaces, cutout={cutouts.Count}");
+            ctx.Same(0, cutouts.Count(s => s.Code.Contains("alpha_to_coverage") || s.Code.Contains("ALPHA_ANTIALIASING_EDGE")),
+                $"enhanced: aircraft cutout shaders carrying any coverage token, of {cutouts.Count}");
+        }
+        finally
+        {
+            plane.Free();
+        }
     }
 
     // The clutter sprite cards' texts, from a builder of their own: the harness world is built

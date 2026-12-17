@@ -7,6 +7,7 @@ using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -214,11 +215,11 @@ public sealed class CampaignAmmoPage : CampaignPage
                 layout.Box(Section, "OL_T_ROCKETDESCTITLE", DescColumnX, RocketDescTitleY, DescTitleWidth);
             var lines = new List<BoardLine>
             {
-                new("AMMO SELECTION", TitleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
-                new("AMMUNITION", ammoX, ammoY, ammoWidth, HeadingFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1021, "AMMO SELECTION"), TitleX, titleY, titleWidth, TitleFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1022, "AMMUNITION"), ammoX, ammoY, ammoWidth, HeadingFont, BoardInk.Heading),
                 new(Flow.Strings.Text(AmmoCaptionLabel, " (by gun group):"),
                     ammoNoteX, ammoNoteY, ammoNoteWidth, CaptionFont, BoardInk.Detail),
-                new("ROCKETS", rocketX, rocketY, rocketWidth, HeadingFont, BoardInk.Heading),
+                new(Flow.Strings.Word(1023, "ROCKETS"), rocketX, rocketY, rocketWidth, HeadingFont, BoardInk.Heading),
                 new(Flow.Strings.Text(RocketCaptionLabel, " (underwing hardpoints):"),
                     rocketNoteX, rocketNoteY, rocketNoteWidth, CaptionFont, BoardInk.Detail),
                 new(Flow.Strings.Text(AmmoDescTitleLabel, "AMMO DESCRIPTION"),
@@ -296,7 +297,7 @@ public sealed class CampaignAmmoPage : CampaignPage
             return Combo(row) is { } combo ? combo.Text : string.Empty;
         }
 
-        return row == AcceptRow ? "ACCEPT LOADOUT" : "CANCEL LOADOUT";
+        return row == AcceptRow ? Lines.Text("campaign.accept_loadout") : Lines.Text("campaign.cancel_loadout");
     }
 
     /// <inheritdoc/>
@@ -314,8 +315,8 @@ public sealed class CampaignAmmoPage : CampaignPage
         }
 
         return row == AcceptRow
-            ? "Writes these picks into the plane's saved fit"
-            : "Leaves the plane's saved fit unchanged";
+            ? Lines.Text("campaign.accept_loadout_detail")
+            : Lines.Text("campaign.cancel_loadout_detail");
     }
 
     /// <summary>Both panes are filled at once: the upper one describes the gun group the cursor is
@@ -602,7 +603,7 @@ public sealed class CampaignAmmoPage : CampaignPage
     {
         if (_plane == null || !_build.GunPresent[row])
         {
-            return "No gun mounted in this slot";
+            return Lines.Text("campaign.no_gun_here");
         }
 
         int ammo = ClampAmmo(_ammo[row]);
@@ -615,7 +616,7 @@ public sealed class CampaignAmmoPage : CampaignPage
     {
         if (_plane == null || !PylonActive(cell))
         {
-            return "No hardpoint at this position";
+            return Lines.Text("campaign.no_hardpoint_here");
         }
 
         int table = OrdnanceTableIndex(cell);

@@ -26,11 +26,11 @@ public static class SpeedWispsSetting
     /// <summary>Every word, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
-
     /// <summary>The setting's registry entry, beaten by <c>--speed-wisps=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -51,11 +51,11 @@ public static class SpeedWispsSetting
     {
         SavedField = "speedWisps",
         LogName = "speed_wisps",
-        Labels = SpeedWispsSetting.Labels,
+        LabelSource = static () => SpeedWispsSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "The original's pale wisps that pass the aircraft at speed. Off leaves speed to the wind and the camera. Applies at once."
-            : "Enhanced Graphics only: the original world always draws its speed wisps.",
+            ? Lines.Text("settings.speed_wisps_detail")
+            : Lines.Text("settings.speed_wisps_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default, null),
         Take = static resolved =>

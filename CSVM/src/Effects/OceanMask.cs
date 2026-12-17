@@ -27,11 +27,11 @@ internal sealed class OceanMask
     /// <summary>The filtered sea coverage below which the ocean discards a fragment. The base sheet's
     /// hide (<c>csky_ocean.gdshaderinc</c>) steps aside only at or above it, so every texel has one
     /// owner. The grid shader is written from it; the include spells it as a literal, which the
-    /// graphics-ocean-switch suite holds to it.</summary>
+    /// graphics-live-switch suite holds to it.</summary>
     public const float SeaThreshold = 0.02f;
 
     /// <summary>The height either side of y = 0 within which the base sheet's hide clears the sheet
-    /// over the sea. The include spells it as a literal, which the graphics-ocean-switch suite holds to it.</summary>
+    /// over the sea. The include spells it as a literal, which the graphics-live-switch suite holds to it.</summary>
     public const float HideHeight = 0.25f;
 
     /// <summary>The highest a base-sheet triangle with its foot at sea level may rise and still be a
@@ -87,7 +87,7 @@ internal sealed class OceanMask
     /// the land edge, 0 off them). It is one zero texel when the world has neither.</summary>
     public ImageTexture SurfTexture { get; private set; } = null!;
 
-    /// <summary>The surf texture's pixels, kept for <see cref="SurfAt"/> and <c>--dump-ocean-mask</c>.</summary>
+    /// <summary>The surf texture's pixels, kept for <c>--dump-ocean-mask</c>.</summary>
     public Image SurfImage { get; private set; } = null!;
 
     /// <summary>The signed distance from the coastline within <see cref="OceanMaskRaster.InlandReach"/>
@@ -219,14 +219,6 @@ internal sealed class OceanMask
             return kept;
         }
         var mask = BakeNew(root, scene, textures, skip, movers);
-        // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper for
-        // every mesh whose wrapper was already collected, and each holds its mesh until collected.
-        // A short run that quits first leaves hundreds alive, and Godot's exit check aborts.
-        long gcStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        GC.Collect();
-        if (mask != null)
-            mask.Timing += string.Create(CultureInfo.InvariantCulture,
-                $" gc={System.Diagnostics.Stopwatch.GetElapsedTime(gcStart).TotalMilliseconds:0}");
         if (memo == null || memo.Root != root)
             Baked.AddOrUpdate(scene, memo = new Memo(root, new Dictionary<bool, OceanMask?>()));
         memo.Masks[hidden] = mask;
@@ -296,10 +288,6 @@ internal sealed class OceanMask
     /// <summary>The height the calm ocean stands at over a world X/Z, sea level away from a ramp. It is
     /// filtered as the grid's vertex stage reads the lift.</summary>
     public float LiftAt(Vector3 world) => Filtered(LiftImage, world) * RampTop;
-
-    /// <summary>The surf coverage over a world X/Z, 1 at the land edge and 0 off the ring or a
-    /// painted coast's fade. It is filtered as the ocean shader samples <c>surf_tex</c>.</summary>
-    public float SurfAt(Vector3 world) => Filtered(SurfImage, world);
 
     /// <summary>Milliseconds since <paramref name="t0"/>, which moves to now. The terrain shadow
     /// bake times itself by it too.</summary>
@@ -386,7 +374,7 @@ internal sealed class OceanMask
         result.SurfImage = result.SurfTriangles + result.CoastTriangles > 0
             ? Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.R8, raster.Surf)
             : Image.CreateFromData(1, 1, false, Image.Format.R8, new byte[] { 0 });
-        // Kept: SurfAt and --dump-ocean-mask read it after the upload.
+        // Kept: --dump-ocean-mask reads it after the upload.
         result.SurfTexture = TextureUpload.Create(result.SurfImage, callerKeeps: true);
         // Kept: InlandAt and --dump-ocean-mask read it after the upload.
         result.InlandImage = Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.R8, raster.Inland);

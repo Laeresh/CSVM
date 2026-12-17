@@ -150,7 +150,7 @@ internal static class AiWaveLaunchHitchSuites
             var field = humans;
             var positions = new List<Vector3>(rigCount);
             var built = new FlightRoster(FlightRosterPolicy.From(spec),
-                new LiveryResolver(spec, ctx.DataRoot),
+                new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 factory, ctx.Host, resources,
                 new FlightWorldBindings
                 {
@@ -350,10 +350,8 @@ internal static class AiWaveLaunchHitchSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = index,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
         };
         rig.AddChild(model);

@@ -39,11 +39,11 @@ public readonly record struct AirframeSwapResult(bool Swapped, Flight.Airframe.F
 /// slot, slug guns and <c>wep_06</c> pylons. Nor a stunt run, which belongs to the pilot, or the
 /// spawn list, since the aircraft being left is where the replacement begins. <c>Scheme</c> is the
 /// captured aircraft's livery on a 966 or 967 swap, and <c>ShippedSkins</c> makes a null one stand
-/// rather than the pilot's default livery. <c>Build</c> is the custom plane flown in place of the
-/// airframe's stock fit (965's Blue Streak); null keeps the stock one.</summary>
+/// rather than the pilot's default livery. <c>Build</c> replaces the airframe's stock fit (965's Blue
+/// Streak, a relaunch's spare), and <c>Fit</c> is the spare's loads over it; null keeps the base.</summary>
 internal sealed record AirframeSwapRequest(
     string PlaneNode, FlightStart Start, Mech3.PaintScheme? Scheme = null, bool ShippedSkins = false,
-    Flight.Hangar.CustomPlaneDef? Build = null);
+    Flight.Hangar.CustomPlaneDef? Build = null, Flight.Weapons.LoadoutChoice? Fit = null);
 
 /// <summary>
 /// The three <c>CALLBACK</c> codes that hand the player a different airframe in mid mission, and

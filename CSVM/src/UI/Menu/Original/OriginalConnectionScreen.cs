@@ -7,6 +7,7 @@ using CSVM.Net;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Screens;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -33,20 +34,6 @@ public sealed class OriginalConnectionScreen : IOriginalScreenModule
 
     /// <summary>The Join by Code box's Cancel, back to the list.</summary>
     public const string CodeCancelKey = "MPG_B_CODECANCEL";
-
-    /// <summary>The Join by Code plaque's words and the box's title. The string table has none.</summary>
-    public const string CodeName = "Join by Code";
-
-    /// <summary>The Join code box's label.</summary>
-    public const string CodeBoxLabel = "Join code:";
-
-    /// <summary>The words under the Join code box.</summary>
-    public const string CodeBoxHint =
-        "Join an internet game with the code its host shares, such as K7Q-X3M. No router setup needed.";
-
-    /// <summary>The box raised when OK finds no code in the Join code box, worded as the
-    /// original's own unrecognized address (langui 10025).</summary>
-    public const string CodeNotRecognized = "The join code is not recognized. A code has six letters and digits, such as K7Q-X3M.";
 
     /// <summary>The most characters the Join code box holds: a code and its dash.</summary>
     public const int CodeBoxLimit = MasterWire.CodeLength + 1;
@@ -170,6 +157,19 @@ public sealed class OriginalConnectionScreen : IOriginalScreenModule
         _text = new MultiplayerBoardText(_host, dataRoot);
     }
 
+    /// <summary>The Join by Code plaque's words and the box's title. The string table has none.</summary>
+    public static string CodeName => Lines.Text("lobby.join_by_code");
+
+    /// <summary>The Join code box's label.</summary>
+    public static string CodeBoxLabel => Lines.Text("lobby.join_code");
+
+    /// <summary>The words under the Join code box.</summary>
+    public static string CodeBoxHint => Lines.Text("lobby.join_code_hint");
+
+    /// <summary>The box raised when OK finds no code in the Join code box, worded as the
+    /// original's own unrecognized address (langui 10025).</summary>
+    public static string CodeNotRecognized => Lines.Text("lobby.join_code_unknown");
+
     /// <summary>The column the list is sorted by, 0 to 4.</summary>
     public int Sort { get; private set; } = DefaultSort;
 
@@ -207,7 +207,7 @@ public sealed class OriginalConnectionScreen : IOriginalScreenModule
             }
 
             return net.Internet.Master?.Fault is { Length: > 0 } fault
-                ? char.ToUpperInvariant(fault[0]) + fault[1..] + "."
+                ? Lines.Format("net.fault_sentence", char.ToUpperInvariant(fault[0]) + fault[1..])
                 : _text.Word(10577, "Searching ...");
         }
     }
@@ -708,12 +708,12 @@ public sealed class OriginalConnectionScreen : IOriginalScreenModule
         switch (net.Stage)
         {
             case NetDoorStage.Joining:
-                text = $"Connecting to {net.JoinName} ...";
+                text = Lines.Format("lobby.connecting", net.JoinName);
                 answer = new(OriginalShell.DialogCancelKey, CampaignBoards.DialogCenterKey, _text.Word(101, "Cancel"), () => EndJoin(net));
                 break;
             case NetDoorStage.Joined:
                 text = net.AwaitingAdmission ? CoopDoorText.AwaitingAdmission : CoopDoorText.WaitingStatus(net, MissionName);
-                answer = new(OriginalShell.DialogCancelKey, CampaignBoards.DialogCenterKey, "Leave", () => EndJoin(net));
+                answer = new(OriginalShell.DialogCancelKey, CampaignBoards.DialogCenterKey, Lines.Text("lobby.leave"), () => EndJoin(net));
                 break;
             case NetDoorStage.Failed:
                 text = net.Fault;

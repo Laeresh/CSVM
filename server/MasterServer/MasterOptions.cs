@@ -53,8 +53,8 @@ public sealed class MasterOptions
 
     /// <summary>The TURN credentials one address may cause to be minted in an hour, never below the
     /// two one join takes: its own and the host's for it. Each holds up to coturn's
-    /// <c>user-quota</c> relay ports until it expires, and the relay range is small, so an
-    /// unbounded address could take them all.</summary>
+    /// <c>user-quota</c> relay ports until it expires, so an
+    /// unbounded address could take the whole relay range.</summary>
     public int TurnMintsPerHour { get; set; } = 10;
 
     /// <summary>The messages a socket may send in a burst, its bucket's size.</summary>

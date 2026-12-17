@@ -22,12 +22,11 @@ namespace CSVM.Tests;
 public class ImpactOutcomeTests
 {
     // The surface ids a round can actually strike in M3, a measurement rather than a choice:
-    // analysis/surface-classification/FINDINGS.md's per-chapter area table plus `player`, which
-    // `ProjectilePool.SurfaceIdOf` answers. A case for any other id would be invented coverage.
+    // analysis/surface-classification/FINDINGS.md's per-chapter area table. A struck aircraft
+    // reads `default`. A case for any other id would be invented coverage.
     private static readonly int[] ReachableSurfaceIds =
     {
-        SurfaceRegistry.Default, SurfaceRegistry.Water, 5, 8, SurfaceRegistry.Player,
-        SurfaceRegistry.Buildings, 12, 13,
+        SurfaceRegistry.Default, SurfaceRegistry.Water, 5, 8, SurfaceRegistry.Buildings, 12, 13,
     };
 
     private static ZrdrSet SharedZrdr => TestZrdr.Root;
@@ -96,20 +95,19 @@ public class ImpactOutcomeTests
     {
         var gun = Gun();
         gun.Impact[SurfaceRegistry.Default] = new WeaponEffect { Animation = "3040slug_gunhit" };
-        gun.Impact[SurfaceRegistry.Player] = new WeaponEffect { Animation = "3040slug_gunhit" };
-        var onPlane = ImpactOutcome.Resolve(gun, SurfaceRegistry.Player, false, hasEffectsRuntime: true,
-            effectBound: true);
+        var onPlane = ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, false, hasEffectsRuntime: true,
+            effectBound: true, struckAircraft: true);
         Assert.Equal(ImpactStandIn.None, onPlane.StandIn);
         Assert.True(onPlane.EffectOwed);
-        Assert.Equal(ImpactStandIn.None, ImpactOutcome.Resolve(Rocket(), SurfaceRegistry.Player, false,
-            hasEffectsRuntime: true).StandIn);
+        Assert.Equal(ImpactStandIn.None, ImpactOutcome.Resolve(Rocket(), SurfaceRegistry.Default, false,
+            hasEffectsRuntime: true, struckAircraft: true).StandIn);
 
         var onGround = ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, false, hasEffectsRuntime: true);
         Assert.Equal(ImpactStandIn.Spark, onGround.StandIn);
         Assert.True(onGround.EffectOwed);
 
-        Assert.False(ImpactOutcome.Resolve(gun, SurfaceRegistry.Player, modelResolved: true,
-            hasEffectsRuntime: true).EffectOwed);
+        Assert.False(ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, modelResolved: true,
+            hasEffectsRuntime: true, struckAircraft: true).EffectOwed);
     }
 
     /// <summary>With no world-effects runtime to build its real fireball, a hardpoint weapon shows
@@ -202,16 +200,15 @@ public class ImpactOutcomeTests
         }
     }
 
-    /// <summary>The rocket half of the same rule, which is what a player sees: the HE rocket names
-    /// only <c>default</c>/<c>water</c>/<c>buildings</c>, so its ground burst is what fires on a
-    /// dirt tile and on a struck aircraft, reported at the controls as "rockets do not explode on
-    /// dirt or on other planes", and the reason the copy is not a detail.</summary>
+    /// <summary>The rocket half of the same rule. The HE rocket names only <c>default</c>,
+    /// <c>water</c> and <c>buildings</c>, so its ground burst fires on dirt.
+    /// Without the copy, "rockets do not explode on dirt", as reported at the controls.</summary>
     [ExtractedDataFact]
-    public void TheHeRocketsBurstReachesDirtAndAStruckAircraft()
+    public void TheHeRocketsBurstReachesDirt()
     {
         var boom = WeaponDefs.Load(SharedZrdr).Get("wep_06")!;
 
-        foreach (var id in new[] { SurfaceRegistry.Default, 13, SurfaceRegistry.Player })
+        foreach (var id in new[] { SurfaceRegistry.Default, 13 })
         {
             var outcome = ImpactOutcome.Resolve(boom, id, false, true);
             Assert.Equal("he_ground_effect", outcome.EffectName);
@@ -219,12 +216,10 @@ public class ImpactOutcomeTests
         }
     }
 
-    /// <summary>Naming an id and binding nothing on it is not the same as never naming it, and the
-    /// 30 cal slug is the case that separates them: it names <c>player</c>(6) with every slot empty
-    /// and <c>enemy</c>(7) with the data's "no effect on that surface" null, so both stay silent
-    /// while its unnamed ids take the <c>default</c> row. A slug round on a plane therefore draws
-    /// nothing authored even though a rocket's does. The flak rocket binds <c>player</c> outright,
-    /// and that row is what a struck plane selects.</summary>
+    /// <summary>Naming an id and binding nothing on it is not never naming it. The 30 cal slug
+    /// names <c>player</c>(6) empty and <c>enemy</c>(7) null, and both stay silent. Its unnamed ids
+    /// take <c>default</c>. The flak rocket binds <c>player</c> outright.
+    /// A struck plane reaches neither row: it reads <c>default</c>.</summary>
     [ExtractedDataFact]
     public void ANamedButEmptyAircraftRowStaysSilentWhileUnnamedIdsInherit()
     {
@@ -241,6 +236,32 @@ public class ImpactOutcomeTests
         var flak = weapons.Get("wep_07")!;
         Assert.Equal("flak_effect", ImpactOutcome.Resolve(flak, SurfaceRegistry.Default, false, true).EffectName);
         Assert.Equal("flak_effectplayer", ImpactOutcome.Resolve(flak, SurfaceRegistry.Player, false, true).EffectName);
+    }
+
+    /// <summary>A round striking an aircraft plays the weapon's <c>default</c> row, as the original
+    /// reads soil 0 off every plane material. Every shipped weapon resolves the same name and sound
+    /// on a plane as on <c>default</c> ground; the rows that differ from <c>player</c> are named.</summary>
+    [ExtractedDataFact]
+    public void EveryShippedWeaponPlaysItsDefaultRowOnAStruckAircraft()
+    {
+        var weapons = WeaponDefs.Load(SharedZrdr);
+        foreach (var weapon in weapons.All)
+        {
+            var onPlane = ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, false, true, struckAircraft: true);
+            var row = weapon.ImpactFor(SurfaceRegistry.Default);
+            Assert.Equal(row?.Animation ?? row?.SurfaceAnimation, onPlane.EffectName);
+            Assert.Equal(row?.Sound, onPlane.Sound);
+            Assert.Equal(ImpactStandIn.None, onPlane.StandIn);
+        }
+
+        // Three weapons whose `player` row differs from `default`, on a plane.
+        var slug = ImpactOutcome.Resolve(weapons.Get("wep_00")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        Assert.Equal(("3040slug_gunhit", "snd_grnd_bullet"), (slug.EffectName, slug.Sound));
+        var flak = ImpactOutcome.Resolve(weapons.Get("wep_07")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        Assert.Equal("flak_effect", flak.EffectName);
+        var beeper = ImpactOutcome.Resolve(weapons.Get("wep_10")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        Assert.Null(beeper.EffectName);
+        Assert.Null(beeper.Sound);
     }
 
     /// <summary>A row that binds only <c>SURFACE_ANIMATION</c>, the armour-piercing rocket's
@@ -346,16 +367,17 @@ public class ImpactOutcomeTests
             // a blast; a zero-damage flash/flare special's radius is an effect radius only.
             var expectedBlast = weapon.HealthDamage is > 0f && weapon.ImpactProximity is > 0f;
 
-            foreach (var surfaceId in ReachableSurfaceIds)
+            // Every reachable ground id, then a struck aircraft, which reads `default`.
+            foreach (var (surfaceId, aircraft) in ReachableSurfaceIds.Select(id => (id, false)).Append((SurfaceRegistry.Default, true)))
             {
-                var outcome = ImpactOutcome.Resolve(weapon, surfaceId, modelResolved: false, hasEffectsRuntime: true);
-                var where = $"{weapon.Id} ({weapon.Name}) / {surfaceId}/{SurfaceRegistry.NameForId(surfaceId)}";
+                var outcome = ImpactOutcome.Resolve(weapon, surfaceId, modelResolved: false, hasEffectsRuntime: true,
+                    struckAircraft: aircraft);
+                var where = $"{weapon.Id} ({weapon.Name}) / {surfaceId}/{SurfaceRegistry.NameForId(surfaceId)}{(aircraft ? " on an aircraft" : "")}";
 
                 // An aircraft is the one surface where an empty row draws nothing, as in the original.
-                if (outcome.EffectName == null && outcome.StandIn == ImpactStandIn.None
-                    && surfaceId != SurfaceRegistry.Player)
+                if (outcome.EffectName == null && outcome.StandIn == ImpactStandIn.None && !aircraft)
                     violations.Add($"{where}: neither an effect name nor a stand-in");
-                if (surfaceId == SurfaceRegistry.Player && outcome.EffectName != null && !outcome.EffectOwed)
+                if (aircraft && outcome.EffectName != null && !outcome.EffectOwed)
                     violations.Add($"{where}: the aircraft row's effect '{outcome.EffectName}' is owed to no runtime");
 
                 // A SOUND token names either a SETS def or a SOUND_GROUPS entry; the coherent

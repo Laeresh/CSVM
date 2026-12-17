@@ -39,8 +39,8 @@ public static class TuningWarmup
             Config.GetFloat("weapons.tracerMinPixels", ProjectilePool.TracerMinPixels);
             // The gun-ammo / ordnance testing caps are read only when a plane binds its loadout.
             // The warmup never does, so they are registered here for --dump-config.
-            Config.GetInt("weapons.gunAmmoCap", FlightController.GunAmmoCapDefault);
-            Config.GetInt("weapons.ordnanceCap", FlightController.OrdnanceCapDefault);
+            Config.GetInt("weapons.gunAmmoCap", AircraftWeapons.GunAmmoCapDefault);
+            Config.GetInt("weapons.ordnanceCap", AircraftWeapons.OrdnanceCapDefault);
             // The autohead toggle. Default OFF: the original's cockpit footage shows a
             // pixel-frozen sight through manoeuvres, so its default plays no lead (the enable
             // byte is an option; docs/formats/vehicle/player-globals.md).

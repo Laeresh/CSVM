@@ -108,10 +108,6 @@ internal sealed class SurfaceGunner
     /// reach rather than inferring it from which shots landed.</summary>
     public float AttackRadius => _attackRadius;
 
-    /// <summary>The mount's aim in the hull's own frame, the value the guards and the slew act on
-    /// and the aim-quality gate is measured from.</summary>
-    public Vector3 AimLocal => _aimLocal;
-
     /// <summary>Where a round actually leaves: the model's own <c>firepoint</c> marker. Exposed so
     /// the suite can read the muzzle rather than infer it from where rounds appear, the same
     /// reason <see cref="TurretController.PlatformColliderRids"/> is reachable.</summary>

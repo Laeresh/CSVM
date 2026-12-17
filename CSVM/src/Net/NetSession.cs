@@ -31,6 +31,7 @@ public sealed class NetSession : INetTransportListener
     private readonly HashSet<(int Peer, NetMessageType Type)> _forgeriesLogged = new();
     private readonly List<NetSeat> _seats = new();
     private readonly List<NetSeatEntry> _received = new();
+    private readonly List<(int Peer, StartGateMessage Word)> _earlyStartWords = new();
     private readonly NetModSet _mods;
     private readonly Func<double> _clock;
     private readonly byte[] _scratch = new byte[SendBufferBytes];
@@ -61,6 +62,7 @@ public sealed class NetSession : INetTransportListener
             Route<ModSetMessage>(TakeModSet);
             Route<HandshakeMessage>(TakeHandshake);
             Route<SeatRosterMessage>(TakeRoster);
+            Route<StartGateMessage>((peer, word) => _earlyStartWords.Add((peer, word)));
         }
 
         // Last, and only once every field stands. Bind announces the peers the transport already
@@ -126,6 +128,10 @@ public sealed class NetSession : INetTransportListener
     /// <summary>The host's plane mods this guest lacks or holds under another hash, in the host's
     /// order. A guest with any never joins. Empty on a host and before the host's set arrives.</summary>
     public IReadOnlyList<NetMod> RefusedMods { get; private set; } = Array.Empty<NetMod>();
+
+    /// <summary>The host's start words a guest's lobby held and handed over as this session bound, ahead of
+    /// any <see cref="On{T}"/> for them.</summary>
+    public IReadOnlyList<(int Peer, StartGateMessage Word)> EarlyStartWords => _earlyStartWords;
 
     /// <summary>Every peer this session can send to, this end excluded.</summary>
     public IReadOnlyList<int> Peers => _transport.Peers;
@@ -416,10 +422,20 @@ public sealed class NetSession : INetTransportListener
             return;
         }
 
-        if (_claims.TryGetValue(type, out var claim) && claim(payload, out int seat) && PeerOfSeat(seat) != peer)
+        if (_claims.TryGetValue(type, out var claim))
         {
-            DropForged(peer, type, seat);
-            return;
+            // An unreadable claimed body names no seat to check, so it must not reach the relay.
+            if (!claim(payload, out int seat))
+            {
+                Malformed++;
+                return;
+            }
+
+            if (PeerOfSeat(seat) != peer)
+            {
+                DropForged(peer, type, seat);
+                return;
+            }
         }
 
         Instruments.Arrived(payload);

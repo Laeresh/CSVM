@@ -3,12 +3,14 @@ using Godot;
 namespace CSVM.Flight.Weapons;
 
 /// <summary>How a team mode labels one of the mission's sites instead of its target record. It holds
-/// the side's team, the name line, and the category lines a friend and a foe read. The reading
-/// pane's own team picks between them through <see cref="AimAssist.Friendly"/>. A site with
+/// the side's team, the name line, and a friend's and a foe's category line and id. The reading
+/// pane's team picks one through <see cref="AimAssist.Friendly"/>. A site with
 /// <see cref="Shown"/> off leaves the cycle, and <see cref="At"/> places one the world index cannot
 /// find. A held flag's marker names the aircraft it hangs on as <see cref="Carrier"/>, compared by
-/// reference only (docs/org/targeting.md "Friend or foe").</summary>
+/// reference only (docs/org/targeting.md "Friend or foe").
+/// ⚠ Keep the ids required: a defaulted one draws a line reading "Destroy" blue, silently.</summary>
 public readonly record struct SiteSide(int Team, string Name, string FriendCategory, string FoeCategory,
+    CategoryId FriendCategoryId, CategoryId FoeCategoryId,
     bool Shown = true, Vector3? At = null, object? Carrier = null);
 
 /// <summary>One live objective site as the targeting path sees it. It carries the world node the
@@ -35,6 +37,9 @@ public sealed class ObjectiveSite
 
     /// <summary>The category half of line 1 (the live <c>help_label</c>), or null.</summary>
     public string? Category { get; set; }
+
+    /// <summary>The message id <see cref="Category"/> was resolved from.</summary>
+    public CategoryId CategoryId { get; set; }
 
     /// <summary>The team mode's labelling of this site, or null where the record's own stands.
     /// </summary>
@@ -68,4 +73,9 @@ public sealed class ObjectiveSite
         string line = AimAssist.Friendly(ownTeam, side.Team) ? side.FriendCategory : side.FoeCategory;
         return line.Length > 0 ? line : null;
     }
+
+    /// <summary>The message id of <see cref="CategoryFor"/>'s line, picked the same way.</summary>
+    public CategoryId CategoryIdFor(int ownTeam) =>
+        Side is not { } side ? CategoryId
+        : AimAssist.Friendly(ownTeam, side.Team) ? side.FriendCategoryId : side.FoeCategoryId;
 }

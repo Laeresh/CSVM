@@ -35,11 +35,16 @@ public sealed class ModTint
         (_detailWidth, _detailHeight, _detail) = (detailWidth, detailHeight, detail);
     }
 
-    /// <summary>The tint of <paramref name="materials"/> from two PNG files' bytes. Throws
-    /// <see cref="InvalidDataException"/> for a file that does not decode.</summary>
-    public static ModTint Decode(IEnumerable<string> materials, byte[] maskPng, byte[] detailPng)
+    /// <summary>The tint of <paramref name="materials"/> from two PNG files' bytes, a null detail map flat
+    /// neutral grey. Throws <see cref="InvalidDataException"/> for a file that does not decode.</summary>
+    public static ModTint Decode(IEnumerable<string> materials, byte[] maskPng, byte[]? detailPng)
     {
         var mask = Png(maskPng, Image.Format.Rgb8, "mask");
+        if (detailPng == null)
+        {
+            return new ModTint(materials, mask.GetWidth(), mask.GetHeight(), mask.GetData(), 1, 1, new byte[] { 128 });
+        }
+
         var detail = Png(detailPng, Image.Format.L8, "detail");
         return new ModTint(materials, mask.GetWidth(), mask.GetHeight(), mask.GetData(), detail.GetWidth(), detail.GetHeight(), detail.GetData());
     }
@@ -77,6 +82,32 @@ public sealed class ModTint
                 rgba[at + 2] = Mix(rgba[at + 2], d * ((r * c1.B) + (g * c2.B) + (b * c3.B)), cover);
             }
         }
+    }
+
+    /// <summary>The tint as a skin of <paramref name="picture"/>'s size: the mask in its zones, the base and the detail map in its
+    /// shading. ⚠ Close to <see cref="Composite"/> and not equal: a skin's shading cannot lift a colour past the swatch,
+    /// so a highlight of the detail map is lost.</summary>
+    public PaintBitmap Zones(PaintBitmap picture)
+    {
+        int width = picture.Width, height = picture.Height;
+        var made = new PaintBitmap { Width = width, Height = height, Shading = (byte[])picture.Shading.Clone(), Slot1 = new byte[width * height], Slot2 = new byte[width * height], Slot3 = new byte[width * height] };
+        for (int y = 0; y < height; y++)
+        {
+            int my = y * _maskHeight / height, dy = y * _detailHeight / height;
+            for (int x = 0; x < width; x++)
+            {
+                int m = ((my * _maskWidth) + (x * _maskWidth / width)) * 3, at = made.At(x, y);
+                int sum = _mask[m] + _mask[m + 1] + _mask[m + 2], whole = Math.Max(sum, 255);
+                (made.Slot1[at], made.Slot2[at], made.Slot3[at]) = ((byte)(_mask[m] * 255 / whole), (byte)(_mask[m + 1] * 255 / whole), (byte)(_mask[m + 2] * 255 / whole));
+                float cover = Math.Min(sum, 255) / 255f, detail = Math.Min(_detail[(dy * _detailWidth) + (x * _detailWidth / width)] / 128f, 1f) * 255f;
+                for (int c = 0; c < 3; c++)
+                {
+                    made.Shading[(at * 3) + c] = Mix(made.Shading[(at * 3) + c], detail * cover, cover);
+                }
+            }
+        }
+
+        return made;
     }
 
     private static byte Mix(byte under, float paint, float cover) =>

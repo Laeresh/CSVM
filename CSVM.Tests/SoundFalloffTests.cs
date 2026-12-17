@@ -68,7 +68,7 @@ public sealed class SoundFalloffTests
     public void Volume_converts_at_ten_decibels_per_doubling()
     {
         Assert.Equal(0f, SoundFalloff.VolumeDb(1f), Slack);
-        Assert.Equal(0f, SoundFalloff.VolumeDb(2f), Slack);
+        Assert.Equal(10f, SoundFalloff.VolumeDb(2f), Slack);   // a config.json sound.volume boost
         Assert.Equal(-10f, SoundFalloff.VolumeDb(0.5f), Slack);
         Assert.Equal(-3.2193f, SoundFalloff.VolumeDb(0.8f), Slack);   // the gasbag explosions
         Assert.Equal(-1.5200f, SoundFalloff.VolumeDb(0.9f), Slack);   // the Fury and Brigand loops
@@ -118,12 +118,12 @@ public sealed class SoundFalloffTests
             foreach (float bad in new[] { 0f, -2f, float.NaN, float.PositiveInfinity })
             {
                 SoundFalloff.SetRangeScale(bad);
-                Assert.Equal(SoundFalloff.ShippedRangeScale, SoundFalloff.RangeScale);
+                Assert.Equal(SoundFalloff.DefaultRangeScale, SoundFalloff.RangeScale);
             }
         }
         finally
         {
-            SoundFalloff.SetRangeScale(SoundFalloff.ShippedRangeScale);
+            SoundFalloff.SetRangeScale(SoundFalloff.DefaultRangeScale);
         }
     }
 

@@ -219,6 +219,22 @@ public class AiControlLawTests
         Assert.Equal(0.85 - (0.35 * Dt), law.Throttle, 5);
     }
 
+    /// <summary>Engage nitro asks for the airframe cap. Neither the 60 mph band nor the
+    /// 250 mph ceiling holds the lever down while it closes.</summary>
+    [Fact]
+    public void EngageNitroLiftsTheDesiredSpeedToTheAirframeCap()
+    {
+        // An 80 m/s quarry 1 km ahead caps the plain want at 106.8 m/s, under the 120 m/s flown.
+        var model = Model(fdSpeed: 135f, speed: 120f);
+        var aim = new Vector3(0f, 400f, -1000f);
+        var quarry = new Vector3(0f, 0f, -80f);
+        var plain = AiControlLaw.Steer(model, aim, quarry, AiLawParams.Engaged, 0.85f, Dt);
+        Assert.Equal(0.85 - (0.35 * Dt), plain.Throttle, 5);
+
+        var closing = AiControlLaw.Steer(model, aim, quarry, AiLawParams.Engaged, 0.85f, Dt, nitroClosing: true);
+        Assert.Equal(0.85 + (0.35 * Dt), closing.Throttle, 5);
+    }
+
     [Fact]
     public void TheAimAltitudeBandOpensOnlyForTheCallerThatAsksForIt()
     {

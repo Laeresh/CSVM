@@ -264,6 +264,16 @@ public sealed class WorldEffectsFactory
         return set;
     }
 
+    /// <summary>Hands the world runtime's effect calls to the world-effects runtime, and its copy
+    /// moves to that runtime's followers. Public so a suite replicating the session wires the same.</summary>
+    public static void RouteEffects(AnimRuntime worldRuntime, AnimRuntime effects)
+    {
+        worldRuntime.ExternalEffect = (name, pt, node, follow) =>
+            effects.Handles(name) && effects.PlayEffectAt(name, pt, node, follow: follow);
+        worldRuntime.ExternalEffectStop = name => effects.Stop(name);
+        worldRuntime.CopyMoving = effects.ReleaseFollowersOf;
+    }
+
     /// <summary>The session's one world-effects runtime, the only way to reach
     /// <see cref="BuildWorldEffectsRuntime"/>; a second entry point recreates the two-runtimes bug.
     /// Wired into <see cref="AnimRuntime.ExternalEffect"/> and (when <paramref name="projectiles"/>
@@ -296,9 +306,8 @@ public sealed class WorldEffectsFactory
         effects.LightReplacedAnimNames = ReplacedLightAnimNames();
         if (worldRuntime.ExternalEffect == null)
         {
-            worldRuntime.ExternalEffect = (name, pt, node, follow) =>
-                effects.Handles(name) && effects.PlayEffectAt(name, pt, node, follow: follow);
-            worldRuntime.ExternalEffectStop = name => effects.Stop(name);
+            RouteEffects(worldRuntime, effects);
+            RouteGenerated(worldRuntime, effects);
         }
         if (projectiles != null && projectiles.EffectSink == null)
         {
@@ -433,7 +442,7 @@ public sealed class WorldEffectsFactory
     private static void WireDamageStages(FlightController controller, AnimRuntime rigRuntime,
         AnimProgram crashProgram)
     {
-        if (controller.Visuals is not { } visuals)
+        if (controller.Presentation.Visuals is not { } visuals)
             return;
         var planeModel = controller.PlaneModel;
         // This closure also arbitrates node ownership against other per-frame systems:
@@ -451,7 +460,7 @@ public sealed class WorldEffectsFactory
             // the leak (the def never re-activates it), hand that lamp to the leak so
             // WingLightBlinker's 1.5 s cycle stops re-asserting the blink over it.
             if (anim.Equals("player_fuelleak", StringComparison.OrdinalIgnoreCase))
-                controller.WingLights?.Suspend("wing_flare2");
+                controller.Presentation.WingLights?.Suspend("wing_flare2");
         };
         // ⚠ The stop must cover the CALL closure, not the played roots alone, or a
         // called-onto instance never gets its NODE_ACTIVE exit. Derived from the program
@@ -570,6 +579,25 @@ public sealed class WorldEffectsFactory
         return found;
     }
 
+    // An effect of our own (GeneratedEffects) runs its authored length, not the bound a chapter effect ends at.
+    // Its blast takes the burst light and the heat shimmer a weapon's fireball takes, each by the catalogue's sets.
+    // A chapter effect goes through the route unchanged.
+    private void RouteGenerated(AnimRuntime worldRuntime, AnimRuntime effects)
+    {
+        var chapter = worldRuntime.ExternalEffect!;
+        worldRuntime.ExternalEffect = (name, pt, node, follow) =>
+        {
+            if (!GeneratedEffects.Owns(name))
+                return chapter(name, pt, node, follow);
+            if (!effects.Handles(name) || !effects.PlayEffectAt(name, pt, node, GeneratedEffects.SecondsOf(name), follow: follow))
+                return false;
+            // Each ends by its own envelope, well inside the blast's length.
+            RegisterBurstLight(worldRuntime.Lights, name, pt, static () => true);
+            RegisterHeatShimmer(name, pt, static () => true);
+            return true;
+        };
+    }
+
     // Built once per session (see the field): cullBackfaces and the sun term match PlaneBuilder's
     // own builder, since these subtrees are authored as aircraft geometry and fly in the same world.
     private SceneBuilder PlanesScene(GameZ planesGamez, TextureArchive textures) =>
@@ -587,12 +615,16 @@ public sealed class WorldEffectsFactory
         var stage = new Node3D { Name = "world_effects" };
         _worldRoot.AddChild(stage);
         EffectStage = stage;
+        // A generated world's models may name effects of our own, whose definitions join the program here.
+        worldProgram = GeneratedEffects.Extend(worldProgram, gamez);
         // Each root is staged in as many copies as effect_pools.json sizes it for this session.
         // ⚠ An unresolved anchor throws here; EnsureWorldEffects turns that into its "runtime
         // could not be built" warning rather than a def playing nothing silently.
         var roots = EffectCatalogue.WorldStageRoots(worldProgram, StageRootResolver(gamez));
-        int players = Math.Max(1, _spec.Players);
-        int depth = _pools.DepthFor(roots, players);
+        int players = Math.Max(1, _spec.Aircraft.Players);
+        // Our own effects size their pools in code: effect_pools.json warns on a root a chapter does not stage.
+        int Slots(string r) => GeneratedEffects.Owns(r) ? GeneratedEffects.SlotsOf(r) : _pools.SlotsFor(r, players);
+        int depth = roots.Select(Slots).DefaultIfEmpty(1).Max();
         int staged = 0;
         for (int slot = 0; slot < depth; slot++)
         {
@@ -601,7 +633,7 @@ public sealed class WorldEffectsFactory
             stage.AddChild(pool);
             int at = slot;
             staged += BuildEffectStage(gamez, worldScene, pool,
-                roots.Where(r => _pools.SlotsFor(r, players) > at));
+                roots.Where(r => Slots(r) > at));
             foreach (var child in pool.GetChildren())
                 if (child is Node3D root)
                     root.Visible = false;
@@ -611,10 +643,10 @@ public sealed class WorldEffectsFactory
         // option happens to be read after Bind, and is a sealing leak.
         var effects = AnimRuntime.ForEffects(
             AnimRuntime.NewTemplateStage(pooled: true, shown: true, placesCalled: true,
-                debugMotions: _spec.DebugAnim),
+                debugMotions: _spec.Labs.DebugAnim),
             Rng.IntSeedFor(Rng.Effects),
             new PufferEmitterFactory(textures, _worldRoot, _ambience),
-            _spec.DebugAnim, EffectRuntimeTtl, _playerPosition);
+            _spec.Labs.DebugAnim, EffectRuntimeTtl, _playerPosition);
         effects.PlayerPositions = _playerPositions;
         effects.FirstPersonView = _firstPersonView;
         effects.ScreenFlash = ScreenFlash;
@@ -635,14 +667,14 @@ public sealed class WorldEffectsFactory
         _worldRoot.AddChild(effects);
         int wanted = 0;
         foreach (var r in roots)
-            wanted += _pools.SlotsFor(r, players);
+            wanted += Slots(r);
         // Name the sizes, not just the total: "143 staged" cannot say whether a root the tester
         // just re-sized actually got its copies. Grouped by size so the line stays one line.
         var bySize = new SortedDictionary<int, List<string>>();
         foreach (var r in roots)
-            bySize.TryAdd(_pools.SlotsFor(r, players), new List<string>());
+            bySize.TryAdd(Slots(r), new List<string>());
         foreach (var r in roots)
-            bySize[_pools.SlotsFor(r, players)].Add(r);
+            bySize[Slots(r)].Add(r);
         var sizes = new List<string>();
         foreach (var (size, names) in bySize)
         {
@@ -690,11 +722,10 @@ public sealed class WorldEffectsFactory
     }
 
     /// <summary>One per-plane crash rig, mid-build. The four steps are the build's own natural
-    /// joints (template stage, wreck subtree, runtime bind, emitter pre-warm), each ending on a
-    /// state a later step reads and nothing outside this class does, so a caller may run them on
-    /// four frames or on one.
+    /// joints: template stage, wreck subtree, runtime bind and emitter pre-warm. Each ends on a
+    /// state only a later step here reads, so a caller may run them on four frames or on one.
     /// ⚠ A rig is unreachable until <see cref="Finish"/> has returned: nothing here half-binds the
-    /// controller, and <c>BindCrashRig</c> stays one call in the third step. A holder that lets an
+    /// controller, and <c>CrashRig.Bind</c> stays one call in the third step. A holder that lets an
     /// aircraft be shot at while its rig is open owes it a forcing call on the damage path.</summary>
     public sealed class CrashRigBuild
     {
@@ -920,10 +951,10 @@ public sealed class WorldEffectsFactory
             // crash-def node ptrs resolved by name.
             // ⚠ The emitter factory parents at the world root, not the crash root, see its own doc.
             var crashRuntime = AnimRuntime.ForCrashRig(
-                NewCrashTemplateStage(_factory._spec.DebugAnim),
+                NewCrashTemplateStage(_factory._spec.Labs.DebugAnim),
                 _crashSeed,
                 new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience),
-                _factory._spec.DebugAnim);
+                _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
             // ⚠ Deliberately asymmetric, do not "fix" into one branch: an AI kill's boom is its crash
             // def's own authored Sound events, played positionally, while own-ship crash audio has one
@@ -968,10 +999,10 @@ public sealed class WorldEffectsFactory
                 _controller.IsHumanPiloted, propAnims));
             crashRuntime.Bind(_controller, bound);
             _controller.AddChild(crashRuntime);
-            _controller.DestroyDef = _destroyAnim;
+            _controller.CrashRig.DestroyDef = _destroyAnim;
             // Which of the two families owns the landing, asked of the data rather than of who is
             // flying: a def that takes the hull over also authors its own bounce sequences.
-            _controller.DestroyDefFliesWreck = EffectCatalogue.FliesOwnHull(_crashProgram, _destroyAnim);
+            _controller.CrashRig.DestroyDefFliesWreck = EffectCatalogue.FliesOwnHull(_crashProgram, _destroyAnim);
             // The built state of every node the death defs play on, captured after the bind and
             // before any crash. That is the airframe, the wreck and the templates a def adopts.
             // ⚠ A snapshot taken at respawn would record the death's end pose.
@@ -982,7 +1013,7 @@ public sealed class WorldEffectsFactory
             // One call for the whole rig, so it cannot be half-bound. The anchor is the context node
             // both families play against: the ai_crash_* NAME `kestrel` resolves nowhere in a rig, so
             // Play falls back to it, the node the original's own caller supplies (org/vehicleDamage.md).
-            _controller.BindCrashRig(crashRuntime, _crashDefs, _crashRoot, _restStates);
+            _controller.CrashRig.Bind(crashRuntime, _crashDefs, _crashRoot, _restStates);
             // Phase 2 of the damage-visuals setup: the sink and the stops, which need a live rig
             // runtime and so cannot be wired where the object is built.
             WireDamageStages(_controller, crashRuntime, _crashProgram);

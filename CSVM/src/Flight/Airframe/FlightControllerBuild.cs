@@ -63,10 +63,10 @@ internal sealed class FlightControllerBuild
     /// far-field plant. Null on every rig built without a session, leaving it near-field.</summary>
     public Func<IReadOnlyList<Vector3>>? HumanPositions;
     /// <summary>⚠ Nullable because null and empty are DIFFERENT bindings downstream
-    /// (<see cref="FlightController.PadDevices"/>): null reads every connected pad, empty reads
-    /// none. The default stays empty so a builder that says nothing arms nothing, an AI rig
-    /// omitting it must not inherit the player's stick, but a single human has to be able to
-    /// pass the null through, which a non-nullable field made impossible.</summary>
+    /// (<see cref="SeatWiring.PadDevices"/>): null reads every connected pad, empty reads
+    /// none. The default stays empty so a builder that says nothing arms nothing: an AI rig
+    /// omitting it must not inherit the player's stick. A single human still has to pass the
+    /// null through, which a non-nullable field made impossible.</summary>
     public int[]? PadDevices = Array.Empty<int>();
     public bool UseKeyboard;
 
@@ -194,20 +194,20 @@ public partial class FlightController
         _suppliedInputSource = build.InputSource;
         RemotePoses = build.RemotePoses;
         PlaneModel = build.PlaneModel;
-        Props = build.Props;
-        WingLights = build.WingLights;
-        Surfaces = build.Surfaces;
+        Presentation.Props = build.Props;
+        Presentation.WingLights = build.WingLights;
+        Presentation.Surfaces = build.Surfaces;
         Collider = build.Collider;
         Damage = build.Damage;
         CollideDamageSink = build.CollideDamageSink;
         GrazeEffectSink = build.GrazeEffectSink;
         TouchdownDefs = build.TouchdownDefs;
-        Projectiles = build.Projectiles;
+        Weapons.Projectiles = build.Projectiles;
         HumanPositions = build.HumanPositions;
-        UseKeyboard = build.UseKeyboard;
+        Seat.UseKeyboard = build.UseKeyboard;
         Mouse.Allowed = build.MouseCaptureAllowed;
-        PadDevices = build.PadDevices;
-        AllowPause = build.AllowPause;
+        Seat.PadDevices = build.PadDevices;
+        Seat.AllowPause = build.AllowPause;
         Inert = build.Inert;
         // After LocalPlayer, which names the file, and only for a seat a person flies. An AI rig
         // would otherwise read a player's keymap once per aircraft in the mission.
@@ -225,9 +225,9 @@ public partial class FlightController
         // next to the rest of this method's assignments.
         _inputSource = ResolveInputSource();
 
-        Shake = build.Shake;
+        Presentation.Shake = build.Shake;
         var shakePivot = new Node3D { Name = "ShakePivot" };
-        ShakePivot = shakePivot;
+        Presentation.ShakePivot = shakePivot;
         AddChild(shakePivot);
         shakePivot.AddChild(build.PlaneModel);
         _constructionBound = true;

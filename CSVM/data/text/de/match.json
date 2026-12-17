@@ -1,0 +1,18 @@
+{
+  "team": "Team {0}",
+  "host_rematch": "Der Host startet die Revanche",
+  "bot": "BOT",
+  "wins": "{0} GEWINNT",
+  "draw": "UNENTSCHIEDEN",
+  "score": "PUNKTE",
+  "kills": "ABSCH.",
+  "deaths": "TODE",
+  "wait_host": "Warten auf den Host",
+  "back": "Zurück",
+  "lobby": "Lobby",
+  "leave": "Verlassen",
+  "guest_leave": "Dieses Spiel verlassen und zur Spieleliste zurückkehren?",
+  "host_leave": "Dieses Spiel absagen und alle Spieler in die Lobby zurückholen?",
+  "other_players_count": "andere Spieler ({0}/{1})",
+  "other_players": "andere Spieler"
+}

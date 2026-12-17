@@ -49,61 +49,12 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
-    /// <summary><c>weapons.gunAmmoCap</c> (config.json) default: 0 = off, full stock gun capacity.
-    /// A positive value caps every firable gun group's load to that many rounds, a testing knob for
-    /// the low-ammo cases (chiefly the on-empty group hand-off) that thousands of stock rounds make
-    /// tedious to reach. Capped at each group's real capacity; the gauge reads full at the cap.</summary>
-    public const int GunAmmoCapDefault = 0;
-
-    /// <summary><c>weapons.ordnanceCap</c> (config.json) default: 0 = off, full stock pylon load,
-    /// the same knob as <see cref="GunAmmoCapDefault"/>, for hardpoints instead of gun groups.</summary>
-    public const int OrdnanceCapDefault = 0;
-
-    /// <summary>Own-plane sound, if the sound archive was found (add as a child too).</summary>
-    public FlightAudio? Audio;
-
-    /// <summary>The positional twin of <see cref="Audio"/>, carried by an AI-flown aircraft instead
-    /// of it: engine loops on 3D emitters, culled by distance. Never both, own-ship audio is
-    /// non-positional by design, and a rig with a person in it takes <see cref="Audio"/>.</summary>
-    public AiEngineAudio? EngineAudio;
-
-    /// <summary>The weapon half of that positional pair, again carried by an AI-flown aircraft
-    /// instead of <see cref="Audio"/>: the gun loop and the dry cue on 3D emitters, culled by each
-    /// cue's own authored audible distance. Separate from <see cref="EngineAudio"/> because that
-    /// component's contract is the engine slots alone.</summary>
-    public AiWeaponAudio? WeaponAudio;
+    /// <summary>This aircraft's claim for the one attacker that may break off in front of it this step.
+    /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
+    public readonly BreakOffTurn BreakOffTurn = new();
 
     /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
     public Node3D? PlaneModel;
-
-    /// <summary>The wobble oscillators and the pivot they turn, the node the assembler hung
-    /// <see cref="PlaneModel"/> under. Null when no rig assembly ran (parked lab planes).</summary>
-    public PlaneShake? Shake;
-    public Node3D? ShakePivot;
-
-    /// <summary>Spins the plane's propeller/rotor blur discs; advanced each frame,
-    /// throttle-scaled. Null if the model has no propeller nodes.</summary>
-    public PropAnimator? Props;
-
-    /// <summary>Flashes the plane's wingtip flares on the original's 1.5 s cycle; advanced
-    /// each frame. Null if the model has no wing-flare nodes.</summary>
-    public WingLightBlinker? WingLights;
-
-    /// <summary>The exhaust smoke a commanded lever ahead of the live one streams; advanced on
-    /// each sim step, the clock the lever slews on. Null if the model has no exhaust nodes.</summary>
-    public ExhaustSmoke? ExhaustSmoke;
-
-    /// <summary>The chapter-authored pale speed wisps spawned ahead of this aircraft; one private
-    /// instance per rendered player view.</summary>
-    public SpeedCue? SpeedCue;
-
-    /// <summary>The enhanced presentation's wind streaks around this pane's camera, drawn over the
-    /// authored wisps above; null on the faithful path. One instance per rendered player view.</summary>
-    public WindStreaks? WindStreaks;
-
-    /// <summary>Deflects the plane's ailerons/elevators/rudders with stick input;
-    /// advanced each frame. Null if the model has no control-surface nodes.</summary>
-    public ControlSurfaceAnimator? Surfaces;
 
     /// <summary>The airframe collision boxes (fuselage/wings/tail), swept along each
     /// physics frame's motion so wingtips and tail collide with obstacles. Null falls
@@ -121,23 +72,6 @@ public partial class FlightController : Node3D
     /// part and the plane flies on; null means any hit crashes.</summary>
     public PlaneDamage? Damage;
 
-    /// <summary>The livery this aircraft's model was painted with, set once by whichever assembler
-    /// built it. Read back by an airframe swap that needs to carry a captured rig's own scheme
-    /// onto the rig it rebuilds (docs/formats/anim-definitions/cutscenes.md).</summary>
-    public PaintScheme? Scheme;
-
-    /// <summary>Whether this aircraft was built under the ShippedSkins reading. That is a roster
-    /// spawn on a team other than the player's, which draws no default pattern of its own. Its own
-    /// def's authored livery still reaches it. A swap has to carry this alongside
-    /// <see cref="Scheme"/>. A captured rig resolved this way and painted nothing is not "no scheme
-    /// carried". The rebuild must not fall back to this pilot's own default livery either.</summary>
-    public bool ShippedSkins;
-
-    /// <summary>The painter that composited <see cref="Scheme"/> onto this aircraft's skins, null
-    /// when it flies the bare shipped textures. Exposed so a swap suite can read the actual
-    /// painted output a rebuild carries, rather than comparing the scheme record alone.</summary>
-    public PlanePainter? Painter;
-
     /// <summary>Applies a plane collision's health damage to the struck world node, returning true
     /// iff it was a <c>WeaponOrCollideHit</c> destructible (the 44 facades/windows/agyrobus), in
     /// which case the object breaks and the plane flies THROUGH it. EVERY destructible takes the
@@ -145,12 +79,6 @@ public partial class FlightController : Node3D
     /// <c>AnimRuntime.CollideDamageAt</c>; null (a viewer/static build with no world runtime)
     /// makes every collision solid and harmless.</summary>
     public System.Func<Node?, float, bool>? CollideDamageSink;
-
-    /// <summary>The session's race flag, stamped on every aircraft a race session builds. Its body
-    /// then never sits on the aircraft layer, so no sweep, ray or round finds it and no two
-    /// aircraft ram. A human pilot carrying it is also off every target cycle. Set before the
-    /// node enters the tree; docs/architecture/Flight.md has the rest of race presence.</summary>
-    public bool Racing;
 
     /// <summary>Plays a named effect def at a world point through the session's world-effects
     /// runtime, the survivable graze's authored <c>touchdown_*</c> reaction. Same sink shape
@@ -160,51 +88,12 @@ public partial class FlightController : Node3D
 
     /// <summary>The graze family's def vector, the session's ONE <c>touchdown_*</c> table
     /// (<c>WorldEffectsFactory.TouchdownDefs</c>), indexed by the scraped material's surface id by
-    /// the same cascade <see cref="CrashDefs"/> uses. Null on a build with no world-effects runtime,
-    /// which leaves a scrape with neither its def nor its bark, exactly as the original leaves it
+    /// the same cascade <see cref="CrashRig.Defs"/> uses. Null on a build with no world-effects
+    /// runtime, which leaves a scrape with neither its def nor its bark. The original does the same
     /// when the vector cannot answer, because the sound is authored inside the def.</summary>
     public SurfaceDefTable? TouchdownDefs;
 
-    /// <summary>Visible damage: torn-skin pdpanel flips + the authored damage-stage anims
-    /// (panel burns, fuel leak, heavy prop1 trail), driven from the data's injure_anims
-    /// thresholds through the rig runtime. Optional.</summary>
-    public DamageVisuals? Visuals;
-
-    /// <summary>This plane's stock loadout bound to its model, the gun groups (with independent
-    /// ammo counters) + hardpoints the firing code draws from. Null disables weapons.</summary>
-    public Loadout? Loadout;
-
-    /// <summary>The shared world's projectile/effect pool guns and hardpoints fire into. Null
-    /// disables weapons.</summary>
-    public ProjectilePool? Projectiles;
-
-    /// <summary>The FLYOUT-model rockets mounted under the wings, one per loaded pylon, hidden as
-    /// each pylon's ammo depletes. Rides the plane; null when nothing could be mounted (viewer, or a
-    /// chapter gamez lacking the prototype roots).</summary>
-    public PylonOrdnance? Ordnance;
-
-    /// <summary>The world's smoke screens, which a <c>SMOKE_SCREEN</c> pylon lays into instead of
-    /// spawning a round. Null in a session that runs no screens (the weapon lab, a suite): the
-    /// weapon then still spends its ammo and lays nothing.</summary>
-    public SmokeScreens? SmokeScreens;
-
-    /// <summary>--infinite-ammo: guns/hardpoints fire without depleting (frictionless testing).</summary>
-    public bool InfiniteAmmo;
-
-    /// <summary>--ammo=N: overrides both <c>weapons.gunAmmoCap</c> and <c>weapons.ordnanceCap</c> at
-    /// rig build, so the low-ammo start survives <c>--det</c> (which drops config.json entirely).
-    /// Null when the flag was absent, falls through to the config.json knobs.</summary>
-    public int? AmmoCapOverride;
-
-    /// <summary>--fire: hold the gun trigger down (scripted screenshot / soak runs), as a scripted
-    /// hold profile does for flight input.</summary>
-    public bool AutoFire;
-
-    /// <summary>--fire-rockets: hold the rocket trigger down (scripted screenshot / soak runs).
-    /// Unlike a human pull (one rocket per press), this auto-repeats at the launch cooldown.</summary>
-    public bool AutoFireRockets;
-
-    /// <summary>Forces <see cref="AutoLandPressed"/> true, the way <see cref="AutoFire"/> forces the
+    /// <summary>Forces <see cref="AutoLandPressed"/> true, the way <see cref="AircraftWeapons.AutoFire"/> forces the
     /// gun trigger: a suite's twin for the auto-land button, with no live key or pad to press.</summary>
     public bool AutoLand;
 
@@ -223,101 +112,8 @@ public partial class FlightController : Node3D
     /// aircraft, fed once a frame by the session that owns the trigger. Drives the HUD prompt.</summary>
     public bool AutoLandOffered;
 
-    /// <summary>--gun-select=N: the gun selector's initial firable group (0-based; 0 = the first
-    /// group, the default). Only one gun group fires at a time. A headless testing hook so a scripted
-    /// run can fire one group in isolation; interactively the selector cycles with F3 / gamepad D-pad Right.</summary>
-    public int InitialGunSelect;
-
-    /// <summary>This airframe's DESTROY def, the anim slot the original starts the instant health
-    /// reaches zero (<c>fury-fury</c>, <c>player-player</c>), where <see cref="CrashDefs"/> is the
-    /// GROUND-IMPACT slot. Set alongside <see cref="CrashRuntime"/>; null leaves a kill with no
-    /// wreck at all, which is what hiding the airframe on the death frame used to look like.</summary>
-    public string? DestroyDef;
-
-    /// <summary>Whether <see cref="DestroyDef"/> takes the hull over itself (an <c>ObjectMotion</c>
-    /// on <c>MAIN_ROOT_NODE</c>, with its own bounce landing), true on all eleven airframe defs,
-    /// false on <c>player</c>. It says who LANDS the wreck, not who flies it: every dead hull flies
-    /// itself until the def's <c>Callback 15</c>. Derived by <c>EffectCatalogue.FliesOwnHull</c>.</summary>
-    public bool DestroyDefFliesWreck;
-
-    /// <summary>The stunt run, when flying --stunt: danger-zone gate
-    /// detection, tested against the plane each physics frame. Set, the respawn control splits: a
-    /// tap keeps completed zones and the running clock (<see cref="ReturnToLastZone"/>), a hold
-    /// reruns it (<see cref="Rerun"/>). Null in free flight.</summary>
-    public StuntMission? Stunt;
-
-    /// <summary>The count <see cref="Rerun"/> opens a fresh run with, or null for none.
-    /// ⚠ Never set under <c>--det</c>: a scripted run must stay byte-identical.</summary>
-    public IReadOnlyList<StartCountPhase>? RerunCount;
-
-    /// <summary>This pane's Danger Zone camera: one latched photograph per marker per run, stepped
-    /// from <see cref="SimStep"/> beside the run itself. Null in free flight and on every rig with
-    /// no pane of its own to photograph.</summary>
-    public StuntCapture? StuntShots;
-
-    /// <summary>The eye both Danger Zone writers photograph this pilot through, posed ahead of the
-    /// aircraft rather than at the pilot's view. Null on every rig with no pane of its own.</summary>
-    public DangerZonePhotograph? Photograph;
-
-    /// <summary>The end-of-run results overlay: splits + total + best-time on
-    /// AllComplete. Added to the HUD canvas last (drawn over the marker/dials); wakes itself on
-    /// the run's RunCompleted. Null in free flight and in Instant Action, whose pilot flies on past
-    /// the finish. A bare <see cref="Control"/> because the board is UI's own type, which the
-    /// flight layer holds and attaches but never names.</summary>
-    public Control? Scoreboard;
-
-    /// <summary>The per-pane match status line, <c>--vs</c> only: the match timer/K-D/leader line.
-    /// Added to the HUD canvas; fed nothing per frame, it pulls VersusMatch's own live
-    /// state.</summary>
-    public VersusStatusLine? VersusStatusLine;
-
-    /// <summary>The time-attack race this plane is one seat of, or null flying solo. Set, a
-    /// rerun of this pilot's run is taken only while <see cref="StuntRace.MayStartRun"/>, and any
-    /// respawn only while <see cref="StuntRace.MayRespawn"/>. Once
-    /// the race has ended, R is a new window for every pilot through <see cref="RerunRace"/>.</summary>
-    public StuntRace? Race;
-
-    /// <summary>Reruns the race as a new window in place; the session does the work, since it owns
-    /// every player's plane. An Instant Action race is restarted instead, as every Instant Action
-    /// mission is. Invoked when a player presses R on the shared results board.</summary>
-    public Action? RerunRace;
-
-    /// <summary>What <see cref="InputAction.ToggleGraphicsMode"/> does, set by the session for a
-    /// seat somebody sits at: the launcher's live switch, which is process-wide rather than this
-    /// plane's. Null leaves the action inert, as on an AI or a suite's bare rig.</summary>
-    public Action? ToggleGraphicsMode;
-
-    /// <summary>What <see cref="InputAction.CycleHudMode"/> does, set by the session for a seat
-    /// somebody sits at: the step of the process-wide <see cref="Utils.HudModeSetting"/> across every
-    /// local pane. Null leaves the action inert, as on an AI or a suite's bare rig.</summary>
-    public Action? CycleHudMode;
-
-    /// <summary>What <see cref="InputAction.EditHudLayout"/> does, set by the session for a seat
-    /// somebody sits at: the HUD layout editor opened over this seat's pane. Null leaves the action
-    /// inert, as on an AI or a suite's bare rig.</summary>
-    public Action<FlightController>? EditHudLayout;
-
-    /// <summary>What <see cref="InputAction.RecenterHeadset"/> does, and under a headset
-    /// <see cref="InputAction.LookCenter"/> and <see cref="InputAction.LookBack"/> too: the VR seat's
-    /// recenter, set by the session for the seat the headset flies. Null, in every flat session,
-    /// leaves the action inert.</summary>
-    public Action? RecenterHeadset;
-
-    /// <summary>The dogfight this plane is one seat of, or null outside <c>--vs</c>. Set, once
-    /// <see cref="VersusMatch.Completed"/> any player's R goes to <see cref="RestartMatch"/>
-    /// instead of "respawn me", checked before the crash branch. That is the R-ownership rule
-    /// <see cref="Race"/>/<see cref="RerunRace"/> follow. A local board waits out the end's hold, in
-    /// which the world flies on and <see cref="RestartMatch"/> does nothing.</summary>
-    public VersusMatch? Match;
-
-    /// <summary><c>--debug-scores</c>: this seat reads Display Scores as held for the whole run. It is
-    /// the scripted twin of holding Tab, for a shot of the scores table.</summary>
-    public bool DebugHoldScores;
-
-    /// <summary>Restarts the whole match (the session owns every player's plane, so it does the
-    /// work): scores and clock reset, every plane respawns. Invoked when a player presses R on the
-    /// dogfight results board.</summary>
-    public Action? RestartMatch;
+    /// <summary>Whether <see cref="AutoLandOffered"/> leaves the area rather than docking (a career win with no hookup), so the prompt says so.</summary>
+    public bool AutoLandLeaves;
 
     /// <summary>Run at the end of every <see cref="Respawn"/>, once the new pose stands, for what
     /// the seat's assembler owes a fresh airframe beyond the reset here. A bot seat starts its AI
@@ -325,23 +121,9 @@ public partial class FlightController : Node3D
     /// a respawn.</summary>
     public Action? Respawned;
 
-    /// <summary>Splitscreen pause bookkeeping, the SAME instance on every rig, assigned by
-    /// <c>GameSession</c> the way <see cref="Match"/> is. Any player's Start/P here can pause
-    /// everyone, but only <see cref="PauseState.OwnerPlayerIndex"/> can resume. It is null only on
-    /// the suites' bare rigs. <see cref="AllowPause"/> is false there too, so <see cref="Pause"/>
-    /// never fires and the null is never read.</summary>
-    public PauseState? PauseState;
-
     /// <summary>0-based player index, this plane's seat in the race and its pane, and the
     /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
     public int PlayerIndex;
-
-    /// <summary>This pilot's target selection, or null for a seat that
-    /// does no targeting (every AI rig, and the suites' bare rigs). Set by
-    /// <c>HumanFlightAdapter</c> on each human pane; <see cref="TargetInput"/> feeds it every
-    /// frame. Read <c>Targeting.Current</c> for the selected target, that is the property the
-    /// marker, Track Target's camera and any later AI-order consumer are meant to read.</summary>
-    public TargetSelection? Targeting;
 
     /// <summary>Whether a person is flying this plane. Gates the gun aim assist
     /// (B6): true runs <see cref="AimAssist"/> as normal, false takes the muzzle axis
@@ -350,25 +132,14 @@ public partial class FlightController : Node3D
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
 
-    /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
-    /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
-    /// original's lagging slot. Read per shot, so a pause apply takes effect on the next round.</summary>
-    public bool LeadingAimAssist;
-
-    /// <summary>The remake-only lead marker: this pane's <see cref="TargetHud"/> marks the tracked
-    /// hostile's intercept for the selected gun group (<see cref="LeadPointFor"/>). Read per frame.</summary>
-    public bool LeadMarker;
+    /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
+    /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
+    public float BailChance;
 
     /// <summary>A Dogfight's bot seat: AI-piloted (<see cref="IsHumanPiloted"/> false) but standing in
     /// a person's seat, so its contacts take a person's rule (<see cref="TakesPersonsContactRule"/>).
     /// Set by the seat assembler on every machine; world AI never sets it.</summary>
     public bool IsBotSeat;
-
-    /// <summary>This plane's carried turret gunners: built by the rig assembler from the
-    /// vehicle def's <c>turrets</c> block against <c>ai.zrd</c>, ticked from <see cref="SimStep"/>
-    /// (so a crash silences them), and collected into every shooter's aim-assist candidate set
-    /// through <see cref="ProjectilePool.CollectTurrets"/>. Empty on the six turretless airframes.</summary>
-    public TurretController[] Turrets = Array.Empty<TurretController>();
 
     /// <summary>The non-player input source: set (with <see cref="IsHumanPiloted"/> false), it
     /// replaces the keyboard/pad read each sim step, the way a scripted hold profile does for
@@ -429,42 +200,6 @@ public partial class FlightController : Node3D
     /// crash test sweeps each physics frame, in green (red on the impact frame).</summary>
     public bool DebugCollision;
 
-    /// <summary>The gamepad devices that fly THIS plane (splitscreen). Null, the
-    /// single-player default, means every connected pad flies it (see <see cref="PadPressed"/>).
-    /// In splitscreen each player is bound to its own device so P2's stick never moves P1.</summary>
-    public int[]? PadDevices;
-
-    /// <summary>Whether the keyboard flies this plane. Single player and splitscreen P1: true;
-    /// P2–P4 are pad-only (there is one keyboard).</summary>
-    public bool UseKeyboard = true;
-
-    /// <summary>While this answers true the seat's keyboard and mouse read idle, as a pad-only
-    /// seat's do. A chat line being typed holds the keys, so its letters fly nothing.</summary>
-    public Func<bool>? KeyboardHeld;
-
-    /// <summary>Where the HUD <see cref="CanvasLayer"/> is parented. Null (single player) keeps it
-    /// a child of this node, i.e. the main viewport. Splitscreen sets the player's SubViewport so
-    /// the dials/compass draw in that player's pane only. A headset sets the HUD panel's surface.</summary>
-    public Node? HudParent;
-
-    /// <summary>Whether P / gamepad-Start reads on this rig at all. True for every human rig,
-    /// splitscreen included: the freeze halts the shared simulation for everyone
-    /// regardless of who pressed it, and <see cref="PauseState"/> is what keeps a second player
-    /// from stealing the resume. False for AI rigs and the suites' bare test rigs, which have no
-    /// pause key to read.</summary>
-    public bool AllowPause = true;
-
-    /// <summary>Debug/testing (--debug-scoreboard): force-complete the stunt run on the first
-    /// physics frame so the results scoreboard renders deterministically for a screenshot. No
-    /// effect without a stunt run.</summary>
-    public bool DebugCompleteStunt;
-
-    /// <summary>The view mode this pilot starts in (<c>--view=cockpit</c>/<c>=nose</c>); Chase, the
-    /// default, is exactly today's behaviour. The live value is the camera's
-    /// (<see cref="CameraController.ViewMode"/>) once <see cref="Setup"/> has run, because the
-    /// cycle key changes it; this field only seeds it.</summary>
-    public PilotViewMode PinnedViewMode = PilotViewMode.Chase;
-
     /// <summary>Out of lives: this pilot stays crashed for the rest of the mission, and neither R
     /// nor <see cref="Rule"/>'s timer brings it back. The session hands its pane to a
     /// <see cref="SpectatorCamera"/> and the others fly on. Set by
@@ -501,7 +236,9 @@ public partial class FlightController : Node3D
     // it straight into the vehicle's velocity at the re-placing callback, as the placed rotation's
     // own forward axis times this literal (docs/formats/anim-definitions/cutscenes.md).
     private const float ReplacedSpeed = 53.6448f;
-    private const float UnderMapY = 0f;        // C1 terrain sits at y≈100+; below this we're lost
+    // The sea chapters' water level; no world lies below it. The original has no such floor
+    // (docs/org/flightModel.md, "Two per-object timers").
+    private const float UnderMapY = 0f;
     // How often the under-map backstop may write a line. Not a tuned quantity: it exists only so a
     // stuck aircraft's per-frame resets read as a rate and a count rather than a flood of lines.
     private const float UnderMapReportInterval = 1f;
@@ -514,6 +251,7 @@ public partial class FlightController : Node3D
                                                       // ANIMATION_OFFSET 1.5, so this is one whole authored
                                                       // reaction per scrape rather than a restart per frame
     private const float PropIdleSpin = 0.4f;    // blur discs still turn at zero throttle (windmilling)
+    private const float RemoteGunLeaseFloorS = 0.25f; // shortest hold a fire event gives a copy's gun loop, s
 
     // Everything this pane draws for its pilot. Always present, so no site has to ask whether
     // there is a HUD: an aircraft with no readouts built simply has a module that draws nothing.
@@ -529,7 +267,7 @@ public partial class FlightController : Node3D
     private readonly StuntRunControl _run = new();
     // AutoRespawnDue as a delegate built once: an instance method group would allocate one per call.
     private readonly Func<float, bool> _autoRespawnDue;
-    // CrashRuntime as a deferred read, so the propeller slot forces an armed rig only on a change.
+    // CrashRig.Runtime as a deferred read, so the propeller slot forces an armed rig only on a change.
     private readonly Func<AnimRuntime?> _rigOnDemand;
 
     // This seat's keymap and every reader of its devices, polled once per rendered frame.
@@ -569,6 +307,9 @@ public partial class FlightController : Node3D
     private Basis _spawnAttitude;
     private float _spawnThrottle = FallbackSpawnThrottle;
     private float _spawnSpeed = FallbackSpawnSpeed;
+
+    // The start-circle place the running count walks to, null for the spawn pose's straight walk.
+    private StartCirclePlace? _walkCircle;
     private float _throttle;                     // the live lever (+0x128), slewing toward the next
     private float _throttleSetting;              // the commanded lever (+0x124) the controls write
     private float _leverGap;                     // commanded minus live, read before this step's slew
@@ -600,15 +341,7 @@ public partial class FlightController : Node3D
     private bool _recenterPrev;                  // previous frame's RecenterHeadset state (edge detection)
     private bool _headlightPrev;                 // previous frame's headlight switch (edge detection)
     private XrChase? _headset;                   // Headset's backing field, handed to each camera Setup builds
-    // The built parent, pose and visibility of every node the death defs play on, captured before
-    // the first crash. That covers the airframe, the wreck and the adopted eject pilot. A
-    // RESET_STATE re-poses only what it names, so Respawn undoes the rest from this. Bound with the
-    // rest of the crash rig.
-    private IReadOnlyList<(Node3D Node, Node3D? Parent, Transform3D RestPose, bool Visible)>? _crashRestStates;
-    private AnimRuntime? _crashRuntime;          // the bound rig; reached through CrashRuntime, which forces the build below
-    private Node3D? _crashAnchor;                // the rig's `player` anchor, bound with it
     private Node3D? _viewCameraProxy;            // the rig-local `camera1`; see EnsureViewCameraProxy
-    private Action? _pendingCrashRig;            // a rig armed but not built yet; see ArmPendingCrashRig
     private IWorldQuery? _worldQuery;             // the sweep/ray seam; bound in Bind, lazy for bare test rigs
     private AircraftContactResolver? _contacts;   // the contact rules; lazy, over the same seam
     private IFlightInputSource? _inputSource;     // which stick flies this aircraft; bound in Bind, lazy for bare test rigs
@@ -616,14 +349,14 @@ public partial class FlightController : Node3D
     private float _grazeReactionCooldown;        // s left before the next touchdown_* reaction
     private int _projectileHitsLogged;           // verification breadcrumb: the first few hits log
     private int _cannonHitsLogged;               // the same for the cannon cues; see LogsCannonHit
-    private FireControl? _fire;                  // the fire-control state machine; built in _Ready with the loadout
-    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // the firable gun groups in _fire's slot order (muzzle nodes, live ammo)
+    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // firable gun groups in Fire's slot order
     private GunAimSlot[][] _aimSlots = Array.Empty<GunAimSlot[]>(); // per _firableGuns group, one slot per muzzle, B2's assist state
     private bool _aimLoggedFirst;                // verification breadcrumb: the assist's first snap logs once
     private bool _aimListsLogged;                // verification breadcrumb: the candidate list sizes log once
     private bool _groundBlowLoggedFirst;         // verification breadcrumb: ground blow's first repelling hit
     private bool _gunLoopOn;                     // the firing loop sound is currently playing
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
+    private bool _nitroLoopOn;                   // NitroLoop's backing field, set only by a step that ran the nitro
     private bool[] _gunLoggedFirst = Array.Empty<bool>(); // verification breadcrumb: each group logs its first live round once
     private int _rocketsLaunched;                // verification breadcrumb: the first few launches log their pylon
     private int? _team;                          // Team's backing field, null until overridden (B7)
@@ -660,9 +393,10 @@ public partial class FlightController : Node3D
     public FlightController()
     {
         Renamed += () => _nodeName = null;
-        _controls = new SeatControls(() => PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
-        _rumble = new PadRumble(() => PadDevices, _controls.Profile.Device);
-        _rigOnDemand = () => CrashRuntime;
+        _controls = new SeatControls(() => Seat.PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
+        _rumble = new PadRumble(() => Seat.PadDevices, _controls.Profile.Device);
+        CrashRig = new CrashRig(_lifecycle);
+        _rigOnDemand = () => CrashRig.Runtime;
         _contactSweep = new AircraftContactSweep(() => World);
         _autoRespawnDue = AutoRespawnDue;
         Look = new SeatLook(_controls.Seat, _controls.PadHalf, Mouse);
@@ -674,7 +408,7 @@ public partial class FlightController : Node3D
             return _controls.Seat.Held(InputAction.Pause);
         });
         Dressing = new FirstPersonDressing(_pilotHud);
-        TargetInput = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
+        Targeting = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
         Acquisition = new GunnerAcquisition(this, () => new AcquiringShooter(
             ShooterId: PlayerIndex,
             Team: Team,
@@ -682,11 +416,11 @@ public partial class FlightController : Node3D
             Forward: NoseDirection,
             AttackRange: Pilot?.Machine?.AttackRange ?? 2000f,   // a machine's own unset default
             StructBias: Stats?.AiStructBias ?? 0f,
-            Pools: Projectiles,
+            Pools: Weapons.Projectiles,
             Structures: Destructibles,
-            Loadout: Loadout,
+            Loadout: Weapons.Loadout,
             Rocketeer: Pilot?.Rocketeer,
-            InfiniteAmmo: InfiniteAmmo));
+            InfiniteAmmo: Weapons.InfiniteAmmo));
         _aiWeapons = new AiWeaponsDrive(Acquisition);
     }
 
@@ -754,6 +488,10 @@ public partial class FlightController : Node3D
     /// off their roster plans.</summary>
     public int? Group { get; set; }
 
+    /// <summary>This seat's place on a race's start circle, which an opening count walks to
+    /// (<see cref="BeginStartCount"/>). Null outside a race.</summary>
+    public StartCirclePlace? OpeningCircle { get; set; }
+
     /// <summary>This aircraft carries the mission's objective marker (the roster block's own
     /// <c>aiv</c> slot 37, the original's entity <c>+0x4d</c>), so its ordinary candidate sorts
     /// ahead of every enemy on the Enemy cycle instead of a second synthetic one standing beside
@@ -768,6 +506,10 @@ public partial class FlightController : Node3D
     /// <summary>The resolved category half of that marker's line 1 (slot 39, "Follow"), or
     /// null.</summary>
     public string? ObjectiveCategory { get; set; }
+
+    /// <summary>The message id <see cref="ObjectiveCategory"/> was resolved from, what colours the
+    /// marker.</summary>
+    public CategoryId ObjectiveCategoryId { get; set; }
 
     /// <summary>The name line a pane on a given team reads on this aircraft's marker while a mode
     /// tags it. Null falls back to <see cref="PilotName"/>, then the airframe's own name. A flag
@@ -793,6 +535,7 @@ public partial class FlightController : Node3D
             if (!value)
             {
                 _heldPinned = false;   // a later re-hold pins wherever the plane is then
+                Nitro.DropEngineCalls(); // chokes taken during the hold are dropped when it ends
             }
         }
     }
@@ -806,14 +549,18 @@ public partial class FlightController : Node3D
     /// <see cref="Setup"/> included. The suites read it to tell a handoff from a respawn.</summary>
     public int RespawnCount { get; private set; }
 
-    /// <summary>The pylon the hardpoint selector points at, or -1 before fire control is built.
-    /// </summary>
-    public int SelectedPylon => _fire?.SelectedPylon ?? -1;
-
     /// <summary>Seconds left on this aircraft's engine-dead timer, zero when the engine runs. The
     /// choker's one observable, since nothing else on that path changes (see
     /// <see cref="TryChokeEngine"/>).</summary>
     public float EngineDeadRemainingS => _model.EngineDeadRemainingS;
+
+    /// <summary>The share of thrust the engine delivers, the flight model's own
+    /// (<see cref="FlightModel.ThrustScale"/>); only a career sortie's damaged engine lowers it.</summary>
+    public float ThrustScale
+    {
+        get => _model.ThrustScale;
+        set => _model.ThrustScale = value;
+    }
 
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
     /// definitions its airframe names for them. The engine-out edges, the death routine and every
@@ -835,71 +582,54 @@ public partial class FlightController : Node3D
 
     /// <summary>This seat's pause key, the screens that silence it and the network sheet that
     /// stands over a running flight. ⚠ P (or gamepad Start) halts the WHOLE simulation, not just
-    /// this plane; the shared <see cref="PauseState"/> decides who may resume.</summary>
+    /// this plane; the shared <see cref="SeatWiring.PauseState"/> decides who may resume.</summary>
     public SeatPause Pause { get; }
 
     /// <summary>What this pilot's own aircraft wears in a first-person view: the body hide, the
     /// interior pass and the panel's needles. Every part is null on a rig built no interior.</summary>
     public FirstPersonDressing Dressing { get; }
 
-    /// <summary>This seat's targeting input: the per-frame scan into <see cref="Targeting"/>, the
+    /// <summary>This seat's targeting input: the per-frame scan into <see cref="SeatTargeting.Selection"/>, the
     /// targeting keys, the spyglass toggle and <c>--target=</c>. It holds the sub-part and objective
     /// feeds a session binds. Stepped on the rendered frame of a human seat with a selection.</summary>
-    public SeatTargeting TargetInput { get; }
+    public SeatTargeting Targeting { get; }
 
     /// <summary>Whether this seat's scores table stands in its pane. Display Scores is held in a race
     /// or a Dogfight, the modes that keep scores. The results board, the pause sheet and photo mode are
     /// all down. The chat lines step aside for it, as the original's handler hides them.</summary>
-    public bool ScoresShown => IsHumanPiloted && (Race != null || Match != null)
-        && Race is not { Ended: true } && Match is not { Completed: true }
+    public bool ScoresShown => IsHumanPiloted && Modes.KeepsLiveScores
         && !Pause.Silenced && !Pause.SheetOverFlight
-        && (DebugHoldScores || _controls.Seat.Held(InputAction.DisplayScores));
+        && (Modes.DebugHoldScores || _controls.Seat.Held(InputAction.DisplayScores));
+
+    /// <summary>This seat's links to the session's modes: the stunt run, the race or Dogfight it sits
+    /// in, their boards, and the session's rerun and restart.</summary>
+    public SeatModes Modes { get; } = new();
+
+    /// <summary>This aircraft's weapons: the fit, the pool it fires into, the turret gunners and the
+    /// fire-control state machine this node builds in <c>_Ready</c> and steps.</summary>
+    public AircraftWeapons Weapons { get; } = new();
+
+    /// <summary>What this aircraft shows and sounds like beyond its model: audio, wobble, animated
+    /// parts, smoke and speed cues, livery and damage visuals.</summary>
+    public AircraftPresentation Presentation { get; } = new();
+
+    /// <summary>What the session wires into the seat that flies this aircraft: its devices, its HUD
+    /// parent, its pause, its starting view and four process-wide controls.</summary>
+    public SeatWiring Seat { get; } = new();
 
     /// <summary>The AI gunner's target acquisition: the decoded hold and the four-pool sweep behind
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
     /// <see cref="AiGunner.Target"/>.</summary>
     public GunnerAcquisition Acquisition { get; }
 
-    /// <summary>The Auto Head Turn option this seat flies under, or null for the scripted default;
-    /// the pause's preferences write it live (<see cref="SeatLook.AutoHeadTurn"/>).</summary>
-    public bool? AutoHeadTurn
-    {
-        get => Look.AutoHeadTurn;
-        set => Look.AutoHeadTurn = value;
-    }
-
-    /// <summary>The session's feed of zeppelin sub-parts this seat's target cycle offers
-    /// (<see cref="SeatTargeting.SubParts"/>).</summary>
-    public Action<List<AimCandidate>>? TargetSubParts
-    {
-        get => TargetInput.SubParts;
-        set => TargetInput.SubParts = value;
-    }
-
-    /// <summary>The session's feed of objectives this seat's target cycle offers
-    /// (<see cref="SeatTargeting.Objectives"/>).</summary>
-    public Action<List<AimCandidate>>? TargetObjectives
-    {
-        get => TargetInput.Objectives;
-        set => TargetInput.Objectives = value;
-    }
-
-    /// <summary>The target <c>--target=</c> names for this seat's first selection
-    /// (<see cref="SeatTargeting.InitialTarget"/>).</summary>
-    public string? InitialTarget
-    {
-        get => TargetInput.InitialTarget;
-        set => TargetInput.InitialTarget = value;
-    }
-
     /// <summary>The two propeller defs this airframe names, spin then stop, which its crash rig binds
     /// beside the death defs (<see cref="PropellerSlot.SpinAnim"/>).</summary>
     public string[] PropellerAnims => new[] { Propellers.SpinAnim, Propellers.StopAnim };
 
-    /// <summary>The view this pilot has selected, live. Falls back to <see cref="PinnedViewMode"/>
+    /// <summary>The view this pilot has selected, live. Falls back to <see cref="SeatWiring.PinnedViewMode"/>
     /// before <see cref="Setup"/> has built a camera, and reads Chase on an AI rig, which has
     /// none.</summary>
-    public PilotViewMode ViewMode => _cam?.ViewMode ?? PinnedViewMode;
+    public PilotViewMode ViewMode => _cam?.ViewMode ?? Seat.PinnedViewMode;
 
     /// <summary>Whether this pilot is in one of the two first-person views, the session's feed for
     /// the anim data's <c>PLAYER_1ST_PERSON</c> condition (id 120).</summary>
@@ -912,8 +642,7 @@ public partial class FlightController : Node3D
     public bool CockpitView => ViewMode == PilotViewMode.Cockpit;
 
     /// <summary>The one head every view of this pilot's aircraft is placed by, or null on an AI rig,
-    /// which has no camera. Read by the suites: the angles it has settled at and the elevation floor
-    /// the last placed frame handed it are what say which view's law ran.</summary>
+    /// which has no camera. Read by the suites: the angles it has settled at say which view's law ran.</summary>
     public HeadLook? Head => _cam?.Head;
 
     /// <summary>This pilot's camera controller, or null on an AI rig. The VR seat reads what its
@@ -943,59 +672,28 @@ public partial class FlightController : Node3D
     /// that wants a name falls back to the node's.</summary>
     public PlaneStats? Stats => _model?.Stats;
 
+    /// <summary>Whether the pilot got out of the last down, decided once just before
+    /// <see cref="Downed"/> fires, so the death cry and the career's result read one fact. The rule
+    /// is <see cref="AircraftLifecycle.Bails"/>, rolled on <see cref="Rng.Bail"/>.</summary>
+    public bool BailedOut { get; private set; }
+
+    /// <summary>The weapon whose round brought down the last down, set just before
+    /// <see cref="Downed"/> fires as <see cref="BailedOut"/> is; null for a crash or a remote kill.
+    /// The career's weapon-kill bonus reads it beside the killer.</summary>
+    public WeaponDef? KillingWeapon { get; private set; }
+
     /// <summary>This pane's HUD message stack, where the session posts the kill line. Null until
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
     public HudMessages? MessageStack => _pilotHud.MessageStack;
 
-    /// <summary>The data-driven crash: a per-player <see cref="AnimRuntime"/> bound to this plane's
-    /// scoped crash subtree, advancing itself in its own <c>_Process</c>. Plays the compiled crash
-    /// def the struck surface selects; see this module's entry in docs/architecture.md. Bound by
-    /// <c>WorldEffectsFactory</c> through <see cref="BindCrashRig"/> for every flown plane; null
-    /// only when the crash program/scene were unavailable, and the plane then just hides.</summary>
-    public AnimRuntime? CrashRuntime
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _crashRuntime;
-        }
-    }
+    /// <summary>This aircraft's crash rig: the runtime its crash and destroy defs play on, armed or
+    /// bound by the assemblers and forced by every reader.</summary>
+    public CrashRig CrashRig { get; }
 
-    /// <summary>The node the crash definition anchors to (its <c>player</c> anim-root), passed to
-    /// <see cref="AnimRuntime.Play"/> on a crash. Bound with <see cref="CrashRuntime"/>.</summary>
-    public Node3D? CrashAnchor
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _crashAnchor;
-        }
-    }
-
-    /// <summary>Whether this aircraft's crash rig has been armed but not yet built, a spawn that
-    /// handed the build to a frame-budgeted pump. Observation only: every reader of the rig itself
-    /// forces the build, so nothing outside the pump has to ask.</summary>
-    public bool CrashRigPending => _pendingCrashRig != null;
-
-    /// <summary>The crash-def vector the struck surface id indexes, the original's own selection
-    /// mechanism (see <see cref="SurfaceDefTable"/>). Built from the bound crash program, so it
-    /// knows which slots name a def this install actually ships. The selection is
-    /// <see cref="AircraftLifecycle"/>'s, which holds the table; null when no crash rig was
-    /// built, and the plane then just hides on a crash.</summary>
-    public SurfaceDefTable? CrashDefs
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _lifecycle.CrashDefs;
-        }
-    }
-
-    /// <summary>The def the last <see cref="Crash"/> selected off <see cref="CrashDefs"/>,
-    /// <c>player_crash_*</c> on a human rig, <c>ai_crash_*</c> on an AI plane, null before any
-    /// crash or when no crash rig was built. The prefix names the family, so a suite (or a log
-    /// reader, the CRASH line prints the same value as <c>def=</c>) can pin which family
-    /// fired.</summary>
+    /// <summary>The def the last <see cref="Crash"/> selected off <see cref="CrashRig.Defs"/>:
+    /// <c>player_crash_*</c> on a human rig, <c>ai_crash_*</c> on an AI plane. It is null before any
+    /// crash or when no crash rig was built. The prefix names the family, so a suite can pin which
+    /// family fired (the CRASH line prints the same value as <c>def=</c>).</summary>
     public string? LastCrashDef => _lifecycle.LastCrashDef;
 
     /// <summary>This seat's respawn rule: its crash timer, the wait for Fire Guns, who places the
@@ -1027,7 +725,7 @@ public partial class FlightController : Node3D
     /// <summary>Whether R, pad Y or the armed timer would bring this pilot back once crashed. The
     /// crashed step and the HUD's respawn prompt both read this one answer, so the prompt cannot
     /// offer a respawn the step refuses.</summary>
-    public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !RaceRefusesRespawn;
+    public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !Modes.RaceRefusesRespawn;
 
     /// <summary>An aircraft that has been BUILT but held completely out of the session, not
     /// stepped, drawn, collidable, hittable, or a targeting candidate. The original's wave
@@ -1075,9 +773,9 @@ public partial class FlightController : Node3D
     /// consumer that tests <see cref="Crashed"/> alone silently sees inert aircraft.</summary>
     public bool InPlay => _lifecycle.InPlay;
 
-    /// <summary>Whether a weapon may reach this aircraft: in play and not <see cref="Racing"/>. The
+    /// <summary>Whether a weapon may reach this aircraft: in play and not <see cref="SeatModes.Racing"/>. The
     /// body's layer and the projectile pool's fuse, blast and tangler walks read it.</summary>
-    public bool Shootable => InPlay && !Racing;
+    public bool Shootable => InPlay && !Modes.Racing;
 
     /// <summary>Another machine flies this airframe and this one only shows it
     /// (<see cref="RemotePoses"/>). While set the sim step reads no device and runs no
@@ -1086,6 +784,12 @@ public partial class FlightController : Node3D
     /// would move a pose whose owner is elsewhere. What hangs off the aeroplane is untouched: it
     /// is hit, damaged, heard, drawn, marked and crashed exactly as a local one is.</summary>
     public bool RemoteOwned => RemotePoses != null;
+
+    /// <summary>The <c>snd_nitro</c> loop this step's own audio plays, sent so a remote copy sounds
+    /// it in turn. A person's cockpit sustain runs while the boost animation is alive; an AI's
+    /// positional loop is keyed by the state machine's calls. False on a step that ran no nitro
+    /// (a wreck, a held seat, a start count), whose loop the owner has stopped or frozen.</summary>
+    public bool NitroLoop => _nitroLoopOn;
 
     /// <summary>Whether a person's contact rule decides this plane's contacts: the airframe sweep, no
     /// doom on a world contact, and the bounce. True for a person and for a bot seat, whose hull
@@ -1101,6 +805,9 @@ public partial class FlightController : Node3D
     /// <summary>The flight model's world velocity, m/s, the assist's intercept solve needs it, and
     /// so does the shooter's own subtraction to relative velocity.</summary>
     public Vector3 WorldVelocity => _model.VelocityDir * _model.Speed;
+
+    /// <summary>Whether <see cref="Setup"/> has given it a flight model; a bare harness pilot has none.</summary>
+    public bool HasModel => _model != null;
 
     /// <summary>The nose axis off the SIM attitude (the render half may hold an interpolated
     /// frame), what the AI gunner's quick-draw cones project fore and aft from.</summary>
@@ -1161,23 +868,14 @@ public partial class FlightController : Node3D
 
     // Whether the keyboard reaches this seat's controls this frame: a keyboard seat whose keys no
     // chat line is holding.
-    private bool KeyboardFlies => UseKeyboard && KeyboardHeld?.Invoke() != true;
+    private bool KeyboardFlies => Seat.UseKeyboard && Seat.KeyboardHeld?.Invoke() != true;
 
     // The director's hold, widened to the whole seat while a network pause sheet is up.
     private FlightControlHold EffectiveHold => Pause.SheetOverFlight ? FlightControlHold.All : ControlHold;
 
-    // The solo scoreboard's end: it shows over the finish pose and takes R as a rerun. Keyed on the
-    // board itself rather than a flag of its own. The board is what these rules belong to.
-    // ⚠ Instant Action builds no scoreboard. Its pilot flies on through the ending's hold as the
-    // original's does, so a finished run there must not stop the aircraft.
-    private bool SoloBoardHolds => Stunt is { AllComplete: true } && Race == null && Scoreboard != null;
-
     // Whether the respawn control splits into a tap and a hold. A seat whose return somebody else
     // grants keeps the one press it asks with.
-    private bool StuntRespawnSplits => Stunt != null && Rule.Placement is not ReturnPlacement.AskHost;
-
-    // A race's final run, which offers no respawn of any kind.
-    private bool RaceRefusesRespawn => Race is { MayRespawn: false };
+    private bool StuntRespawnSplits => Modes.Stunt != null && Rule.Placement is not ReturnPlacement.AskHost;
 
     // Which stick flies this aircraft: set in Bind, and lazy here too so a bare test rig that
     // never binds still gets one, off whichever of _holdSegments/Pilot it already set (Decision 8,
@@ -1244,7 +942,7 @@ public partial class FlightController : Node3D
         Propellers.Bind(model.Stats);
         _viewCamera = camera;
         _cam = camera != null
-            ? new CameraController(camera, camParams, _controls.Seat.Held, Look.PinnedView, PinnedViewMode, cockpitCameraOffset)
+            ? new CameraController(camera, camParams, _controls.Seat.Held, Look.PinnedView, Seat.PinnedViewMode, cockpitCameraOffset)
             : null;
         // C22: the idle branch of the shared head-look law, set once here, since Head lives for
         // the controller's whole life and _model (captured by the closure) is reassigned by every
@@ -1279,22 +977,22 @@ public partial class FlightController : Node3D
         if (IsHumanPiloted)
         {
             // Explicit rather than Godot's implicit default of 1: the sun wash draws just above this
-            // (UI.Boards.HudLayers.SunWash), so the HUD's own layer is deliberate, not incidental.
-            var canvas = new CanvasLayer { Layer = UI.Boards.HudLayers.Hud };
+            // (Display.HudLayers.SunWash), so the HUD's own layer is deliberate, not incidental.
+            var canvas = new CanvasLayer { Layer = Display.HudLayers.Hud };
             _hudCanvas = canvas;
             canvas.Name = "hud";
             // ⚠ The message stack takes a layer of its own, never the HUD's. The crash camera hides
             // the HUD outright, and the original's stack is up over that cut, showing the crash
             // notice the impact posted.
-            var messages = new CanvasLayer { Layer = UI.Boards.HudLayers.Hud, Name = "hud_messages" };
+            var messages = new CanvasLayer { Layer = Display.HudLayers.Hud, Name = "hud_messages" };
             _messageCanvas = messages;
             // The two board-adjacent readouts this node still owns take their z-order slots inside
             // the pilot HUD's own order, so they are handed to it rather than added around it.
-            _pilotHud.Attach(canvas, messages, VersusStatusLine, Scoreboard);
+            _pilotHud.Attach(canvas, messages, Modes.VersusStatusLine, Modes.Scoreboard);
             // Splitscreen parents the HUD into this player's SubViewport so it draws in that pane
             // only (and scales off the pane's height); single player keeps it on this node.
-            (HudParent ?? this).AddChild(canvas);
-            (HudParent ?? this).AddChild(messages);
+            (Seat.HudParent ?? this).AddChild(canvas);
+            (Seat.HudParent ?? this).AddChild(messages);
         }
         if (DebugCollision)
             _contactSweep.ShowProbe(this);
@@ -1306,7 +1004,7 @@ public partial class FlightController : Node3D
             AddChild(Body);
             // ⚠ Register even an INERT plane: ApplyPresence keeps it off the aircraft layer, not
             // exclusion from this roster (the pool's fuse/blast passes walk it and read InPlay).
-            Projectiles?.RegisterAircraft(Body);
+            Weapons.Projectiles?.RegisterAircraft(Body);
         }
         // Setup's Respawn ran before this node was in the tree, so Body did not exist to switch
         // off then: re-assert an inert airframe's presence now that it does.
@@ -1314,17 +1012,17 @@ public partial class FlightController : Node3D
         SnapCamera();
 
         // One firing-state slot per firable gun group (turrets excluded, built inert).
-        if (Loadout != null)
+        if (Weapons.Loadout != null)
         {
             var firable = new List<GunGroup>();
-            foreach (var g in Loadout.FirableGuns)
+            foreach (var g in Weapons.Loadout.FirableGuns)
             {
                 firable.Add(g);
             }
             _firableGuns = firable.ToArray();
             int n = _firableGuns.Length;
             // --ammo=N wins over weapons.gunAmmoCap so the knob survives --det, which drops config.json.
-            int gunCap = AmmoCapOverride ?? Config.GetInt("weapons.gunAmmoCap", GunAmmoCapDefault);
+            int gunCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.gunAmmoCap", AircraftWeapons.GunAmmoCapDefault);
             if (gunCap > 0)
             {
                 foreach (var g in _firableGuns)
@@ -1334,10 +1032,10 @@ public partial class FlightController : Node3D
                 }
             }
             // weapons.ordnanceCap / --ammo=N: the pylon equivalent of the gun cap above, same pattern.
-            int ordnanceCap = AmmoCapOverride ?? Config.GetInt("weapons.ordnanceCap", OrdnanceCapDefault);
+            int ordnanceCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.ordnanceCap", AircraftWeapons.OrdnanceCapDefault);
             if (ordnanceCap > 0)
             {
-                foreach (var h in Loadout.Hardpoints)
+                foreach (var h in Weapons.Loadout.Hardpoints)
                 {
                     h.Capacity = Mathf.Min(h.Capacity, ordnanceCap);
                     h.Ammo = h.Capacity;
@@ -1345,8 +1043,8 @@ public partial class FlightController : Node3D
             }
             // The state machine sees the loadout through its node-free slot views; --gun-select
             // (0-based group index, clamped) seeds its cursor.
-            _fire = new FireControl(_firableGuns, Loadout.Hardpoints,
-                AutoFireRockets, InfiniteAmmo, InitialGunSelect, Loadout.PylonStepOrder);
+            Weapons.Fire = new FireControl(_firableGuns, Weapons.Loadout.Hardpoints,
+                Weapons.AutoFireRockets, Weapons.InfiniteAmmo, Weapons.InitialGunSelect, Weapons.Loadout.PylonStepOrder);
             _gunLoggedFirst = new bool[n];
 
             // One aim-assist slot per muzzle, seeded to "no assist" (both directions local
@@ -1370,36 +1068,38 @@ public partial class FlightController : Node3D
                 _aimSlots[gi] = slots;
             }
 
-            _pilotHud.BindWeaponGauges(n, Loadout.Hardpoints.Count);
+            _pilotHud.BindWeaponGauges(n, Weapons.Loadout.Hardpoints.Count);
         }
     }
 
     /// <summary>Rerun this plane's own run: fresh clock and every zone incomplete, then the
-    /// respawn below at the start, behind <see cref="RerunCount"/> where one is set. A plane with
+    /// respawn below at the start, behind <see cref="SeatModes.RerunCount"/> where one is set. A plane with
     /// no stunt run is simply respawned. Every rerun of a run comes through here: the solo
     /// board's R, the session's rerun and a held respawn. A race refuses it outside its window.</summary>
     public void Rerun()
     {
-        if (Race is { MayStartRun: false })
+        if (Modes.Race is { MayStartRun: false })
             return;
-        Stunt?.Reset();
-        StuntShots?.Reset();
+        Modes.Stunt?.Reset();
+        Modes.StuntShots?.Reset();
         Respawn();
-        if (RerunCount is { } count)
+        if (Modes.RerunCount is { } count)
             BeginStartCount(count);
     }
 
     /// <summary>Starts a start count of <paramref name="phases"/> on this seat now, from the spawn
     /// pose a respawn just set. The aircraft goes to the walk's first point and rides it to that
     /// pose at GO. Until then the controls are held and the run clock stands at zero. A race
-    /// begins every seat on one step for a shared opening count.</summary>
-    public void BeginStartCount(IReadOnlyList<StartCountPhase> phases)
+    /// begins every seat on one step for a shared opening count. <paramref name="onCircle"/> walks
+    /// to <see cref="OpeningCircle"/> instead, where one is set.</summary>
+    public void BeginStartCount(IReadOnlyList<StartCountPhase> phases, bool onCircle = false)
     {
+        _walkCircle = onCircle ? OpeningCircle : null;
         _run.BeginCount(phases);
         PlaceOnStartWalk();
         _simPrev = _simCurr;
         _sweep.Reset();
-        Stunt?.Relocated();
+        Modes.Stunt?.Relocated();
         if (_cam != null && IsInsideTree())
             SnapCamera();
     }
@@ -1416,7 +1116,7 @@ public partial class FlightController : Node3D
     /// so it is offered only where that respawn is.</summary>
     public void ReturnToLastZone()
     {
-        _run.ArmReturn(Stunt);
+        _run.ArmReturn(Modes.Stunt);
         Respawn();
     }
 
@@ -1438,7 +1138,7 @@ public partial class FlightController : Node3D
         }
         var zoneReturn = _run.TakeReturn();
         var (placePos, placeAttitude) = zoneReturn is { } back ? (back.Pos, back.Attitude) : (_spawnPos, _spawnAttitude);
-        Stunt?.Relocated();  // the jump to the new pose is no flight through any gate
+        Modes.Stunt?.Relocated();  // the jump to the new pose is no flight through any gate
         _run.CancelCount(); // a count's walk would drag the aircraft off the pose placed here
         _lifecycle.Respawn();
         (_inputSource as ScriptedInputSource)?.Reset(); // scripted hold sequences restart from the spawn
@@ -1446,37 +1146,18 @@ public partial class FlightController : Node3D
         _lastInput = default;
         Pilot?.ClearStun();  // a fresh airframe never wakes up with its pilot's hands still off
         _model.ClearChoke(); // nor with the last airframe's engine still choked
-        WingLights?.Reset(); // flares off; the cycle restarts from this spawn
-        Surfaces?.Reset();   // control surfaces back to neutral
+        Presentation.WingLights?.Reset(); // flares off; the cycle restarts from this spawn
+        Presentation.Surfaces?.Reset();   // control surfaces back to neutral
         Damage?.Reset();     // every part back to full HP
         _canopyHoles?.Reset(); // pristine glass, which is what reset_bulletholes does at spawn
         _warningShots?.Reset(); // and a fresh airframe's shield, which the constructor arms
         _pilotHud.Reset();   // damage-dial blink timers cleared, no impact line pending
-        Visuals?.Reset();    // torn panels off, healthy twins back, smoke trail cleared
-        Shake?.Reset();      // the crash's wobble stops with the airframe it rocked
-        if (ShakePivot != null)
-            ShakePivot.Rotation = Shake?.Rotation ?? Vector3.Zero;
+        Presentation.Visuals?.Reset();    // torn panels off, healthy twins back, smoke trail cleared
+        Presentation.Shake?.Reset();      // the crash's wobble stops with the airframe it rocked
+        if (Presentation.ShakePivot != null)
+            Presentation.ShakePivot.Rotation = Presentation.Shake?.Rotation ?? Vector3.Zero;
         RestockWeapons();    // full ammo, dry warnings re-armed; the shared pool's rounds fly on
-        // ⚠ The field, not the forcing property: a rig that is still armed has never played
-        // anything, so there is nothing here to undo, and asking for it would build the whole rig
-        // on the frame an aeroplane is placed, which is the frame the deferral exists to spare.
-        if (_crashRuntime != null)
-        {
-            // Hard-stop the played def and re-hide the wreck (its RESET_STATE). Then put back what no
-            // reset event names: the flung pieces, the rotor, and an eject cut short on the seat.
-            _crashRuntime.ResetToBaseState();
-            if (_crashRestStates != null)
-                foreach (var (node, parent, rest, vis) in _crashRestStates)
-                {
-                    if (parent != null && node.GetParent() != parent)
-                        AnimRuntime.Reparent(node, parent);
-                    // ⚠ Only a pose the rig itself wrote. A rig built mid-flight snapshots the
-                    // control surfaces deflected, and their own animator owns them.
-                    if (_crashRuntime.HasPosed(node))
-                        node.Transform = rest;
-                    node.Visible = vis;
-                }
-        }
+        CrashRig.ResetToRest();
         _sweep.Reset();
         _grazeReactionCooldown = 0f;
         _staticCamera = false;   // flying again
@@ -1492,18 +1173,22 @@ public partial class FlightController : Node3D
         Fuel.Fill();
         RespawnCount++;
 
-        // ⚠ The backing field here, never CrashRuntime. Asking would build a still-armed rig on the
-        // placement frame. First setup precedes the rig, so the assembler spins the discs later.
-        Propellers.Respawned(_crashRuntime, PlaneModel);
+        // ⚠ Built, never Runtime. Asking would build a still-armed rig on the placement frame.
+        // First setup precedes the rig, so the assembler spins the discs later.
+        Propellers.Respawned(CrashRig.Built, PlaneModel);
         // A fresh engine has no in-flight plume, and no charge left over from the last airframe.
-        ExhaustSmoke?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
         Nitro.Reset();
+        // The boost animation is gone, so neither loop may outlive it into the start count.
+        Presentation.Audio?.StopNitroLoop();
+        Presentation.EngineAudio?.SoundNitroLoop(false);
         // A tap's return keeps the tank the zone's clear left, so a return is no nitro refill.
         if (zoneReturn?.NitroCharge is { } charge)
             Nitro.RestoreCharge(charge);
         _aiNitroArmed = false;
-        SpeedCue?.Reset();
-        WindStreaks?.Reset();
+        Nitro.ForgetEngine();
+        Presentation.SpeedCue?.Reset();
+        Presentation.WindStreaks?.Reset();
         _model.Reset(placePos, placeAttitude, _spawnSpeed, _throttle);
         _simPrev = _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
         GlobalTransform = _simCurr;
@@ -1527,14 +1212,20 @@ public partial class FlightController : Node3D
     /// Decode: docs/org/multiplayer-rearm.md.</summary>
     public void Rearm()
     {
-        int pylon = _fire?.SelectedPylon ?? -1;
-        Damage?.Reset();
-        Visuals?.Reset();
+        int pylon = Weapons.Fire?.SelectedPylon ?? -1;
+        Repair();
         RestockWeapons();
         if (pylon >= 0)
         {
-            _fire?.SelectPylon(pylon);
+            Weapons.Fire?.SelectPylon(pylon);
         }
+    }
+
+    /// <summary>Every part back to full health and armour with the damage stages off. The load is left alone.</summary>
+    public void Repair()
+    {
+        Damage?.Reset();
+        Presentation.Visuals?.Reset();
     }
 
     /// <summary>The first spawn's propellers, for the assemblers that attach the crash rig after
@@ -1543,7 +1234,7 @@ public partial class FlightController : Node3D
     /// (docs/org/ordnanceTypes.md).</summary>
     public void SpinPropsAtSpawn()
     {
-        if (PlaneModel is { } model && CrashRuntime is { } rig)
+        if (PlaneModel is { } model && CrashRig.Runtime is { } rig)
             Propellers.Spin(rig, model);
     }
 
@@ -1552,40 +1243,6 @@ public partial class FlightController : Node3D
     /// does not fight the fall it was launched into. The rules are
     /// <see cref="AircraftLifecycle.ArmSpawnTimers"/>'s.</summary>
     public void ArmSpawnTimers(bool carrierDrop = false) => _lifecycle.ArmSpawnTimers(carrierDrop);
-
-    /// <summary>Hands this aircraft a crash rig that is not built yet, to be completed by the
-    /// caller's pump or by the first reader of the rig, whichever comes first. Null disarms it.
-    /// ⚠ The delegate must be the whole remaining build: a reader gets no second chance, and an
-    /// aeroplane whose damage model is reachable while its rig is not would take a kill with no
-    /// wreck (docs/org/vehicleDamage.md).</summary>
-    public void ArmPendingCrashRig(Action? finish) => _pendingCrashRig = finish;
-
-    /// <summary>Builds an armed crash rig now, if one is still pending. Called by every accessor of
-    /// the rig and at the head of both damage intakes and the ground contact, so an aircraft is
-    /// never shot at, crashed or destroyed in a state where its rig cannot be reached. Clears the
-    /// arming BEFORE running the build, because the build itself reads those accessors.</summary>
-    public void EnsureCrashRig()
-    {
-        if (_pendingCrashRig is not { } finish)
-        {
-            return;
-        }
-        _pendingCrashRig = null;
-        finish();
-    }
-
-    /// <summary>Binds this plane's crash rig: the runtime its crash and destroy defs play on, the
-    /// def vector a struck surface indexes, and their anchor. Also the built-state snapshot a
-    /// respawn restores. One call rather than four assignments, so a rig cannot be
-    /// half-bound.</summary>
-    public void BindCrashRig(AnimRuntime runtime, SurfaceDefTable? defs, Node3D? anchor,
-        IReadOnlyList<(Node3D Node, Node3D? Parent, Transform3D RestPose, bool Visible)>? restStates)
-    {
-        _crashRuntime = runtime;
-        _crashAnchor = anchor;
-        _lifecycle.CrashDefs = defs;
-        _crashRestStates = restStates;
-    }
 
     /// <summary>Builds this rig's own <c>camera1</c>, the node the canopy-hole overlay poses
     /// AT_NODE, and hands it back. The answer is null on an AI rig, which draws no canopy, and a
@@ -1612,7 +1269,7 @@ public partial class FlightController : Node3D
     /// cue is not doubled.</summary>
     public int OpenCanopyHole(int hole)
     {
-        if (PlaneModel is not { } model || CrashRuntime is not { } rig)
+        if (PlaneModel is not { } model || CrashRig.Runtime is not { } rig)
             return 0;
         // applyReset: false, the same rule every rig play follows. A RESET_STATE here would put the
         // already-open holes back behind the glass, which is reset_bulletholes' job at spawn.
@@ -1660,7 +1317,7 @@ public partial class FlightController : Node3D
             _model.Throttle = opened;
             if (Pilot != null)
                 Pilot.Throttle = opened;
-            ExhaustSmoke?.Reset();
+            Presentation.ExhaustSmoke?.Reset();
         }
     }
 
@@ -1701,7 +1358,7 @@ public partial class FlightController : Node3D
         _model.Throttle = lever;
         if (Pilot != null)
             Pilot.Throttle = lever;
-        ExhaustSmoke?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
         if (reseatWalk)
             Pilot?.Patrol?.Reseat();
     }
@@ -1736,6 +1393,11 @@ public partial class FlightController : Node3D
     /// Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
     public void StageAt(Transform3D? pose)
     {
+        // The original's engine routine keeps a posed out-of-flight player's loop sounding at the
+        // aircraft, heard from the film's camera (cutscenes.md, code 11). The pane's own camera is
+        // the listener: in splitscreen the viewport the rig sits under has none current.
+        Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineAudioCurves.DriveFrom(_model, _model.Boosting),
+            GameClock.Current?.FrameDt ?? (float)GetProcessDeltaTime(), _viewCamera?.GlobalPosition);
         if (pose is { } staged)
         {
             // The model itself, before the first held step pins it at zero: captured once, the
@@ -1749,9 +1411,9 @@ public partial class FlightController : Node3D
 
             _stagedFrom ??= GlobalTransform;
             GlobalTransform = staged;
-            if (ShakePivot != null)
+            if (Presentation.ShakePivot != null)
             {
-                ShakePivot.Visible = true;
+                Presentation.ShakePivot.Visible = true;
             }
 
             if (PlaneModel != null)
@@ -1840,20 +1502,8 @@ public partial class FlightController : Node3D
 
         // The selection, not a frame's pose: a held numpad key or a look-behind is not something a
         // hand-back can read, and the pilot's own view is what the episode owes them back.
-        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Projectiles);
+        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Presentation.Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
     }
-
-    /// <summary>Weapon lab: point the gun selector at a firable gun group (0-based, clamped),
-    /// the programmatic twin of F3 / D-pad Right, which only cycles. Interactively that cycle still
-    /// wins the next time it is pressed; <see cref="InitialGunSelect"/> is the _Ready-time
-    /// equivalent and cannot be re-applied once the rig is built.</summary>
-    public void SelectGunGroup(int index) => _fire?.SelectGunGroup(index);
-
-    /// <summary>Weapon lab: point the hardpoint selector at a pylon (0-based, clamped), the
-    /// programmatic twin of F5. Unlike F5 this lands on an EMPTY pylon too (the lab picks a mount to
-    /// look at, not a mount to fire); the firing path's own armed scan still advances off it when
-    /// the trigger is pulled.</summary>
-    public void SelectPylon(int index) => _fire?.SelectPylon(index);
 
     /// <summary>Photo mode's forward onto <see cref="FlightHud.SetVisible"/>: the session drives it
     /// per rig and holds no HUD of its own.</summary>
@@ -1951,15 +1601,15 @@ public partial class FlightController : Node3D
             return;
         // An armed rig is built before the first round lands, not on the kill: the damage stages
         // this hit may cross play out of it, and its wreck is what the hull becomes.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         // The attacker queue (FUN_004b9770): whoever just shot this pilot goes to the END of the
         // queue `Next Enemy/Objective` walks backwards. The gate is a shooter on a DIFFERENT,
         // non-zero team, so a friendly-fire round records nothing.
-        if (Targeting != null && Projectiles?.RigOfShooter(shooter) is { } attacker
+        if (Targeting.Selection != null && Weapons.Projectiles?.RigOfShooter(shooter) is { } attacker
             && attacker.Team != Team && attacker.Team != AimAssist.NeutralTeam
             && Team != AimAssist.NeutralTeam)
         {
-            Targeting.RecordAttacker(attacker);
+            Targeting.Selection.RecordAttacker(attacker);
         }
         // The incoming-fire cues, gated as the original gates them: a CANNON round (0x004b9e7e) on
         // the pilot's own aeroplane. ⚠ Never dispatch these from the contact path, where a scrape
@@ -2013,7 +1663,7 @@ public partial class FlightController : Node3D
         {
             Log.Info("weapons", $"vehicle health exhausted ({struckPart} last), shot down by {weapon.Id}");
             Destroy(impact, $"gunfire ({weapon.Id})", colliderPart,
-                killer: shooter != ProjectilePool.NoShooter ? shooter : null);
+                killer: shooter != ProjectilePool.NoShooter ? shooter : null, weapon);
             return;
         }
         DamageApplied?.Invoke(this, shooter != ProjectilePool.NoShooter ? shooter : null);
@@ -2032,12 +1682,29 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>The death its owner reported over the wire, played out here. It runs the same
-    /// <see cref="DestroyDef"/>, wreck and camera cut a locally decided kill runs, at this
+    /// <see cref="CrashRig.DestroyDef"/>, wreck and camera cut a locally decided kill runs, at this
     /// machine's own pose. The <paramref name="killer"/> value is the shooter id the owner named,
     /// null for a death with nobody to charge. The <see cref="Downed"/> event still fires. A session that
     /// scores only the seats it owns keeps that from being reported back.</summary>
     public void TakeRemoteDeath(int? killer) =>
         Destroy(_model.Position, "a remote kill", "center", killer);
+
+    /// <summary>A round this copy's owner fired, as its fire event spawns it here. A gun's round
+    /// keeps the copy's positional gun loop sounding for a lease; a rocket or smoke launch keys
+    /// nothing. ⚠ Never run <c>FireControl</c> on a copy for this: it would spawn every round a
+    /// second time.</summary>
+    public void HearRemoteFire(WeaponDef weapon)
+    {
+        if (!RemoteOwned || Crashed || !weapon.IsGun || weapon.LoopedSoundName == null)
+        {
+            return;
+        }
+        // Two round intervals bridge a late event. The floor covers rounds that arrive in
+        // batches at this machine's network poll.
+        float lease = weapon.FireRate > 0f ? Mathf.Max(RemoteGunLeaseFloorS, 2f / weapon.FireRate) : RemoteGunLeaseFloorS;
+        _gunLoopOn = true;
+        Presentation.WeaponAudio?.RenewGunLoop(weapon.LoopedSoundName, lease);
+    }
 
     /// <summary>Plays the damage stages off this copy's ledger once its owner's numbers have been
     /// mirrored into it, as a local intake does after its spend. A copy out of play shows nothing,
@@ -2050,22 +1717,22 @@ public partial class FlightController : Node3D
         if (Damage is not { } damage || !InPlay)
             return false;
         // A stage crossed while the rig is still pending is marked done with nothing played.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         if (damage.IsFull)
         {
             if (wasFull)
                 return false;
-            Visuals?.Reset();
+            Presentation.Visuals?.Reset();
             return true;
         }
 
         if (zonesMirrored)
         {
             foreach (var zone in damage.Zones)
-                Visuals?.OnPartDamage(zone.Def.Name, zone.HealthFraction);
+                Presentation.Visuals?.OnPartDamage(zone.Def.Name, zone.HealthFraction);
         }
 
-        Visuals?.OnHullDamage(damage.SummaryHealthFraction);
+        Presentation.Visuals?.OnHullDamage(damage.SummaryHealthFraction);
         return false;
     }
 
@@ -2101,6 +1768,11 @@ public partial class FlightController : Node3D
             return false;
         bool wasDead = _model.EngineDead;
         _model.ChokeEngine(seconds);
+        // Every choke reaches the original's engine setter, which releases the nitro. Counted
+        // here and made in the nitro step, which clears any edge raised outside it unread. A
+        // remote copy steps no nitro of its own, so it counts none.
+        if (!RemoteOwned)
+            Nitro.CountEngineCall();
         if (!wasDead && _model.EngineDead)
             Log.Info("weapons", $"engine choked on P{PlayerIndex + 1} for {seconds:0.0} s");
         // On the choking frame, as the original's edge sits inside the mask setter itself rather
@@ -2118,7 +1790,7 @@ public partial class FlightController : Node3D
     {
         if (!InPlay || Damage == null || RemoteOwned)
             return;
-        EnsureCrashRig();
+        CrashRig.Ensure();
         var pose = new Transform3D(_model.Attitude, _model.Position);
         string dataPart = PlaneDamage.MapStruckPart("center", pose.AffineInverse() * impact);
         var state = SpendDamage(dataPart, healthDamage, armorDamage);
@@ -2132,21 +1804,31 @@ public partial class FlightController : Node3D
         }
     }
 
-    /// <summary>Arms this plane's own collision-free window, the other half of a ram's grace pair:
-    /// the caller arms its own side and calls this on the struck rig so neither re-resolves the
-    /// overlap they are still in. Kept off <see cref="TakeCollisionHit"/> itself because that
-    /// method's test callers exercise the receiving half alone, with no ram and no grace to arm.</summary>
-    public void ArmCollisionGrace() => _lifecycle.ArmCollisionGrace();
+    /// <summary>Arms this plane's own collision-free window, one half of a ram's grace pair. The
+    /// striker arms both sides, so neither re-resolves the overlap they are still in. Kept off
+    /// <see cref="TakeCollisionHit"/> itself because that method's test callers exercise the
+    /// receiving half alone, with no ram and no grace to arm. The sweep's origin holds here, so the
+    /// first sweep after the grace spans the graced motion. A remote plane holds nothing, since it
+    /// never sweeps here and a hold would stand stale.</summary>
+    public void ArmCollisionGrace()
+    {
+        _lifecycle.ArmCollisionGrace();
+        if (!RemoteOwned)
+            _sweep.Hold(_model.Position);
+    }
 
     /// <summary>One session-simulation flight step: input, flight model, collision, weapons and
     /// the stunt clock.</summary>
     public void SimStep(float dt)
     {
+        // Only AdvanceNitro sets it, so every path that leaves before the nitro step sends none.
+        _nitroLoopOn = false;
         // An inert airframe takes no step at all, no stunt clock, no input, no flight
         // model, no collision sweep, no weapons. Guarded here rather than in the session's loop so
         // every caller (the session simulation or a focused suite) honours it in one place.
         if (Inert)
             return;
+        BreakOffTurn.Clear();
 
         // A remote airframe reads no device at all. The stick that flies it is on another machine,
         // and what crosses the wire is the pose it produced, not the controls behind it.
@@ -2161,7 +1843,7 @@ public partial class FlightController : Node3D
         // The stunt clock starts at GO and stops only at AllComplete or with a halted GameClock. It
         // runs through the crash freeze, a remake-only rule: a crash costs the run the seconds it
         // spends frozen. A start count holds it at zero.
-        _run.StepClock(Stunt, Crashed, RemoteOwned, dt);
+        _run.StepClock(Modes.Stunt, Crashed, RemoteOwned, dt);
 
         // The incoming-fire block's own tick, one interval feeding both cues: the shield charges or
         // drains on the sim clock, and an interval that closed with a hit is what may open a hole.
@@ -2169,31 +1851,37 @@ public partial class FlightController : Node3D
 
         // Race players finish STAGGERED by index, exercising the real one-finishes-while-others-fly
         // path instead of four identical totals landing on frame one.
-        if (DebugCompleteStunt && !_run.Counting && Stunt is { AllComplete: false }
-            && (Race == null || Stunt.Elapsed >= PlayerIndex * DebugFinishStagger))
-            Stunt.DebugCompleteAll(Race != null ? PlayerIndex * 2f : 0f);
+        if (Modes.DebugCompleteStunt && !_run.Counting && Modes.Stunt is { AllComplete: false }
+            && (Modes.Race == null || Modes.Stunt.Elapsed >= PlayerIndex * DebugFinishStagger))
+            Modes.Stunt.DebugCompleteAll(Modes.Race != null ? PlayerIndex * 2f : 0f);
 
         // ⚠ The rematch shortcuts are NOT read here; a results board halts the clock, so this step
         // never runs while one is up. PollResultsShortcuts reads them off the rendered frame. An
         // ended match with no board up yet flies on, as the original's does through its end wait.
-        if (Match is { Completed: true } && PauseState is { Ended: true })
+        if (Modes.Match is { Completed: true } && Seat.PauseState is { Ended: true })
         {
             _simPrev = _simCurr;   // hold the pose, no stale pair left to interpolate
+            RunRemoteNitroDown(dt);
             return;
         }
 
-        if (Race is { Ended: true })
+        if (Modes.Race is { Ended: true })
+        {
+            RunRemoteNitroDown(dt);
             return;
+        }
 
-        if (SoloBoardHolds)
+        if (Modes.SoloBoardHolds)
         {
             _simPrev = _simCurr;   // hold the finish pose, no stale pair left to interpolate
+            RunRemoteNitroDown(dt);
             return;
         }
         _autoRerunIn = AircraftLifecycle.AutoRespawnDelay; // re-armed while the run is live
 
         if (_run.StepCount(dt) is { } cue)
         {
+            RunRemoteNitroDown(dt);
             StepStartCount(cue, dt);
             return;
         }
@@ -2205,8 +1893,8 @@ public partial class FlightController : Node3D
             if (!RespawnOffered)
             {
                 // Otherwise the race would wait on this wreck's run until the final run's cap.
-                if (RaceRefusesRespawn)
-                    Stunt?.Stop();
+                if (Modes.RaceRefusesRespawn)
+                    Modes.Stunt?.Stop();
                 StepWreckFall(dt);
                 return;
             }
@@ -2242,6 +1930,7 @@ public partial class FlightController : Node3D
 
         // Only a step that reads the controls measures a gap; a held or wholly held seat reads none.
         _leverGap = 0f;
+        bool swept = false;   // whether this step's contact sweep ran, which the backstop waits on
 
         // Weapon lab: a HELD airframe skips input/model/collision and re-asserts its pinned pose
         // instead; weapons/gauges/telemetry below run exactly as in flight, through _model.Reset.
@@ -2284,16 +1973,18 @@ public partial class FlightController : Node3D
                 ProbeGroundBlow(ref input);  // reads the pose this step ENTERED with, as the original does
             input.AiGroundBlowScale = !groundBlowReady ? -1f
                 : _lifecycle.PostDropGroundBlowActive ? 0.15f : 1f;
-            input.NearestHumanDistSqM = NearestHumanDistSqM();
+            // #322 research: a race flies the full model everywhere. The far-field plant was the original
+            // game's saving for an aircraft nobody watches, and it flies a racer at top speed off its nose.
+            input.NearestHumanDistSqM = Modes.Racing ? 0f : NearestHumanDistSqM();
             AdvanceNitro(dt);
             input.Boost = Nitro.Boosting;
             _lastInput = input;
             _grazeReactionCooldown -= dt;
-            // The original sweeps on every other step and carries the skipped step's motion into
-            // the next sweep, so the sweep from `prev` covers two steps of motion after a skipped
-            // one. Every contact it resolves spends the pair; nothing else gates the spend.
-            bool onSweepStep = _sweep.Advance(entered, out var prev);
             _lifecycle.TickTimers(dt);
+            // Every other step sweeps, from where the skipped one entered (SweepCadence). ⚠ The
+            // grace suppresses the SWEEP itself, and holds its origin (obj+0xAC, flightModel.md).
+            bool sweeping = _sweep.Advance(entered, out var prev, _lifecycle.CollisionGraceActive);
+            swept = sweeping;
             // A danger-zone run writes the pose off its ribbon in place of the physics, the
             // original's state-5 bypass (FUN_004897c0); the sweep below still runs, as its does.
             if (!IsHumanPiloted && Pilot is { RailPose: { } rail } onRails)
@@ -2311,9 +2002,6 @@ public partial class FlightController : Node3D
             // anti-tunnelling backstop (AircraftContactSweep).
             var to = _model.Position;
             var step = to - prev;
-            // ⚠ The grace window suppresses the SWEEP, not just the damage: while it is live this
-            // plane has no collision at all (obj+0xAC, docs/org/flightModel.md).
-            bool sweeping = onSweepStep && !_lifecycle.CollisionGraceActive;
             ContactReport contact = default;
             Node? hitBody = null;
             ContactConditions striker = default;
@@ -2355,7 +2043,7 @@ public partial class FlightController : Node3D
         // ⚠ The smoke belongs on this clock, never on the rendered frame. The gap it charges from
         // closes only inside this step, so a frame carrying none would charge it twice. Past the
         // pose write above, so the plume emits at this step's pose.
-        ExhaustSmoke?.Update(dt, _leverGap);
+        Presentation.ExhaustSmoke?.Update(dt, _leverGap);
 
         // The AI gunner picks this tick's target, trigger and lead BEFORE the fire step reads them.
         // Only an AI flown here runs it. A remote AI's gunner would draw from the AI stream, and
@@ -2363,26 +2051,26 @@ public partial class FlightController : Node3D
         if (!IsHumanPiloted && !RemoteOwned && Pilot is { Gunner: { } aiGunner } aiPilot)
         {
             _aiWeapons.Step(aiPilot, aiGunner, new AiWeaponsShooter(PlayerIndex, WorldPosition,
-                WorldVelocity, _model.Attitude, Projectiles != null ? _fire : null, SelectedGun(),
-                Loadout, InfiniteAmmo), dt);
+                WorldVelocity, _model.Attitude, Weapons.Projectiles != null ? Weapons.Fire : null, SelectedGun(),
+                Weapons.Loadout, Weapons.InfiniteAmmo), dt);
         }
 
         // Weapons: poll the raw held controls, let FireControl decide (selector edges, fire
         // clocks, ammo draw-down, cues), then perform its outcome against the pool and audio.
         // Off for a remote airframe, whose rounds come from its owner's fire events.
-        if (_fire != null && !RemoteOwned)
+        if (Weapons.Fire != null && !RemoteOwned)
         {
             // The weapon lab flips these on the public fields at runtime (bank switch, toggles;
             // GameSession also sets InfiniteAmmo post-_Ready), mirror them into the machine.
-            _fire.AutoFireRockets = AutoFireRockets;
-            _fire.InfiniteAmmo = InfiniteAmmo;
+            Weapons.Fire.AutoFireRockets = Weapons.AutoFireRockets;
+            Weapons.Fire.InfiniteAmmo = Weapons.InfiniteAmmo;
             var fireInputs = _controls.Selectors(CommandsHeld);
             // A null pool could spawn nothing, feed the triggers as released so no ammo is
             // decided away on rounds that could never fire. An AI pilot's gunner IS its
             // trigger; without one the raw controls (--fire's AutoFire included) decide.
-            fireInputs.FireHeld = Projectiles != null
+            fireInputs.FireHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Gunner is { } g ? g.WantsFire : FirePressed());
-            fireInputs.RocketHeld = Projectiles != null
+            fireInputs.RocketHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Rocketeer is { } r ? r.WantsFire : RocketFirePressed());
             // The assist's forget + catch-up pass (docs/org/aim-assist.md "Per frame"), ticked on
             // the PRE-shot state; must run before a round out this frame restamps last-update.
@@ -2395,9 +2083,13 @@ public partial class FlightController : Node3D
                         _model.Stats.StickyBulletForgetInterval, _model.Stats.StickyBulletCatchupRate);
                 }
             }
-            ApplyFireOutcome(_fire.Step(dt, fireInputs));
+            ApplyFireOutcome(Weapons.Fire.Step(dt, fireInputs));
         }
-        Ordnance?.Update(InfiniteAmmo);   // hide a pylon's mounted rocket the moment it fired its last
+        else if (RemoteOwned)
+        {
+            Presentation.WeaponAudio?.StepLease(dt);
+        }
+        Weapons.Ordnance?.Update(Weapons.InfiniteAmmo);   // hide a pylon's mounted rocket the moment it fired its last
 
         // The carried turret gunners: each tracks and fires on its own, into the same
         // shared pool, under this pilot's shooter id. The crash branch above already returned,
@@ -2408,7 +2100,7 @@ public partial class FlightController : Node3D
         // rounds arrive here as fire events, so running it here too would double every burst.
         if (!RemoteOwned)
         {
-            foreach (var turret in Turrets)
+            foreach (var turret in Weapons.Turrets)
             {
                 turret.SimStep(dt);
                 turretShots += turret.ShotsFired;
@@ -2432,13 +2124,13 @@ public partial class FlightController : Node3D
         // else rocks to the middle aishake def, past its own higher gate (0x0048d1e9).
         if (!IsHumanPiloted && speedRatio > EffectCatalogue.AiOverspeedShakeRatio)
             PlayAiShake(EffectCatalogue.AiShakeAnim);
-        if (Shake != null)
+        if (Presentation.Shake != null)
         {
-            Shake.SetSpeedRatio(IsHumanPiloted ? speedRatio : 0f,
+            Presentation.Shake.SetSpeedRatio(IsHumanPiloted ? speedRatio : 0f,
                 buffet: GraphicsMode.Enhanced && _cam?.Headset == null);
-            Shake.Advance(dt);
-            if (ShakePivot != null)
-                ShakePivot.Rotation = Shake.Rotation;
+            Presentation.Shake.Advance(dt);
+            if (Presentation.ShakePivot != null)
+                Presentation.ShakePivot.Rotation = Presentation.Shake.Rotation;
         }
 
         // The pad's overspeed rattle rides the same gate the wobble's authored min_speed puts on
@@ -2447,23 +2139,33 @@ public partial class FlightController : Node3D
             _rumble.Overspeed(speedRatio > 1f, GameClock.Current?.Time ?? 0.0);
 
         // Stunt run: the gate tests, and a course's touch volumes, against this frame's committed position.
-        Stunt?.Update(_model.Position, Body?.BoundRadius ?? 0f);
-        _run.NoteClears(Stunt?.CompletedCount ?? 0, Nitro.Charge, Nitro.Boosting);
+        Modes.Stunt?.Update(_model.Position, Body?.BoundRadius ?? 0f);
+        _run.NoteClears(Modes.Stunt?.CompletedCount ?? 0, Nitro.Charge, Nitro.Boosting);
 
         // The camera latch reads the same committed position, after the run's own test, so a
         // photograph and the zone it completes land on one frame.
-        StuntShots?.Update(_model.Position);
+        Modes.StuntShots?.Update(_model.Position);
 
         // height over ground for the altimeter's LOW ALT warning: one ray straight
         // down per physics frame (world + map-edge extension colliders)
         _pilotHud.StepAgl(World, _model.Position, Body?.ExcludeSelf);
 
-        // Backstop if the swept ray ever misses. A HELD plane is exempt: the lab parked it there,
-        // and a respawn would fling it off its target. A remote one too, since its placement is
-        // the host's to make.
+        // Backstop if the swept ray ever misses. Held and remote planes never sweep, so neither
+        // is caught: the lab parked one, and the host places the other.
         _sinceUnderMapReport += dt;
-        if (!_held && !RemoteOwned && _model.Position.Y < UnderMapY)
+        // ⚠ Do not test the floor on a step whose sweep did not run. C3's sea is at y = 0, so an
+        // unswept crossing would land here before the owed sweep struck the water.
+        if (swept && _model.Position.Y < UnderMapY)
         {
+            // The original has no backstop. A campaign pilot crashes instead of a free teleport,
+            // so the mission ends on the Downed report as a sea crash's does.
+            if (Rule.CrashesUnderMap)
+            {
+                Log.Warn("flight", $"under-map backstop: {Name} (P{PlayerIndex + 1}) below y={UnderMapY:0} at ({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}), crashed");
+                Crash(_model.Position, "under-map", "center", null);
+                return;
+            }
+
             // ⚠ Rate-limited rather than one line per reset. An aircraft stuck under the map trips
             // this every physics frame, so an ungated print is one console write per frame per
             // plane (docs/verification.md PERF-23); the running count is what says it is a loop.
@@ -2520,13 +2222,14 @@ public partial class FlightController : Node3D
         using var _ = ProcessSiteCost.Enter(ProcessSite.Flight);
         PollInput();
         var clock = GameClock.Current;
-        if (!Inert)
+        // A race's spectating pane keeps R for the board: its finished aeroplane left the world at the handoff.
+        if (!Inert || Spectating)
             PollResultsShortcuts((float)delta);
         // ⚠ Ahead of the inert return, for a rig that HAS a pause key. --debug-spectate flags
         // every human rig inert (GameSession.ApplyDebugSpectate), so swallowing the key here
         // leaves a spectated session with no way to halt the picture at all.
         bool halted = false;
-        if (AllowPause || !Inert)
+        if (Seat.AllowPause || !Inert)
             halted = PollPauseAndHalt(clock);
         PollGraphicsModeToggle();
         PollHudModeCycle();
@@ -2537,6 +2240,7 @@ public partial class FlightController : Node3D
         // Ahead of the inert return too: a downed pilot watching the field still talks to it.
         if (!halted && !Pause.SheetOverFlight)
             PollChatKeys();
+        PollFlightOrders(halted, clock?.FrameDt ?? (float)delta);
         // Nothing left to draw, animate, interpolate or point a camera at while inert.
         if (Inert)
         {
@@ -2638,7 +2342,7 @@ public partial class FlightController : Node3D
                 // as the original does. This arm therefore sits above the look-behind cut below.
                 _cam.StepHead(simDt, !Pause.SheetOverFlight && _cam.BackActive()
                     ? new HeadLookInput(0f, -1f, 0f, 0f, false, ForceSnap: true)
-                    : Look.Read(Pause.SheetOverFlight), HeadLook.FirstPersonElevationFloor);
+                    : Look.Read(Pause.SheetOverFlight));
                 _cam.FirstPersonView(_renderPose, simDt, ControlScheme == Bindings.ControlScheme.Assisted);
                 _cam.ApplyFirstPersonFov();
                 firstPersonPose = true;
@@ -2654,7 +2358,7 @@ public partial class FlightController : Node3D
                 // The one head on the chase floor: the numpad, centre key and mouse swing this view,
                 // and so does the stick in free-look. Otherwise the stick swings the finished chase
                 // pose absolutely (CameraController.PadSwing).
-                _cam.StepHead(simDt, Look.Read(Pause.SheetOverFlight, chase: true), HeadLook.ChaseElevationFloor);
+                _cam.StepHead(simDt, Look.Read(Pause.SheetOverFlight, chase: true));
                 // A headset's chase takes no swing: the player's own head is the look-around.
                 var swing = _cam.Headset == null
                     ? Look.StepChase(simDt, Pause.SheetOverFlight, !_cam.Head.PadRates)
@@ -2670,7 +2374,7 @@ public partial class FlightController : Node3D
                 Look.CutAway();
             // Keyed to the pose this frame actually took, not to the selection, a look-behind
             // puts the camera outside the aircraft and must bring its body back while held.
-            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Projectiles);
+            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Presentation.Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
             _cam.LogView(logged, _model.Position, _model.Attitude);
         }
 
@@ -2681,9 +2385,9 @@ public partial class FlightController : Node3D
         float headingDeg = CompassTape.ReadingDeg(nose);
         // Player target selection: rebuild-then-input, the original's own order, the
         // per-frame candidate pass runs first and a handler then steps the list it just built.
-        if (Targeting != null && IsHumanPiloted)
+        if (Targeting.Selection != null && IsHumanPiloted)
         {
-            TargetInput.Step(Targeting, new TargetingFrame(Projectiles, SurfaceVehicles, Team,
+            Targeting.Step(new TargetingFrame(Weapons.Projectiles, SurfaceVehicles, Team,
                 _model.Position, _model.Attitude, SelectedOrdnance(), InPlay, PlayerIndex,
                 _pilotHud.TargetHud), simDt);
         }
@@ -2692,40 +2396,40 @@ public partial class FlightController : Node3D
         if (!halted && !Crashed)
         {
             float speedFrac = _model.Speed / _model.Stats.FdSpeed;
-            // Zones where the airframe resolves them, the hull pair where it does not: the two
-            // arms the decoded damage-state test itself has, so nothing here picks between them.
-            float healthFrac = Damage?.WorstHealthFraction ?? 1f;
+            // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
+            // damage-state test's own two arms, so nothing here picks between them.
+            float healthFrac = Damage?.EngineHealthFraction ?? 1f;
             // One drive for both paths: the original runs ONE per-frame routine for the player and
             // every AI vehicle, so the two must never read the airframe differently.
             var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);
             // Keyed to the SELECTED view (D31), not the per-frame pose the camera actually took,
             // the original's swap is a camera-mode gate, and a held numpad key or look-behind is a
             // pose, not a mode change (⚠ table row 2 traces the analogous head-look case).
-            Audio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
+            Presentation.Audio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
                 EngineAudioCurves.SelectsCockpitLoop(ViewMode));
-            EngineAudio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead);
-            if (SpeedCue != null && _viewCamera != null)
+            Presentation.EngineAudio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead);
+            if (Presentation.SpeedCue != null && _viewCamera != null)
             {
                 var cameraPos = _viewCamera.GlobalPosition;
-                SpeedCue.Update(simDt, _model.Position, _model.Attitude, cameraPos.Y,
+                Presentation.SpeedCue.Update(simDt, _model.Position, _model.Attitude, cameraPos.Y,
                     HeightAboveWorldGround(cameraPos), ViewportAspect(_viewCamera));
             }
             // The enhanced streak field over those wisps. LoadFactorDemand is the pre-clamp
             // demand, an instrument reading with no force term behind it, which is what this is.
-            WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed, speedFrac,
+            Presentation.WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed, speedFrac,
                 _model.LoadFactorDemand);
         }
 
         // Spin the propeller/rotor blur discs: they keep turning even at idle (windmilling)
         // and speed up with throttle. Frozen while crashed or paused (a still disc reads
         // the same at any angle, and freezing it keeps screenshots deterministic).
-        Props?.Advance(simDt, Crashed || halted ? 0f : PropIdleSpin + (1f - PropIdleSpin) * _model.Throttle);
+        Presentation.Props?.Advance(simDt, Crashed || halted ? 0f : PropIdleSpin + (1f - PropIdleSpin) * _model.Throttle);
 
         // Frozen while paused (so a screenshot catches a fixed state) and while crashed.
         if (!Crashed && !halted)
         {
-            WingLights?.Advance(simDt);
-            Surfaces?.Advance(simDt, _lastInput, IsHumanPiloted,
+            Presentation.WingLights?.Advance(simDt);
+            Presentation.Surfaces?.Advance(simDt, _lastInput, IsHumanPiloted,
                 _model.ReverseAuthorityAt(_model.Speed));
             // damage-stage trails need no per-frame feed: the rig runtime's emitters follow
             // their pdpN/prop1 host nodes themselves
@@ -2742,8 +2446,8 @@ public partial class FlightController : Node3D
             pool.UnregisterAircraft(Body);
         // A rolled-back aircraft never ran _Ready, so no canvas holds the readouts built for it.
         _pilotHud.DiscardUnattached(freeNow);
-        VersusStatusLine = FlightHud.Loose(VersusStatusLine, freeNow);
-        Scoreboard = FlightHud.Loose(Scoreboard, freeNow);
+        Modes.VersusStatusLine = FlightHud.Loose(Modes.VersusStatusLine, freeNow);
+        Modes.Scoreboard = FlightHud.Loose(Modes.Scoreboard, freeNow);
         if (_hudCanvas != null && GodotObject.IsInstanceValid(_hudCanvas))
         {
             Discard(_hudCanvas, freeNow);
@@ -2754,17 +2458,17 @@ public partial class FlightController : Node3D
             Discard(_messageCanvas, freeNow);
             _messageCanvas = null;
         }
-        SpeedCue?.Dispose(freeNow);
-        SpeedCue = null;
-        if (WindStreaks is { } streaks && GodotObject.IsInstanceValid(streaks))
+        Presentation.SpeedCue?.Dispose(freeNow);
+        Presentation.SpeedCue = null;
+        if (Presentation.WindStreaks is { } streaks && GodotObject.IsInstanceValid(streaks))
             Discard(streaks, freeNow);
-        WindStreaks = null;
-        Race?.Remove(PlayerIndex);
-        Race = null;
-        SmokeScreens = null;
-        PauseState = null;
-        TargetInput.SubParts = null;
-        TargetInput.Objectives = null;
+        Presentation.WindStreaks = null;
+        Modes.Race?.Remove(PlayerIndex);
+        Modes.Race = null;
+        Weapons.SmokeScreens = null;
+        Seat.PauseState = null;
+        Targeting.SubParts = null;
+        Targeting.Objectives = null;
 
         static void Discard(Node node, bool freeNow)
         {
@@ -2840,8 +2544,8 @@ public partial class FlightController : Node3D
     // A level read: the command arm engages on pressed-or-held and ignores it otherwise.
     private bool NitroPressed() => AutoNitro || ReadLatched(InputAction.Nitro);
 
-    // The nitro lifecycle for this step, in the original's order: the command arm (human key,
-    // or the AI's nitro-flagged maneuver), then the tank, then the edges the flag produced.
+    // The nitro lifecycle for this step, in the original's order: the command arm, then the tank,
+    // then the flag's edges. The AI arm is a nitro-flagged maneuver or engage nitro.
     // Every human pilot takes the player's arms (shake, loop, animation): plan Decision 3.
     private void AdvanceNitro(float dt)
     {
@@ -2849,9 +2553,10 @@ public partial class FlightController : Node3D
         // The step opens by clearing last step's edges, so the arms below can raise this step's
         // and the reads at the bottom still see them.
         Nitro.BeginStep();
+        Nitro.ReplayEngineCalls(engineOut, dt);
         if (IsHumanPiloted)
             Nitro.HumanCommand(NitroPressed(), engineOut, dt);
-        else if (Pilot?.Machine?.Executor is { Maneuver.Nitro: true })
+        else if (Pilot?.Machine is { Executor.Maneuver.Nitro: true } or { NitroClosing: true })
         {
             // One engage per maneuver, the way the maneuver starter fires SetNitro(1) once.
             if (!_aiNitroArmed)
@@ -2864,12 +2569,17 @@ public partial class FlightController : Node3D
             Nitro.AiSet(false, engineOut, dt);
         }
         Nitro.Advance(dt, engineOut);
+        Nitro.KeyLoop(dt);
+        _nitroLoopOn = IsHumanPiloted ? Nitro.BoostAnimAlive : Nitro.LoopKeyedS > 0f;
+        // Engage nitro ends with the boost: the tank's cutoff, a refused engage, or the engine.
+        if (!Nitro.Boosting && Pilot?.Machine is { NitroClosing: true } closer)
+            closer.EndNitroClose("no boost left");
 
         if (Nitro.EngagedThisTick)
         {
             if (IsHumanPiloted)
             {
-                Shake?.NitroEngaged();
+                Presentation.Shake?.NitroEngaged();
                 _rumble.Play(RumbleEvent.NitroStart);
             }
             else
@@ -2879,39 +2589,39 @@ public partial class FlightController : Node3D
             // Play, not PlayWithin. The def's anchor NAME ("warhawk") never resolves in this
             // per-plane index, as with spinprops/stopprops. Play falls back to PlaneModel; PlayWithin does not.
             if (PlaneModel != null)
-                CrashRuntime?.Play("nitro_boost", PlaneModel, applyReset: false);
+                CrashRig.Runtime?.Play("nitro_boost", PlaneModel, applyReset: false);
             Log.Debug("flight", $"nitro engaged charge={Nitro.Charge:0.0}");
         }
-        if (Nitro.ReleasedThisTick && PlaneModel != null && CrashRuntime != null)
+        if (Nitro.ReleasedThisTick && PlaneModel != null && CrashRig.Runtime != null)
         {
             // Unscoped Stop is safe here: this runtime is bound to this one aircraft only
             // (WorldEffectsFactory.BuildFlightCrashRuntime), so every live instance it holds is
             // already this plane's own.
-            CrashRuntime.Stop("nitro_boost");
-            CrashRuntime.Play("nitro_decay", PlaneModel, applyReset: false);
+            CrashRig.Runtime.Stop("nitro_boost");
+            CrashRig.Runtime.Play("nitro_decay", PlaneModel, applyReset: false);
             Log.Debug("flight", $"nitro released charge={Nitro.Charge:0.0}");
         }
         // The re-engage stays refused until the decay INSTANCE ends, which is what the original's
         // completion callback clears its handle on, so the lockout is the def's own length whatever
         // the def says. Never on the releasing tick: nothing completes before it has started.
         else if (Nitro.DecayAnimPlaying
-                 && (CrashRuntime is not { } decayRig
+                 && (CrashRig.Runtime is not { } decayRig
                      || decayRig.AnimStateOf("nitro_decay") != AnimRunning))
         {
             Nitro.DecayFinished();
         }
 
-        if (IsHumanPiloted && Audio != null)
+        if (IsHumanPiloted && Presentation.Audio != null)
         {
             if (Nitro.BoostAnimAlive)
-                Audio.StartNitroLoop();
+                Presentation.Audio.StartNitroLoop();
             else
-                Audio.StopNitroLoop();
+                Presentation.Audio.StopNitroLoop();
         }
         // An AI's loop is positional and keyed, not a sustain: the state machine refreshes it only
         // on the ticks something calls it, which is the engage and the releases after the maneuver.
         else if (!IsHumanPiloted)
-            EngineAudio?.RefreshNitroLoop(Nitro.LoopRefreshedThisTick, dt);
+            Presentation.EngineAudio?.RefreshNitroLoop(Nitro.LoopRefreshedThisTick, dt);
     }
 
     // The AI half of a shake: one of the three `*_aishake` defs on the aircraft's own node. A
@@ -2920,7 +2630,7 @@ public partial class FlightController : Node3D
     // vehicle for all three (FUN_00473430's `+0x6ec`), so a rocking aircraft ignores every request.
     private void PlayAiShake(string anim)
     {
-        if (PlaneModel == null || CrashRuntime is not { } rig)
+        if (PlaneModel == null || CrashRig.Runtime is not { } rig)
             return;
         foreach (var running in EffectCatalogue.AiShakeAnims)
         {
@@ -2945,11 +2655,11 @@ public partial class FlightController : Node3D
             return;
         }
         if (weapon.IsCannon)
-            Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
+            Presentation.Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
         else if (weapon.ShakesCamera && !weapon.HighExplosive)
-            Shake?.ExplosionAt(damageScale);
+            Presentation.Shake?.ExplosionAt(damageScale);
         else
-            Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
+            Presentation.Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
                 (weapon.HealthDamage ?? 0f) * damageScale, weapon.HighExplosive);
     }
 
@@ -2960,7 +2670,7 @@ public partial class FlightController : Node3D
     // Space / gamepad B, the gun trigger (caller drives the fire-rate clock);
     // `--fire` holds it down for unattended runs, and stays outside the latch because no re-entry
     // press put it down. Gamepad B is also the menu's Back, so a pause-sheet dismiss reaches here.
-    private bool FirePressed() => AutoFire || ReadLatched(InputAction.FireGuns);
+    private bool FirePressed() => Weapons.AutoFire || ReadLatched(InputAction.FireGuns);
 
     // F / gamepad A, the rocket trigger. One discrete pull launches one rocket (holding
     // does NOT auto-repeat; only the 1.0 s cooldown gates it), and `--fire-rockets` auto-repeats
@@ -3001,7 +2711,14 @@ public partial class FlightController : Node3D
     internal void HoldActionForTest(InputAction action, bool held)
     {
         PollInput();
-        _controls.StoreForTest(action, held);
+        _controls.StoreForTest(action, ControlValue.Digital(held));
+    }
+
+    // A stick's half axis at `travel`, as a suite drifts one.
+    internal void TiltActionForTest(InputAction action, float travel)
+    {
+        PollInput();
+        _controls.StoreForTest(action, ControlValue.Analogue(travel));
     }
 
     // The tick's two halves as a suite supplies them (SeatControls.ObserveForTest). A headless run
@@ -3033,7 +2750,7 @@ public partial class FlightController : Node3D
     internal FireInputs SelectorInputsForTest() => _controls.Selectors(CommandsHeld);
 
     // The other discrete buttons' readings, for the suite that holds a stick button on each row: the
-    // flyby view's and the throttle's. The targeting rows answer on TargetInput itself.
+    // flyby view's and the throttle's. The targeting rows answer on Targeting itself.
     internal bool FlybyDownForTest() => FlybyDown();
 
     internal float? RequestedThrottleForTest() => _controls.RequestedThrottle();
@@ -3048,7 +2765,7 @@ public partial class FlightController : Node3D
         Vector3 reticleOrigin = default;
         Vector3 reticleNose = default;
         Vector3 inheritedVelocity = default;
-        if (_pilotHud.DrawsReticle && !Crashed && Loadout != null && _fire != null
+        if (_pilotHud.DrawsReticle && !Crashed && Weapons.Loadout != null && Weapons.Fire != null
             && SelectedGun() is { } sel)
         {
             reticleGun = sel;
@@ -3070,14 +2787,15 @@ public partial class FlightController : Node3D
             AvailableLoadFactor = _model.AvailableLoadFactor,
             Stalled = _model.isStalled(),
             AutoLandOffered = AutoLandOffered,
+            AutoLandLeaves = AutoLandLeaves,
             RespawnOffered = RespawnOffered,
             WallDt = wallDt,
             SimDt = simDt,
             DamageSummary = _pilotHud.DrawsTextBlock ? Damage?.Summary() : null,
-            StuntStatusLine = Stunt != null && _pilotHud.NeedsStuntStatusLine ? Stunt.StatusLine() : null,
-            Loadout = Loadout,
-            GunSelect = _fire?.GunSel ?? 0,
-            PylonSelect = _fire?.SelectedPylon ?? 0,
+            StuntStatusLine = Modes.Stunt != null && _pilotHud.NeedsStuntStatusLine ? Modes.Stunt.StatusLine() : null,
+            Loadout = Weapons.Loadout,
+            GunSelect = Weapons.Fire?.GunSel ?? 0,
+            PylonSelect = Weapons.Fire?.SelectedPylon ?? 0,
             NitroInstalled = Nitro.Installed,
             NitroBoosting = Nitro.Boosting,
             NitroChargeFrac = Nitro.ChargeFraction,
@@ -3100,8 +2818,8 @@ public partial class FlightController : Node3D
         // ⚠ Hide the pivot, never the model root: that root is the airframe's own archive node and
         // its visibility is the ACTIVE bit a hookup definition reads.
         // Decode: docs/formats/anim-definitions/cutscenes.md.
-        if (ShakePivot != null)
-            ShakePivot.Visible = InPlay;
+        if (Presentation.ShakePivot != null)
+            Presentation.ShakePivot.Visible = InPlay;
         // The crash paths hide the airframe itself, which is a death state rather than presence;
         // coming back into play is what undoes it.
         if (PlaneModel != null && InPlay)
@@ -3116,11 +2834,11 @@ public partial class FlightController : Node3D
     // gunner all read this one answer.
     private GunGroup? SelectedGun()
     {
-        if (_fire == null || _fire.GunSel < 0 || _fire.GunSel >= _firableGuns.Length)
+        if (Weapons.Fire == null || Weapons.Fire.GunSel < 0 || Weapons.Fire.GunSel >= _firableGuns.Length)
         {
             return null;
         }
-        var g = _firableGuns[_fire.GunSel];
+        var g = _firableGuns[Weapons.Fire.GunSel];
         return g.Muzzles.Count > 0 ? g : null;
     }
 
@@ -3132,12 +2850,12 @@ public partial class FlightController : Node3D
     // The gun selector can never open the gate: no gun in this install authors LOCK_ON.
     private WeaponDef? SelectedOrdnance()
     {
-        if (Loadout is not { Hardpoints.Count: > 0 } fit || _fire == null)
+        if (Weapons.Loadout is not { Hardpoints.Count: > 0 } fit || Weapons.Fire == null)
         {
             return null;
         }
 
-        int pylon = _fire.SelectedPylon;
+        int pylon = Weapons.Fire.SelectedPylon;
         return pylon >= 0 && pylon < fit.Hardpoints.Count ? fit.Hardpoints[pylon].Weapon : null;
     }
 
@@ -3178,7 +2896,7 @@ public partial class FlightController : Node3D
             Self = this,
         };
         var dir = AimAssist.FireDirection(ref slots[mi], scan, _aimCandidates, planeBasis, now,
-            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, LeadingAimAssist);
+            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, Targeting.AimAssistLevel);
         if (found.Found && !_aimLoggedFirst)
         {
             _aimLoggedFirst = true; // verification breadcrumb: the assist found something, once
@@ -3197,15 +2915,15 @@ public partial class FlightController : Node3D
     {
         var inheritVel = _model.VelocityDir * _model.Speed;
         // Built ONCE for this tick's rounds, not per barrel: the same four lists feed every muzzle.
-        if (outcome.GunShots.Count > 0 && Projectiles != null)
+        if (outcome.GunShots.Count > 0 && Weapons.Projectiles != null)
         {
             _aimCandidates.Clear();
             // A racer's rounds reach no aircraft, so its assist must not bend them toward one.
-            if (!Racing)
-                Projectiles.CollectAircraft(_aimCandidates);
+            if (!Modes.Racing)
+                Weapons.Projectiles.CollectAircraft(_aimCandidates);
             SurfaceVehicles?.CollectVehicles(_aimCandidates);
-            Projectiles.CollectTurrets(_aimCandidates);
-            Projectiles.CollectFusedOrdnance(_aimCandidates);
+            Weapons.Projectiles.CollectTurrets(_aimCandidates);
+            Weapons.Projectiles.CollectFusedOrdnance(_aimCandidates);
             if (Destructibles != null)
             {
                 _aimCandidates.AddStructures(Destructibles);
@@ -3234,7 +2952,7 @@ public partial class FlightController : Node3D
             var g = _firableGuns[gi];
             var muzzle = g.Muzzles[mi];
             var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow);
-            Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team);
+            Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team);
             // The assisted direction, not the barrel's. Every other machine spawns the round this
             // machine decided on rather than re-running a scan against its own world.
             WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir);
@@ -3244,7 +2962,7 @@ public partial class FlightController : Node3D
             {
                 // The firing buzz is the player's alone. The original's AI twin of it sits inside
                 // the player branch (0x004b6e13), so it never plays.
-                Shake?.FireBullet(g.Weapon.Caliber ?? 0f);
+                Presentation.Shake?.FireBullet(g.Weapon.Caliber ?? 0f);
                 _rumble.Play(PadRumble.GunFire(g.Weapon.Caliber ?? 0f));
             }
             if (!_gunLoggedFirst[gi])
@@ -3256,23 +2974,23 @@ public partial class FlightController : Node3D
         }
         if (outcome.RocketPylon >= 0)
         {
-            var hp = Loadout!.Hardpoints[outcome.RocketPylon];
+            var hp = Weapons.Loadout!.Hardpoints[outcome.RocketPylon];
             var rocketAim = OrdnanceLaunchDir(IsHumanPiloted, planeBasis, hp.Weapon.Rear,
                 !IsHumanPiloted && Pilot?.Rocketeer is { } launcher ? launcher.LaunchDirWorld : null);
             // The round's target, the second half of `ProjectilePool.SteeringStepRuns`'s gate: a
             // human's own selection, an AI's gunner quarry. A LOCK_ON round holding none never
             // sheds its inherited launch velocity.
-            object? launchTarget = IsHumanPiloted ? Targeting?.Current?.Source : Pilot?.Gunner?.Target;
+            object? launchTarget = IsHumanPiloted ? Targeting.Selection?.Current?.Source : Pilot?.Gunner?.Target;
             // A SMOKE_SCREEN weapon spawns no round: the original's launch branch builds a world
             // object carrying the weapon's TIME instead, and skips the spawn that would have
             // played the FIRE row's sound and animation. Ammo and the fire clock are already spent.
             if (hp.Weapon.SmokeScreenTime is { } screenTime)
             {
-                SmokeScreens?.Lay(this, screenTime);
+                Weapons.SmokeScreens?.Lay(this, screenTime);
             }
             else
             {
-                Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
+                Weapons.Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
                     rocketAim, Team, launchTarget);
             }
             // Sent for a smoke launch too, so every other machine lays the screen behind its copy.
@@ -3287,7 +3005,7 @@ public partial class FlightController : Node3D
             if (_rocketsLaunched < 12)
             {
                 _rocketsLaunched++;
-                Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
+                Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(Weapons.InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
             }
         }
         // Exactly one of the two is built per rig, so both lines run and the null one no-ops: a pilot
@@ -3295,8 +3013,8 @@ public partial class FlightController : Node3D
         if (outcome.GunLoopWanted)
         {
             _gunLoopOn = true;
-            Audio?.StartGunLoop(outcome.GunLoopSound);
-            WeaponAudio?.StartGunLoop(outcome.GunLoopSound);
+            Presentation.Audio?.StartGunLoop(outcome.GunLoopSound);
+            Presentation.WeaponAudio?.StartGunLoop(outcome.GunLoopSound);
         }
         else
         {
@@ -3304,13 +3022,13 @@ public partial class FlightController : Node3D
         }
         if (outcome.GunDryCue)
         {
-            Audio?.PlayEmptyClip();
-            WeaponAudio?.PlayEmptyClip();
+            Presentation.Audio?.PlayEmptyClip();
+            Presentation.WeaponAudio?.PlayEmptyClip();
         }
         if (outcome.RocketDryCue)
         {
-            Audio?.PlayEmptyClip();
-            WeaponAudio?.PlayEmptyClip();
+            Presentation.Audio?.PlayEmptyClip();
+            Presentation.WeaponAudio?.PlayEmptyClip();
             Log.Info("weapons", $"rocket: {Name} dry pull, all pylons empty, empty-clip cue");
         }
     }
@@ -3322,26 +3040,10 @@ public partial class FlightController : Node3D
         return Log.Format($"({p.X:0.00},{p.Y:0.00},{p.Z:0.00})");
     }
 
-    // Every slot back to its full load, the fire clocks and dry warnings reset, the gun loop off.
-    // ⚠ Never clear Projectiles here: it is the session's one shared pool, every pilot's rounds.
+    // Every slot back to its full load and the fire machine reset, with the gun loop off.
     private void RestockWeapons()
     {
-        if (Loadout == null)
-        {
-            return;
-        }
-        // The loadout-wide top-up covers the inert turret groups too, and runs even before _Ready
-        // has built the state machine (Setup's pre-tree Respawn). FireControl.Refill re-tops its
-        // own slots with the same values and resets the machine (clocks, cursors, dry warnings).
-        foreach (var g in Loadout.Guns)
-        {
-            g.Ammo = g.Capacity;
-        }
-        foreach (var h in Loadout.Hardpoints)
-        {
-            h.Ammo = h.Capacity;
-        }
-        _fire?.Refill();
+        Weapons.Restock();
         StopGunLoop();
     }
 
@@ -3350,8 +3052,8 @@ public partial class FlightController : Node3D
         if (!_gunLoopOn)
             return;
         _gunLoopOn = false;
-        Audio?.StopGunLoop();
-        WeaponAudio?.StopGunLoop();
+        Presentation.Audio?.StopGunLoop();
+        Presentation.WeaponAudio?.StopGunLoop();
     }
 
     // One spend through the ledger, the core every hit shares. A struck zone plays its stage and
@@ -3362,11 +3064,11 @@ public partial class FlightController : Node3D
         var state = Damage!.Apply(zone, healthDamage, armorDamage);
         if (state != null)
         {
-            Visuals?.OnPartDamage(state.Def.Name, state.HealthFraction);
+            Presentation.Visuals?.OnPartDamage(state.Def.Name, state.HealthFraction);
             _pilotHud.OnPartDamage(state.Def.Name); // damage dial: hit zone blinks 5 s
         }
 
-        Visuals?.OnHullDamage(Damage.SummaryHealthFraction);
+        Presentation.Visuals?.OnHullDamage(Damage.SummaryHealthFraction);
         return state;
     }
 
@@ -3452,23 +3154,23 @@ public partial class FlightController : Node3D
             // both prefixes take the same arm.
             case EffectCatalogue.CrashDefPrefix + "water":
             case EffectCatalogue.AiCrashDefPrefix + "water":
-                Audio?.OnWaterExplosion();
+                Presentation.Audio?.OnWaterExplosion();
                 break;
             case EffectCatalogue.CrashDefPrefix + "dirt":
             case EffectCatalogue.AiCrashDefPrefix + "dirt":
-                Audio?.OnGroundExplosion();
+                Presentation.Audio?.OnGroundExplosion();
                 break;
         }
     }
 
     /// <summary>The DEATH event: whole-vehicle health has reached zero. Starts the airframe's own
-    /// <see cref="DestroyDef"/> and leaves the wreck VISIBLE, the surface-indexed
-    /// <see cref="CrashDefs"/> family belongs to the wreck's ground contact, and playing it here is
-    /// what deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
-    private void Destroy(Vector3 at, string hitName, string part, int? killer)
+    /// <see cref="CrashRig.DestroyDef"/> and leaves the wreck VISIBLE. The surface-indexed
+    /// <see cref="CrashRig.Defs"/> family belongs to the wreck's ground contact. Playing it here
+    /// deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
+    private void Destroy(Vector3 at, string hitName, string part, int? killer, WeaponDef? weapon = null)
     {
         // The transition decides; everything below performs what it reported.
-        var death = _lifecycle.Destroy(CrashRuntime != null ? DestroyDef : null, killer);
+        var death = _lifecycle.Destroy(CrashRig.Runtime != null ? CrashRig.DestroyDef : null, killer);
         if (!death.Occurred)
             return;
         Body?.SetHittable(false);       // a dead plane soaks no rounds and blocks no sweep
@@ -3480,21 +3182,21 @@ public partial class FlightController : Node3D
             // The dead hull flies itself from here; the def's own Callback 15 stops it, at 3.0 s on
             // the ten AI airframes and at once on `player`. ⚠ Wire all three seams before Play, or
             // the untimed player def raises them into nothing (docs/org/vehicleDamage.md).
-            CrashRuntime!.WreckVelocity = () => _model.VelocityDir * _model.Speed;
-            CrashRuntime.StopWreckFlying = StopWreckFlying;
+            CrashRig.Runtime!.WreckVelocity = () => _model.VelocityDir * _model.Speed;
+            CrashRig.Runtime.StopWreckFlying = StopWreckFlying;
             // Code 15's other half: the stages the hull was wearing end with it. Both AI stage anims
             // are LOOP -1 with NO authored exit, so nothing else can reach them and a survivor emits
             // forever at the node the wreck left behind.
-            CrashRuntime.StopDamageStages = () => Visuals?.DamageEffectStop?.Invoke();
+            CrashRig.Runtime.StopDamageStages = () => Presentation.Visuals?.DamageEffectStop?.Invoke();
             // Code 3, the first event of either destroy arm: the pilot loses the view they chose.
             // Bound on every rig and raised by none but the human def, so the aeroplane whose
             // camera this is is always the one dying.
-            CrashRuntime.ResetPilotView = () => _cam?.ResetToChase();
+            CrashRig.Runtime.ResetPilotView = () => _cam?.ResetToChase();
             // The airburst, the pilot's chute and (on the eleven airframe defs) the wreck's own
             // launch: this plane's parts detaching, not a world destructible's.
             using (PerfSample.Scope(PerfSite.PartDetach))
             {
-                CrashRuntime.Play(destroyDef, CrashAnchor, applyReset: false);
+                CrashRig.Runtime.Play(destroyDef, CrashRig.Anchor, applyReset: false);
             }
         }
         else if (PlaneModel != null)
@@ -3506,9 +3208,17 @@ public partial class FlightController : Node3D
         if (death.CutCamera)
             CutToDeathView();
         Log.Info("flight",
-            $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
+            $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(CrashRig.DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
-            Downed?.Invoke(PlayerIndex, death.Killer);
+            ReportDown(death.Killer, destroyed: true, weapon);
+    }
+
+    // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
+    private void ReportDown(int? killer, bool destroyed, WeaponDef? weapon = null)
+    {
+        KillingWeapon = weapon;
+        BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
+        Downed?.Invoke(PlayerIndex, killer);
     }
 
     // The destroy def takes the hull over, and no frame draws it after this. The node goes back
@@ -3526,22 +3236,22 @@ public partial class FlightController : Node3D
     private void EndFlightSystems()
     {
         StopGunLoop();
-        Audio?.StopNitroLoop();
-        Audio?.OnCrash();
-        // An AI aircraft's loops end here and stay ended: the animation's own authored sound
-        // events are what is audible from now on, and no wreck respawns to restart them.
+        Presentation.Audio?.StopNitroLoop();
+        Presentation.Audio?.OnCrash();
+        // The positional loops end here: the animation's own authored sound events are what is
+        // audible from now on. A respawned seat's next in-range frame restarts the engine loop.
         StopPositionalLoops();
         // The engine wind-down cue layers over the explosion, replacing the loops' abrupt cut with
         // snd_propstop.
-        Audio?.OnEngineStop();
+        Presentation.Audio?.OnEngineStop();
         // ⚠ Keep the visual wind-down beside the cue. They are two halves of one event, and a
         // caller raising one alone would spin a dead aeroplane's propeller over snd_propstop. The
         // original's death routine runs it here too (docs/org/ordnanceTypes.md).
         Propellers.Stop(PlaneModel, _rigOnDemand);
         // No plume survives a dead engine.
-        ExhaustSmoke?.Reset();
-        SpeedCue?.Reset();
-        WindStreaks?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
+        Presentation.SpeedCue?.Reset();
+        Presentation.WindStreaks?.Reset();
     }
 
     // Every world-positioned loop this aircraft owns, stopped now. A downed or inert host takes no
@@ -3549,10 +3259,15 @@ public partial class FlightController : Node3D
     // The next live tick restarts whatever is still wanted.
     private void StopPositionalLoops()
     {
-        foreach (var turret in Turrets)
+        foreach (var turret in Weapons.Turrets)
             turret.Voice?.Stop();
-        EngineAudio?.Stop();
-        WeaponAudio?.Stop();
+        Presentation.EngineAudio?.Stop();
+        Presentation.WeaponAudio?.Stop();
+        // The pilot's own flat loops too: an inert aircraft's _Process no longer steps them, so they
+        // would drone on; back in play, FlightAudio.Update restarts them.
+        Presentation.Audio?.SetOutOfFlight(true);
+        Presentation.Audio?.StopGunLoop();
+        Presentation.Audio?.StopNitroLoop();
     }
 
     // The authored crash camera: hard-cut to the static elevated vantage and hide the HUD, both
@@ -3625,14 +3340,16 @@ public partial class FlightController : Node3D
         var falling = _lastInput;
         falling.NearestHumanDistSqM = NearestHumanDistSqM();
         _model.Step(falling, dt);
-        if (_model.Position.Y < UnderMapY)
-        {
-            _lifecycle.StopWreckFall();   // lost under the map; nothing left to strike
-            return;
-        }
+        // ⚠ Do not test the floor before the sweep. The step crossing C3's sea at y = 0 ends below
+        // it, so the floor would stop every sea-bound wreck short of its crash def.
         if (_contactSweep.HitWorld(prev, _model.Position, Body?.ExcludeSelf, out var impact, out var hitName, out var hitBody))
         {
             Crash(impact, hitName, "center", hitBody);
+            return;
+        }
+        if (_model.Position.Y < UnderMapY)
+        {
+            _lifecycle.StopWreckFall();   // lost under the map; nothing left to strike
             return;
         }
         _simPrev = _simCurr;
@@ -3649,7 +3366,7 @@ public partial class FlightController : Node3D
         PlaceOnStartWalk();
         _cam?.UpdateDynamics(dt, _model.Speed);
         if (cue != StartCountCue.None)
-            Audio?.OnStartCount(cue);
+            Presentation.Audio?.OnStartCount(cue);
     }
 
     // The crash cam's auto-respawn timer, one tick, handed to the run control as _autoRespawnDue.
@@ -3669,11 +3386,20 @@ public partial class FlightController : Node3D
     // and the lever the respawn set. The GO step so leaves exactly the state a respawn leaves.
     private void PlaceOnStartWalk()
     {
-        var (pos, attitude) = _run.WalkPose(_spawnPos, _spawnAttitude, _spawnSpeed);
+        var (pos, attitude) = _walkCircle is { } place
+            ? _run.WalkPose(place.Pos, AimAttitude(place.Pos, place.LookAt, _spawnAttitude), _spawnSpeed, place.Centre)
+            : _run.WalkPose(_spawnPos, _spawnAttitude, _spawnSpeed);
         _model.Reset(pos, attitude, _spawnSpeed, _throttle);
         _lastInput = default;
         _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
         GlobalTransform = _simCurr;
+    }
+
+    // A copy whose step leaves before StepRemotePose keys nothing, so its loop runs down.
+    private void RunRemoteNitroDown(float dt)
+    {
+        if (RemoteOwned)
+            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
     }
 
     // The whole of a remote airframe's motion: this step's answer from the received history,
@@ -3686,14 +3412,27 @@ public partial class FlightController : Node3D
         if (RemotePoses is not { } received)
             return;
         _lifecycle.TickTimers(dt);
+        // A copy steps no nitro of its own, so a later return to local ownership starts clean.
+        Nitro.ForgetEngine();
         if (!received.TrySample(out var pose))
+        {
+            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
             return;
+        }
+
         SetLever(pose.Throttle);
         _model.Reset(pose.Position, new Basis(pose.Attitude), pose.Velocity.Length(), pose.Throttle);
         // After the reset, which rebuilds the direction from the attitude. A sideslipping
         // aeroplane is not flying where its nose points, and the owner already measured that.
         _model.SetVelocity(pose.Velocity);
         _model.Boosting = pose.Nitro;
+        // The owner's own loop, sounded from the last sample through a late one's extrapolation.
+        // Past the buffer's extrapolation cap (a stalled or departed owner) the answer is Starved.
+        // Nothing re-keys the loop then, and it runs down over the key's length.
+        if (pose.Feed != Net.RemotePoseFeed.Starved)
+            Presentation.EngineAudio?.SoundNitroLoop(pose.NitroLoop);
+        else
+            Presentation.EngineAudio?.RefreshNitroLoop(false, dt);
         Headlight.On = pose.Headlight;
         _lastInput = new FlightInput
         {
@@ -3707,12 +3446,12 @@ public partial class FlightController : Node3D
 
     /// <summary>The GROUND-IMPACT event: a live aircraft flown into the world, or a
     /// <see cref="Destroy"/>ed wreck reaching it. Plays the surface-indexed
-    /// <see cref="CrashDefs"/> slot, which is where that family belongs.</summary>
+    /// <see cref="CrashRig.Defs"/> slot, which is where that family belongs.</summary>
     private void Crash(Vector3 impact, string hitName, string part, Node? hitBody, int? killer = null)
     {
         // A ground contact can be the first thing that ever happens to an aeroplane, so the rig is
         // forced here too rather than only on the damage intakes.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         // The original's selection: index by the struck material's surface id, falling back to
         // slot 0 (player_crash_default) for most of the ground (id 0 is ~98% of every chapter).
         int? surfaceId = SurfaceIdOf(hitBody);
@@ -3732,14 +3471,14 @@ public partial class FlightController : Node3D
         if (landing.EndFlightSystems)
             EndFlightSystems();
         PlayCrashBoom(crashDef);
-        if (CrashRuntime != null && crashDef != null)
+        if (CrashRig.Runtime != null && crashDef != null)
         {
             // Plays the compiled def; see this module's entry in docs/architecture.md.
             // ⚠ Never seed an inherited velocity here: the `player_crash_*` defs this path plays
             // inherit none in the original, and only a `Callback 16` can arm one anyway.
             using (PerfSample.Scope(PerfSite.PartDetach))
             {
-                CrashRuntime.Play(crashDef, CrashAnchor, applyReset: false);
+                CrashRig.Runtime.Play(crashDef, CrashRig.Anchor, applyReset: false);
             }
         }
         // ⚠ Not on a wreck landing: the cut and the report both belong to the kill, seconds
@@ -3762,7 +3501,7 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"CRASH into {hitName} ({part}) surface={surface} def={crashDef ?? "-"} wreck={landing.WreckLanding} impact=({impact.X:0},{impact.Y:0},{impact.Z:0}) pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s, waiting for respawn");
         if (landing.Downed)
-            Downed?.Invoke(PlayerIndex, landing.Killer);
+            ReportDown(landing.Killer, destroyed: false);
         // After the death report, so the crash notice reads above the kill line that death posted.
         // That is the order the original's two routines run in.
         GroundImpact?.Invoke(this);
@@ -3770,7 +3509,44 @@ public partial class FlightController : Node3D
 
     // Resolves this seat's named actions, at most once per rendered frame (SeatControls.Poll).
     // Whichever read asks first pays for it, which is why there is no fixed call site.
-    private void PollInput() => _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    // ⚠ The order layer is off while crashed, where held Y is the respawn and nothing else.
+    private void PollInput()
+    {
+        _controls.OrderLayer = Seat.FlightOrdered != null && !Crashed;
+        _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    }
+
+#pragma warning disable SA1202 // kept beside the poll that calls it, which suites bypass to give an order
+    /// <summary>The captain gives <paramref name="order"/>: its d-pad shows it, then
+    /// <see cref="SeatWiring.FlightOrdered"/> takes it.</summary>
+    internal void GiveFlightOrder(FlightOrder order)
+    {
+        _pilotHud.AttachOrderPad()?.Pad.Give(order);
+        Seat.FlightOrdered?.Invoke(order);
+    }
+
+    /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.
+    /// ⚠ A stick counts only past <see cref="ActiveDevice.PressTravel"/>: pitch has no deadzone, and a resting stick's drift moved the list's pick.</summary>
+    internal bool HoldsThroughHold(InputAction action)
+    {
+        PollInput();
+        return _controls.Seat.Value(action) >= ActiveDevice.PressTravel;
+    }
+#pragma warning restore SA1202
+
+    // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.
+    // Read only on a seat a career sortie takes orders from, never crashed, over a halt or in an
+    // ending's hold. The edges still track there.
+    private void PollFlightOrders(bool halted, float dt)
+    {
+        if (Seat.FlightOrdered == null)
+            return;
+        bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn), _controls.PadHalf.Held);
+        if (_controls.OrderPressed(live) is { } order)
+            GiveFlightOrder(order);
+    }
 
     // Every control prompt this pane draws, over the bindings of the side the seat is reading. Run
     // at construction and again on each handover, rather than per frame: the wording is a string
@@ -3780,9 +3556,11 @@ public partial class FlightController : Node3D
         var side = _controls.Profile.Device.Side;
         bool onStick = _controls.Profile.Device.OnStick;
         _pilotHud.AutoLandPrompt = FlightHud.ComposeAutoLandPrompt(
-            _strings, FlightKeymap.Bindings(InputAction.AutoLand), UseKeyboard, side, onStick);
+            _strings, FlightKeymap.Bindings(InputAction.AutoLand), Seat.UseKeyboard, side, onStick);
         _pilotHud.RespawnPrompt = FlightHud.ComposeRespawnPrompt(
-            FlightKeymap.Bindings(InputAction.Respawn), UseKeyboard, side, onStick);
+            FlightKeymap.Bindings(InputAction.Respawn), Seat.UseKeyboard, side, onStick);
+        _pilotHud.LeavePrompt = FlightHud.ComposeLeavePrompt(
+            FlightKeymap.Bindings(InputAction.AutoLand), Seat.UseKeyboard, side, onStick);
     }
 
     // The two chat commands, edge-read off the keyboard half alone: typing a line takes a keyboard,
@@ -3805,21 +3583,21 @@ public partial class FlightController : Node3D
     // halts the clock and a sim-dt timer under a halt would never fire.
     private void PollResultsShortcuts(float delta)
     {
-        if (Match is { Completed: true })
+        if (Modes.Match is { Completed: true })
         {
             if (RespawnPressed())
-                RestartMatch?.Invoke();
+                Modes.RestartMatch?.Invoke();
             return;
         }
-        if (Race is { Ended: true })
+        if (Modes.Race is { Ended: true })
         {
             bool autoRematch = _holdSegments != null && PlayerIndex == 0
                 && (_autoRerunIn -= delta) <= 0f;
             if (RespawnPressed() || autoRematch)
-                RerunRace?.Invoke();
+                Modes.RerunRace?.Invoke();
             return;
         }
-        if (SoloBoardHolds && RespawnPressed())
+        if (Modes.SoloBoardHolds && RespawnPressed())
             Rerun();   // the solo board takes R as a fresh run, distinct from a mid-run respawn
     }
 
@@ -3829,10 +3607,10 @@ public partial class FlightController : Node3D
     // ⚠ Silent under photo mode and the options leaf, whose pages own the keyboard.
     private void PollGraphicsModeToggle()
     {
-        bool down = ToggleGraphicsMode != null && !Pause.Silenced
+        bool down = Seat.ToggleGraphicsMode != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.ToggleGraphicsMode);
         if (down && !_graphicsTogglePrev)
-            ToggleGraphicsMode!();
+            Seat.ToggleGraphicsMode!();
         _graphicsTogglePrev = down;
     }
 
@@ -3867,18 +3645,19 @@ public partial class FlightController : Node3D
     // process-wide mode and layout, which an options apply, the editor or another seat may have moved.
     private void PollHudModeCycle()
     {
-        bool down = CycleHudMode != null && !Pause.Silenced
+        bool down = Seat.CycleHudMode != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.CycleHudMode);
         if (down && !_hudModePrev)
-            CycleHudMode!();
+            Seat.CycleHudMode!();
         _hudModePrev = down;
         _pilotHud.SetHudMode(Utils.HudModeSetting.Current);
-        bool edit = EditHudLayout != null && !Pause.Silenced
+        bool edit = Seat.EditHudLayout != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.EditHudLayout);
         if (edit && !_hudEditPrev)
-            EditHudLayout!(this);
+            Seat.EditHudLayout!(this);
         _hudEditPrev = edit;
         _pilotHud.SetHudLayout(Hud.HudLayoutEditor.Active());
+        _pilotHud.FollowInstruments();
     }
 
 #pragma warning disable SA1202
@@ -3894,11 +3673,11 @@ public partial class FlightController : Node3D
     private void PollRecenterHeadset()
     {
         var seat = _controls.Seat;
-        bool down = RecenterHeadset != null && !Pause.Silenced
+        bool down = Seat.RecenterHeadset != null && !Pause.Silenced
             && (seat.Held(InputAction.RecenterHeadset)
                 || (_headset != null && (seat.Held(InputAction.LookCenter) || seat.Held(InputAction.LookBack))));
         if (down && !_recenterPrev)
-            RecenterHeadset!();
+            Seat.RecenterHeadset!();
         _recenterPrev = down;
     }
 
@@ -3906,12 +3685,12 @@ public partial class FlightController : Node3D
     private bool PollPauseAndHalt(GameClock? clock)
     {
         // ⚠ A bot seat polls too. Held by the sheet, its pilot would go unread and the race stall.
-        var frame = Pause.Poll(AllowPause, _controls.Seat.Held(InputAction.Pause), PauseState, PlayerIndex,
+        var frame = Pause.Poll(Seat.AllowPause, _controls.Seat.Held(InputAction.Pause), Seat.PauseState, PlayerIndex,
             clock, unmanned: RemoteOwned || !IsHumanPiloted);
-        // The engine/whine/rattle loops hold their sample position through the halt; the
-        // one-shots already in flight are left to play out.
+        // The engine/whine/rattle loops hold their sample position through the halt. One-shots in
+        // flight play out under a results board; the pause menu holds them (Launch/SessionSoundPause.cs).
         if (frame.HaltChanged)
-            Audio?.SetPaused(frame.Halted);
+            Presentation.Audio?.SetPaused(frame.Halted);
         if (frame.BoardCleared)
             _controls.ArmReentryLatch();
         return frame.Halted;
@@ -3956,9 +3735,12 @@ public partial class FlightController : Node3D
         // other AI keeps the decoded law.
         if (Pilot!.Rocketeer is { } rocketeer)
             rocketeer.IsBotSeat = IsBotSeat;
-        Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Loadout, Pilot.Rocketeer, InfiniteAmmo) is { } torpedo
+        Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Weapons.Loadout, Pilot.Rocketeer, Weapons.InfiniteAmmo) is { } torpedo
             ? torpedo.Weapon.Velocity ?? ProjectilePool.DefaultVelocity
             : null;
+        // A racing aircraft collides with nothing, so it avoids nothing.
+        var intruder = Modes.Racing ? null : Weapons.Projectiles?.DeepestConflict(this, Pilot.Gunner?.Target);
+        Pilot.Intruder = intruder == null ? null : (intruder.WorldPosition, intruder.WorldVelocity);
         var input = Pilot!.Next(_model, dt);
         _throttleSetting = input.Throttle;
         _leverGap = _throttleSetting - _throttle;
@@ -3979,7 +3761,7 @@ public partial class FlightController : Node3D
         // That branch's own read is what brings a crashed pilot back.
         if (StuntRespawnSplits)
         {
-            if (Rule.LiveRespawn && !RaceRefusesRespawn)
+            if (Rule.LiveRespawn && !Modes.RaceRefusesRespawn)
                 Perform(_run.StepLive(RespawnPressed(), dt));
             else
                 _run.StepLiveRefused(dt); // the button is not read where the pin refuses it
@@ -4070,8 +3852,8 @@ public partial class FlightController : Node3D
     // capture or the hide. ⚠ Add a guard here, not to one caller, or the two would disagree. Inert
     // and Spectating are the exceptions, on the capture alone, since those panes keep the hide.
     private bool OwnsDesktopMouse(bool halted) =>
-        Mouse.Allowed && IsHumanPiloted && UseKeyboard && IsInsideTree()
-        && !halted && !Pause.Silenced;
+        Mouse.Allowed && IsHumanPiloted && Seat.UseKeyboard && IsInsideTree()
+        && !halted && !Pause.Silenced && !MouseCapture.PanelOpen;
 
     // Both levers on one value, for the writers that place an aircraft rather than fly it. The
     // original's spawn and launch writers set +0x124 and +0x128 together. A stale command left
@@ -4104,19 +3886,23 @@ public partial class FlightController : Node3D
     // airframe in. One value, so forgetting it is forgetting one call rather than four.
     private void PerformContact(in ContactOutcome outcome, in ContactReport contact, Node? hitBody)
     {
+        // First, so the grace below holds the next sweep at the placed pose.
+        _model.Position += outcome.PushOut;
+
         // The node the report deliberately does not carry, read here for the applying alone.
-        if (outcome.DamageStruckAircraft && (hitBody as AircraftBody)?.Rig is { } struckRig)
+        var struckRig = (hitBody as AircraftBody)?.Rig;
+        if (outcome.DamageStruckAircraft)
+            struckRig?.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
+        if (outcome.ArmsGrace && struckRig != null)
         {
-            struckRig.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
-            // Both parties go collision-free, so neither re-resolves the overlap they are still in.
-            _lifecycle.ArmCollisionGrace();
+            ArmCollisionGrace();
             struckRig.ArmCollisionGrace();
         }
 
         // The block-5 kick. A positive severity on a human pilot's own airframe is the whole gate:
         // 0x48d3aa's second guard is the fd developer switch, which no gameplay event sets.
         if (outcome.ShakeMagnitude > 0f)
-            Shake?.ContactHit(outcome.ShakeMagnitude);
+            Presentation.Shake?.ContactHit(outcome.ShakeMagnitude);
         if (outcome.AiShake)
             PlayAiShake(EffectCatalogue.LargeAiShakeAnim);
         // The pad takes the larger of the damage pair, the quantity the original's contact path
@@ -4125,7 +3911,6 @@ public partial class FlightController : Node3D
             _rumble.Play(PadRumble.Contact(outcome.ArmorDamage, outcome.HealthDamage));
         if (outcome.DamageFlashText is { } flash)
             _pilotHud.Flash(flash);
-        _model.Position += outcome.PushOut;
     }
 
     // One gun round landed on this pilot. It always counts toward the block's interval, and the
@@ -4140,16 +3925,16 @@ public partial class FlightController : Node3D
         // ⚠ A Dogfight pane carries no shield, which is the original's own networked-session rule:
         // one that ate the other pilot's gunfire would decide the fight. Co-op keeps it on every
         // human pane, the AI's warning shots being what it exists for. docs/org/weaponFire.md.
-        if (Match == null && _warningShots is { Absorbs: true })
+        if (Modes.Match == null && _warningShots is { Absorbs: true })
         {
-            string? pass = Audio?.OnWarningShot();
+            string? pass = Presentation.Audio?.OnWarningShot();
             // The breadcrumb the cue otherwise leaves only in the speakers: which pilot, how full
             // the shield is, and which of the three pass samples drew.
             if (LogsCannonHit())
                 Log.Info("weapons", $"warning shot P{PlayerIndex + 1} intensity={_warningShots.Intensity:0.00} snd={pass ?? "none"}");
             return true;
         }
-        if (Audio?.OnBulletHit() is { } variant && LogsCannonHit())
+        if (Presentation.Audio?.OnBulletHit() is { } variant && LogsCannonHit())
             Log.Info("weapons", $"bullet hit P{PlayerIndex + 1} snd={variant}");
         return false;
     }
@@ -4177,7 +3962,7 @@ public partial class FlightController : Node3D
             return;
         if (_canopyHoles.TryOpenHole(Damage.SummaryHealthFraction, _canopyRng) is not { } hole)
             return;
-        string? variant = Audio?.OnWindowHit();
+        string? variant = Presentation.Audio?.OnWindowHit();
         int drew = OpenCanopyHole(hole);
         // The breadcrumb the cue otherwise leaves only in the speakers and on the glass. It names
         // which pilot, which hole of the five and which of the three glass samples drew. It also
@@ -4213,7 +3998,7 @@ public partial class FlightController : Node3D
             GrazeEffectSink?.Invoke(effect, site);
             // The bark belongs to the def, exactly as the crash boom does: touchdown_water Sounds
             // snd_exp_water_b, the other two snd_exp_ground_b. No def, no sound.
-            Audio?.OnGraze(effect == EffectCatalogue.TouchdownDefPrefix + "water");
+            Presentation.Audio?.OnGraze(effect == EffectCatalogue.TouchdownDefPrefix + "water");
         }
         string surface = surfaceId is { } sid
             ? $"{sid}/{SurfaceRegistry.NameForId(sid) ?? "?"}"
@@ -4242,7 +4027,7 @@ public partial class FlightController : Node3D
     // frame. Taken off the SIM pose, the pose the original's own padlock differences against.
     private Vector3? PadlockOffset()
     {
-        if (Targeting?.Current is not { } target)
+        if (Targeting.Selection?.Current is not { } target)
         {
             return null;
         }

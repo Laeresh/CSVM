@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Publishes a CSVM release: the annotated tag, the versioned Windows zip and Linux tarball,
-    their SHA-256s and the GitHub release that carries them, all from one run.
+    Publishes a CSVM release: the annotated tag, the versioned Windows zip, Linux tarball and
+    macOS zip, their SHA-256s and the GitHub release that carries them, all from one run.
 
 .DESCRIPTION
     The publish entry point (see docs/tooling.md "Publishing a release"). It reads the
@@ -31,12 +31,17 @@
     tag: the run is a real tag, upload and release under a name of its own, deleted
     afterwards, and the release version's tag is still minted exactly once.
 
-    Every release carries both platforms: one tag, two archives. The tarball gets the zip's
+    Every release carries three platforms: one tag, three archives. The tarball gets the zip's
     checks, and sandbox\LinuxRelease.ps1 must pass on it before anything is tagged, so a
     machine without the WSL Debian toolchain (docs/tooling.md, "-Linux") cannot publish.
 
+    The macOS zip is built by .github/workflows/macos-release.yml on a GitHub macOS runner, the
+    one place its shaders can be baked and codesign run. The script dispatches it on the built
+    commit before the local export, so the two run side by side, then waits for it and downloads
+    the zip. The runner checks the commit out from origin, so HEAD must be pushed first.
+
     Each archive is also uploaded a second time under a name without the version
-    (CSVM-win64.zip, CSVM-linux-x64.tar.gz), byte for byte the same file, so
+    (CSVM-win64.zip, CSVM-linux-x64.tar.gz, CSVM-macos.zip), byte for byte the same file, so
     releases/latest/download/<name> always resolves to the newest build. Installers that
     follow the latest release (the Lutris script) link those names.
 
@@ -176,6 +181,12 @@ $LatestZipName = 'CSVM-win64.zip'
 $LatestTarName = 'CSVM-linux-x64.tar.gz'
 $LatestZipPath = Join-Path $LatestDir $LatestZipName
 $LatestTarPath = Join-Path $LatestDir $LatestTarName
+$MacName          = "CSVM-v$Version-macos.zip"
+$MacDownloadDir   = Join-Path $RepoRoot '.scratch\macos-release'
+$MacPath          = Join-Path $MacDownloadDir $MacName
+$LatestMacName    = 'CSVM-macos.zip'
+$LatestMacPath    = Join-Path $LatestDir $LatestMacName
+$MacWorkflow      = 'macos-release.yml'
 foreach ($needed in @($LinuxCheck, $WindowsTar)) {
     if (-not (Test-Path $needed)) { throw "The Linux tarball's checks need $needed, which is missing." }
 }
@@ -210,13 +221,13 @@ if ($CsvmCommit -notmatch '^[0-9a-f]{40}$') {
     throw "Could not resolve HEAD in $RepoRoot."
 }
 
-# Not a refusal: the tag push publishes the commit either way, so the release's links all
-# resolve. It is worth saying out loud, because a reader who opens the branch expects to find
-# the release's commit in its history.
-$onOrigin = Invoke-Probe git -C $RepoRoot branch -r --contains $CsvmCommit
-if ($onOrigin.Lines.Count -eq 0) {
-    Write-Host "  ! HEAD is on no remote branch yet. The tag push publishes the commit, but " -ForegroundColor Yellow -NoNewline
-    Write-Host "push main too so the branch contains it." -ForegroundColor Yellow
+# The macOS runner checks the commit out from origin, and dispatches the workflow file as main
+# holds it there, so both have to be pushed before the run starts.
+$null = Invoke-Probe git -C $RepoRoot fetch origin main
+$onOrigin = Invoke-Probe git -C $RepoRoot merge-base --is-ancestor $CsvmCommit origin/main
+if ($onOrigin.ExitCode -ne 0) {
+    throw "HEAD is not on origin/main. The macOS export runs on a GitHub runner that checks the " +
+        "commit out from origin; push main first."
 }
 
 $notesBody = ''
@@ -237,8 +248,30 @@ Write-Host "  version $Version" -ForegroundColor Cyan
 Write-Host "  tag     $Tag on $($CsvmCommit.Substring(0,10))" -ForegroundColor Cyan
 Write-Host "  asset   $ZipName" -ForegroundColor Cyan
 Write-Host "  asset   $TarName" -ForegroundColor Cyan
-Write-Host "  asset   $LatestZipName, $LatestTarName (the same files, version-free names)" -ForegroundColor Cyan
+Write-Host "  asset   $MacName (from $MacWorkflow on a GitHub macOS runner)" -ForegroundColor Cyan
+Write-Host "  asset   $LatestZipName, $LatestTarName, $LatestMacName (the same files, version-free names)" -ForegroundColor Cyan
 Write-Host ''
+
+# Started first so the runner's export overlaps the local one. gh workflow run prints no run id,
+# so the run is found by the nonce its run-name carries.
+$macNonce = [guid]::NewGuid().ToString('N')
+$dispatch = Invoke-Probe $gh workflow run $MacWorkflow --repo $RepoSlug --ref main `
+    -f "commit=$CsvmCommit" -f "nonce=$macNonce"
+if ($dispatch.ExitCode -ne 0) {
+    throw "Could not start $MacWorkflow on $RepoSlug -- $($dispatch.Lines -join ' ')"
+}
+$macRunId = $null
+for ($i = 0; $i -lt 40 -and -not $macRunId; $i++) {
+    Start-Sleep -Seconds 3
+    $runs = Invoke-Probe $gh run list --repo $RepoSlug --workflow $MacWorkflow --event workflow_dispatch `
+        --limit 20 --json 'databaseId,displayTitle'
+    if ($runs.ExitCode -eq 0) {
+        $macRunId = @($runs.Lines -join '' | ConvertFrom-Json |
+            Where-Object { $_.displayTitle -like "*$macNonce*" } | ForEach-Object { $_.databaseId })[0]
+    }
+}
+if (-not $macRunId) { throw "Started $MacWorkflow but found no run named with nonce $macNonce." }
+Write-Host "macOS export running: $RepoUrl/actions/runs/$macRunId" -ForegroundColor Cyan
 
 $exportStarted = Get-Date
 # It throws on every failure of its own; the archive checks below are the backstop.
@@ -282,6 +315,20 @@ if ((& git -C $RepoRoot rev-parse HEAD) -ne $CsvmCommit) {
     throw "HEAD moved during the export. Nothing was tagged or uploaded; re-run."
 }
 
+Write-Host ''
+Write-Host "Waiting for the macOS export ($RepoUrl/actions/runs/$macRunId)..." -ForegroundColor Cyan
+& $gh run watch $macRunId --repo $RepoSlug --exit-status --interval 30 | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "The macOS export failed ($RepoUrl/actions/runs/$macRunId). Nothing was tagged or uploaded."
+}
+# Emptied first, so a zip left from an earlier run cannot stand in for this one.
+if (Test-Path $MacDownloadDir) { Remove-Item $MacDownloadDir -Recurse -Force }
+& $gh run download $macRunId --repo $RepoSlug -n csvm-macos -D $MacDownloadDir
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $MacPath)) {
+    throw "Could not download $MacName from run $macRunId -- the version the runner read may " +
+        "differ from $Version."
+}
+
 # BUILD-INFO.txt is what the zip itself tells its reader about where it came from, and the
 # release notes restate its commit. Read it back rather than restating the same variables
 # twice: if the export recorded a qualifier, the notes are about to claim something the zip
@@ -294,6 +341,11 @@ if ($tarInfo.ExitCode -ne 0 -or $tarInfo.Lines.Count -eq 0) {
     throw "Could not read BUILD-INFO.txt out of $TarPath -- $($tarInfo.Lines -join ' ')"
 }
 $buildInfos['tarball'] = $tarInfo.Lines -join "`n"
+$macInfo = Invoke-Probe $WindowsTar '-xOf' $MacPath 'BUILD-INFO.txt'
+if ($macInfo.ExitCode -ne 0 -or $macInfo.Lines.Count -eq 0) {
+    throw "Could not read BUILD-INFO.txt out of $MacPath -- $($macInfo.Lines -join ' ')"
+}
+$buildInfos['macOS zip'] = $macInfo.Lines -join "`n"
 foreach ($archive in $buildInfos.Keys) {
     $buildInfo = $buildInfos[$archive]
     if ($buildInfo -notmatch $CsvmCommit) {
@@ -313,6 +365,9 @@ $ZipSize = [string]::Format([cultureinfo]::InvariantCulture, '{0:N1} MB',
 $TarSha256 = (Get-FileHash $TarPath -Algorithm SHA256).Hash.ToLower()
 $TarSize = [string]::Format([cultureinfo]::InvariantCulture, '{0:N1} MB',
     ((Get-Item $TarPath).Length / 1MB))
+$MacSha256 = (Get-FileHash $MacPath -Algorithm SHA256).Hash.ToLower()
+$MacSize = [string]::Format([cultureinfo]::InvariantCulture, '{0:N1} MB',
+    ((Get-Item $MacPath).Length / 1MB))
 
 # Copied after the checksums so the copies are of the files those hashes describe. Emptied first:
 # a leftover from an earlier run would otherwise be uploaded under this release's name.
@@ -320,6 +375,7 @@ if (Test-Path $LatestDir) { Remove-Item $LatestDir -Recurse -Force }
 New-Item -ItemType Directory -Path $LatestDir | Out-Null
 Copy-Item $ZipPath $LatestZipPath
 Copy-Item $TarPath $LatestTarPath
+Copy-Item $MacPath $LatestMacPath
 
 # Single-quoted here-string with -f placeholders: the notes are full of backticks, which a
 # double-quoted here-string would read as escapes. The Linux README is linked at the tagged
@@ -327,33 +383,39 @@ Copy-Item $TarPath $LatestTarPath
 $notesTemplate = @'
 ### Verifying these downloads
 
-There are two downloads: `{0}` ({1}) for Windows, and `{2}` ({3})
+There are three downloads: `{0}` ({1}) for Windows; `{2}` ({3})
 for Linux, a community-tested build with the Steam Deck as its reference machine (its `README.md`
-has an [On Steam Deck]({4}/blob/{5}/packaging/README-linux.md#on-steam-deck) section). Nothing in
-either is code-signed, so these hashes are what say an archive is the one this project published
-rather than something rebuilt or altered on the way:
+has an [On Steam Deck]({4}/blob/{5}/packaging/README-linux.md#on-steam-deck) section); and `{12}`
+({13}) for macOS, experimental, whose `README.md` has the
+[Terminal step]({4}/blob/{5}/packaging/README-macos.md#unpacking-and-the-first-start) macOS needs
+before it opens an app that is not notarized. Nothing in any of them is code-signed by a
+publisher, so these hashes are what say an archive is the one this project published rather
+than something rebuilt or altered on the way:
 
 ```
 Get-FileHash {0} -Algorithm SHA256
 sha256sum {2}
+shasum -a 256 {12}
 ```
 
 - `{0}` SHA-256: `{6}`
 - `{2}` SHA-256: `{7}`
+- `{12}` SHA-256: `{14}`
 
-`{10}` and `{11}` are the same two files under names without the version, for links that follow
-the latest release (`{4}/releases/latest/download/{11}`). Their hashes are the ones above.
+`{10}`, `{11}` and `{15}` are the same three files under names without the version, for links
+that follow the latest release (`{4}/releases/latest/download/{11}`). Their hashes are the ones
+above.
 
 ### Built from
 
-Every binary in both archives is built from public source, and each archive repeats this commit
-in its own `BUILD-INFO.txt`.
+Every binary in the three archives is built from public source, and each archive repeats this
+commit in its own `BUILD-INFO.txt`.
 
-- `CSVM.exe` and `CSVM.x86_64` (version {8}): [`{9}`]({4}/commit/{5})
+- `CSVM.exe`, `CSVM.x86_64` and `CSVM.app` (version {8}): [`{9}`]({4}/commit/{5})
 '@
 $notes = $notesBody + ($notesTemplate -f $ZipName, $ZipSize, $TarName, $TarSize,
     $RepoUrl, $CsvmCommit, $Sha256, $TarSha256, $Version, $CsvmCommit.Substring(0, 10),
-    $LatestZipName, $LatestTarName)
+    $LatestZipName, $LatestTarName, $MacName, $MacSize, $MacSha256, $LatestMacName)
 
 $notesPath = Join-Path $RepoRoot ".scratch\release-notes-$Tag.md"
 [System.IO.File]::WriteAllText($notesPath, $notes, (New-Object System.Text.UTF8Encoding($false)))
@@ -367,8 +429,11 @@ Write-Host "  asset       $ZipPath ($ZipSize)"
 Write-Host "  sha-256     $Sha256"
 Write-Host "  asset       $TarPath ($TarSize)"
 Write-Host "  sha-256     $TarSha256"
+Write-Host "  asset       $MacPath ($MacSize, run $macRunId)"
+Write-Host "  sha-256     $MacSha256"
 Write-Host "  asset       $LatestZipPath (copy)"
 Write-Host "  asset       $LatestTarPath (copy)"
+Write-Host "  asset       $LatestMacPath (copy)"
 Write-Host "  linux check sandbox\LinuxRelease.ps1 passed on this tarball"
 Write-Host "  notes       $notesPath$(if (-not $NotesFile) { ' (generated sections only)' })"
 
@@ -392,7 +457,7 @@ if (-not $Yes) {
 # (CLAUDE.md), and it carries the checksum so the tag object records the artifact it belongs
 # to independently of the release page.
 $tagMessagePath = Join-Path $RepoRoot ".scratch\tag-message-$Tag.txt"
-$tagMessage = "CSVM $Tag`n`n$ZipName`nSHA-256: $Sha256`n`n$TarName`nSHA-256: $TarSha256`n"
+$tagMessage = "CSVM $Tag`n`n$ZipName`nSHA-256: $Sha256`n`n$TarName`nSHA-256: $TarSha256`n`n$MacName`nSHA-256: $MacSha256`n"
 [System.IO.File]::WriteAllText($tagMessagePath, $tagMessage, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host ''
@@ -408,7 +473,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Pushing tag $Tag failed (exit $LASTEXITCODE). The local tag was removed; re-run."
 }
 
-$assets = @($ZipPath, $TarPath, $LatestZipPath, $LatestTarPath)
+$assets = @($ZipPath, $TarPath, $MacPath, $LatestZipPath, $LatestTarPath, $LatestMacPath)
 # A rehearsal must not become Latest: releases/latest/download is what the Lutris script fetches.
 $latestFlag = "--latest=$(if ($TagSuffix) { 'false' } else { 'true' })"
 Write-Host "Creating release $Tag with $((($assets | ForEach-Object { Split-Path $_ -Leaf }) -join ' and '))..." -ForegroundColor Cyan
@@ -425,6 +490,7 @@ Write-Host ''
 Write-Host "Published $releaseUrl" -ForegroundColor Green
 Write-Host "SHA-256   $Sha256 ($ZipName)" -ForegroundColor Green
 Write-Host "SHA-256   $TarSha256 ($TarName)" -ForegroundColor Green
+Write-Host "SHA-256   $MacSha256 ($MacName)" -ForegroundColor Green
 if ($Visibility -ne 'PUBLIC') {
     Write-Host "The repository is $($Visibility.ToLower()), so this release is not visible to anyone else yet." -ForegroundColor Yellow
 }

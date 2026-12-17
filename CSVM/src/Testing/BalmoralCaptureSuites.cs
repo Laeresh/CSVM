@@ -153,7 +153,7 @@ internal static class BalmoralCaptureSuites
         ctx.RequireData(ctx.Data.Planes, $"aircraft archive");
         var report = new StringBuilder();
         report.AppendLine($"seq {MissionSeq} -> {chapter}/{folder}");
-        var liveries = new LiveryResolver(SessionSpec.Parse(Array.Empty<string>()), ctx.DataRoot);
+        var liveries = new LiveryResolver(SessionSpec.Parse(Array.Empty<string>()).Aircraft, ctx.DataRoot);
         if (liveries.Patterns.IsEmpty)
         {
             throw new SuiteSkippedException("the game files' UI archive ships no paint patterns");

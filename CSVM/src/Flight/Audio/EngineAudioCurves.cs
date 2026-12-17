@@ -52,9 +52,9 @@ public static class EngineAudioCurves
     /// <summary>The comparison form: the cull test is on squared distance, as the original's is.</summary>
     internal const float CullDistanceSq = CullDistance * CullDistance;
 
-    /// <summary>The health fraction the worst zone must fall BELOW before the airframe counts as
-    /// damaged: the airframe def's field at VDEF+0xbc, whose only writer is the def constructor's
-    /// 0.25 (no reader token reaches it, so every def in the install carries the same number).
+    /// <summary>The health fraction the worst engine zone must fall BELOW before the airframe
+    /// counts as damaged. It is the def's field at VDEF+0xbc, whose only writer is the def
+    /// constructor's 0.25, so every def in the install carries the same number.
     /// Decode: docs/formats/vehicle.md, "What makes an airframe damaged".</summary>
     internal const float DamagedEngineHealthFraction = 0.25f;
 
@@ -93,13 +93,11 @@ public static class EngineAudioCurves
     // Decode: docs/org/shakes.md, "The rattle SOUND is a gate at full level".
     private const float RattleGain = 1.3f;
 
-    /// <summary>Whether the engine slot takes <c>damaged_engine_sound</c>: the original tests its
-    /// whole disabled-systems mask for nonzero, and the two bits this engine models are the
-    /// health-threshold one and engine-out. <paramref name="worstHealthFraction"/> is
-    /// <see cref="PlaneDamage.WorstHealthFraction"/>, which already picks zones or the hull pair
-    /// the way the original does.</summary>
-    public static bool EngineDamaged(float worstHealthFraction, bool engineDead = false) =>
-        engineDead || worstHealthFraction < DamagedEngineHealthFraction;
+    /// <summary>Whether the engine slot takes <c>damaged_engine_sound</c>. The original tests its
+    /// whole disabled-systems mask for nonzero; this models two of its bits, the health threshold
+    /// and engine-out. The fraction is <see cref="PlaneDamage.EngineHealthFraction"/>.</summary>
+    public static bool EngineDamaged(float engineHealthFraction, bool engineDead = false) =>
+        engineDead || engineHealthFraction < DamagedEngineHealthFraction;
 
     /// <summary>Whether the definition on a slot accepts a frequency write at all. The original
     /// gives a definition's buffer the frequency control only when its entry carries

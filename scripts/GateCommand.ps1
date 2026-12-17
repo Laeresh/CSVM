@@ -1,11 +1,7 @@
-# How the pre-tool gates read a shell command line: where a statement begins, what git's global
-# options look like, and which tree the command acts on. Dot-sourced by FormatBeforeTests.ps1 and
-# CheckCommitContent.ps1, never run on its own.
-#
-# ONE COPY ON PURPOSE. The two gates each carried their own parser, and the format gate's had
-# drifted: it split only on ";", "&&", "||" and "|", so a newline, a braced block and a
-# "powershell -File" never fired it, and it read no --work-tree. Each gate still decides for itself
-# WHAT it guards (its own trigger pattern); how a command is read is decided here, once.
+# How the pre-tool content gate reads a shell command line: where a statement begins, what git's
+# global options look like, and which tree the command acts on. Dot-sourced by
+# CheckCommitContent.ps1, never run on its own. The gate decides WHAT it guards (its own trigger
+# pattern); how a command is read is decided here.
 #
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 
@@ -141,12 +137,11 @@ function Resolve-CommandVariable {
 
 # The tree an invocation acts on, as Root, or as Unresolved (the token) when the command names it
 # through a variable or expression that cannot be read; the caller blocks that case. In precedence
-# order: $First (what the invocation itself names, such as an absolute runner path), the tree git
-# is pointed at, the directory the command moves to, then $From. A candidate that names no tree is
-# skipped rather than trusted, so $From is the floor. Relative candidates are taken from the
-# directory moved to when there is one, since that is where the invocation runs.
+# order: the tree git is pointed at, the directory the command moves to, then $From. A candidate
+# that names no tree is skipped rather than trusted, so $From is the floor. Relative candidates are
+# taken from the directory moved to when there is one, since that is where the invocation runs.
 function Resolve-CommandTree {
-    param([string]$CommandLine, [string]$Before, [string]$From, [string[]]$First = @())
+    param([string]$CommandLine, [string]$Before, [string]$From)
     $moved = Get-ChangedDirectory -Before $Before
     $base = $From
     $movedPath = $null
@@ -157,7 +152,7 @@ function Resolve-CommandTree {
             $base = $movedPath
         }
     }
-    $candidates = @($First | Where-Object { $_ })
+    $candidates = @()
     $named = Get-NamedTree -CommandLine $CommandLine
     if ($named) { $candidates += $named }
     foreach ($candidate in $candidates) {

@@ -28,4 +28,9 @@ public interface IFlightStarts
 /// reinterpret them. ⚠ Throttle and speed are per-mission (PLAYER_INIT) or per-mode (the
 /// multiplayer constants), NOT per-airframe; the original has no per-plane spawn speed for the
 /// player (docs/formats/spawns.md, docs/formats/net-spawns.md).</summary>
-public readonly record struct FlightStart(Vector3 Pos, Vector3 LookAt, float ThrottleFrac, float SpeedMps);
+public readonly record struct FlightStart(Vector3 Pos, Vector3 LookAt, float ThrottleFrac, float SpeedMps)
+{
+    /// <summary>A race's opening place on its start circle, which only the opening count walks to.
+    /// Every respawn still comes back to <see cref="Pos"/>.</summary>
+    public StartCirclePlace? Opening { get; init; }
+}

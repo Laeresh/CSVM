@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Globalization;
+using CSVM.Display;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -38,7 +40,7 @@ internal static class XrMarkerSuites
             var asternAt = head.Origin - (ahead * 400f);
             var leftBehindAt = head.Origin - (ahead * 200f) - (right * 150f);
             var target = TargetRef.ForStructure(default, TargetClass.Enemy, "site", category: "Destroy",
-                displayName: "Radio Tower");
+                displayName: "Radio Tower", categoryId: CategoryId.Destroy);
             var marks = new List<WorldMark>
             {
                 new(WorldMarkStyle.Selected, boxAt, TargetHud.HudRed, "", target, true, 0),
@@ -155,12 +157,12 @@ internal static class XrMarkerSuites
 
             uint pane = ctx.Camera.CullMask;
             uint mask = hud.Picture!.DiscCullMask;
-            uint headset = SplitScreen.HeadsetLayer | SplitScreen.HeadOverlayLayer;
+            uint headset = CullLayers.HeadsetLayer | CullLayers.HeadOverlayLayer;
             ctx.Check((pane & headset) == headset && (mask & headset) == 0
                     && mask == (Flight.Camera.SpyglassView.DiscMask(pane, SplitScreen.OwnAirframeLayer(0), Utils.GraphicsMode.Enhanced) & ~headset),
                 $"the picture's camera leaves out the headset's two layers the pane draws (0x{mask:X8} against 0x{pane:X8}) and nothing else");
             ctx.Check(Flight.Camera.SpyglassView.DiscMask(pane, SplitScreen.OwnAirframeLayer(0), false)
-                    == (pane & ~SplitScreen.OwnAirframeLayer(0) & ~SplitScreen.WorldFlareBand),
+                    == (pane & ~SplitScreen.OwnAirframeLayer(0) & ~CullLayers.WorldFlareBand),
                 $"CONTROL: the flat picture's mask is the pane's less the own airframe and the world flare");
 
             // The HUD's own frame step leaves a stereo host's held subject alone.

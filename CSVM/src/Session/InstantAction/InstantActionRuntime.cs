@@ -261,16 +261,17 @@ public sealed class InstantActionRuntime
         machine.ReturnRange = ActorVolumeRadiusM;
     }
 
-    /// <summary>The five wingman slots' standing orders, 0-based. <paramref name="i"/> must be
-    /// 0–4 (<see cref="InstantActionDef.NumWingmen"/>'s own 0–5 range, minus the clamp a flight of
-    /// 6 imposes, see <see cref="FlownWingmen"/>).</summary>
+    /// <summary>The wingman slots' standing orders, 0-based. Instant action flies 0 to 4
+    /// (<see cref="InstantActionDef.NumWingmen"/>'s own 0–5 range, minus the clamp a flight of
+    /// 6 imposes, see <see cref="FlownWingmen"/>). A career co-op guest's slot past them goes on out
+    /// along the same fan. It escorts nobody and repeats the five accents and names.</summary>
     public static WingmanSlot WingmanSlotFor(int i)
     {
         float metres = 100f * ((i >> 1) + 1);
         float sign = (i & 3) is 1 or 2 ? 1f : -1f;
         int? escorts = i switch { 2 => 1, 4 => 3, _ => null };
-        int accentId = new[] { 12, 14, 15, 13, 16 }[i];
-        string titleKey = new[] { "MSG_JACK_NAME", "MSG_TEX_NAME", "MSG_BUCK_NAME", "MSG_BJOHN_NAME", "MSG_BETTY_NAME" }[i];
+        int accentId = new[] { 12, 14, 15, 13, 16 }[i % 5];
+        string titleKey = new[] { "MSG_JACK_NAME", "MSG_TEX_NAME", "MSG_BUCK_NAME", "MSG_BJOHN_NAME", "MSG_BETTY_NAME" }[i % 5];
         return new WingmanSlot(metres, sign * 45f, escorts, accentId, titleKey);
     }
 
@@ -475,5 +476,9 @@ public sealed class InstantActionRuntime
     /// the player; 2 and 4 escort wingmen 1 and 3), its authored accent id, and the <c>MSG_*</c> key
     /// of the pilot name its marker prints (the builder's hardcoded string ids, one per slot).</summary>
     public readonly record struct WingmanSlot(float MetresOut, float OffsetDeg, int? PrimaryTargetIsWingman,
-        int AccentId, string TitleKey);
+        int AccentId, string TitleKey)
+    {
+        /// <summary>Where the slot stands off a lead at <paramref name="lead"/> nosed along the flat <paramref name="forward"/>.</summary>
+        public Godot.Vector3 Off(Godot.Vector3 lead, Godot.Vector3 forward) => lead + (forward.Rotated(Godot.Vector3.Up, Godot.Mathf.DegToRad(OffsetDeg)) * MetresOut);
+    }
 }

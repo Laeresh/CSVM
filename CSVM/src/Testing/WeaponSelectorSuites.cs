@@ -33,8 +33,7 @@ internal static class WeaponSelectorSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
         };
         try
         {

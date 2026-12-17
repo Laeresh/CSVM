@@ -103,10 +103,6 @@ public static class UpnpPinholeMap
         }
     }
 
-    /// <summary>The shipped gateway, for a read-only probe of the router: its search and its
-    /// firewall status. A probe must not call its add, update or delete.</summary>
-    internal static IPinholeGateway RouterGateway() => new SoapGateway();
-
     private static UpnpPinholeMemory UserMemory() => new(UpnpPortMap.UserDirectory());
 
     // The pinhole rules' gateway over the LAN: an SSDP search for the service, then SOAP to the

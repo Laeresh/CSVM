@@ -19,7 +19,7 @@ terminal in the folder holding the zip and run this, with the name replaced by t
 actually have:
 
 ```
-Get-FileHash CSVM-v0.8.0-win64.zip -Algorithm SHA256
+Get-FileHash CSVM-v0.9.0-win64.zip -Algorithm SHA256
 ```
 
 The printed hash must match the one on the release page (upper and lower case do not
@@ -200,6 +200,9 @@ model. The Controls screen writes those files for you. To edit one by hand, for 
 set a deadzone, fly two sticks together, or stop a keypad being read as a stick, follow
 <https://github.com/Laeresh/CSVM/blob/main/docs/stick-profiles.md>, which links an example
 file that binds every action.
+
+Paint jobs you make or are given sit in `Mods\Paint` in this folder. Edit on the hangar's Paint tab opens the
+editor for them, and <https://github.com/Laeresh/CSVM/blob/main/docs/guides/plane-painter.md> is its guide.
 
 ## What else is in this folder
 

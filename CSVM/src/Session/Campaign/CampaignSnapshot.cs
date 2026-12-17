@@ -174,8 +174,7 @@ public static class CampaignSnapshot
             return;
         }
 
-        File.Delete(kept);
-        File.Move(staged, kept);
+        File.Move(staged, kept, overwrite: true);
     }
 
     private static string Pending(int mission, int objective) =>

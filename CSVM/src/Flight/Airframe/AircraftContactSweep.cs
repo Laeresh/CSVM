@@ -130,6 +130,9 @@ internal sealed class AircraftContactSweep
         return len > 1e-4f ? to + step / len * margin : to;
     }
 
+    private static bool IsAeroplane(Node? collider) =>
+        (collider as AircraftBody)?.Rig is { } rig && Hud.HudMessages.IsAeroplane(rig.Stats);
+
     // Sweeps each airframe box along this frame's motion against every solid collider, world plus
     // other aircraft's bodies, own body excluded by RID. A mid-air resolves through the contact rules
     // like any other contact. Fills the earliest stop's report. False when
@@ -155,6 +158,7 @@ internal sealed class AircraftContactSweep
             ColliderName = report.ColliderName,
             StopFraction = report.StopFraction,
             StruckIsAircraft = (report.Collider as AircraftBody)?.Rig != null,
+            StruckIsAeroplane = IsAeroplane(report.Collider),
         };
         return true;
     }
@@ -195,6 +199,7 @@ internal sealed class AircraftContactSweep
                 ColliderName = report.Collider is { } body ? $"{body.GetParent()?.Name}/{body.Name}" : "",
                 StopFraction = fraction,
                 StruckIsAircraft = (report.Collider as AircraftBody)?.Rig != null,
+                StruckIsAeroplane = IsAeroplane(report.Collider),
             };
         }
         return best < float.MaxValue;
@@ -218,6 +223,7 @@ internal sealed class AircraftContactSweep
             ColliderName = hitName,
             StopFraction = 1f,
             StruckIsAircraft = (hitBody as AircraftBody)?.Rig != null,
+            StruckIsAeroplane = IsAeroplane(hitBody),
         };
         return true;
     }

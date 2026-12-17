@@ -80,25 +80,50 @@ public sealed class NetPlaneMessagesTests
     {
         var none = default(NetPlaneRules);
         var custom = Busy();
-        Assert.Equal(PlaneRefusal.CustomBarred, none.Refuses(custom.Airframe, custom));
-        Assert.Equal(PlaneRefusal.None, none.Refuses(3, null));
+        Assert.Equal(PlaneRefusal.CustomBarred, none.Refuses(custom.Airframe, custom, false));
+        Assert.Equal(PlaneRefusal.None, none.Refuses(3, null, false));
 
         var allowed = none with { AllowCustom = true };
-        Assert.Equal(PlaneRefusal.None, allowed.Refuses(custom.Airframe, custom));
+        Assert.Equal(PlaneRefusal.None, allowed.Refuses(custom.Airframe, custom, false));
 
         // A list with Outlaw Components clear refuses nothing.
         var listed = allowed.With(NetPlaneRules.NitroFlag, true).With(custom.Airframe, true);
-        Assert.Equal(PlaneRefusal.None, listed.Refuses(custom.Airframe, custom));
+        Assert.Equal(PlaneRefusal.None, listed.Refuses(custom.Airframe, custom, false));
 
         var outlawing = listed with { Outlawing = true };
-        Assert.Equal(PlaneRefusal.Engine, outlawing.Refuses(custom.Airframe, custom));
-        Assert.Equal(PlaneRefusal.Airframe, outlawing.With(NetPlaneRules.NitroFlag, false).Refuses(custom.Airframe, custom));
+        Assert.Equal(PlaneRefusal.Engine, outlawing.Refuses(custom.Airframe, custom, false));
+        Assert.Equal(PlaneRefusal.Airframe, outlawing.With(NetPlaneRules.NitroFlag, false).Refuses(custom.Airframe, custom, false));
 
         var guns = allowed with { Outlawing = true };
-        Assert.Equal(PlaneRefusal.Gun, guns.With(NetPlaneRules.GunFlag + custom.Guns[0], true).Refuses(custom.Airframe, custom));
+        Assert.Equal(PlaneRefusal.Gun, guns.With(NetPlaneRules.GunFlag + custom.Guns[0], true).Refuses(custom.Airframe, custom, false));
 
         // ABLE-TO-FAIL CONTROL: a calibre the plane leaves empty is no refusal.
-        Assert.Equal(PlaneRefusal.None, guns.With(NetPlaneRules.GunFlag + 4, true).Refuses(custom.Airframe, custom));
+        Assert.Equal(PlaneRefusal.None, guns.With(NetPlaneRules.GunFlag + 4, true).Refuses(custom.Airframe, custom, false));
+    }
+
+    // The issue's hand-edited Hoplite: 12 presses on every zone, four twin .70s, 4+4 hardpoints,
+    // priced by the hangar at 12640 lb against its 4160. It is refused after the outlaw checks.
+    [Fact]
+    public void ACustomPlaneOverItsCapacityIsRefusedAndAStockSeatNeverIs()
+    {
+        var heavy = new NetPlaneBuild { Name = "Lead Sled", Airframe = 0, Engine = NetPlaneBuild.StockEngine, LeftHardpoints = 4, RightHardpoints = 4, Twins = 0xF };
+        for (int i = 0; i < 4; i++)
+        {
+            heavy.Armour[i] = 12;
+            heavy.Guns[i] = 4;
+        }
+
+        Assert.Equal(12640, HangarEconomy.Price(CustomPlaneWire.Def(heavy)!).Total.Weight);
+        Assert.True(CustomPlaneWire.Overweight(heavy, NetModSet.None));
+        var allowed = new NetPlaneRules(true, false, 0);
+        Assert.Equal(PlaneRefusal.Overweight, allowed.Refuses(0, heavy, CustomPlaneWire.Overweight(heavy, NetModSet.None)));
+        Assert.Equal(PlaneRefusal.Gun, (allowed with { Outlawing = true }).With(NetPlaneRules.GunFlag + 4, true).Refuses(0, heavy, true));
+
+        // ABLE-TO-FAIL CONTROL: the same airframe bare of extras flies, and a stock seat is never weighed.
+        var light = new NetPlaneBuild { Airframe = 0, Engine = NetPlaneBuild.StockEngine };
+        Assert.False(CustomPlaneWire.Overweight(light, NetModSet.None));
+        Assert.False(CustomPlaneWire.Overweight(null, NetModSet.None));
+        Assert.Equal(PlaneRefusal.None, allowed.Refuses(0, null, overweight: true));
     }
 
     [Fact]
@@ -107,12 +132,12 @@ public sealed class NetPlaneMessagesTests
         var rules = new NetPlaneRules(false, true, 0).With(NetPlaneRules.GunFlag + 4, true);
 
         // Airframe 6's template mounts a calibre 4 gun, airframe 0's does not.
-        Assert.Equal(PlaneRefusal.Gun, rules.Refuses(6, null));
-        Assert.Equal(PlaneRefusal.None, rules.Refuses(0, null));
+        Assert.Equal(PlaneRefusal.Gun, rules.Refuses(6, null, false));
+        Assert.Equal(PlaneRefusal.None, rules.Refuses(0, null, false));
         Assert.Equal(new byte[] { 4, 0, 5, 0 }, NetPlaneBuild.Stock(6).Guns);
 
         var bare = new NetPlaneBuild { Airframe = 2 };
-        Assert.Equal(PlaneRefusal.Engine, (rules with { AllowCustom = true }).Refuses(2, bare));
+        Assert.Equal(PlaneRefusal.Engine, (rules with { AllowCustom = true }).Refuses(2, bare, false));
     }
 
     [Fact]

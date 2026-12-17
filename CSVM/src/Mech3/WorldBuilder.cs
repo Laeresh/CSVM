@@ -212,14 +212,6 @@ public sealed class WorldBuilder
     /// flip's delta is asserted against.</summary>
     public IReadOnlyList<int> ZoneGatedMeshes => _scene.ZoneGatedMeshes;
 
-    /// <summary>The world's placed <c>cloudparent</c> cluster subtrees, in walk order, the
-    /// ambient cloud population that is ordinary world geometry rather than <c>fvol</c> clutter.
-    /// Some chapters ship none. Empty until <see cref="Build"/> has run.
-    /// ⚠ Resolve these by the node's original gamez name (<c>AnimRuntime.NameMeta</c>), never by
-    /// <c>Node.Name</c>. Siblings share the name <c>cloudparent</c>, so Godot's duplicate-sibling
-    /// renaming is free to have touched the built name.</summary>
-    public IReadOnlyList<Node3D> CloudClusters => _cloudClusters;
-
     /// <summary>Gets the subtree built for each entity the chapter parks at the world origin for a
     /// mission to place. These are vehicles, never static scenery.</summary>
     public IEnumerable<Node3D> ParkedEntities
@@ -741,7 +733,7 @@ public sealed class WorldBuilder
     /// <summary>A placed ambient cloud cluster, the gamez node the original names
     /// <c>cloudparent</c>, whose children are the individual cloud facades. This is the OTHER
     /// ambient cloud population, world-placed rather than <c>fvol</c>-scattered, and the two are
-    /// gated together by camera altitude (<see cref="CloudClusters"/>).</summary>
+    /// gated together by camera altitude.</summary>
     internal static bool IsCloudClusterName(string name) =>
         name.StartsWith("cloudparent", StringComparison.OrdinalIgnoreCase);
 
@@ -1206,7 +1198,8 @@ public sealed class WorldBuilder
 
     // Walks the built world for cloudparent subtrees. Stops descending at each hit: the whole
     // subtree is the cluster, and cloud clusters do not nest. Matched on the name the DATA
-    // carries (AnimRuntime.NameMeta), never on Node.Name, see the CloudClusters remarks.
+    // carries (AnimRuntime.NameMeta), never on Node.Name, which
+    // Godot may rename since the siblings share it.
     private void CollectCloudClusters(Node node)
     {
         if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)

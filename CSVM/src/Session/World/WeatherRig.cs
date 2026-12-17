@@ -58,6 +58,10 @@ public sealed class WeatherRig
     /// clumps) multiplies its albedo by: <see cref="VegetationLightOf"/> of the primary view's zone.</summary>
     public const string VegetationLightParam = "csky_vegetation_light";
 
+    /// <summary>The global (ambient, diffuse) pair the unshaded vegetation splits its light by. Enhanced writes
+    /// <see cref="VegetationSunOf"/> of the primary view's zone, Original the authored pair.</summary>
+    public const string VegetationSunParam = "csky_vegetation_sun";
+
     /// <summary>TUNE, Enhanced only. How much brighter than the level ground's light the unshaded vegetation draws. It
     /// puts CM08's trees against the ground under them where C1's day trees stand against theirs, measured in a render
     /// (docs/org/weather.md). A white day light clamps to one at it.</summary>
@@ -245,6 +249,9 @@ public sealed class WeatherRig
     private readonly Dictionary<string, ZoneLighting> _tuned = new(StringComparer.OrdinalIgnoreCase);
 
     private WeatherState? _weather;
+    // The mission whose weather.json Build read when it is not the spec's, a career sortie's roll.
+    // The tune keys on it; the night flag stays the spec mission's, so a world keeps its day or night.
+    private string? _weatherMission;
     // The lighting tune, loaded with the first world unless a suite hands one in.
     private LightingTable? _lighting;
     private bool _lightingOff;
@@ -314,7 +321,7 @@ public sealed class WeatherRig
         _worldRoot = worldRoot;
         _sun = sun;
         _env = env;
-        _activeZone = spec.SkyZone;
+        _activeZone = spec.Look.SkyZone;
         _ambience = ambience ?? new EffectAmbience();
         _viewers = viewers ?? new ViewerSet();
     }
@@ -352,10 +359,6 @@ public sealed class WeatherRig
     /// what a suite asserts a fog change by.</summary>
     public FogWritten FogGlobals => FogOf(_primary);
 
-    /// <summary>The per-object half of the zone gate, for the suite that asserts an object above
-    /// the band stops drawing for a camera below it.</summary>
-    public ObjectZoneGate ObjectGate => _objectGate;
-
     /// <summary>The sun orientation the light wears under every zone of the mission, for the terrain
     /// shadow bake. The sun's own rotation when the mission has no weather.</summary>
     public IEnumerable<Vector3> SunOrientations =>
@@ -367,17 +370,13 @@ public sealed class WeatherRig
     /// <summary>Gets the fvol volumes <see cref="SetFogVolumes"/> handed in, empty until then.</summary>
     public IReadOnlyList<FogVolumeBox> FogVolumes => _fogVolumes;
 
-    /// <summary>Gets how dark terrain and object shadows fall, 1 fully shaded and 0 none: the bake's share
-    /// (csky_terrain_shadow_strength) and the sun's shadow-map opacity. The zone apply sets it from
-    /// <see cref="ZoneLighting.ShadowStrength"/>.</summary>
+    /// <summary>Gets how dark object shadows fall, the sun's shadow-map opacity, 1 fully shaded and 0 none.
+    /// The zone apply sets it from <see cref="ZoneLighting.ShadowStrength"/>, and the terrain bake's
+    /// share from <see cref="ZoneLighting.TerrainShadowStrength"/>.</summary>
     public float ShadowStrength
     {
         get => _sun.ShadowOpacity;
-        private set
-        {
-            _sun.ShadowOpacity = value;
-            Effects.TerrainShadow.Strength = value;
-        }
+        private set => _sun.ShadowOpacity = value;
     }
 
     /// <summary>Gets the volumetric clouds' light shaft intensity, the zone tune's
@@ -463,6 +462,7 @@ public sealed class WeatherRig
         NightOff = false;
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
         Effects.TerrainShadow.Strength = 1f;
         Effects.GlobalIllumination.Reset();
     }
@@ -639,6 +639,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterAdd(GiAmbientFillParam, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
         RenderingServer.GlobalShaderParameterAdd(GiSelfLitParam, RenderingServer.GlobalShaderParameterType.Float, 0f);
         RenderingServer.GlobalShaderParameterAdd(VegetationLightParam, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.One);
+        RenderingServer.GlobalShaderParameterAdd(VegetationSunParam, RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1f, 0f));
     }
 
     /// <summary>What the unshaded Enhanced vegetation multiplies in under one zone. It is the linear light a level surface
@@ -654,6 +655,17 @@ public sealed class WeatherRig
         float level = sunEnergy * WeatherState.SunIncidence;
         float Channel(float a, float s) => Math.Clamp(VegetationLightGain * ((a * ambientEnergy) + (s * level)), 0f, 1f);
         return new Vector3(Channel(ambient.R, sun.R), Channel(ambient.G, sun.G), Channel(ambient.B, sun.B));
+    }
+
+    /// <summary>The Enhanced vegetation's (ambient, diffuse) pair: the tune's energies and tints as <see cref="ZoneLight"/>
+    /// luminances, the split the lit ground takes. The authored pair ignored the tune, so shaded trees kept their glow.
+    /// Under SDFGI the ambient is the fill (<see cref="ZoneLighting.AmbientFloor"/>). Only the ratio shows. Pure.</summary>
+    public static Vector2 VegetationSunOf(WeatherState.ZoneWeather fog, ZoneLighting tune, bool giLive)
+    {
+        (float sunEnergy, float ambientEnergy) = EnhancedEnergies(fog, tune, IsNightSky(fog));
+        float ambient = ZoneLight(fog.SunColorAmbient * new Color(tune.AmbientR, tune.AmbientG, tune.AmbientB), ambientEnergy);
+        float sun = ZoneLight(fog.SunColorDiffuse * new Color(tune.SunR, tune.SunG, tune.SunB), sunEnergy);
+        return new Vector2(ambient * (giLive ? tune.AmbientFloor : 1f), sun);
     }
 
     /// <summary>A tint as the shaders multiply it in: linear, and exactly white for an untinted
@@ -764,7 +776,7 @@ public sealed class WeatherRig
         if (!_tuned.TryGetValue(zone, out var tune))
         {
             var layers = LightingTable.ActiveLayers(VolumetricCloudsSetting.Enabled, GlobalIlluminationSetting.Enabled);
-            _tuned[zone] = tune = Lighting.For(_spec.Chapter, _spec.Mission, zone, layers);
+            _tuned[zone] = tune = Lighting.For(_spec.World.SkyChapter, _weatherMission ?? _spec.World.SkyMission, zone, layers);
         }
         return tune;
     }
@@ -809,7 +821,7 @@ public sealed class WeatherRig
         }
         _tuned.Clear();
         ReapplyZone();
-        Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} {(moonlit ? "lit as a moonlit mission" : "lit as authored, not moonlit")} by the lighting lab");
+        Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} {(moonlit ? "lit as a moonlit mission" : "lit as authored, not moonlit")} by the lighting lab");
     }
 
     /// <summary>Holds every view in <paramref name="zone"/>'s weather and light whatever its camera
@@ -866,13 +878,15 @@ public sealed class WeatherRig
             WriteGlobals(FogOf(_primary), FieldsOf(over));
     }
 
-    /// <summary>Loads the mission's weather.json and resolves the rendered zone, builds the
-    /// per-rig domes via <paramref name="buildDomes"/> (needs the resolved zone), then applies
+    /// <summary>Loads the mission's weather.json and resolves the rendered zone. Then it builds the
+    /// per-rig domes via <paramref name="buildDomes"/> (needs the resolved zone) and applies
     /// fog + whiteout + precipitation, in that order. ⚠ Do not reorder: each step depends on the
-    /// zone the previous one resolved.</summary>
+    /// zone the previous one resolved. <paramref name="weatherMission"/> names the folder of
+    /// <paramref name="missionZrdr"/> when it is not the spec's mission.</summary>
     public void Build(ZrdrSet missionZrdr, IReadOnlyList<PlayerRig> rigs,
-        IReadOnlyList<HorizonZone> horizonZones, Action<string> buildDomes)
+        IReadOnlyList<HorizonZone> horizonZones, Action<string> buildDomes, string? weatherMission = null)
     {
+        _weatherMission = weatherMission;
         LoadWeather(missionZrdr, horizonZones);
         buildDomes(_activeZone);
         if (rigs.Count > 0)
@@ -908,7 +922,7 @@ public sealed class WeatherRig
             view.Fog = WithFogState(view.Fog, fog, view.Zone);
         }
         WriteGlobals(FogOf(_primary), FieldsOf(fog));
-        Log.Info("world", $"weather: FOG_STATE '{fog.Name}' over zone '{_activeZone}': {(fog.Color is { } c ? Log.Format($"fog {c.R:0.00} gray, ") : "")}{(fog.Range is { } r ? Log.Format($"range {r.X:0}–{r.Y:0} m, ") : "")}{(fog.Altitude is { } a ? Log.Format($"altitude {a.X:0}–{a.Y:0} m") : "")}{(_spec.NoFog ? " (--no-fog: range untouched)" : "")}");
+        Log.Info("world", $"weather: FOG_STATE '{fog.Name}' over zone '{_activeZone}': {(fog.Color is { } c ? Log.Format($"fog {c.R:0.00} gray, ") : "")}{(fog.Range is { } r ? Log.Format($"range {r.X:0}–{r.Y:0} m, ") : "")}{(fog.Altitude is { } a ? Log.Format($"altitude {a.X:0}–{a.Y:0} m") : "")}{(_spec.Look.NoFog ? " (--no-fog: range untouched)" : "")}");
     }
 
     /// <summary>The deck geometry's original AABB centre, so <see cref="Tick"/> can re-anchor it
@@ -1008,10 +1022,10 @@ public sealed class WeatherRig
         // The verdict is the object's altitude against the band, which no camera takes part in.
         // Opened by --no-fog, since a band that hides nothing must not keep hiding aeroplanes.
         _objectGate.Tick(_gatedObjects?.Invoke() ?? _noObjects, _weather, _fogWhiteout.Armed,
-            _fogVolumes, _spec.NoZoneCull || _spec.NoFog);
+            _fogVolumes, _spec.Look.NoZoneCull || _spec.Look.NoFog);
         // The particles' and rounds' half of the same gate, opened by the same flags. Each point
         // is judged against the band's midpoint alone, never the fog volumes (ZoneGate.PointZone).
-        _ambience.SetBandMidpoint(!_spec.NoZoneCull && !_spec.NoFog && _weather is { HasCloudBand: true } banded
+        _ambience.SetBandMidpoint(!_spec.Look.NoZoneCull && !_spec.Look.NoFog && _weather is { HasCloudBand: true } banded
             ? banded.CloudBandCentre
             : null);
 
@@ -1051,12 +1065,12 @@ public sealed class WeatherRig
                 // --no-fog covers the whiteout too: flying into the cloud band would otherwise
                 // still white the pane out, which reads as "fog is not actually off". It covers
                 // the volume curtain for the same reason.
-                float band = _spec.NoFog || HoldZone ? 0f : _weather.WhiteoutAmount(camPos.Y);
+                float band = _spec.Look.NoFog || HoldZone ? 0f : _weather.WhiteoutAmount(camPos.Y);
                 // The decompiled in-cloud flicker, applied only while the band opacity sits
                 // strictly inside (0,1), the binary's own guard. See docs/org/weather.md.
                 if (band > 0f && band < 1f)
                     band = ApplyBandFlicker(rig.Index, band, frameDt);
-                float volume = _spec.NoFog || HoldZone ? 0f : _fogWhiteout.Density(camPos);
+                float volume = _spec.Look.NoFog || HoldZone ? 0f : _fogWhiteout.Density(camPos);
                 if (volume > 0f)
                 {
                     // Union of band and volume (a + b - a·b, the binary's own combiner), the
@@ -1111,17 +1125,17 @@ public sealed class WeatherRig
             // panes can sit in different states at once. Cull mask for shared world content,
             // Visible for the deck/dome's own per-rig copies (docs/org/weather.md).
             int gate = _forcedZone != null ? ZoneNumberOf(_forcedZone) ?? rig.CameraWeatherState
-                : _spec.SkyZoneExplicit ? ZoneNumberOf(_spec.SkyZone) ?? rig.CameraWeatherState
+                : _spec.Look.SkyZoneExplicit ? ZoneNumberOf(_spec.Look.SkyZone) ?? rig.CameraWeatherState
                 : rig.CameraWeatherState;
-            rig.Camera.CullMask = _spec.NoZoneCull ? ZoneGate.OpenCullMask(rig.Camera.CullMask)
+            rig.Camera.CullMask = _spec.Look.NoZoneCull ? ZoneGate.OpenCullMask(rig.Camera.CullMask)
                 : HoldZone ? ZoneGate.HeldCullMask(rig.Camera.CullMask, gate)
                 : ZoneGate.CullMask(rig.Camera.CullMask, gate);
             if (rig.Deck != null)
-                rig.Deck.Visible = !HideDeck && (_spec.NoZoneCull || ZoneGate.Draws(_deckZoneId, gate));
+                rig.Deck.Visible = !HideDeck && (_spec.Look.NoZoneCull || ZoneGate.Draws(_deckZoneId, gate));
             // One dome per horizon zone, showing only at its own state; a chapter with a single
             // built dome keeps it at every state rather than render no sky at all
             // (docs/org/weather.md).
-            bool gateDomes = !_spec.NoZoneCull && rig.HorizonDomes.Count > 1;
+            bool gateDomes = !_spec.Look.NoZoneCull && rig.HorizonDomes.Count > 1;
             // Held under the volumetric clouds, the sky is the upper band zone's dome. The slab stands in
             // for the overcast, and its rifts open onto that sky. The cull mask draws both band zones.
             int domeGate = HoldZone && gateDomes ? ZoneGate.HeldDomeZone(rig.HorizonDomes.Select(d => d.ZoneId), gate) : gate;
@@ -1285,7 +1299,7 @@ public sealed class WeatherRig
             // Once per state, not per crossing: a mission with no authored ZONE<n> keeps the
             // file's first zone rather than rendering fullbright/no-fog. The one line
             // explaining a state change that moves nothing on screen.
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} authors no 'zone{change.State}' (zones: {string.Join("/", weather.ZoneNames)}), camera state {change.State} keeps fog zone '{change.Zone}'");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} authors no 'zone{change.State}' (zones: {string.Join("/", weather.ZoneNames)}), camera state {change.State} keeps fog zone '{change.Zone}'");
         if (!change.Applied)
             return;
         var fog = weather.Zone(change.Zone);
@@ -1313,7 +1327,7 @@ public sealed class WeatherRig
         float t = 0f;
         var insideZone = weather.ZoneForState(InVolumeCameraState);
         var inside = weather.Zone(insideZone);
-        if (GraphicsMode.Enhanced && _fogWhiteout.Armed && !_spec.SkyZoneExplicit
+        if (GraphicsMode.Enhanced && _fogWhiteout.Armed && !_spec.Look.SkyZoneExplicit
             && rig.CameraWeatherState != InVolumeCameraState
             && !insideZone.Equals(view.Trigger.Zone, StringComparison.OrdinalIgnoreCase))
         {
@@ -1335,7 +1349,7 @@ public sealed class WeatherRig
     // leaves it off. Also builds the volumes' body, shown under Enhanced alone.
     private void PublishVolumeFog()
     {
-        bool on = _weather != null && _fogWhiteout.Armed && !_spec.SkyZoneExplicit && _fogVolumes.Count > 0;
+        bool on = _weather != null && _fogWhiteout.Armed && !_spec.Look.SkyZoneExplicit && _fogVolumes.Count > 0;
         RenderingServer.GlobalShaderParameterSet(VolumeFogCountParam, on ? _fogVolumes.Count : 0);
         if (!on)
             return;
@@ -1574,13 +1588,15 @@ public sealed class WeatherRig
     private void LoadWeather(ZrdrSet missionZrdr, IReadOnlyList<HorizonZone> horizonZones)
     {
         _weather = WeatherState.Load(missionZrdr);
-        _lighting ??= LightingTable.Load();
+        _lighting ??= LightingTable.Load(_spec.World.SkyFile(Mech3.BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
         _tuned.Clear();
-        Moonlit = _weather != null && _lighting.Night(_spec.Chapter, _spec.Mission);
+        if (_weatherMission != null)
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} flies {_weatherMission}'s weather.json{(_weather == null ? " (absent)" : "")}, the career contract's roll; the Enhanced tune reads {_spec.World.Chapter}/{_weatherMission}, the night flag {_spec.World.Chapter}/{_spec.World.Mission}");
+        Moonlit = _weather != null && _lighting.Night(_spec.World.SkyChapter, _spec.World.SkyMission);
         if (Moonlit)
         {
             _weather!.SetMoonlit(true);
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
         }
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
@@ -1598,29 +1614,29 @@ public sealed class WeatherRig
             // is otherwise indistinguishable from a broken spawn, and this is the one line that
             // names the force doing it.
             Log.Info("world", $"wind: static ({_weather.WindStatic.X:0.##}, {_weather.WindStatic.Y:0.##}, {_weather.WindStatic.Z:0.##}) m/s, gust <= {_weather.WindRandomMaxSpeed:0.##} m/s (step {_weather.WindRandomAccel:0.##} m/s per frame, turning {_weather.WindRandomAngVel:0.##} deg/s), carries every puffer with FRICTION by its WIND_FACTOR");
-        string byFile = _weather?.ResolveZone(_spec.SkyZone) ?? _spec.SkyZone;
-        _activeZone = _spec.SkyZoneExplicit
+        string byFile = _weather?.ResolveZone(_spec.Look.SkyZone) ?? _spec.Look.SkyZone;
+        _activeZone = _spec.Look.SkyZoneExplicit
             ? byFile
-            : _weather?.ResolveZone(_spec.SkyZone, horizonZones)
+            : _weather?.ResolveZone(_spec.Look.SkyZone, horizonZones)
               ?? WeatherState.PreferPopulatedHorizonZone(byFile, horizonZones);
         if (!_activeZone.Equals(byFile, StringComparison.OrdinalIgnoreCase))
             // The horizon correction. Printed with the counts it was decided on, because this is
             // the one line that says which sky and which fog the flight actually got.
-            Log.Info("world", $"weather: {_spec.Chapter} builds no horizon geometry under '{byFile}' ({string.Join(", ", HorizonZoneCounts(horizonZones))}), rendering '{_activeZone}' sky and fog");
+            Log.Info("world", $"weather: {_spec.World.Chapter} builds no horizon geometry under '{byFile}' ({string.Join(", ", HorizonZoneCounts(horizonZones))}), rendering '{_activeZone}' sky and fog");
         // Each view's fog zone follows its own camera's weather state from here, starting at the
         // zone Build just resolved (ViewOf). An explicit --sky-zone disarms the machine entirely,
         // so an inspection pose renders one named zone reproducibly.
         _views.Clear();
         if (_weather == null)
         {
-            Log.Warn("world", $"no weather.json for {_spec.Chapter}/{_spec.Mission}, flying without fog / whiteout");
+            Log.Warn("world", $"no weather.json for {_spec.World.Chapter}/{_spec.World.Mission}, flying without fog / whiteout");
             return;
         }
-        if (!byFile.Equals(_spec.SkyZone, StringComparison.OrdinalIgnoreCase))
+        if (!byFile.Equals(_spec.Look.SkyZone, StringComparison.OrdinalIgnoreCase))
             // Not a fault: a chapter that numbers its zones differently resolves here every
             // flight. C5 (zone1/zone3) does so on all 8 missions, and zone1 is the confirmed
             // correct choice there, so this must not read as a missing-data warning.
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} has no '{_spec.SkyZone}' (zones: {string.Join("/", _weather.ZoneNames)}), rendering '{_activeZone}'");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} has no '{_spec.Look.SkyZone}' (zones: {string.Join("/", _weather.ZoneNames)}), rendering '{_activeZone}'");
     }
 
     // Applies the loaded weather: sets the distance-fog global shader parameters for
@@ -1641,7 +1657,7 @@ public sealed class WeatherRig
         _baseFog.Sun = ZoneSun(fog);
         WriteGlobals(FogOf(_primary), FogField.All);
         var fogRange = _baseFog.Fog.Range;
-        Log.Info("world", $"weather [{_activeZone}]{(_spec.NoFog ? " --no-fog: fog + whiteout OFF, world light unchanged;" : ":")} fog {fog.FogColor.R:0.00} gray {fogRange.X:0}–{fogRange.Y:0} m (authored {fog.FogNear:0}–{fog.FogFar:0}), altitude {fog.FogLow:0}–{fog.FogHigh:0} m; world light {fog.WorldLight:0.00}; sun {Mathf.RadToDeg(_sun.Rotation.X):0.#}° pitch / {Mathf.RadToDeg(_sun.Rotation.Y):0.#}° yaw{AimedSuffix(fog)}; cloud band {_weather.CloudBottom:0}–{_weather.CloudTop:0} m (±{_weather.CloudThickness:0}){LightSuffix(fog, Tuning(fog))}");
+        Log.Info("world", $"weather [{_activeZone}]{(_spec.Look.NoFog ? " --no-fog: fog + whiteout OFF, world light unchanged;" : ":")} fog {fog.FogColor.R:0.00} gray {fogRange.X:0}–{fogRange.Y:0} m (authored {fog.FogNear:0}–{fog.FogFar:0}), altitude {fog.FogLow:0}–{fog.FogHigh:0} m; world light {fog.WorldLight:0.00}; sun {Mathf.RadToDeg(_sun.Rotation.X):0.#}° pitch / {Mathf.RadToDeg(_sun.Rotation.Y):0.#}° yaw{AimedSuffix(fog)}; cloud band {_weather.CloudBottom:0}–{_weather.CloudTop:0} m (±{_weather.CloudThickness:0}){LightSuffix(fog, Tuning(fog))}");
         Log.Info("world", $"sky cards: {SkyCardNote(fog)}");
         if (_fogWhiteout.Armed)
         {
@@ -1665,7 +1681,7 @@ public sealed class WeatherRig
         // ⚠ Do not scale the authored fog ranges in the FAITHFUL path: VIEWING_RANGE ships
         // FOG_SCALE 1.0 at HIGH in every chapter and no screenshot residual licenses re-opening it
         // (docs/org/weather.md). FogRangeFor is identity there; only enhanced mode pushes them out.
-        var fogRange = _spec.NoFog
+        var fogRange = _spec.Look.NoFog
             ? new Vector2(1e8f, 1e9f)   // out of reach; --no-fog writes the range, not the unused csky_fog_on toggle
             : FogRangeFor(new Vector2(fog.FogNear, fog.FogFar), fog, tune.FogFar);
         // FOG_ALTITUDE: the fog cylinder's vertical extent, full fog below FogLow, fading to
@@ -1689,7 +1705,7 @@ public sealed class WeatherRig
             var linear = color.SrgbToLinear();
             fog = fog with { ColorLinear = new Vector3(linear.R, linear.G, linear.B) };
         }
-        if (over.Range is { } range && !_spec.NoFog)
+        if (over.Range is { } range && !_spec.Look.NoFog)
             // Through the same push the zone's range takes. Otherwise a FOG_STATE edge in enhanced
             // mode would snap the haze back to the authored distance mid-flight.
             fog = fog with { Range = FogRangeFor(range, zone, zone is { } tuned ? Tuning(tuned).FogFar : 0f) };
@@ -1701,7 +1717,7 @@ public sealed class WeatherRig
     // The fields one FOG_STATE writes, as WithFogState decides them.
     private FogField FieldsOf(AnimRuntime.FogStateChange over)
         => (over.Color != null ? FogField.Color : 0)
-           | (over.Range != null && !_spec.NoFog ? FogField.Range : 0)
+           | (over.Range != null && !_spec.Look.NoFog ? FogField.Range : 0)
            | (over.Altitude != null ? FogField.Altitude : 0);
 
     // A view's fog again from its zone and the FOG_STATE over it, after a live graphics switch.
@@ -1722,7 +1738,7 @@ public sealed class WeatherRig
     {
         if (!_views.TryGetValue(rigIndex, out var view))
         {
-            view = new ViewFog(new FogStateTrigger(stateDriven: !_spec.SkyZoneExplicit, buildZone: _activeZone))
+            view = new ViewFog(new FogStateTrigger(stateDriven: !_spec.Look.SkyZoneExplicit, buildZone: _activeZone))
             {
                 Zone = _baseFog.Zone,
                 Over = _baseFog.Over,
@@ -1844,8 +1860,10 @@ public sealed class WeatherRig
             Scaled(fog.SunAmbient, fog.SunColorAmbient));
         // Both modes, so a switch to Original puts the untuned 1 back; an untouched strength writes nothing.
         var tune = Tuning(fog);
-        if (ShadowStrength != tune.ShadowStrength || Effects.TerrainShadow.Strength != tune.ShadowStrength)
+        if (ShadowStrength != tune.ShadowStrength)
             ShadowStrength = tune.ShadowStrength;
+        if (Effects.TerrainShadow.Strength != tune.TerrainShadowStrength)
+            Effects.TerrainShadow.Strength = tune.TerrainShadowStrength;
         GodRays = tune.GodRays;
         if (GraphicsMode.Enhanced)
             ApplyEnhancedLighting(fog);
@@ -1888,6 +1906,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, InteriorLiftWritten);
         VegetationLight = VegetationLightOf(fog, tune);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, VegetationSunOf(fog, tune, Effects.GlobalIllumination.SkyLightLive));
         ApplyEnhancedSunAndEnv(_sun, _env, sunEnergy, sunSpecular, sunColor, ambientEnergy, ambientColor, skyColor);
         foreach (var (sun, env) in _extraLighting)
             ApplyEnhancedSunAndEnv(sun, env, sunEnergy, sunSpecular, sunColor, ambientEnergy, ambientColor, skyColor);
@@ -1951,6 +1970,7 @@ public sealed class WeatherRig
         WriteGiGlobals(ZoneLighting.Default, Colors.Black, 0f);
         VegetationLight = Vector3.One;
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(fog.SunAmbient, fog.SunDiffuse));
         _sun.LightEnergy = sunEnergy;
         WriteColorAmbient(_env, fog.SunColorAmbient, ambientEnergy);
         foreach (var (sun, env) in _extraLighting)
@@ -1980,7 +2000,7 @@ public sealed class WeatherRig
                 // A pane-filling overlay so the whiteout swallows everything outside (terrain,
                 // plane, clouds) uniformly, like the original. Its layer keeps it behind the HUD
                 // and behind the cockpit pass, which is what leaves the interior clear.
-                var canvas = new CanvasLayer { Layer = UI.Boards.HudLayers.Whiteout, Name = "whiteout" };
+                var canvas = new CanvasLayer { Layer = Display.HudLayers.Whiteout, Name = "whiteout" };
                 rig.Whiteout = new ColorRect
                 {
                     Color = new Color(

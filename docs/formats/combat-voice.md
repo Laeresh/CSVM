@@ -436,7 +436,9 @@ Stand-ins and inventions, named:
   verdict rather than through it: that verdict is stamped out of the gunner's own RNG stream, and
   refreshing it on the ticks the fire gates skip would move every round the gun fires.
 - **`Bail`/`NoBail` is a constitution roll** (`constitution_chance`, 0.35→0.95), the open
-  item's natural-candidate reading, implemented and marked unconfirmed.
+  item's natural-candidate reading, implemented and marked unconfirmed. The roll is the
+  aircraft's own bail-out fact (`FlightController.BailedOut`), drawn on `Rng.Bail` at the down
+  whether or not a voice exists, and the cry only reads it; a person's rig bails on a destroy.
 - **The raise interval** is the remake's only departure on the attack pair: the original re-raises
   every frame and lets the gate refuse, and `AiVoiceRuntime` raises once per
   `AiVoiceDispatcher.SlotCooldownS` per pursuer instead, because the broadcast election walks and

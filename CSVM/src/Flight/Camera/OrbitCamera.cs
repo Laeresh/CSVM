@@ -37,15 +37,22 @@ public sealed class OrbitCamera
     public float Pitch { get => _pitch; set => _pitch = value; }
 
     /// <summary>Merges every mesh AABB under <paramref name="root"/> into one world-space box,
-    /// the subject box <see cref="Frame"/> takes.
+    /// the subject box <see cref="Frame"/> takes. <paramref name="drawnOnly"/> skips each hidden
+    /// subtree, so the viewer frames what it draws.
     /// ⚠ A meshless subtree returns a zero-size box at the origin; callers must special-case it.
     /// The nodes must be in the scene tree, or <c>GlobalTransform</c> reads identity.</summary>
-    public static Aabb MergedAabb(Node3D root)
+    public static Aabb MergedAabb(Node3D root, bool drawnOnly = false)
     {
         Aabb merged = default;
         bool first = true;
         void Walk(Node node)
         {
+            // ⚠ Prune at the hidden node: its children keep Visible true under a hidden parent.
+            if (drawnOnly && node is Node3D { Visible: false })
+            {
+                return;
+            }
+
             if (node is MeshInstance3D mi && mi.Mesh != null)
             {
                 var box = mi.GlobalTransform * mi.Mesh.GetAabb();

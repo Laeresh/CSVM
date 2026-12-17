@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -96,14 +97,6 @@ public sealed record LoadSheet(
 /// </summary>
 public static class LoadScreens
 {
-    /// <summary>What Esc on a guest's held load screen asks: leaving the match for the games list.
-    /// The remake's own words, since the original's start barrier offers no way out.</summary>
-    public const string GuestLeaveQuestion = "Leave this game and go back to the games list?";
-
-    /// <summary>What Esc on a host's held load screen asks: calling the start off for everybody.
-    /// </summary>
-    public const string HostLeaveQuestion = "Call this game off and take every player back to the lobby?";
-
     // The menus' focus mark round a messagebox answer (OriginalShell.FocusBox), in the layout's
     // DISABLED grey at three quarters. It stands three pixels clear, so the strip's art cannot cover it.
     private const byte FocusGrey = 188;
@@ -174,6 +167,14 @@ public static class LoadScreens
     private static readonly LanguiFace HandLarge = LanguiFace.Parse("VIN18")!.Value;
     private static readonly LanguiFace HandSmall = LanguiFace.Parse("VIN14")!.Value;
 
+    /// <summary>What Esc on a host's held load screen asks: calling the start off for everybody.
+    /// </summary>
+    public static string HostLeaveQuestion => Lines.Text("match.host_leave");
+
+    /// <summary>What Esc on a guest's held load screen asks: leaving the match for the games list.
+    /// The remake's own words, since the original's start barrier offers no way out.</summary>
+    public static string GuestLeaveQuestion => Lines.Text("match.guest_leave");
+
     /// <summary>The board a node holds before it has one of its own, drawing nothing.</summary>
     public static ComposedBoard Empty { get; } = new(
         Array.Empty<BoardPicture>(),
@@ -209,6 +210,33 @@ public static class LoadScreens
             : briefing != null && Briefing(briefing, zrdr, messages, pumped) is { } board
                 ? board
                 : Blackboard(Texts(missionType, subject, zrdr, messages, note), pumped);
+
+    /// <summary>A career sortie's board (G91): <paramref name="orders"/>, its chart and orders slip. The blackboard's propeller
+    /// stands at <paramref name="at"/>, its unlit lamp bar beside it as the blackboard spaces them. A pumped board
+    /// leaves the still propeller to <see cref="OrdersMotion"/>.</summary>
+    public static ComposedBoard Orders(ComposedBoard orders, (float X, float Y) at, bool pumped)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        var pictures = new List<BoardPicture>();
+        if (!pumped)
+        {
+            pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, Propeller[0]), at.X, at.Y));
+        }
+
+        pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ChalkBarArt), at.X + ChalkBarX - ChalkPropellerX, at.Y + ChalkBarY - ChalkPropellerY));
+        // Before the first turned page: from it on the view draws parts over the moving layer, which would hide the lit fill.
+        var overlays = new List<BoardPanel>(orders.Overlays);
+        int turned = overlays.FindIndex(p => p.Smooth);
+        overlays.Insert(turned < 0 ? overlays.Count : turned, new BoardPanel(Array.Empty<BoardFill>(), pictures, Array.Empty<BoardLine>()));
+        return new ComposedBoard(orders.Pictures, orders.Strokes, orders.Lines, orders.Plaques, orders.Notes, orders.Backdrop, orders.Fills, overlays)
+        {
+            AuthoredWidth = orders.AuthoredWidth,
+        };
+    }
+
+    /// <summary>The moving pieces of <see cref="Orders"/>'s board with its propeller at <paramref name="at"/>.</summary>
+    public static LoadMotion OrdersMotion((float X, float Y) at) =>
+        new(ChalkFillArt, at.X + ChalkBarX - ChalkPropellerX, at.Y + ChalkBarY - ChalkPropellerY, Propeller, at.X, at.Y, false);
 
     /// <summary>The two moving pieces of one launch's screen, found once because a build reports
     /// its steps ten times a second and a composition is not worth redoing per step.</summary>
@@ -276,7 +304,10 @@ public static class LoadScreens
         };
         return new ComposedBoard(
             still.Pictures, still.Strokes, still.Lines, still.Plaques,
-            still.Notes, still.Backdrop, still.Fills, overlays);
+            still.Notes, still.Backdrop, still.Fills, overlays)
+        {
+            AuthoredWidth = still.AuthoredWidth,
+        };
     }
 
     /// <summary>The line a load screen held for the other machines writes. It is the original's
@@ -286,8 +317,8 @@ public static class LoadScreens
     {
         ArgumentNullException.ThrowIfNull(messages);
         string players = tally is { } count
-            ? string.Create(CultureInfo.InvariantCulture, $"other players ({count.Loaded}/{count.Total})")
-            : "other players";
+            ? Lines.Format("match.other_players_count", count.Loaded, count.Total)
+            : Lines.Text("match.other_players");
         return messages.Format(WaitingKey, players);
     }
 
@@ -307,7 +338,10 @@ public static class LoadScreens
         };
         return new ComposedBoard(
             still.Pictures, still.Strokes, still.Lines, still.Plaques,
-            still.Notes, still.Backdrop, still.Fills, overlays);
+            still.Notes, still.Backdrop, still.Fills, overlays)
+        {
+            AuthoredWidth = still.AuthoredWidth,
+        };
     }
 
     /// <summary>The board with <paramref name="question"/> standing over it in the original's query
@@ -321,9 +355,9 @@ public static class LoadScreens
         var buttons = new[]
         {
             new Campaign.CampaignBoards.DialogButton(
-                Campaign.CampaignBoards.DialogLeftKey, "Yes", ComposedBoard.PlaqueFrame(4, lit == 0, false), ComposedBoard.DialogInk(false)),
+                Campaign.CampaignBoards.DialogLeftKey, Lines.Text("board.yes"), ComposedBoard.PlaqueFrame(4, lit == 0, false), ComposedBoard.DialogInk(false)),
             new Campaign.CampaignBoards.DialogButton(
-                Campaign.CampaignBoards.DialogRightKey, "No", ComposedBoard.PlaqueFrame(4, lit == 1, false), ComposedBoard.DialogInk(false)),
+                Campaign.CampaignBoards.DialogRightKey, Lines.Text("board.no"), ComposedBoard.PlaqueFrame(4, lit == 1, false), ComposedBoard.DialogInk(false)),
         };
         var (x, y, width, height) = AnswerAt(focus, strip);
         var mark = new BoardFill(
@@ -341,7 +375,10 @@ public static class LoadScreens
         }
         return new ComposedBoard(
             board.Pictures, board.Strokes, board.Lines, board.Plaques,
-            board.Notes, board.Backdrop, board.Fills, overlays);
+            board.Notes, board.Backdrop, board.Fills, overlays)
+        {
+            AuthoredWidth = board.AuthoredWidth,
+        };
     }
 
     /// <summary>Where the leave question's answer stands on the authored board, 0 for Yes and 1 for

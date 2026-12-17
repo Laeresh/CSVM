@@ -30,6 +30,14 @@ internal static class OriginalWalk
                 target = rows[i].Key == key ? i : -1;
             }
 
+            // A table that builds rows only for its window drops the target once a walk scrolls it away.
+            // A press from a row of the same table towards the target's index scrolls it back.
+            if (target < 0 && Indexed(key) is var (prefix, want) && Indexed(shell.FocusedKey) is var (at, have) && at == prefix && have != want)
+            {
+                press(new MenuCommands { MoveY = want > have ? 1 : -1 });
+                continue;
+            }
+
             if (target < 0 || NextPress(rows, shell.Lists, shell.Focus, target, pad, valued) is not { } step)
             {
                 return;
@@ -102,6 +110,15 @@ internal static class OriginalWalk
         ArgumentNullException.ThrowIfNull(movesSideways);
         return Search(rows, lists, from, new[] { (0, 1), (1, 0), (0, -1), (-1, 0) }, null,
             row => OriginalFocus.TakesValue(row) && !movesSideways.Contains(row.Key)).Keys;
+    }
+
+    // A row key's prefix and trailing index ("CS_TRADE_17" is CS_TRADE_ and 17), null for a key with none.
+    private static (string Prefix, int Index)? Indexed(string key)
+    {
+        int cut = key.LastIndexOf('_') + 1;
+        return cut > 0 && int.TryParse(key.AsSpan(cut), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index)
+            ? (key[..cut], index)
+            : null;
     }
 
     // Every row the shell's own step reaches from one, breadth first, each with the first press of

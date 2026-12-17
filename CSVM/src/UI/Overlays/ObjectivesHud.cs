@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -213,7 +214,7 @@ public sealed partial class ObjectivesHud : Node
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _heading = new Label { Text = "Objectives" };
+        _heading = new Label { Text = Lines.Text("board.objectives") };
         _rows = new VBoxContainer();
         box.AddChild(_heading);
         box.AddChild(_rows);

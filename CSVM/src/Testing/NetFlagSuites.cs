@@ -124,7 +124,8 @@ internal static class NetFlagSuites
         + "floats its flag on every machine through the host and sends no chat line, its marker back on its "
         + "callsign; the uncaught flag goes home "
         + "when its 15 s throw runs out, scoring nobody; a second capture ends the match on the Score limit by team, with team 2's flag "
-        + "held, every pane posting \"Game Over:\" over the capturing team's win line; and the host's rematch from its board stands "
+        + "held, every pane posting \"Game Over:\" over the capturing team's win line; every board waits out the end's hold "
+        + "under those lines, the host's R inside it rematching nothing, then rises on all three machines together; and the host's rematch from its risen board stands "
         + "both flags home and every total at 0 on every machine, no pane posting a capture line and no machine speaking a flag line")]
     internal static void AMatchOfFlagsAcrossThreeMachines(TestContext ctx)
     {
@@ -240,7 +241,7 @@ internal static class NetFlagSuites
                 return;
             }
 
-            BannerSwap(ctx, peers, banners, spec.EmptyStage);
+            BannerSwap(ctx, peers, banners, spec.World.EmptyStage);
             BannerZone(ctx, peers[0], banners[0]);
             BannerLocal(ctx, peers[1], banners[1]);
             BannerTrail(ctx, ends[0], banners[0], peers[0].SeatRigs[1].Controller!);
@@ -884,9 +885,10 @@ internal static class NetFlagSuites
         ctx.Check(titles.All(t => t == "BLUE ANGELS WINS"),
             $"and every machine's board names the capturing team ({string.Join(" | ", titles)})");
         NetCombatSuites.EndLines(ctx, peers, peers[0].Dogfight!.Match.TeamName(2));
+        NetCombatSuites.HoldsTheBoard(ctx, peers, AskSteps);
     }
 
-    // The host's rematch from its board's R, team 2's flag still held. A guest sends that flag home
+    // The host's rematch from its risen board's R, team 2's flag still held. A guest sends that flag home
     // on the host's running state, ahead of the table, so its table move is no capture there either.
     private static void Rematch(TestContext ctx, GameSession[] peers)
     {
@@ -900,7 +902,7 @@ internal static class NetFlagSuites
             stack?.Clear();
         }
 
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(peers.All(p => !p.Dogfight!.Match.Completed && p.Dogfight!.End == NetMatchEnd.Running),
             $"the host's rematch runs the round again on every machine ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");

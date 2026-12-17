@@ -34,11 +34,11 @@ public static class VolumetricCloudsSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, Quarter, Half, Full };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "Quarter", "Half", "Full" };
-
     /// <summary>The setting's registry entry, beaten by <c>--volumetric-clouds=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.quarter", "settings.half", "settings.full");
 
     /// <summary>The word the run stands on, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -64,13 +64,13 @@ public static class VolumetricCloudsSetting
     {
         SavedField = "volumetricClouds",
         LogName = "volumetric_clouds",
-        Labels = VolumetricCloudsSetting.Labels,
+        LabelSource = static () => VolumetricCloudsSetting.Labels,
         // The on/off option's on marched at half resolution.
         Legacy = new Dictionary<string, string> { ["on"] = Half },
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Raymarched clouds with light shafts in place of the cloud deck, marched at a quarter, half or the full resolution. Holds the weather zone. Applies at once."
-            : "Enhanced Graphics only: the original world draws its own clouds.",
+            ? Lines.Text("settings.volumetric_clouds_detail")
+            : Lines.Text("settings.volumetric_clouds_original"),
         Shown = static _ => Word,
         Fallback = static _ => new ResolvedWord(Default, SettingSource.Default),
         Take = static resolved =>

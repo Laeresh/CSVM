@@ -62,6 +62,13 @@ public sealed class ZeppelinDamage
         return fire;
     }
 
+    /// <summary>A self-sealing gas bag's hp after one step (career gas cells level 3). A bag at zero
+    /// has burst and stays burst. A damaged one regains <paramref name="ratePerSecond"/> once
+    /// <paramref name="quietSeconds"/> since its last hit reach <paramref name="delaySeconds"/>, up to
+    /// <paramref name="max"/> and no further.</summary>
+    public static float Sealed(float health, float max, float quietSeconds, float delaySeconds, float ratePerSecond, float dt) =>
+        health <= 0f || health >= max || quietSeconds < delaySeconds ? health : Math.Min(max, health + (ratePerSecond * dt));
+
     /// <summary>Healthy entries still alive under the given zone-aliveness view.</summary>
     public int Survivors(Func<string, bool> zoneAlive)
     {
@@ -94,5 +101,4 @@ public sealed class ZeppelinDamage
         }
         return alive;
     }
-
 }

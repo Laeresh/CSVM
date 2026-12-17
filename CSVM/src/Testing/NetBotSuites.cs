@@ -369,14 +369,14 @@ internal static class NetBotSuites
         // The guest reads the militia off the roster, and both ends arm and paint the bot by it.
         var host = peers[0].SeatRigs[HostSeat].Controller;
         ctx.Check(peers[1].NetSeats[BotSeat] is { } told && told.Militia == BotMilitia && told.Accent == BotAccent
-                  && bot.Scheme?.Pattern == "cccp" && copy.Scheme?.Pattern == "cccp"
+                  && bot.Presentation.Scheme?.Pattern == "cccp" && copy.Presentation.Scheme?.Pattern == "cccp"
                   && Fit(bot) == Fit(copy) && Fit(bot).Contains("wep_13", StringComparison.Ordinal),
-            $"[{cell}] both ends fly the bot as its militia's: the guest's roster reads militia {peers[1].NetSeats[BotSeat].Militia} and accent {peers[1].NetSeats[BotSeat].Accent}, livery {bot.Scheme?.Pattern} and {copy.Scheme?.Pattern}, fit [{Fit(bot)}] and [{Fit(copy)}]");
+            $"[{cell}] both ends fly the bot as its militia's: the guest's roster reads militia {peers[1].NetSeats[BotSeat].Militia} and accent {peers[1].NetSeats[BotSeat].Accent}, livery {bot.Presentation.Scheme?.Pattern} and {copy.Presentation.Scheme?.Pattern}, fit [{Fit(bot)}] and [{Fit(copy)}]");
 
         // ABLE-TO-FAIL CONTROL. The host's own pane in the same airframe flies the stock fit and the
         // session livery. The reading above is then the militia's, not the airframe's.
-        ctx.Check(host != null && host.Scheme?.Pattern != "cccp" && Fit(host) != Fit(bot),
-            $"ABLE-TO-FAIL CONTROL: [{cell}] the host's pane in the same airframe wears {host?.Scheme?.Pattern} on [{(host == null ? "" : Fit(host))}]");
+        ctx.Check(host != null && host.Presentation.Scheme?.Pattern != "cccp" && Fit(host) != Fit(bot),
+            $"ABLE-TO-FAIL CONTROL: [{cell}] the host's pane in the same airframe wears {host?.Presentation.Scheme?.Pattern} on [{(host == null ? "" : Fit(host))}]");
 
         // ABLE-TO-FAIL CONTROL. The guest's own seat on the same two machines is the reverse: flown
         // on the guest, a remote copy on the host. The bot's reading is then the roster, not a
@@ -397,7 +397,7 @@ internal static class NetBotSuites
     }
 
     // An aeroplane's weapons by id, guns then pylons.
-    private static string Fit(FlightController plane) => plane.Loadout is not { } loadout ? ""
+    private static string Fit(FlightController plane) => plane.Weapons.Loadout is not { } loadout ? ""
         : string.Join(",", loadout.Guns.Select(g => g.Weapon.Id).Concat(loadout.Hardpoints.Select(h => h.Weapon.Id)));
 
     // Each end's aeroplane for the bot carries its callsign. The pane on that end names it so in the
@@ -411,7 +411,7 @@ internal static class NetBotSuites
         foreach (var (end, bot, pane) in ends)
         {
             var scan = new AimCandidateSet();
-            pane.Projectiles?.CollectAircraft(scan);
+            pane.Weapons.Projectiles?.CollectAircraft(scan);
             var pool = new TargetPool();
             pool.Rebuild(scan, null, pane.Team, pane);
             string? listed = pool.Enemy.Where(t => ReferenceEquals(t.Source, bot)).Select(t => t.DisplayName).FirstOrDefault();

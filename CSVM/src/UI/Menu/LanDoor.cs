@@ -32,9 +32,6 @@ public sealed class LanDoor
     /// <see cref="SearchAddress"/> alone. Set once, before the door opens.</summary>
     public Func<IReadOnlyList<(string Address, string Mask)>>? Networks { get; set; }
 
-    /// <summary>How many rounds the open search has asked, 0 while none is open.</summary>
-    public int SearchRounds => _search?.Rounds ?? 0;
-
     /// <summary>Why the LAN search would not open, or "" when it did.</summary>
     public string SearchFault { get; private set; } = "";
 

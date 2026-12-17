@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Weapons;
 using CSVM.Sticks;
@@ -32,6 +33,11 @@ internal sealed class SeatControls
 
     // The discrete commands read as held last time, so the log carries one line per press.
     private readonly HashSet<InputAction> _pressesLogged = new();
+
+    // The actions logged as having a control held through the load, kept apart from the presses.
+    private readonly HashSet<InputAction> _throughLogged = new();
+
+    private readonly FlightOrderKeys _orderKeys = new();
 
     // This seat's keymap, and several views of it. The halves of an attitude action are processed
     // differently here and then summed. The keys ramp through StickRamp, a pad bends through
@@ -77,8 +83,9 @@ internal sealed class SeatControls
         _localPlayer = localPlayer;
         _playerIndex = playerIndex;
         _promptsMoved = promptsMoved;
-        _seatState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, sticks: StickDeviceState.Live(localPlayer));
-        _padMutedState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, readsPads: false);
+        // A click on an open lab panel works its sliders and must not pull the trigger.
+        _seatState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, sticks: StickDeviceState.Live(localPlayer), mouseMuted: () => Camera.MouseCapture.PanelOpen);
+        _padMutedState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, readsPads: false, mouseMuted: () => Camera.MouseCapture.PanelOpen);
         _bindings = BindingProfile.Defaults(default, true);
         _actions = _bindings.Actions(InputContext.Flight);
         var map = _bindings.Map(InputContext.Flight);
@@ -102,6 +109,11 @@ internal sealed class SeatControls
 
     /// <summary>The pad half alone, flight sticks included.</summary>
     public PlayerActions PadHalf => _padActions;
+
+    /// <summary>Whether the held respawn button takes the order actions' pad controls from the flight
+    /// actions sharing them (<see cref="FlightOrderKeys.Mask"/>). Set before each poll: true only on a
+    /// flying seat a career sortie takes orders from.</summary>
+    public bool OrderLayer { get; set; }
 
     /// <summary>Resolves this seat's named actions, at most once per rendered frame. Godot's input
     /// state does not move inside a frame, so one resolve answers every read a frame makes. That
@@ -134,6 +146,7 @@ internal sealed class SeatControls
         _padAxes.Poll(_padsAlone);
         _stickSide = _sticksAlone;
         _stickAxes.Poll(_stickSide);
+        _orderKeys.Mask(_padActions.Map, _padActions.Current, _actions.Current, OrderLayer);
         // A prompt names the device the seat last took input from, so a handover recomposes it.
         if (_bindings.ObserveDevice(_keyActions.Current, _padActions.Current, _stickAxes.Current))
         {
@@ -155,6 +168,11 @@ internal sealed class SeatControls
         bool down = _reentryLatch.Read(action, held);
         return down && !commandsHeld;
     }
+
+    /// <summary>The flight order pressed this frame, or null; <paramref name="live"/> false reads none
+    /// but still tracks the edges (<see cref="FlightOrderKeys.Pressed"/>).</summary>
+    public FlightOrder? OrderPressed(bool live) =>
+        _orderKeys.Pressed(_keyActions.Current, _padActions.Current, live);
 
     /// <summary>This tick's four selector readings, each side on its own field. One call per tick:
     /// the two key-half reads go through the re-entry latch, which answers once.</summary>
@@ -267,9 +285,8 @@ internal sealed class SeatControls
     /// <summary>This tick's reading for one action, written over the readers after a real poll. The
     /// next sim step in the same rendered frame reuses it. The suites' stand-in for hardware
     /// nothing headless can hold down.</summary>
-    public void StoreForTest(InputAction action, bool held)
+    public void StoreForTest(InputAction action, ControlValue read)
     {
-        var read = ControlValue.Digital(held);
         _actions.Current.Store(action, read);
         _keyActions.Current.Store(action, read);
         _padActions.Current.Store(action, read);
@@ -291,6 +308,16 @@ internal sealed class SeatControls
             _promptsMoved();
     }
 
+    /// <summary>Whether <paramref name="now"/> is a rising edge for <paramref name="action"/>, against
+    /// <paramref name="on"/>, the actions last seen on, which it updates.</summary>
+    internal static bool Rises(HashSet<InputAction> on, InputAction action, bool now)
+    {
+        if (now)
+            return on.Add(action);
+        on.Remove(action);
+        return false;
+    }
+
     // Deadzone + squared response for fine control around center. A flight stick's attitude axes bypass it.
     private static float StickCurve(float v) => AnalogAxes.PadCurve(v);
 
@@ -303,16 +330,19 @@ internal sealed class SeatControls
 
     // A press reaches the session log on its rising edge, so a run's log can answer whether the
     // player pressed Respawn or fired. Logged before the latch and the hold, which swallow presses.
+    // A control down since the load gate opened gets its own line naming it. The reader holds that
+    // control alone released until it lets go. Its own edge, so a fresh press of another control of
+    // the action still logs.
     private void LogPressEdge(InputAction action, bool held)
     {
-        if (!held)
+        if (Rises(_throughLogged, action, _actions.HeldThrough(action)))
         {
-            _pressesLogged.Remove(action);
+            string controls = string.Join(", ", _actions.HeldThroughControls(action).Select(BindingLabels.Describe));
+            Log.Debug("flight", $"press P{_playerIndex() + 1} {action} on {controls}, held through the load, that control read released until let go");
         }
-        else if (_pressesLogged.Add(action))
-        {
+
+        if (Rises(_pressesLogged, action, held))
             Log.Debug("flight", $"press P{_playerIndex() + 1} {action}");
-        }
     }
 
     // ⚠ One latch read per action per frame. The latch disarms on the first reading that says "up".

@@ -29,6 +29,7 @@ public sealed class FamilyOrderTests
         ("CSVM.Sticks", 6),
         ("CSVM.Effects", 7),
         ("CSVM.Net", 8),
+        ("CSVM.Display", 9),
         ("CSVM.UI.Boards", 9),
         ("CSVM.Flight", 10),
         ("CSVM.Spec", 11),

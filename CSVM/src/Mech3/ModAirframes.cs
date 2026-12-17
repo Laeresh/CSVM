@@ -20,15 +20,15 @@ public static class ModAirframes
     private const string Interior = "cockpit1";
 
     // Each grafted mod's own file, by id, which every build of that airframe draws from. The interior
-    // donor gives its livery a skin prefix, and the tint is what that livery paints.
-    private static readonly Dictionary<string, (HdModelMeshes Meshes, string Donor, ModTint? Tint, bool OwnInterior)> Files = new(StringComparer.OrdinalIgnoreCase);
+    // donor gives its livery a skin prefix, and the livery is the paint the mod brings.
+    private static readonly Dictionary<string, (HdModelMeshes Meshes, string Donor, AirframeLivery? Livery, bool OwnInterior)> Files = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Grafts the airframe in <paramref name="glb"/> into <paramref name="planes"/> under the root
     /// <paramref name="id"/>. A file holding no <c>cockpit1</c> under its root gets a copy of
-    /// <paramref name="cockpitFrom"/>'s. <paramref name="tint"/> is what its livery paints through.
+    /// <paramref name="cockpitFrom"/>'s. <paramref name="livery"/> is the paint it brings.
     /// Throws <see cref="InvalidDataException"/> for a file that does not import or an id the archive
     /// already holds, leaving the archive as it was.</summary>
-    public static void Add(GameZ planes, string id, string cockpitFrom, byte[] glb, ModTint? tint = null)
+    public static void Add(GameZ planes, string id, string cockpitFrom, byte[] glb, AirframeLivery? livery = null)
     {
         string key = $"planes/{id.ToLowerInvariant()}/{id.ToLowerInvariant()}";
         var meshes = new HdModelMeshes(HdModels.Holding(key, new HdModel(glb, IsGlb: true, GltfPath: null)));
@@ -62,7 +62,7 @@ public static class ModAirframes
         bool ownInterior = Graft(planes, id, cockpitFrom, parts, state.RootNodes);
         lock (Files)
         {
-            Files[id] = (meshes, cockpitFrom, tint, ownInterior);
+            Files[id] = (meshes, cockpitFrom, livery, ownInterior);
         }
     }
 
@@ -70,8 +70,8 @@ public static class ModAirframes
     /// airframe <see cref="Add"/> has not grafted.</summary>
     public static HdModelMeshes? MeshesFor(string node) => Grafted(node)?.Meshes;
 
-    /// <summary>The tint the airframe <paramref name="node"/>'s livery paints through, or null.</summary>
-    public static ModTint? TintFor(string node) => Grafted(node)?.Tint;
+    /// <summary>The paint the airframe <paramref name="node"/> brings, or null.</summary>
+    public static AirframeLivery? LiveryFor(string node) => Grafted(node)?.Livery;
 
     /// <summary>The stock airframe whose interior the mod <paramref name="node"/> was given, or null.</summary>
     public static string? DonorOf(string node) => Grafted(node)?.Donor;
@@ -144,14 +144,14 @@ public static class ModAirframes
         if (!own && planes.FindByName(cockpitFrom) is { } donor
             && planes.ChildrenOf(donor).Find(IsInterior) is { } interior)
         {
-            root.Children.Add(Copy(planes, interior));
+            root.Children.Add(planes.CopySubtree(interior));
         }
 
         planes.TablesGrew();
         return own;
     }
 
-    private static (HdModelMeshes Meshes, string Donor, ModTint? Tint, bool OwnInterior)? Grafted(string node)
+    private static (HdModelMeshes Meshes, string Donor, AirframeLivery? Livery, bool OwnInterior)? Grafted(string node)
     {
         lock (Files)
         {
@@ -160,30 +160,6 @@ public static class ModAirframes
     }
 
     private static bool IsInterior(GameZNode node) => node.Name.Equals(Interior, StringComparison.OrdinalIgnoreCase);
-
-    // A copy of `node`'s subtree appended to the tables, sharing its meshes; the copy's index.
-    private static int Copy(GameZ gamez, GameZNode node)
-    {
-        var copy = new GameZNode
-        {
-            Kind = node.Kind,
-            Name = node.Name,
-            MeshIndex = node.MeshIndex,
-            IntersectSurface = node.IntersectSurface,
-            Active = node.Active,
-            ZoneId = node.ZoneId,
-            Local = node.Local,
-            LodRangeMin = node.LodRangeMin,
-            Index = gamez.Nodes.Count,
-        };
-        gamez.Nodes.Add(copy);
-        foreach (var child in gamez.ChildrenOf(node))
-        {
-            copy.Children.Add(Copy(gamez, child));
-        }
-
-        return copy.Index;
-    }
 
     /// <summary>One glTF node as the graft reads it: its name without a repeat suffix, its transform and
     /// its children by file index. Its own mesh's triangles come in the original's winding.</summary>

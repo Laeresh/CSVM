@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
@@ -64,6 +65,9 @@ internal sealed class SessionNet
     private readonly HashSet<int> _builtAhead = new();
     // A host's guests whose loaded word carried no cancel mark, an older build's.
     private readonly HashSet<int> _deafToCancel = new();
+    // A host's guests whose latest loaded word named no round of this flight. One whose gate opened
+    // on its timeout so takes no round, and no call-off in flight.
+    private readonly HashSet<int> _roundless = new();
     // The menu door's lobby under the wire, null on a command-line launch, which has none.
     private readonly Net.NetLobby? _lobby;
 
@@ -77,8 +81,13 @@ internal sealed class SessionNet
     private ProjectilePool? _projectiles;
     private VersusDirector? _dogfight;
     private AiVoiceRuntime? _voice;
-    // Whether this machine's world is built, so a guest answers the host's hold word only then.
+    // Whether this guest has reported itself loaded, so it answers the host's hold word only from then on.
     private bool _startBuilt;
+    // The planes a paint job may still be on its way for, whether this machine holds the start for one,
+    // and how long it has.
+    private FlightRoster? _painting;
+    private bool _paintOwed;
+    private double _paintWaited;
     // The count a guest's host put in its hold word, null from an older host.
     private (int Loaded, int Total)? _holdTally;
     // Whether this guest's own load completed the set, so it waits on nobody.
@@ -171,12 +180,16 @@ internal sealed class SessionNet
     /// <summary>Whether this held machine waits on another one still loading, so its load board
     /// writes the waiting line. False on the machine whose own load completed the set. A host knows
     /// it when it counts every machine in. A guest knows it when its host's last word, read before
-    /// its own loaded word left, counted every other player in.</summary>
+    /// its own loaded word left, counted every other player in. True too while this machine lacks a
+    /// paint job another player's plane wears, since it is not counted in yet.</summary>
     public bool StartWaitsOnOthers =>
         Link is { IsHost: true } ? StartTally is not { } tally || tally.Loaded < tally.Total : !_completesStart;
 
     /// <summary>Whether the host called this guest's held start off.</summary>
     public bool StartCancelled { get; private set; }
+
+    /// <summary>Whether the host called this guest's game off in flight, taking it to the lobby.</summary>
+    public bool GameCalledOff { get; private set; }
 
     /// <summary>AI aircraft and world pools over the wire, null outside a network match.</summary>
     public NetWorldLink? World { get; private set; }
@@ -220,6 +233,11 @@ internal sealed class SessionNet
         // A host built first sends its hold at once, so it can land inside this pump.
         // ⚠ Claim the start words before pumping, or that hold is dropped as unknown.
         net.On<Net.StartGateMessage>(TakeStartWord);
+        foreach (var (peer, word) in net.EarlyStartWords)
+        {
+            TakeStartWord(peer, word);
+        }
+
         var waited = System.Diagnostics.Stopwatch.StartNew();
         for (int i = 0; !net.Joined && net.RefusedMods.Count == 0 && (i < NetJoinSteps
                  || (_realCarrier && waited.Elapsed.TotalSeconds < NetJoinWallSeconds)); i++)
@@ -326,8 +344,9 @@ internal sealed class SessionNet
     }
 
     /// <summary>The last act of the build. Holding here, rather than in the launcher, halts the
-    /// mission clock, the AI and the world events along with the aeroplanes.</summary>
-    public void HoldStart(GameClock? clock)
+    /// mission clock, the AI and the world events along with the aeroplanes. A machine whose
+    /// <paramref name="roster"/> lacks a paint job that can still come is not loaded yet.</summary>
+    public void HoldStart(GameClock? clock, FlightRoster? roster)
     {
         if (StartGate is not { } gate || clock == null || Link is not { } net)
         {
@@ -337,27 +356,35 @@ internal sealed class SessionNet
         // Takes what arrived during the build first, before the flag so no answer goes yet. A guest
         // reads the round and the host's count off it; a host, the guests that built before it.
         net.Step(0.0);
-        _startBuilt = true;
+        _painting = roster;
+        _paintOwed = !gate.Open && PaintComing().Any();
+        if (_paintOwed)
+        {
+            gate.WaitOn(net.LocalPeer);
+        }
+
         clock.StartHeld = !gate.Open;
         if (net.IsHost)
         {
             // The count first, since each hold word carries it. A guest that built first was answered
             // with its hold in that step.
             SendCount(gate, net, send: false);
-            foreach (int peer in gate.Waiting.Where(p => !_builtAhead.Contains(p)))
+            foreach (int peer in gate.Waiting.Where(p => p != net.LocalPeer && !_builtAhead.Contains(p)))
             {
                 SendHold(peer);
             }
         }
-        else if (!gate.Open && !StartCancelled)
+        else if (!_paintOwed)
         {
-            int ours = Seats.Count(s => s.FlownHere && !s.IsBot);
-            _completesStart = gate.Round != 0 && (StartTally ?? _holdTally) is { Total: > 0 } tally
-                && tally.Loaded + ours >= tally.Total;
-            SendLoaded();
+            ReportLoaded(gate);
         }
 
-        Log.Info("core", $"net start: {(gate.Open ? $"nobody to wait for ({gate.Release})" : net.IsHost ? $"holding for {gate.Waiting.Count} machine(s) to load, round {gate.Round}" : "loaded, holding for the host's start")}");
+        if (gate.Open)
+        {
+            EndHold();
+        }
+
+        Log.Info("core", $"net start: {(gate.Open ? $"nobody to wait for ({gate.Release})" : net.IsHost ? $"holding for {gate.Waiting.Count} machine(s) to load, round {gate.Round}" : _paintOwed ? "built" : "loaded, holding for the host's start")}{(_paintOwed ? ", waiting for paint jobs" : "")}");
     }
 
     /// <summary>One physics tick of a held start: the wire only. True when the barrier opened on
@@ -372,6 +399,11 @@ internal sealed class SessionNet
             return true;
         }
 
+        if (!gate.Open)
+        {
+            StepPaintWait(gate, delta);
+        }
+
         gate.Step(delta);
         if (!gate.Open)
         {
@@ -384,6 +416,7 @@ internal sealed class SessionNet
         }
 
         clock.StartHeld = false;
+        EndHold();
         if (Link is { IsHost: true } net)
         {
             net.Broadcast(new Net.StartGateMessage(Net.NetStartWord.Start, gate.Round), Net.NetChannels.Events);
@@ -393,26 +426,29 @@ internal sealed class SessionNet
         return true;
     }
 
-    /// <summary>The host calls its held start off. Every guest is told under the round. An older
-    /// build drops that word unread, so a guest whose loaded word came unmarked loses its link now.
-    /// One still loading loses it to the lobby when its word arrives (<c>CallOffStart</c>). Either
-    /// goes down its lost-link path.</summary>
-    public void CancelStart()
+    /// <summary>The host calls its held start, or its game in flight, off. Every guest is told under
+    /// the round. A guest deaf to it loses its link now: an older build (an unmarked loaded word),
+    /// or one in flight that never named the round. An older one still loading loses it to the lobby
+    /// when its word arrives (<c>CallOffStart</c>). Each goes down its lost-link path. False with no
+    /// gate.</summary>
+    public bool CancelStart()
     {
         if (Link is not { IsHost: true } net || StartGate is not { } gate)
         {
-            return;
+            return false;
         }
 
         net.Broadcast(new Net.StartGateMessage(Net.NetStartWord.Cancel, gate.Round), Net.NetChannels.Events);
-        foreach (int peer in _deafToCancel.ToArray())
+        var deaf = gate.Open ? _deafToCancel.Union(_roundless).ToArray() : _deafToCancel.ToArray();
+        foreach (int peer in deaf)
         {
             net.Disconnect(peer);
         }
 
         _lobby?.CallOffStart();
 
-        Log.Info("core", $"net start: called off by the host, round {gate.Round}, {_deafToCancel.Count} older build(s) dropped");
+        Log.Info("core", $"net start: called off by the host, round {gate.Round}, {deaf.Length} guest(s) that cannot hear it dropped");
+        return true;
     }
 
     /// <summary>Combat over the wire, wired once the seats, the pool and the catalogue stand. It
@@ -603,6 +639,7 @@ internal sealed class SessionNet
             WeaponAt = index => _weaponDefs is { } defs && index >= 0 && index < defs.All.Count ? defs.All[index] : null,
             Projectiles = _projectiles,
             SeatLeft = TakeSeatLeft,
+            SeatPresence = TakeSeatPresence,
         }, world);
         if (net.IsHost)
         {
@@ -682,7 +719,8 @@ internal sealed class SessionNet
                 new Net.AircraftStateMessage(
                     (byte)seat, _stateCadence.Next(seat), flown.WorldPosition,
                     flown.Attitude.GetRotationQuaternion(), flown.WorldVelocity, flown.Throttle,
-                    stick.Roll, stick.Pitch, stick.Yaw, flown.Nitro.Boosting, flown.Headlight.On),
+                    stick.Roll, stick.Pitch, stick.Yaw, flown.Nitro.Boosting, flown.Headlight.On,
+                    flown.NitroLoop),
                 Net.NetChannels.ForSeat(seat));
         }
     }
@@ -939,12 +977,12 @@ internal sealed class SessionNet
     private void WireSeatChat(int seat)
     {
         if (Chat is not { } chat || seat < 0 || seat >= _seatRigs.Count
-            || _seatRigs[seat].Controller is not { UseKeyboard: true } pilot)
+            || _seatRigs[seat].Controller is not { Seat.UseKeyboard: true } pilot)
         {
             return;
         }
 
-        pilot.KeyboardHeld = () => chat.HoldsKeyboard;
+        pilot.Seat.KeyboardHeld = () => chat.HoldsKeyboard;
         pilot.ChatAsked += team =>
         {
             chat.Open(seat, team);
@@ -987,7 +1025,7 @@ internal sealed class SessionNet
         // A smoke launch lays the screen behind this copy and spawns nothing, as at the launch.
         if (weapon.SmokeScreenTime is { } screenTime)
         {
-            rig.SmokeScreens?.Lay(rig, screenTime);
+            rig.Weapons.SmokeScreens?.Lay(rig, screenTime);
             return;
         }
 
@@ -996,6 +1034,7 @@ internal sealed class SessionNet
         // own pick and no seat is named on the wire.
         pool.Spawn(weapon, new Transform3D(rig.Attitude, fire.Origin),
             rig.WorldVelocity, rig.PlayerIndex, null, fire.Direction, rig.Team);
+        rig.HearRemoteFire(weapon);
     }
 
     // The hit-authority fork, asked of every strike on a seat before a point of damage is spent. True
@@ -1127,18 +1166,20 @@ internal sealed class SessionNet
     }
 
     // A death somebody else's machine reported: the wreck plays out here as it does there, and
-    // on the host the same report moves the score.
+    // on the host the same report moves the score. The victim is always flown elsewhere. A report on
+    // a seat with no remote copy, or on one already down, is one death too many and moves nothing.
     private void TakeDeath(in Net.DeathMessage death)
     {
-        if (death.VictimSeat < _seatRigs.Count
-            && _seatRigs[death.VictimSeat].Controller is { RemoteOwned: true } rig)
+        if (death.VictimSeat >= _seatRigs.Count
+            || _seatRigs[death.VictimSeat].Controller is not { RemoteOwned: true, Crashed: false } rig)
         {
-            int? killer = death.KillerSeat < _seatRigs.Count
-                ? _seatRigs[death.KillerSeat].Controller?.PlayerIndex
-                : null;
-            rig.TakeRemoteDeath(killer);
+            return;
         }
 
+        int? killer = death.KillerSeat < _seatRigs.Count
+            ? _seatRigs[death.KillerSeat].Controller?.PlayerIndex
+            : null;
+        rig.TakeRemoteDeath(killer);
         _dogfight?.ScoreDeath(death);
     }
 
@@ -1167,14 +1208,18 @@ internal sealed class SessionNet
 
             if (!gate.Current(word.Round))
             {
+                _roundless.Add(peer);
                 if (word.Round == 0)
                 {
                     _builtAhead.Add(peer);
                 }
 
                 SendHold(peer);
+                return;
             }
-            else if (!gate.Open)
+
+            _roundless.Remove(peer);
+            if (!gate.Open)
             {
                 gate.TakeLoaded(peer, word.Round);
             }
@@ -1196,10 +1241,11 @@ internal sealed class SessionNet
                 SendLoaded();
             }
         }
-        else if (!net.IsHost && word.Word == Net.NetStartWord.Cancel && gate.Current(word.Round) && !gate.Open)
+        else if (!net.IsHost && word.Word == Net.NetStartWord.Cancel && gate.Current(word.Round))
         {
-            StartCancelled = true;
-            Log.Info("core", $"net start: the host called the start off, round {word.Round}");
+            StartCancelled = !gate.Open;
+            GameCalledOff = gate.Open;
+            Log.Info("core", $"net start: the host called the {(gate.Open ? "game" : "start")} off, round {word.Round}");
         }
         else if (!net.IsHost && word.Word == Net.NetStartWord.Start)
         {
@@ -1209,6 +1255,72 @@ internal sealed class SessionNet
         {
             StartTally = (word.Loaded, word.Total);
         }
+    }
+
+    // Puts on what has arrived, and answers the jobs still missing that can come. A seat that left needs none.
+    private IEnumerable<string> PaintComing() => _lobby is { Paint: { } paint } && _painting is { } roster
+        ? roster.WearArrivedPaint().Where(p => !HasLeft(p.Seat) && paint.Coming(p.Hash)).Select(p => p.Hash).ToList()
+        : Enumerable.Empty<string>();
+
+    // Counts this machine in once no plane waits for paint, or the wait is over. A job that still arrives
+    // before the start is worn.
+    private void StepPaintWait(Net.NetStartGate gate, double delta)
+    {
+        var coming = PaintComing();
+        if (!_paintOwed)
+        {
+            return;
+        }
+
+        _paintWaited += delta;
+        if (coming.Any())
+        {
+            if (_paintWaited < Net.NetPaintShare.StartWaitSeconds)
+            {
+                return;
+            }
+
+            foreach (string hash in coming)
+            {
+                _lobby!.Paint.WaitedOut(hash);
+            }
+        }
+
+        _paintOwed = false;
+        Log.Info("core", $"net start: waited {_paintWaited:0.00} s for paint jobs, {coming.Count()} still missing");
+        if (gate.IsHost)
+        {
+            gate.TakeLoaded(Link!.LocalPeer, gate.Round);
+        }
+        else
+        {
+            ReportLoaded(gate);
+        }
+    }
+
+    // The flight starts. ⚠ No plane is repainted from here on, whatever arrives.
+    private void EndHold()
+    {
+        _painting = null;
+        if (_lobby is { } lobby)
+        {
+            lobby.Paint.InFlight = true;
+        }
+    }
+
+    // A guest's part in the start is done.
+    private void ReportLoaded(Net.NetStartGate gate)
+    {
+        _startBuilt = true;
+        if (gate.Open || StartCancelled)
+        {
+            return;
+        }
+
+        int ours = Seats.Count(s => s.FlownHere && !s.IsBot);
+        _completesStart = gate.Round != 0 && (StartTally ?? _holdTally) is { Total: > 0 } tally
+            && tally.Loaded + ours >= tally.Total;
+        SendLoaded();
     }
 
     // Under the round this guest heard, 0 before any hold word reached it. The host takes only
@@ -1307,6 +1419,20 @@ internal sealed class SessionNet
         }
 
         Log.Info("core", $"net: seat {seat} ({Seats[seat].Callsign}) left the mission");
+        return true;
+    }
+
+    // A race pilot's copy leaves the world at its owner's spectate handoff, or comes back for a new window. A seat
+    // that left the mission stays out.
+    private bool TakeSeatPresence(int seat, bool inPlay)
+    {
+        if (seat < 0 || seat >= _seatRigs.Count || _seatsLeft.Contains(seat)
+            || _seatRigs[seat].Controller is not { RemoteOwned: true } copy || !GodotObject.IsInstanceValid(copy) || copy.Inert == !inPlay)
+        {
+            return false;
+        }
+
+        copy.Inert = !inPlay;
         return true;
     }
 

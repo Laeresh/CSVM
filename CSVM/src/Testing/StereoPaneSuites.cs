@@ -1,6 +1,8 @@
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -88,7 +90,7 @@ internal static class StereoPaneSuites
             }
 
             Layers(ctx, root, textures, panes, "four panes");
-            uint everyCameraLayer = SplitScreen.EveryCameraLayer;
+            uint everyCameraLayer = CullLayers.EveryCameraLayer;
             ctx.Check((everyCameraLayer & SpyglassView.DiscMask(main, SplitScreen.OwnAirframeLayer(0), enhanced: true)) != 0
                 && (everyCameraLayer & Flight.Modes.DangerZonePhotograph.PhotoMask(main)) != 0,
                 $"ABLE-TO-FAIL CONTROL: a quad on layer 1, where a single pane's flare stood, is in both pictures");
@@ -190,7 +192,7 @@ internal static class StereoPaneSuites
             });
         }
 
-        var rig = new WorldFlareRig(Spec.SessionSpec.Parse(new[] { "--chapter=C3" }), null);
+        var rig = new WorldFlareRig(Spec.SessionSpec.Parse(new[] { "--chapter=C3" }).Look, null);
         rig.Build(rigs, textures, ctx.RequireInterp(), "C3", root);
         var quads = new System.Collections.Generic.List<(int Pane, MeshInstance3D Quad)>(rig.Quads());
         ctx.Check(rig.InstanceCount == paneMasks.Length && quads.Count == paneMasks.Length * WorldFlareRig.Elements.Count,

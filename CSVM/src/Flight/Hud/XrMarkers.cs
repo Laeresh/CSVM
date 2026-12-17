@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
@@ -333,7 +334,7 @@ public sealed partial class XrMarkers : Node3D
             MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             // Off layer 1, which the spyglass picture draws; the flat disc shows no marker.
-            Layers = SplitScreen.HeadOverlayLayer,
+            Layers = CullLayers.HeadOverlayLayer,
             Visible = false,
         };
         if (ring)

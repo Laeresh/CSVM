@@ -229,4 +229,38 @@ public class LoadProgressTests
         LoadProgress.Report(LoadStep.Archives);
         Assert.Null(LoadProgress.Current);
     }
+
+    /// <summary>A command-line build's window check runs from the steps and ticks while no screen stands, at most once a
+    /// pump interval. It never runs while a screen stands, whose own repaint checks the window.</summary>
+    [Fact]
+    public void TheWindowCheckRunsThrottledOnlyWithNoScreenUp()
+    {
+        int checks = 0;
+        try
+        {
+            LoadProgress.KeepAlive = () => checks++;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20000; i++)
+            {
+                LoadProgress.Tick();
+                LoadProgress.Report(LoadStep.Clutter);
+            }
+            Assert.InRange(checks, 0, (int)(watch.Elapsed.TotalSeconds / LoadProgress.PumpSeconds) + 1);
+            System.Threading.Thread.Sleep(TimeSpan.FromSeconds(1.5 * LoadProgress.PumpSeconds));
+            int before = checks;
+            LoadProgress.Tick();
+            Assert.Equal(before + 1, checks);
+
+            LoadProgress.Current = new LoadProgress(() => 0d);
+            System.Threading.Thread.Sleep(TimeSpan.FromSeconds(1.5 * LoadProgress.PumpSeconds));
+            LoadProgress.Tick();
+            LoadProgress.Report(LoadStep.Clutter);
+            Assert.Equal(before + 1, checks);
+        }
+        finally
+        {
+            LoadProgress.KeepAlive = null;
+            LoadProgress.Current = null;
+        }
+    }
 }

@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -158,11 +160,6 @@ public sealed partial class TargetHud : Control
 
     private static readonly Color Shadow = new(0f, 0f, 0f, 0.75f);
 
-    /// <summary>The four objective categories the original draws RED, the rest blue
-    /// (<c>MSG_OBJ_DESTROY</c> / <c>DISABLE</c> / <c>DISABLEENG</c> / <c>DAMAGE</c>).</summary>
-    private static readonly string[] DestructiveCategories =
-        { "Destroy", "Disable", "Disable Engines", "Damage" };
-
     private readonly List<string> _labelLines = new();  // rebuilt per draw
     private readonly List<WorldMark> _drawn = new();    // rebuilt per draw
     private readonly Vector2[] _discPoints = new Vector2[DiscSegments];  // the mask, refilled per draw
@@ -247,7 +244,7 @@ public sealed partial class TargetHud : Control
 
     /// <summary>The pilot's own sticky selection, or null on a pane with no
     /// <see cref="TargetSelection"/> bound (a spectator, a suite rig). The shipped marker.</summary>
-    public TargetRef? Selected => Own?.Targeting?.Current;
+    public TargetRef? Selected => Own?.Targeting.Selection?.Current;
 
     /// <summary>Whether the brackets are currently drawn around <see cref="Selected"/>, the gun's
     /// reach gate plus its hysteresis, re-answered every <see cref="_Process"/>. Read by the
@@ -279,7 +276,7 @@ public sealed partial class TargetHud : Control
         };
         // The picture hangs on the HUD control itself, so it lives inside this pane's viewport and
         // renders this pane's world; it is idle until a target is off screen and inside the gate.
-        hud._spyglass = SpyglassView.Build(camera, UI.Boards.SplitScreen.OwnAirframeLayer(playerIndex));
+        hud._spyglass = SpyglassView.Build(camera, Display.SplitScreen.OwnAirframeLayer(playerIndex));
         hud.AddChild(hud._spyglass);
         return hud;
     }
@@ -349,7 +346,7 @@ public sealed partial class TargetHud : Control
         foreach (var c in scan.Vehicles)
         {
             if (c.Live && !ReferenceEquals(c.Source, own)
-                && c.Source is FlightController { Racing: true, IsHumanPiloted: true } pilot)
+                && c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true } pilot)
             {
                 into.Add(pilot);
             }
@@ -415,9 +412,9 @@ public sealed partial class TargetHud : Control
     /// ⚠ A friendly is GREEN. Blue is the non-destructive objective (protect, escort).</summary>
     public static Color MarkerColor(in TargetRef target, int ownTeam)
     {
-        if (target.Category is { Length: > 0 } category)
+        if (target.CategoryId != CategoryId.None)
         {
-            return IsDestructive(category) ? HudRed : HudBlue;
+            return IsDestructive(target.CategoryId) ? HudRed : HudBlue;
         }
 
         return target.Team != ownTeam && target.Team != AimAssist.NeutralTeam
@@ -431,7 +428,7 @@ public sealed partial class TargetHud : Control
     /// a Danger Zone to fly through or a site to protect. A target with no category always leads.
     /// </summary>
     public static bool Leads(in TargetRef target) =>
-        target.Category is not { Length: > 0 } category || IsDestructive(category);
+        target.CategoryId == CategoryId.None || IsDestructive(target.CategoryId);
 
     /// <summary>The bracket gate's arithmetic (<c>FUN_004574d0</c>): solve the aim assist's lead
     /// intercept, accept only inside the weapon's authored <paramref name="range"/>. No intercept
@@ -596,7 +593,7 @@ public sealed partial class TargetHud : Control
     /// still against the drawn target. Read by the suite.</summary>
     public (Vector3 Lead, Vector3 Target)? LeadMark()
     {
-        if (Blinded || Own is not { LeadMarker: true } own)
+        if (Blinded || Own is not { Targeting.LeadMarker: true } own)
         {
             return null;
         }
@@ -835,7 +832,7 @@ public sealed partial class TargetHud : Control
             }
         }
 
-        if (FlagMarks && Utils.FlagMarksSetting.Drawn && Own?.TargetObjectives is { } feed)
+        if (FlagMarks && Utils.FlagMarksSetting.Drawn && Own?.Targeting.Objectives is { } feed)
         {
             AddFlagMarks(feed, into);
         }
@@ -882,7 +879,7 @@ public sealed partial class TargetHud : Control
     {
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            LabelLines(mark.Target, $"{clockHour} o'clock", into, keepSlots: false);
+            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false);
             return;
         }
 
@@ -950,20 +947,11 @@ public sealed partial class TargetHud : Control
         return Flight.Camera.OrbitCamera.MergedAabb(node).Size.Length() * 0.5f;
     }
 
-    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {clockHour} o'clock";
+    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Format("hud.clock", clockHour)}";
 
-    private static bool IsDestructive(string category)
-    {
-        foreach (var destructive in DestructiveCategories)
-        {
-            if (string.Equals(category, destructive, System.StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    // The four rows the original draws RED (docs/org/targeting.md "Colour").
+    private static bool IsDestructive(CategoryId id) =>
+        id is CategoryId.Destroy or CategoryId.Disable or CategoryId.DisableEngines or CategoryId.Damage;
 
     private static void Brackets(CanvasItem into, Vector2 at, Color color, float s, float bracketScale)
     {

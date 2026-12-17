@@ -36,6 +36,9 @@ internal static class CampaignMarkerSuites
     // targets.zrd of its own, labelled by the chapter's through the reader search path.
     private const int LabelSeq = 5;
 
+    // A copy of a disc folder holding GAME, the variable the unit tests' real-disc checks read too.
+    private const string DiscVariable = "CSVM_TEST_DISC";
+
     // The story position whose attack balloons are marked (C1/M05), the first of its nine sites,
     // and the two halves the site's group holds: the balloon the objective watches and the
     // lifeboat that drops out of it and outlives it.
@@ -194,47 +197,30 @@ internal static class CampaignMarkerSuites
         + "targets.zrd of its own: its three flown targets take the chapter's table through the "
         + "reader search path and label 'Zeppelin [Disable] -' over 'Worker's Voyage' in red and "
         + "'[Dock] -' over each docking hook's proper name in blue, the node key kept as identity")]
-    internal static void CampaignObjectiveLabels(TestContext ctx)
+    internal static void CampaignObjectiveLabels(TestContext ctx) =>
+        DriveLabelMission(ctx, ctx.Data.Messages, pinText: true, "");
+
+    /// <summary>The same three markers over the German disc's own message table, read from the copy
+    /// of the disc <see cref="DiscVariable"/> names. Its category text is translated, so only the
+    /// colour is pinned: it must come from the help label's key, never its words.</summary>
+    [Suite("campaign-objective-labels-german",
+        "the objective marker's colour over C1C/M01's BUILT world with the German disc's message "
+        + "table (CSVM_TEST_DISC, skipped without it): 'Disable' reads in German and the Worker's "
+        + "Voyage still draws red, the two docking hooks blue")]
+    internal static void CampaignObjectiveLabelsGerman(TestContext ctx)
     {
-        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
-        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
-        var mission = MissionOf(CampaignSequence.Load(ctx.Zrdr), LabelSeq)
-            ?? throw new SuiteSkippedException($"cm_sequence carries no story position {LabelSeq}");
-        string chapter = mission.ChapterFolder.ToUpperInvariant();
-        string folder = mission.MissionFolder.ToUpperInvariant();
-        ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, folder);
-        ZrdrSet chapterZrdr = ctx.ChapterZrdr(chapter);
-        ctx.RequireData(missionZrdr, $"{chapter}/{folder} zrdr");
-        ctx.RequireData(chapterZrdr, $"{chapter} zrdr");
-        ctx.RequireData(ctx.ChapterTextures(chapter), $"{chapter} textures");
-
-        var missionOnly = MissionTargets.Load(missionZrdr);
-        var targets = MissionTargets.Load(missionZrdr, chapterZrdr);
-        var report = new StringBuilder();
-        report.AppendLine($"seq {LabelSeq} -> {chapter}/{folder}: mission table {missionOnly.Count} " +
-            $"entries, with the chapter's {targets.Count}");
-        ctx.Same(0, missionOnly.Count, $"{chapter}/{folder} ships no targets.zrd of its own");
-        ctx.Check(targets.Count > 0, $"and the chapter's table labels it through the reader search path");
-
-        var adds = new List<object?>();
-        foreach (var (key, _, _, _) in LabelCases)
+        if (System.Environment.GetEnvironmentVariable(DiscVariable) is not { Length: > 0 } disc)
         {
-            var target = ObjectiveTarget.Parse(key);
-            adds.Add(target.Scoped ? new List<object?>(target.Path) : target.Node);
+            throw new SuiteSkippedException($"{DiscVariable} names no copy of a non-English disc");
         }
 
-        var script = ObjectiveScript.Parse(new List<object?>
-        {
-            new List<object?> { "OBJECTIVE1", new List<object?> { "ADD_OBJECTIVE_TARGET", adds } },
-        });
-        var messages = ctx.Data.Messages;
-        var profile = CampaignProfileDef.NewProfile("Zachary");
-        var director = CampaignDirector.Create(script, mission, profile, null);
-        ctx.WithWorld(chapter, collision: false, folder, world =>
-            DriveLabels(ctx, world, director, targets, messages, report));
-
-        ctx.WriteArtifact($"test-campaign-objective-labels-{chapter}.txt", report.ToString());
-        ctx.Note($"{chapter}/{folder}: the three objective markers read the original's verb and proper name");
+        var messages = Messages.Load(GameFileSource.Open(disc)
+            ?? throw new SuiteSkippedException($"{DiscVariable}='{disc}' is not a disc"));
+        string disable = messages.Get("MSG_OBJ_DISABLE").Trim();
+        ctx.Check(disable.Length > 0 && !disable.StartsWith("MSG_", StringComparison.Ordinal)
+                  && !string.Equals(disable, "Disable", StringComparison.OrdinalIgnoreCase),
+            $"the disc's table translates MSG_OBJ_DISABLE ('{disable}'), or this suite proves nothing");
+        DriveLabelMission(ctx, messages, pinText: false, "-german");
     }
 
     /// <summary>CM10 (C1/M05)'s attack-balloon markers over its BUILT world. A
@@ -680,8 +666,50 @@ internal static class CampaignMarkerSuites
         return null;
     }
 
+    private static void DriveLabelMission(TestContext ctx, Messages messages, bool pinText, string artifactSuffix)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
+        var mission = MissionOf(CampaignSequence.Load(ctx.Zrdr), LabelSeq)
+            ?? throw new SuiteSkippedException($"cm_sequence carries no story position {LabelSeq}");
+        string chapter = mission.ChapterFolder.ToUpperInvariant();
+        string folder = mission.MissionFolder.ToUpperInvariant();
+        ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, folder);
+        ZrdrSet chapterZrdr = ctx.ChapterZrdr(chapter);
+        ctx.RequireData(missionZrdr, $"{chapter}/{folder} zrdr");
+        ctx.RequireData(chapterZrdr, $"{chapter} zrdr");
+        ctx.RequireData(ctx.ChapterTextures(chapter), $"{chapter} textures");
+
+        var missionOnly = MissionTargets.Load(missionZrdr);
+        var targets = MissionTargets.Load(missionZrdr, chapterZrdr);
+        var report = new StringBuilder();
+        report.AppendLine($"seq {LabelSeq} -> {chapter}/{folder}: mission table {missionOnly.Count} " +
+            $"entries, with the chapter's {targets.Count}");
+        ctx.Same(0, missionOnly.Count, $"{chapter}/{folder} ships no targets.zrd of its own");
+        ctx.Check(targets.Count > 0, $"and the chapter's table labels it through the reader search path");
+
+        var adds = new List<object?>();
+        foreach (var (key, _, _, _) in LabelCases)
+        {
+            var target = ObjectiveTarget.Parse(key);
+            adds.Add(target.Scoped ? new List<object?>(target.Path) : target.Node);
+        }
+
+        var script = ObjectiveScript.Parse(new List<object?>
+        {
+            new List<object?> { "OBJECTIVE1", new List<object?> { "ADD_OBJECTIVE_TARGET", adds } },
+        });
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        var director = CampaignDirector.Create(script, mission, profile, null);
+        ctx.WithWorld(chapter, collision: false, folder, world =>
+            DriveLabels(ctx, world, director, targets, messages, pinText, report));
+
+        ctx.WriteArtifact($"test-campaign-objective-labels{artifactSuffix}-{chapter}.txt", report.ToString());
+        ctx.Note($"{chapter}/{folder}: the three objective markers read the original's verb and proper name");
+    }
+
     private static void DriveLabels(TestContext ctx, TestWorld world, CampaignDirector director,
-        MissionTargets targets, Messages messages, StringBuilder report)
+        MissionTargets targets, Messages messages, bool pinText, StringBuilder report)
     {
         var listener = ctx.Camera.GlobalPosition;
         director.Attach(new CampaignDirector.WorldInputs
@@ -698,7 +726,8 @@ internal static class CampaignMarkerSuites
         // The destructive colour, read off the decoded rule itself rather than a palette constant.
         var hudRed = TargetHud.MarkerColor(TargetRef.ForStructure(
             new AimCandidate { Team = AimAssist.PlayerTeam, Live = true, Source = new object() },
-            TargetClass.Enemy, "destroy", "Zeppelin", "Destroy", objective: true), AimAssist.PlayerTeam);
+            TargetClass.Enemy, "destroy", "Zeppelin", "Destroy", objective: true,
+            categoryId: CategoryId.Destroy), AimAssist.PlayerTeam);
         var lines = new List<string>();
         foreach (var (key, line1, line2, red) in LabelCases)
         {
@@ -712,7 +741,7 @@ internal static class CampaignMarkerSuites
             TargetHud.LabelLines(target, null, lines);
             var colour = TargetHud.MarkerColor(target, AimAssist.PlayerTeam);
             report.AppendLine($"'{key}': \"{string.Join("\" / \"", lines)}\" colour {colour}");
-            ctx.Check(lines.Count == 2 && lines[0] == line1 && lines[1] == line2,
+            ctx.Check(pinText ? lines.Count == 2 && lines[0] == line1 && lines[1] == line2 : lines.Count == 2,
                 $"'{key}' labels \"{line1}\" over \"{line2}\", not its node name (\"{string.Join("\" / \"", lines)}\")");
             ctx.Check(colour == (red ? hudRed : MarkerDraw.HudBlue),
                 $"'{key}' draws {(red ? "red, a destructive action" : "blue, a non-destructive action")}, whatever team the node is on");

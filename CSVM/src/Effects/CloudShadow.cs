@@ -150,6 +150,10 @@ internal sealed partial class CloudShadow : Node
     /// <summary>The chapter's world structures the volumetric clouds leave a bubble round, empty with none.</summary>
     public IReadOnlyList<string> SavedBubbles => _chapters.Bubbles(_chapter);
 
+    /// <summary>Whether the tuned pattern stays written, at no darkness, while no shadow draws. The volumetric clouds
+    /// read their coverage from it. Set over a sky naming its own cloud layer, which must stay scattered.</summary>
+    public bool PatternStands { get; set; }
+
     /// <summary>Whether the shadows draw now: Enhanced, the word on, a cloudy mission, a day zone.</summary>
     public bool Draws => GraphicsMode.Enhanced && CloudShadowSetting.Enabled && _cloudy && !_night;
 
@@ -219,9 +223,6 @@ internal sealed partial class CloudShadow : Node
         var uvs = new List<Vector2>();
         var scroll = Vector2.Zero;
         Collect(dome, dome, scene, corners, uvs, ref scroll);
-        // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper per mesh
-        // (see OceanMask.Bake), and a short run that quits first aborts on Godot's exit check.
-        GC.Collect();
         return corners.Count == 0 ? null : CloudShadowPattern.CeilingDrift(corners, uvs, scroll, altitude);
     }
 
@@ -355,14 +356,17 @@ internal sealed partial class CloudShadow : Node
 
     private void Publish()
     {
+        var tunes = Tune.Clamped();
+        var offset = Offset();
         if (!Draws)
         {
             // The band still stands: the volumetric deck still shades an aircraft with the noise shadows off.
-            Write(OffValue, CloudShadowPattern.Edge, Vector3.Zero, 0f, _band);
+            if (PatternStands)
+                Write(new Vector4(offset.X, offset.Y, 1f / tunes.PatternSize, 0f), tunes.Edge, Vector3.Zero, 0f, _band);
+            else
+                Write(OffValue, CloudShadowPattern.Edge, Vector3.Zero, 0f, _band);
             return;
         }
-        var tunes = Tune.Clamped();
-        var offset = Offset();
         Write(new Vector4(offset.X, offset.Y, 1f / tunes.PatternSize, tunes.Darkness), tunes.Edge, Tint, tunes.Ambient, _band);
     }
 }

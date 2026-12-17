@@ -179,7 +179,7 @@ def finish(name, bm, normals, mat):
     return vb.mesh_object(name, bm, [normals[v] for v in bm.verts], mat)
 
 
-def build_near(spec, mat, rng):
+def build_near(spec, mat, rng, name="citytree"):
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     normals = {}
@@ -200,10 +200,10 @@ def build_near(spec, mat, rng):
         prism(bm, uv, normals, clear, Vector((o.x * 0.7, o.y * 0.7, o.z - 0.6)), lm["r"] * 1.4, lm["r"], lm["sides"])
     for o, r, squash, cell in domes:
         dome(bm, uv, normals, spec, o, r, squash, cell, spec["sides"], spec["rings"], centre, rng)
-    return finish("citytree", bm, normals, mat)
+    return finish(name, bm, normals, mat)
 
 
-def build_far(spec, mat, rng):
+def build_far(spec, mat, rng, name="citytree_far"):
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     normals = {}
@@ -211,7 +211,7 @@ def build_far(spec, mat, rng):
     prism(bm, uv, normals, Vector((0, 0, 0)), Vector((0, 0, f["z"])), t["r"][0], t["r"][1], f["trunk_sides"])
     centre = Vector((0, 0, f["z"]))
     dome(bm, uv, normals, spec, centre, f["r"], f["squash"], CELLS[0], f["sides"], f["rings"], centre, rng)
-    return finish("citytree_far", bm, normals, mat)
+    return finish(name, bm, normals, mat)
 
 
 def main(spec):
@@ -229,4 +229,6 @@ def main(spec):
         atlas.save_render(os.path.join(args.render, "C5_citytree_atlas.png"))
 
 
-main(SPEC)
+# plainstree.py imports the builders for the Plains cottonwood.
+if __name__ == "__main__":
+    main(SPEC)

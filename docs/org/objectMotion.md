@@ -398,10 +398,18 @@ change, which the original never does.
 - `MORPH` (`0x200`) writes `node+0x3c` into `+0x24`, clamped to 1. The original reads it; this
   engine does not, and no chapter in this install authors it.
 
+### A tween on the same node runs beside it
+
+The `OBJECT_MOTION_FROM_TO` handler (`004e9ee0`) writes only the channels its event authors (flags
+`1`/`2`/`4`/`8`: translate, rotate, scale, opacity), so a rotate tween and a ballistic body on one
+node both run. `bomb_away` and `bombs_away` are built on it: `glideb` falls while `rotdown` turns its
+nose down. CSVM's `MotionSet.Add` keeps both when the body writes only the translation and the tween
+leaves it alone, and evicts the older motion in every other pairing.
+
 ## What the install actually authors
 
 Re-derived over all 8 chapters' `cam_anim`, walking **both** `sequences` and `unknown_seq`, the
-compiled destruction slot a real kill dispatches (the retired
+array's last sequence, which a real kill runs (the retired
 `git show analysis-archive:analysis/object-motion-flags/census.py`).
 
 **3,066** `ObjectMotion` events, of which **1,983** are ballistic and **1,640** carry a `gravity`

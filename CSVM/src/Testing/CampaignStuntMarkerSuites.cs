@@ -280,10 +280,8 @@ internal static class CampaignStuntMarkerSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
         };
         rig.AddChild(model);
@@ -311,7 +309,7 @@ internal static class CampaignStuntMarkerSuites
             Shakes = ShakeDefs.Load(ctx.Zrdr),
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             null!, ctx.Host, resources,
             new FlightWorldBindings { Projectiles = live, Gamez = planesGamez },
             new HumanRosterBindings());

@@ -7,27 +7,21 @@ namespace CSVM.Flight.Airframe;
 /// <summary>The headlight: a forward cone of light ahead of the aircraft's nose that a human pilot
 /// switches, which the original does not have. The switch starts off with the aircraft and nothing
 /// resets it, so it survives a respawn. The caller allows the beam under Enhanced graphics alone,
-/// and its near light casts shadows unless Shadow Quality is Off. The lights are built on the first
-/// shown frame, so an aircraft that never lights them pays nothing. The switch shares a control
+/// and it casts shadows unless Shadow Quality is Off. The light is built on the first shown frame,
+/// so an aircraft that never lights it pays nothing. The switch shares a control
 /// with the view cycle (<see cref="Read"/>).</summary>
 public sealed class Headlight
 {
-    /// <summary>The beam's reach in metres, the unshadowed far light's range. TUNE: judged at the controls.</summary>
+    /// <summary>The beam's reach in metres, shadowed all the way, so a pilot sees a shadow as far
+    /// out as the beam lights. ⚠ Only over a 32-bit shadow atlas (<see cref="ViewportQuality"/>):
+    /// at 16 bits a map this deep stripes far out. TUNE: judged at the controls.</summary>
     public const float Range = 400f;
 
-    /// <summary>The shadowed near light's range in metres. ⚠ Keep it short: one shadow map over the whole
-    /// reach either stripes far out or, biased against that, detaches every near shadow.</summary>
-    public const float NearRange = 120f;
-
-    /// <summary>The cone's half-angle in degrees, both lights. TUNE.</summary>
+    /// <summary>The cone's half-angle in degrees. TUNE.</summary>
     public const float ConeDegrees = 20f;
 
-    /// <summary>The near light's energy. Above the far light's, so a near shadow, which the far light
-    /// still fills, reads dark. TUNE.</summary>
-    public const float Energy = 3.5f;
-
-    /// <summary>The far light's energy. TUNE.</summary>
-    public const float ReachEnergy = 2f;
+    /// <summary>The beam's energy. ⚠ Add no unshadowed light beside it: it would fill every shadow. TUNE.</summary>
+    public const float Energy = 5.5f;
 
     /// <summary>How far ahead of the hull's front the light sits, in metres. ⚠ Keep it outside the
     /// hull: a light inside the nose has its whole beam shadowed by the airframe.</summary>
@@ -36,11 +30,11 @@ public sealed class Headlight
     /// <summary>Where the light sits on an aircraft with no model to measure, metres ahead of its origin.</summary>
     public const float BareNoseDistance = 5f;
 
-    /// <summary>The near shadow's depth bias, a little over Godot's spot default 0.03. A large one
+    /// <summary>The shadow's depth bias, a little over Godot's spot default 0.03. A large one
     /// detaches a tower's shadow from its foot and drops a wall's. TUNE.</summary>
     public const float ShadowBias = 0.05f;
 
-    /// <summary>The near shadow's normal bias, a little over Godot's default 1.0. TUNE.</summary>
+    /// <summary>The shadow's normal bias, a little over Godot's default 1.0. TUNE.</summary>
     public const float ShadowNormalBias = 1.5f;
 
     /// <summary>The beam's warm white. TUNE.</summary>
@@ -52,11 +46,8 @@ public sealed class Headlight
     /// <summary>Gets or sets the pilot's switch. A remote aircraft's is its owner's, from the samples.</summary>
     public bool On { get; set; }
 
-    /// <summary>Gets the built near light, the shadowed one, null until the beam first shows.</summary>
+    /// <summary>Gets the built light, null until the beam first shows.</summary>
     public SpotLight3D? Light { get; private set; }
-
-    /// <summary>Gets the built far light, unshadowed, null until the beam first shows.</summary>
-    public SpotLight3D? Reach { get; private set; }
 
     /// <summary>Gets a value indicating whether the beam draws this frame.</summary>
     public bool Lit => Light is { Visible: true };
@@ -82,19 +73,18 @@ public sealed class Headlight
         if (!show)
         {
             if (Light != null)
-                Light.Visible = Reach!.Visible = false;
+                Light.Visible = false;
             return;
         }
 
         if (Light == null)
         {
             float z = NoseZ(host, model);
-            Light = Build(host, "headlight", z, NearRange, Energy);
-            Reach = Build(host, "headlight_reach", z, Range, ReachEnergy);
+            Light = Build(host, z);
             Log.Debug("flight", $"headlight built on {host.Name} at z={z:0.00}");
         }
 
-        Light.Visible = Reach!.Visible = true;
+        Light.Visible = true;
         Light.ShadowEnabled = ShadowQualitySetting.Sun.Cast;
     }
 
@@ -104,19 +94,19 @@ public sealed class Headlight
         return ((cycle && !light) || press == TapHold.Tap, (light && !cycle) || press == TapHold.Hold);
     }
 
-    private static SpotLight3D Build(Node3D host, string name, float z, float range, float energy)
+    private static SpotLight3D Build(Node3D host, float z)
     {
         var light = new SpotLight3D
         {
-            Name = name,
+            Name = "headlight",
             Position = new Vector3(0f, 0f, z),
-            SpotRange = range,
+            SpotRange = Range,
             // ⚠ Keep Godot's inverse-distance term off. At its default the beam is energy/d, gone by 60 m in daylight.
             SpotAttenuation = WorldLights.OmniAttenuation,
             SpotAngle = ConeDegrees,
             ShadowBias = ShadowBias,
             ShadowNormalBias = ShadowNormalBias,
-            LightEnergy = energy,
+            LightEnergy = Energy,
             LightColor = WarmWhite,
         };
         host.AddChild(light);

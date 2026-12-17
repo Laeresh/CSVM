@@ -372,10 +372,8 @@ internal static class CoopDeathSuites
                     ? PlaneDamage.For(stats) : null,
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
                 IsHumanPiloted = true,
-                Projectiles = _live,
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = _live },
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
                 Name = $"CoopDeathPlayer{index}",
             };

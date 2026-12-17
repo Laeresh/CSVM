@@ -180,20 +180,20 @@ public class VrCockpitsTests
     }
 
     [Fact]
-    public void TheFactorScalesTheFlatMount()
+    public void TheFactorScalesTheInteriorMount()
     {
         Assert.Equal(PlaneBuilder.InteriorScale, VrCockpit.Default.InteriorScale);
         Assert.Equal(0.035f, new VrCockpit(0.875f, 0f).InteriorScale, 6);
     }
 
     [Fact]
-    public void TheEyeOffsetRunsAftAlongTheUntiltedStereoMount()
+    public void TheEyeOffsetRunsAftAlongTheUntiltedMount()
     {
         var offset = new VrCockpit(1f, 0.06f).EyeOffsetInAircraft;
 
-        // Aft along the sight line, which the stereo mount keeps on the nose axis: no lateral part.
+        // Aft along the sight line, which the mount keeps on the nose axis: no lateral part.
         Assert.Equal(new Vector3(0f, 0f, 0.06f), offset);
-        Assert.True(PlaneBuilder.StereoMount(new Vector3(1.98f, 0.75f, -1.21f), 0.04f).Basis.Orthonormalized().IsEqualApprox(Basis.Identity));
+        Assert.True(PlaneBuilder.InteriorMount(new Vector3(1.98f, 0.75f, -1.21f), 0.04f).Basis.Orthonormalized().IsEqualApprox(Basis.Identity));
         Assert.Equal(Vector3.Zero, VrCockpit.Default.EyeOffsetInAircraft);
     }
 

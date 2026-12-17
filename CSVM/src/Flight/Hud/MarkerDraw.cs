@@ -10,18 +10,6 @@ namespace CSVM.Flight.Hud;
 /// none of them are baked in here.</summary>
 public static class MarkerDraw
 {
-    /// <summary>1440p reference arrowhead length; scale by <see cref="HudMetrics"/> first.</summary>
-    public const float RefArrowLen = 20f;
-
-    /// <summary>1440p reference arrowhead half-width.</summary>
-    public const float RefArrowHalf = 9f;
-
-    /// <summary>1440p reference gap from the projected point (or the arrow tail) to the text.</summary>
-    public const float RefTextGap = 10f;
-
-    /// <summary>1440p reference radius of the on-screen target reticle.</summary>
-    public const float RefReticleR = 9f;
-
     /// <summary>The marker's own blue (<c>HudBlue</c>), the colour the original draws a
     /// non-destructive objective and a danger zone in.</summary>
     public static readonly Color HudBlue = new(0.55f, 0.78f, 1f);

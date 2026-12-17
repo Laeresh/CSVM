@@ -353,7 +353,7 @@ public sealed class ObjectiveGraph
     /// rather than setting a flag (docs/formats/objectives.md, "Win and loss"). Nothing advances
     /// afterwards, so no sound, no completion and no countdown belongs to it. Answers whether this
     /// call is the one that closed the gate. ⚠ Take the aircraft's own crash report, never an
-    /// altitude: the under-map backstop teleports without one (docs/verification.md INSTR-22).</summary>
+    /// altitude, which no rule ties to a death (docs/verification.md INSTR-22).</summary>
     public bool NotifyPlayerLost()
     {
         if (_playerLost || Ended || Replicated)

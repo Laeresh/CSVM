@@ -96,9 +96,9 @@ public sealed class NameResolver<TNode>
     // Add for the two population rules (never on a fallback runtime, never for a pooled copy).
     private readonly Dictionary<int, TNode> _byIndex = new();
 
-    // SoleStagedCopy's memo: a claimed-but-unbuilt index -> the one pooled copy carrying it, or
-    // null when none or several do. Dropped whenever Add grows the index.
-    private readonly Dictionary<int, TNode?> _soleCopyCache = new();
+    // SoleStagedCopy's memo: a claimed-but-unbuilt index -> every pooled copy carrying it. Dropped
+    // whenever Add grows the index.
+    private readonly Dictionary<int, List<TNode>> _copiesCache = new();
 
     // ---- the bind-time resolution census (see ResolutionLines) ----
     private readonly HashSet<(string Name, string Anim)> _censusSeen = new();
@@ -172,7 +172,7 @@ public sealed class NameResolver<TNode>
         _parentOf[node] = parent;
         if (gamezIndex is { } grown)
         {
-            _soleCopyCache.Remove(grown);
+            _copiesCache.Remove(grown);
         }
         if (indexByPointer && !NameResolveFallback && gamezIndex is { } gi
             && (!_byIndex.TryGetValue(gi, out var held) || !_isLive(held)))
@@ -245,7 +245,7 @@ public sealed class NameResolver<TNode>
             _byIndex.Remove(gamezIndex);
         }
 
-        _soleCopyCache.Clear();
+        _copiesCache.Clear();
         _findCache.Clear();
         return dropped;
     }
@@ -317,7 +317,7 @@ public sealed class NameResolver<TNode>
             _byIndex.Remove(gamezIndex);
         }
 
-        _soleCopyCache.Clear();
+        _copiesCache.Clear();
         _findCache.Clear();
         return dropped;
     }
@@ -667,28 +667,33 @@ public sealed class NameResolver<TNode>
     // passenger), which the definitions that toggle it reach only through their symbol table.
     private TNode? SoleStagedCopy(int index)
     {
-        if (_soleCopyCache.TryGetValue(index, out var cached))
+        // The rows are remembered, not the answer: a copy freed without a drop can leave one live copy behind.
+        if (!_copiesCache.TryGetValue(index, out var copies))
         {
-            return cached != null && _isLive(cached) ? cached : Rescan();
-        }
-        return Rescan();
-
-        TNode? Rescan()
-        {
-            TNode? sole = null;
-            int seen = 0;
+            copies = new List<TNode>();
             foreach (var row in _index)
             {
-                if (row.GamezIndex == index && _isLive(row.Node))
+                if (row.GamezIndex == index)
                 {
-                    sole = row.Node;
-                    seen++;
+                    copies.Add(row.Node);
                 }
             }
-            var answer = seen == 1 ? sole : null;
-            _soleCopyCache[index] = answer;
-            return answer;
+            _copiesCache[index] = copies;
         }
+        TNode? sole = null;
+        foreach (var copy in copies)
+        {
+            if (!_isLive(copy))
+            {
+                continue;
+            }
+            if (sole != null)
+            {
+                return null;
+            }
+            sole = copy;
+        }
+        return sole;
     }
 
     // The by-index map's one reader. A freed claimant answers null and gives the slot up, so the

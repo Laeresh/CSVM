@@ -77,6 +77,15 @@ public class NetStartGateTests
     [Fact]
     public void AHostWithNobodyToWaitForIsOpenFromTheStart()
     {
+        // Its own machine is waited on like a guest, but only while the gate is shut.
+        var own = NetStartGate.Host(new[] { 1 }, Round);
+        own.WaitOn(0);
+        Assert.False(own.TakeLoaded(1, Round));
+        Assert.False(own.Open);
+        Assert.True(own.TakeLoaded(0, Round));
+        own.WaitOn(0);
+        Assert.Empty(own.Waiting);
+
         var gate = NetStartGate.Host(System.Array.Empty<int>());
         Assert.True(gate.Open);
         Assert.Equal(NetStartRelease.Alone, gate.Release);

@@ -21,6 +21,10 @@ public sealed partial class CockpitOverlay : CanvasLayer
     /// <summary>The panel material parameter carrying the world position of the pass's origin.</summary>
     public const string LightOriginParam = "light_origin";
 
+    /// <summary>The pass camera's near plane in metres, the main camera's default. So the pass clips
+    /// the shell walls the eye stands against, as the main world does.</summary>
+    public const float NearPlane = 0.05f;
+
     private readonly SubViewport _view;
     private readonly Camera3D _camera;
     private readonly Node3D _interior;
@@ -29,7 +33,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
     private readonly List<OmniLight3D> _flashes = new();
 
     // The moved node's pose under the shake pivot, in the aircraft's frame, and the eye there, which
-    // the pass's origin stands on. The stock interior's mount keeps only its basis: its origin is the eye.
+    // the pass's origin stands on. The stock interior's mount is taken relative to the eye, about which it turns.
     private readonly Transform3D _mount;
     private readonly Vector3 _eye;
 
@@ -62,7 +66,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         _owner = owner;
         _panelLocal = interior.Transform;
         _mount = owner == null
-            ? new Transform3D(interior.Transform.Basis, Vector3.Zero)
+            ? new Transform3D(interior.Transform.Basis, interior.Transform.Origin - eye)
             : owner.Transform * interior.Transform;
         _eye = owner == null ? Vector3.Zero : eye;
         CollectMaterials(interior, _materials);
@@ -73,7 +77,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
     public Camera3D Camera => _camera;
 
     /// <summary>The interior as this pass holds it: re-parented out of the plane model, into the
-    /// overlay world, at its offset from the eye. That is zero for <c>cockpit1</c> and small for a body cockpit's panel.</summary>
+    /// overlay world, at its offset from the eye. That is small for <c>cockpit1</c> and for a body cockpit's panel.</summary>
     public Node3D Interior => _interior;
 
     /// <summary>This pass's own cloned sun, so <c>WeatherRig.RegisterExtraLighting</c>
@@ -96,11 +100,12 @@ public sealed partial class CockpitOverlay : CanvasLayer
 
     /// <summary>Moves <paramref name="interior"/> into a private world under
     /// <paramref name="parent"/> and returns the pass drawing it, or null when the node has no
-    /// parent to be taken from. <paramref name="sun"/> and <paramref name="env"/> are the main
-    /// world's, copied so the panel is lit as it was; the pass keeps the sun to re-aim its copy
-    /// per frame, since the interior's world frame turns with the aircraft.</summary>
-    public static CockpitOverlay? Build(Node parent, Node3D interior, DirectionalLight3D? sun,
-        Godot.Environment? env) => Build(parent, interior, sun, env, body: false, Vector3.Zero);
+    /// parent to be taken from. The eye on the interior's parent, the <c>cockpit_camera</c> marker, is
+    /// <paramref name="eye"/>. The main world's <paramref name="sun"/> and <paramref name="env"/> are
+    /// copied so the panel is lit as it was. The pass keeps the sun to re-aim its copy per frame,
+    /// since the interior's world frame turns with the aircraft.</summary>
+    public static CockpitOverlay? Build(Node parent, Node3D interior, Vector3 eye, DirectionalLight3D? sun,
+        Godot.Environment? env) => Build(parent, interior, sun, env, body: false, eye);
 
     /// <summary>A flat body cockpit's pass: <paramref name="panel"/> (<see cref="Mech3.PlaneBuilder.CockpitPanel"/>)
     /// moved into the private world, with the eye at <paramref name="eye"/> on its model root. Each of
@@ -156,7 +161,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         // below a pixel, and keeping it means the sun, the sky radiance and the flashes all sit
         // where the main world has them, with nothing re-aimed.
         var attitudeOnly = attitude.Orthonormalized();
-        // A body turns about the shake pivot, as its originals do. The stock interior's zero origin turns about the eye.
+        // A body turns about the shake pivot, as its originals do. The stock interior's mount, held relative to the eye, turns about the eye.
         _interior.Transform = new Transform3D(attitudeOnly * WobbledMount(_mount.Basis, shakeRotation),
             attitudeOnly * ((Basis.FromEuler(shakeRotation) * _mount.Origin) - _eye));
         if (_owner != null)
@@ -272,7 +277,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
             view.World3D.Environment = copy;
         }
         // Every layer, since a body cockpit's panel wears the pilot's flare band, past Godot's default 20.
-        var camera = new Camera3D { Name = "interior_camera", Near = 0.01f, Far = 100f, Current = true, CullMask = uint.MaxValue };
+        var camera = new Camera3D { Name = "interior_camera", Near = NearPlane, Far = 100f, Current = true, CullMask = uint.MaxValue };
         DirectionalLight3D? light = null;
         if (sun != null)
         {
@@ -293,7 +298,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         return new CockpitOverlay(view, camera, interior, light, sun, owner, eye)
         {
             Name = "cockpit_pass",
-            Layer = UI.Boards.HudLayers.CockpitPass,
+            Layer = Display.HudLayers.CockpitPass,
         };
     }
 
@@ -362,8 +367,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         {
             _view.AddChild(_light);
         }
-        // Everything but the translation is kept: the head-pitch tilt and the interior scale are
-        // the mount PlaneBuilder built, and the pass changes only where the frame's origin is.
+        // The mount PlaneBuilder built, with its scale, moved so the eye stands on the pass's origin.
         interior.Transform = new Transform3D(_mount.Basis, _mount.Origin - _eye);
         _view.AddChild(interior);
     }

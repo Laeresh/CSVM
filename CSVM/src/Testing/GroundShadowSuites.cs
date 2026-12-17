@@ -125,11 +125,9 @@ internal static class GroundShadowSuites
             PlayerIndex = human ? FlightRoster.ShooterIdBase - 1 : FlightRoster.ShooterIdBase,
             IsHumanPiloted = human,
             Pilot = human ? null : AiPilot.HoldingCourse(at, nose),
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
-            Props = spinning ? PropAnimator.Build(model) : null,
+            Presentation = { Props = spinning ? PropAnimator.Build(model) : null },
         };
         rig.AddChild(model);
         rig.Setup(new FlightModel(stats, aiForcePath: !human), null, new CamParams(), at, nose);
@@ -426,12 +424,12 @@ internal static class GroundShadowSuites
                 new Vector3(PaneSeparation, LowAltitude, 0f));
             camera1 = SuiteViewers.Camera(ctx, one.GlobalPosition);
             camera2 = SuiteViewers.Camera(ctx, two.GlobalPosition);
-            camera1.CullMask = UI.Boards.SplitScreen.PlayerCullMask(0);
-            camera2.CullMask = UI.Boards.SplitScreen.PlayerCullMask(1);
+            camera1.CullMask = Display.SplitScreen.PlayerCullMask(0);
+            camera2.CullMask = Display.SplitScreen.PlayerCullMask(1);
             var panes = new List<PlayerRig>
             {
-                Pane(0, one, UI.Boards.SplitScreen.PlayerVisualLayer(0), camera1),
-                Pane(1, two, UI.Boards.SplitScreen.PlayerVisualLayer(1), camera2),
+                Pane(0, one, Display.SplitScreen.PlayerVisualLayer(0), camera1),
+                Pane(1, two, Display.SplitScreen.PlayerVisualLayer(1), camera2),
             };
             var rigs = new List<FlightController> { one, two };
             var players = new List<Vector3> { one.GlobalPosition, two.GlobalPosition };
@@ -495,7 +493,7 @@ internal static class GroundShadowSuites
                 before[(y * size) + x] = shape.CoveredAt((x + 0.5f) / size, (y + 0.5f) / size);
         }
 
-        rig.Props?.Advance(seconds, 1f);
+        rig.Presentation.Props?.Advance(seconds, 1f);
         pass.Tick();
         int moved = 0;
         for (int y = 0; y < size; y++)

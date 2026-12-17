@@ -21,15 +21,15 @@ namespace CSVM.Flight.Hud;
 public readonly record struct VrCockpit(float InteriorScaleFactor, float EyeOffsetZ, float EyeOffsetY = 0f,
     float StoreOffsetZ = 0f, float StoreOffsetY = 0f, float StoreSpread = 1f)
 {
-    /// <summary>The shipped values for a plane nobody has judged at the headset: the flat mount, no
+    /// <summary>The shipped values for a plane nobody has judged at the headset: the flat scale, no
     /// offset.</summary>
     public static readonly VrCockpit Default = new(1f, 0f);
 
     /// <summary>The interior's mount scale in metres per interior unit.</summary>
     public float InteriorScale => PlaneBuilder.InteriorScale * InteriorScaleFactor;
 
-    /// <summary>The eye offset in the aircraft's frame: along the stereo mount's Y and Z, which are
-    /// the aircraft's own (<see cref="PlaneBuilder.StereoMount"/>).</summary>
+    /// <summary>The eye offset in the aircraft's frame: along the interior mount's Y and Z, which are
+    /// the aircraft's own (<see cref="PlaneBuilder.InteriorMount"/>).</summary>
     public Vector3 EyeOffsetInAircraft => new(0f, EyeOffsetY, EyeOffsetZ);
 
     /// <summary>The stores' offset from their true pylon poses in the aircraft's frame, positive up
@@ -136,9 +136,7 @@ public sealed class VrCockpits
     /// plane takes the default, and named in <paramref name="problems"/>.</summary>
     public static VrCockpits Parse(byte[] json, List<string> problems)
     {
-        // An editor may save the file with a byte order mark, which the JSON reader refuses.
-        int bom = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
-        using var doc = JsonDocument.Parse(json.AsMemory(bom));
+        using var doc = JsonDocument.Parse(json.AsMemory(JsonRead.BomLength(json)));
         var planes = new Dictionary<string, VrCockpit>(StringComparer.OrdinalIgnoreCase);
         var names = new List<string>();
         if (doc.RootElement.ValueKind != JsonValueKind.Object

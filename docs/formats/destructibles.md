@@ -21,6 +21,7 @@ mode, the `DAMAGE_SEQUENCE` threshold script, the death sequence, and the collid
 - [Definition binding](#definition-binding)
 - [Which node takes the hit](#which-node-takes-the-hit)
 - [Water-tower example](#water-tower-example)
+- [Generated models](#generated-models)
 ## Destructible pieces
 
 A destructible is any animation definition whose header carries these:
@@ -120,7 +121,7 @@ The two are different sequences with different jobs:
   node swap (`OBJECT_ACTIVE_STATE healthy INACTIVE` + `destroyed ACTIVE`), followed by debris
   and effect calls.
 
-The structurally distinct `unknown_seq` destruction slot carries **2,360 `CallAnimation`
+The extraction's `unknown_seq`, the array's last sequence (below), carries **2,360 `CallAnimation`
 events to 30 names**. The live world-effects runtime handles 2,196 of them through eight names
 once its transitive call closure is counted: `large_30sec_fire` (1,035),
 `great_balls_of_fire` (432), `large_fireball` (307), `large_black_smokeball` (288),
@@ -131,22 +132,22 @@ remain on the world runtime rather than be relocated as effect templates. The ex
 classification and per-target shapes are in the retired `analysis/death-effect-closure/`
 (`git show analysis-archive:analysis/death-effect-closure/FINDINGS.md`).
 
-**`unknown_seq` is not the death sequence.** The compiled def carries one structurally-distinct
-trailing sequence slot the model (`AnimZbd.cs`) carries as `unknown_seq` (see
-[anim-definitions.md](anim-definitions.md) for the container detail); it is non-null on 1,544
-defs, all of them `health > 0`. It holds destruction-time content, but *which* sequence lands
-there varies, for the water tower it is the second puffer sequence (`h2twr_puffer2`), while the
-actual death swap `destroy_h2twr` sits in the regular `sequences` array. Do not treat
-`unknown_seq` as a reliable pointer to the death swap.
+**`unknown_seq` is an extraction artefact, not a record of its own.** The compiled archive stores
+a destructible's `DAMAGE_SEQUENCE` record (`anim+0xd4`) before its sequence array, and the
+extraction reads the array first, so its `sequences[0]` is the damage record and its
+`unknown_seq` is the array's last sequence (decode and census:
+[`../org/sequences.md`](../org/sequences.md), "The index is the authored ordinal"). It is non-null
+on 1,544 defs, all of them `health > 0` and `WeaponHit`. Which sequence is last varies: for the
+water tower it is the second puffer sequence (`h2twr_puffer2`, ON_CALL, which `destroy_h2twr`
+calls), and for CM18's `cg1zmaingun5` it is the whole death, `destroy_maingun`.
 
-**The slot is loaded and dispatched at death.** `CompiledAnim` parses it
-into `AnimDefinition.DeathSlot`, deliberately OFF `Sequences`, so bootstrap and the
-sequence-walking derivations never see it, and `DestructibleDamage.RunDeathSequence` runs it as an
-extra runner on the death's own instance. Across all 12,693 compiled defs:
-every non-empty slot sits on a `health > 0` destructible (none elsewhere), and 1,429 of the
-1,430 mission-archive slots dispatch calls no listed sequence reaches, this block is where
-~all of `large_30sec_fire`'s 1,035 death calls live, so before it dispatched, the game's
-most-called death fire never played from a compiled death site at all.
+**The death runs the array, and the array includes that last sequence.** `AnimDefinition.Parse`
+restores the loader's order, so the death's `Start` runs the last sequence when it is Initial (1,409
+defs) and a `CALL_SEQUENCE` reaches it when it is ON_CALL (135). This is where ~all of
+`large_30sec_fire`'s 1,035 death calls live; dropped, the game's most-called death fire never plays
+from a compiled death site at all. The `DAMAGE_SEQUENCE` record is not part of the start: the
+original steps it from the damage handler once per hit, the lethal one included, and never from a
+kill by `CALL_ANIMATION`.
 
 ## Starting destroyed
 
@@ -167,8 +168,8 @@ stands rather than what has fallen. A sweep of every def in all eight chapters' 
 finds `dbase` switched ON in a `RESET_STATE` for three defs only: the two 8-inch cannons
 (`8igun01` in C3, `8igun99` in C4, the mansion gun), where the node is the concrete plinth a live
 gun stands on beside `healthy` ACTIVE, and C3's `susp_bridge`, whose baseline names no
-healthy-role node at all. Every other `dbase` activation in the install is in a sequence or a
-death slot, across 128 sequences. Three of those families carry no other destroyed-role switch in
+healthy-role node at all. Every other `dbase` activation in the install is in a sequence, across
+128 sequences. Three of those families carry no other destroyed-role switch in
 the block (`litemast*`, `sboxes*`, `tugandbarge0*`), so the `dbase` rule cannot be dropped, only
 kept out of the baseline. The one sequence-side activation that is not a death is the Barracuda's
 `sub_movement`, which raises `dbase` with the hull as the submarine surfaces; it carries no
@@ -179,8 +180,8 @@ suite asserts both cannons boot standing, and `called-death-chain` asserts the b
 wreck that clears itself away switches its own destroyed-role nodes back off as a late step of
 dying, and `dbase` is a destroyed-role name here, so taking those events for a repair hands a
 killed pool full HP back after the visible death has played. The death chain that reading covers
-is `DestructibleDamage.OwnDeathSequencesOf`: the def's non-ON_CALL sequences, its compiled destruction
-slot, and the ON_CALL sequences those two reach through `CALL_SEQUENCE`. A sweep of the 2,603 defs
+is `DestructibleDamage.OwnDeathSequencesOf`: the def's non-ON_CALL sequences and the ON_CALL
+sequences those reach through `CALL_SEQUENCE`. A sweep of the 2,603 defs
 carrying `HEALTH` across all eight chapters' mission programs (a def with no pool has nothing to
 revive, which leaves the aircraft crash defs out of scope) finds fifteen whose death chain authors
 a revival-shaped `OBJECT_ACTIVE_STATE`, all of them a wreck removing itself: the Barracuda
@@ -192,7 +193,7 @@ hull has settled; C1/M05's nine lifesavers (`lifesaver11` to `lifesaver33`) swit
 `destroy_craft` ending on a `CALL_SEQUENCE` into the ON_CALL `randomdestseq`, one of whose two
 even-odds branches drops `destroyed` as the wreck tumbles under gravity. That last one is the only
 def of the fifteen whose switch sits in a called sequence rather than in its own non-ON_CALL
-sequences or its destruction slot. No def in the install authors a genuine
+sequences. No def in the install authors a genuine
 repair there, so a revival can only arrive from a `RESET_STATE`, another def's script, or an
 ON_CALL sequence the def's own death chain never calls. Regression: the `death-not-a-revival`
 suite.
@@ -422,6 +423,120 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
   panels each call the shared `facade_parts` template. The registry records the actual anchor the
   call used (a pooled library root uses its own copy, not the call site) so a reset can find and
   stop it.
+
+## Generated models
+
+Our generated models (`data/generated_models`) are no chapter object, so no shipped definition binds
+them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
+`Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
+for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModels.Stands`) has no hit points and takes none. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
+`LOCAL_NODES_ONLY` so every name resolves inside its own model:
+
+- `RESET_STATE`: `pm_healthy` ACTIVE, `pm_destroyed` INACTIVE.
+- `DAMAGE_SEQUENCE` (Initial), the standard two-stage `{0.60, 0.30}` progression:
+  `IF ANIM_HEALTH 0.3·HP → CALL_ANIMATION <fire> WITH pm_healthy`,
+  `ELSEIF ANIM_HEALTH 0.6·HP → <smoke>`, `ELSE`, `ENDIF`.
+- A death sequence (Initial): `pm_healthy` INACTIVE, `pm_destroyed` ACTIVE, then each chapter death effect
+  `AT_NODE pm_site` 0.4 of the model's height up, 0.1 s apart. `pm_site` is an empty node never
+  hidden, the part a chapter wreck's `dbase` plays.
+
+The effect names are each model's one `ModelEffects` record: `sputter_black_smoke_obj` and
+`sputter_fire_smoke_obj` for the stages; for a building the mineshack's burst (`large_fireball`,
+`great_balls_of_fire`, `large_black_smokeball`), for a tent, crate or flak battery `small_fireball` and
+`large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
+ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
+
+A set may instead name effects of our own (`GeneratedEffects`, the `genfx_` names). Every destructible
+model with a baked atlas does, by class; its damage stages stay the chapter pair, and the models of
+tiling materials (`farm_town.py`'s) keep the chapter sets.
+
+| Class | Death | Models |
+|---|---|---|
+| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
+| Works | `genfx_large_blast`, `genfx_large_fire`, `genfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
+| Small | `genfx_small_blast`, `genfx_small_fire`, `genfx_small_smoke` | the cars of a train, sheds and small props |
+| Engine | `genfx_house_blast`, `genfx_small_fire`, `genfx_house_smoke` | locomotive |
+| Fuel | `genfx_oil_blast`, `genfx_oil_fire`, `genfx_oil_smoke`, then three `genfx_small_blast` | fuel dump, still |
+| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
+| Mast | `genfx_small_fire`; the model tips over whole and lands in `genfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
+
+A blast is a flash, a hot core, lumps that grow out of it and embers that bounce. A fire is flames
+on the wreck that die down, with sparks. A smoke is a first ball, a column that leans with height
+and is lit warm at its base, then thin smoke. Each is a definition built in code over
+`PUFFER_STATE` events that draw our own sprites (`data/generated_models/effects.py`), anchored on a
+parentless root of its own name. `GeneratedModels.Builder` appends those roots to the gamez when it
+places a model that names one, and `WorldEffectsFactory` adds the definitions to the program the
+world-effects runtime binds (`GeneratedEffects.Extend`), so they are pooled and placed as a
+chapter's are. A world that places no such model binds nothing of ours.
+
+They differ from a chapter effect in six ways. A sprite fades in between 12 m and 40 m of view
+depth (`near_soft`), where the original culls its explosions inside 70 m. The hit that kills
+plays no damage stage, so no chapter fire puff hangs over the blast. An instance runs its own length
+(`GeneratedEffects.SecondsOf`), not the runtime's 32 s, so an oil fire burns for a minute and a
+half. The effects are called at the ground under the model, at two places along a model 24 m long
+and three along one of 60 m, a quarter second apart. A blast takes the burst light and the heat
+shimmer a weapon's fireball takes (`EffectCatalogue.BurstLightShapes`), which a chapter effect
+called by a death does not. A fire's light on the ground is sized by `fire_light_size`, not by its
+small sprites. A model placed as `<model>_borrowed` stands with the chapter set its own replaced,
+for a side-by-side look.
+
+Each effect's pool holds as many copies as `GeneratedEffects.SlotsOf` gives it. A death past the
+pool takes the copy called longest ago, whose fire or smoke ends at once. A debris piece's landing
+dust is skipped while its pool is full instead, since ending another piece's dust in mid air
+shows and a missing puff does not.
+
+A standing smoke (`genfx_stack_smoke`, `genfx_heap_smoke`) is one 8 s stretch of emission, called
+again as it stops (`GeneratedModels.StepStanding`), so no instance outlives its pool copy. A
+model's `smoke0` point (`GeneratedModels.SmokeOf`: the powerhouse's, the sawmill's and the vent
+house's stack) smokes while the model stands, and `GeneratedModels.Stand` stands one at a world
+point. Only the sources within 3.2 km of the camera are kept up, the nearest first, as many as
+half the pool. A stack whose model dies emits for up to 8 s more.
+Hit points follow the comparable chapter destructible's `HEALTH`:
+
+| Model | HP | Source |
+|---|---|---|
+| crate | 5 | C1 `crate01`..`crate12` |
+| crate_stack | 10 | two crates (TUNE) |
+| flak_battery | 30 | C1 `aagun32`, C3 `aagun01`, C4 `aagun95` (`destroy_aagun*`'s `health`) |
+| tent_wall, tent_bell | 15 | C2/C3 `grasshut` |
+| windmill | 12 | C1 `ap_radiotwr`, a lattice tower |
+| grain_bin | 20 | C4 `mineshack`, `shaft`, `sluice` |
+| house, town houses, stores, barn, big_barn | 60 | C1 `s_build`/`m_build` |
+| elevator_timber | 60 | C1 `ap_transmitter`, `ap_h2otwr` |
+| elevator_concrete | 120 | twice the strongest chapter building (TUNE) |
+| company_house, company_store, church, depot | 60 | C1 `s_build`/`m_build` |
+| water_tower | 60 | C1 `ap_h2otwr` |
+| tipple | 120 | as elevator_concrete (TUNE) |
+| headframe | 100 | (TUNE), steel |
+| powerhouse | 80 | (TUNE); the stack falls with it |
+| hopper_loaded, hopper_empty, boxcar, caboose | 20 | four times C1 `trcargo` (TUNE) |
+| locomotive | 40 | (TUNE); a building's burst and a 20 m blast of 15, its boiler |
+| farmhouse, sawmill, tipple_ruin | 60 | C1 `s_build`/`m_build` (TUNE) |
+| bank_barn | 80 | (TUNE), stone storey |
+| bunkhouse, cookhouse, plane_shelter | 40 | (TUNE) |
+| silo, mine_portal | 30 | (TUNE) |
+| springhouse, wagon_shed, camp_stable, log_loader, log_car, radio_mast, fuel_dump | 20 | (TUNE); the fuel dump a building's burst and a 25 m blast of 20 |
+| corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
+| pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
+| flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
+| flak_car, quad_car | 40 | a car's (TUNE); ammunition cooking off. The flak car's gun site `aagun` takes the chapter AA gunner, the quad car's `tcargun` the original's train gunner (`MSG_TUR_TRAIN`, the 60-calibre slug gun held at 20 to 80 degrees of elevation; its 2.5 s refire is one barrel's, so the career's train fires every 0.625 s) |
+| dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
+
+Two things no chapter definition authors are done in code on the definition's death
+(`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
+model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
+index. A model whose set names a landing effect (`ModelEffects.Landing`, `genfx_debris_dust`)
+throws them with weight instead (`GeneratedModels.Arc`): each piece starts
+inside the body on the side it will lie, flies under gravity, lands short of its rest pose where
+it calls the landing effect, bounces once and settles; a longer piece rises less and turns less.
+A mast or a tower tips over whole first (`ModelEffects.Topple`): its standing meshes turn about the
+model's foot toward where the wreck lies, ever faster and a taller model more slowly, and the wreck
+shows when it is down. The fall is a picture alone: the hulls swap at the death as any model's do.
+The pieces are the wreck's own nodes, so they stay where they rest. Both throws are functions of
+the seed, the index and the piece, stepped on the session clock. A crate, crate stack, grain bin, locomotive, still or fuel dump passes blast damage to every other generated model
+within its radius 0.3 s later (full inside half the radius, none at its edge), so a stack sets off
+the crates beside it. The blast spends through `DamageAt`, which credits the shooter of the first
+kill and does nothing on a machine that replicates damage.
 
 ## Evidence & limits
 

@@ -407,6 +407,27 @@ public class AiTargetRankingTests
     }
 
     [Fact]
+    public void AStructureTheRosterPullsTowardKeepsItsRankedPlaceUnderThePreference()
+    {
+        // CM19's Warhawks author ["piratezep", 0.8]: the Pandora's guns and engines carry the
+        // attracting term, so the preference leaves them to the decoded minimum.
+        var player = Ahead(900f, isPlayer: true) with { IsAircraft = true, ClassBias = -300f };
+        float pull = AiTargetRanking.ObjectiveBiasFor("reng11", new[] { "piratezep" },
+            new[] { new AiRatingBias("piratezep", 0.8f, null) });
+        var engine = Ahead(700f, xOffset: 50f, bias: pull) with { IsStructureClass = true };
+        Assert.Equal(0.8f * AiTargetRanking.BiasScale, pull, 1);
+        Assert.True(AiTargetRanking.WithdrawnByAircraftFirst(Ahead(900f) with { IsStructureClass = true }));
+        Assert.False(AiTargetRanking.WithdrawnByAircraftFirst(engine));
+        // The decoded minimum is the engine, and the preference no longer hands it to the player.
+        Assert.Equal(1, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet,
+            aircraftFirst: false, new[] { player, engine }, out _));
+        Assert.Equal(1, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet,
+            aircraftFirst: true, new[] { player, engine }, out _));
+        Assert.True(AiTargetRanking.KeepsStandingTarget(OwnPos, OwnFwd, Attack, AiScorer.Jet,
+            aircraftWithdraws: true, engine));
+    }
+
+    [Fact]
     public void AHullIsNeitherClassAndKeepsItsRankedPlaceUnderThePreference()
     {
         // A surface hull is a vehicle candidate that is not an aircraft, so the preference neither

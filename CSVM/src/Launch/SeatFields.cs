@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -95,6 +96,42 @@ internal static class SeatFields
 
         return (roster, seatFits.ToArray());
     }
+
+    /// <summary>A co-op career host's field. Each guest seat of <paramref name="roster"/>, in join order, takes the wingman
+    /// seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies that career plane's airframe. A
+    /// guest left without one flies the next of <paramref name="spares"/> in a wingman seat added after the flying ones,
+    /// else a loaner on <paramref name="stock"/>. A Legends act, which names no guest seats, seats its guests in
+    /// <paramref name="spares"/> alone. Answers the roster and the sortie so seated.</summary>
+    internal static (Net.NetSeat[] Roster, CareerSortieSpec Sortie) CareerGuestField(IReadOnlyList<Net.NetSeat> roster,
+        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats, IReadOnlyList<CareerSeatSpec>? spares = null, StockLoadouts? stock = null)
+    {
+        var guests = Enumerable.Range(0, roster.Count).Where(s => !roster[s].FlownHere).ToList();
+        var seated = guestSeats == null && spares != null
+            ? Session.Career.CareerSorties.SeatLegendsGuests(sortie, guests, spares)
+            : Session.Career.CareerSorties.SeatGuests(sortie, guests, guestSeats, spares, stock);
+        return (CareerRoster(roster, seated), seated);
+    }
+
+    /// <summary><paramref name="roster"/> with each guest seat on the airframe of the career plane
+    /// <paramref name="sortie"/> gives it, the node every copy of the seat builds from.</summary>
+    internal static Net.NetSeat[] CareerRoster(IReadOnlyList<Net.NetSeat> roster, CareerSortieSpec sortie) =>
+        roster.Select((seat, i) => !seat.FlownHere && CareerSeatFor(sortie, i) is { } flown
+            ? seat with { PlaneNode = Flight.Hangar.StockAirframes.Node(flown.Build.Airframe) }
+            : seat).ToArray();
+
+    /// <summary><paramref name="roster"/> with <paramref name="bots"/> after its people, the host <paramref name="hostPeer"/> flying them.</summary>
+    internal static Net.NetSeat[] WithBots(IReadOnlyList<Net.NetSeat> roster, IReadOnlyList<Net.SeatedBot> bots, int hostPeer)
+    {
+        var seats = roster.ToList();
+        WarnBotsLeftOut(Net.NetSeats.AddBots(seats, hostPeer, bots), "race bot(s)", "guests");
+        Net.NetSeats.Validate(seats, hostPeer);
+        return seats.ToArray();
+    }
+
+    /// <summary>The career seat network seat <paramref name="seat"/> flies in <paramref name="sortie"/>: the captain's
+    /// at seat 0, else the one its guest was given. Null for neither.</summary>
+    internal static CareerSeatSpec? CareerSeatFor(CareerSortieSpec sortie, int seat) =>
+        sortie.Seats is { } seats ? seat == 0 ? seats.FirstOrDefault() : seats.FirstOrDefault(s => s.Guest == seat) : null;
 
     /// <summary>A network Dogfight host's field and each seat's fit, by seat. Its own seats lead, then
     /// each guest's in <paramref name="owners"/> (one each when null), each in its seat's pick.
@@ -195,7 +232,7 @@ internal static class SeatFields
     /// <paramref name="customs"/> in menu order. Each guest seat takes the build its lobby pick sent
     /// for that seat when <paramref name="rules"/> admit it. Without rules a guest's pick seats no
     /// build; a co-op guest's comes from its host's hangar instead (<see cref="CoopSeatBuilds"/>).
-    /// </summary>
+    /// Every guest is sent these, so decals and paint stay only under rules that allow them.</summary>
     internal static Net.NetPlaneBuild?[] SeatBuildsFor(IReadOnlyList<Net.NetSeat> roster,
         IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, Net.INetTransport wire, Net.NetPlaneRules? rules)
     {
@@ -221,7 +258,7 @@ internal static class SeatFields
             }
 
             // Unreachable from a lobby, which launches only on admitted planes; the log names the case.
-            var refusal = admitting.Refuses(build.Airframe, build);
+            var refusal = admitting.Refuses(build.Airframe, build, Flight.Hangar.CustomPlaneWire.Overweight(build, ModsOf(wire)));
             if (refusal != Net.PlaneRefusal.None)
             {
                 Log.Warn("core", $"net: seat {seat.ToString(System.Globalization.CultureInfo.InvariantCulture)}'s custom plane '{build.Name}' is refused ({refusal}), so it flies stock");
@@ -231,13 +268,18 @@ internal static class SeatFields
             builds[seat] = build;
         }
 
+        for (int seat = 0; seat < builds.Length; seat++)
+        {
+            builds[seat] = builds[seat]?.Copy(rules is { AllowDecals: true }, rules is { AllowPaint: true });
+        }
+
         return builds;
     }
 
     /// <summary>A co-op host's custom planes, by seat, null for a stock one. Its own seats take
     /// <paramref name="customs"/> in menu order. Each guest's seat takes the build of the hangar
     /// plane it flies, never one the guest brought. A guest's seats are matched in order, so each
-    /// of a machine's players flies its own plane.</summary>
+    /// of a machine's players flies its own plane. Co-op relays no custom decals and no paint job.</summary>
     internal static Net.NetPlaneBuild?[] CoopSeatBuilds(IReadOnlyList<Net.NetSeat> roster,
         IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, UI.Menu.NetPlayFeature door, Net.INetTransport wire)
     {
@@ -260,7 +302,7 @@ internal static class SeatFields
             {
                 if (guest.Peer == roster[seat].PeerId && guest.Local == local)
                 {
-                    builds[seat] = guest.Build;
+                    builds[seat] = guest.Build?.Copy(decals: false, paint: false);
                 }
             }
         }
@@ -270,14 +312,15 @@ internal static class SeatFields
 
     /// <summary>The custom plane a seat flown elsewhere carries: from <paramref name="launched"/> on
     /// the host that launched it, or the host's word through <paramref name="door"/> on a guest.
-    /// Null for a stock seat.</summary>
+    /// Null for a stock seat. Its custom decals and paint job are dropped while the player hides others'
+    /// (<see cref="OthersDecalsSetting"/>).</summary>
     internal static Flight.Hangar.CustomPlaneDef? SeatBuildFor(int seat, IReadOnlyList<Net.NetPlaneBuild?>? launched,
         UI.Menu.NetPlayFeature? door)
     {
         var build = launched != null
             ? seat >= 0 && seat < launched.Count ? launched[seat] : null
             : door?.SeatBuilds.TryGetValue(seat, out var told) == true ? told : null;
-        return Flight.Hangar.CustomPlaneWire.Def(build, door?.Mods);
+        return Flight.Hangar.CustomPlaneWire.Def(OthersDecalsSetting.Hidden ? build?.Copy(decals: false, paint: false) : build, door?.Mods);
     }
 
     /// <summary>A lobby's team names by team number, the form a session reads them in.</summary>
@@ -298,16 +341,16 @@ internal static class SeatFields
     /// them, under <paramref name="rules"/> where given (<see cref="CourseRules"/>), plane mods included.</summary>
     internal static Net.NetSeat[]? LocalVersusField(SessionSpec spec, Messages messages, Net.NetPlaneRules? rules = null)
     {
-        if (spec.VsBots.Count == 0)
+        if (spec.Match.VsBots.Count == 0)
         {
             return null;
         }
 
-        var seats = Net.NetSeats.LocalPanes(spec.Players);
-        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec, seats, messages, rules));
+        var seats = Net.NetSeats.LocalPanes(spec.Aircraft.Players);
+        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec.Match, seats, messages, rules));
         Net.NetSeats.Validate(seats, Net.NetSeats.OfflinePeer);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
+        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Aircraft.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
         LogBotSeats("local", seats);
         return seats.ToArray();
     }
@@ -318,7 +361,7 @@ internal static class SeatFields
     internal static Net.NetSeat[] CliHostField(SessionSpec spec, Net.INetTransport wire, Messages messages)
     {
         var seats = new List<Net.NetSeat>();
-        for (int i = 0; i < spec.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
+        for (int i = 0; i < spec.Aircraft.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
         {
             seats.Add(new Net.NetSeat
             {
@@ -327,7 +370,7 @@ internal static class SeatFields
                 FlownHere = true,
                 Callsign = Net.NetSeats.PlayerTag(i),
                 Unnamed = i == 0,
-                PlaneNode = i < spec.PlaneNames.Count ? spec.PlaneNames[i] : spec.PlaneName,
+                PlaneNode = i < spec.Aircraft.PlaneNames.Count ? spec.Aircraft.PlaneNames[i] : spec.Aircraft.PlaneName,
             });
         }
 
@@ -344,13 +387,13 @@ internal static class SeatFields
                 SeatIndex = seats.Count,
                 Callsign = $"guest {peer.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                 Unnamed = true,
-                PlaneNode = spec.PlaneName,
+                PlaneNode = spec.Aircraft.PlaneName,
             });
         }
 
         // The command line's bots, after every guest. Random planes and callsigns are drawn here,
         // on the host alone. The roster carries real ones to every guest, which seats no bot.
-        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(spec, seats, messages));
+        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(spec.Match, seats, messages));
         WarnBotsLeftOut(left, "bot(s)", "guests");
         Net.NetSeats.Validate(seats, wire.LocalPeer);
         Log.Info("core", $"net: host roster of {seats.Count} seat(s), {System.Linq.Enumerable.Count(seats, s => s.IsBot)} of them bots");
@@ -364,24 +407,24 @@ internal static class SeatFields
     /// a stream of their own, a function of the master seed alone. A bot may fly a registered plane
     /// mod, named or drawn; every guest holds the host's (<see cref="Net.NetModSet"/>).</summary>
     internal static IReadOnlyList<Net.SeatedBot> ResolveBots(
-        SessionSpec spec, IReadOnlyList<Net.NetSeat> people, Messages messages, Net.NetPlaneRules? rules = null)
+        MatchSpec match, IReadOnlyList<Net.NetSeat> people, Messages messages, Net.NetPlaneRules? rules = null)
     {
-        if (spec.VsBots.Count == 0)
+        if (match.VsBots.Count == 0)
         {
             return System.Array.Empty<Net.SeatedBot>();
         }
 
         var pool = Session.Roster.BotSeats.CallsignPool(messages);
-        return Session.Roster.BotSeats.Resolve(spec.VsBots,
+        return Session.Roster.BotSeats.Resolve(match.VsBots,
             System.Linq.Enumerable.Select(people, seat => seat.Callsign), pool,
             new System.Random(Rng.IntSeedFor(Rng.BotField)),
-            oneTorpedoPerTeam: spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin, rules);
+            oneTorpedoPerTeam: match.MissionType == DogfightMissionType.ZeppelinVsZeppelin, rules);
     }
 
-    /// <summary>The rules a local race's bots draw under: the airframes the spec's course leaves
+    /// <summary>The rules a local race's bots draw under: the airframes the session's course leaves
     /// out barred (<see cref="Flight.Modes.Course.Limits"/>). Null where no course limits its planes.</summary>
-    internal static Net.NetPlaneRules? CourseRules(SessionSpec spec, Flight.Modes.CourseLibrary library) =>
-        spec is { Course: { } wanted, CourseRefusal: null }
+    internal static Net.NetPlaneRules? CourseRules(ModeSpec kind, Flight.Modes.CourseLibrary library) =>
+        kind is { Course: { } wanted, CourseRefusal: null }
         && library.Load(wanted.Chapter, wanted.Name, out _) is { Planes: not null } course
             ? course.Limits(default)
             : null;
@@ -389,8 +432,8 @@ internal static class SeatFields
     /// <summary>Why <paramref name="course"/> refuses the planes <paramref name="spec"/> names, each pane's and
     /// each bot's that is not Random, or null where it admits them all (<see cref="Flight.Modes.Course.Refuses"/>).</summary>
     internal static string? CoursePlaneRefusal(SessionSpec spec, Flight.Modes.Course course) =>
-        course.Refuses(System.Linq.Enumerable.Concat(spec.PlaneNames.Count > 0 ? spec.PlaneNames : new[] { spec.PlaneName },
-            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.VsBots, bot => bot.Plane))));
+        course.Refuses(System.Linq.Enumerable.Concat(spec.Aircraft.PlaneNames.Count > 0 ? spec.Aircraft.PlaneNames : new[] { spec.Aircraft.PlaneName },
+            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.Match.VsBots, bot => bot.Plane))));
 
     /// <summary>Remake-only rule (docs/org/multiplayer-messages.md, the bot outlaw paragraph).
     /// The militia/airframe pairs whose def's weapons <paramref name="rules"/> allow whole

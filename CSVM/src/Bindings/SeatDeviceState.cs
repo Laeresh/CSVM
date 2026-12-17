@@ -20,16 +20,18 @@ public sealed class SeatDeviceState : IDeviceState, IStickDevices
     private readonly IDeviceState? _sticks;
     private readonly IDeviceState? _xr;
     private readonly List<int> _pads = new();
+    private readonly Func<bool>? _mouseMuted;
 
     /// <summary>A seat reading <paramref name="seatPad"/>'s bindings off the pads <paramref name="seatDevices"/>
     /// names, re-asked each <see cref="Refresh"/> since a joining splitscreen player changes it. A
     /// keyboard-half reader passes <paramref name="readsPads"/> false, muting the sticks and the hand
-    /// controllers too. <paramref name="sticks"/> answers for
-    /// every other joypad identity, <paramref name="xr"/> (else <see cref="XrControllers.Live"/>) for
-    /// <see cref="DeviceId.Xr"/>.</summary>
+    /// controllers too. <paramref name="sticks"/> answers for every other joypad identity, <paramref name="xr"/>
+    /// (else <see cref="XrControllers.Live"/>) for <see cref="DeviceId.Xr"/>. While <paramref name="mouseMuted"/>
+    /// says so, every mouse button reads up.</summary>
     public SeatDeviceState(
-        DeviceId seatPad, Func<int[]?> seatDevices, bool readsPads = true, IDeviceState? sticks = null, IDeviceState? xr = null)
+        DeviceId seatPad, Func<int[]?> seatDevices, bool readsPads = true, IDeviceState? sticks = null, IDeviceState? xr = null, Func<bool>? mouseMuted = null)
     {
+        _mouseMuted = mouseMuted;
         _seatPad = seatPad;
         _seatDevices = seatDevices ?? throw new ArgumentNullException(nameof(seatDevices));
         _readsPads = readsPads;
@@ -61,7 +63,7 @@ public sealed class SeatDeviceState : IDeviceState, IStickDevices
         device.Kind == DeviceKind.Keyboard && Input.IsKeyPressed((Key)keyCode);
 
     public bool IsMouseButtonDown(DeviceId device, int button) =>
-        device.Kind == DeviceKind.Mouse && Input.IsMouseButtonPressed((MouseButton)button);
+        device.Kind == DeviceKind.Mouse && _mouseMuted?.Invoke() != true && Input.IsMouseButtonPressed((MouseButton)button);
 
     public bool IsButtonDown(DeviceId device, int button)
     {

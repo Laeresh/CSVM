@@ -29,7 +29,7 @@ lands in; the branch names and which instrument drives each unreached one are in
 The engine half of the golden-image tripwire: `PixelHash(Image)` (md5, lower-case hex) and
 `Adapter()` (`"<gpu> / <api>"`). Called at the `--screenshot` save site, which prints
 `[core] shot pixmd5=… size=… gpu=…` on every capture; `RunTests.ps1`'s `goldens` stage parses that
-line and compares against `analysis/goldens/manifest.json`. The Launcher's `[perf] gpu=` line
+line and compares it with the machine's own baseline. The Launcher's `[perf] gpu=` line
 reads `Adapter()` too.
 
 ## src/Tooling/MemoryAdmission.cs
@@ -57,13 +57,13 @@ pipelines it compiled. The pipeline counts are published from the render thread,
 them on the main thread waits for the previous draw. Off unless the flag is given.
 
 ## src/Tooling/CaptureDirector.cs
-The `--screenshot=`/`--shots=`/`--frames=` capture state machine plus F11's pose print and F12's
-ad-hoc save, built in `Launcher._Ready` from the spec and `Tick()`ed from its `_Process`, so
-`--menu --screenshot` captures the launchscreen with no session alive. That capture reads
-synchronously, since the process exits on its file; under `--xr-sim` it reads each eye's layer and
-saves them side by side or alone. `SaveScreenshot`, the F12 save every screen shares, writes
-`PaneReadback`'s frame into `ShotDir()` (`ShotDirFor`: the repo's `Screenshots/`, or one beside an
-export's executable) on the worker it lands on. F11 reads each pane's own camera through the pure
+The `--screenshot=`/`--shots=`/`--frames=`/`--poses=` capture state machine plus F11's pose print
+and F12's ad-hoc save, built in `Launcher._Ready` and `Tick()`ed from its `_Process`, so `--menu
+--screenshot` captures the launchscreen with no session alive. That capture reads synchronously,
+since the process exits on its file; under `--xr-sim` it reads each eye's layer. `--poses=` stands
+`GameSession.Freecam` at each pure `ParsePoses` row in turn, `--frames` apart. `SaveScreenshot`, the
+F12 save, writes `PaneReadback`'s frame into `ShotDir()` (`ShotDirFor`: the repo's `Screenshots/`,
+or one beside an export's executable). F11 reads each pane's camera through the pure
 `PlacementLines`: a `--freecam` line, `--fov=` off the external base, each aircraft's `--fly` line.
 
 ## src/Tooling/ControlChannel.cs
@@ -108,7 +108,7 @@ pair and six more), each carrying what the code keys on (`is_autogyro`, a turret
 builds their archive in memory from `SyntheticPlaneRecords.cs`, one outward-wound box per entry,
 for `SyntheticGameData`'s `Planes`. Their `vehicle`, `engines` and `player` readers, the maneuver library,
 the weapons, the `ai` turret table and `shakes` are `SyntheticZrdr.cs`'s; the names are in `SyntheticMessages.cs`. `Launcher`
-sets the fits as `StockLoadouts.Supplement` and the probe as `SessionSpec.DefaultPlane` under the switch.
+sets the fits as `StockLoadouts.Supplement` and the probe as `AircraftSpec.DefaultPlane` under the switch.
 Shapes: [gamez](../formats/gamez.md), [markers](../formats/markers.md), [vehicle](../formats/vehicle.md), [weapons](../formats/weapons.md), [turrets](../formats/turrets.md).
 
 ## src/Tooling/SyntheticPlaneRecords.cs

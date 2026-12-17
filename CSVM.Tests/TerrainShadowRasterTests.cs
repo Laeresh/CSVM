@@ -43,6 +43,38 @@ public class TerrainShadowRasterTests
         Assert.Equal(0f, r.Ground[At(r, 500f, 0f)]);
     }
 
+    // A slope the bake leaves lit can still face away from the sun, as the ground's N.L sees it. Decoded as
+    // csky_terrain_facing_at does, level and sun-facing ground read full. A slope at the sun's angle reads none,
+    // one between its N.L share. A texel beside a hole reads level.
+    [Fact]
+    public void NormalsGiveTheGroundsNdotLOverLevel()
+    {
+        int w = 5, h = 3;
+        float Facing(float[] ground)
+        {
+            var rg = TerrainShadowRaster.Normals(ground, w, h);
+            int i = (1 * w) + 2;
+            float x = (rg[2 * i] / 255f * 2f) - 1f, z = (rg[(2 * i) + 1] / 255f * 2f) - 1f;
+            var n = new Vector3(x, MathF.Sqrt(MathF.Max(1f - (x * x) - (z * z), 0f)), z);
+            return Math.Clamp(n.Dot(SunEast) / SunEast.Y, 0f, 1f);
+        }
+        float At(float rise)
+        {
+            var ground = new float[w * h];
+            for (int i = 0; i < ground.Length; i++)
+                ground[i] = rise * (i % w) * Cell;
+            return Facing(ground);
+        }
+        Assert.InRange(At(0f), 0.99f, 1f);
+        Assert.Equal(1f, At(-0.5f));
+        Assert.InRange(At(MathF.Tan(MathF.PI / 6f)), 0f, 0.02f);
+        float expected = MathF.Sin(MathF.PI / 12f) / MathF.Sin(MathF.PI / 6f);
+        Assert.InRange(At(MathF.Tan(MathF.PI / 12f)), expected - 0.02f, expected + 0.02f);
+        var hole = new float[w * h];
+        hole[(1 * w) + 1] = TerrainShadowRaster.Empty;
+        Assert.InRange(Facing(hole), 0.99f, 1f);
+    }
+
     // The sweep reads the previous column between two texels. An oblique sun over a wall spanning
     // the sheet then gives the exact line at the distance travelled along the azimuth.
     [Fact]

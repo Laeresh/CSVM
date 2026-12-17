@@ -79,7 +79,7 @@ public class AnimZbdTests
         var def = Assert.Single(archive.Defs);
         Assert.Same(archive, def.Archive);
         Assert.Equal(("prop", "spin", "prop", "OnStartup", "prop-spin"), (def.Name, def.AnimName, def.RootName, def.Activation, def.SourceFile));
-        Assert.Equal((true, 0f, 2500f, 5f), (def.ByRange, def.RangeMin, def.RangeMax, def.Health));
+        Assert.Equal((true, 0f, 2500f, 5f, 0.5f), (def.ByRange, def.RangeMin, def.RangeMax, def.Health, def.ResetTime));
         Assert.Equal(new[] { "rotor", "rotor~2" }, def.NodeList);
         Assert.Equal((8, 9, 7), (def.NodeRefs["rotor"], def.NodeRefs["rotor~2"], def.NodeRefs["prop"]));
         Assert.Equal(new[] { 0 }, def.SiScriptIds);
@@ -253,6 +253,7 @@ public class AnimZbdTests
         data[def + 156] = 0x02; // execution by range
         data[def + 161] = 4; // OnStartup
         BitConverter.GetBytes(2500f).CopyTo(data, def + 168);
+        BitConverter.GetBytes(0.5f).CopyTo(data, def + 172); // RESET_TIME
         BitConverter.GetBytes(5f).CopyTo(data, def + 180);
         data[def + 208] = 1; // a reset sequence follows
         byte[] counts = { 1, 2, 3, 0, 0, 0, 2, 0, 1, 1, 0, 1 }; // sequences .. script ids, at +216

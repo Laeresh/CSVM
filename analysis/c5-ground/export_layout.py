@@ -27,8 +27,13 @@ extracted/ is git-ignored, so a worktree has none: CSVM_DATA_ROOT names the chec
 Embeds no game data. --plot writes, per paint, the exported data alone beside the same over the
 paint; those images hold original pixels, so --plot refuses a directory inside the repo.
 
+--chapter C2 exports C2's `resblock` paints (PLAN-c2-suburbs B11, FINDINGS.md's C2 part): their UV is one
+unit per 128 m, written into the file as `tile_m`, which CityGround does not read. Paints and
+templates are keyed by the paint's texture, the name CityGround gives a set. Its palms are listed
+per template as `palms`, as C5's lamps are.
+
     set CSVM_DATA_ROOT=Z:\\CSVM
-    py -I analysis/c5-ground/export_layout.py [--out <json>] [--plot <dir outside the repo>]
+    py -I analysis/c5-ground/export_layout.py [--chapter C5|C2] [--out <json>] [--plot <dir outside the repo>]
 """
 import argparse
 import json
@@ -47,8 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import survey as S  # noqa: E402
 
 C, E = S.C, S.E
-OUT = os.path.join(S.REPO, "CSVM", "data", "city_models", "C5", "ground_layout.json")
-LAMP, GLOW = "lightpole.flt", "w_lightglow.flt"
+OUT = os.path.join(S.REPO, "CSVM", "data", "city_models", "%s", "ground_layout.json")
 PX_PER_M = 4
 GROW_M = 0.5
 # Rows of the world census smaller than this are left out of a paint's sets (0.008 km2 of a tie
@@ -121,14 +125,14 @@ def export_template(ch, blocks, t):
     aff, _ = S.ground_affine(ch, g)
     ground_y = np.mean([v["y"] for v in ch.models[g.model_index]["vertices"]])
     to_uv = lambda x, z: np.array([x, z, 1.0]) @ aff
-    lots, lamps, glows = defaultdict(list), [], []
+    lots, points = defaultdict(list), {k: [] for k in S.POINTS.values()}
     for c in g.children:
         n = ch.nodes[c]
         name = n.name.lower()
         o = (n.local or E.IDENTITY)[1]
-        if name in (LAMP, GLOW):
+        if name in S.POINTS:
             uv = to_uv(o[0], o[2]) % 1.0
-            (lamps if name == LAMP else glows).append([uv5(uv[0]), uv5(uv[1])])
+            points[S.POINTS[name]].append([uv5(uv[0]), uv5(uv[1])])
             continue
         lots[round(o[0], 1), round(o[2], 1)].append((c, name))
     out, waste, area = [], 0.0, 0.0
@@ -144,7 +148,7 @@ def export_template(ch, blocks, t):
         out.append({"o": [uv5(o[0]), uv5(o[1])], "h": round(float(top - ground_y), 1),
                     "models": names, "poly": polys})
         waste += w
-    return {"lots": out, "lamps": sorted(lamps), "glows": sorted(glows)}, waste, area
+    return dict({"lots": out}, **{k: sorted(v) for k, v in points.items()}), waste, area
 
 
 def raster(polys, n, mask=None):
@@ -172,6 +176,11 @@ def ground_sets(ch):
     return out
 
 
+def edge_street(streets, fam):
+    """The street of family `fam` whose centreline lies nearest the tile edge."""
+    return min((s for s in streets if s["fam"] == fam), key=lambda s: min(s["centre"], 1 - s["centre"]))
+
+
 def dump(o, ind=0):
     """JSON with one line per lot, street and set: diff-friendly and still readable."""
     p = "  " * ind
@@ -184,21 +193,25 @@ def dump(o, ind=0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--chapter", default="C5", help="C5 (default) or C2")
+    ap.add_argument("--out")
     ap.add_argument("--plot", help="write per-paint check images (original pixels) here")
     args = ap.parse_args()
+    S.select(args.chapter)
+    args.out = args.out or OUT % S.CHAPTER
     if args.plot and os.path.abspath(args.plot).lower().startswith(S.REPO.lower()):
         sys.exit("--plot must name a directory outside the repo: the plots hold original pixels")
 
-    ch = C.Chapter()
-    blocks, _ = C.zrd_blocks()
-    T = {t: S.template(ch, t) for t in C.TEMPLATES}
+    ch = S.Chapter()
+    blocks, _ = S.zrd_blocks()
+    T = {t: S.template(ch, t) for t in S.TEMPLATES}
     L = {t: S.tex_luma(T[t]["tex"]) for t in T}
-    templates = {}
-    for t in C.TEMPLATES:
+    templates, partial = {}, {}
+    for t in S.TEMPLATES:
         templates[t], waste, area = export_template(ch, blocks, t)
-        print("%s: %d lots, %d lamps, %d glows; the hulls exceed the solid footprint by %.0f m2 of %.0f m2" % (
-            t, len(templates[t]["lots"]), len(templates[t]["lamps"]), len(templates[t]["glows"]), waste, area))
+        print("%s: %d lots, %s; the hulls exceed the solid footprint by %.0f m2 of %.0f m2" % (
+            t, len(templates[t]["lots"]), ", ".join("%d %s" % (len(templates[t][k]), k) for k in S.POINTS.values()),
+            waste, area))
 
     sets_on = ground_sets(ch)
     paints = {}
@@ -206,7 +219,9 @@ def main():
         built = np.zeros((S.GRID, S.GRID), bool)
         for s in standing:
             built |= S.footprint(T[s]["blds"], S.GRID, S.GRID)
-        streets = S.find_streets(L[paint], built)
+        streets = S.streets_of(T[paint]["tex"], L[paint], built)
+        if S.CHAPTER == "C2":
+            partial[paint] = [s for s in S.find_paved(T[paint]["tex"], built) if s["partial"]]
         st = S.street_mask(streets, S.GRID, S.GRID)
         fams = sorted({s["fam"] for s in streets})
         entry = {
@@ -216,20 +231,78 @@ def main():
             # The cell edges lie on the street centrelines (Decisions 4 and 7). A centreline is
             # measured to within 1.5 m of the half tile and a seam need only fall inside the band
             # (16 m or more each side), so the origin snaps to an eighth of the tile: 0.5 on all.
+            # A C2 paint can hold two streets of one family; its cell edge is the one nearest the tile
+            # edge (0 on all), so one block of a C2 paint is one cell.
             "cell": {"family": [{"+": "u+v", "-": "u-v"}.get(f, f) for f in fams],
-                     "origin": [round(s["centre"] * 8) / 8 for s in sorted(streets, key=lambda s: s["fam"])]},
+                     "origin": [round(edge_street(streets, f)["centre"] * 8) / 8 % 1.0 for f in fams]},
         }
-        if paint in S.OVERLAY:
+        if S.paint_tex(paint) in S.OVERLAY:
             rows = []
-            for sets, a in sets_on[paint]:
+            for sets, a in sets_on[S.paint_tex(paint)]:
                 fp = np.zeros((S.GRID, S.GRID), bool)
                 for s in sets:
-                    fp |= raster([q for lot in templates[s]["lots"] for q in lot["poly"]], S.GRID)
+                    fp |= raster([q for lot in templates[S.template_of(s)]["lots"] for q in lot["poly"]], S.GRID)
                 rows.append({"set": "+".join(sets) or "none", "km2": round(a / 1e6, 3),
                              "on_street": round(float((fp & st).sum() / max(1, fp.sum())), 3)})
             entry["sets"] = rows
-        paints[paint] = entry
+        # A street ending inside the tile bounds the block along the through streets, so the cell takes
+        # its family too: one tile is one cell, and a strip of transition tiles does not repeat one variant.
+        for s in partial.get(paint, []):
+            if s["fam"] not in entry["cell"]["family"]:
+                entry["cell"]["family"].append(s["fam"])
+                entry["cell"]["origin"].append(round(s["centre"] * 8) / 8 % 1.0)
+        if partial.get(paint):
+            entry["ending_streets"] = [{"family": s["fam"], "centre": uv5(s["centre"]), "half": uv5(s["half"]),
+                                        "width_m": round(s["width_m"], 1), "grey_share": round(s["share"], 2)}
+                                       for s in partial[paint]]
+        paints[S.paint_tex(paint)] = entry
 
+    if S.CHAPTER == "C2":
+        doc = c2_doc({S.paint_tex(t): dict(v, template=t) for t, v in templates.items()}, paints)
+    else:
+        doc = c5_doc(templates, paints)
+    text = dump(doc) + "\n"
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print("wrote %s (%d bytes)" % (args.out, len(text.encode("utf-8"))))
+
+    # The B11 check: the exported lots must cover survey.py's footprints of the placed models. One
+    # pixel (0.25 m) of tolerance absorbs the two rasterisers' different edge pixels.
+    for t in S.TEMPLATES:
+        n = 1024
+        exp = raster([q for lot in templates[t]["lots"] for q in lot["poly"]], n)
+        a1 = S.footprint(T[t]["blds"], n, n)
+        cov = (ndimage.binary_dilation(exp) & a1).sum() / a1.sum()
+        print("%s: exported footprint covers %.5f of the placed models' footprint and is %.2f times its area" % (
+            t, cov, exp.sum() / a1.sum()))
+    if args.plot:
+        plot(doc, L, args.plot)
+
+
+def c2_doc(templates, paints):
+    return {
+        "about": "C2 residential ground layout, measured by analysis/c5-ground/export_layout.py --chapter C2 "
+                 "(PLAN-c2-suburbs B11). Derived geometry only; regenerate with that script, never edit by hand.",
+        "conventions": {
+            "uv": "u along the texture's columns, v along its rows, one unit per 128 m repeat (tile_m); the "
+                  "ground is laid U+X V+Z with whole UVs at world multiples of 128 m on 99.3 % of it",
+            "tile_m": 128,
+            "polygons": "as C5/ground_layout.json",
+            "h": "as C5/ground_layout.json",
+            "streets": "the band |c - centre - k| <= half for whole k, c = u or v by family: grey lines crossing "
+                       "the whole tile",
+            "ending_streets": "grey runs that end inside the tile (a T); no band, the floor must draw them",
+            "cell": "as C5/ground_layout.json, with u = x / 128 and v = z / 128",
+            "sets": "as C5/ground_layout.json; every C2 resblock polygon is clear, so each paint stands its own "
+                    "template, keyed here by its texture, the template's name in `template`",
+        },
+        "templates": templates,
+        "paints": paints,
+    }
+
+
+def c5_doc(templates, paints):
     doc = {
         "about": "C5 ground layout, measured by analysis/c5-ground/export_layout.py (PLAN-c5-ground B11). "
                  "Derived geometry only; regenerate with that script, never edit by hand.",
@@ -250,23 +323,7 @@ def main():
         "templates": templates,
         "paints": paints,
     }
-    text = dump(doc) + "\n"
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    print("wrote %s (%d bytes)" % (args.out, len(text.encode("utf-8"))))
-
-    # The B11 check: the exported lots must cover survey.py's footprints of the placed models. One
-    # pixel (0.25 m) of tolerance absorbs the two rasterisers' different edge pixels.
-    for t in C.TEMPLATES:
-        n = 1024
-        exp = raster([q for lot in templates[t]["lots"] for q in lot["poly"]], n)
-        a1 = S.footprint(T[t]["blds"], n, n)
-        cov = (ndimage.binary_dilation(exp) & a1).sum() / a1.sum()
-        print("%s: exported footprint covers %.5f of the placed models' footprint and is %.2f times its area" % (
-            t, cov, exp.sum() / a1.sum()))
-    if args.plot:
-        plot(doc, L, args.plot)
+    return doc
 
 
 def plot(doc, L, out, n=512):
@@ -280,17 +337,17 @@ def plot(doc, L, out, n=512):
         u, v = (x + 0.5) / n, (y + 0.5) / n
         coord = {"u": u, "v": v, "u+v": u + v, "u-v": u - v}
         st = np.zeros((n, n), bool)
-        for s in doc["paints"][paint]["streets"]:
+        for s in doc["paints"][S.paint_tex(paint)]["streets"]:
             st |= np.abs((coord[s["family"]] - s["centre"] + 0.5) % 1.0 - 0.5) <= s["half"]
         panes = []
         for under in (np.zeros((n, n)), base):
             a = np.stack([under] * 3, -1)
             a[st] = a[st] * 0.5 + np.array([0.5, 0.45, 0.0])
             for k, s in enumerate(sets):
-                m = raster([q for lot in doc["templates"][s]["lots"] for q in lot["poly"]], n)
+                m = raster([q for lot in doc["templates"][S.paint_tex(s)]["lots"] for q in lot["poly"]], n)
                 edge = m & ~ndimage.binary_erosion(m)
                 a[edge] = (0, 1, 0) if k == 0 else (1, 0, 1)
-            for lu, lv in doc["templates"][sets[0]]["lamps"]:
+            for lu, lv in doc["templates"][S.paint_tex(sets[0])][next(iter(S.POINTS.values()))]:
                 r, c = int(lv * n), int(lu * n)
                 a[np.arange(r - 2, r + 3)[:, None] % n, np.arange(c - 2, c + 3) % n] = (0, 1, 1)
             a[0, :] = a[:, 0] = (1, 0, 0)

@@ -6,6 +6,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -83,14 +84,6 @@ public sealed class DogfightLobby
     /// <summary>How many types the Type box lists: the string table's three and Stunt Race.</summary>
     public const int TypeCount = 4;
 
-    /// <summary>The Type box's word for Stunt Race, a remake-only mode, so no string table id
-    /// names it.</summary>
-    public const string StuntRaceName = "Stunt Race";
-
-    /// <summary>What the Ready box says while a teamless pilot may not stand Ready
-    /// (<see cref="NeedsTeam"/>), remake-only words.</summary>
-    public const string TeamFirstHint = "Pick a team first";
-
     /// <summary>The Time box's value when the Type turns to Stunt Race, the race window's default.
     /// </summary>
     public const int StuntRaceDefaultMinutes = Mech3.InstantActionDef.DefaultRaceWindowMinutes;
@@ -129,11 +122,13 @@ public sealed class DogfightLobby
     private readonly Dictionary<int, LobbyTeamsMessage> _teamsSent = new();
     private readonly Dictionary<int, LobbyCourseMessage> _courseSent = new();
     private readonly List<PlaneRefusal> _refusals = new();
+    private readonly Dictionary<NetPlaneBuild, bool> _weighed = new();
     private readonly NetTeamBook _teams;
     private readonly DogfightBots _bots = new();
 
     // Each seat's pick by its place among this machine's seats, seat 0 first.
     private readonly SeatPicked[] _picks = SeatPicked.All();
+    private NetModSet? _weighedOn;
     private DogfightOptionsMessage _options = OpeningOptions;
 
     // Clear until a lobby screen first stands on a host, which ticks Allow Custom Planes (Show).
@@ -168,6 +163,14 @@ public sealed class DogfightLobby
         _hostPeer = hostPeer;
         _teams = new NetTeamBook(team => _bots.Rows.Any(bot => bot.Team == team));
     }
+
+    /// <summary>The Type box's word for Stunt Race, a remake-only mode, so no string table id
+    /// names it.</summary>
+    public static string StuntRaceName => Lines.Text("lobby.stunt_race");
+
+    /// <summary>What the Ready box says while a teamless pilot may not stand Ready
+    /// (<see cref="NeedsTeam"/>), remake-only words.</summary>
+    public static string TeamFirstHint => Lines.Text("lobby.team_first");
 
     /// <summary>The Mission Options a lobby opens on: a Deathmatch on the first environment, won on
     /// <see cref="DefaultTimeMinutes"/> with <see cref="DefaultScore"/> in the Score box. A local
@@ -338,7 +341,7 @@ public sealed class DogfightLobby
     }
 
     /// <summary>Why the rules refuse this pilot's plane, or none.</summary>
-    public PlaneRefusal Refusal => Rules.Refuses(Airframe, Build);
+    public PlaneRefusal Refusal => Refuses(Rules, Airframe, Build);
 
     /// <summary>Whether this machine marked itself Ready under the current round, on a plane the
     /// rules admit, for the seats it flies now. It needs a team where the match does. A seat given
@@ -548,8 +551,8 @@ public sealed class DogfightLobby
         TeamLaunchRefusal.TooManyTeams => "There are too many teams.",
         TeamLaunchRefusal.TooFewTeams => "Each player must be on one of two teams to play.",
         TeamLaunchRefusal.NotEnoughPlayers => "There are not enough players in the game.",
-        TeamLaunchRefusal.Teamless => "Every player must be on a team to play.",
-        TeamLaunchRefusal.Unbalanced => "The teams must not differ by more than one player.",
+        TeamLaunchRefusal.Teamless => Lines.Text("lobby.teamless"),
+        TeamLaunchRefusal.Unbalanced => Lines.Text("lobby.unbalanced"),
         _ => string.Empty,
     };
 
@@ -931,6 +934,14 @@ public sealed class DogfightLobby
     /// plane rules stand as the type change found them.</summary>
     public bool SetAllowCustomPlanes(bool allow) => !IsStuntRace(_options) && ChangeRules(_rules with { AllowCustom = allow });
 
+    /// <summary>Checks or clears Allow Custom Decals, the remake's switch for relaying players' own
+    /// decals. Refused on a guest.</summary>
+    public bool SetAllowCustomDecals(bool allow) => ChangeRules(_rules with { AllowDecals = allow });
+
+    /// <summary>Checks or clears Allow Custom Paint, the remake's switch for players' own paint jobs.
+    /// Refused on a guest.</summary>
+    public bool SetAllowCustomPaint(bool allow) => ChangeRules(_rules with { AllowPaint = allow });
+
     /// <summary>Checks or clears Outlaw Components, which puts the outlaw list in force. A toggle
     /// either way empties the list in the same round, as the original's 5044 does. Refused on a
     /// guest and in a Stunt Race.</summary>
@@ -981,6 +992,12 @@ public sealed class DogfightLobby
         var seat = _picks[Math.Clamp(local, 0, _picks.Length - 1)];
         return (seat.Airframe, seat.Fit, seat.Build);
     }
+
+    /// <summary>The custom plane this machine's seat <paramref name="local"/> flies here at launch, null on a
+    /// stock one. ⚠ It is the pick's wire build read back, the copy every other machine builds, never the
+    /// stored def. It keeps its paint job under any rules, since its pilot always sees it. What leaves the
+    /// machine is held to the rules where it is sent.</summary>
+    public CustomPlaneDef? SeatPlane(int local) => CustomPlaneWire.Def(SeatPick(local).Build, Mods);
 
     /// <summary>Picks a further seat's stock airframe and fit, as <see cref="Pick"/> does seat 0's;
     /// <see cref="PickCustom"/> picks its custom plane. A changed pick clears this machine's Ready,
@@ -1122,8 +1139,11 @@ public sealed class DogfightLobby
             _ready = false;
         }
 
-        foreach (var (from, line) in _wire.TakeChat())
+        foreach (var (from, said) in _wire.TakeChat())
         {
+            // The host names a guest's line after its player list, so a guest cannot speak as
+            // another pilot or as the host's own unnamed notice.
+            var line = IsHost ? said with { Name = MemberName(from) } : said;
             Add(line);
             if (!IsHost)
             {
@@ -1141,6 +1161,11 @@ public sealed class DogfightLobby
 
         if (IsHost)
         {
+            for (int local = 0; local < _picks.Length; local++)
+            {
+                _wire.Paint.Wear(local, local < SeatsFlown ? _picks[local].Build?.PaintJob : null);
+            }
+
             TakeTeamActions();
             YieldToPeople();
             Arrange();
@@ -1216,7 +1241,6 @@ public sealed class DogfightLobby
 
         return false;
     }
-
 
     // Whether these options may fly the Danger Zones: anything but a Stunt Race, or one in a chapter
     // that ships them.
@@ -1342,7 +1366,7 @@ public sealed class DogfightLobby
     // custom plane is the one that seat's build named. A teamless seat is not Ready in a team match.
     private bool Admits(int peer, CoopPickMessage pick, int local = 0) =>
         pick.Ready && pick.Epoch == _options.Epoch
-        && Rules.Refuses(Mods.StockOf(pick.Airframe), _wire.BuildAt(peer, local)) == PlaneRefusal.None
+        && Refuses(Rules, Mods.StockOf(pick.Airframe), _wire.BuildAt(peer, local)) == PlaneRefusal.None
         && (_teams.TeamOf(peer) != 0 || !NeedsTeams(_options, _teams.Count > 0));
     // The original's Ready check over every seat this machine flies, true when it refuses. An
     // outlawed ammunition or rocket also resets every gun's or pylon's to none, so the next Ready
@@ -1353,13 +1377,41 @@ public sealed class DogfightLobby
         for (int local = 0; local < SeatsFlown; local++)
         {
             var seat = _picks[local];
-            Refuse(rules.Refuses(Mods.StockOf(seat.Airframe), seat.Build));
+            Refuse(Refuses(rules, Mods.StockOf(seat.Airframe), seat.Build));
             Refuse(rules.AmmoOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllAmmoFlag) ? PlaneRefusal.Ammo : PlaneRefusal.None);
             Refuse(rules.RocketsOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllRocketsFlag) ? PlaneRefusal.Rockets : PlaneRefusal.None);
             seat.Fit = rules.Enforce(seat.Fit);
         }
 
         return _refusals.Count > 0 || RefusesCourse;
+    }
+
+    // The rules' answer with the build priced on this session's mods, so host and guest agree.
+    private PlaneRefusal Refuses(NetPlaneRules rules, int airframe, NetPlaneBuild? build) =>
+        rules.Refuses(airframe, build, Overweight(build));
+
+    // Ready is read every frame, so each build's weight verdict is kept by content. The key is a copy,
+    // since a build is mutable, and the verdicts go when the session's mods change.
+    private bool Overweight(NetPlaneBuild? build)
+    {
+        if (build == null)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(_weighedOn, Mods) || _weighed.Count > 32)
+        {
+            _weighed.Clear();
+            _weighedOn = Mods;
+        }
+
+        if (!_weighed.TryGetValue(build, out bool over))
+        {
+            over = Flight.Hangar.CustomPlaneWire.Overweight(build, Mods);
+            _weighed[build.Copy()] = over;
+        }
+
+        return over;
     }
 
     // One reason a Ready check refuses, named once however many seats share it.
@@ -1605,6 +1657,7 @@ public sealed class DogfightLobby
         var rows = HostRows();
         var owners = SeatOwners;
         var teams = new LobbyTeamsMessage(Teams);
+        _wire.HostRules = new LobbyPlaneRulesMessage(_options.Epoch, _rules);
         for (int i = 0; i < peers.Count; i++)
         {
             int peer = peers[i];
@@ -1677,9 +1730,9 @@ public sealed class DogfightLobby
         {
             // Each seat's build goes before its pick, so the host never reads a Ready without the
             // plane behind it.
-            if (_picks[local].FollowBuild(local) is { } built)
+            if (_picks[local].FollowBuild(local, Rules) is { } built)
             {
-                _wire.Tell(_hostPeer, built);
+                _wire.TellBuild(_hostPeer, built.Seat, built.Build);
             }
 
             bool first = local == 0;
@@ -1731,15 +1784,17 @@ public sealed class DogfightLobby
 
         // This seat's build as the host should hold it, or null when it already does. ⚠ Name the
         // seat's own place; under one byte for all, a second seat's build overwrites the first's.
-        public PlaneBuildMessage? FollowBuild(int local)
+        // Its own pictures and paint job leave this machine only while the host allows them.
+        public PlaneBuildMessage? FollowBuild(int local, NetPlaneRules rules)
         {
-            if (Equals(Build, _buildSent))
+            var build = Build?.Copy(rules.AllowDecals, rules.AllowPaint);
+            if (Equals(build, _buildSent))
             {
                 return null;
             }
 
-            _buildSent = Build?.Copy();
-            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), Build);
+            _buildSent = build?.Copy();
+            return new PlaneBuildMessage(PlaneBuildMessage.MineAt(local), build);
         }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -133,8 +134,8 @@ internal sealed class OriginalOptionsChrome
     /// the one under it, which a page drawn without its section stands on.</summary>
     internal void AddFallbackPlaques(List<OriginalRow> rows, string accept, string cancel, int at)
     {
-        rows.Add(Host.PlaqueRow(accept, "ACCEPT CHANGES", at, true, 0));
-        rows.Add(Host.PlaqueRow(cancel, "CANCEL CHANGES", at + 1, true, 0));
+        rows.Add(Host.PlaqueRow(accept, Lines.Text("shell.accept_changes"), at, true, 0));
+        rows.Add(Host.PlaqueRow(cancel, Lines.Text("shell.cancel_changes"), at + 1, true, 0));
     }
 
     /// <summary>A slider row from its authored widget. The slot stands at the widget's corner and

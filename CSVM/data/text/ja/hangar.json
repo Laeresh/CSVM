@@ -1,0 +1,14 @@
+{
+  "no_build_open": "製作中の機体がない。",
+  "import_none": "このコンピューターにCrimson Skiesの保存済みの機体は見つからなかった。",
+  "airframe_unavailable": "その機体はまだ入手できない。",
+  "imported_one": "Crimson Skiesから{0}機をインポートし、{1}機をスキップした。",
+  "imported_many": "Crimson Skiesから{0}機をインポートし、{1}機をスキップした。",
+  "import_renamed": "既存の機体を残すため改名：{0}。",
+  "import_unreadable": "読み込み、または保存ができなかった機体：{0}。",
+  "import_present": "すでに格納庫にある機体：{0}。",
+  "delete": "削除",
+  "delete_prompt": "機体を削除",
+  "import": "インポート",
+  "delete_question": "{0}を格納庫から取り除く。本当に削除するか？"
+}

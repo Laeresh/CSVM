@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -62,10 +63,6 @@ public sealed partial class XrCockpitTuner : Node
 
     /// <summary>The headset readout's text.</summary>
     public string Readout => _label.Text;
-
-    /// <summary>The disk file a save writes, or null where there is none (an exported build).
-    /// </summary>
-    public string? FilePath => _filePath;
 
     /// <summary>Builds the lab. Its readout goes on a layer under <paramref name="readoutParent"/>,
     /// the HUD panel's surface. Each frame, <paramref name="seat"/> reads the flown seat. The plane
@@ -375,10 +372,7 @@ public sealed partial class XrCockpitTuner : Node
                 return false;
             }
 
-            // A whole new file moved over the old, so a failed write never leaves half of one.
-            string temp = _filePath + ".tmp";
-            File.WriteAllBytes(temp, after);
-            File.Move(temp, _filePath, overwrite: true);
+            AtomicFile.WriteAllBytes(_filePath, after);
             _file = VrCockpits.Parse(after, new List<string>());
             _working.Remove(plane);
             return true;

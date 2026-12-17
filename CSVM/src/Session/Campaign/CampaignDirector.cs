@@ -123,9 +123,11 @@ public sealed class CampaignDirector
     private CampaignDangerZones? _dangerZones;
     private PaneRequest? _playerPane;
     private Action? _dangerZoneSpoken;
+    private Action? _dangerZoneCamera;
     private DangerZoneRibbons? _ribbons;
     private Messages? _strings;
     private bool _cutsceneHold;
+    private bool _outOfFlight;
 
     // What is left of the leaving hold below, once an ending has started it.
     private float _leaving;
@@ -194,6 +196,10 @@ public sealed class CampaignDirector
     /// <summary>The wingman aircraft's ammunition and ordnance picks off the profile, or null when
     /// this mission has no wingman.</summary>
     public LoadoutChoice? WingmanFit { get; private set; }
+
+    /// <summary>A Legends mission's gang wingman seat (phase 6 B11), whose build, paint and pilot <see cref="WingmanName"/>
+    /// flies; null on any other launch.</summary>
+    public CareerSeatSpec? WingmanSeat { get; private set; }
 
     /// <summary>Whether losing the player's aircraft ends the mission, which is the original's rule
     /// and the default here. <c>--no-crash-loss</c> clears it so a session being debugged can fly
@@ -301,7 +307,7 @@ public sealed class CampaignDirector
     /// or when the story position is not one the sequence carries.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec, ZrdrSet zrdr)
     {
-        if (spec.CampaignProfile == null || spec.CampaignMissionSeq is not { } seq)
+        if (spec.World.CampaignProfile == null || spec.World.CampaignMissionSeq is not { } seq)
         {
             return spec;
         }
@@ -324,8 +330,8 @@ public sealed class CampaignDirector
     /// cannot be read (<see cref="TryCreate"/> reports that one).</summary>
     public static SessionSpec ResolveSeatedPlane(SessionSpec spec)
     {
-        if (spec.CampaignProfile is not { Length: > 0 }
-            || CampaignProfileStore.ForSession(spec.ProfilesDir).Load(spec.CampaignProfile) is not { } profile
+        if (spec.World.CampaignProfile is not { Length: > 0 }
+            || CampaignProfileStore.ForSession(spec.World.ProfilesDir).Load(spec.World.CampaignProfile) is not { } profile
             || profile.Planes.Count == 0)
         {
             return spec;
@@ -337,11 +343,11 @@ public sealed class CampaignDirector
         // A named entry 0 wins whether it came from --plane= or from the launchscreen's own seat,
         // which is already this node. Comparing the node rather than tracking where the name came
         // from is what keeps a cabin launch silent: it seated the same aeroplane.
-        if (spec.PlaneNames.Count > 0)
+        if (spec.Aircraft.PlaneNames.Count > 0)
         {
-            if (!string.Equals(spec.PlaneNames[0], node, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(spec.Aircraft.PlaneNames[0], node, StringComparison.OrdinalIgnoreCase))
             {
-                Log.Warn("core", $"--plane={spec.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.CampaignMissionSeq}, and it is flying stock {spec.PlaneNames[0]} instead");
+                Log.Warn("core", $"--plane={spec.Aircraft.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.World.CampaignMissionSeq}, and it is flying stock {spec.Aircraft.PlaneNames[0]} instead");
             }
 
             return spec;
@@ -394,29 +400,29 @@ public sealed class CampaignDirector
     /// Null outside a campaign launch; an unloadable profile warns and flies without a director. Only
     /// a co-op guest passes <paramref name="hostWingman"/> (its wingman flies the host's pick) and
     /// <paramref name="hostPersisted"/> (its world opens on the host's persist log). A host whose
-    /// humans hold the saved wingman plane flies the cabin's (<see cref="SessionSpec.CampaignWingman"/>).
+    /// humans hold the saved wingman plane flies the cabin's (<see cref="WorldSpec.CampaignWingman"/>).
     /// </summary>
-    public static CampaignDirector? TryCreate(SessionSpec spec, ZrdrSet zrdr, ZrdrSet missionZrdr,
+    public static CampaignDirector? TryCreate(WorldSpec world, ZrdrSet zrdr, ZrdrSet missionZrdr,
         Func<Net.CoopWingmanMessage?>? hostWingman = null,
         Func<IReadOnlyCollection<Net.CoopPersistMessage>?>? hostPersisted = null)
     {
-        if (spec.CampaignProfile == null || spec.CampaignMissionSeq is not { } seq)
+        if (world.CampaignProfile == null || world.CampaignMissionSeq is not { } seq)
         {
             return null;
         }
 
         // A co-op guest flies its host's mission with no profile of its own. The director keeps its
         // result in memory, and with no store behind it nothing reaches the guest's disk.
-        bool guest = spec.CampaignProfile.Length == 0;
-        var store = guest ? null : CampaignProfileStore.ForSession(spec.ProfilesDir);
-        if (!guest && spec.ProfilesDir is { } profilesDir)
+        bool guest = world.CampaignProfile.Length == 0;
+        var store = guest ? null : CampaignProfileStore.ForSession(world.ProfilesDir);
+        if (!guest && world.ProfilesDir is { } profilesDir)
         {
             Log.Info("core", $"campaign: profile store {System.IO.Path.GetFullPath(profilesDir)} (--profiles)");
         }
 
-        if ((guest ? CampaignProfileDef.NewProfile(CoopGuestPilot) : store!.Load(spec.CampaignProfile)) is not { } profile)
+        if ((guest ? CampaignProfileDef.NewProfile(CoopGuestPilot) : store!.Load(world.CampaignProfile)) is not { } profile)
         {
-            Log.Warn("core", $"--campaign={spec.CampaignProfile}: {store!.LoadProblem(spec.CampaignProfile)}, flying without a mission");
+            Log.Warn("core", $"--campaign={world.CampaignProfile}: {store!.LoadProblem(world.CampaignProfile)}, flying without a mission");
             return null;
         }
 
@@ -441,11 +447,16 @@ public sealed class CampaignDirector
         Log.Info("core", $"campaign: '{profile.Name}' flying {mission.ChapterFolder}/{mission.MissionFolder}, {script.Objectives.Count} objective(s)");
         var director = new CampaignDirector(script, mission, profile, store, missionZrdr,
             CampaignSequence.PreviousInSameChapter(CampaignSequence.Load(zrdr), seq)?.Seq);
-        if (hostWingman != null)
+        // A Legends guest holds the host's seats whole (B14), so it binds the gang's wingman as its host does.
+        if (world.Legends is { } legends)
+        {
+            director.BindLegendsWingman(legends);
+        }
+        else if (hostWingman != null)
         {
             director.BindHostWingman(hostWingman());
         }
-        else if (spec.CampaignWingman is { } settled)
+        else if (world.CampaignWingman is { } settled)
         {
             director.BindHostWingman(settled);
         }
@@ -575,19 +586,15 @@ public sealed class CampaignDirector
         }
 
         float minActive = inputs.MinAiActiveDist;
-        foreach (var spawn in plan.Spawns)
+        foreach (var planned in plan.Spawns)
         {
-            // The block's own coordinates and yaw, as the original's roster spawn places. A world
-            // node of the block's name is preferred where one exists, so a mission that animates
-            // the aircraft into place agrees with the roster; most blocks have none.
-            var pos = spawn.Position;
-            var fwd = spawn.Forward;
-            if (inputs.FindNodes?.Invoke(spawn.Name) is { Count: > 0 } nodes
-                && nodes[0].IsInsideTree())
-            {
-                pos = nodes[0].GlobalPosition;
-                fwd = -nodes[0].GlobalTransform.Basis.Z;
-            }
+            var spawn = WingmanSeat is { } seat && planned.Name.Equals(WingmanName, StringComparison.OrdinalIgnoreCase)
+                ? Seated(planned, seat)
+                : planned;
+            // The block's own coordinates and yaw, as the original's roster spawn places, or a
+            // world node of its name; most blocks have none. A co-op grid keeps clear of the same
+            // point, or of the path seat for a block the path placement below moves.
+            var (pos, fwd) = CampaignRosterPlan.PlacedPose(spawn, inputs.FindNodes);
 
             if (spawn.Surface)
             {
@@ -635,6 +642,10 @@ public sealed class CampaignDirector
             {
                 pilot.Patrol?.Seat(rig.WorldPosition, rig.NoseDirection);
             }
+            else
+            {
+                pos = rig.WorldPosition;
+            }
 
             // A downward probe against the built terrain collision, at the placed position: names
             // whether a roster spawn actually lands above ground (an under-ground spawn report is
@@ -677,6 +688,15 @@ public sealed class CampaignDirector
         }
         Log.Info("core", $"campaign: roster spawned {_roster.Count + _vessels.Count} of {blocks.Count} block(s): {escorts} escort(s), {inert} deactivated, {_paths?.Count ?? 0} on a path, {_vessels.Count} surface vehicle(s)");
         return $" + {_roster.Count} roster aircraft" + (_vessels.Count > 0 ? $" + {_vessels.Count} surface vehicle(s)" : "");
+
+        // The gang wingman's build, paint and pilot on its block. Its armour lost is the session's to put on.
+        static RosterSpawnPlan Seated(RosterSpawnPlan planned, CareerSeatSpec seat) => planned with
+        {
+            Build = seat.Build,
+            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, planned.PlaneNode),
+            Skills = seat.Pilot is { } pilot ? Career.CareerSorties.SkillsOf(pilot, Career.CareerTunes.Default) : planned.Skills,
+            Nitro = CustomPlaneBuild.HasNitrous(seat.Build),
+        };
     }
 
     /// <summary>The world phase: binds the graph to the built world's runtimes. Called by
@@ -688,6 +708,7 @@ public sealed class CampaignDirector
         _projectiles = inputs.Projectiles;
         _playerPane = inputs.PlayerPane;
         _dangerZoneSpoken = inputs.DangerZoneSpoken;
+        _dangerZoneCamera = inputs.DangerZoneCamera;
         _paths ??= inputs.Runtime is { } animRuntime
             ? new ScriptedPathVehicles(name => animRuntime.FindNodes(name))
             : null;
@@ -761,7 +782,11 @@ public sealed class CampaignDirector
         StepPlayerLost();
         TakeLostLeadersNets(_roster, _netTrailers, _minAiActiveDist, _leaderlessReported);
         t = Timed("player lost / leaderless nets", t);
-        Graph?.Step(dt);
+        if (!_outOfFlight)
+        {
+            Graph?.Step(dt);
+        }
+
         t = Timed("objective graph", t);
         if (_dangerZones != null && _world is { } world)
         {
@@ -780,10 +805,16 @@ public sealed class CampaignDirector
     /// advance under the movie.</summary>
     internal void HoldForCutscene(bool held) => _cutsceneHold = held;
 
+    /// <summary>The out-of-flight gate: while a film has the player out of flight (code 11) the
+    /// objectives graph does not step, and nothing else stops. The original skips its objectives
+    /// tick on the same flag, so a wreck a pickup film makes is never read as a loss.
+    /// Decode: docs/formats/objectives.md, "The fourth ending".</summary>
+    internal void HoldForOutOfFlight(bool outOfFlight) => _outOfFlight = outOfFlight;
+
     /// <summary>A danger zone the player completed, routed into the graph's awake objectives and
     /// then into the scrapbook. The zone's own objective number both records a mask bit and names
-    /// the photograph the pilot's pane is written to. The flight's praise line rides the same
-    /// report, since the original raises it in the completion routine itself.</summary>
+    /// the photograph the pilot's pane is written to, behind the camera sting. The flight's praise
+    /// line rides the same report, since the original raises it in the completion routine itself.</summary>
     internal void NotifyDangerZoneCompleted(string zone)
     {
         Graph?.NotifyDangerZoneCompleted(zone);
@@ -796,7 +827,14 @@ public sealed class CampaignDirector
         }
 
         _zonesCompleted.Add(objective);
-        if (snapshot && ProfileDirectory() is { } directory)
+        if (!snapshot)
+        {
+            return;
+        }
+
+        // The original plays the sting on the snapshot gate alone, whether or not a frame lands.
+        _dangerZoneCamera?.Invoke();
+        if (ProfileDirectory() is { } directory)
         {
             CampaignSnapshot.Stage(directory, _mission.Ordinal, objective, _playerPane);
         }
@@ -1028,9 +1066,9 @@ public sealed class CampaignDirector
     // Losing the aircraft loses the mission, in the original's two stages: the death stops the
     // objectives, and the wreck reaching the ground reaches the debrief. With a human field it is
     // the LAST seat's death that stops them, and an earlier one only takes that human out of the
-    // flight; the downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
-    // report, which is raised once per real death; the under-map backstop teleports without one,
-    // so an altitude test here would end missions nobody lost (docs/verification.md INSTR-22).
+    // flight. The downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
+    // report, which is raised once per real death, never an altitude. A campaign pilot under the
+    // world reports one too, since the backstop crashes it (docs/verification.md INSTR-22).
     private void OnPlayerDown(int seat, FlightController human)
     {
         // --no-crash-loss is a debugging session flying on past a crash, which means the wreck is
@@ -1216,6 +1254,7 @@ public sealed class CampaignDirector
         string text = _strings == null || string.IsNullOrWhiteSpace(key) ? "" : _strings.Get(key).Trim();
         rig.ObjectiveCategory =
             text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
+        rig.ObjectiveCategoryId = TargetRef.CategoryOf(key);
     }
 
     // The wingman's aircraft and fit off the profile, for the mission that has one. Resolved here
@@ -1239,6 +1278,21 @@ public sealed class CampaignDirector
         WingmanNode = Flight.Hangar.StockAirframes.Node(plane.Airframe);
         WingmanFit = CampaignLoadout.For(plane, StockLoadouts.Load());
         Log.Info("core", $"campaign: {WingmanName} flies '{plane.Name}' as {WingmanNode}, bound for the roster spawn");
+    }
+
+    // A Legends mission's gang wingman (phase 6 decision 7): the career's seat 1, where the mission authors the seat.
+    // With none picked, the block flies its own def; a co-op guest's spare after the captain is no wingman (B14).
+    private void BindLegendsWingman(CareerSortieSpec legends)
+    {
+        if (!_mission.Wingman || legends.Wingmen < 1 || legends.Seats is not { Count: > 1 } seats)
+        {
+            return;
+        }
+
+        WingmanSeat = seats[1];
+        WingmanNode = Flight.Hangar.StockAirframes.Node(WingmanSeat.Build.Airframe);
+        WingmanFit = WingmanSeat.Fit ?? new LoadoutChoice();
+        Log.Info("core", $"campaign: {WingmanName} flies the gang's '{WingmanSeat.Build.Name}' as {WingmanNode}, crew {WingmanSeat.Pilot?.Id.ToString() ?? "-"}");
     }
 
     // A wingman the host named: a co-op guest's, or the host's own when a human holds the saved
@@ -1502,7 +1556,8 @@ public sealed class CampaignDirector
     // has to land there as well as in the profile, or the aircraft flies as its stock airframe.
     private void SaveAwardedBuilds(MissionRecorded recorded)
     {
-        if (recorded.AwardedBuilds.Count == 0)
+        // ⚠ No store, no award: a Legends mission's plane is the career's (Legends.Pay), never the player's plane store.
+        if (recorded.AwardedBuilds.Count == 0 || _store == null)
         {
             return;
         }
@@ -1796,6 +1851,11 @@ public sealed class CampaignDirector
         /// (<c>AiVoiceRuntime.DangerZoneCompleted</c>, id 15). Unset in a session with no voice
         /// runtime, which scores the zone and says nothing.</summary>
         public Action? DangerZoneSpoken;
+
+        /// <summary>The Danger Zone camera sting, fired as a completed zone is photographed: one with
+        /// an objective number and outside <c>nosnapshot</c> (docs/formats/campaign-screens.md,
+        /// "The camera"). Unset by a suite with no audio, which photographs in silence.</summary>
+        public Action? DangerZoneCamera;
 
         /// <summary>Hand this human's pane to a spectator camera: it is out of the mission, but the
         /// mission is not over. The director decides WHEN and never builds the camera itself, which

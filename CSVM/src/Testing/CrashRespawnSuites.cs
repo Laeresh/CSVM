@@ -69,7 +69,7 @@ internal static class CrashRespawnSuites
         ctx.RequireData(raceZrdr, $"{RaceChapter}/{SessionSpec.StuntRaceMission} zrdr");
         var race = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), RaceChapter, Airframes,
             MenuMode.Stunt, missionType: DogfightMissionType.StuntRace);
-        var free = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", $"--mission={panes.Mission}", "--players=2", "--mute", "--no-pads" });
+        var free = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", $"--mission={panes.World.Mission}", "--players=2", "--mute", "--no-pads" });
         var ambient = NetCombatSuites.Ambient.Save();
         try
         {
@@ -90,7 +90,7 @@ internal static class CrashRespawnSuites
                     $"[{cell}] two panes and no roster ({session.NetSeats.Count} seat(s), {session.Rigs.Count} pane(s))");
                 Settle(peers, pane, other);
                 Pressed(ctx, cell, peers, pane, () => Dive(pane, pane.WorldPosition, out _));
-                ctx.Check(Terms(other) == RespawnRule.Versus(VersusDirector.RespawnDelay, isBot: false, panes.VsAutoRespawn)
+                ctx.Check(Terms(other) == RespawnRule.Versus(VersusDirector.RespawnDelay, isBot: false, panes.Match.VsAutoRespawn)
                           && other.Rule.Placement is ReturnPlacement.Rotation,
                     $"[{cell}] the second pane carries the match's rule, placed by this machine's rotation ({other.Rule})");
                 Settle(peers, pane, other);
@@ -98,8 +98,8 @@ internal static class CrashRespawnSuites
             });
 
             // The rule's other side: a mode that is not a Dogfight keeps the control live.
-            Live(ctx, race, "split screen stunt race", session => session.Rigs.All(r => r.Controller?.Race != null));
-            Live(ctx, free, "split screen free flight", session => session.Dogfight == null && session.Rigs.All(r => r.Controller?.Race == null));
+            Live(ctx, race, "split screen stunt race", session => session.Rigs.All(r => r.Controller?.Modes.Race != null));
+            Live(ctx, free, "split screen free flight", session => session.Dogfight == null && session.Rigs.All(r => r.Controller?.Modes.Race == null));
         }
         finally
         {
@@ -144,7 +144,7 @@ internal static class CrashRespawnSuites
             var hostPane = host.Session.SeatRigs[PaneSeat].Controller!;
             var guestPane = guest.Session.SeatRigs[GuestSeat].Controller!;
             var guestCopy = host.Session.SeatRigs[GuestSeat].Controller!;
-            var wired = RespawnRule.Versus(VersusDirector.RespawnDelay, isBot: false, spec.VsAutoRespawn).OnTheWire(race: false);
+            var wired = RespawnRule.Versus(VersusDirector.RespawnDelay, isBot: false, spec.Match.VsAutoRespawn).OnTheWire(race: false);
             ctx.Check(new[] { hostPane, guestPane }.All(p => Terms(p) == wired && p.Rule.Placement is ReturnPlacement.AskHost),
                 $"both panes carry the wired match's rule, asking the host for their return (host {hostPane.Rule}, guest {guestPane.Rule})");
             if (host.Session.SeatRigs[NetBotSeat].Controller?.Pilot?.Gunner is { } gunner)

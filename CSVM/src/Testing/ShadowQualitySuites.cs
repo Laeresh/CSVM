@@ -185,7 +185,7 @@ internal static class ShadowQualitySuites
         try
         {
             ShadowQualitySetting.ApplyTo(sun, ShadowQualitySetting.PlanFor(ShadowQualitySetting.Ultra), true, false, ignore);
-            var pass = Flight.Hud.CockpitOverlay.Build(host, panel, sun, null);
+            var pass = Flight.Hud.CockpitOverlay.Build(host, panel, Vector3.Zero, sun, null);
             if (pass?.Sun is not { } light)
             {
                 ctx.Check(false, $"the cockpit pass builds over the suite's sun");

@@ -24,7 +24,7 @@ public sealed record BasePaths(string RepoRoot, string DataRoot)
     {
         // A deterministic run ignores saved options, the remembered install among them. A
         // synthetic run reads no install at all, or its result would depend on the machine.
-        var game = spec.SyntheticData ? null : GameFileSource.Locate(
+        var game = spec.Host.SyntheticData ? null : GameFileSource.Locate(
             System.Environment.GetEnvironmentVariable(GameFileSource.InstallVariable),
             dataRoot,
             spec.Det ? null : RememberedInstall.Get(),
@@ -32,7 +32,7 @@ public sealed record BasePaths(string RepoRoot, string DataRoot)
         return new BasePaths(repoRoot, dataRoot)
         {
             Game = game,
-            Data = spec.SyntheticData ? synthetic() : GameData.Load(game, ModdingFolder.Choose(spec, static () => Utils.OptionsStore.UserOptions().Load().ModFolder)),
+            Data = spec.Host.SyntheticData ? synthetic() : GameData.Load(game, ModdingFolder.Choose(spec, static () => Utils.OptionsStore.UserOptions().Load().ModFolder)),
         };
     }
 }

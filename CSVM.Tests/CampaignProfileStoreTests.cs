@@ -23,6 +23,19 @@ public class CampaignProfileStoreTests
         Assert.All(def.Planes, p => Assert.Equal(5, p.Airframe));
     }
 
+    [Fact]
+    public void Save_AWriteTheDiskRefusesDoesNotThrow()
+    {
+        var store = new CampaignProfileStore(TestData.TempDir());
+        var def = CampaignProfileDef.NewProfile("Zachary");
+        string path = store.Save(def);
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+
+        Assert.Equal(path, store.Save(def));
+        Assert.True(Directory.Exists(path));
+    }
+
     /// <summary>Create, write, relaunch, read: a second store instance over the same directory
     /// (standing in for a process restart against the same <c>user://</c>) sees exactly what the
     /// first instance wrote: funds, the owned-plane fit and a recorded mission result.</summary>
@@ -108,6 +121,16 @@ public class CampaignProfileStoreTests
         File.WriteAllText(path, "{ not json at all");
 
         Assert.Null(store.Load("Zachary"));
+    }
+
+    [Fact]
+    public void AFileHoldingNoObject_LeavesTheOtherProfilesListed()
+    {
+        var store = new CampaignProfileStore(TestData.TempDir());
+        store.Save(CampaignProfileDef.NewProfile("Betty"));
+        File.WriteAllText(store.Save(CampaignProfileDef.NewProfile("Zachary")), "[]");
+
+        Assert.Equal(new[] { "Betty" }, store.List());
     }
 
     [Fact]

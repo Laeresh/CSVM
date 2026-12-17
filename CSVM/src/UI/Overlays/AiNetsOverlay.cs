@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
@@ -14,6 +15,10 @@ namespace CSVM.UI.Overlays;
 /// <paramref name="Steering"/> separates flying at that node right now from merely holding it
 /// while pursuing or evading; a held leash draws dimmed.</summary>
 public readonly record struct AiNetLeash(Vector3 From, Vector3 To, int NetId, bool Steering);
+
+/// <summary>A net an AI aircraft flies that no file or lane list holds, such as a career ring built at
+/// the spawn, and how far its follower carries it from its authored coordinates right now.</summary>
+public readonly record struct AiNetRide(AiNet Net, Vector3 Offset);
 
 /// <summary>
 /// The AI patrol-net overlay (key F13, flag <c>--debug-ainets</c>): draws the chapter's
@@ -37,6 +42,8 @@ public sealed partial class AiNetsOverlay : Node
 
     private readonly List<AiNetLeash> _leashes = new();
     private readonly HashSet<int> _drawnIds = new();
+    private readonly List<AiNetRide> _rides = new();
+    private readonly HashSet<AiNet> _ridesDrawn = new(ReferenceEqualityComparer.Instance);
     private readonly List<(AiNet Net, Node3D Root)> _anchored = new();
 
     private List<AiNet>? _nets;
@@ -49,6 +56,7 @@ public sealed partial class AiNetsOverlay : Node
     private string _summary = "";
     private ImmediateMesh? _leashMesh;
     private int _leashCount = -1;
+    private double _traceAt = double.NegativeInfinity;
 
     public AiNetsOverlay(ZrdrSet chapterZrdr, string chapter)
     {
@@ -72,12 +80,22 @@ public sealed partial class AiNetsOverlay : Node
     /// overlay is up. Null draws no leashes, which is every session that has no AI.</summary>
     public Action<List<AiNetLeash>>? CollectLeashes { get; init; }
 
+    /// <summary>Fills the caller's list with every net an AI aircraft flies right now, each with its
+    /// follower's live offset. A net the overlay loaded draws as itself; any other is drawn each frame
+    /// where its follower carries it, so a ring riding a moving target is shown riding it. Null draws
+    /// only the loaded nets.</summary>
+    public Action<List<AiNetRide>>? CollectRides { get; init; }
+
     /// <summary>How far this net's nodes sit from their authored coordinates right now: the
     /// trailer offset an anchored net rides its target by (supplied by the session from
     /// <c>NetTrailerTargets</c>). The drawn graph is moved by it every frame, so the ring on screen
     /// is the ring the AI is flying rather than the one in the file. Null draws every net at its
     /// authored coordinates, which is also what an unanchored or unresolved net gets.</summary>
     public Func<AiNet, Vector3>? TrailerOffsetOf { get; init; }
+
+    /// <summary>The nets to draw in place of the chapter's. A generated world replaces the chapter's ground, so its
+    /// patrols fly the career sortie's lanes. Null draws the chapter's.</summary>
+    public Func<IReadOnlyList<AiNet>>? NetsInstead { get; init; }
 
     public override void _Process(double delta)
     {
@@ -101,6 +119,17 @@ public sealed partial class AiNetsOverlay : Node
         if (_leashMesh != null)
         {
             RedrawLeashes();
+            // Once a sim second each leash is logged, filter or no, so a run's log shows where every patrol flew.
+            double now = GameClock.Current?.Time ?? 0.0;
+            if (now >= _traceAt + 1.0)
+            {
+                _traceAt = Math.Floor(now);
+                for (int k = 0; k < _leashes.Count; k++)
+                {
+                    var (from, to) = (_leashes[k].From, _leashes[k].To);
+                    Log.Info("flight", $"ainets: t={now:0} leash {k} at ({from.X:0},{from.Y:0},{from.Z:0}) to ({to.X:0},{to.Y:0},{to.Z:0}) net {_leashes[k].NetId} {(_leashes[k].Steering ? "steering" : "holding")}");
+                }
+            }
         }
     }
 
@@ -134,8 +163,15 @@ public sealed partial class AiNetsOverlay : Node
         _nets ??= LoadAndCensus();
         if (_nets.Count == 0)
         {
-            Log.Warn("world", $"ai nets overlay: {_chapter} ships no ne0* patrol nets ({_chapterZrdr})");
-            ShowNotice($"NO PATROL NETS IN {_chapter}");
+            if (NetsInstead != null)
+            {
+                Log.Warn("world", $"ai nets overlay: the generated world has no lane routes (a career sortie builds them)");
+            }
+            else
+            {
+                Log.Warn("world", $"ai nets overlay: {_chapter} ships no ne0* patrol nets ({_chapterZrdr})");
+            }
+            ShowNotice(NetsInstead != null ? "NO LANE ROUTES" : $"NO PATROL NETS IN {_chapter}");
             _shown = true; // the notice is the overlay; F13 again clears it
             return;
         }
@@ -221,14 +257,15 @@ public sealed partial class AiNetsOverlay : Node
         List<AiNet> nets;
         try
         {
-            nets = AiNets.Load(_chapterZrdr);
+            nets = NetsInstead != null ? new List<AiNet>(NetsInstead()) : AiNets.Load(_chapterZrdr);
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException)
         {
             Log.Warn("world", $"ai nets overlay: cannot read {_chapterZrdr}: {e.Message}");
             return new List<AiNet>();
         }
-        Log.Info("world", $"ai nets: {_chapter} ships {nets.Count} patrol net(s)");
+        string source = NetsInstead != null ? "the generated world" : _chapter;
+        Log.Info("world", $"ai nets: {source} ships {nets.Count} patrol net(s)");
         foreach (var net in nets)
         {
             string trailer = net.Trailer is { } t
@@ -311,9 +348,10 @@ public sealed partial class AiNetsOverlay : Node
         CollectLeashes?.Invoke(_leashes);
         int drawn = 0, steering = 0;
         mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        var flown = DrawRides(mesh);
         foreach (var leash in _leashes)
         {
-            if (_drawnIds.Count > 0 && !_drawnIds.Contains(leash.NetId))
+            if (_drawnIds.Count > 0 && !_drawnIds.Contains(leash.NetId) && !flown.Contains(leash.NetId))
             {
                 continue; // its net is filtered out of the drawn set
             }
@@ -346,6 +384,53 @@ public sealed partial class AiNetsOverlay : Node
                 : ", no plane on a net");
         }
     }
+
+    // The flown nets the overlay did not load, drawn where their followers carry them this frame, each
+    // instance once however many planes share it, with a tick at every node. Answers their ids, whose
+    // leashes then draw.
+    private HashSet<int> DrawRides(ImmediateMesh mesh)
+    {
+        var ids = new HashSet<int>();
+        _rides.Clear();
+        _ridesDrawn.Clear();
+        CollectRides?.Invoke(_rides);
+        string prefix = _filterEdit?.Text.Trim() ?? "";
+        foreach (var (net, offset) in _rides)
+        {
+            if (_nets!.Contains(net) || !_ridesDrawn.Add(net) || !Wanted(net.Name, prefix))
+            {
+                continue;
+            }
+
+            ids.Add(net.Id);
+            var color = ColorOf(net.Id);
+            foreach (var (a, b) in net.Edges)
+            {
+                if (a >= 0 && b >= 0 && a < net.Nodes.Count && b < net.Nodes.Count)
+                {
+                    mesh.SurfaceSetColor(color);
+                    mesh.SurfaceAddVertex(net.Nodes[a].Position + offset);
+                    mesh.SurfaceSetColor(color);
+                    mesh.SurfaceAddVertex(net.Nodes[b].Position + offset);
+                }
+            }
+
+            foreach (var node in net.Nodes)
+            {
+                mesh.SurfaceSetColor(color);
+                mesh.SurfaceAddVertex(node.Position + offset);
+                mesh.SurfaceSetColor(color);
+                mesh.SurfaceAddVertex(node.Position + offset + (Vector3.Up * LeashTick));
+            }
+        }
+
+        return ids;
+    }
+
+    // The CLI's names and the HUD field's prefix, as the loaded nets are narrowed.
+    private bool Wanted(string name, string prefix) =>
+        (Filter.Length == 0 || Array.Exists(Filter.Split(',', StringSplitOptions.TrimEntries), t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)))
+        && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
     private void Build(List<AiNet> nets)
     {

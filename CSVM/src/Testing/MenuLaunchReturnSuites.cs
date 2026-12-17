@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Display;
 using CSVM.Flight.Hangar;
 using CSVM.Launch;
 using CSVM.Session.Campaign;
@@ -38,7 +39,8 @@ internal static class MenuLaunchReturnSuites
         + "started on --menu=free-flight opens on Free Flight once, Free Flight, an ace duel, a "
         + "squadron, a two-seat Dogfight and a campaign mission each leave as their typed exit with "
         + "the host hiding the screen, each launch names the screen it came from as its return, the "
-        + "Instant Action one landing back on its screen over the setup that flew, every top-level "
+        + "Instant Action, Free Flight and Dogfight ones landing back on their screens over the setup "
+        + "that flew, every top-level "
         + "return lands on the top level, the live launcher holds each launch's own destination for "
         + "the exit press to read, the debrief and cabin returns land on the book and the cabin, and "
         + "Quit leaves by its exit; a process started on --menu=campaign opens the player's door once; "
@@ -218,9 +220,17 @@ internal static class MenuLaunchReturnSuites
             var launch = run.Expect<LaunchExit>();
             ctx.Check(launch is { Mode: MenuMode.Free, Chapter: "C1", Seats.Count: 1 },
                 $"FLY leaves as one Free LaunchExit for C1 with one seat ({launch?.Chapter}, {launch?.Seats.Count})");
-            run.Show(MenuReturnDestination.TopLevel);
-            ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"the return lands on the top level, not on the aid's screen ({shell.Screen})");
+            if (launch != null)
+            {
+                // The aid chose the screen, the launch's own return chooses the way back.
+                run.Show(MenuReturnDestination.ForLaunch(launch));
+                ctx.Check(shell.Screen == OriginalScreen.FreeFlight, $"the aid's launch returns as any Free Flight does ({Origin(launch)}, {shell.Screen})");
+            }
 
+            run.Show(MenuReturnDestination.TopLevel);
+            ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"the top level stands for the doors below ({shell.Screen})");
+
+            OriginalFreeFlight(ctx, run, shell, fit);
             OriginalInstantAction(ctx, run, shell, fit);
             OriginalDogfight(ctx, run, shell, fit);
             OriginalCampaign(ctx, run, shell, fit, store);
@@ -241,6 +251,31 @@ internal static class MenuLaunchReturnSuites
         {
             host.Deactivate();
         }
+    }
+
+    // Free Flight left early lands back on its screen over the picked chapter and plane. Both are
+    // the features' and outlive the flight.
+    private static void OriginalFreeFlight(TestContext ctx, Run run, OriginalShell shell, BoardFit fit)
+    {
+        var free = run.Host.Features.Get<FreeFlightFeature>();
+        var setup = run.Host.Features.Get<PlayerSetupFeature>();
+        Click(run, shell, fit, OriginalShell.FreeFlightKey);
+        ctx.Check(shell.Screen == OriginalScreen.FreeFlight, $"the door opens Free Flight ({shell.Screen})");
+        free.SelectChapter("C3");
+        setup.Browse(setup.Seats[0], 2);
+        Click(run, shell, fit, OriginalShell.FlyKey);
+        var launch = run.Expect<LaunchExit>();
+        ctx.Check(launch is { Mode: MenuMode.Free, Chapter: "C3" }, $"FLY leaves as one Free LaunchExit for the picked C3 ({launch?.Chapter})");
+        if (launch == null)
+        {
+            return;
+        }
+
+        run.Show(MenuReturnDestination.ForLaunch(launch));
+        ctx.Check(shell.Screen == OriginalScreen.FreeFlight && free.Chapter?.Code == "C3" && setup.Seats[0].Cursor == 2,
+            $"its own return lands on Free Flight with the chapter and plane still picked ({Origin(launch)}, {shell.Screen}, {free.Chapter?.Code}, row {setup.Seats[0].Cursor})");
+        run.Show(MenuReturnDestination.TopLevel);
+        ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"the return lands on the top level ({shell.Screen})");
     }
 
     private static void OriginalInstantAction(TestContext ctx, Run run, OriginalShell shell, BoardFit fit)
@@ -304,6 +339,13 @@ internal static class MenuLaunchReturnSuites
         var dogfight = run.Expect<LaunchExit>();
         ctx.Check(dogfight is { Mode: MenuMode.Versus, Seats.Count: 2, Match: { KillTarget: 0, TimeLimitMinutes: DogfightLobby.DefaultTimeMinutes } },
             $"and that last confirm leaves as one Versus LaunchExit for both seats on the lobby's opening rules ({dogfight?.Mode}, {dogfight?.Seats.Count}, {dogfight?.Match})");
+        if (dogfight != null)
+        {
+            run.Show(MenuReturnDestination.ForLaunch(dogfight));
+            ctx.Check(shell.Screen == OriginalScreen.Dogfight && run.Host.Seats.Count == 2 && !setup.Seats[1].Locked,
+                $"its own return lands on Dogfight with both seats kept and the picks dropped ({Origin(dogfight)}, {shell.Screen}, {run.Host.Seats.Count})");
+        }
+
         run.Show(MenuReturnDestination.TopLevel);
         ctx.Check(shell.Screen == OriginalScreen.TopLevel && run.Host.Seats.Count == 2 && !setup.Seats[1].Locked,
             $"the return lands on the top level with both seats kept and the picks dropped ({shell.Screen}, {run.Host.Seats.Count})");
@@ -440,6 +482,21 @@ internal static class MenuLaunchReturnSuites
             }
 
             ctx.Check(held >= 4, $"over every launch this process made ({held})");
+
+            // A co-op guest's launch holds the host's chart and orders its menu built, as a host's does. The load screen and
+            // the pause board read them here. An act takes none, and the next launch without orders drops them.
+            var orders = new ComposedBoard(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(), Array.Empty<BoardPlaque>());
+            var sortie = new CareerSortieSpec(0, 1, 7, 0);
+            var transport = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1))[1];
+            var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads" });
+            var guestSpec = SessionSpec.FromCareer(cli, "C2", sortie, new[] { "player_pfighter" });
+            var word = new CSVM.Session.Career.CareerCoopWord("C2", null, sortie);
+            launcher.LaunchedFrom(new CareerGuestExit(word, 1, new MenuNetLaunch(transport, false), orders));
+            bool carried = ReferenceEquals(launcher.CareerOrders(guestSpec), orders);
+            bool act = launcher.CareerOrders(SessionSpec.FromLegends(cli, 0, sortie, new[] { "player_pfighter" })) == null;
+            launcher.LaunchedFrom(new CareerGuestExit(word, 1, new MenuNetLaunch(transport, false)));
+            ctx.Check(carried && act && launcher.CareerOrders(guestSpec) == null,
+                $"a co-op guest's launch carries its orders to the load and pause screens (carried {carried}, none on an act {act})");
         }
         finally
         {

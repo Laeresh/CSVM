@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "Windward Watch",
+  "world": { "map": "C3" },
+  "job": "Patrol",
+  "briefing": "The Black Hats have been raiding the island farms by day, Captain, and the King wants the sky swept.\nFly the three marks in order and shoot whatever flies against you.\nFresh flights follow every minute and a half: the next from the north shore, the one after that up from the south.",
+  "placement": "here",
+  "gang": { "captainPlane": null, "wingmanSeats": [null, null] },
+  "markers": [
+    { "kind": "start", "x": -8773, "z": -5033 },
+    { "kind": "waypoint", "x": -7230, "z": -6321 },
+    { "kind": "waypoint", "x": -5510, "z": -6372 },
+    { "kind": "waypoint", "x": -3982, "z": -5197 },
+    { "kind": "entry", "x": -4196, "z": -7543, "wave": 2 },
+    { "kind": "entry", "x": -5000, "z": -3473, "wave": 3 }
+  ],
+  "enemies": {
+    "flights": [
+      { "militia": "Black Hat", "plane": "Brigand", "count": 2, "wave": 1, "skill": "Regular" },
+      { "militia": "Black Hat", "plane": "Warhawk", "count": 2, "wave": 2, "skill": "Regular" },
+      { "militia": "Black Hat", "plane": "Warhawk", "count": 2, "wave": 3, "skill": "Veteran" }
+    ],
+    "laterWavesJoinWhen": "TimeElapsed",
+    "delaySeconds": 90
+  }
+}

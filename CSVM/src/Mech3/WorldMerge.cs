@@ -325,8 +325,9 @@ public sealed partial class WorldMerge : Node3D
             // The merged meshes hang under the world root, so a claim on the root alone binds nothing.
             claimed |= n3d != _world && blocked.Contains(n3d.GetInstanceId());
         }
+        // A tile with a far twin (SceneBuilder) hands over by its own distance, which one merged mesh cannot keep.
         if (node is MeshInstance3D mi && mi.Name == "mesh" && mi.GetParent() is Node3D owner
-            && owner.HasMeta(AnimRuntime.IndexMeta))
+            && owner.HasMeta(AnimRuntime.IndexMeta) && owner.GetNodeOrNull("far") == null)
         {
             if (claimed)
                 census.Claimed++;

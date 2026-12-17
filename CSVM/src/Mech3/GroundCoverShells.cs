@@ -255,7 +255,7 @@ public static class GroundCoverShells
         var origin = mask != null ? new Vector2(mask.MinX, mask.MinZ) : Vector2.Zero;
         bool Keep(int i, int j) => texels == null || i < 0 || j < 0 || i >= side || j >= side || texels[(j * side) + i] > 0;
         var overlays = GroundCover.OverlaysFor(gamez, entry, worldName);
-        var hangarTriangles = hangars?.Triangles ?? Array.Empty<Vector3>();
+        var footprints = hangars ?? HangarFootprints.None;
 
         var chunks = new Dictionary<(string Texture, bool Lit, int Ci, int Cj), Chunk>();
         var metres = new Dictionary<string, List<float>>(StringComparer.OrdinalIgnoreCase);
@@ -273,15 +273,26 @@ public static class GroundCoverShells
             }
             var cut = Clip(Flat(a), Flat(b), Flat(c), origin, cell, Keep);
 
-            // The overlays binned around one piece, from the overlays' own 64 m bins.
-            List<Vector3> NearPiece(Vector3[] weights)
+            // A piece's XZ box grown by the overlays' reach, which KeepOff grows each triangle by.
+            (Vector2 Lo, Vector2 Hi) Box(Vector3[] weights)
             {
                 var at = weights.Select(w => Flat((a * w.X) + (b * w.Y) + (c * w.Z))).ToList();
                 var grow = Vector2.One * VegetationGround.OverlayReachM;
-                return overlays.Near(at.Aggregate((m, v) => m.Min(v)) - grow, at.Aggregate((m, v) => m.Max(v)) + grow);
+                return (at.Aggregate((m, v) => m.Min(v)) - grow, at.Aggregate((m, v) => m.Max(v)) + grow);
+            }
+            // The overlays and footprints near one piece, each through its own bins.
+            List<Vector3> NearPiece(Vector3[] weights)
+            {
+                var (lo, hi) = Box(weights);
+                return overlays.Near(lo, hi);
+            }
+            IReadOnlyList<Vector3> FootprintsNear(Vector3[] weights)
+            {
+                var (lo, hi) = Box(weights);
+                return footprints.TrianglesNear(lo, hi);
             }
             foreach (var weights in cut.SelectMany(piece => KeepOff(piece.Weights, a, b, c, NearPiece(piece.Weights)))
-                .SelectMany(kept => hangarTriangles.Count == 0 ? new List<Vector3[]> { kept } : KeepOff(kept, a, b, c, hangarTriangles, anyHeight: true)))
+                .SelectMany(kept => FootprintsNear(kept) is { Count: > 0 } near ? KeepOff(kept, a, b, c, near, anyHeight: true) : new List<Vector3[]> { kept }))
             {
                 var corners = weights.Select(w => (At: (a * w.X) + (b * w.Y) + (c * w.Z), W: w)).ToList();
                 var centre = corners.Aggregate(Vector3.Zero, (s, v) => s + v.At) / corners.Count;

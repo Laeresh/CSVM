@@ -103,6 +103,43 @@ public class AircraftContactResolverTests
 
         var midAir = resolver.Resolve(HeadOn(struckIsAircraft: true), bot, new FakeContactEffects());
         Assert.Equal(Scale * CollisionDamage.EntityCut, midAir.HealthDamage, 3);
+        Assert.True(midAir.ArmsGrace);
+    }
+
+    /// <summary>The grace pair is written on the non-player branch only (<c>0x0048d383</c>,
+    /// <c>0x0048d395</c>). An AI's ram arms it. The player's arms none, so its next sweep can
+    /// strike the same aeroplane again.</summary>
+    [Fact]
+    public void OnlyANonPlayerRamArmsTheGracePair()
+    {
+        var resolver = new AircraftContactResolver(new NeverOverlaps());
+
+        var ai = resolver.Resolve(HeadOn(struckIsAircraft: true), Striker(humanPiloted: false), new FakeContactEffects());
+        Assert.True(ai.ArmsGrace);
+        Assert.True(ai.DamageStruckAircraft);
+
+        var player = resolver.Resolve(HeadOn(struckIsAircraft: true), Striker(humanPiloted: true), new FakeContactEffects());
+        Assert.False(player.ArmsGrace);
+        Assert.True(player.DamageStruckAircraft);
+
+        var world = resolver.Resolve(HeadOn(struckIsAircraft: false), Striker(humanPiloted: false), new FakeContactEffects());
+        Assert.False(world.ArmsGrace);
+    }
+
+    /// <summary>Entity detection tests the struck class (<c>+0x67c</c> 0 or 4). An AI ramming a
+    /// <c>heli</c> rig takes no cut and no grace and is doomed. The heli still takes its share.</summary>
+    [Fact]
+    public void AnAiRammingANonAeroplaneAircraftIsNotAnEntityImpact()
+    {
+        var resolver = new AircraftContactResolver(new NeverOverlaps());
+        var heli = HeadOn(struckIsAircraft: true) with { StruckIsAeroplane = false };
+
+        var outcome = resolver.Resolve(heli, Striker(humanPiloted: false, OneZone()), new FakeContactEffects());
+
+        Assert.False(outcome.ArmsGrace);
+        Assert.True(outcome.Dooms);
+        Assert.True(outcome.DamageStruckAircraft);
+        Assert.Equal(Scale, outcome.HealthDamage, 3);
     }
 
     /// <summary>The block-5 camera kick (<c>0x48d409</c>): a human pilot's every contact spends it,
@@ -249,6 +286,7 @@ public class AircraftContactResolverTests
         ColliderName = struckIsAircraft ? "P2" : "m_build01",
         StopFraction = 1f,
         StruckIsAircraft = struckIsAircraft,
+        StruckIsAeroplane = struckIsAircraft,
     };
 
     private static ContactConditions Striker(bool humanPiloted, PlaneDamage? ledger = null) => new()

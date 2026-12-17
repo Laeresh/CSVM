@@ -1,6 +1,6 @@
 # HARD RULE (XWVM legal model): the game install and anything derived from it
 # must NEVER be committed. Code and documentation only.
-/CrimsonSkiesGame/
+/CrimsonSkiesGame
 /extracted/
 # HD texture packs dropped in for HdTextures: redraws of the game's art.
 /HD/
@@ -12,6 +12,7 @@
 /HDSounds/
 # Subtitle tables (Subtitles.cs's default folder): transcripts of the game's voice lines.
 /Subtitles/
+/Decals/
 /tools/
 # Archives: every zip in this tree so far has been game data or an extraction of it
 # (CSVM-Complete.zip, the unzbd outputs). Ignored as a class rather than by name, so the
@@ -120,3 +121,6 @@ analysis/capture-rigs/*-log.txt
 
 # The user's loose working files (reference images and the like), never committed
 /tmp/
+
+# A probe path split at its drive colon (--screenshot=Z:\...) writes the capture here: game art.
+/CSVM/Z

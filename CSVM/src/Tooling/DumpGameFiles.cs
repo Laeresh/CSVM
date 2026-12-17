@@ -70,7 +70,8 @@ public static class DumpGameFiles
             return false;
         }
 
-        return Write(game, outDir, files);
+        bool ok = Write(game, outDir, files);
+        return game != null && WrotePaintArt(game, outDir) && ok;
     }
 
     /// <summary>Dumps the game-relative <paramref name="files"/> into <paramref name="outDir"/>,
@@ -109,12 +110,71 @@ public static class DumpGameFiles
         return ok;
     }
 
+    /// <summary>The UI archive's paint screen art as PNG in <c>ui/</c>: every <c>PX_ICON</c> layer
+    /// and the decal strip (docs/formats/paint.md), for scripts/livery-editor.html.</summary>
+    internal static int WritePaintArt(IGameFileSource? game, string outDir)
+    {
+        var rof = RofFiles.Open(game);
+        string dir = Path.Combine(outDir, "ui");
+        int written = 0;
+        foreach (string path in rof.Files)
+        {
+            string name = Path.GetFileName(path).ToUpperInvariant();
+            if ((name.StartsWith("PX_ICON_", StringComparison.Ordinal) || name == "PX_P_DECALS.TGA")
+                && rof.Read(path) is { } bytes && TgaImage.Decode(bytes) is { } tga)
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, Path.ChangeExtension(name, ".png")), PngWriter.EncodeRgba(tga.Width, tga.Height, tga.Rgba));
+                written++;
+            }
+            else if (name.EndsWith(".BM", StringComparison.Ordinal) && PaintBitmap.Load(rof.Read(path)) is { } bm)
+            {
+                written += WritePattern(bm, Path.Combine(dir, "patterns", Path.GetFileName(Path.GetDirectoryName(path)!).ToUpperInvariant()), Path.GetFileNameWithoutExtension(name));
+            }
+        }
+
+        File.WriteAllText(Path.Combine(dir, "paint.json"), ToJson(PaintIndex(game)));
+        return written + 1;
+    }
+
     /// <summary>A message table as its dump writes it, key to text in ordinal key order.</summary>
     internal static SortedDictionary<string, string> Table(Messages messages) =>
         new(messages.Entries.ToDictionary(e => e.Key, e => e.Value), StringComparer.Ordinal);
 
     /// <summary>A model as its dump's JSON writes it.</summary>
     internal static string ToJson<T>(T value) => JsonSerializer.Serialize(value, Json);
+
+    // A pattern skin's layers as top-down PNGs (the .BM is bottom-up): shading, slot masks as R/G/B, any overlay.
+    private static int WritePattern(PaintBitmap bm, string dir, string skin)
+    {
+        int w = bm.Width, h = bm.Height;
+        var shading = new byte[w * h * 3];
+        var masks = new byte[w * h * 3];
+        var overlay = bm.HasOverlay ? new byte[w * h * 4] : null;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = (y * w) + x, j = ((h - 1 - y) * w) + x;
+                Buffer.BlockCopy(bm.Shading, j * 3, shading, i * 3, 3);
+                (masks[i * 3], masks[(i * 3) + 1], masks[(i * 3) + 2]) = (bm.Slot1[j], bm.Slot2[j], bm.Slot3[j]);
+                if (overlay != null)
+                {
+                    Buffer.BlockCopy(bm.Overlay!, j * 4, overlay, i * 4, 4);
+                }
+            }
+        }
+
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, skin + "_shading.png"), PngWriter.EncodeRgb(w, h, shading));
+        File.WriteAllBytes(Path.Combine(dir, skin + "_mask.png"), PngWriter.EncodeRgb(w, h, masks));
+        if (overlay != null)
+        {
+            File.WriteAllBytes(Path.Combine(dir, skin + "_overlay.png"), PngWriter.EncodeRgba(w, h, overlay));
+        }
+
+        return overlay != null ? 3 : 2;
+    }
 
     private static int WriteOne(IGameFileSource game, string file, string outDir)
     {
@@ -201,6 +261,47 @@ public static class DumpGameFiles
                 info.Properties.RemoveAt(i);
             }
         }
+    }
+
+    private static bool WrotePaintArt(IGameFileSource game, string outDir)
+    {
+        try
+        {
+            Log.Info("core", $"--dump: the paint screen's art, {WritePaintArt(game, outDir)} files");
+            return true;
+        }
+        catch (InvalidOperationException e)
+        {
+            Log.Error("core", $"--dump: the paint screen's art does not read: {e.Message}");
+            return false;
+        }
+    }
+
+    // The airframe names in icon order, and each militia's airframes and career scheme (Opposition's militia paint).
+    private static object PaintIndex(IGameFileSource? game)
+    {
+        var zrdr = ZrdrSet.Load(game, "ZBD/zrdr.zbd");
+        var byMilitia = MilitiaPaint.PatternByMilitia(zrdr, Messages.Load(game));
+        var catalog = PaintScheme.LoadCatalog(zrdr);
+        var names = InstantAction.Airframes.Select(a => a.Name).ToList();
+        static int Byte(float v) => (int)Math.Round(v * 255f);
+        return new
+        {
+            Airframes = InstantAction.Airframes.Select(a => new { a.Name, a.Node }).ToList(),
+            Militias = InstantAction.Militias.Select(m =>
+            {
+                var scheme = MilitiaPaint.PatternFor(byMilitia, m.Name) is { } pattern
+                    ? MilitiaPaint.SchemeOf(catalog, pattern) : null;
+                return new
+                {
+                    m.Name,
+                    Airframes = m.Aircraft.Select(a => names.IndexOf(a)).ToList(),
+                    Pattern = scheme?.Pattern.ToLowerInvariant(),
+                    Colors = scheme == null ? null : new[] { scheme.Color1, scheme.Color2, scheme.Color3 }.Select(c => new[] { Byte(c.R), Byte(c.G), Byte(c.B) }).ToList(),
+                    Decals = scheme == null ? null : new[] { scheme.NoseDecal, scheme.TailDecal, scheme.WingDecal },
+                };
+            }).ToList(),
+        };
     }
 
     // A Godot value as a flat array of its components. Write-only: the dump is never read back.

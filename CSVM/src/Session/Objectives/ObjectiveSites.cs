@@ -445,12 +445,14 @@ public sealed class ObjectiveSites
         string name = Text(info.Description);
         string typeLabel = Text(info.CategoryLabel);
         // The script's own SET_HELP_LABEL outranks targets.zrd's authored label.
-        string category = Text(graph != null && graph.HelpLabels.TryGetValue(key, out var written)
-            ? written : info.HelpLabel);
+        string? labelKey = graph != null && graph.HelpLabels.TryGetValue(key, out var written)
+            ? written : info.HelpLabel;
+        string category = Text(labelKey);
         site.DisplayName = side is { Name.Length: > 0 } named ? named.Name
             : name.Length > 0 ? name : site.Target.Node;
         site.TypeLabel = typeLabel.Length > 0 ? typeLabel : null;
         site.Category = category.Length > 0 ? category : null;
+        site.CategoryId = TargetRef.CategoryOf(labelKey);
         site.Side = side;
         site.Position = at;
         site.Objective = objective;

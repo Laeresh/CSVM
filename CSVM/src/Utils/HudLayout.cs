@@ -19,6 +19,9 @@ public enum HudElement
 
     /// <summary>The throttle plate.</summary>
     ThrottlePlate,
+
+    /// <summary>The artificial horizon.</summary>
+    HorizonGauge,
 }
 
 /// <summary>Which edge of the reading box, or its centre, an element measures from on one axis.</summary>
@@ -63,7 +66,11 @@ public sealed class HudLayout : IEquatable<HudLayout>
     /// 32:9 reading box is 5120 wide, and nothing placed past that can be on a pane.</summary>
     public const float MaxOffset = 6000f;
 
-    private static readonly string[] ElementWords = { "leftDials", "rightDials", "compassTape", "throttlePlate" };
+    /// <summary>The horizon gauge's own place, the pane's bottom centre, which a layout saved without
+    /// one takes.</summary>
+    public static readonly HudPlacement GaugePlace = new(HudAnchor.Centre, HudAnchor.End, 0f, -8f);
+
+    private static readonly string[] ElementWords = { "leftDials", "rightDials", "compassTape", "throttlePlate", "horizonGauge" };
     private static readonly string[] AnchorWords = { "start", "centre", "end" };
 
     private readonly HudPlacement[] _placements;
@@ -88,7 +95,7 @@ public sealed class HudLayout : IEquatable<HudLayout>
 
     /// <summary>Every element, in the order a layout stores and an editor steps through them.</summary>
     public static IReadOnlyList<HudElement> Elements { get; } =
-        new[] { HudElement.LeftDials, HudElement.RightDials, HudElement.CompassTape, HudElement.ThrottlePlate };
+        new[] { HudElement.LeftDials, HudElement.RightDials, HudElement.CompassTape, HudElement.ThrottlePlate, HudElement.HorizonGauge };
 
     /// <summary>Whether the anchors are the pane's own edges rather than the reading box's. A custom
     /// layout's are, so an element can stand at a wide pane's real edge.</summary>
@@ -100,8 +107,8 @@ public sealed class HudLayout : IEquatable<HudLayout>
     /// <summary>The word the options file names <paramref name="element"/> by.</summary>
     public static string WordOf(HudElement element) => ElementWords[(int)element];
 
-    /// <summary>Reads <see cref="Format"/>'s spelling. False for anything else: a missing or repeated
-    /// element, an unknown word, an offset that is not a finite number within
+    /// <summary>Reads <see cref="Format"/>'s spelling. Only the horizon gauge may be missing.
+    /// False for anything else: a missing or repeated element, an unknown word, an offset that is not a finite number within
     /// <see cref="MaxOffset"/>. A hand-edited layout that fails reads as never saved. Only a custom
     /// layout is stored, so what parses is pane-relative.</summary>
     public static bool TryParse(string? text, out HudLayout layout)
@@ -138,6 +145,9 @@ public sealed class HudLayout : IEquatable<HudLayout>
             placements[element] = new HudPlacement((HudAnchor)x, (HudAnchor)y, dx, dy);
         }
 
+        // ⚠ Keep this: a layout an earlier build saved names no gauge, and refusing it would discard the
+        // player's placement.
+        placements[(int)HudElement.HorizonGauge] ??= GaugePlace;
         var all = new HudPlacement[ElementWords.Length];
         for (int i = 0; i < all.Length; i++)
         {

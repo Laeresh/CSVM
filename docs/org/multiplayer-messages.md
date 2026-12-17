@@ -372,7 +372,9 @@ on a host that is not Ready, then closes. So a guest's View... opens the list re
 
 [Evidence: undecoded] What `$$A$$` 1028 does. It is the likely trigger of the `0x26` send above.
 
-The remake builds this pane over the tab page (`OriginalOutlawList`). Each tick calls
+The remake builds this pane over the tab page (`OriginalOutlawList`). Its Select... stands with the
+other plane rules on a page of the remake's own, Plane Settings (`OriginalPlaneSettings`), which a
+plaque on Mission Options opens, and the list closes back onto that page. Each tick calls
 `DogfightLobby.SetOutlawed`, which starts a new round, clears every Ready and sends `0x5E` to every
 guest at once, so Accept only closes; Cancel restores the opening list the same way. A toggle of
 Outlaw Components either way empties the list as 5044 does: `DogfightLobby.SetOutlawComponents`
@@ -405,12 +407,28 @@ above. The host-owned world's four (AI state, AI fire, a guest's hit claim on an
 event) are minted at `0x45` to `0x48`, below, the clock ping at `0x49`, the lobby's session advert at `0x4A`, the zeppelin path at `0x4B`, a generator's AI launch at `0x4C`, the surface-vehicle patrol at `0x4D`, a positional start at `0x4E`, the lobby's session closed at `0x4F`, and the lobby's co-op flow, co-op pick and co-op seat fit at `0x50` to `0x52`, the Dogfight lobby's options, roster and chat at `0x53` to `0x55`, the lobby's build version at `0x56`, a guest's destructible hit at `0x57`, a cutscene skip at `0x58`, the lobby's co-op wingman at `0x59`, the lobby's co-op film at `0x5A`, the start barrier's word at `0x5B`, a match's death notice at `0x5C`, the lobby's plane build and plane rules at `0x5D` and `0x5E`, the lobby's co-op hangar plane at `0x5F`, the lobby's join password at `0x60`, and the lobby's team action and team list at `0x61` and `0x62`, Capture the Flag's ask and table at `0x63` and `0x64`, Zeppelin
 vs Zeppelin's placed return at `0x65`, the in-flight chat at `0x66`, the original's `0x15` with
 the typist's seat added ("In-flight chat" below), and a stunt race's run report, race clock, racer
-line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), and a host's plane mod set at `0x6E` ("Plane mods" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
+line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), a host's plane mod set at `0x6E` ("Plane mods" below), and a co-op host's career sortie at `0x6F` ("Campaign co-op boards" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
 given, in 24 bytes: the seed as two 32-bit words at 4, the clock's double as two at 12, the seat at
 20 and, at 21, how many seats after it the same machine flies (0 for one pilot, which is the byte a
 one-seat join always carried), then two reserved bytes. The original needs none of the three, because it draws from no shared stream and hands
 out no seat. The ask carries a seat and nothing else: the original's client takes its own
 respawn, while here the host owns every placement and answers the ask with a spawn event.
+
+The remake's `0x0f` is its own 44-byte layout (`Net/NetMessages.cs`, `AircraftStateMessage`): seat
+at 4, a flags byte at 5, the sequence at 6, then position, attitude, velocity, lever and surfaces.
+The flags byte carries bit 0 nitro (the owner's `NitroSystem.Boosting`), bit 1 the headlight and
+bit 2 the owner's `snd_nitro` loop as its own machine plays it (`FlightController.NitroLoop`):
+a person's cockpit sustain, which runs while the boost animation is alive, or a bot's positional
+loop, which the AI arm's calls key. A step that runs no nitro (a wreck, a held seat, a start
+count) sends it clear. The copy sounds its loop while the sampled bit is set, so each edge lands
+within about two steps of the owner's at the 3-step sample cadence. A late sample's
+extrapolation keeps the last sampled bit. Past `RemotePoseBuffer.ExtrapolationCapSeconds`, or on
+a finish screen or start count that steps no pose, the copy stops re-keying, and the loop runs
+down over `NitroSystem.LoopKeyedSeconds`. The `0x45` AI
+state's bit 1 carries the same for a host-flown AI. Boosting alone cannot drive the copy's loop:
+the loop outlives the boost after an engine loss in the boost's first second, and an AI's loop
+follows its arm's calls rather than the flag. A reader masks out the bits it does not know, so an
+older reader reads the rest unchanged.
 
 `0x17` is the one original id the remake widens. The original's twelve bytes carry a clock and a
 reason, which is all a client that runs its own countdown needs. The remake's twenty carry the
@@ -524,8 +542,7 @@ is advanced by that much:
   timed events and codes fire in order (a code the host raised during that time is raised on
   arrival);
 - a one-shot, started that far into its clip, or skipped when the clip is already over;
-- a radio call, whose start delay is shortened by the lateness and which, past it, joins at the
-  line and offset the host's is at.
+- a radio call, which joins at the line and offset the host's is at.
 Particle emitters, light animations and a music cue start at their own beginning on arrival. None
 of them has a position to seek, and none is timed against the rest.
 The shared clock is `Net/NetClockSlew.cs`'s. Its one-way readings are read forward by half the
@@ -548,7 +565,7 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, nitro (48 bytes) |
+| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the owner's sounding nitro loop, as for `0x0f`; a reader masks out the bits it does not know, so an older reader reads the rest unchanged) (48 bytes) |
 | `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes) |
 | `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
@@ -603,7 +620,22 @@ the seat of a guest whose link dropped mid-mission): the host sends it to the gu
 every end removes that aeroplane and tells its players "<name> left", and the mission goes on.
 7 an AI's combat-voice raise (the subject is the ordinal of the AI the line is about, the argument
 packs the trigger in bits 0..7, a broadcast flag in bit 15 and the broadcast's team in bits
-16..31); see "AI voice across the link" below.
+16..31); see "AI voice across the link" below. Codes 8 to 10 are a co-op career sortie's, a remake
+rule with no counterpart in the original: 8 the host's sortie ended (the subject's bits the primary
+met, the captain down, the defended hull or site lost and a quit, the value the sortie's seconds);
+9 a relaunch (the subject the human's seat, the argument the spare's place among the launch's
+spares), a guest's own an ask to the host alone and the host's the grant every guest applies, or
+-1 back for a refused ask; 10 one field of a guest's plane report, guest to host (the subject its
+seat, the argument the field's key, the value its number: armour lost per zone 0 to 3, parts hit 4,
+crash 5, rounds per gun group from 16 and rockets per pylon from 64, both in the plane's loadout
+order). Code 13, a remake rule, is a race seat's presence (the subject the seat, the argument 1 in
+play and 0 gone): the machine flying a pilot handed to spectating with its run over sends 0 as its
+aeroplane leaves the world, and 1 as a new window brings it back; a host applies and relays a
+guest's, and every other machine takes its copy out of the world or back. The host takes from a
+guest only these words, and only for the guest's own seat. Code 14, a remake rule, is a host
+zeppelin's broadside cannon starting its deploy or retract (the subject the zeppelin's placement
+index, the argument the cannon's index in its broadside, the value 1 for a deploy and 0 for a
+retract); a guest plays it on its copy with its own broadside disengaged.
 
 Code 3 goes out at once for a stage change or a kill. A hit that lowers a pool without either is
 held and sent on the seat stream's next tick, one sample per pool however many hits landed, because
@@ -882,7 +914,7 @@ waits in the lobby.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x5B` | Start gate | reliable, guest to host (loaded) and host to guests (hold, start, count, cancel) | word at 4 (loaded 1, start 2, hold 3, count 4, cancel 5), round at 5, the count's players loaded at 6 and players in all at 7 on a count or a hold, 1 at 7 on a loaded word from a build that takes a cancel, 0 elsewhere (8 bytes) |
+| `0x5B` | Start gate | reliable, guest to host (loaded) and host to guests (hold, start, count, cancel, the last also in flight) | word at 4 (loaded 1, start 2, hold 3, count 4, cancel 5), round at 5, the count's players loaded at 6 and players in all at 7 on a count or a hold, 1 at 7 on a loaded word from a build that takes a cancel, 0 elsewhere (8 bytes) |
 
 Each host flight takes a round, 1 to 255, that the flight before it on the same process did not.
 Once its own world is built, the host sends hold under that round to every machine it waits on.
@@ -891,13 +923,32 @@ build (round 0 when no hold has reached it yet), and answers a hold that arrives
 with loaded again. A loaded under another round than the host's opens nothing, and the host
 answers it with hold under its own. A restart binds the next flight on the same link, so a loaded
 from the flight before can reach the new one, and taking it would start the host before that
-guest's new world is built. The host broadcasts start under the round when the last machine
+guest's new world is built. A hold that reaches a guest's lobby before its session binds is handed to
+that session with the rest of the opener. The host broadcasts start under the round when the last machine
 reports, drops, or does not answer within the timeout. A loaded under the round that reaches a
 host already started is answered with a start to that machine alone. A guest takes only a start
 under the round it kept. While a machine holds, its clock takes no step: the
 mission clock, the AI, the director and the world events wait with the aeroplanes, and only the
 link and the clock ping are stepped. The host-owned world therefore sends nothing to a guest
 before that guest's world can apply it, unless the wait gave up on that guest.
+
+**A paint job still on its way.** A machine whose world is built counts itself loaded only once every
+plane it draws wears the job its build names (`Launch/SessionNet.cs`, "Paint jobs" below). Until then a
+guest sends no loaded word and answers no hold, and the host waits on itself as on a guest, serving the
+others meanwhile. A job that arrives is put on its plane behind the load screen. Each machine judges
+its own need and waits at most `NetPaintShare.StartWaitSeconds` (30 s) from the end of its build, so no
+word is added. It waits only for a job that can still come:
+
+- The host waits while a connected guest's plane names the job and that guest is not given up for it.
+- A guest waits for any job its host named, unless its own checks refused it. It is not told when its
+  host gives a job up or cannot get one, and there the 30 seconds end the wait. It then waits for that job again
+  only once the host offers it, so a job that cannot be sent delays one start.
+- Nobody waits for a seat that left, with the rule off, or with Hide Others' Decals on, since no build then names a job.
+
+A plane whose job is still missing at the start flies the whole session in its stand-in. The job goes on
+arriving and is worn from the next build on. A lobby game's next round is a new launch, so it goes the
+same way. A Stunt Race's Restart opens a new window over the same planes, so a stand-in stays until
+the race returns to the lobby. An airframe swap in flight (a mission script, a career captain's spare plane) never carries a received job.
 
 **The waiting line.** A machine whose own world is built keeps its load screen up while it holds,
 and writes "Waiting for other players (n/m)" onto it a letter at a time
@@ -906,7 +957,8 @@ and `m` every human seat still linked; a bot seat loads with its host and is not
 counts its own, and broadcasts count under its round whenever a held tick moves the count, so every
 guest writes the host's numbers; a guest writes the line without a count until the first one
 arrives. None goes out with the hold, since every guest it reaches is still loading and its own
-loaded word moves the count, and a two-seat flight sends none at all: the one loaded word opens it.
+loaded word moves the count, and a two-seat flight sends none unless the host itself still waits for paint: the one loaded word opens it.
+A machine that waits for paint is not counted in and writes the line too, its job coming from another player.
 A host on a build without the count word (0.8.0 and earlier) never sends one, so a newer guest
 under it writes the line without a count for the whole hold. Builds of one MAJOR.MINOR share a
 lobby, so this is the 0.8.0 host with a 0.8.1 guest. An older guest ignores the count word, which
@@ -935,7 +987,7 @@ goes on, and a click on either answer takes it. The original's barrier offers no
 guest's Yes drops its wire and lands it on the games list; the host takes that as a departure, as
 it takes any link dropping, and the others' start goes on. A host's Yes broadcasts cancel under its
 round and lands on its lobby with the wire kept; a guest that hears it, at once or once its own
-build ends, lands on the same lobby. Only the hold is cancellable: a build still running finishes
+build ends, lands on the same lobby. A build still running is not interrupted: it finishes
 first. An older build drops cancel unread, so every loaded word now carries a mark at byte 7, and
 on a cancel the host drops the link of each guest whose loaded word came unmarked; that guest goes
 down its lost-link path to the games list. An older guest still loading at the cancel has sent no
@@ -945,6 +997,17 @@ unmarked loaded word drops its sender's link, so that guest takes the same path 
 build ends rather than holding to `NetStartGate.TimeoutSeconds`. The build version cannot tell
 the two apart, since it carries only MAJOR.MINOR and 0.8.0 and 0.8.1 share 0.8. A guest under an
 older host can still leave; only the host's cancel needs the newer host.
+
+**Leaving a game in flight.** The same cancel word, sent after the release, takes a lobby game back
+to its lobby. A lobby host whose lobby a screen stands on, and whose own exit leaves a Dogfight
+or a stunt race before its end, broadcasts cancel under its round and lands on its lobby's first tab with the wire kept; a guest
+that hears it under its own round lands on the same lobby, its wire kept too, so the lobby keeps
+every player, team and plane for the next launch. The host drops each guest that cannot hear the
+word: one whose loaded word came unmarked (an older build), and one whose latest loaded word named
+no round of the flight (a guest whose gate opened on its timeout before any hold reached it). Such
+a guest goes down its lost-link path to the games list with "Host left the game". A guest reads
+the same line when its host closes its window, loses its link or closes the network from the
+lobby. A guest that leaves through its own pause sheet leaves alone. The call is the remake's own.
 
 ## Stunt race
 
@@ -1061,8 +1124,9 @@ live leaderboard line. A run it had in progress stops, nothing more counts for i
 window leaves it out. Only a mid-race leave marks the racer: a guest that flew the whole window and
 leaves from the ended race's board keeps an unmarked row, since the host marks nobody once the race
 has ended. A race left with one pilot runs on to the window's end, since a race builds no
-Dogfight match and so has no "fewer than two pilots" ending. The host leaving mid-race closes its
-door, which ends every guest's flight as a Dogfight's host leaving does.
+Dogfight match and so has no "fewer than two pilots" ending. The host leaving mid-race calls the
+race off, which takes every machine back to the lobby as a Dogfight's host leaving does ("Leaving a
+game in flight" above).
 
 **The lobby.** The host's board names its exit Lobby. Taken from an ended race it sends a lobby call
 and lands the host on the lobby's Game Scores, its door kept; each guest's launcher follows the call
@@ -1275,22 +1339,25 @@ The remake follows the original where it speaks and fills in what DirectPlay did
 
 ### Campaign co-op boards
 
-A co-op guest follows the host's boards through seven more lobby messages, minted at `0x50` to
-`0x52`, `0x59`, `0x5A`, `0x5F` and `0x6B` since the original has no campaign across a link. None
-reaches a session.
+A co-op guest follows the host's boards through eight more lobby messages, minted at `0x50` to
+`0x52`, `0x59`, `0x5A`, `0x5F`, `0x6B` and `0x6F` since the original has no campaign across a link.
+None reaches a session.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x50` | Co-op flow | reliable, host to each guest | screen at 4 (unknown 0, cabin 1, briefing 2, flight check 3, in mission 4, debrief 5), mission sequence at 5, round at 6, the guest's player number at 7, Ready mask by player number at 8, humans at 9, host's campaign progress at 10, flags at 11 (bit 0 won), hangar airframe mask at 12, the host's own seats at 14, how many seats after its player number the guest was given at 15 (0 for one), objectives mask at 16, cash at 20 (24 bytes) |
+| `0x50` | Co-op flow | reliable, host to each guest | screen at 4 (unknown 0, cabin 1, briefing 2, flight check 3, in mission 4, debrief 5), mission sequence at 5, round at 6, the guest's player number at 7, Ready mask by player number at 8, humans at 9, host's campaign progress at 10, flags at 11 (bit 0 won, bit 1 a career host allows its guests' requests on its Hangar, Crew and Market), hangar airframe mask at 12, the host's own seats at 14, how many seats after its player number the guest was given at 15 (0 for one), objectives mask at 16, cash at 20 (24 bytes) |
 | `0x51` | Co-op pick | reliable, guest to host | round at 4, flags at 5 (bit 0 Ready, bit 1 left the flight, bits 2 to 4 the pilot voice's place in the Voice list plus one, 0 for none, bits 5 and 6 the seat's place among its machine's own, bit 7 another seat's pick follows), airframe row at 6 ("Plane mods" above), the picked plane at 7 (0 none, `0xFF` the stock Devastator, else its place in the host's hangar plus one), the fit at 8, the player name at 20 (40 bytes, zero-padded; 60 bytes) |
 | `0x52` | Co-op seat fit | reliable, host to each guest | seat at 4, three reserved bytes, the fit at 8 (20 bytes) |
 | `0x59` | Co-op wingman | reliable, host to each guest | wingman airframe at 4 (`0xFF` none), three reserved bytes, the fit at 8 (20 bytes) |
 | `0x5A` | Co-op film | reliable, host to each guest | ordinal at 4, playing at 5, film at 6 (chapter 1, closing 2), chapter at 7 (8 bytes) |
 | `0x5F` | Co-op hangar plane | reliable, host to each guest | the plane's place in the hangar at 4, the hangar's plane count at 5, the seat holding it at 6 (`0xFF` none), airframe at 7 (a mod plane's parent; its build names the mod's row), flags at 8 (bit 0 a custom build), the stored fit at 9, the 26 build bytes and 16-byte build name as `0x5D`'s at 21, the plane's name in 33 bytes at 63 (96 bytes) |
 | `0x6B` | Co-op persisted object | reliable, host to each guest | chapter at 4, flags at 5 (bit 0 destroyed, bit 1 the launch's first word), the capturing story position as a signed 16-bit word at 6 (-1 for none), the gamez node index at 8 (-1 for the one word of an empty log), health as a float at 12 (16 bytes) |
+| `0x6F` | Co-op career sortie | reliable; a launch, a draft, a saved career and a debrief host to each guest, a pick and a request guest to host | round at 4, kind at 5 (0 launch, 1 draft, 2 pick, 3 saved, 4 debrief, 5 request), then a 16-bit byte count and that many bytes of UTF-8 JSON (`Session/Career/CareerCoop.cs`), at most 65535 bytes in all. A launch is the host's career launch spec before the opener (a Legends story mission adds its `cm_sequence` position as `legends`); a guest flies it only under the round its flow names. A draft is the host's sortie draft while its briefing or flight check shows: the career packed (gzip, base64), every seat's settled pick, the host's name, and each seated guest's player number, seat, name, Ready mark, last settled pick count and refusal. A pick is a guest's own seat's plane, guns, pylons and pilot with a count that rises on each change. A saved career is the host's career packed as the draft packs it, sent once per save to every guest on any board and once to a guest that joins later, about 7 KB for a new career and 9 KB at day 151; the guest's logbook browses it read-only (G68). A request is one press of a guest the host allows (`0x50` flags bit 1) on its Hangar, Crew or Market tab: `verb`, the career operation's name, `args`, its whole-number arguments, `text`, a rocket's weapon id or null, and `stamp`, the FNV-1a hash of the saved career text the guest pressed on, about 80 bytes. The host queues up to 32 from its seated guests, drops them on a new round or a closed door, and applies each through its own career's operation of that name, refusals included. It refuses every request while its switch is off, and one whose stamp is not its current career's; the guest's copy never changes, and the host's next saved word carries the result to every guest. Builds share a lobby only on one MAJOR.MINOR (`BuildVersionMessage`), so kind 5 and flags bit 1 must not reach a patch release of a minor that lacks them. A debrief is the report the host's debrief shows (`outcome`, `objectives`, `flight` as `[line]` or `[line, guest]` with the player number whose plane the line reports, `bill` and `results` as `[title, value]`), about 0.7 to 1.1 KB. While the host's chart stands it adds `chart`: the flown contract's `contract` id and `seed` (none for a Legends act), `downs` as `[x, z]` where each enemy fell, `ambush` as `[x, z]` when one came in, and `stamps`, each objective's met mark in order, about 0.1 KB and up to 25 bytes a down (G70). It is sent on the debrief board under its round and again under a new round even when its text repeats; a guest opens it only under the round its flow names, its own planes' lines first (G69) |
 
 A fit is twelve bytes: the four gun slots' ammunition, then the eight ordnance cells, one byte
 each, each the profile's stored value plus one so that zero reads as unset (stock).
+
+A career host's guest (phase 6 C23) follows the host's briefing and flight check on the host's own career, opened unsaved from the draft word. It picks its own seat's plane, ammunition and pilot, and each change goes to the host as a pick at once, before READY, so several players changing at once never clash. The host settles each pick as it arrives: the first player to take a plane, and the first seat to take a pilot, holds it, and a later pick of it is refused ("Another seat flies that plane"), every seat unchanged and the refusal named on the next draft. A plane an AI wingman flies is held by no player, so a guest's pick of it swaps the two planes as the host's own pick does, each seat keeping its pilot. The draft goes to every guest on each change, and its settled picks replace the guest's own. A plane the captain or another guest flies, or a pilot another seat names, is greyed on a guest's lists with the holder's name. READY is the campaign pick's Ready bit (`0x51`) and nothing more; a guest's change after it clears it, and the host's LAUNCH waits for every guest to be Ready.
 
 Every co-op seat picks its own plane from the host's hangar, and no two seats fly one plane, a
 plane counting once by name as the flight check's "Pilot and Wingman must fly different planes."
@@ -1381,7 +1448,13 @@ session.
 | `0x54` | Dogfight roster | reliable, host to each guest | round at 4, row count at 5, the reading guest's own row at 6, how many seats its machine was given at 7 (its rows side by side from its own, 0 from a host a patch older reading as one), then sixteen rows of 60 bytes: flags (bit 0 Ready, bit 1 host, bit 2 team captain, bit 3 a host's bot, bits 4 and 5 its tier: novice 0, veteran 1, ace 2), airframe row ("Plane mods" above; `0xFF` a bot's Random plane, drawn by the host at launch, or a person whose pick the host has not heard), team number (0 for none), one reserved byte, the name in 40 bytes, the picked custom plane's name in 16 bytes (empty on a stock plane), which the host has from the guest's plane build (968 bytes). A reader refuses a tier of 3, tier bits on a person's row, and a bot row marked host or captain |
 | `0x55` | Lobby chat | reliable, guest to host and host to each guest | the speaker's name in 40 bytes at 4, the line in 84 bytes at 44 (128 bytes) |
 | `0x5D` | Plane build | reliable, guest to host (each of its seats' picks) and host to each guest (every seat, at launch) | seat at 4 (a guest's own seat from `0xFF` for its first down to `0xFC` for its fourth, a launch seat below `0xFC`), flags at 5 (bit 0 custom), then 26 bytes: airframe (a mod's parent), engine, four armour presses (nose, tail, left, right), left and right hardpoints, four gun calibres (5 empty), twin mask, paint pattern, three colours, three shades, three decals, the plane mod's airframe row (0 for none), two spare; the name in 16 bytes (48 bytes) |
-| `0x5E` | Plane rules | reliable, host to each guest | round at 4, flags at 5 (bit 0 Allow Custom Planes, bit 1 Outlaw Components), the outlaw list in the original's five-byte packing at 6, one reserved byte (12 bytes) |
+| `0x5E` | Plane rules | reliable, host to each guest | round at 4, flags at 5 (bit 0 Allow Custom Planes, bit 1 Outlaw Components, bit 2 the remake's Allow Custom Decals and bit 3 its Allow Custom Paint, both clear by default), the outlaw list in the original's five-byte packing at 6, one reserved byte (12 bytes) |
+| `0x70` | Plane decal | reliable, beside `0x5D`: guest to host (its own seats only) and host to each guest (every seat, at launch, under Allow Custom Decals) | seat at 4 as `0x5D` spells it, decal slot at 5 (nose 0, tail 1, wing 2), part at 6, part count at 7 (1 to 5), then up to 60,000 bytes of the slot's deflated 256x256 RGBA8 pixels. The parts precede the slot's `0x5D`, which takes the whole picture; one that is out of order, oversized or does not inflate to exactly 262,144 bytes drops that slot to its stock decal, logged once per peer. Co-op sends none (`Net/NetDecalMessages.cs`) |
+| `0x71` | Plane paint | reliable, before `0x5D`, under Allow Custom Paint | the seat byte of the `0x5D` it precedes at 4, the paint job's content hash at 5 (32 bytes). `0x5D` takes it as its paint job |
+| `0x72` | Paint wanted | reliable, guest to host | 1 or 0 at 4: whether the guest takes paint. It is sent after rules that allow paint, and again when the guest hides or shows others' decals |
+| `0x73` | Paint offer | reliable, either way | a hash at 4 (32 bytes), the packed size at 36 (32-bit, 1 to 8,388,608) |
+| `0x74` | Paint ask | reliable, on the paint channel, either way | a hash at 4, the part at 36 (16-bit) |
+| `0x75` | Paint part | reliable, on the paint channel, either way | a hash at 4, the part at 36, then 4096 bytes of the job's zip, fewer in the last part |
 | `0x6D` | Stunt Race course | reliable, host to each guest | round at 4, then four strings, each a 16-bit byte count and that many bytes of UTF-8: the chapter, the name (the file's stem, empty for the Danger Zones), `Course.Hash` and the course file's JSON (at most 65535 bytes in all) |
 
 Any option change advances the round and clears every Ready, the host's own included, so a player
@@ -1431,6 +1504,48 @@ the original does not. An outlawed
 ammunition or rocket refuses Ready once and resets the fit, as the original does; the hardpoint
 counts are kept, since the pylons stay empty either way. A co-op launch sends the host's own custom
 planes, and its guests fly stock.
+
+**Paint jobs** (`Net/NetPaintShare.cs`, `Mech3/ReceivedPaint.cs`). Under Allow Custom Paint a guest offers its own
+jobs to the host, and the host offers each job being flown to each guest that wants paint. The receiver
+asks part by part for what neither its memory nor its cache holds, so a job crosses each link once,
+whoever flies it, and an offer for a job already there is dropped. Parts ride a channel of their own,
+the highest in `Net/NetChannels.cs`, with at most eight asked for at a time. One machine sends
+512 KB a second until the flight starts, the load screen included, and 64 KB a second in flight, to all its peers together.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Packed size | 8 MB | the offer is not read |
+| Texels, names, hash, pictures | [paint-jobs.md](../formats/paint-jobs.md#evidence--limits) | the job is refused |
+| Refused jobs of one peer | 3 | it is asked for no more |
+| Bytes taken from one guest, from a host | 64 MB, 256 MB | it is asked for no more |
+| Silence during a job | 15 s, three times | the source is given up, and another with the same job is asked |
+| A guest's pace to its host | 15 s plus the size at 8 KB a second | as above |
+| Bytes sent to one peer for one job | about three times its size | later asks are dropped |
+
+Without the rule none of these messages is sent, and a build names the stand-in pattern. A machine still draws its own
+seats in their jobs, from its own copy of the pick (`DogfightLobby.SeatPlane`).
+
+A host takes an offer only for a job that guest's own seats wear, and a guest hears paint from its host
+alone. A part that is out of turn, of another length or not asked for is dropped.
+
+`0x5D` itself is unchanged, and a host names jobs only to a guest that sent `0x72`. A build without
+these messages never sends it and never sets the rules' bit, so the two ends share a lobby and the
+planes wear their stand-ins. The messages ship in a minor release.
+
+A job may say for which model's texture layout a skin was painted ([paint-jobs.md](../formats/paint-jobs.md#the-layout-of-a-skin)).
+Each machine compares that with its own model of the plane, and a skin that does not fit wears the sender's pattern there. No
+message tells the others. A build that knows these messages but not that field refuses the job, and shows the stand-in.
+
+A host in flight sends the plane rules to a guest that joins meanwhile. The guest waits in the lobby as before, and takes the jobs
+being flown while it waits. A co-op launch names no paint job, so one shows only on the machine that has it.
+
+The original weighs a build only on the hangar's purchase screen, so a custom plane over its
+airframe's weight capacity is refused at Ready by a remake-only rule (`PlaneRefusal.Overweight`),
+after the outlaw checks and with the hangar's 1227 "OVERWEIGHT" after 10514. Both ends price the
+build the wire carries with the hangar's own economy (`HangarEconomy.Price`), its mod resolved
+through the session's `NetModSet`, so the host does not take the guest's word. A stock seat is never
+weighed: every one of the eleven stock builds is within capacity. A build saved over capacity is
+refused, not rewritten; the hangar shows it OVERWEIGHT and the player lightens it there.
 
 The original seats no bot in a multiplayer match, so how the outlaw list binds a host's bots is a
 remake-only rule: it binds them as it binds the people. A bot's hand-set airframe is refused when

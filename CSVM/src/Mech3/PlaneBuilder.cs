@@ -29,8 +29,8 @@ public sealed class PlaneBuilder
     /// <summary>The fixed head-pitch offset <c>FUN_0042d980</c> applies about the same axis as
     /// elevation, in both first-person views: −4.70° = −0.08203 rad (bit pattern
     /// <c>0xbda7ff58</c>). Not head-look, a constant tilt baked into the view build. The camera
-    /// reads it with <see cref="CockpitCameraOffset"/>, and the interior mount carries the same
-    /// tilt so the gunsight stays on the guns. Decode: docs/org/cameraViews.md.</summary>
+    /// reads it with <see cref="CockpitCameraOffset"/>. The interior mount never carries it
+    /// (<see cref="InteriorMount"/>). Decode: docs/org/cameraViews.md.</summary>
     public const float HeadPitchOffsetRad = -0.08203f;
 
     // TUNE, Enhanced only: metres the airframe reads the sun's shadow map out along its normal
@@ -98,11 +98,15 @@ public sealed class PlaneBuilder
     // A flat body cockpit's twin material copies, by the airframe material each copies.
     private readonly Dictionary<ShaderMaterial, ShaderMaterial> _flatCopies = new();
     private SceneBuilder? _stereoBodyScene;
+    // The surfaces that wear a paint of their own, over every tree this builder drew.
+    private SurfaceCopies? _copies;
+    private List<BodyTwin>? _flatBody;
     private PaintScheme? _scheme;
     private PatternLibrary _patterns;
     private PlanePainter? _painter;
     private string? _skinPrefix;
-    private ModTint? _tint;
+    private string? _node;
+    private AirframeLivery? _livery;
     private ShaderMaterial? _flareMaterial;
 
     /// <param name="spinningProps">Spins the blur layers instead of the static disc; implies damage panels.</param>
@@ -148,6 +152,10 @@ public sealed class PlaneBuilder
         _withCockpitInterior = cockpitInterior;
         _withDockingHook = dockingHook;
     }
+
+    /// <summary>Whether the plane's surfaces are divided from the start, for one whose paint job may arrive
+    /// once everything hangs on its meshes (<see cref="Repaint"/>).</summary>
+    public bool ReserveCopies { get; init; }
 
     /// <summary>The paint applied to this build, once <see cref="Build"/> has resolved the
     /// aircraft's skin prefix, null when built unpainted.</summary>
@@ -218,9 +226,8 @@ public sealed class PlaneBuilder
     public IReadOnlyList<BodyTwin> StereoBody => _stereoBody;
 
     /// <summary>Where the eye sits in <see cref="CockpitInterior"/>'s own units: the
-    /// <c>cockpit_camera</c> marker's numbers under the stereo path, the interior's origin on every
-    /// other build. The flat view keeps the origin and its tilt (docs/org/cameraViews.md, "Where the
-    /// eye sits in the interior").</summary>
+    /// <c>cockpit_camera</c> marker's numbers, on both paths (docs/org/cameraViews.md, "Where the
+    /// eye sits in the interior"). Zero before <see cref="Build"/> runs.</summary>
     public Vector3 InteriorEye { get; private set; }
 
     /// <summary>The interior's own textured materials paired with the texture each resolved from,
@@ -264,35 +271,30 @@ public sealed class PlaneBuilder
     public static bool IsDockingHook(string name) =>
         name.EndsWith("_hook", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The stereo interior's mount: untilted, at <paramref name="metresPerUnit"/>, with the
-    /// interior's point at the marker's numbers standing on the marker. The original draws
+    /// <summary>The interior's mount, flat and stereo alike: untilted, at <paramref name="metresPerUnit"/>,
+    /// with the interior's point at the marker's numbers standing on the marker. The original draws
     /// <c>cockpit1</c> unscaled under the plane root with the first-person camera. Its eye in the
-    /// interior is therefore the marker read in interior units. Engine-free, so it unit-tests.</summary>
-    public static Transform3D StereoMount(Vector3 marker, float metresPerUnit) =>
+    /// interior is therefore the marker read in interior units. Engine-free, so it unit-tests.
+    /// Decode: docs/org/cameraViews.md, "Where the eye sits in the interior".</summary>
+    public static Transform3D InteriorMount(Vector3 marker, float metresPerUnit = InteriorScale) =>
         new(Basis.Identity.Scaled(Vector3.One * metresPerUnit), marker - (marker * metresPerUnit));
 
-    /// <summary>The flat interior's mount: the interior's origin, the flat eye, on the marker, at
-    /// <paramref name="metresPerUnit"/> and the <see cref="HeadPitchOffsetRad"/> tilt. Engine-free, so
-    /// it unit-tests. Decode: docs/org/cameraViews.md, "Where the eye sits in the interior".</summary>
-    public static Transform3D FlatMount(Vector3 marker, float metresPerUnit = InteriorScale) =>
-        new(new Basis(Vector3.Right, HeadPitchOffsetRad).Scaled(Vector3.One * metresPerUnit), marker);
-
-    /// <summary>A transform in <c>cockpit1</c>'s own frame carried through <see cref="FlatMount"/>
-    /// into the plane frame: where the flat view shows that pose. <see cref="InteriorFromPlane"/> is
+    /// <summary>A transform in <c>cockpit1</c>'s own frame carried through <see cref="InteriorMount"/>
+    /// into the plane frame: where the cockpit view shows that pose. <see cref="InteriorFromPlane"/> is
     /// its inverse.</summary>
     public static Transform3D InteriorToPlane(Transform3D interior, Vector3 marker, float metresPerUnit = InteriorScale) =>
-        FlatMount(marker, metresPerUnit) * interior;
+        InteriorMount(marker, metresPerUnit) * interior;
 
     /// <summary>A plane-frame transform read in <c>cockpit1</c>'s own frame through
-    /// <see cref="FlatMount"/>, the inverse of <see cref="InteriorToPlane"/>.</summary>
+    /// <see cref="InteriorMount"/>, the inverse of <see cref="InteriorToPlane"/>.</summary>
     public static Transform3D InteriorFromPlane(Transform3D plane, Vector3 marker, float metresPerUnit = InteriorScale) =>
-        FlatMount(marker, metresPerUnit).AffineInverse() * plane;
+        InteriorMount(marker, metresPerUnit).AffineInverse() * plane;
 
     /// <summary>A flat body cockpit's airframe twins for the cockpit pass, each hidden under <paramref name="panel"/>
     /// (<see cref="BodyTwins.Flat"/>), outside the <paramref name="hide"/> subtrees. <see cref="Repaint"/> reaches
     /// their material copies. Call it before stores hang, which then get none.</summary>
     public List<BodyTwin> FlatBody(Node3D built, Node3D panel, IEnumerable<string> hide) =>
-        BodyTwins.Flat(built, panel, hide, _flatCopies);
+        _flatBody = BodyTwins.Flat(built, panel, hide, _flatCopies);
 
     /// <summary>Builds the subtree rooted at the named node (e.g. "player_bhawk"), with the model
     /// pack's <c>rig.json</c> for that node applied (<see cref="PlaneRigPatch"/>). Throws
@@ -309,6 +311,7 @@ public sealed class PlaneBuilder
         _scene.OwnMeshes = ModAirframes.MeshesFor(rootName);
         int replacedBefore = _scene.ReplacedMeshCount;
         var built = _scene.BuildSubtree(root, Skip)!;
+        CopiesOf(root).Wear(built, _scene, placed: true, _painter);
         if (_scene.ReplacedMeshCount > replacedBefore)
         {
             Log.Info("world", $"HD models: {_scene.ReplacedMeshCount - replacedBefore} mesh instance(s) of {rootName} drawn from {(_scene.OwnMeshes != null ? "its mod's plane.glb" : "the model pack")}");
@@ -390,7 +393,11 @@ public sealed class PlaneBuilder
         int replacedBefore = _scene.ReplacedMeshCount;
         var built = _scene.BuildSubtree(found.Value.Node, _ => false);
         if (built != null)
+        {
             built.Transform = found.Value.Acc;
+            CopiesOf(root).Wear(built, _scene, placed: true, _painter);
+        }
+
         if (_scene.ReplacedMeshCount > replacedBefore)
         {
             Log.Info("world", $"HD models: {_scene.ReplacedMeshCount - replacedBefore} wreck piece mesh(es) of {rootName} drawn from the model pack");
@@ -407,16 +414,64 @@ public sealed class PlaneBuilder
     {
         _scheme = scheme;
         _painter = scheme != null && _skinPrefix != null
-            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _tint)
+            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery, _node == null ? null : PaintModel.Under(scheme, _gamez, _textures, _node))
             : null;
         _scene.Repaint();
         _interiorScene?.Repaint();
         _stereoBodyScene?.Repaint();
+        _copies?.Repaint(_painter);
         foreach (var (original, copy) in _flatCopies)
         {
             copy.SetShaderParameter("albedo_tex", original.GetShaderParameter("albedo_tex"));
         }
+
+        foreach (var (original, twin) in _flatBody ?? new List<BodyTwin>())
+        {
+            if (GodotObject.IsInstanceValid(twin) && GodotObject.IsInstanceValid(original) && twin.Mesh != original.Mesh)
+                BodyTwins.Dress(twin, original, _flatCopies);
+        }
     }
+
+    /// <summary>Takes an area of a skin, or of a surface's copy, from <see cref="PaintScheme.SurfacePaint"/> again, for a paint
+    /// that changes as it is painted. A copy may have come or gone since. ⚠ Cheap only with
+    /// <see cref="PaintScheme.DividesSurfaces"/>, and the exterior alone follows.</summary>
+    public void Follow(string skin, string? surface, PaintArea area)
+    {
+        if (_painter?.Follow(skin, surface, area) == true)
+        {
+            _copies?.Repaint(_painter);
+        }
+    }
+
+    /// <summary>The triangles of the plane <see cref="Build"/> made last, for <see cref="PaintedPlane"/>. Call it before
+    /// anything turns a propeller or a rudder. They do not depend on the paint, so once per build will do.
+    /// ⚠ Main thread. It reads textures back from the renderer.</summary>
+    public IReadOnlyList<DrawnTriangle> DrawnTriangles() => _copies?.Drawn() ?? new List<DrawnTriangle>();
+
+    /// <summary>Draws the plane without some of the last <see cref="DrawnTriangles"/>, flagged by their number, or whole again for
+    /// null. Paint follows on what is left. ⚠ For the paint editor's still plane alone: it changes the meshes.</summary>
+    public void Hide(bool[]? triangles) => _copies?.Hide(triangles, _painter);
+
+    // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
+    internal static bool LeavesOutside(string name) =>
+        SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));
+
+    /// <summary>The triangles of the undamaged outside where a pack or a mod draws any of it, else null. It builds without a
+    /// rig, a cockpit or paint, for <see cref="PaintModel"/>, on a builder used for nothing else.</summary>
+    internal IReadOnlyList<DrawnTriangle>? Bare(GameZNode root)
+    {
+        _scene.HdAirframe = root.Name;
+        _scene.OwnMeshes = ModAirframes.MeshesFor(root.Name);
+        if (_scene.BuildSubtree(root, Skip) is not { } built)
+            return null;
+        CopiesOf(root).Wear(built, _scene, placed: true, null);
+        var drawn = _scene.ReplacedMeshCount > 0 ? DrawnTriangles() : null;
+        built.Free();
+        return drawn;
+    }
+
+    /// <summary>The file's own picture for a texture <see cref="Bare"/> met, or null.</summary>
+    internal ImageTexture? OwnTexture(string texture) => _scene.FileTexture(texture);
 
     // ⚠ Blur disc textures must alpha-blend, never scissor: their alpha peaks around 26%,
     // which a scissor cutout erases outright.
@@ -452,13 +507,15 @@ public sealed class PlaneBuilder
         name.EndsWith("_h", StringComparison.OrdinalIgnoreCase)
         && IsDamagePanel(name[..^2], out bool cockpit) && !cockpit;
 
+
     // The painter can only be built once the aircraft's root is known, its skin prefix is
     // read off the model's own material names. Built on the first Build/BuildDestroyed call
     // and reused, so both share one painted-texture cache.
     private void EnsurePainter(GameZNode root)
     {
+        _node = root.Name;
         _skinPrefix ??= PlanePainter.PrefixFor(_gamez, root);
-        _tint ??= ModAirframes.TintFor(root.Name);
+        _livery ??= AirframeLivery.For(root.Name);
         if (_scheme == null || _painter != null)
             return;
         if (_skinPrefix == null)
@@ -466,9 +523,11 @@ public sealed class PlaneBuilder
             Log.Info("world", $"[paint] {root.Name}: no <prefix>_noselogo/_taillogo/_winglogo material, building unpainted");
             return;
         }
-        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _tint);
+        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery, PaintModel.Under(_scheme, _gamez, _textures, root.Name));
         Log.Info("world", $"[paint] {root.Name} ({_skinPrefix}): {_scheme}{(_painter.PatternMissesAircraft ? $", pattern '{_scheme.FolderName}' ships no {_skinPrefix} skins, decals only" : "")}");
     }
+
+    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root, () => PaintModel.SurfacesOf(_gamez, _textures, root)) { Reserved = ReserveCopies };
 
     // The airframe's builder, and a stereo body cockpit's second one, whose twins the stereo interior lifts.
     private SceneBuilder AirframeScene(bool raceGhost, bool stereo) =>
@@ -480,6 +539,7 @@ public sealed class PlaneBuilder
             // The race ghost keys the airframe alone; the interior is the owner's view and never fades.
             RaceGhostShader = raceGhost,
             XrPreciseInterior = stereo,
+            PaintsPackSurfaces = true,
         };
 
     // Hides and re-skins the wingtip flares (WingLights.cs), and in the same walk collects
@@ -528,11 +588,10 @@ public sealed class PlaneBuilder
             CollectWingFlares(child, rig);
     }
 
-    // Builds the interior on its own pass, since the depth bias must know the mount scale. The flat
-    // eye is cockpit1's origin, mounted on the cockpit_camera marker where FirstPersonPose stands.
-    // ⚠ The flat mount also carries the head-pitch tilt, which nearly puts the sight on the guns.
-    // Untilted, that sight rides 3.9° above the nose axis. Head-look is never applied to it.
-    // The stereo interior takes the original's eye instead (StereoMount), which needs no tilt.
+    // Builds the interior on its own pass, since the depth bias must know the mount scale. Both paths
+    // take the original's eye (InteriorMount), the marker's numbers on the marker, untilted.
+    // ⚠ Never tilt the mount or put cockpit1's origin on the eye. Seen from there, the sight sits up
+    // to 15.7° high and 10° aside of the guns. Head-look is never applied to the mount.
     private void MountCockpitInterior(Node3D built, GameZNode root)
     {
         if (!_withCockpitInterior || _interiorScene == null)
@@ -575,7 +634,7 @@ public sealed class PlaneBuilder
             _interiorScene.NoShadowReceive = body;
             if (body)
             {
-                // A body cockpit is real scale: its dials take the flat mount's bias, never the VR factor's.
+                // A body cockpit is real scale: its dials take the unfactored bias, never the VR factor's.
                 _interiorScene.DepthBiasScale = 1f / InteriorScale;
             }
             int replacedBefore = _interiorScene.ReplacedMeshCount;
@@ -590,12 +649,11 @@ public sealed class PlaneBuilder
             {
                 Log.Info("world", $"HD models: {_interiorScene.ReplacedMeshCount - replacedBefore} cockpit interior mesh instance(s) of {root.Name} drawn from the model pack");
             }
-            InteriorEye = xr ? CockpitCameraOffset : Vector3.Zero;
-            n3d.Transform = xr
-                ? StereoMount(CockpitCameraOffset, _interiorScale)
-                : FlatMount(CockpitCameraOffset, _interiorScale);
+            InteriorEye = CockpitCameraOffset;
+            n3d.Transform = InteriorMount(CockpitCameraOffset, _interiorScale);
             n3d.Visible = false; // shown only while a first-person view is on the screen
             ParkInteriorStates(n3d);
+            CockpitInstruments.Mount(n3d, AirframeRegistry.Shared.StockNodeOf(root.Name), _interiorScene);
             // The dials stand proud of the panel, so their sun shadow lands on it. Set before the
             // transplant, which moves these nodes with their setting.
             if (CockpitTransplant.FindNamed(n3d, "gauges") is { } gauges)
@@ -608,12 +666,14 @@ public sealed class PlaneBuilder
                 ReplacedPlateTriangles += CockpitPlate.CutReplaced(n3d, InteriorMaterials);
             }
 
+            // After the plate is cut: a split mesh carries the same meta as a model pack's.
+            CopiesOf(root).Wear(n3d, _interiorScene, placed: false, _painter);
             built.AddChild(n3d);
             CockpitInterior = n3d;
             if (body)
             {
-                // The flat mount on both paths, so one rig puts each dial at one place on the body.
-                CockpitPanel = CockpitTransplant.Build(n3d, Cockpit!, FlatMount(CockpitCameraOffset),
+                // The unfactored mount on both paths, so one rig puts each dial at one place on the body.
+                CockpitPanel = CockpitTransplant.Build(n3d, Cockpit!, InteriorMount(CockpitCameraOffset),
                     CockpitTransplant.GlassFrame(GunsightReticle.Find(_gamez, node)), InteriorMaterials, out var glassCarried);
                 built.AddChild(CockpitPanel);
                 if (xr)
@@ -692,6 +752,7 @@ public sealed class PlaneBuilder
 
         _stereoBody.AddRange(BodyTwins.Stereo(built, copy, _stereoBodyScene, Cockpit!.Hide, CockpitPanel!));
         copy.Free();
+        CopiesOf(root).WearTwins(_stereoBody, _stereoBodyScene, _painter);
         Log.Info("world", $"cockpit: {_stereoBody.Count} airframe mesh(es) twinned for the stereo interior");
     }
 

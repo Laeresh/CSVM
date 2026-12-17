@@ -161,6 +161,70 @@ public class StuntRaceTests
     }
 
     [Fact]
+    public void ALapRacesBoardReadsTheLapFlownOfItsLaps()
+    {
+        var race = new StuntRace(600f, 2) { Laps = 2 };
+        var a = race.Add(0, "Bloodhawk");
+        race.BeginOpening(0f);
+        Assert.Equal("0/2", RaceRows.RunsText(a, race.Laps));
+        race.RunStarted(0);
+        race.ZoneCleared(0, 0, 1f);
+        race.ZoneCleared(0, 1, 10f);
+        Assert.Equal("1/2", RaceRows.RunsText(a, race.Laps));
+        race.ZoneCleared(0, 0, 20f); // the first zone again closes lap 1
+        race.ZoneCleared(0, 1, 30f);
+        Assert.Equal("2/2", RaceRows.RunsText(a, race.Laps));
+        race.ZoneCleared(0, 0, 40f);
+        race.RunFinished(0, 40f);
+
+        Assert.Equal(2, a.LapsDone);
+        Assert.Equal("2/2", RaceRows.RunsText(a, race.Laps));
+        Assert.Equal("Lap", RaceRows.RunsTitle(race.Laps));
+        Assert.Equal("1/1", RaceRows.RunsText(a, 1)); // ABLE-TO-FAIL CONTROL: a time trial's runs
+
+        // The lap count crosses the wire in the line's spare word.
+        var line = new Net.RaceStandingMessage(0, 0, false, true, 1, 1, 40f, 40f, 2, 2, new[] { 1f, 10f }, lapsDone: 2);
+        var bytes = new byte[line.Size];
+        line.Write(bytes);
+        Assert.True(Net.RaceStandingMessage.TryRead(bytes, out var read));
+        Assert.Equal(2, read.LapsDone);
+    }
+
+    [Fact]
+    public void ALapRacesFirstFinishStartsTheFinalRunAsTimeUpDoes()
+    {
+        foreach (bool laps in new[] { true, false })
+        {
+            var race = new StuntRace(600f, 1) { FirstFinishStartsFinal = laps };
+            race.Add(0, "Bloodhawk");
+            var b = race.Add(1, "Kestrel");
+            race.BeginOpening(0f);
+            race.RunStarted(0);
+            race.RunStarted(1);
+            Advance(race, 90f);
+            race.ZoneCleared(0, 0, 90f);
+            race.RunFinished(0, 90f);
+            if (!laps)
+            {
+                // ABLE-TO-FAIL CONTROL: a time trial's first finish leaves the window open.
+                Assert.Equal(StuntRacePhase.Open, race.Phase);
+                continue;
+            }
+
+            Assert.Equal(StuntRacePhase.FinalRun, race.Phase);
+            Assert.Equal(StuntRace.FinalRunCap, race.FinalRunLeft, 3);
+            Assert.False(race.MayStartRun);
+            Assert.False(race.MayRespawn);
+            Advance(race, StuntRace.FinalRunCap - 1f);
+            Assert.Equal(StuntRacePhase.FinalRun, race.Phase);
+            race.ZoneCleared(1, 0, 209f);
+            race.RunFinished(1, 209f);
+            Assert.Equal(209f, b.BestTime);
+            Assert.True(race.Ended);
+        }
+    }
+
+    [Fact]
     public void TheFinalRunEndsAtTheCapAndARunStillGoingThenDoesNotCount()
     {
         var race = new StuntRace(1f, 3);

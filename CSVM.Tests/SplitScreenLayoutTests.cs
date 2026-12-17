@@ -1,5 +1,7 @@
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 using Xunit;
 
@@ -74,7 +76,7 @@ public class SplitScreenLayoutTests
 
         // A band of its own: off the world's layer 1, the zone gate, both sun layers and every
         // other per-seat band.
-        uint taken = 1u | ZoneGate.LayerBand | SplitScreen.SunLayer | SplitScreen.SpyglassSunLayer;
+        uint taken = 1u | ZoneGate.LayerBand | CullLayers.SunLayer | CullLayers.SpyglassSunLayer;
         for (int i = 0; i < SplitScreen.MaxPlayers; i++)
             taken |= SplitScreen.OwnAirframeLayer(i) | SplitScreen.PlayerVisualLayer(i);
         Assert.Equal(0u, band & taken);

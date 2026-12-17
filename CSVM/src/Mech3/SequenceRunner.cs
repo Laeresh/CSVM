@@ -64,9 +64,9 @@ public sealed class AnimInstance
     /// docs/org/sequences.md.</summary>
     private readonly SequenceRunner?[] _slots;
 
-    /// <summary>Runners for sequences the definition does not list, so they have no index: the
-    /// death slot and the damage-stage host. The original keeps these as standalone records off
-    /// `anim+0xd0`/`+0xd4` and steps them outside the walk, so nothing can CALL them.</summary>
+    /// <summary>Runners for sequences the definition does not list, so they have no index. The
+    /// original keeps such records off the array (`anim+0xd0`/`+0xd4`) and steps them outside the
+    /// walk, so nothing can CALL them.</summary>
     private readonly List<SequenceRunner> _unslotted = new();
 
     // Every sequence a STOP_SEQUENCE has named on this instance, with the calls refused since.
@@ -83,10 +83,10 @@ public sealed class AnimInstance
             : new SequenceRunner?[def.Sequences.Count];
     }
 
-    /// <summary>The instances this one's <c>CALL_ANIMATION</c> events started, and whether the call
-    /// waited, which a stop of this one stops too. Decode: docs/org/sequences.md, "Stopping a
-    /// caller".</summary>
-    public List<(AnimInstance Callee, bool Waited)>? Callees { get; set; }
+    /// <summary>The instances this one's slotted <c>CALL_ANIMATION</c> events started, whether the
+    /// call waited, and whether this one's end stops the callee. Decode: docs/org/sequences.md,
+    /// "Stopping a caller".</summary>
+    public List<(AnimInstance Callee, bool Waited, bool Stops)>? Callees { get; set; }
 
     /// <summary>Every runner still executing, slots in index order first. Allocates a snapshot; the
     /// runtime's own hot paths use <see cref="Finished"/> and <see cref="Live"/> instead.</summary>
@@ -158,7 +158,7 @@ public sealed class AnimInstance
         }
 
         // Unslotted runners cannot be called into, so their order is not observable; kept
-        // descending because the death slot can join the list during its own advance.
+        // descending because a runner can join the list during its own advance.
         for (int i = _unslotted.Count - 1; i >= 0; i--)
         {
             _unslotted[i].Advance(rt, this, dt);
@@ -205,11 +205,10 @@ public sealed class AnimInstance
         return false;
     }
 
-    /// <summary>Starts a runner for one sequence, the ONE way a runner joins an instance, so
-    /// nothing can put a sequence into flight behind the array's back. It lands in the sequence's
-    /// own slot, which is what makes a mid-<see cref="Advance"/> call same-tick or not; a sequence
-    /// the definition does not list has no slot and runs unslotted (the bootstrap's death slot and
-    /// the damage-stage host feed those).</summary>
+    /// <summary>Starts a runner for one sequence. It is the ONE way a runner joins an instance, so
+    /// nothing puts a sequence into flight behind the array's back. It lands in the sequence's own
+    /// slot, which makes a mid-<see cref="Advance"/> call same-tick or not. A sequence the
+    /// definition does not list has no slot and runs unslotted.</summary>
     public void AddRunner(AnimSequence seq)
     {
         var runner = new SequenceRunner(seq, Clock);

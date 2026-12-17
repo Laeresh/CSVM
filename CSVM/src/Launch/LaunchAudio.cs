@@ -24,6 +24,8 @@ internal sealed class LaunchAudio(Node host)
     private MusicPlayer? _music;
     private SoundArchive? _archive;
     private System.Random _rng = new();
+    // The objectives clock's reading at the last Tick, null outside a campaign mission.
+    private float? _lastMissionElapsed;
     // The cinema last put up, which StopCinema ends when a co-op host's film ends before the guest's.
     private UI.Screens.CinemaScreen? _cinemaShown;
     // The data root the films are read from, settled by Build.
@@ -129,8 +131,11 @@ internal sealed class LaunchAudio(Node host)
         }
     }
 
-    /// <summary>Advances the score's fades by <paramref name="delta"/> wall seconds.</summary>
-    public void Tick(float delta) => _music?.Tick(delta, _rng);
+    /// <summary>Advances the score by <paramref name="delta"/> wall seconds, and its battle hold by
+    /// what the campaign objectives' <paramref name="missionElapsed"/> advanced since the last frame.
+    /// Null outside a campaign mission, where the hold runs on wall time.</summary>
+    public void Tick(float delta, float? missionElapsed) =>
+        _music?.Tick(delta, MissionStep(ref _lastMissionElapsed, missionElapsed, delta), _rng);
 
     /// <summary>Stops the menu score as the session leaves the boards for a mission.</summary>
     public void StopMusic() => _music?.Stop();
@@ -206,6 +211,20 @@ internal sealed class LaunchAudio(Node host)
     {
         _archive?.Dispose();
         _archive = null;
+    }
+
+    /// <summary>The mission time one frame advanced, from the objectives clock's reading now and at
+    /// the last frame. A clock that restarted, as a new mission's does, counts from its new zero.</summary>
+    internal static float MissionStep(ref float? last, float? elapsed, float wallDelta)
+    {
+        float? before = last;
+        last = elapsed;
+        if (elapsed is not { } now)
+        {
+            return wallDelta;
+        }
+
+        return before is { } then && now >= then ? now - then : 0f;
     }
 
     // The one writer of the master-bus mute, so neither cause can lift the other's.

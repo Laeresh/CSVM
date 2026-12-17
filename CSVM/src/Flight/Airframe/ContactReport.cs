@@ -2,11 +2,10 @@ using Godot;
 
 namespace CSVM.Flight.Airframe;
 
-/// <summary>One detected contact, as the value the airframe sweep and its centre-ray backstop both
-/// fill: where the aircraft touched something, along what normal, which airframe part reached it
-/// first and how far along the frame's motion it stopped. It holds no <c>Node</c>, because the only
-/// question the decision side asks about the struck object is whether it is an aeroplane, which
-/// <see cref="StruckIsAircraft"/> carries, and the caller keeps the collider for the applying.</summary>
+/// <summary>One detected contact, as the airframe sweep and its centre-ray backstop both fill it.
+/// It says where the aircraft touched, along what normal, which part reached it first and how far
+/// along the motion it stopped. It holds no <c>Node</c>: the decision side asks only what kind of
+/// aircraft was struck, and the caller keeps the collider for the applying.</summary>
 public readonly record struct ContactReport
 {
     /// <summary>The impact, in world space: the point the airframe touched.</summary>
@@ -28,8 +27,13 @@ public readonly record struct ContactReport
     /// centre-ray backstop reports 1: it finds the hit but not where the boxes would have stopped.</summary>
     public float StopFraction { get; init; }
 
-    /// <summary>Whether the struck object is another aeroplane. It decides the entity cut, the doom
-    /// rule and both grace windows, and it is the whole of what the decision side needs to know
-    /// about what was struck.</summary>
+    /// <summary>Whether the struck object is another aircraft rig, which takes its share of the
+    /// pair instead of being offered a shatter.</summary>
     public bool StruckIsAircraft { get; init; }
+
+    /// <summary>Whether the struck aircraft's dispatch class <c>+0x67c</c> is 0 (<c>jet</c>) or 4
+    /// (<c>wingman</c>), entity detection's test at <c>0x0048d360</c>. It
+    /// decides the entity cut, the doom rule and both grace windows; a <c>heli</c> rig is an
+    /// aircraft but not an aeroplane.</summary>
+    public bool StruckIsAeroplane { get; init; }
 }

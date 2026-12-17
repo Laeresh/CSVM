@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
-# Lands a worktree branch on main: merge main in, run the complete battery on that tree, merge the
-# branch into main. All three steps run inside one process that holds a machine-wide mutex, so
+# Lands a worktree branch on main: merge main in, run the format gate and the complete battery on
+# that tree, merge the branch into main. All three steps run inside one process that holds a machine-wide mutex, so
 # landings queue instead of racing. Without the queue, two sessions each test "main + my branch",
 # the first lands, and the second's green tree is no longer what main would become, so it merges
 # again and reruns, and the third does the same after it (the merge cascade).
@@ -15,6 +15,12 @@
 # A merged tree whose CSVM/, CSVM.Tests/ and analysis/goldens/ equal main's lands without the battery:
 # documentation and tooling changes give it nothing to judge (PROJECT_CONTEXT.md exempts them).
 #
+# THE FORMAT GATE RUNS HERE AND NOWHERE ELSE. FormatBeforeTests.ps1 (dotnet format, then a Rebuild
+# that blocks on StyleCop warnings) runs on the merged tree when its CSVM/, .editorconfig or
+# Directory.Build.props differ from main's. Files it reformats are committed on the branch as a
+# "Format:" commit before the battery, so the battery tests the formatted tree; a warning it cannot
+# fix, or a failed build, discards its edits and stops with exit 6.
+#
 # A HOLDER WITH LANDINGS QUEUED BEHIND IT RUNS -Quick, not the complete battery, and adds its merge
 # to the owed list (csvm-landing-owed.txt in the git common dir). The last landing in the queue runs
 # the complete battery on main plus all of them: a pass clears the list, a failure prints it as the
@@ -22,8 +28,8 @@
 # no-battery branch still runs the complete battery when it is last and the list is not empty.
 #
 # Exit codes: 0 landed; 1 battery FAIL; 2 refused before anything changed; 3 battery DEFERRED;
-# 4 merging main in conflicted (aborted, resolve by hand, commit, rerun); 5 main moved during the run.
-# On 1, 3 and 5 the branch keeps its merge of main; nothing reached main.
+# 4 merging main in conflicted (aborted, resolve by hand, commit, rerun); 5 main moved during the run;
+# 6 the format gate failed. On 1, 3, 5 and 6 the branch keeps its merge of main; nothing reached main.
 #
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 #
@@ -36,6 +42,8 @@ param(
     [string]$Message = "",
     # The battery to run on the merged tree. Defaults to the worktree's own RunTests.ps1.
     [string]$Runner = "",
+    # The format gate to run on the merged tree. Defaults to the worktree's own FormatBeforeTests.ps1.
+    [string]$FormatGate = "",
     [string]$LockName = "Global\csvm-landing",
     [switch]$SelfTest
 )
@@ -63,6 +71,7 @@ function Invoke-SelfTest {
     $root = Join-Path ([IO.Path]::GetTempPath()) ("csvm-land-" + [guid]::NewGuid().ToString("N"))
     $main = Join-Path $root "main"
     $runner = Join-Path $root "runner.ps1"
+    $formatGate = Join-Path $root "format.ps1"
     $lock = "Local\csvm-land-selftest-" + [guid]::NewGuid().ToString("N")
     $script:failures = 0
     function Assert-Land([bool]$Ok, [string]$What) {
@@ -80,7 +89,7 @@ function Invoke-SelfTest {
     function Invoke-Land([string]$Wt, [string]$Mode) {
         $env:LAND_TEST_MODE = $Mode
         $env:LAND_TEST_MAIN = $main
-        $null = & $exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Worktree $Wt -Runner $runner -LockName $lock *>&1
+        $null = & $exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Worktree $Wt -Runner $runner -FormatGate $formatGate -LockName $lock *>&1
         return $LASTEXITCODE
     }
     try {
@@ -88,6 +97,13 @@ function Invoke-SelfTest {
         Set-Content -LiteralPath $runner -Value @(
             'if ($env:LAND_TEST_MODE -eq "move") { git -C $env:LAND_TEST_MAIN commit -q --allow-empty -m direct }'
             'if ($env:LAND_TEST_MODE -eq "fail") { exit 1 }'
+            'exit 0'
+        )
+        # "fix" rewrites the tracked files as dotnet format would; "warn" leaves a warning it cannot fix.
+        Set-Content -LiteralPath $formatGate -Value @(
+            'param([string]$Root)'
+            'if ($env:LAND_TEST_FORMAT -eq "fix") { Get-ChildItem (Join-Path $Root "CSVM") -Filter *.txt | Add-Content -Value formatted }'
+            'if ($env:LAND_TEST_FORMAT -eq "warn") { Get-ChildItem (Join-Path $Root "CSVM") -Filter *.txt | Add-Content -Value half; exit 2 }'
             'exit 0'
         )
         $null = Invoke-Git $main init -q -b main
@@ -150,10 +166,23 @@ function Invoke-SelfTest {
         $verify = (Invoke-Git $main log -1 --format=%B main^2) -join " "
         Assert-Land ($code -eq 0 -and $verify -like "*Complete RunTests.ps1 PASS*quick1*" -and -not (Test-Path $owedList)) "the last landing's complete battery covers and clears the owed list ($code)"
 
+        $env:LAND_TEST_FORMAT = "fix"
+        $wt = New-Branch "fmt" "CSVM\g.txt" "fmt"
+        $code = Invoke-Land $wt "pass"
+        $formatted = (Invoke-Git $main log --format=%s main^2) -join " "
+        Assert-Land ($code -eq 0 -and $formatted -like "*Format: dotnet format on fmt*" -and (Get-Content -Raw (Join-Path $main "CSVM\g.txt")) -like "*formatted*") "what the format gate rewrites is committed on the branch and lands ($code)"
+
+        $env:LAND_TEST_FORMAT = "warn"
+        $before = (Invoke-Git $main rev-parse main) -join ""
+        $wt = New-Branch "fmtwarn" "CSVM\h.txt" "fmtwarn"
+        $code = Invoke-Land $wt "pass"
+        Assert-Land ($code -eq 6 -and ((Invoke-Git $main rev-parse main) -join "") -eq $before -and (Invoke-Git $wt status --porcelain).Count -eq 0) "a format gate failure exits 6, leaves main alone and the branch clean ($code)"
+        Remove-Item Env:LAND_TEST_FORMAT
+
         $code = Invoke-Land $main "pass"
         Assert-Land ($code -eq 2) "the main checkout itself is refused ($code)"
     } finally {
-        Remove-Item Env:LAND_TEST_MODE, Env:LAND_TEST_MAIN -ErrorAction SilentlyContinue
+        Remove-Item Env:LAND_TEST_MODE, Env:LAND_TEST_MAIN, Env:LAND_TEST_FORMAT -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($script:failures -gt 0) { Write-Host "  Land self-test: $($script:failures) FAILED" -ForegroundColor Red; exit 1 }
@@ -179,6 +208,7 @@ foreach ($line in (Invoke-Git $wt worktree list --porcelain)) {
 if (-not $mainRoot) { Stop-Land 2 "no worktree has main checked out, so there is nowhere to merge into" }
 if ((Invoke-Git $mainRoot status --porcelain --untracked-files=no).Count -gt 0) { Stop-Land 2 "the main checkout $mainRoot has uncommitted changes to tracked files; land those first" }
 if (-not $Runner) { $Runner = Join-Path $wt "scripts\RunTests.ps1" }
+if (-not $FormatGate) { $FormatGate = Join-Path $wt "scripts\FormatBeforeTests.ps1" }
 if (-not $Message) { $Message = "Merge $branch" }
 
 $common = (Invoke-Git $wt rev-parse --git-common-dir) -join ""
@@ -225,6 +255,21 @@ try {
         Stop-Land 4 "merging main ($($mainAt.Substring(0, 9))) into $branch conflicted and was aborted; merge main in by hand, resolve, commit, then rerun Land.ps1"
     }
     if (((Invoke-Git $wt rev-list --count "$mainAt..HEAD") -join "") -eq "0") { Stop-Land 2 "$branch has nothing main does not already have" }
+
+    # --- The format gate on the merged tree, skipped when its inputs are main's -----------------------
+    # What it formats is committed on the branch before the battery, so the battery tests it.
+    if ((Get-TreeKey -Root $wt -Paths $FormatKeyPaths -Commit "HEAD") -ne (Get-TreeKey -Root $wt -Paths $FormatKeyPaths -Commit $mainAt)) {
+        & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $FormatGate -Root $wt
+        $formatExit = $LASTEXITCODE
+        if ($formatExit -ne 0) {
+            $null = Invoke-Git $wt checkout -- .
+            Stop-Land 6 "the format gate failed (exit $formatExit, StyleCop warnings or a build error above); nothing landed. Fix them on $branch, commit, rerun"
+        }
+        if ((Invoke-Git $wt status --porcelain --untracked-files=no).Count -gt 0) {
+            $null = Invoke-Git $wt commit -q -a -m "Format: dotnet format on $branch with main merged in"
+            Write-Host "  Land: dotnet format changed files; committed them on $branch"
+        }
+    }
 
     $head = (Invoke-Git $wt rev-parse --short HEAD) -join ""
     $headKey = Get-TreeKey -Root $wt -Paths $GreenKeyPaths -Commit "HEAD"

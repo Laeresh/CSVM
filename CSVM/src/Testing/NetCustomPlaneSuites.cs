@@ -32,13 +32,17 @@ internal static class NetCustomPlaneSuites
         + "same armour, engine, pylons, guns and paint on the host and the guest. With host and guest "
         + "each flying two seats, every seat on its own custom plane, the guest sends each seat's under "
         + "its own place and the host's outlaw list refuses the guest's second seat's alone. Once "
-        + "admitted, both machines build all four planes alike, the host's off its launch builds")]
+        + "admitted, both machines build all four planes alike, the host's off its launch builds. Under "
+        + "Allow Custom Decals each machine paints the other's own 256x256 decal picture, and hiding "
+        + "others' decals leaves a remote seat's off. A wide folder picture keeps its shape, centred on a "
+        + "transparent square")]
     internal static void CustomPlanesCross(TestContext ctx)
     {
         var spec = NetCombatSuites.MatchSpec(ctx, out _);
         var ambient = NetCombatSuites.Ambient.Save();
         try
         {
+            FolderFit(ctx);
             Gates(ctx);
             Flight(ctx, spec);
             SecondSeat(ctx, spec);
@@ -50,17 +54,18 @@ internal static class NetCustomPlaneSuites
     }
 
     // The guest's custom plane: a nitro engine, armour on every panel, two pylons a wing, a twin
-    // gun and its own paint. Every field sits inside the decoded ranges, so it round-trips whole.
+    // gun and its own paint. Every field sits inside the decoded ranges, so it round-trips whole. It
+    // weighs 9495 lb against the Hellhound's 9525, inside the lobby's weight rule.
     internal static CustomPlaneDef GuestPlane()
     {
         var def = new CustomPlaneDef
         {
             Name = "Loopback Bee",
             Airframe = 1,
-            Engine = 4,
+            Engine = 3,
             ArmourNose = 3,
             ArmourTail = 2,
-            ArmourLeftWing = 4,
+            ArmourLeftWing = 2,
             ArmourRightWing = 1,
             LeftHardpoints = 2,
             RightHardpoints = 2,
@@ -129,7 +134,42 @@ internal static class NetCustomPlaneSuites
         return def;
     }
 
+    // The host's second seat's custom plane: a fourth airframe, nitro and its own decals.
+    internal static CustomPlaneDef HostSecondPlane()
+    {
+        var def = new CustomPlaneDef
+        {
+            Name = "Host Hornet",
+            Airframe = 8,
+            Engine = 3,
+            ArmourNose = 4,
+            ArmourRightWing = 2,
+            LeftHardpoints = 1,
+            RightHardpoints = 2,
+            PaintPattern = 7,
+            NoseDecal = 9,
+            TailDecal = 10,
+            WingDecal = 11,
+        };
+        def.Guns[0] = new GunChoice(3, true);
+        def.Guns[1] = new GunChoice(2, false);
+        def.Guns[2] = new GunChoice(null, false);
+        def.Guns[3] = new GunChoice(null, false);
+        return def;
+    }
+
     // The rules alone, over two doors: each option refuses what the original's Ready check refuses.
+    private static void FolderFit(TestContext ctx)
+    {
+        var wide = Godot.Image.CreateEmpty(512, 128, false, Godot.Image.Format.Rgba8);
+        wide.Fill(new Godot.Color(1f, 0f, 0f));
+        byte[] fit = CSVM.UI.Hangar.DecalFolder.Fit(wide);
+        int At(int x, int y) => fit[(((y * Mech3.DecalPixels.Side) + x) * 4) + 3];
+        ctx.Check(fit.Length == Mech3.DecalPixels.Side * Mech3.DecalPixels.Side * 4 && At(128, 128) == 255 && At(0, 128) == 255 && At(255, 128) == 255
+                && At(128, 0) == 0 && At(128, 80) == 0 && At(128, 176) == 0 && At(128, 255) == 0,
+            $"[folder] a 512x128 picture fills the 256 width and a centred 64-row band, the rest transparent (alpha {At(128, 128)}, {At(0, 128)}, {At(128, 80)}, {At(128, 176)})");
+    }
+
     private static void Gates(TestContext ctx)
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(4201));
@@ -234,7 +274,10 @@ internal static class NetCustomPlaneSuites
 
             var guestPlane = GuestPlane();
             var hostPlane = HostPlane();
+            guestPlane.CustomDecals[0] = OwnPicture(0x40);
+            hostPlane.CustomDecals[2] = OwnPicture(0x90);
             host.SetAllowCustomPlanes(true);
+            host.SetAllowCustomDecals(true);
             StepDoors(SettleSteps, hostDoor, guestDoor);
             guest.PickCustom(CustomPlaneWire.Build(guestPlane)!, default);
             ctx.Check(guest.SetReady(true) && host.SetReady(true), $"[flight] both ends mark Ready on custom planes ({guest.Refusal})");
@@ -302,6 +345,22 @@ internal static class NetCustomPlaneSuites
             ctx.Check(hostOwn.Contains("pylons=4", StringComparison.Ordinal) && hostOwn.Contains("decals=20/", StringComparison.Ordinal),
                 $"ABLE-TO-FAIL CONTROL: the host's own seat flies its custom plane");
             ctx.Check(hostOnGuest == hostOwn, $"[flight] the guest builds the host's custom plane as the host does ({hostOnGuest})");
+            ctx.Check(guestOwn.Contains("own=64/-/-", StringComparison.Ordinal) && hostOwn.Contains("own=-/-/144", StringComparison.Ordinal)
+                      && guestOwn.EndsWith("worn=64", StringComparison.Ordinal) && hostOwn.EndsWith("worn=144", StringComparison.Ordinal),
+                $"[flight] each seat wears its own decal picture, and the other machine paints it too");
+
+            var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
+            OthersDecalsSetting.Lookup.ResolveFrom(OthersDecalsSetting.Hide, null, context);
+            try
+            {
+                var hidden = SeatFields.SeatBuildFor(0, null, guestDoor);
+                ctx.Check(hidden != null && hidden.CustomDecals.All(d => d == null) && hidden.NoseDecal == hostPlane.NoseDecal,
+                    $"[flight] with others' decals hidden the guest builds the host's plane with its stock decals alone");
+            }
+            finally
+            {
+                OthersDecalsSetting.Lookup.ResolveFrom(null, null, context);
+            }
         }
         finally
         {
@@ -310,30 +369,6 @@ internal static class NetCustomPlaneSuites
             guestDoor.Discard();
             hostDoor.Discard();
         }
-    }
-
-    // The host's second seat's custom plane: a fourth airframe, nitro and its own decals.
-    private static CustomPlaneDef HostSecondPlane()
-    {
-        var def = new CustomPlaneDef
-        {
-            Name = "Host Hornet",
-            Airframe = 8,
-            Engine = 3,
-            ArmourNose = 4,
-            ArmourRightWing = 2,
-            LeftHardpoints = 1,
-            RightHardpoints = 2,
-            PaintPattern = 7,
-            NoseDecal = 9,
-            TailDecal = 10,
-            WingDecal = 11,
-        };
-        def.Guns[0] = new GunChoice(3, true);
-        def.Guns[1] = new GunChoice(2, false);
-        def.Guns[2] = new GunChoice(null, false);
-        def.Guns[3] = new GunChoice(null, false);
-        return def;
     }
 
     // Host and guest each flying two seats, every seat on a custom plane of its own. The rules gate
@@ -392,7 +427,7 @@ internal static class NetCustomPlaneSuites
             ctx.Check(guest.SeatsFlown == 2 && roster.Length == 4 && builds.Select(b => b?.Name).SequenceEqual(planes.Split(','))
                       && first.Equals(builds[2]) && second.Equals(builds[3]),
                 $"[seats] each guest seat's build reached the host under its own place, and its field seats every seat on its plane ({string.Join(",", builds.Select(b => b?.Name ?? "stock"))})");
-            var hostSpec = SessionSpec.FromMenu(spec, spec.Chapter, planeNodes, MenuMode.Versus,
+            var hostSpec = SessionSpec.FromMenu(spec, spec.World.Chapter, planeNodes, MenuMode.Versus,
                 loadouts: new LoadoutChoice?[] { null, null }, customPlanes: hostPlanes);
             hostEnd = NetCombatSuites.Ends.Open(ctx, hostSpec,
                 hostLaunch.Transport, isHost: true, HostSeed, roster,
@@ -412,7 +447,7 @@ internal static class NetCustomPlaneSuites
 
             // The guest's two seats fly their picks read back off the wire, as its lobby's exit hands them over.
             var own = new[] { CustomPlaneWire.Def(guest.SeatPick(0).Build), CustomPlaneWire.Def(guest.SeatPick(1).Build) };
-            var guestSpec = SessionSpec.FromMenu(spec, spec.Chapter, own.Select(def => StockAirframes.Node(def!.Airframe)).ToArray(),
+            var guestSpec = SessionSpec.FromMenu(spec, spec.World.Chapter, own.Select(def => StockAirframes.Node(def!.Airframe)).ToArray(),
                 MenuMode.Versus, loadouts: new LoadoutChoice?[] { null, null }, customPlanes: own);
             guestEnd = NetCombatSuites.Ends.Open(ctx, guestSpec, guestLaunch.Transport, isHost: false, HostSeed + 1, null,
                 null, seatBuild: s => SeatFields.SeatBuildFor(s, null, guestDoor));
@@ -482,17 +517,49 @@ internal static class NetCustomPlaneSuites
             ? string.Join(",", damage.Parts.OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => string.Format(inv, "{0}={1:0.##}/{2:0.##}", p.Key, p.Value.Def.MaxHp, p.Value.Def.MaxArmor)))
             : "none";
-        string guns = plane.Loadout is { } loadout
+        string guns = plane.Weapons.Loadout is { } loadout
             ? string.Join(",", loadout.Guns.OrderBy(g => g.Slot).Select(g => string.Format(inv, "{0}:{1}x{2}:{3}",
                 g.Slot, g.Weapon.Id, g.MuzzleCount, g.Capacity)))
             : "none";
-        int pylons = plane.Loadout?.Hardpoints.Count ?? -1;
-        string paint = plane.Scheme is { } s
-            ? string.Format(inv, "{0}:{1}:{2}:{3} decals={4}/{5}/{6}", s.Pattern, s.Color1.ToHtml(), s.Color2.ToHtml(),
-                s.Color3.ToHtml(), s.NoseDecal, s.TailDecal, s.WingDecal)
+        int pylons = plane.Weapons.Loadout?.Hardpoints.Count ?? -1;
+        string paint = plane.Presentation.Scheme is { } s
+            ? string.Format(inv, "{0}:{1}:{2}:{3} decals={4}/{5}/{6} own={7} worn={8}", s.Pattern, s.Color1.ToHtml(), s.Color2.ToHtml(),
+                s.Color3.ToHtml(), s.NoseDecal, s.TailDecal, s.WingDecal,
+                string.Join("/", Enumerable.Range(0, 3).Select(k => s.CustomDecals?[k] is { } p ? p[0].ToString(inv) : "-")),
+                OwnPicturesWorn(plane.PlaneModel))
             : "no scheme";
         return string.Format(inv, "nitro={0} pylons={1} guns=[{2}] parts=[{3}] paint={4}", plane.Nitro.Installed, pylons, guns,
             parts, paint);
+    }
+
+    // A decal picture whose every byte is the one given, so a seat's line names it by its first byte.
+    private static byte[] OwnPicture(byte fill)
+    {
+        var pixels = new byte[Mech3.DecalPixels.Bytes];
+        Array.Fill(pixels, fill);
+        return pixels;
+    }
+
+    // The fill bytes of the one-byte decal pictures the model wears, read off each texture's middle
+    // texel. A line then names which pictures a machine painted.
+    private static string OwnPicturesWorn(Godot.Node? model)
+    {
+        if (model == null)
+        {
+            return "none";
+        }
+
+        var fills = model.FindChildren("*", nameof(Godot.MeshInstance3D), true, false).OfType<Godot.MeshInstance3D>()
+            .SelectMany(m => Enumerable.Range(0, m.Mesh?.GetSurfaceCount() ?? 0).Select(i => m.Mesh!.SurfaceGetMaterial(i)))
+            .OfType<Godot.ShaderMaterial>()
+            .Select(material => material.GetShaderParameter("albedo_tex").As<Godot.Texture2D>())
+            .Where(texture => texture != null && texture.GetWidth() == Mech3.DecalPixels.Side && texture.GetHeight() == Mech3.DecalPixels.Side)
+            .Select(texture => texture!.GetImage()?.GetPixel(Mech3.DecalPixels.Side / 2, Mech3.DecalPixels.Side / 2))
+            .Where(c => c is { } t && t.R8 == t.G8 && t.G8 == t.B8 && t.B8 == t.A8)
+            .Select(c => c!.Value.R8)
+            .Distinct()
+            .OrderBy(b => b);
+        return string.Join(",", fills.Select(b => b.ToString(CultureInfo.InvariantCulture)));
     }
 
     private static string Rows(DogfightLobby lobby) => string.Join(",", lobby.Players.Select(p => p.Ready));

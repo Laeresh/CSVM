@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -426,6 +427,49 @@ public class CampaignPlaneSelectionPageTests
 
         Assert.Equal("The Knave", flow.Field.Plane(1)!.Name);
         Assert.Equal(1, page.Combo(0)!.Selected);
+    }
+
+    [Fact]
+    public void OnMissionSeventeenThePilotsListGreysAndStepsOverEveryPlaneButTheAutogyros()
+    {
+        var page = NewPage(out var flow, wingman: false);
+        var profile = flow.Profile!;
+        profile.Planes.Add(new OwnedPlane { Name = "Minx", Airframe = 0 });
+        profile.Planes.Add(new OwnedPlane { Name = "Gyro", Airframe = 0 });
+        profile.SelectedPlane = 3;
+        flow.SetMission(16);
+
+        Assert.True(page.Step(0, 1));
+        var combo = page.Combo(0)!;
+        Assert.Equal(new[] { false, false, false, true, true }, Enumerable.Range(0, 5).Select(combo.IsAllowed));
+        Assert.Equal("Gyro", profile.Planes[combo.Selected].Name);
+
+        // Onward from the last row wraps past the two Devastators and the Blue Streak to the Minx.
+        Assert.True(page.Step(0, 1));
+        Assert.Equal("Minx", profile.Planes[combo.Selected].Name);
+        Assert.True(page.Step(0, -1));
+        Assert.Equal("Gyro", profile.Planes[combo.Selected].Name);
+
+        // ABLE-TO-FAIL CONTROL: the same list on another mission steps onto the next Devastator.
+        flow.SetMission(15);
+        Assert.True(page.Step(0, 1));
+        Assert.Equal(0, combo.Selected);
+    }
+
+    [Fact]
+    public void ANetworkedGuestsPickerOnMissionSeventeenIsUnrestricted()
+    {
+        var page = NewPage(out var flow, wingman: false);
+        flow.Feature.OpenGuest("Zachary", 16, new[]
+        {
+            new CSVM.Net.CoopHangarMessage(0, 2, 0, 0, Name: "Minx"),
+            new CSVM.Net.CoopHangarMessage(1, 2, CSVM.Net.CoopHangarMessage.NoHolder, 8, Name: "Kestrel"),
+        }, 1);
+        flow.SetMission(16);
+
+        Assert.True(page.Step(0, 1));
+        var combo = page.Combo(0)!;
+        Assert.All(Enumerable.Range(0, combo.Entries.Count), entry => Assert.True(combo.IsAllowed(entry)));
     }
 
     // The Devastator's shipped stock fit, the one the two profile-seeded starters fly: three twin

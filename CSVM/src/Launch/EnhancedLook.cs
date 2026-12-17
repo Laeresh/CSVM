@@ -140,12 +140,13 @@ public static class EnhancedLook
 
     /// <summary>Has Godot build the advanced scene-shader variants a TAA frame needs, for every shader
     /// alive, while the load screen is still up. It draws one frame of a hidden 256x256 viewport under
-    /// <paramref name="host"/> with TAA and SSAO on and an empty world. Only an Original process that
-    /// has drawn no Enhanced frame needs it; the first Enhanced frame does it otherwise. Returns
-    /// whether it raised the viewport. The engine's side is docs/verification.md PERF-45.</summary>
-    public static bool WarmAdvancedVariants(Node host)
+    /// <paramref name="host"/> with TAA and SSAO on and an empty world. An Original process that has
+    /// drawn no Enhanced frame needs it, and so does an Enhanced load before its build
+    /// (<paramref name="beforeEnhancedLoad"/>). Returns whether it raised the viewport. The engine's
+    /// side is docs/verification.md PERF-45.</summary>
+    public static bool WarmAdvancedVariants(Node host, bool beforeEnhancedLoad = false)
     {
-        if (GraphicsMode.Enhanced || ShaderTwins.EnhancedDrawn)
+        if (ShaderTwins.EnhancedDrawn || (GraphicsMode.Enhanced && !beforeEnhancedLoad))
             return false;
         // ⚠ Keep the viewport this size or larger. At 2x2 the screen-space passes ask for more mips
         // than the buffer holds, and the Deck crashed on the null texture that leaves.
@@ -220,24 +221,6 @@ public static class EnhancedLook
         LogVegetationModels();
     }
 
-    /// <summary>The resolved <see cref="VegetationModelsSetting"/> word on the running world. The clutter is
-    /// drawn again with no rebuild: its near models on or off, their cells ranged at the word's band.</summary>
-    public static void ApplyVegetationModels(GameSession? session)
-    {
-        session?.Vegetation?.Follow();
-        LogVegetationModels();
-    }
-
-    /// <summary>The resolved <see cref="VegetationQualitySetting"/> word on the running world: the
-    /// session's clutter is drawn again, reading <see cref="VegetationQualitySetting.RichOn"/>.
-    /// Original mode draws the original's clutter whatever the word, and a later switch to Enhanced
-    /// recuts it under the word standing then.</summary>
-    public static void ApplyVegetationQuality(GameSession? session)
-    {
-        session?.Vegetation?.Follow();
-        LogVegetationQuality();
-    }
-
     /// <summary>The resolved <see cref="WaterQualitySetting"/> word on the running world: the session
     /// builds the wave ocean or drops it, and with it the flat sheet's hole. Original mode moves
     /// nothing, and a later switch to Enhanced builds what the word asks for.</summary>
@@ -304,7 +287,7 @@ public static class EnhancedLook
         }
         // On a layer every pane camera draws and the spyglass disc's does not. The disc is lit by a
         // shadowless copy instead (Flight/Camera/SpyglassSun), so it renders no shadow pass.
-        sun.Layers = UI.Boards.SplitScreen.SunLayer;
+        sun.Layers = CullLayers.SunLayer;
         // Four splits because the useful range spans an aircraft's own shadow a few metres below
         // it and a skyline several kilometres out.
         sun.ShadowEnabled = true;

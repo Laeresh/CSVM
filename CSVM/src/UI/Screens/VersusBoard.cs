@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -17,14 +18,6 @@ namespace CSVM.UI.Screens;
 /// </summary>
 public sealed partial class VersusBoard : ResultsBoard
 {
-    /// <summary>The line a network guest's board draws in place of its Restart row
-    /// (<see cref="ResultsBoard.RestartWithheld"/>): the host restarts the round for every machine.</summary>
-    public const string HostCallsTheRematch = "The host calls the rematch";
-
-    /// <summary>The tag after a computer pilot's callsign on its row, the same word the lobby and
-    /// Game Scores tag a bot with. Remake-only rule: the original has no bots.</summary>
-    public const string BotTag = "BOT";
-
     // The board's sizes, chrome type scale rungs at the boards' 720p reference, scaled by
     // window height.
     private static readonly float TitleFont = ChromeType.InReference(ChromeSize.Heading, ReferenceHeight);
@@ -37,26 +30,30 @@ public sealed partial class VersusBoard : ResultsBoard
     private string _context = "";
     private System.Collections.Generic.IReadOnlyList<Net.NetSeat>? _seats;
 
+    /// <summary>The tag after a computer pilot's callsign on its row, the same word the lobby and
+    /// Game Scores tag a bot with. Remake-only rule: the original has no bots.</summary>
+    public static string BotTag => Lines.Text("match.bot");
+
+    /// <summary>The line a network guest's board draws in place of its Restart row
+    /// (<see cref="ResultsBoard.RestartWithheld"/>): the host restarts the round for every machine.</summary>
+    public static string HostCallsTheRematch => Lines.Text("match.host_rematch");
+
     /// <summary>The headline the board last drew, empty before the match first ended.</summary>
     public string Headline { get; private set; } = "";
 
     // A rematch clears Completed, which the shell's _Process turns into the hide and the release.
     protected override bool StillEnded => _match.Completed;
 
-    /// <summary>Builds the (hidden) board and subscribes to the match's completion. Add it to a
-    /// CanvasLayer above the splitscreen panes. It wakes itself on
-    /// <see cref="VersusMatch.MatchCompleted"/> and retires on a rematch. <paramref name="seats"/>
-    /// is the match's roster by <c>PlayerIndex</c>, which names each seat. A <paramref name="held"/>
-    /// board waits for <see cref="Raise"/> instead. <paramref name="winner"/> is who the end names,
-    /// <see cref="VersusMatch.Winner"/> where none is given.</summary>
+    /// <summary>Builds the (hidden) board. Add it to a CanvasLayer above the splitscreen panes.
+    /// <see cref="Raise"/> wakes it once the end has held; a rematch retires it. The roster by
+    /// <c>PlayerIndex</c> in <paramref name="seats"/> names each seat. The end names
+    /// <paramref name="winner"/>, else <see cref="VersusMatch.Winner"/>.</summary>
     public static VersusBoard Build(VersusMatch match, string context, bool exitsToMenu,
         PauseState state, System.Func<int, MenuInput> inputFor, System.Collections.Generic.IReadOnlyList<Net.NetSeat>? seats = null,
-        bool held = false, System.Func<int>? winner = null)
+        System.Func<int>? winner = null)
     {
         var board = new VersusBoard { _match = match, _winner = winner ?? match.Winner, _context = context, _seats = seats };
         board.InitShell(state, exitsToMenu, inputFor);
-        if (!held)
-            match.MatchCompleted += board.OnMatchCompleted;
         return board;
     }
 
@@ -75,21 +72,16 @@ public sealed partial class VersusBoard : ResultsBoard
     /// the end named, <see cref="VersusMatch.Winner"/> where none is given.</summary>
     public static string Title(VersusMatch match, System.Collections.Generic.IReadOnlyList<Net.NetSeat>? seats = null, int? winner = null) =>
         match.NameOf(winner ?? match.Winner(), seat => Net.NetSeats.SeatName(seats, seat)) is { } name
-            ? $"{name.ToUpperInvariant()} WINS"
-            : "DRAW";
+            ? Lines.Format("match.wins", name.ToUpperInvariant())
+            : Lines.Text("match.draw");
 
-    public override void _ExitTree() => _match.MatchCompleted -= OnMatchCompleted;
-
-    /// <summary>Raises a held board over its ended match, once the end's lines have been up.
+    /// <summary>Raises the board over its ended match, once the end's lines have been up.
     /// </summary>
     public void Raise()
     {
-        if (_match.Completed)
-            OnMatchCompleted();
-    }
+        if (!_match.Completed)
+            return;
 
-    private void OnMatchCompleted()
-    {
         // Log the final standings too, so a match is reviewable from a headless run's log.
         Log.Info("flight", $"dogfight results: {Title(_match, _seats, _winner())}");
         foreach (var team in _match.TeamStandings())
@@ -134,9 +126,9 @@ public sealed partial class VersusBoard : ResultsBoard
         int killsW = (int)(80f * s), deathsW = (int)(80f * s);
         AddCell(grid, "", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Left, rankW);
         AddCell(grid, "", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Left, tagW);
-        AddCell(grid, "SCORE", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, scoreW);
-        AddCell(grid, "KILLS", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, killsW);
-        AddCell(grid, "DEATHS", (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, deathsW);
+        AddCell(grid, Lines.Text("match.score"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, scoreW);
+        AddCell(grid, Lines.Text("match.kills"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, killsW);
+        AddCell(grid, Lines.Text("match.deaths"), (int)(HeaderFont * s), HeaderColor, HorizontalAlignment.Right, deathsW);
 
         foreach (var st in standings)
         {

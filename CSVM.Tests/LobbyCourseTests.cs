@@ -308,11 +308,11 @@ public sealed class LobbyCourseTests
     }
 
     [Fact]
-    public void AHostThatAdvertisesTakesNoCourseFromAGuest()
+    public void AHostTakesNoCourseFromAGuest()
     {
-        var (_, _, wires) = Lobbies(2, _ => true);
+        var mesh = LoopbackTransport.Mesh(2, Clean, new Random(2));
+        var wires = new[] { new NetLobby(mesh[0], mods: NetModSet.None), new NetLobby(mesh[1]) };
         var word = Course.WordFor(1, Harbour());
-        wires[0].Advertise(new SessionAdvertMessage(NetSessionKind.Dogfight, SessionAdvertMessage.NoMission, 1, ""));
         wires[1].Tell(0, word);
         wires[0].Step(0.016);
         Assert.Null(wires[0].LobbyCourse);

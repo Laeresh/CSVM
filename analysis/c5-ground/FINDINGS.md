@@ -266,3 +266,118 @@ The rest are clusters of one to eight polygons, most of one 256 m tile or less.
   as the per-tile table has always used; B11's grown hull is larger.
 - The per-tile free-floor numbers weight every texel of the tile alike. For the bare ground the
   as-laid weighting agrees within 0.1; for the other combinations it was not computed.
+
+# C2 residential ground (PLAN-c2-suburbs B11)
+
+**Question.** Do C2's residential paints, the ground quads of the clutter templates `resblock1` to
+`resblock6`, fit the assumptions the block floor (`CSVM/src/Mech3/CityGround.cs`) makes: the
+`U+X V+Z` frame of one 256 m repeat with whole UVs on whole tiles, street bands that cross the tile,
+and the set rules for clear, flagged and hand-built polygons? If they do, export
+`CSVM/data/city_models/C2/ground_layout.json`.
+
+**Instrument.** `survey.py --chapter C2` and `export_layout.py --chapter C2`, the scripts above
+with a chapter switch (`survey.select`); their C5 output is unchanged, and the C5 layout regenerates
+byte-identical to `C5/ground_layout.json`. The world census, frames, phases and the exact
+arrangement are the C5 code over every `resblock*` polygon reached from `world1`, the template
+subtrees left out. A placement is a building lot whose origin a clear triangle holds, per whole UV
+repeat, as `Clutter.PlaceOnTriangle` stamps (`survey.stamps`). `find_streets` does not work on C2
+(below), so C2's streets come from `find_paved`: a line at least 0.8 grey (RGB spread under 18,
+luma over 95) is street, a run of lines 0.45 to 0.8 grey is a street ending inside the tile, and a
+run under 5 m is neither. `--plot` images stay outside the repo.
+
+    set CSVM_DATA_ROOT=Z:\\CSVM
+    py -I analysis/c5-ground/survey.py --chapter C2
+    py -I analysis/c5-ground/export_layout.py --chapter C2 --out <json> [--plot <dir outside the repo>]
+
+## C2 verdict
+
+- **The paints do not fit the floor as built.** Every one of the 172 `resblock*` polygons is laid
+  at 128 m per repeat. `CityGround.InFrame` divides world XZ by 256, so it rejects all of them:
+  `Resolve` would count 172 `other_frame` and floor none. No `C2/ground_layout.json` is written.
+- **In a 128 m frame they fit better than C5 does.** 99.30 % of the 12.075 km² is `U+X V+Z` at
+  128 m, and every polygon in that frame puts whole UVs at world multiples of 128 m (phase (0, 0)
+  on 100 % of it, 137 distinct UV origins, so a cell hash must use world XZ, as on C5). Every
+  polygon is clear: no `no_clutter` flag, no overlay over a base, no bare ground, one standing set
+  per paint. No polygon sits on a node with modelled children, so there is no hand-built tile of
+  the #363 or #366 kind. No lot touches a street band (`on_street` 0.0 on every paint).
+- **The misfits that remain in a 128 m frame:** 7 clear polygons (0.084 km², 0.70 %) laid turned
+  or off-axis, which `Resolve`'s `turned` rule does not take since it admits flagged polygons only,
+  so they keep the paint; one street per transition paint that ends inside the tile, which no band
+  describes; and the transition paints' sand margins, which a floor image must carry.
+- **One paint per template, named after the texture.** `resblock3` to `resblock6` stand on
+  `resblock_trans1` to `resblock_trans4`. `Resolve` names a clear polygon's set after its paint
+  texture and `CityDressing.Lots` looks the set up in `templates`, so a C2 layout keys both
+  `paints` and `templates` by texture (the export does, with the template's name in `template`),
+  which needs no code change.
+
+## C2 per paint
+
+Each template's ground is one 128 x 128 m quad with UV 0 to 1, `U+X V+Z` (`u` along +X, `v` along
++Z). Streets are bands `|c - centre - k| <= half` in UV, widths in metres. A tile-edge street of a
+transition paint is half a street: its other half lies on the neighbouring tile.
+
+| Paint (template) | Frame by area | Streets crossing the tile | Street ending inside the tile | Area | Lots, palms | Polygons | Repeats | Houses stamped | Off frame | Hand-built |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `resblock1` (`resblock1`) | 128 m `U+X V+Z` 99.7 %; `U-X V+Z` 0.3 % | u 0.000 ± 0.039 (10.0 m), v 0.000 ± 0.039 (10.0 m) | none | 5.534 km² | 17 (`resbuild01` to `16`, `11` twice), 5 | 56 | 337.8 | 5,729 | 1 polygon, 0.016 km² | 0 |
+| `resblock2` (`resblock2`) | 98.7 %; `U-X V+Z` 1.2 %, off-axis 0.1 % | u 0.000 ± 0.039 (10.0 m), v 0.000 ± 0.039 (10.0 m) | none | 3.985 km² | 14 (`resbuild04`, `08`, `11`, `17` to `27`), 9 | 34 | 243.2 | 3,432 | 4 polygons, 0.052 km² | 0 |
+| `resblock_trans1` (`resblock3`) | 97.3 %; `U-X V-Z` 2.7 % | u 0.402 ± 0.027 (7.0 m), u 0.969 ± 0.031 (8.0 m) | v 0.992 ± 0.047, 12 m, 0.59 of the tile | 0.598 km² | 6, 4 | 27 | 36.5 | 220 | 2 polygons, 0.016 km² | 0 |
+| `resblock_trans2` (`resblock4`) | 100 % | v 0.598 ± 0.027 (7.0 m), v 0.031 ± 0.031 (8.0 m) | u 0.992 ± 0.047, 12 m, 0.57 | 0.803 km² | 8 (`resbuild26` twice), 4 | 24 | 49.0 | 430 | 0 | 0 |
+| `resblock_trans3` (`resblock5`) | 100 % | u 0.594 ± 0.031 (8.0 m), u 0.027 ± 0.027 (7.0 m) | v 0.008 ± 0.047, 12 m, 0.62 | 0.393 km² | 5 (`resbuild04` twice), 4 | 11 | 24.0 | 123 | 0 | 0 |
+| `resblock_trans4` (`resblock6`) | 100 % | v 0.406 ± 0.031 (8.0 m), v 0.977 ± 0.023 (6.0 m) | u 0.008 ± 0.047, 12 m, 0.59 | 0.762 km² | 5 (`resbuild26` twice), 4 | 20 | 46.5 | 230 | 0 | 0 |
+
+Repeats are area over 128 m squared; houses stamped total 10,164. No paint has a diagonal street.
+Lot tops are 2.4 to 8.0 m above the template ground (`resbuild15` stands 2.46 m up in `resblock1`).
+The exported lot hulls cover the placed models' footprint wholly at 1.00 to 1.02 times its area.
+The palms are `palmtree1` cards, which the original stands in every template.
+
+Cover of the tile by the grey test, a warm sand test (red over green over blue, spread 25 or more,
+luma over 110) and a green test (`survey.cover`): `resblock1` grey 0.30, sand 0.05, green 0.32;
+`resblock2` 0.26, 0.04, 0.28; the transition paints 0.24 to 0.25 grey, 0.15 to 0.16 sand, 0.34 to
+0.40 green. The rest is shade and painted roofs.
+
+## C2 streets
+
+`resblock1` and `resblock2` are one block per tile: a street cross on the tile edges, so the block
+is the tile's middle and a variant cell is exactly one tile (cell origin 0 on `u` and `v`). A
+transition paint has two parallel streets of one family, one through the tile and one half street
+on its edge, and a third street of the other family along the opposite edge that runs over 0.57 to
+0.62 of the tile and stops at the cross street; beyond it lies an unpaved sand margin. Its variant
+cell is the tile, as on the block paints: the export gives the cell the ending street's family
+beside the through streets', so a strip of transition tiles does not draw one variant along itself.
+
+`find_streets` reads a street as a building-free corridor narrowed to the lines at half its
+brightest line's luma. On C2 it finds 3 to 9 "streets" per paint covering 0.42 to 0.93 of the tile:
+the sparse houses leave many building-free lines that are lawn, and the daylit paint has no lit
+band to narrow to. The grey test finds the cross on `resblock1` and `resblock2` at 10 m, the
+asphalt (luma 135 to 146) with the lighter pavement lines (luma 150 to 187) outside it in part.
+
+## What the floor needs for C2
+
+- **A tile size per layout.** Every 256 in the floor's code is the C5 repeat: `InFrame`'s world XZ
+  over 256 (`CityGround.cs:400`), the frames' comment (`:121`), the shader's pick and turned UV
+  `v_city_floor_pos.xz / 256.0` (`:102`, `:105`), the kerb's metres `256.0 / length(s.xy)` (`:87`),
+  `VergeSpanM / 256f` (`:111`), `CellOf` (`:462`), and `CityDressing`'s `TileM`
+  (`CityDressing.cs:33`) with its world XZ over 256 (`:322`). The shader text is shared, so the size
+  goes in as a uniform `Bind` sets per paint, read from a layout field (the export writes
+  `conventions.tile_m`).
+- **`CityTraffic`** keeps its own 256 m `TileM` and `PieceM` (`CityTraffic.cs:22`, `:24`), and
+  `CityDressing` builds traffic whenever it has the `gd_sedan` and `gd_truck` looks and
+  `CityTraffic.Wanted` (`CityDressing.cs:579`). Traffic is out of the plan's scope, so a C2
+  dressing with cars needs that path held off for C2.
+- **No change** for the set names (texture-keyed, above), for two streets of one family (`Bind`
+  passes two streets of any family, `CityGround.cs:262`), or for one cell family per paint.
+- **The ending streets** have no band form. The floor image can draw them, since a paint has its
+  own floor images, or a band grows an extent along it. The turned 0.70 % keeps its paint unless
+  `turned` is opened to clear polygons.
+
+## C2 caveats (measured / inferred / assumed)
+
+- Measured: every area, frame, phase, count and street figure above, from shipped data.
+- Inferred: that the tile-edge half streets of the transition paints meet the other half on the
+  neighbouring tile, from the paint alone; the world's neighbour of each transition tile was not
+  read.
+- Inferred from the check plot (`--plot`): the lots stand over the painted roofs in the template's
+  own frame. The eight-frame luma test that shows C5's misfit does not separate the frames on a
+  daylit paint (identity 58 to 79 against texture means of 81 to 94, other frames on both sides).
+- Assumed: the grey, sand and green thresholds, set by eye on the six textures. The 0.8 cut sits
+  above the ending streets' 0.57 to 0.62 grey share.

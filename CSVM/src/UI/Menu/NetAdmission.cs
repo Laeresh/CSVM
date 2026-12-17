@@ -27,6 +27,8 @@ public sealed class NetAdmission
     // always flies its first, since it is the game.
     internal int HostSeats { get; private set; } = 1;
 
+    internal bool Seated(int peer) => _admitted.Contains(peer);
+
     internal bool Refused(int peer)
     {
         foreach (var (refused, _) in _refused)

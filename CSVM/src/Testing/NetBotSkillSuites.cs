@@ -53,7 +53,7 @@ internal static class NetBotSkillSuites
             "--vs", $"--chapter={ctx.Chapter}", $"--mission={MpMission}", "--players=1", "--spawn=0",
         });
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(missionZrdr, spec.Scenario);
+        var table = picker.LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (table is not { Count: >= 4 })
         {
             throw new SuiteSkippedException($"{ctx.Chapter}/{MpMission} authors no usable net.zrd table");
@@ -127,32 +127,24 @@ internal static class NetBotSkillSuites
             ctx.Check(scaled.WholeHealthMax < hull.WholeHealthMax,
                 $"ABLE-TO-FAIL CONTROL: the enemy scale would have cut the hull ({scaled.WholeHealthMax:0.#} against {hull.WholeHealthMax:0.#})");
 
-            ctx.Check(bots.All(b => b.Loadout != null && b.Loadout.Hardpoints.Count == person.Loadout!.Hardpoints.Count
-                                    && b.Loadout.FirableGuns.Count() == person.Loadout.FirableGuns.Count()),
-                $"and every bot carries the stock loadout the pane does ({person.Loadout?.Hardpoints.Count} hardpoints)");
+            ctx.Check(bots.All(b => b.Weapons.Loadout != null && b.Weapons.Loadout.Hardpoints.Count == person.Weapons.Loadout!.Hardpoints.Count
+                                    && b.Weapons.Loadout.FirableGuns.Count() == person.Weapons.Loadout.FirableGuns.Count()),
+                $"and every bot carries the stock loadout the pane does ({person.Weapons.Loadout?.Hardpoints.Count} hardpoints)");
             ctx.Check(flightRoster.AiAircraft.Count == 0,
                 $"no bot is one of the roster's AI ({flightRoster.AiAircraft.Count})");
         }
         finally
         {
             flightRoster?.ClearMembership();
-            foreach (var rig in rigs)
-            {
-                rig.Controller?.Free();
-            }
-
             pane.Free();
             pool.Free();
             textures.Dispose();
         }
     }
 
-    // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
-    private static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
-        Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
-
-    // Each value PreparePilot derives from a rating, recomputed off the same skill tables.
-    private static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
+    // Each value PreparePilot derives from a rating, recomputed off the same skill tables. The
+    // career suite checks its wingmen with it too.
+    internal static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
     {
         var gunner = bot.Pilot!.Gunner!;
         var machine = bot.Pilot.Machine!;
@@ -168,6 +160,10 @@ internal static class NetBotSkillSuites
             && machine.DaredevilChance == dare;
     }
 
+    // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
+    private static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
+        Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
+
     private static string Readout(FlightController bot) =>
         FormattableString.Invariant($"dead-eye {bot.Pilot!.Gunner!.DeadEyeAngleDeg:0.00}, natural touch {bot.Pilot.Machine!.NaturalTouch}, sixth sense {bot.Pilot.Machine.SixthSenseChance:0.00}");
 
@@ -176,7 +172,7 @@ internal static class NetBotSkillSuites
         ZrdrSet chapterZrdr, ZrdrSet missionZrdr, IReadOnlyList<NetSeat> roster, List<PlayerRig> rigs,
         VersusMatch match) =>
         new(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             new AircraftAssemblyResources
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
@@ -113,9 +114,6 @@ public sealed partial class LightingLab : Node
 
     /// <summary>The layer the sliders edit and Save writes: <c>gi</c>, <c>clouds</c> or <c>base</c>.</summary>
     public string EditedLayer => Layer ?? "base";
-
-    /// <summary>The parked plane's holder, null until it first parks.</summary>
-    public Node3D? ParkedPlane => _holder;
 
     /// <summary>The parked airframe's node name.</summary>
     public string Plane => _plane;
@@ -237,16 +235,6 @@ public sealed partial class LightingLab : Node
     {
         var field = ZoneLighting.Find(key) ?? throw new ArgumentException($"'{key}' is not a lighting field", nameof(key));
         Edit(field.With(Edited, value));
-        Commit();
-    }
-
-    /// <summary>Sets one field as a Shift-held slider does and applies at once. A tint channel moves its
-    /// two sibling channels by the same delta, each clamped to its range. The hue offsets hold while the
-    /// brightness moves. Any other field moves alone.</summary>
-    public void SetLinked(string key, float value)
-    {
-        var field = ZoneLighting.Find(key) ?? throw new ArgumentException($"'{key}' is not a lighting field", nameof(key));
-        Edit(Linked(Edited, field, value));
         Commit();
     }
 

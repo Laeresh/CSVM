@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Audio;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -78,10 +79,9 @@ public sealed partial class SoundLab : Node
     /// <summary>The tuning as the file holds it, after any Save.</summary>
     public EnhancedSoundTuning Saved => _saved;
 
-    /// <summary>The readout's text as last written, empty before the panel first opens.</summary>
-    public string ReadoutText => _readout?.Text ?? "";
-
     public override void _Ready() => SetProcess(false);
+
+    public override void _ExitTree() => Flight.Camera.MouseCapture.Panel(this, false);
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -109,6 +109,7 @@ public sealed partial class SoundLab : Node
             BuildUi();
         _open = !_open;
         _layer!.Visible = _open;
+        Flight.Camera.MouseCapture.Panel(this, _open);
         SetProcess(_open);
         if (_open)
         {

@@ -8,7 +8,8 @@ namespace CSVM.Utils;
 public static class AudioBuses
 {
     /// <summary>Bus 0, the output every other bus sends into. The developer <c>--volume=</c> gain
-    /// and the focus mute both write here, and neither is part of a player's mix.</summary>
+    /// and the focus mute both write here, and neither is part of a player's mix. Its hard limiter
+    /// holds the summed mix under full scale (docs/formats/sounds.md).</summary>
     public const string Master = "Master";
 
     /// <summary>The score channel: <c>MusicPlayer</c>'s one player and nothing else.</summary>

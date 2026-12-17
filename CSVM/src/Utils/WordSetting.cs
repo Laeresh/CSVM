@@ -65,7 +65,7 @@ public sealed class WordSetting
         Key = key;
         Words = words;
         Flag = flag;
-        Labels = words;
+        LabelSource = () => words;
     }
 
     /// <summary>The config key, read after the saved word.</summary>
@@ -86,7 +86,11 @@ public sealed class WordSetting
     public string LogName { get; init; } = string.Empty;
 
     /// <summary>What a row shows for each of <see cref="Words"/>, index for index.</summary>
-    public IReadOnlyList<string> Labels { get; init; }
+    public IReadOnlyList<string> Labels => LabelSource();
+
+    /// <summary>Reads <see cref="Labels"/>. ⚠ Never hand it a list kept in a static: the language is
+    /// bound after the statics run.</summary>
+    public Func<IReadOnlyList<string>> LabelSource { get; init; }
 
     /// <summary>Words an earlier build accepted, each read as the word it maps to, wherever a flag,
     /// saved word or config key spells it. Null where the setting never retired a word.</summary>

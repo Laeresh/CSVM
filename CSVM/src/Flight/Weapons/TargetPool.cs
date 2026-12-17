@@ -340,7 +340,8 @@ public sealed class TargetPool
                 return TargetRef.ForAircraft(c, cls, name, AircraftDisplayName(plane, ownTeam),
                     dmg == null ? null : TargetRef.Fraction(dmg.WholeHealth, dmg.WholeHealthMax),
                     dmg == null ? null : TargetRef.Fraction(dmg.WholeArmor, dmg.WholeArmorMax),
-                    objective, plane?.ObjectiveTypeLabel, plane?.ObjectiveCategory);
+                    objective, plane?.ObjectiveTypeLabel, plane?.ObjectiveCategory,
+                    plane?.ObjectiveCategoryId ?? CategoryId.None);
             case AimTargetKind.Turret:
                 // No health figure exists for an emplacement: the retail loaders read no HEALTH key
                 // and its aliveness is its healthy node's visibility.
@@ -358,7 +359,8 @@ public sealed class TargetPool
                 if (c.Source is ObjectiveSite site)
                 {
                     return TargetRef.ForStructure(c, cls, name, site.TypeLabel,
-                        site.CategoryFor(ownTeam), objective, displayName: site.DisplayName);
+                        site.CategoryFor(ownTeam), objective, displayName: site.DisplayName,
+                        categoryId: site.CategoryIdFor(ownTeam));
                 }
 
                 // A Danger Zone reads its targets.zrd triple in the objective's blue, as the original's
@@ -386,7 +388,7 @@ public sealed class TargetPool
 
         // Another race pilot is never a target, so no cycle, --target= or spyglass reaches it. Its
         // label is TargetHud.RaceMarks' instead. An AI aircraft in a race session stays selectable.
-        if (c.Source is FlightController { Racing: true, IsHumanPiloted: true })
+        if (c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true })
         {
             return;
         }

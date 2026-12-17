@@ -296,3 +296,219 @@ likewise draw two different pairs of `cb13`'s massings, so that lot shows four. 
 - Inferred: what a `det` half and a further mesh are, read from the contact sheets and part boxes.
 - Assumed: polygons are triangulated as `Clutter.AppendTriangles` does (fan, or strip when
   flagged), which is the engine's own count.
+
+# C2 house hull census
+
+**Question.** For each of C2's 27 `resbuild` houses, the numbers a `c2.py` HULLS entry needs
+(profile, colour, family, turn, roof shape and whether a stack of rectangles holds it), and how
+often the house is placed, per `resblock` template. Asked by PLAN-c2-suburbs item A1.
+
+**Instrument.** The C5 scripts with a chapter argument: `census.py --chapter C2` and
+`tiers.py --chapter=C2` (C5 stays the default, and their C5 output is unchanged). The placed counts
+are one C2 load's engine `[world] clutter:` line (`CSVM/src/Mech3/WorldSession.cs`); its totals,
+36,406 sprites and 10,346 3D decorations, are `docs/formats/clutter.md`'s C2 row exactly.
+
+    set CSVM_DATA_ROOT=Z:\CSVM
+    py -I analysis/city-hulls/census.py --chapter C2 --log <game log of a C2 load>
+    py -I analysis/city-hulls/tiers.py --chapter=C2 resbuild01 ... resbuild27
+
+## C2 verdict
+
+- **Every house is a single mesh, square to its mesh frame (TURN 0), base at y = 0**, with no
+  further mesh and no substitute. `resbuild17`'s wing end wall alone leans 3.6 degrees off square
+  (z -7.53 at x -3.86 to z -8.03 at x 4.14).
+- **Roofs: 8 hipped, 14 gabled, 3 flat, 2 compound.** Hipped: 01, 02, 03, 04, 05, 06, 20, 21.
+  Gabled: 07, 08, 09, 10, 11, 12, 15, 16, 18, 22, 23, 24, 26, 27. Flat: 13, 14, 25. Compound:
+  17 (a T of two gabled blocks) and 19 (an L under hipped roofs).
+- **A stack of rectangles holds 25 of the 27.** A hip is a slope from the wall rectangle to a
+  ridge segment shorter than the wall; a gable is a slope to a ridge segment as long as the wall,
+  with GABLES=True, since on every gabled house the vertical end faces reach the ridge in the wall
+  texture (houseside1 or bldg3), and no hipped house has a vertical face above its eaves. 13 and
+  14 are two-rectangle flat L plans. **Only 17 and 19 need BANDS builders**; `tiers.py` refuses
+  both.
+- **Colour: C5's unlit cut does not apply.** C2 is a daylight chapter and `houseside1` paints no
+  lit window: 97 % of its texels lie above luma 90, and the 3 % at or below are window glass and
+  shadow, mean (82, 85, 86). `whrooftile1` and `yelrooftile` have no texel at or below the cut. The
+  RGB column below is therefore every texel's area-weighted mean (census.py's `rgb`), not
+  `rgb_unlit`.
+- **Placed: 10,094 houses**, of 10,346 3D decorations in C2 (the rest are 76 `filmbuild` and 176
+  `c_studebaker` stamps). No house reaches 1,000 placements, so by C5's rule every house takes two
+  near variants. The most placed is `resbuild11` (917).
+- **Each `resblock` tile is one 128 x 128 m quad standing 5 to 17 houses, each lot a different
+  model** except `resblock1` (`resbuild11` twice), `resblock4` and `resblock6` (`resbuild26`
+  twice) and `resblock5` (`resbuild04` twice). A street therefore repeats per tile, every 128 m,
+  rather than per lot.
+
+## C2 houses
+
+Footprint is the wall rectangle, W along x and D along z, in metres. Eave is the wall top, Top the
+ridge. Pitch is the side slopes' (a hip's ends are steeper). `rbN` is `resblockN`, and `xK` is K
+placements per tile.
+
+| House | W x D (m) | Eave, top (m) | Roof | Wall, roof texture | RGB, L | Per template (per tile) | Placed |
+|---|---|---|---|---|---|---|---|
+| resbuild01 | 10.68 x 18.44 | 4, 7 | hip, ridge z 13.98 m, 29.3 deg | houseside1, redrooftile | 123,110,113 L114 | rb1 x1 | 337 |
+| resbuild02 | 9.50 x 16.40 | 4, 7 | hip, ridge z 12.42 m, 32.3 deg | houseside1, redrooftile | 124,112,115 L116 | rb1 x1, rb3 x1 | 373 |
+| resbuild03 | 9.50 x 19.00 | 4, 7 | hip, ridge z 14.38 m, 32.3 deg | houseside1, whrooftile1 | 193,186,180 L187 | rb1 x1, rb5 x1 | 362 |
+| resbuild04 | 9.50 x 19.00 | 4, 7 | hip, ridge z 14.38 m, 32.3 deg | houseside1, redrooftile | 124,111,114 L115 | rb1 x1, rb2 x1, rb4 x1, rb5 x2 | 677 |
+| resbuild05 | 12.80 x 21.74 | 4, 5.98 | hip, ridge z 11.82 m, 17.2 deg | houseside1, yelrooftile | 181,167,150 L169 | rb1 x1, rb4 x1 | 386 |
+| resbuild06 | 15.00 x 15.08 | 4, 6.47 | hip, ridge x 8.14 m, 18.1 deg | houseside1, whrooftile1 | 194,187,180 L188 | rb1 x1 | 337 |
+| resbuild07 | 12.92 x 9.00 | 3, 5 | gable, ridge x, 24.0 deg | houseside1, redrooftile | 126,115,118 L119 | rb1 x1 | 337 |
+| resbuild08 | 8.00 x 9.00 | 3, 5 | gable, ridge z, 26.6 deg | houseside1, redrooftile | 131,121,124 L124 | rb1 x1, rb2 x1 | 580 |
+| resbuild09 | 14.52 x 10.12 | 3, 5 | gable, ridge x, 21.6 deg | houseside1, yelrooftile | 180,167,151 L169 | rb1 x1 | 337 |
+| resbuild10 | 7.44 x 8.06 | 1.43, 2.38 | gable, ridge x, 13.3 deg | houseside1, redrooftile | 120,106,108 L110 | rb1 x1 | 337 |
+| resbuild11 | 19.00 x 9.00 | 4, 7 | gable, ridge x, 33.7 deg | houseside1, yelrooftile | 179,167,152 L169 | rb1 x2, rb2 x1 | 917 |
+| resbuild12 | 11.52 x 11.08 | 2.39, 3.98 | gable, ridge x, 16.0 deg | houseside1, whrooftile1 | 194,187,180 L188 | rb1 x1 | 337 |
+| resbuild13 | 15.32 x 32.02, L | 4.68 | flat | bldg3, flatroof1 | 124,119,99 L118 | rb1 x1 | 337 |
+| resbuild14 | 15.32 x 32.02, L | 4.68 | flat | bldg3, flatroof1 | 124,119,99 L118 | rb1 x1 | 337 |
+| resbuild15 | 8.44 x 12.86 | 2.89, 4.89 | gable, ridge z, 25.4 deg | houseside1, redrooftile | 126,115,118 L119 | rb1 x1 | 337 |
+| resbuild16 | 9.58 x 12.00 | 2.39, 3.98 | gable, ridge x, 14.8 deg | houseside1, yelrooftile | 180,167,151 L169 | rb1 x1 | 337 |
+| resbuild17 | 12.50 x 15.50, T | 4, 7 | compound gable (BANDS) | houseside1, redrooftile, resblock2 | 125,115,117 L118 | rb2 x1, rb3 x1 | 279 |
+| resbuild18 | 8.00 x 8.00 | 3, 5 | gable, ridge z, 26.6 deg | houseside1, whrooftile1 | 187,182,177 L183 | rb2 x1, rb3 x1 | 280 |
+| resbuild19 | 9.50 x 11.00, L | 3, 4 | compound hip (BANDS) | houseside1, redrooftile, resblock2 | 124,117,119 L119 | rb2 x1 | 243 |
+| resbuild20 | 8.18 x 11.36 | 4, 5.98 | hip, ridge z 6.18 m, 25.8 deg | houseside1, redrooftile | 131,121,124 L124 | rb2 to rb6 x1 each | 399 |
+| resbuild21 | 15.00 x 9.00 | 4, 6.47 | hip, ridge x 8.14 m, 28.8 deg | houseside1, yelrooftile | 179,167,152 L169 | rb2 x1, rb3 x1 | 279 |
+| resbuild22 | 19.00 x 9.00 | 4, 7 | gable, ridge x, 33.7 deg | houseside1, whrooftile1 | 190,184,179 L185 | rb2 x1, rb4 x1, rb6 x1 | 337 |
+| resbuild23 | 10.00 x 9.00 | 3, 5 | gable, ridge x, 24.0 deg | houseside1, redrooftile | 129,119,121 L122 | rb2, rb4, rb5, rb6 x1 each | 364 |
+| resbuild24 | 16.00 x 9.00 | 3, 5 | gable, ridge x, 24.0 deg | houseside1, yelrooftile | 180,167,151 L169 | rb2 x1, rb4 x1 | 292 |
+| resbuild25 | 12.00 x 11.00 | 4 | flat | houseside1, flatroof1 | 132,133,129 L132 | rb2 x1 | 243 |
+| resbuild26 | 19.00 x 8.00 | 6, 8 | gable, ridge x, 26.6 deg | houseside1, redrooftile | 136,128,132 L131 | rb2 x1, rb3 x1, rb4 x2, rb6 x2 | 470 |
+| resbuild27 | 7.96 x 7.16 | 2.39, 3.98 | gable, ridge x, 23.9 deg | houseside1, whrooftile1 | 189,183,178 L184 | rb2 x1 | 243 |
+
+Every house fades at 300 to 350 m (near) and 400 to 450 m (far), with `scale_range [1.0, 1.0]`.
+
+Same shapes: `resbuild11` and `resbuild22` are one geometry under different roof tiles (census
+shape match to 5 cm). `resbuild03` and `resbuild04` have one profile and differ in triangulation
+only. `resbuild14` is `resbuild13` mirrored in x.
+
+## C2 profiles
+
+`tiers.py --chapter=C2` output, mesh frame, ready for a HULLS entry's `profile`:
+
+```
+resbuild01 [(0, [(-5.34, 5.34, -9.22, 9.22)]), (4, [(-5.34, 5.34, -9.22, 9.22)]), (7, [(0, 0, -6.99, 6.99)])]
+resbuild02 [(0, [(-4.75, 4.75, -8.2, 8.2)]), (4, [(-4.75, 4.75, -8.2, 8.2)]), (7, [(0, 0, -6.21, 6.21)])]
+resbuild03 [(0, [(-4.75, 4.75, -9.5, 9.5)]), (4, [(-4.75, 4.75, -9.5, 9.5)]), (7, [(0, 0, -7.19, 7.19)])]
+resbuild04 [(0, [(-4.75, 4.75, -9.5, 9.5)]), (4, [(-4.75, 4.75, -9.5, 9.5)]), (7, [(0, 0, -7.19, 7.19)])]
+resbuild05 [(0, [(-6.4, 6.4, -10.87, 10.87)]), (4, [(-6.4, 6.4, -10.87, 10.87)]), (5.98, [(-0.02, 0.02, -5.91, 5.91)])]
+resbuild06 [(0, [(-7.5, 7.5, -7.54, 7.54)]), (4, [(-7.5, 7.5, -7.54, 7.54)]), (6.47, [(-4.07, 4.07, 0, 0)])]
+resbuild07 [(0, [(-6.46, 6.46, -4.5, 4.5)]), (3, [(-6.46, 6.46, -4.5, 4.5)]), (5, [(-6.46, 6.46, 0, -0.01)])]
+resbuild08 [(0, [(-4, 4, -4.5, 4.5)]), (3, [(-4, 4, -4.5, 4.5)]), (5, [(0, 0, -4.5, 4.5)])]
+resbuild09 [(0, [(-7.26, 7.26, -5.06, 5.06)]), (3, [(-7.26, 7.26, -5.06, 5.06)]), (5, [(-7.26, 7.26, 0, 0)])]
+resbuild10 [(0, [(-3.72, 3.72, -4.03, 4.03)]), (1.43, [(-3.72, 3.72, -4.03, 4.03)]), (2.38, [(-3.72, 3.72, 0.01, -0.01)])]
+resbuild11 [(0, [(-9.5, 9.5, -4.5, 4.5)]), (4, [(-9.5, 9.5, -4.5, 4.5)]), (7, [(-9.5, 9.5, 0, 0)])]
+resbuild12 [(0, [(-5.76, 5.76, -5.54, 5.54)]), (2.39, [(-5.76, 5.76, -5.54, 5.54)]), (3.98, [(-5.76, 5.76, -0.01, 0.01)])]
+resbuild13 [(0, [(-6.38, 8.94, 1.27, 14.58), (-3.14, 8.94, -17.44, 1.27)]), (4.68, [(-6.38, 8.94, 1.27, 14.58), (-3.14, 8.94, -17.44, 1.27)])]
+resbuild14 [(0, [(-8.94, 3.14, -17.44, 14.58), (3.14, 6.38, 1.27, 14.58)]), (4.68, [(-8.94, 3.14, -17.44, 14.58), (3.14, 6.38, 1.27, 14.58)])]
+resbuild15 [(0, [(-4.22, 4.22, -6.43, 6.43)]), (2.89, [(-4.22, 4.22, -6.43, 6.43)]), (4.89, [(0, 0, -6.43, 6.43)])]
+resbuild16 [(0, [(-4.79, 4.79, -6, 6)]), (2.39, [(-4.79, 4.79, -6, 6)]), (3.98, [(-4.79, 4.79, 0, 0)])]
+resbuild18 [(0, [(-4, 4, -4, 4)]), (3, [(-4, 4, -4, 4)]), (5, [(0, 0, -4, 4)])]
+resbuild20 [(0, [(-4.09, 4.09, -5.68, 5.68)]), (4, [(-4.09, 4.09, -5.68, 5.68)]), (5.98, [(-0.01, 0.01, -3.09, 3.09)])]
+resbuild21 [(0, [(-7.5, 7.5, -4.5, 4.5)]), (4, [(-7.5, 7.5, -4.5, 4.5)]), (6.47, [(-4.07, 4.07, 0, 0)])]
+resbuild22 [(0, [(-9.5, 9.5, -4.5, 4.5)]), (4, [(-9.5, 9.5, -4.5, 4.5)]), (7, [(-9.5, 9.5, 0, 0)])]
+resbuild23 [(0, [(-5, 5, -4.5, 4.5)]), (3, [(-5, 5, -4.5, 4.5)]), (5, [(-5, 5, 0.01, -0.01)])]
+resbuild24 [(0, [(-8, 8, -4.5, 4.5)]), (3, [(-8, 8, -4.5, 4.5)]), (5, [(-8, 8, 0.01, -0.01)])]
+resbuild25 [(0, [(-6, 6, -5.5, 5.5)]), (4, [(-6, 6, -5.5, 5.5)])]
+resbuild26 [(0, [(-9.5, 9.5, -4, 4)]), (6, [(-9.5, 9.5, -4, 4)]), (8, [(-9.5, 9.5, 0, 0)])]
+resbuild27 [(0, [(-3.98, 3.98, -3.58, 3.58)]), (2.39, [(-3.98, 3.98, -3.58, 3.58)]), (3.98, [(-3.98, 3.98, 0, 0)])]
+```
+
+A ridge entry of zero width (`(0, 0, ...)` or `(..., 0, 0)`) is the ridge line; a one-centimetre
+inversion such as `(0, -0.01)` is the extrapolation's rounding and reads as zero. `resbuild05`'s
+and `resbuild20`'s ridge stands at 5.98 m in the mesh, not 6.
+
+**The two compound houses**, read off their vertices (mesh frame, metres):
+
+- `resbuild17`, a T. The main block is x -6.36 to 6.14, z -0.53 to 7.47, walls to 4, under a
+  gable whose ridge runs along x at z 3.47, y 7, with pentagon gable ends at x -6.36 and 6.14. A
+  wing x -3.86 to 4.14 runs from z -0.53 to its end wall at z -7.53 (x -3.86) to -8.03 (x 4.14),
+  walls to 4, under a gable whose ridge runs along z from (-0.11, 7, 3.47) on the main ridge to a
+  gable apex at (0.14, 7, -7.78). The two wall strips of the main block either side of the wing
+  (z -0.53, x -6.36 to -3.86 and 4.14 to 6.14, y 0 to 4) carry `resblock2.tif`.
+- `resbuild19`, an L. One wing x -2.75 to 6.75, z -2.75 to 2.75; the other x -2.75 to 2.75,
+  z -2.75 to 8.25; walls to 3. Hipped roofs to 4 with the ridge an L through (5.3, 4, 0),
+  (0, 4, 0) and (0, 4, 6.7). The inner wall at z 2.75 (x 2.75 to 6.75), the roof slope above it
+  and the hip end at x 6.75 carry `resblock2.tif`.
+
+`resblock2.tif` is the residential block's ground paint (an aerial view of lots), so those faces
+show ground paint in the original: 4 % of `resbuild17`'s surface and 14 % of `resbuild19`'s. It
+reads as an authoring slip; the look-alike can draw them as wall and roof.
+
+## C2 textures and families
+
+| Texture | What it shows | Mean RGB (all texels) | Houses |
+|---|---|---|---|
+| houseside1 | pale stucco wall, sash windows, a red tile eave strip, wall lamps | 163,164,169 (stucco alone 166,166,172) | all but 13, 14 |
+| bldg3 | buff shopfront with large glazing (C2's own, not C5's `bldg3`) | 157,146,124 | 13, 14 |
+| redrooftile | terracotta tile | 84,58,57 | 01, 02, 04, 07, 08, 10, 15, 17, 19, 20, 23, 26 |
+| whrooftile1 | cream tile | 224,210,190 | 03, 06, 12, 18, 22, 27 |
+| yelrooftile | buff tile | 199,171,131 | 05, 09, 11, 16, 21, 24 |
+| flatroof1 | grey-green flat roof | 89,90,73 | 13, 14, 25 |
+| resblock2 | the block's ground paint (the slip above) | 78,84,77 | 17, 19 |
+
+Each house is about half wall and half roof by surface area (the wall's share runs from 46 % on
+`resbuild10` to 67 % on `resbuild26`). The families this suggests for A2: **one stucco wall
+family** over three tile roofs (terracotta, cream, buff) and a flat roof, and **one shopfront
+family** with a flat roof for `resbuild13` and `resbuild14`. A hull's single RGB blends a pale
+wall with its roof, so the roof colour splits the houses into a dark group (redrooftile, L 110 to
+131) and a light one (L 169 to 188).
+
+## C2 placements
+
+Kinds per template from the engine log, in the AddClutterTemplates order (`resblock6` first).
+Each template's palm card leads its run of houses; tiles are the count of a model placed once per
+tile.
+
+| Template | Tiles | Houses per tile | Houses placed | Palm cards (`palm1` kept) |
+|---|---:|---:|---:|---:|
+| resblock1 | 337 | 17 (`resbuild01` to `16`, `11` twice) | 5,729 | 668 |
+| resblock2 | 243 | 14 (`04`, `08`, `11`, `17` to `27`) | 3,402 | 877 |
+| resblock3 | 36 to 37 | 6 (`02`, `17`, `18`, `20`, `21`, `26`) | 218 | 48 |
+| resblock4 | 49 | 8 (`04`, `05`, `20`, `22`, `23`, `24`, `26` twice) | 392 | 79 |
+| resblock5 | 25 | 5 (`03`, `20`, `23`, `04` twice) | 123 | 26 |
+| resblock6 | 45 to 47 | 5 (`20`, `22`, `23`, `26` twice) | 230 | 76 |
+
+The 3D decorations column of `docs/formats/clutter.md`'s C2 row (10,346) splits as 10,094
+`resbuild` houses, 176 `c_studebaker` cars (`parklot1`, `parklot2`) and 76 `filmbuild` studio
+buildings. Its sprites column (36,406) holds the terrain templates' cards and the palm cards; the
+`palm1` cards each `resblock` keeps after its roll are above (`palmtree1` rolls `palmtree2` at
+0.4 and `palmtree3` at 0.2, and those targets are counted with the terrain templates' palms).
+
+## C2 variants
+
+By C5's rule ("Variants" above: a third near variant from 1,000 placements, a fourth from 2,000)
+every house takes **two**. Summed by shape, as C5's table sums `cb01a` and `cb01b`, `resbuild11`
+with `resbuild22` is 1,254 and would take three; `resbuild03` with `resbuild04` (one profile, two
+triangulations) is 1,039 and would take three if summed by profile, which C5 did not do for
+`cb14a` and `cb14b`.
+
+## C2 runtime (PLAN-c2-suburbs A3, A4)
+
+- **The near variant is picked from the seed alone.** `Clutter.cs:991` stores every solid stamp's
+  `CityModels.Seed(p)` (a hash of the stamped point's X and Z, `CityModels.cs:154-161`) in the
+  stamp's fade colour w; `CityOf` maps it with `CityModels.VariantOf(f.A, hull.Near.Count)`
+  (`Clutter.cs:1411`), which is `seed % count` (`CityModels.cs:164`). A `substitute` list only
+  chooses which kind (model) a stamp lands in; no substitute is needed for variants.
+- **Nothing found stops a `C2/` folder from loading.** `WorldSession.cs:240` passes the chapter
+  to every `ClutterBuilder` as `modelChapter`; `CityOf` (`Clutter.cs:1403-1406`) calls
+  `CityModels.For(chapter, NodeKey(model))`, which reads `<root>/C2/resbuild01.glb.bin`
+  (`CityModels.cs:169-183`; `HdModels.cs:197` lowercases and drops `.flt`). A missing
+  `facade.png.bin` warns and draws the flat grade (`CityModels.cs:409-417`). The export filter
+  `data/*.bin` (`export_presets.cfg:13`) already ships C5's hulls. This is a reading, not a run.
+- **Shared across chapters, for A2:** the atlas layout (`CityModels.cs:43`), the tile-roof family
+  threshold `TileRoofFamily = 4` (`:97`), the rolled roof palette `Roofs` (`:117-125`, C5's
+  weathered browns and slates), and the window lights and lit shares (`:46`, `:56`, `:106-112`)
+  are constants of one shader. A C2 house's tile roof takes a colour rolled from C5's palette, not
+  its original's terracotta, cream or buff, and its windows light by C5's rules.
+- **`CityGround.HandBuilt` matches `cblock` paint only** (`CityGround.cs:358`), so no C2 house is
+  hidden on a hand-built tile; whether C2 has hand-built `resblock` tiles is B11's question.
+
+## C2 caveats (measured / inferred / assumed)
+
+- Measured: footprints, heights, profiles, pitches, textures and their area shares, colours, the
+  shape comparisons, the template census.
+- Measured, one run: the placed counts are one C2 load's engine log; the house counts are a
+  deterministic function of the data, and the log's totals match `docs/formats/clutter.md`.
+- Inferred: what each texture shows (read from the textures), that `resblock2.tif` on a house is
+  a slip, and the run-to-template assignment (the last run, which ends the line, opens with its
+  palm card, so every run does).

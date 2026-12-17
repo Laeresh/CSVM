@@ -427,6 +427,9 @@ clear 1.0 and the tail stays under it. The sprites deliberately left out reach 1
 would halo on every gun strike or pole lamp (`magnesiumtip` 1.000, `poleflare` 1.000, `exp_yel01`
 0.981, `fireflare1` 0.911), and luminance alone cannot be the gate because `smoke101` peaks at
 1.000 against `fire_f03`'s 0.540. The faithful presentation compiles the shader with no gain term.
+Our own flame sprites (`pm_fx_burst1` … `6`, `pm_fx_flame1` … `4`, `GeneratedEffects.IsFire`) take
+the same gain, and our smoke sprites (`pm_fx_smoke1` … `3`, `GeneratedEffects.IsSmoke`) the sun
+grade below.
 
 The same seam names the sprites Enhanced Graphics grades by the sun:
 `MultiMeshEmitterRenderer.IsSmokeSprite` names `smoke101` … `smoke103` and
@@ -495,6 +498,10 @@ cutout ahead of every blend, which is the order the opaque pass gave it; it writ
 blend behind it is rejected and a blend in front composites over it. It is blended through `BLEND_MODE_ALPHA_TO_COVERAGE`, which mixes `SRC_ALPHA` over the
 target on the covered samples. Two cutout surfaces of one instance therefore overlap their
 partial edge pixels in the sort's tie order (`analysis/goldens/README.md`).
+An aircraft's own cutouts, its decals among them, keep the plain scissor: the transparent pass writes no
+motion vectors, so under TAA a covered decal would take the camera's motion instead of the plane's and
+smear inside its outline whenever the plane turns on screen. The scissor draws in the opaque pass,
+which writes them.
 `alpha_to_coverage_and_one` hardens the result back toward the plain cut, which is why the plain
 mode ships. The faithful presentation emits none of it, so its shader text and the goldens pinned
 on it are untouched.

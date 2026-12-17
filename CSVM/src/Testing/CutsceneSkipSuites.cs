@@ -288,7 +288,7 @@ internal static class CutsceneSkipSuites
                 }
             }
 
-            outcome.Def = rig.Controller?.Loadout?.Def.Def ?? "-";
+            outcome.Def = rig.Controller?.Weapons.Loadout?.Def.Def ?? "-";
             outcome.EndHidden = captured.Inert;
             outcome.EndHandedOver = !wingman.Inert;
             outcome.Codes = new List<int>(cutscene.Codes);
@@ -474,7 +474,7 @@ internal static class CutsceneSkipSuites
             Shakes = ShakeDefs.Load(ctx.Zrdr),
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
             new FlightWorldBindings
             {

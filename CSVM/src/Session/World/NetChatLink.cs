@@ -75,8 +75,8 @@ internal sealed class NetChatLink
         {
             // The original's own addressing: a team line reaches each machine flying the typist's
             // team (0x00499af5), an all-chat every machine. The seat must be the sender's own.
-            net.RelayToPeers<FlightChatMessage>((line, from, to) =>
-                net.PeerOfSeat(line.Seat) == from && (!line.Team || net.FliesOnTeam(to, link.TeamOf(line.Seat))));
+            net.RequireSeatOwner<FlightChatMessage>(line => line.Seat);
+            net.RelayToPeers<FlightChatMessage>((line, _, to) => !line.Team || net.FliesOnTeam(to, link.TeamOf(line.Seat)));
         }
 
         return link;
@@ -197,14 +197,8 @@ internal sealed class NetChatLink
 
     // An arrival. A host shows a team line only when it flies the typist's team itself. A guest is
     // sent only what it should show, and checks the team anyway.
-    private void Take(int peer, FlightChatMessage line)
+    private void Take(int _, FlightChatMessage line)
     {
-        if (_net.IsHost && _net.PeerOfSeat(line.Seat) != peer)
-        {
-            Log.Warn("core", $"net chat: a line for seat {line.Seat} from a peer that does not fly it, ignored");
-            return;
-        }
-
         if (line.Team && !_net.FliesOnTeam(_net.LocalPeer, TeamOf(line.Seat)))
         {
             return;

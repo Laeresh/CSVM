@@ -112,9 +112,11 @@ instructions in the image reference
 
 **Bit `0x1` is a health-fraction test, and the fraction is a quarter.** `FUN_004b1790` runs on an
 aircraft (mode class 0 or 4) whose bit is still clear, walks the per-part array, and takes the
-**lowest health-only fraction** `part[+0x30] / part[+0x2c]` across the parts whose flag byte
-`[part+0x21]` is set; on a vehicle with no parts it takes the whole-vehicle pair
-`[+0x2d0] / [+0x2cc]` instead. If that fraction is strictly below the airframe def's `+0xbc` the bit
+**lowest health-only fraction** `part[+0x30] / part[+0x2c]` across the parts whose `engine` byte
+`[part+0x21]` is set (the parser keeps `critical` in byte `+0x20`, which this test never reads;
+[formats/vehicle.md](../formats/vehicle.md), "What makes an airframe damaged", has the parser
+addresses and the per-airframe engine zones). When no part carries the flag it takes the
+whole-vehicle pair `[+0x2d0] / [+0x2cc]` instead. If that fraction is strictly below the airframe def's `+0xbc` the bit
 goes up. The two callers are the collision function `FUN_0048d2c0` and the take-hit routine
 `FUN_004b9bc0`, so the test is re-run after every damage event and never on a timer.
 
@@ -125,7 +127,7 @@ state earlier than the original does on any zone that carries armour.
 ⚠ **What CLEARS bit `0x1` is undecoded.** `FUN_004b1790` only ever sets it, and guards on the bit
 being clear already, so within that function the state is one-way. `FUN_004b1690` can clear any
 bit, but no caller has been traced clearing this one. CSVM recomputes the test every frame instead
-of latching, so a repair that lifts the worst zone back over a quarter returns the healthy engine
+of latching, so a repair that lifts the worst engine zone back over a quarter returns the healthy engine
 note immediately; whether the original does the same is the part to decode before relying on it.
 
 ⚠ **`def+0xbc` has no authored key.** `FUN_00479240` never writes it. The value comes from the def
@@ -133,6 +135,26 @@ constructor `FUN_00478a00`, which stores `0.25` at `0x00478b44`, and `FUN_00477b
 each `kind_of` chain. Do not look for a `vehicle.zrd` key to tune: every def in the install carries
 a quarter, and the test is strictly below it. What the bit then drives is the engine-audio swap
 ([formats/vehicle.md](../formats/vehicle.md), "What makes an airframe damaged").
+
+### A remote player's aircraft
+
+**The original builds another player's aeroplane from the airframe's `r*` def, not its `p*` one.**
+`FUN_00497990` (the remote-player constructor, source file `remote.cpp`) passes
+`FUN_00426d00(index)` to the vehicle factory `FUN_0047b650` (the call at `0x00497c7b`, then
+`0x00497c84`). `FUN_00426d00` reads the plane table at `0x00620c7c` with a 7-dword stride, the
+column after `FUN_00426d40`'s at `0x00620c84`. Each row holds the display name, `player_*`, `p*`,
+`r*`, `w*` and the bare AI def twice (the autogyro row: `0x00620da4`, `0x00620db0`, `0x00620dc0`,
+`0x00620dcc`, `0x00620dd8`, `0x00620de4`, `0x00620df0`), so the column is `rautogyro`,
+`rdevastator` and the rest. `FUN_004b1790` walks the vehicle's own part array, so a remote copy's
+damaged state reads the `r*` def's engine flags, and every `r*` def flags its tail.
+
+CSVM's copy keeps the owner's `p*` def for everything else and mirrors the owner's pools as
+fractions zone by zone, so the two defs' zone sizes never meet. Only the engine flags are taken
+from the `r*` def (`PlaneStats.RemoteEngineZones`). The `r*` defs also differ in their seven-entry
+`injure_anims` ladder (`random_remote_damage`, `pfsmoketrail` at 0.40), their `thirdp`-only
+turrets and the AI base def's whole-vehicle pair their chain resolves. The copy plays the stages
+the owner's machine played instead of that ladder; what the original's remote ladder shows is not
+decoded.
 
 ## Where the numbers come from at spawn
 
@@ -448,9 +470,10 @@ is spent: one of `pdp1`/`pdp2` and then `pdp4`, 16 sparks and 6 chips for under 
 `snd_ricochet1-4` sequence. It is not a per-impact effect, and the other ten airframes never run
 it. ⚠ **Undecoded:** whether a puffer drawn at an INACTIVE node renders. All three panels are torn-skin
 nodes that `plane_reset` leaves inactive, and none is torn yet at 0.99. ⚠ **Do not read this as
-"every hit sparks".** The per-impact effects on an aircraft are the weapon's `player` IMPACT row
-([`../formats/weapons.md`](../formats/weapons.md)): on most guns a `*_gunhit` definition, which is
-black smoke, flung chips and an occasional point light, and `f18sparks2` on four weapon entries.
+"every hit sparks".** The per-impact effects on an aircraft are the weapon's `default` IMPACT row,
+since every plane material carries soil 0 ([weaponImpact.md](weaponImpact.md) "Which row a struck
+aircraft reads"): on a gun its caliber's `*_gunhit` definition, which is black smoke, flung chips
+and an occasional point light.
 CSVM plays that row at the contact point and draws nothing of its own beside it: an aircraft is the
 one surface `ImpactOutcome.StandInFor` stands no sprite in for, and `EffectOwed` still hands the
 row's name to the effects runtime. The shim above is kept as decoded (`PlaneDamageEffectAnims`).

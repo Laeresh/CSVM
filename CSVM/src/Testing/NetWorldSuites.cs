@@ -255,7 +255,8 @@ internal static class NetWorldSuites
     {
         var earlier = Enumerable.Range(0, mine.Admitted)
             .Select(i => hostVoice.Dispatcher.Find(mine.AiAt(i)!.PlayerIndex)?.VoId).ToList();
-        hostVoice.Dispatcher.DeathCry(mine.AiAt(0)!.PlayerIndex, onPlayersTeam: false, hostVoice.Now);
+        var moved = hostVoice.Dispatcher.DeathCry(mine.AiAt(0)!.PlayerIndex, onPlayersTeam: false, bailed: true, hostVoice.Now);
+        ctx.Check(moved.Rolled, $"the host's voice stream draws once more than the guest's ({moved.Outcome})");
         var onHost = new FlightController { PlayerIndex = LateIndex, Team = LateTeam };
         var onGuest = new FlightController { PlayerIndex = LateIndex, Team = LateTeam };
         lateAi.Add(onHost);
@@ -367,12 +368,12 @@ internal static class NetWorldSuites
     {
         var gunner = host.Wire.World!.AiAt(0)!;
         var copy = guest.Wire.World!.AiAt(0)!;
-        var pool = guest.SeatRigs[1].Controller!.Projectiles!;
+        var pool = guest.SeatRigs[1].Controller!.Weapons.Projectiles!;
         pool.ScoredShooters.Add(copy.PlayerIndex);
         int before = pool.CannonRoundsFired;
-        gunner.AutoFire = true;
+        gunner.Weapons.AutoFire = true;
         Lockstep(60, host, guest);
-        gunner.AutoFire = false;
+        gunner.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, guest);
         int rounds = pool.CannonRoundsFired - before;
         ctx.Note($"AI fire: {rounds} round(s) spawned on the guest from the host's events");

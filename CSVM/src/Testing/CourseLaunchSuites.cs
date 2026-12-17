@@ -99,7 +99,7 @@ internal static class CourseLaunchSuites
         }
 
         var random = Race("player_fury", null, null, null, null, null, null, null);
-        var rules = SeatFields.CourseRules(random, new CourseLibrary(CourseLibrary.ShippedRoot, null));
+        var rules = SeatFields.CourseRules(random.Kind, new CourseLibrary(CourseLibrary.ShippedRoot, null));
         var bots = SeatFields.LocalVersusField(random, ctx.Data.Messages, rules)?.Where(seat => seat.IsBot).Select(seat => seat.PlaneNode).ToArray() ?? Array.Empty<string>();
         ctx.Check(rules is { } barred && !barred.AirframeAllowed(2) && bots.Length == 7 && !bots.Contains(Refused),
             $"seven Random bots draw under the course's bar on the Balmoral and none flies one: {string.Join(", ", bots)}");
@@ -131,7 +131,7 @@ internal static class CourseLaunchSuites
 
     private static void FlyCourse(TestContext ctx)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         string? savedShots = StuntCapture.DirectoryOverride;
         StuntCapture.DirectoryOverride = Path.Combine(ctx.ScratchDir, "course-launch");
         if (Directory.Exists(StuntCapture.ShotDir()))
@@ -142,7 +142,7 @@ internal static class CourseLaunchSuites
         string scores = Path.Combine(ctx.ScratchDir, "course-launch", "stunt_scores.json");
         var spec = SessionSpec.Parse(new[] { $"--course={Chapter}/{Sample}", "--det", "--mute", "--no-pads", $"--scores={scores}" });
         // An old-format file holding this plane's own Danger Zone best, which the course run must leave be.
-        string dzKey = $"{Chapter}/IA1/{spec.PlaneName}";
+        string dzKey = $"{Chapter}/IA1/{spec.Aircraft.PlaneName}";
         Directory.CreateDirectory(Path.GetDirectoryName(scores)!);
         File.WriteAllText(scores, $"{{\n  \"{dzKey}\": {{ \"best\": 300.0, \"date\": \"2000-01-01\" }}\n}}");
         var pane = new SubViewport
@@ -178,9 +178,9 @@ internal static class CourseLaunchSuites
         try
         {
             bool built = session.StartSession();
-            ctx.Check(built && spec.Stunt && spec.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.Chapter}/{spec.Mission}");
+            ctx.Check(built && spec.Kind.Stunt && spec.World.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.World.Chapter}/{spec.World.Mission}");
             if (!built || session.SeatRigs.FirstOrDefault()?.Controller is not { } plane
-                || plane.Stunt is not { Course: { } course } run)
+                || plane.Modes.Stunt is not { Course: { } course } run)
             {
                 ctx.Check(false, $"the session's pilot flies a course run");
                 return;
@@ -200,7 +200,7 @@ internal static class CourseLaunchSuites
             // A camera whose pane accepts every request, so only the course rule can keep it shut.
             // Each pass below starts inside a Danger Zone marker's radius of the gate centre.
             int photographs = 0;
-            plane.StuntShots = new StuntCapture(run, Chapter, _ => ++photographs > 0);
+            plane.Modes.StuntShots = new StuntCapture(run, Chapter, _ => ++photographs > 0);
             ctx.Check(CourseFlight.LeadM < StuntMission.DzRadius, $"each pass starts {CourseFlight.LeadM} m from the gate centre, inside the {StuntMission.DzRadius} m camera radius");
 
             Step(plane, 5);
@@ -248,17 +248,17 @@ internal static class CourseLaunchSuites
             Step(plane, 30);
             ctx.Check(run.AllComplete && run.Elapsed == atLast && atLast > 0f,
                 $"the last entry completes the run and stops the clock at {StuntMission.FormatTime(atLast)}");
-            string courseKey = $"course/{Chapter}/{Sample}/{course.Hash}/{spec.PlaneName}";
+            string courseKey = $"course/{Chapter}/{Sample}/{course.Hash}/{spec.Aircraft.PlaneName}";
             Recorded(ctx, scores, dzKey, courseKey, run);
-            ctx.Check(photographs == 0 && plane.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
-                $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.StuntShots?.Count} latched");
+            ctx.Check(photographs == 0 && plane.Modes.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
+                $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.Modes.StuntShots?.Count} latched");
             AgainstTheBest(ctx, plane, run, course, scores, courseKey);
         }
         finally
         {
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
             StuntCapture.DirectoryOverride = savedShots;
         }
     }
@@ -346,14 +346,14 @@ internal static class CourseLaunchSuites
     // panes are placed through every entry, and their bests are read back from the file.
     private static void LocalRace(TestContext ctx, string cell, SessionSpec spec, Net.NetSeat[]? roster, string scores, int[] flown)
     {
-        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Players + spec.VsBots.Count == 2,
-            $"[{cell}] the spec flies {spec.Course} with {spec.Players} pane(s) and {spec.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
+        ctx.Check(spec is { Kind.Course: not null, Kind.CourseRefusal: null, Kind.Stunt: true } && spec.Aircraft.Players + spec.Match.VsBots.Count == 2,
+            $"[{cell}] the spec flies {spec.Kind.Course} with {spec.Aircraft.Players} pane(s) and {spec.Match.VsBots.Count} bot(s), refusal {spec.Kind.CourseRefusal ?? "none"}");
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, roster);
         try
         {
             var session = end.Session;
             var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
-            var runs = seats.Select(s => s?.Stunt).ToArray();
+            var runs = seats.Select(s => s?.Modes.Stunt).ToArray();
             if (session.RaceDirector?.Race is not { } race || runs.Length != 2 || runs[0]?.Course is not { } course
                 || runs[1]?.Course != course || ReferenceEquals(runs[0], runs[1]))
             {
@@ -361,7 +361,7 @@ internal static class CourseLaunchSuites
                 return;
             }
 
-            if (session.FindChild("course_visuals", true, false) is not CourseVisuals visuals || visuals.Cues.Count != spec.Players)
+            if (session.FindChild("course_visuals", true, false) is not CourseVisuals visuals || visuals.Cues.Count != spec.Aircraft.Players)
             {
                 ctx.Check(false, $"[{cell}] the course is drawn, with one cue set per pane");
                 return;
@@ -372,8 +372,8 @@ internal static class CourseLaunchSuites
             foreach (int i in flown)
             {
                 var plane = seats[i]!;
-                plane.UseKeyboard = false;
-                plane.PadDevices = Array.Empty<int>();
+                plane.Seat.UseKeyboard = false;
+                plane.Seat.PadDevices = Array.Empty<int>();
                 int crossed = course.Sequence.Count(entry => CourseFlight.Through(peers, plane, runs[i]!, course, entry));
                 CourseFlight.Until(peers, () => race.Of(i)?.BestTime != null);
                 string key = race.Of(i)?.ScoreKey ?? "";
@@ -495,8 +495,10 @@ internal static class CourseLaunchSuites
         var space = pane.FindWorld3D().DirectSpaceState;
         foreach (var gate in course.Gates)
         {
+            // From a ring's centre, under its zeppelin's collider.
+            float top = gate.IsRing ? gate.Position.Y : 4000f;
             var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                new Vector3(gate.Position.X, 4000f, gate.Position.Z), new Vector3(gate.Position.X, -500f, gate.Position.Z), CollisionLayers.World));
+                new Vector3(gate.Position.X, top, gate.Position.Z), new Vector3(gate.Position.X, -500f, gate.Position.Z), CollisionLayers.World));
             if (hit.Count == 0)
             {
                 ctx.Note($"{gate.Id}: no ground hit under ({gate.Position.X:0}, {gate.Position.Z:0})");

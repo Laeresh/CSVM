@@ -76,20 +76,31 @@
       "cloud_g": 0.31,
       "cloud_b": 0.31,
       "gi": {
-        "ambient_energy": 0.92,
+        "sun_energy": 0.69,
+        "ambient_energy": 1.17,
         "sky_b": 0.99,
-        "cloud_b": 0.3,
         "white": 6.1,
         "grade_contrast": 1,
         "shadow_softness": 1.05,
         "normal_bias": 1.3,
-        "split1": 0.035,
         "split3": 0.425,
-        "shadow_strength": 0.51
+        "shadow_strength": 0.37,
+        "ambient_floor": 0.5
       },
       "clouds": {
-        "shadow_strength": 0.5,
-        "god_rays": 0.26
+        "sun_energy": 1,
+        "ambient_energy": 1,
+        "ambient_b": 0.99,
+        "sky_g": 1.02,
+        "cloud_r": 0.32,
+        "cloud_b": 0.3,
+        "shadow_distance": 1.05,
+        "split1": 0.035,
+        "fade_start": 0.81,
+        "shadow_strength": 0.18,
+        "terrain_shadow_scale": 0.49,
+        "god_rays": 0.24,
+        "fog_far": 250
       }
     }
   },
@@ -125,7 +136,8 @@
         "shadow_distance": 0.95,
         "split2": 0.115,
         "fade_start": 0.79,
-        "sdfgi_energy": 1
+        "sdfgi_energy": 1,
+        "ambient_floor": 0.2
       },
       "clouds": {
         "god_rays": 1.12,
@@ -141,16 +153,30 @@
       "sky_g": 1.07,
       "sky_b": 1.16,
       "gi": {
-        "sun_energy": 2,
-        "ambient_energy": 1.26,
+        "sun_energy": 1.56,
+        "ambient_energy": 1.57,
         "cloud_r": 0.99,
-        "exposure": 1.01,
+        "exposure": 0.96,
+        "grade_saturation": 1.01,
         "shadow_softness": 1.05,
-        "shadow_strength": 0.5,
-        "sdfgi_energy": 1
+        "shadow_strength": 0.25,
+        "sdfgi_energy": 0.62
       },
       "clouds": {
         "god_rays": 0
+      }
+    },
+    "IA1": {
+      "ZONE1": {
+        "clouds": {
+          "ambient_energy": 2.6,
+          "shadow_strength": 0.2
+        },
+        "gi": {
+          "exposure": 1,
+          "grade_saturation": 1.15,
+          "shadow_strength": 0.2
+        }
       }
     }
   },
@@ -241,6 +267,23 @@
         "sun_energy": 0.59,
         "ambient_energy": 0.45,
         "god_rays": 0
+      }
+    },
+    "IA1": {
+      "ZONE1": {
+        "gi": {
+          "grade_agx_contrast": 1.19,
+          "grade_contrast": 1.03,
+          "shadow_distance": 1
+        },
+        "clouds": {
+          "sun_energy": 0.71,
+          "ambient_energy": 0.51,
+          "sky_r": 1.39,
+          "sky_g": 1.39,
+          "sky_b": 1.39,
+          "shadow_strength": 0.1
+        }
       }
     }
   },

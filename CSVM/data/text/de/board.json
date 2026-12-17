@@ -1,0 +1,19 @@
+{
+  "quit": "Spiel beenden",
+  "photo": "Fotomodus",
+  "menu": "Zum Menü",
+  "restart": "Neu starten",
+  "paused": "PAUSE",
+  "resume": "Fortsetzen",
+  "preferences": "Einstellungen",
+  "paused_by": "{0} hat pausiert",
+  "yes": "Ja",
+  "no": "Nein",
+  "won": "MISSION ABGESCHLOSSEN",
+  "lost": "MISSION FEHLGESCHLAGEN",
+  "shot_close": "Esc (Pad B) schließen",
+  "objectives": "Ziele",
+  "photo_help": "FOTOMODUS   ·   RMT / rechter Stick umsehen   ·   WASD/QE fliegen   ·   F (Pad X) Ziel fixieren   ·   Esc (Pad B) Menü",
+  "hint_select": "%1  Auswählen",
+  "hint_confirm": "%1  Bestätigen"
+}

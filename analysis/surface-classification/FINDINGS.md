@@ -633,10 +633,10 @@ additional silent ids, not previously counted.
 materials" row) shows no material in any of the 8 chapters ever carries soil id 3 — so those three
 rows are unreachable in this install regardless of the A2 decision, the same shape as `fault` was
 claimed to be, just reached a different way (unreachable by geometry, not by name mismatch).
-`player`(6) and `enemy`(7) are in the same position — no material carries either id — which is
-consistent with `WeaponDefs.cs`'s own doc comment that `Enemy` "has no meaning yet (nothing else
-flies)": these two ids most likely key off a struck aircraft body's own id, not terrain, and sit
-outside this file's material census either way.
+`player`(6) and `enemy`(7) are in the same position, since no material carries either id, and
+they do not key off a struck aircraft either: every plane material carries soil 0, no code writes 6
+or 7 to a material or a hit record, and a struck aircraft reads `default`
+([docs/org/weaponImpact.md](../../docs/org/weaponImpact.md) "Which row a struck aircraft reads").
 
 **Cross-check against `PLAN-crash-surface-id` A1's per-chapter area table** (this file, 2026-08-12
 section): summing the columns for the four ids a faithful build goes silent on

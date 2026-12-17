@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -110,7 +111,7 @@ public partial class Launcher : Node3D
     // The headset path, null on every flat launch. Built once in _Ready, like the camera it follows.
     private XrSession? _xr;
     // The headset's theater screen, where the boards and menus draw under the stereo path.
-    private UI.Boards.TheaterScreen? _theater;
+    private Display.TheaterScreen? _theater;
     // Whether this launch asked Godot for OpenXR (--xr-mode on), which compiles the stereo shader
     // variants whether or not a runtime then starts.
     private bool _xrRequested;
@@ -143,9 +144,40 @@ public partial class Launcher : Node3D
     // The reason is the debrief's: the ending arrives inside the session's own step.
     private IaWrapupSnapshot? _pendingWrapup;
 
+    // An ended career sortie, acted on at the top of the next frame for the debrief's reason.
+    private Session.Career.SortieEnding? _pendingCareerEnding;
+
+    // The contract the career sortie in flight was launched for, null once its result is applied.
+    private Session.Career.Contract? _careerFlown;
+
+    // The scenario editor standing in the menu's place, null without one. A test flight takes it off the tree and puts it back.
+    private UI.Menu.Original.ScenarioEditorScreen? _editor;
+
+    // The paint editor while it stands over the menu or in its place, with the layer that holds it.
+    private CanvasLayer? _painting;
+
+    // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
+    private bool _legendsFlown;
+
+    // A career air race's tunes and AI wingmen count, read by FollowCareerRace; null on every other flight.
+    // The race is a Stunt Race session with no career director.
+    private (Session.Career.CareerTunes Tunes, int Wingmen)? _careerRace;
+
+    // The menu career sortie's chart and orders, which its loading and pause screens show (G91); null on every other launch.
+    private UI.Boards.ComposedBoard? _careerOrders;
+
+    // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
+    // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
+    // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
+    private (string Snapshot, Session.Career.Contract? Contract, MenuReturnDestination Exit)? _careerLaunch;
+
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
+
+    // Set by the player's own quit, the menu's or the window's close button, whose exit code is
+    // always 0. Its teardown then ends the process rather than waiting out Godot's (ProcessEnd.cs).
+    private bool _endAfterTeardown;
 
     // The load screen and the deferred build behind it (BeginLaunch → _Process). A build is one
     // synchronous block, so the screen has to be DRAWN before it starts: _launchFramesWaited counts
@@ -203,6 +235,9 @@ public partial class Launcher : Node3D
             // Read on the menu's first show, after _Ready has booted the headset path or not.
             SeatLimit = () => _xr != null ? 1 : PlayerSetupFeature.MaxSeats,
             Notice = () => XrRelaunch.MenuNotice(_xrRequested, _xr is { PacesFrames: true }, _xrStartFailed),
+            // A tool for mouse and keyboard, so not in a headset.
+            PaintEditor = () => _xr == null && PaintJobs.Current.Folder != null ? visit => OpenPaintEditor(visit, null) : null,
+            Painting = () => _painting != null,
         };
     }
 
@@ -264,10 +299,18 @@ public partial class Launcher : Node3D
         // SessionSpec. What's left here is what a pure value cannot do: process-wide side
         // effects, and the warnings below, emitted before the log so they read in launch order.
         _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
+        // A --career-seed= sortie names its chapter here, so the mip bias below is the chapter it flies.
+        _cli = Session.Career.CareerSorties.ResolveSpec(_cli);
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
-        Tooling.ShaderDiagnostics.Enabled = _spec.DebugShaders;
+        if (_cli.Probes.RunTests)
+        {
+            // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
+            UserData.Isolate(Path.Combine(repoRoot, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
         MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
         foreach (var note in _spec.Warnings)
         {
@@ -287,26 +330,26 @@ public partial class Launcher : Node3D
         string dataRoot = repoRoot;
         var dataRootEnv = OS.GetEnvironment("CSVM_DATA_ROOT");
         if (!string.IsNullOrEmpty(dataRootEnv)) dataRoot = Path.GetFullPath(dataRootEnv);
-        if (_spec.DataRoot is { } dataRootArg) dataRoot = Path.GetFullPath(dataRootArg);
+        if (_spec.Host.DataRoot is { } dataRootArg) dataRoot = Path.GetFullPath(dataRootArg);
         if (dataRoot != repoRoot)
             Log.Info("core", $"data root: {dataRoot} (repo root {repoRoot})");
         dataRoot = ResolveSyntheticData(repoRoot, dataRoot);
 
         // The drop-in writes statics every material built afterwards reads, so it is applied here
         // rather than carried as a session value.
-        foreach (string name in _spec.TexOverrides)
+        foreach (string name in _spec.Look.TexOverrides)
         {
             TextureDropIn.SetScratchDir(repoRoot);
             TextureDropIn.AddOverride(name);
         }
-        if (_spec.TexCensus)
+        if (_spec.Probes.TexCensus)
         {
             TextureDropIn.SetScratchDir(repoRoot);
-            TextureDropIn.EnableCensus(_spec.TexCensusFilter);
+            TextureDropIn.EnableCensus(_spec.Probes.TexCensusFilter);
         }
         // Read by every archive built afterwards, for the same reason the drop-in's state is a
         // static: it settles once per launch and no consumer chooses it.
-        TextureArchive.Mips = _spec.Mips;
+        TextureArchive.Mips = _spec.Look.Mips;
         // A connected pad with stick drift steers the free camera and nudges the flight model,
         // which quietly makes a "deterministic" scripted run not one. SDL's hints don't help
         // (Godot 4.7 enumerates the pad regardless), so the switch is ours.
@@ -316,10 +359,10 @@ public partial class Launcher : Node3D
         }
         // Read by both AI pickers, for the same reason the two statics above are statics. It
         // settles once per launch, and no pilot or gunner chooses it for itself.
-        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.AircraftFirstTargeting;
+        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
         _captureDirector = new Tooling.CaptureDirector(_spec);
         _gltfExporter = new Tooling.GltfExporter(_spec);
-        if (_spec.ControlPort is int controlPort)
+        if (_spec.Host.ControlPort is int controlPort)
         {
             _control = new Tooling.ControlChannel(controlPort)
             {
@@ -330,7 +373,6 @@ public partial class Launcher : Node3D
         // Built alongside the other process-scoped services, ahead of every probe's early quit
         // and of --dump-config: its hitch monitor is what registers the five hitchMonitor.* keys.
         _instruments = new FrameInstruments(_spec, GetViewport().GetViewportRid());
-
 
         // An editor run's window is created without focus (no_focus in project.godot). An
         // interactive session asks for it here. See docs/verification.md's SHELL-13.
@@ -353,7 +395,7 @@ public partial class Launcher : Node3D
         // --run-tests must never read or write the player's options file, and this must be set
         // before the first UserOptions() call, the vsync read below. One scratch directory per
         // process: docs/architecture.md's OptionsStore entry has the shard race that settled it.
-        if (_spec.RunTests)
+        if (_spec.Probes.RunTests)
         {
             string scratchOptions = Path.Combine(Path.GetTempPath(), "CSVM", "run-tests-options",
                 System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -369,15 +411,16 @@ public partial class Launcher : Node3D
 
         // After the options directory is settled, since both read the saved options.
         LiveSettings.ApplyWindowAtLaunch(_spec, GetWindow());
+        WindowResizeGuard.Install();
 
         // --debug-anim opens the call-site gates of the anim and sound families, so it is also the
         // legacy spelling of their console filter; an explicit --log= is applied after it and can
         // still narrow either one.
-        if (_spec.DebugAnim)
+        if (_spec.Labs.DebugAnim)
         {
             Log.Configure("anim:debug,sound:debug");
         }
-        foreach (string logSpec in _spec.LogSpecs)
+        foreach (string logSpec in _spec.Host.LogSpecs)
         {
             Log.Configure(logSpec);
         }
@@ -400,7 +443,7 @@ public partial class Launcher : Node3D
             Log.Warn("core", $"deprecated flag={old} use={replacement}");
         }
         // Before any door is built or suite runs: a door reads the game port as it is constructed.
-        if (_spec.NetPortBase is { } netPortBase)
+        if (_spec.Match.NetPortBase is { } netPortBase)
         {
             Net.NetPorts.Use(netPortBase);
             Log.Info("core", $"net ports: game {Net.NetPorts.Game} lan {Net.NetPorts.Lan} (--net-port-base)");
@@ -434,7 +477,7 @@ public partial class Launcher : Node3D
         }
 
         // --copy-game-files: the source's game files into the data root's install folder, then quit.
-        if (_spec.CopyGameFiles is { } copySource)
+        if (_spec.Host.CopyGameFiles is { } copySource)
         {
             GetTree().Quit(Extraction.GameFileCopy.RunToLog(copySource, dataRoot) ? 0 : 1);
             return;
@@ -443,7 +486,7 @@ public partial class Launcher : Node3D
         // --headless + --screenshot can never produce a frame: the dummy renderer's GetImage()
         // never returns, so the capture loop never counts down. Reject the combo here, before
         // any session builds, rather than let it hang as an orphan holding the log handle.
-        if (_spec.ScreenshotPath != null && DisplayServer.GetName() == "headless")
+        if (_spec.Probes.ScreenshotPath != null && DisplayServer.GetName() == "headless")
         {
             Log.Error("core", $"--screenshot needs a real GPU context; --headless never renders a capturable frame, drop one of the two flags");
             GetTree().Quit(1);
@@ -466,11 +509,11 @@ public partial class Launcher : Node3D
             // Pass --no-det to capture with your overrides applied.
             int dropped = Config.OverrideCount;
             Config.ClearOverrides();
-            ulong liverySeed = _spec.PaintSeedExplicit ? _spec.PaintSeed : Rng.SeedFor(Rng.Paint);
+            ulong liverySeed = _spec.Aircraft.PaintSeedExplicit ? _spec.Aircraft.PaintSeed : Rng.SeedFor(Rng.Paint);
             float dtMs = GameClock.FixedDt * 1000f;
-            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
+            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.Placement.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.Placement.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
         }
-        else if (_spec.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
+        else if (_spec.Placement.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
         {
             string wouldBe = _spec.DetExplicit ? "--det" : _spec.ScriptedBy;
             Log.Info("core", $"no-det: {wouldBe} would run deterministically, wall-clock sim clock, unpinned randomness seed={_masterSeed}");
@@ -478,17 +521,25 @@ public partial class Launcher : Node3D
         // After the --det block, so a deterministic run reads the flag but not the tuning file that
         // ClearOverrides just dropped; before the early-quit probes below, so --run-tests and the
         // --dump-* wrappers are covered by the same gain an interactive launch gets.
-        _audio.ApplyMasterVolume(_spec.Volume, _exported);
+        _audio.ApplyMasterVolume(_spec.Host.Volume, _exported);
         // After it, so the two are read in the order they multiply: the developer gain on bus 0,
         // then the player's mix on the three buses under it. ⚠ --det reads no saved level, the same
         // rule the saved graphics word below follows; SavedLevels owns that drop.
         var savedMix = AudioMix.SavedLevels(_spec.Det);
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
-        // Logged on every launch, not only when a flag moved it. The shipped factor is a remake-only
-        // rule over the decoded radii, so a run's record has to say what reach it played at.
-        Mech3.SoundFalloff.SetRangeScale(_spec.SoundRangeScale);
-        string rangeVia = Mech3.SoundFalloff.RangeScale == Mech3.SoundFalloff.ShippedRangeScale
-            ? "shipped" : "--sound-range-scale";
+        // Logged on every launch, not only when a flag moved it, so a run's record says what reach
+        // it played at. The flag wins over config.json's key.
+        float configScale = Config.GetFloat("sound.rangeScale", float.NaN);
+        bool configUsable = configScale > 0f;
+        if (_spec.Host.SoundRangeScale == null && !float.IsNaN(configScale) && !configUsable)
+        {
+            Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
+        }
+
+        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
+            ?? (configUsable ? configScale : Mech3.SoundFalloff.DefaultRangeScale));
+        string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
+            : configUsable ? "config.json sound.rangeScale" : "default";
         Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
         // The haptics toggle, read under the same rule and defaulting ON where nothing is saved.
         // ⚠ A deterministic run never rumbles. A golden sweep or a scripted probe must not reach
@@ -497,11 +548,11 @@ public partial class Launcher : Node3D
         // The rocket carve, defaulting OFF: the original carves nothing in play. ⚠ No screen offers
         // it. The saved key and --craters are its only doors, read here and nowhere else. A --det
         // run drops the key, keeping every golden clear of a bowl; the flag survives it, for a probe.
-        CraterGate.Enabled = _spec.Craters
+        CraterGate.Enabled = _spec.World.Craters
             || (!_spec.Det && OptionsStore.UserOptions().Load().RocketCraters == true);
         // The flight text block, defaulting OFF: the original draws no such readout. ⚠ No screen
         // offers it. The saved key and --hud-text are its only doors, the same pair the carve has.
-        Flight.Hud.FlightHud.TextBlockEnabled = _spec.HudText
+        Flight.Hud.FlightHud.TextBlockEnabled = _spec.Aircraft.HudText
             || (!_spec.Det && OptionsStore.UserOptions().Load().FlightTextBlock == true);
         // The cockpit loop's throttle pitch, a remake-only rule. ⚠ No screen offers it; the saved key
         // is its one door. A --det run drops the key, so a suite states the rule it tests.
@@ -513,7 +564,7 @@ public partial class Launcher : Node3D
         SoundModeSetting.ApplySaved(_spec.Det);
         // The sound pack follows the texture packs' rule below, and opens first: the reload lays its
         // override over the shipped file.
-        if (HdSounds.FolderFor(_spec.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
+        if (HdSounds.FolderFor(_spec.Host.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
         {
             HdSounds.Current = HdSounds.Open(dataRoot, soundFolder);
         }
@@ -528,32 +579,47 @@ public partial class Launcher : Node3D
         SubtitlesSetting.ApplySaved(_spec.Det);
         // Before any texture loads. A deterministic run reads no pack, so no golden depends on what
         // one machine dropped in; --hd= survives it, for a probe.
-        if ((_spec.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "HD"))) is { } hdFolder)
+        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "Mods/HD"))) is { } hdFolder)
         {
             HdTextures.Current = HdTextures.Open(dataRoot, hdFolder);
         }
         // The model packs follow the same rule, and --no-hd-models beats every folder name.
-        if (!_spec.NoHdModels && (_spec.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "HDModels"))) is { } modelFolder)
+        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "Mods/HDModels"))) is { } modelFolder)
         {
             HdModels.Current = HdModels.Open(dataRoot, modelFolder);
         }
         // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
         // BindGameData grafts each into planes.zbd.
-        if ((_spec.Mods ?? (_spec.Det || _spec.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
+        // The patterns load at the first paint job worn, after BindGameData has bound the game files.
+        var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
+        PaintJobs.Shipped = PaintJobs.OpenShipped((pattern, skin) => patterns.Value.Skin(pattern, skin));
+        string? modsFolder = _spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder);
+        if (modsFolder is { Length: > 0 })
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
+            PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(dataRoot, modsFolder), (pattern, skin) => patterns.Value.Skin(pattern, skin));
         }
+        // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
+        if ((_spec.Host.Decals ?? (_spec.Det || _spec.Probes.RunTests ? null : UI.Hangar.DecalFolder.DefaultFolder)) is { Length: > 0 } decals)
+        {
+            UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
+        }
+
+        Mech3.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
         // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
         // gamez/texture/mission paths resolve per session in StartSession.
         // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
         _paths = BasePaths.Resolve(repoRoot, dataRoot, _spec, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
         BindGameData();
+        // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
+        Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
+            modsFolder is { Length: > 0 } ? Session.Career.ScenarioLibrary.FolderIn(dataRoot, modsFolder) : null, Flight.Hangar.ModPlanes.Current);
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.
-        if (_spec.DumpPath is { } dumpFolder)
+        if (_spec.Probes.DumpPath is { } dumpFolder)
         {
             string dumpDir = Path.GetFullPath(Path.Combine(repoRoot, dumpFolder.Length > 0 ? dumpFolder : Tooling.DumpGameFiles.DefaultFolder));
-            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.ChapterGiven ? _spec.Chapter : null) ? 0 : 1);
+            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.World.ChapterGiven ? _spec.World.Chapter : null) ? 0 : 1);
             return;
         }
 
@@ -569,6 +635,15 @@ public partial class Launcher : Node3D
         // The volumetric clouds' altitude-split fog (Session/World/VolumetricClouds.cs); a zero layer leaves it off.
         RenderingServer.GlobalShaderParameterAdd(CloudShadow.FogParam,
             RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        // A generated biome's valley mist (Session/World/BiomeSky.cs); zero draws none.
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistFloorParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundParam,
+            RenderingServer.GlobalShaderParameterType.Sampler2D, CSVM.Session.World.BiomeSky.NoMistGround);
+        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundRectParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
         // The fullbright world's per-mission brightness from the weather's SUNLIGHT:
         // 1.0 = fullbright (no darkening) for static views / missions without weather; --fly
         // overrides it from WeatherState.WorldLight below.
@@ -606,10 +681,13 @@ public partial class Launcher : Node3D
         // Which keymap a seat is built on, resolved before the first seat exists. Both flags close
         // the door for the same reason: a run whose result is compared against a committed golden
         // must not depend on the keymap saved at whoever's machine ran it (verification.md, DET-8).
-        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.RunTests);
+        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.Probes.RunTests);
         // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
         // every marquee at its start unless the aid names a phase.
-        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.DebugMarquee ?? (_spec.Det || _spec.RunTests ? 0d : null);
+        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
+        // The logbook's motion likewise: those runs show every motion finished unless the aid names a time.
+        CSVM.UI.Menu.Original.LogbookMotion.LaunchPin = _spec.Labs.MenuTime
+            ?? (_spec.Det || _spec.Probes.RunTests ? CSVM.UI.Menu.Original.LogbookMotion.Settled : null);
 
         // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
         // clutter fade, which needs the mode to follow the pushed fog.
@@ -632,11 +710,11 @@ public partial class Launcher : Node3D
         Effects.TerrainShadow.RegisterGlobals();
         Effects.CloudShadow.RegisterGlobals();
         Mech3.CityGround.RegisterGlobal();
-        Mech3.CityGround.Folder = _spec.CityGround;
+        Mech3.CityGround.Folder = _spec.Look.CityGround;
 
         // After every global: a listed shader reading one compiles against it. A --det run keeps no
         // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
-        string? shaderList = _spec.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
+        string? shaderList = _spec.Host.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
         int warming = Mech3.ShaderTwins.LoadWarmList(string.IsNullOrEmpty(shaderList) ? null : ProjectSettings.GlobalizePath(shaderList));
         if (warming > 0)
             Log.Info("world", $"shader warm-up: {warming} listed shader(s), compiled behind the first load screen");
@@ -644,35 +722,35 @@ public partial class Launcher : Node3D
         // --dump-markers: a pure-data report, print the marker rig tables and quit. Runs
         // whether or not a content arg was given; --headless makes it windowless. Each dump
         // quits with its own verdict, like --run-tests, never a false-clean exit code.
-        if (_spec.DumpMarkers)
+        if (_spec.Probes.DumpMarkers)
         {
-            GetTree().Quit(_probeRunner.DumpMarkers(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpMarkers(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-weapons: the same pure-data pattern for the typed weapons.json reader,
         // dump every def and assert no key went unmapped.
-        if (_spec.DumpWeapons)
+        if (_spec.Probes.DumpWeapons)
         {
-            GetTree().Quit(_probeRunner.DumpWeapons(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpWeapons(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-loadout: bind each plane's stock loadout to its built model and report the
         // resolved gun groups + hardpoints, a missing marker is a loud error here.
-        if (_spec.DumpLoadout)
+        if (_spec.Probes.DumpLoadout)
         {
             GetTree().Quit(_probeRunner.DumpLoadout(_spec) ? 0 : 1);
             return;
         }
         // --dump-flight: pure data again, no world and no model, just the zrdr stats stepped
         // through the manoeuvres the original was measured flying.
-        if (_spec.DumpFlight)
+        if (_spec.Probes.DumpFlight)
         {
             GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
             return;
         }
         // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
         // the authored levels they should be, the before/after instrument for --mips=.
-        if (_spec.DumpMips)
+        if (_spec.Probes.DumpMips)
         {
             GetTree().Quit(_probeRunner.DumpMips(_spec) ? 0 : 1);
             return;
@@ -680,25 +758,44 @@ public partial class Launcher : Node3D
         // --dump-ai: the five AI data families read straight off the extraction, no world, no
         // scene, no readers built for the families that don't have one yet (aiv/ai.zrd/zeppelins/
         // egen). See Probes.Ai.
-        if (_spec.DumpAi)
+        if (_spec.Probes.DumpAi)
         {
-            GetTree().Quit(_probeRunner.DumpAi(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpAi(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-moonlit: the moonlit candidate table, read off the weather and the domes'
         // sky cards with no world built. See Probes.Moonlit.
-        if (_spec.DumpMoonlit)
+        if (_spec.Probes.DumpMoonlit)
         {
             GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
+            return;
+        }
+        // --dump-generated-map: the generated stage's map, rendered off-screen and written, no world built. Deferred,
+        // since a render before the first frame reads back blank.
+        if (_spec.Probes.DumpGeneratedMap is { } mapPath)
+        {
+            if (_spec.World.GeneratedSeed is not { } mapSeed || _spec.World.GeneratedBiome is not { } mapBiome)
+            {
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:<biome>[-coast],<seed>");
+                GetTree().Quit(1);
+                return;
+            }
+
+            bool mapCoast = _spec.World.GeneratedCoast;
+            // A career seed's strike pins its airfield, as the flight's world build does.
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
+            string mapFile = mapPath.Length > 0 ? mapPath
+                : Path.Combine(repoRoot, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
         // only when no SDL2 loads, since zero sticks is a valid answer.
         string? sdlRepoRoot = _exported ? null : repoRoot;
         string? sdlDataRoot = string.IsNullOrEmpty(dataRootEnv) ? null : dataRootEnv;
-        if (_spec.DumpSticks)
+        if (_spec.Probes.DumpSticks)
         {
-            GetTree().Quit(Sticks.StickPump.Dump(sdlRepoRoot, sdlDataRoot, _spec.DumpSticksWatch) ? 0 : 1);
+            GetTree().Quit(Sticks.StickPump.Dump(sdlRepoRoot, sdlDataRoot, _spec.Probes.DumpSticksWatch) ? 0 : 1);
             return;
         }
 
@@ -708,7 +805,7 @@ public partial class Launcher : Node3D
         Config.ReportOrphans();
         // --dump-config: write a fully-populated tuning template (every registered key + its default,
         // nested by block) to the scratch folder and quit, the copy-and-edit source for config.json.
-        if (_spec.DumpConfig)
+        if (_spec.Probes.DumpConfig)
         {
             string dumpPath = Path.Combine(repoRoot, ".scratch", "config.dump.json");
             Config.DumpConfig(dumpPath);
@@ -753,18 +850,18 @@ public partial class Launcher : Node3D
         // every camera that draws the world, and the viewer's own 50 a model on a stage.
         _camera = new Camera3D
         {
-            Fov = _spec.Fly || _spec.Freecam || _spec.AnimLab ? CameraController.ExternalFovDeg : 50f,
+            Fov = _spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab ? CameraController.ExternalFovDeg : 50f,
             Far = 40000f,
         };
         AddChild(_camera);
         _orbit = new OrbitCamera(_camera);
-        if (_spec.Yaw is { } argYaw) _orbit.Yaw = argYaw;
-        if (_spec.Pitch is { } argPitch) _orbit.Pitch = argPitch;
+        if (_spec.Placement.Yaw is { } argYaw) _orbit.Yaw = argYaw;
+        if (_spec.Placement.Pitch is { } argPitch) _orbit.Pitch = argPitch;
 
         // --run-tests: the in-engine assertion suites. Dispatched here, after the camera exists (a
         // suite building a world resolves PLAYER_RANGE from it) and before any session is built,
         // the suites build exactly the world/plane each of them needs and nothing else.
-        if (_spec.RunTests)
+        if (_spec.Probes.RunTests)
         {
             int code = _probeRunner.RunTestSuites(_spec, this, _camera, out _clock);
             GetTree().Quit(code);
@@ -773,7 +870,7 @@ public partial class Launcher : Node3D
 
         // OpenXR starts with the engine or not at all, and the --xr-sim stand-in only with its feature
         // tag. Without either Boot builds nothing, so a flat launch draws and paces exactly as it did.
-        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.XrSim);
+        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.Placement.XrSim);
         if (_xr != null)
         {
             AddChild(_xr);
@@ -783,18 +880,22 @@ public partial class Launcher : Node3D
             System.Func<bool> flightLive = () => rig.Pane != null && _session is { InSession: true, FirstFrameReady: true };
             // A presenting cutscene plays on the screen as a stereo pair, converged on its letterbox.
             rig.CutscenePlays = () => _session?.Cutscene is { Playing: true, Presenting: true };
-            _theater = UI.Boards.TheaterScreen.Build(
+            _theater = Display.TheaterScreen.Build(
                 GetViewport(), _camera, () => rig.Origin.GlobalTransform,
                 flightLive,
                 eyeFeed: true,
                 cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
-                    ? new UI.Boards.TheaterCutscene(pane.Camera, UI.Boards.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
+                    ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
                     : null,
-                interocular: () => XrEyeFeed.InterocularM);
+                interocular: () => XrEyeFeed.InterocularM,
+                // A board raised in flight is a 4:3 one, whatever the menu last showed.
+                boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
+                    ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
             AddChild(_theater);
-            // The hand controllers' laser pointer on it, since the desktop mouse cannot reach the
-            // eye-size layout a stereo root lays its 2D out in.
-            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true));
+            // The hand controllers' laser pointer on it, or the mouse held in the window. Its own
+            // cursor cannot reach across the eye-size layout a stereo root lays its 2D out in.
+            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true,
+                holdMouse: MouseCapture.HoldForTheater));
             // Every cut the headset sees lands on black, and the optional vignette closes in on turns.
             rig.Fade = new XrFade();
             var theater = _theater;
@@ -806,9 +907,9 @@ public partial class Launcher : Node3D
         }
 
         // VR is one local seat in every mode, so a command line asking for splitscreen flies one.
-        if (_xr != null && _spec.Players > 1)
+        if (_xr != null && _spec.Aircraft.Players > 1)
         {
-            Log.Warn("core", $"xr: --players={_spec.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
+            Log.Warn("core", $"xr: --players={_spec.Aircraft.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
             _spec = _spec.WithOneSeat();
             _cli = _cli.WithOneSeat();
         }
@@ -840,7 +941,7 @@ public partial class Launcher : Node3D
         }
 
         // --debug-net, process-wide like the two above: the session it reads comes and goes.
-        if (_spec.DebugNet)
+        if (_spec.Labs.DebugNet)
         {
             _netReadout = new UI.Overlays.NetReadout();
             AddChild(_netReadout);
@@ -849,8 +950,8 @@ public partial class Launcher : Node3D
         // Only on the path a recipient takes; a content arg is a developer's, who reads the log.
         // ⚠ Keep this ahead of the music's build. A copy may replace the data root's copy, which an
         // open sound archive would hold. The source-notes aid asks the questions in a scripted run.
-        if (_spec.ShowsMenu && _spec.MovieName == null
-            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.MenuStartScreen == "source-notes"))
+        if (_spec.ShowsMenu && _spec.Kind.MovieName == null
+            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
         {
             return;
         }
@@ -862,7 +963,7 @@ public partial class Launcher : Node3D
 
         // --movie=: one cinema, then quit. No world, no menu, and no session behind it, which is
         // what makes the audio sync judgeable at the controls before any flow plays a cinema.
-        if (_spec.MovieName is { } cinemaName)
+        if (_spec.Kind.MovieName is { } cinemaName)
         {
             _audio.PlayCinema(cinemaName, () => GetTree().Quit());
             return;
@@ -877,9 +978,31 @@ public partial class Launcher : Node3D
             return;
         }
 
+        // --scenario-editor or --scenario-flight: the editor in the menu's place, over no career and no world.
+        if (_spec.Labs.ScenarioEditor != null || _spec.Labs.ScenarioFlightFile != null)
+        {
+            UI.Menu.Original.ScenarioEditorScreen.TestFlight = FlyScenario;
+            _editor = new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, _spec.Labs.ScenarioEditor, _spec.Labs.ScenarioFlightFile);
+            AddChild(_editor);
+            return;
+        }
+
+        if (_spec.Labs.PaintEditor is { } paintJob)
+        {
+            if (PaintJobs.Current.Folder == null)
+            {
+                Log.Error("core", $"--paint-editor has no paint folder: a deterministic run needs --mods=");
+                BlankAndQuit();
+                return;
+            }
+
+            OpenPaintEditor(null, paintJob.Length == 0 ? null : paintJob);
+            return;
+        }
+
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
-        if (_spec.DebugLoad != null)
+        if (_spec.Labs.DebugLoad != null)
         {
             BeginLaunch();
             return;
@@ -903,10 +1026,23 @@ public partial class Launcher : Node3D
         if (what == (int)NotificationApplicationFocusOut)
         {
             _audio.SetFocusMuted(true);
+            MouseCapture.PointerInside(false);
         }
         else if (what == (int)NotificationApplicationFocusIn)
         {
             _audio.SetFocusMuted(false);
+        }
+        else if (what == (int)NotificationWMMouseEnter)
+        {
+            MouseCapture.PointerInside(true);
+        }
+        else if (what == (int)NotificationWMMouseExit)
+        {
+            MouseCapture.PointerInside(false);
+        }
+        else if (what == (int)NotificationWMCloseRequest)
+        {
+            _endAfterTeardown = true;
         }
     }
 
@@ -915,6 +1051,14 @@ public partial class Launcher : Node3D
     // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
     public override void _ExitTree()
     {
+        Log.WriteDirect();
+        WindowResizeGuard.Remove();
+        // A quit during a test flight finds the editor off the tree, where no one else frees it.
+        if (_editor != null && IsInstanceValid(_editor) && _editor.GetParent() == null)
+        {
+            _editor.Free();
+        }
+
         Mech3.ShaderTwins.StopWarm();
         SweepXrShaderCache();
         // ⚠ Do not move this below the teardown calls, nor out of here. The engine disposes the
@@ -937,6 +1081,11 @@ public partial class Launcher : Node3D
         _audio.Exit();
         SettleFinalizers();
         MirrorEngineLog();
+        // Launcher is the last node to leave the tree, so every other node's own teardown has run.
+        if (_endAfterTeardown)
+        {
+            ProcessEnd.Now();
+        }
     }
 
     public override void _Input(InputEvent @event)
@@ -998,7 +1147,12 @@ public partial class Launcher : Node3D
         // F12 anywhere (orbit view or free flight): grab the current frame to a file.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F12 })
         {
-            Tooling.CaptureDirector.SaveScreenshot(GetViewport());
+            var shotSpec = _session?.Spec ?? _spec;
+            Tooling.CaptureDirector.SaveScreenshot(GetViewport(),
+                _menu.Host is { Shown: true } ? "menu"
+                : shotSpec.World.GeneratedSeed is { } seed
+                    ? $"generated:{shotSpec.World.GeneratedBiome}{(shotSpec.World.GeneratedCoast ? "-coast" : "")},{seed}"
+                : shotSpec.World.EmptyStage ? "empty" : shotSpec.World.Chapter);
             return;
         }
         // F11 anywhere: print args that reproduce each pane's camera and, in flight, each
@@ -1012,13 +1166,19 @@ public partial class Launcher : Node3D
         // in, to a timestamped .glb under the repo's git-ignored Exports/ folder.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F10 })
         {
-            Tooling.GltfExporter.ExportToExports(_session?.Plane, _spec.PlaneName);
+            Tooling.GltfExporter.ExportToExports(_session?.Plane, _spec.Aircraft.PlaneName);
             return;
         }
     }
 
     public override void _Process(double delta)
     {
+        if (ProcessEnd.MainWindowDestroyed())
+        {
+            Log.Info("core", $"exit: the window is gone without a close request, quitting");
+            BlankAndQuit();
+            return;
+        }
         UI.Boards.TypedText.Live.Stamp(Engine.GetProcessFrames());
         // The --run-tests clock is the only one this node owns; the session node advances its own
         // at the very top of the frame (ProcessPriority -1000, one notch ahead of this).
@@ -1040,13 +1200,14 @@ public partial class Launcher : Node3D
         _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _sourceScreen != null);
         TickNetReadout(delta);
         _instruments.EndFrame(frameMs, ClockNow);
-        // Wall time, like the instruments above: the score is not part of the simulation, and a
-        // paused or stepped session must not stall a fade halfway.
-        _audio.Tick((float)delta);
+        // The battle hold counts on the objectives' clock. A pause, a cutscene hold and the player's
+        // death all stop it, as they stop the original's objectives tick (docs/org/music.md).
+        _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.MovieName != null);
-        _gltfExporter.Tick(_session?.Plane, GetTree(), _spec);
+            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
+            _session?.Freecam);
+        _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
 
         // A campaign mission that ended during the session's own step: free it and reopen the
@@ -1063,6 +1224,21 @@ public partial class Launcher : Node3D
             _pendingWrapup = null;
             Log.Info("core", $"ia: {(wrapup.Won ? "COMPLETE" : "FAILED")}: arrived at the menu's wrap-up page");
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
+        }
+
+        FollowCareerRace(quit: false);
+
+        // The same handover for a career sortie, whose result EndCareerSortie already applied, once
+        // the captain has flown out the ending's hold.
+        if (_pendingCareerEnding is { } careerEnding && _session?.Career is not { FlownOut: false })
+        {
+            _pendingCareerEnding = null;
+            Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, {careerEnding.Result.Planes.Count} plane report(s), back at the menu");
+            // A pause-menu quit has already left through ExitSession onto the same landing.
+            if (_session != null)
+            {
+                ReturnToMenu(_exitDestination);
+            }
         }
 
         // ⚠ Only while the session still flies: a pause-sheet exit in the same frame already left,
@@ -1115,7 +1291,7 @@ public partial class Launcher : Node3D
     /// command line: Godot consumes that flag, so <c>OS.GetCmdlineArgs()</c> never returns it.</summary>
     internal static string? EngineLogFileArg()
     {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = ProcessCommandLine();
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "--log-file")
@@ -1131,7 +1307,55 @@ public partial class Launcher : Node3D
     // writes it here, ExitSession reads it back, and the rule stands in one place.
     // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
     // launch-return suite pins this round trip on the live node or not at all.
-    internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
+    internal void LaunchedFrom(MenuExit exit)
+    {
+        ExitDestination = MenuReturnDestination.ForLaunch(exit);
+        _careerOrders = (exit switch { CareerSortieExit sortie => sortie.Orders, CareerGuestExit guest => guest.Orders, _ => null }) as UI.Boards.ComposedBoard;
+        _careerLaunch = null;
+        _legendsFlown = false;
+        _careerRace = null;
+    }
+
+    // The career sortie's chart and orders for the launch of spec, null for any other flight. A menu sortie brings its own,
+    // a co-op guest the host's as it followed it. A --career-seed flight has no career, so a scratch gang's draft of the
+    // same contract stands in. Internal for the launch-return suite, which drives it on the live node.
+    internal UI.Boards.ComposedBoard? CareerOrders(SessionSpec spec)
+    {
+        if (!spec.World.Career || spec.World.Legends != null)
+        {
+            return null;
+        }
+
+        if (_careerOrders != null || spec.World.CareerSeed == null
+            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            return _careerOrders;
+        }
+
+        var scratch = new CareerFeature(ProcessMenu.ScratchCareers(), () => Flight.Weapons.StockLoadouts.Load(), () => 1,
+            () => Session.Career.CareerNations.Load(), () => Session.Career.CareerWeather.Load(), names: () => Session.Career.AceNames.Load());
+        scratch.Start("Seed Gang");
+        _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
+        return _careerOrders;
+    }
+
+    // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
+    // there GetCommandLineArgs carries only the host's arguments, not Godot's.
+    private static string[] ProcessCommandLine()
+    {
+        if (System.OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return File.ReadAllText("/proc/self/cmdline").Split('\0', System.StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        return System.Environment.GetCommandLineArgs();
+    }
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.
     // The switch alone opts in, and a synthetic tree is named in the log on every run that reads one.
@@ -1139,7 +1363,7 @@ public partial class Launcher : Node3D
     // fails; see _syntheticError.
     private string ResolveSyntheticData(string repoRoot, string dataRoot)
     {
-        if (!_spec.SyntheticData)
+        if (!_spec.Host.SyntheticData)
         {
             if (Tooling.SyntheticData.Marks(dataRoot))
             {
@@ -1162,7 +1386,7 @@ public partial class Launcher : Node3D
         }
         Flight.Weapons.StockLoadouts.Supplement =
             Tooling.SyntheticPlane.LoadoutsUnder(Tooling.SyntheticData.FixturesUnder(repoRoot));
-        SessionSpec.DefaultPlane = Tooling.SyntheticPlane.Plane;
+        AircraftSpec.DefaultPlane = Tooling.SyntheticPlane.Plane;
         string families = string.Join(",", System.Linq.Enumerable.Select(UI.Menu.Original.SyntheticShell.TreeFamilies, f => f.Name));
         Log.Warn("core", $"SYNTHETIC DATA: --synthetic-data reads the invented tree {synthetic} (families {families}) in place of the data root {replaced}{(installThere ? ", whose extraction this run does not read" : "")}");
         return synthetic;
@@ -1323,10 +1547,23 @@ public partial class Launcher : Node3D
             DropStartCover();
         }
 
+        if (!built && _editor != null)
+        {
+            BackToEditor();
+            _editor.Refuse("the test flight did not build; the log names why");
+            return;
+        }
+
         if (built || !_menuDriven)
         {
             return; // a CLI launch leaves the log to tell the story, as it always did
         }
+        // A sortie that never flew drops its saved launch, so the next open does not settle it as a failure.
+        if (_careerFlown != null || _legendsFlown)
+        {
+            OpenCareer()?.DropLaunch();
+        }
+
         // A refused course goes back to the screen it was picked on, its reason in the box.
         string? refusal = _session?.MenuRefusal;
         var destination = refusal != null ? _exitDestination : MenuReturnDestination.TopLevel;
@@ -1342,10 +1579,9 @@ public partial class Launcher : Node3D
 
     // The words of Original's failed-build box. Game files with no chapter world fail every flight
     // the same way, so it names the fix; anything else is the log's to explain.
-    private string FailedBuildWarning() => _spec.SyntheticData || SessionPaths.HasAnyChapterWorld(_paths.Game)
-        ? $"The mission could not be loaded. The log says why: open it with the \"{UI.Screens.BuildStamp.LogsTooltip}\" icon beside the version number."
-        : $"The game files at '{_paths.Game?.Location}' hold no chapter worlds, so no mission can be flown. "
-            + $"Point CSVM at a full install of Crimson Skies, {Extraction.InstallLocator.ExpectedFolder}, or at the game disc.";
+    private string FailedBuildWarning() => _spec.Host.SyntheticData || SessionPaths.HasAnyChapterWorld(_paths.Game)
+        ? Lines.Format("shell.mission_not_loaded", UI.Screens.BuildStamp.LogsTooltip)
+        : Lines.Format("shell.no_chapter_worlds", _paths.Game?.Location, Extraction.InstallLocator.ExpectedFolder);
 
     // A build that throws counts as one that failed. The caller's own failure path then takes the
     // load screen down and returns a menu launch to the menu. An escaped exception would leave the
@@ -1373,7 +1609,7 @@ public partial class Launcher : Node3D
         // prebattle from its objectives graph, and Instant Action ships silent (docs/org/music.md).
         _audio.StopMusic();
         RaiseStartCover();
-        ShowLoadScreen(_spec.CampaignProfile != null, _spec.IaDef?.MissionType);
+        ShowLoadScreen(_spec.World.CampaignProfile != null, _spec.World.IaDef?.MissionType);
         _launchFramesWaited = 0;
     }
 
@@ -1409,8 +1645,8 @@ public partial class Launcher : Node3D
     {
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
-        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
-        _loadLayer = new CanvasLayer { Name = "load_board", Layer = UI.Boards.HudLayers.Board };
+        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing, CareerOrders(_spec));
+        _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
         _loadBoard = board;
@@ -1479,6 +1715,35 @@ public partial class Launcher : Node3D
 
         return StartHoldFrame.Held;
     }
+
+    // What EndCareerSortie applies for a contract, then saves. An Ironman quit counts as its saved launch's failure, so the
+    // debrief shows what the career applies. Internal for career-air-race, which settles through it.
+    internal static (Session.Career.SortieEnding Ending, Session.Career.SortieOutcome? Outcome) ApplyCareerEnding(CareerFeature? career,
+        Session.Career.Contract? flown, Session.Career.SortieEnding ending)
+    {
+        ending = career?.Current?.Jobs.Counted(ending) ?? ending;
+        return (ending, flown != null ? career?.CompleteSortie(flown, ending.Result) : null);
+    }
+
+    // A career air race's ending as FollowCareerRace reads it off the session: the race ended, its captain crashed, or the
+    // flight left (quit). Null while the race runs. The wing is the people's seats, then the first wingmen bots RaceSpec seats.
+    // Internal for career-air-race.
+    internal static Session.Career.SortieEnding? CareerRaceEnding(GameSession? session, bool quit, Session.Career.CareerTunes tunes, int wingmen)
+    {
+        if (session?.RaceDirector?.Race is not { } race)
+        {
+            return null;
+        }
+
+        int people = 0;
+        while (people < session.SeatRigs.Count && session.SeatRigs[people].Controller is not { IsBotSeat: true })
+        {
+            people++;
+        }
+
+        return Session.Career.CareerSorties.RaceEnding(race, people + wingmen,
+            session.SeatRigs.Count > 0 && session.SeatRigs[0].Controller?.Crashed == true, quit, tunes);
+    }
 #pragma warning restore SA1202, SA1204
 
     // A held start left before it was released. A guest that chose to leave drops its wire and lands
@@ -1521,7 +1786,7 @@ public partial class Launcher : Node3D
         var saved = OptionsStore.UserOptions().Load();
         _spec = _spec.WithSavedDifficulty(saved.Difficulty).WithSavedNearestAfterKill(saved.NearestAfterKill)
             .WithSavedDefaultView(saved.DefaultView).WithSavedAutoHeadTurn(saved.AutoHeadTurn)
-            .WithSavedLeadingAimAssist(saved.LeadingAimAssist).WithSavedLeadMarker(saved.LeadMarker)
+            .WithSavedAimAssist(saved.AimAssist).WithSavedLeadMarker(saved.LeadMarker)
             .WithSavedThrottlePlate(saved.ThrottlePlate)
             .WithHeadsetView(_xr != null);
         HudModeSetting.ApplySaved(_spec.Det, saved);
@@ -1530,9 +1795,9 @@ public partial class Launcher : Node3D
         LoadProgress.Report(LoadStep.RenderState);
         // Set per launch, not once at startup: a relaunch can change chapter, and the original
         // re-sources the new chapter's adjust.gw at the same point.
-        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.Chapter);
+        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
         RenderingServer.GlobalShaderParameterSet("csky_mip_bias", mipBias);
-        Log.Info("world", $"mip bias: {_spec.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
+        Log.Info("world", $"mip bias: {_spec.World.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
         LoadProgress.Report(LoadStep.ChapterPaths);
         _session = new GameSession(_spec, _net.WithNet(new LauncherContext
         {
@@ -1555,27 +1820,42 @@ public partial class Launcher : Node3D
                 ? (profile, result) => _pendingDebrief = (profile, result)
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
+            CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
+            CareerOrders = CareerOrders(_spec),
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
         AddChild(_session);
-        bool built = _session.StartSession();
-        // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
-        // here, inside the same block as the rest of the build. The menu path steps it one a frame
-        // with the screen still up instead (RunOwedLaunch).
-        if (built && _loadLayer == null)
+        // No screen pumps a command-line build, which then holds the window for longer than the 5 s Windows waits
+        // before it ghosts it. A scripted run keeps its build as it was.
+        if (_loadLayer == null && !_spec.Det)
+            LoadProgress.KeepAlive = DisplayServer.ForceProcessAndDropEvents;
+        bool built;
+        try
         {
-            int steps = 0;
-            while (_session.StepOwedLoad())
+            built = _session.StartSession();
+            // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
+            // here, inside the same block as the rest of the build. The menu path steps it one a frame
+            // with the screen still up instead (RunOwedLaunch).
+            if (built && _loadLayer == null)
             {
-                steps++;
-            }
+                int steps = 0;
+                while (_session.StepOwedLoad())
+                {
+                    steps++;
+                }
 
-            if (steps > 0)
-            {
-                Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                if (steps > 0)
+                {
+                    Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                }
             }
         }
+        finally
+        {
+            LoadProgress.KeepAlive = null;
+        }
+
         // A build stalls the frame loop, and the frames either side of it are not neighbours.
         // Every instrument drops its baseline here rather than reporting the build as a hitch.
         _instruments.Rearm();
@@ -1625,7 +1905,7 @@ public partial class Launcher : Node3D
         // anything to work on. The cockpit pass duplicates this Environment
         // (CockpitOverlay.NewOverlay) and inherits the settings.
         if (GraphicsMode.Enhanced)
-            EnhancedLook.ApplyEnvironment(_env, true, _spec.SkippedPasses);
+            EnhancedLook.ApplyEnvironment(_env, true, _spec.Look.SkippedPasses);
         AddChild(new WorldEnvironment { Environment = _env });
     }
 
@@ -1640,7 +1920,7 @@ public partial class Launcher : Node3D
         Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
         {
-            _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel));
+            UI.Screens.LogoCard.Play(this, () => _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel)));
             return;
         }
 
@@ -1654,12 +1934,12 @@ public partial class Launcher : Node3D
     private bool ShowSourceScreen(bool ask)
     {
         bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
-        if (_spec.SyntheticData && readable)
+        if (_spec.Host.SyntheticData && readable)
         {
             return false;
         }
 
-        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.SyntheticData ? fault : null;
+        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
         var store = _spec.IsScripted ? null : OptionsStore.UserOptions();
         string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
         var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
@@ -1685,7 +1965,7 @@ public partial class Launcher : Node3D
 
         _sourceScreen = UI.Screens.SourceScreen.Build(flow, LeaveSourceScreen, BlankAndQuit);
         AddChild(_sourceScreen);
-        Callable.From(() => ApplySourceAid(_cli.MenuStartScreen)).CallDeferred();
+        Callable.From(() => ApplySourceAid(_cli.Kind.MenuStartScreen)).CallDeferred();
         return true;
     }
 
@@ -1725,12 +2005,17 @@ public partial class Launcher : Node3D
     // was built, and has no game files to patch.
     private void BindGameData()
     {
-        if (!_spec.SyntheticData)
+        if (!_spec.Host.SyntheticData)
         {
             Extraction.RofFiles.Bind(_paths.DataRoot, _paths.Data.Rof);
             _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");
         }
 
+        // With no game files only the source screen shows, in the player's own language. A scripted
+        // run reads English there on every machine.
+        Lines.Use(_paths.Game != null || _spec.Host.SyntheticData ? Lines.OfResource(UiStrings.TryLoad(_paths.DataRoot)?.Language ?? 0)
+            : _spec.Det || _spec.IsScripted ? Lines.English : OS.GetLocaleLanguage());
+        Log.Info("ui", $"lines: language={Lines.Language}");
         BindModPlanes();
     }
 
@@ -1747,9 +2032,8 @@ public partial class Launcher : Node3D
         {
             try
             {
-                byte[] Bytes(string path) => mod.Read(path) ?? throw new InvalidDataException($"{path} is unreadable");
-                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, Bytes(Flight.Hangar.ModPlanes.ModelFile),
-                    mod.Tint is { } tint ? ModTint.Decode(tint.Materials, Bytes(tint.Mask), Bytes(tint.Detail)) : null);
+                byte[] model = mod.Read(Flight.Hangar.ModPlanes.ModelFile) ?? throw new InvalidDataException($"{Flight.Hangar.ModPlanes.ModelFile} is unreadable");
+                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model, mod.Livery());
                 if (AirframeRegistry.Shared.Find(mod.Id) == null)
                 {
                     AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);
@@ -1769,7 +2053,7 @@ public partial class Launcher : Node3D
 
         UI.Hangar.ModPlaneArt.Bind(planes, Flight.Hangar.ModPlanes.Current, Path.Combine(OS.GetUserDataDir(), UI.Hangar.ModPlaneArt.CacheFolder));
         // The launch's own chapter's textures, which its first session then holds already.
-        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission).Textures)).CallDeferred();
+        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures)).CallDeferred();
     }
 
     // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
@@ -1853,7 +2137,7 @@ public partial class Launcher : Node3D
             int colon = aid.IndexOf(':');
             string missionType = colon < 0 ? string.Empty : aid[(colon + 1)..];
             ShowLoadScreen(
-                false, missionType.Length > 0 ? missionType : _spec.IaDef?.MissionType);
+                false, missionType.Length > 0 ? missionType : _spec.World.IaDef?.MissionType);
         }
 
         Boards.ShowPauseAid(aid, this);
@@ -1966,8 +2250,8 @@ public partial class Launcher : Node3D
     // under --det), the apply's after it. Both take effect at once, the render scale in the runtime.
     private void ApplyVrComfort(string? renderScaleWord, string? vignetteWord)
     {
-        var scale = VrRenderScaleSetting.Resolve(_spec.XrRenderScale, renderScaleWord);
-        var vignette = VrVignetteSetting.Resolve(_spec.XrVignette, vignetteWord);
+        var scale = VrRenderScaleSetting.Resolve(_spec.Placement.XrRenderScale, renderScaleWord);
+        var vignette = VrVignetteSetting.Resolve(_spec.Placement.XrVignette, vignetteWord);
         VrVignetteSetting.Current = VrVignetteSetting.LevelOf(vignette.Word);
         Log.Info("core", $"xr: comfort vignette={vignette.Word} source={VrVignetteSetting.Lookup.SourceName(vignette.Source)} render_scale={scale.Word} source={VrRenderScaleSetting.Lookup.SourceName(scale.Source)}");
         _xr?.ApplyRenderScale(VrRenderScaleSetting.ScaleOf(scale.Word));
@@ -2012,6 +2296,21 @@ public partial class Launcher : Node3D
                 break;
             case CampaignMissionExit mission:
                 StartCampaignFromMenu(mission);
+                break;
+            case CareerSortieExit sortie:
+                StartCareerFromMenu(sortie);
+                break;
+            case CareerGuestExit guest:
+                StartCareerGuest(guest);
+                break;
+            case LegendsMissionExit legends:
+                StartLegendsFromMenu(legends);
+                break;
+            case CareerFlyAgainExit when _careerLaunch != null:
+                RestartSession();
+                break;
+            case CareerFlyAgainExit:
+                ReturnToMenu(_exitDestination);
                 break;
             case QuitExit:
                 BlankAndQuit();
@@ -2095,13 +2394,13 @@ public partial class Launcher : Node3D
     private void BindMenuPads(IReadOnlyList<int[]> pads)
     {
         _menuPads = null;
-        if (_spec.Players <= 1)
+        if (_spec.Aircraft.Players <= 1)
         {
             return;
         }
 
-        _menuPads = new int[_spec.Players][];
-        for (int i = 0; i < _spec.Players; i++)
+        _menuPads = new int[_spec.Aircraft.Players][];
+        for (int i = 0; i < _spec.Aircraft.Players; i++)
         {
             _menuPads[i] = pads[i];
         }
@@ -2116,12 +2415,164 @@ public partial class Launcher : Node3D
     {
         var (planes, pads, fits, customs) = Unpack(mission.Seats);
         LaunchedFrom(mission);
-        _net.TakeCoopLaunch(mission.Net, planes, fits, customs, mission.Profile, _cli.ProfilesDir, mission.Wingman);
+        _net.TakeCoopLaunch(mission.Net, planes, fits, customs, mission.Profile, _cli.World.ProfilesDir, mission.Wingman);
         _spec = SessionSpec.FromCampaign(_cli, mission.Profile, mission.MissionSeq, planes,
             pads.Count, fits, customs, mission.Wingman);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();
+    }
+
+    // A career's flight check launching its accepted contract: the campaign's derive-spec-then-build
+    // path. The order seats the open career's planes with their damage and loads; the session
+    // generates the sortie from the contract.
+    private void StartCareerFromMenu(CareerSortieExit sortie)
+    {
+        var (planes, pads, fits, customs) = Unpack(sortie.Seats);
+        LaunchedFrom(sortie);
+        _careerFlown = sortie.Contract;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
+        // ⚠ Saved here, before the world's build owed to the next frame, so a crash while loading still counts (decision 18).
+        if (sortie.Order is { } launched)
+        {
+            OpenCareer()?.MarkLaunch(launched);
+        }
+
+        // An air race flies its course as a Stunt Race, the whole wing against the bots; FollowCareerRace settles it.
+        if (sortie.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            var gang = OpenCareer()?.Current;
+            var tunes = gang?.Tunes ?? Session.Career.CareerTunes.Default;
+            bool secondChances = gang?.Options.SecondChances != false;
+            // Without second chances there is no snapshot for FLY AGAIN to restore, as a sortie's restart is refused.
+            _careerLaunch = secondChances ? _careerLaunch : null;
+            // A race relaunches nobody, so its order's spares stay aboard.
+            var wing = sortie.Order is { } raced && gang != null
+                ? Session.Career.CareerSorties.SortieOf(raced with { Spares = System.Array.Empty<Session.Career.SeatOrder>() }, gang)
+                : Session.Career.CareerSorties.SortieOf(sortie.Contract, 0);
+            // A co-op host seats each joined guest in a wingman's place, as a sortie's; the other wingmen race as bots.
+            wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats, sortie.Spares) : wing;
+            _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
+            _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
+                .WithCareerRace(secondChances);
+            _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+            _net.TellCareer(_spec);
+            StepSortieSeed();
+            BindMenuPads(pads);
+            BeginLaunch();
+            return;
+        }
+
+        var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
+            ? Session.Career.CareerSorties.SortieOf(order, career)
+            : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
+        // A co-op host seats each joined guest in an AI wingman's place, else on a spare or loaner in an added seat after
+        // them. It tells the guests the sortie it flies.
+        spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats, sortie.Spares) : spec;
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerSorties.ChapterOf(sortie.Contract), spec, planes, fits, customs);
+        _net.TellCareer(_spec);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A Legends act's story mission from the career (phase 6 B11): the campaign's launch over no profile, in the gang's
+    // seats. Its end comes back through EndCareerSortie.
+    private void StartLegendsFromMenu(LegendsMissionExit legends)
+    {
+        var (planes, pads, fits, customs) = Unpack(legends.Seats);
+        LaunchedFrom(legends);
+        _careerFlown = null;
+        _legendsFlown = true;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, null, _exitDestination) : null;
+
+        // A co-op host seats each joined guest in its spare (B14), and tells the guests the mission it flies.
+        var sortie = legends.Net != null
+            ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, legends.Sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
+            : legends.Sortie;
+        // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
+        _ = legends.Order is { } order ? OpenCareer()?.MarkLaunch(order, legends.MissionSeq) : OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
+        _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, sortie, planes, fits, customs);
+        _net.TellCareer(_spec);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A co-op guest's launch of its host's career sortie, in the seat the host gave this machine. Nothing is applied or
+    // saved here: the guest keeps no career, and its flight ends at its host's word.
+    private void StartCareerGuest(CareerGuestExit guest)
+    {
+        LaunchedFrom(guest);
+        _careerFlown = null;
+        _careerLaunch = null;
+        _net.TakeCareerGuestLaunch(guest.Net, guest.Word);
+        if (Session.Career.CareerCoop.GuestSpec(_cli, guest.Word, guest.Seat) is not { } spec)
+        {
+            // The wire goes back to the door, which keeps the guest on its host's boards.
+            Log.Warn("core", $"career: the host's sortie seats no plane for guest seat {guest.Seat}, nothing to fly");
+            ReturnToMenu(MenuReturnDestination.ForLaunch(guest));
+            return;
+        }
+
+        _spec = spec;
+        StepSortieSeed();
+        BindMenuPads(System.Array.Empty<int[]>());
+        BeginLaunch();
+    }
+
+    // The menu's career feature, which keeps the open career across a flight.
+    private CareerFeature? OpenCareer() =>
+        _menu.Host is { } host && host.Features.TryGet<CareerFeature>(out var career) ? career : null;
+
+    // A career sortie's ending, raised inside the session's step or by a pause-menu quit. The result
+    // goes onto the open career and is saved at once, so a crash after this loses nothing. The
+    // flight then lands on the debrief. Clearing the contract makes a second ending apply nothing.
+    private void EndCareerSortie(Session.Career.SortieEnding ending)
+    {
+        var flown = _careerFlown;
+        _careerFlown = null;
+        if (_legendsFlown)
+        {
+            _legendsFlown = false;
+            // An Ironman quit is the saved launch's failure, as a contract's is.
+            ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
+            var legends = OpenCareer()?.CompleteLegends(ending.Result);
+            if (legends is { Flown: { } spent })
+            {
+                // The act's debrief (C22), FLY AGAIN offered on a failure as a contract's is.
+                bool retry = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+                _exitDestination = new CareerDebriefReturn(null, ending, spent, retry, legends);
+            }
+
+            Log.Info("core", $"legends: {(legends == null ? "no running act took the result" : $"result applied and saved, fee {legends.Fee + legends.Bonus}, {legends.Flown?.Wrecked.Count ?? 0} wreck(s)")}");
+            _pendingCareerEnding = ending;
+            return;
+        }
+
+        (ending, var applied) = ApplyCareerEnding(OpenCareer(), flown, ending);
+        if (applied is { } outcome)
+        {
+            // A failed sortie's debrief offers FLY AGAIN while the launch's snapshot stands; never past a network flight's door.
+            bool again = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+            _exitDestination = new CareerDebriefReturn(flown, ending, outcome, again);
+            Log.Info("core", $"career: result applied and saved, paid {outcome.Paid}, {outcome.Wrecked.Count} wreck(s)");
+        }
+        else
+        {
+            Log.Warn("core", $"career: no open career took this sortie's contract, the result is not applied");
+        }
+
+        _pendingCareerEnding = ending;
+    }
+
+    // A career air race's ending goes to EndCareerSortie, which settles the stake. Once: the ending clears the flown contract.
+    private void FollowCareerRace(bool quit)
+    {
+        if (_careerRace is { } race && _careerFlown != null && CareerRaceEnding(_session, quit, race.Tunes, race.Wingmen) is { } ending)
+        {
+            EndCareerSortie(ending);
+        }
     }
 
     // A flown campaign mission is over, won or lost. Free the world and reopen the menu on the
@@ -2142,8 +2593,9 @@ public partial class Launcher : Node3D
     // mission and a pinned one (--seed=/--det) still repeats.
     private void RestartSession()
     {
-        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may.
-        if (_net.RefusesRestart())
+        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
+        // second chances, whose board offers no Restart (phase 6 decision 21).
+        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false } || _spec.World.CareerRace == false)
         {
             return;
         }
@@ -2162,8 +2614,25 @@ public partial class Launcher : Node3D
             return;
         }
 
+        // The ending the old flight raised (a crash's down) is dropped, and a result it applied is put back.
+        _pendingCareerEnding = null;
+        if (_careerLaunch is { } launch && _careerFlown == null && !_legendsFlown)
+        {
+            OpenCareer()?.Restore(launch.Snapshot);
+            _careerFlown = launch.Contract;
+            _legendsFlown = launch.Contract == null;
+            _exitDestination = launch.Exit;
+            Log.Info("core", $"restart: the career sortie's applied result is put back, {(launch.Contract is { } c ? $"contract {c.Id}" : "the Legends mission")} flies again");
+        }
+
         StepSortieSeed();
-        Log.Info("core", $"restart: rebuilding {_spec.Chapter} / {_spec.ModeName} from the same settings");
+        // ⚠ A debrief's FLY AGAIN comes back through the menu, whose return closed a solo race's field: seat it again.
+        if (_spec.World.CareerRace != null)
+        {
+            _net.SeatLocalField(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+        }
+
+        Log.Info("core", $"restart: rebuilding {_spec.World.Chapter} / {_spec.ModeName} from the same settings");
         BeginLaunch();
     }
 
@@ -2184,10 +2653,55 @@ public partial class Launcher : Node3D
     {
         if (_menuDriven && _session is { InSession: true })
         {
+            FollowCareerRace(quit: true);
             ReturnToMenu(_net.Landing(_session) ?? _exitDestination);
             return;
         }
+
+        if (_editor != null && _session != null)
+        {
+            BackToEditor();
+            return;
+        }
         BlankAndQuit();
+    }
+
+    // The editor's test flight: the scenario as a career sortie with no career behind it, so no ending
+    // is applied and nothing is saved. The editor leaves the tree with its state and comes back when the flight is left.
+    private string? FlyScenario(Session.Career.Scenario scenario, System.Collections.Generic.IReadOnlyList<string> planes)
+    {
+        if (Session.Career.ScenarioTestFlight.SpecOf(_cli, scenario, planes, Flight.Weapons.StockLoadouts.Load(), out string? refusal) is not { } spec)
+        {
+            Log.Warn("core", $"scenario: no test flight of {scenario.Name} ({refusal})");
+            return refusal ?? "no test flight";
+        }
+
+        Log.Info("core", $"scenario: test flight of {scenario.Name}, {scenario.Job} on {spec.World.Chapter}");
+        RemoveChild(_editor);
+        _spec = spec;
+        StepSortieSeed();
+        BeginLaunch();
+        return null;
+    }
+
+    // The flight freed and the editor shown again where it stood, the world's drawing off as under the menu.
+    private void BackToEditor()
+    {
+        if (_session != null)
+        {
+            _settings.DropCover();
+            _session.QueueFree();
+            _session = null;
+        }
+
+        DropStartCover();
+        HideLoadScreen();
+        _instruments.Rearm();
+        WorldBackdrop.Black(_env);
+        DrawMenuWorld(false);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        _spec = _cli;
+        AddChild(_editor);
     }
 
     // --debug-net: once a wall second, the session's desync counters to the log and the corner.
@@ -2226,6 +2740,28 @@ public partial class Launcher : Node3D
         readout.Show(line);
     }
 
+    // The paint editor over the hangar that opened it, or in the menu's place for --paint-editor, which ends the run.
+    private void OpenPaintEditor(UI.Menu.PaintVisit? visit, string? job)
+    {
+        if (_painting != null)
+        {
+            return;
+        }
+
+        _painting = new CanvasLayer { Name = "paint_editor_layer", Layer = Display.HudLayers.PaintEditor };
+        _painting.AddChild(new UI.Paint.PaintEditor(_paths.Data, _paths.DataRoot, PaintJobs.Current.Folder!, UI.Paint.PaintEditor.RecoveryFolder, visit, job, () =>
+        {
+            _painting?.QueueFree();
+            _painting = null;
+            if (visit == null)
+            {
+                BlankAndQuit();
+            }
+        }, _spec.Det ? null : OptionsStore.UserOptions(), _exported ? null : Session.Career.ShippedPaint.In(Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..")))));
+        AddChild(_painting);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
     /// <summary>The three quits reached from a frame that is still drawing: blacks the persistent
     /// <c>WorldEnvironment</c>'s background, then ends the frame. <c>Quit()</c> ends the frame
     /// rather than the process, so one more frame is drawn and that image is held on screen for
@@ -2234,6 +2770,7 @@ public partial class Launcher : Node3D
     /// ⚠ Every probe exit keeps the bare <c>Quit()</c>: no headless run may pay for this.</summary>
     private void BlankAndQuit()
     {
+        _endAfterTeardown = true;
         _net.Close();
         WorldBackdrop.Black(_env);
         GetTree().Quit();
@@ -2382,6 +2919,15 @@ public sealed record LauncherContext
     /// final numbers the ending left. Null when this process was not launched into the menu, and
     /// unused by a presentation whose own board takes the ending inside the flight.</summary>
     public System.Action<IaWrapupSnapshot>? InstantActionWrapup { get; init; }
+
+    /// <summary>A career sortie ended, its objectives met, its captain down or quit, carrying its
+    /// <see cref="Session.Career.SortieResult"/>: the Launcher frees the session and shows the menu.
+    /// Null when this process was not launched into the menu, where the ending is logged.</summary>
+    public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
+
+    /// <summary>A career sortie's chart and orders as its briefing composes them, which its pause screen stands over (G91).
+    /// Null for every other flight, and for an air race, which keeps the race's screens.</summary>
+    public UI.Boards.ComposedBoard? CareerOrders { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a
     /// frame later, as <see cref="ExitSession"/> does. Null outside a lobby flight whose host lands

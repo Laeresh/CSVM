@@ -1102,11 +1102,34 @@ guard while the three appliers do not (`0x48eca9`–`0x48ecb7`, past the guard's
 so **an AI aircraft poses its surfaces every frame from slots that are never written**, which
 leaves them frozen at neutral.
 
-CSVM reproduces the table in `ControlSurfaceMix`, with `ControlSurfaceAnimator` owning only the
-node side: which slot a node takes, its hinge axis, and the two frame flips a rotated mount and a
-nose-mounted canard need. The guard is `FlightController.IsHumanPiloted` rather than a single
-player pointer, which is this plan's Decision 3: every human pilot animates for splitscreen, AI
-stays frozen as the original has it.
+**How a slot reaches the drawn surface.** Each applier walks its two lists and calls
+`FUN_004d1a30(node, x, y, z)` per node: `FUN_004b2f00` (ailerons) and `FUN_004b2f70` (elevators)
+pass `(slot, 0, 0)`, `FUN_004b2fe0` (rudders) passes `(0, slot, 0)`.
+`FUN_004d1a30` writes the three floats into the node's own Object3d rotation (class data
+`+0x18`/`+0x1c`/`+0x20`, replacing it), and `FUN_004cf830` marks the node and its subtree for a
+transform rebuild. The angle is therefore a rotation about the node's own X axis, under every
+ancestor's transform. The canards of both stock canard airframes, the Bloodhawk (`l/r_elevator1`)
+and the Devastator (`l/r_elevator1` outside, `l/r_elevator2` in `cockpit1`), sit upright under an
+ancestor turned yaw π, so their hinge axis points along −X and the original turns them by the
+negated slot in the airframe frame. Both terms reverse:
+
+- **Pitch:** the canard turns against a tail elevator and raises the nose. This is the original's
+  own result, not a remake rule.
+- **Roll:** the canard turns against the tail elevator of its NAME's side. The Bloodhawk's names
+  are swapped against where its canards are drawn (`l_elevator1` sits at +X, on the right), so the
+  two reversals cancel and its canards roll with the wing on their own side. The Devastator's names
+  match their drawn side, so in the original its canards roll against the aileron beside them.
+
+CSVM reproduces the table in `ControlSurfaceMix`, with `ControlSurfaceAnimator` owning the node
+side: which slot a node takes, its hinge axis, and the yaw-π mount flip.
+**Remake-only rule: a canard rolls with the wing on the side it is drawn on.**
+`ControlSurfaceMix.CanardAngle` gives a canard its pitch term reversed, as the original draws it,
+and the roll term of the side its mesh sits on, read from its airframe-frame x rather than its
+name. The Bloodhawk draws exactly as the original does; only the Devastator's canards change, in
+roll. The engine suite `canard-roll-sense` lists every canard and checks both senses on the drawn
+surface. The guard is `FlightController.IsHumanPiloted` rather than a single player pointer, which
+is this plan's Decision 3: every human pilot animates for splitscreen, AI stays frozen as the
+original has it.
 
 ### The low-speed ramp, implemented 2026-08-15 (closing `BL-330`)
 
@@ -2250,7 +2273,7 @@ the pair the kill test reads (`docs/org/vehicleDamage.md`).
 acceleration and steering rates with their clamps: `FUN_0048f7d0` accelerates toward the throttle
 input at `rates[0]` and clamps to `+0x178` (seeded from `rates[1]`), `FUN_0048f720` does the same
 for steering at `turns[0]` against `+0x17c`. Both are reached only from the class-2 (`FUN_0048a880`)
-and class-3/5 (`FUN_0048b480`) arms of the class dispatch `FUN_00489ea0`, plus the class-1 autogyro
+and class-3/5 (`FUN_0048b480`) arms of the class dispatch `FUN_00489ea0`, plus the class-1 (`heli`)
 arm `FUN_0048ffe0` which reads `+0x680`/`+0x684`/`+0x688` directly. The aeroplane arm
 `FUN_0048e580` only copies `+0x684` into `+0x178` at `0x48e8bc` and never reads it back. The keys
 are nonetheless authored on `basic_airplane` (`rates` 10/42, `turns` 4.6/6.5) and so every aircraft
@@ -3180,7 +3203,24 @@ in a single inter-frame interval at 30 fps, and it does not accumulate.
   skipped too. Set to clock + **1.5** at spawn (**5.0** on the alternate placement path,
   `0x0045243c`), and to clock + **1.0** on **both** parties after an entity-versus-entity impact
   (`0x0048d383`, `0x0048d395`), the same branch that cuts that impact's damage terms to 20 %
-  ("Collision damage" below).
+  ("Collision damage" below). The early return also skips the contact spheres' refresh at
+  `0x0048e517`, where each sphere's swept origin (`+0x18`) takes this sweep's moved position
+  (`+0x0c`). So the first sweep after an entity grace runs from where the ram left the aircraft to
+  where it is now: a dive through the sea inside the grace strikes the water one second late, and
+  nothing in the local flight path (`FUN_0048e580`) tests the altitude against the terrain. The
+  terrain push-up `FUN_004704b0` (terrain + 1 m) runs only under `FUN_00470210`, an exponential
+  smoothing toward a stored pose that `FUN_004897c0` calls at `0x00489932` in place of the flight
+  step when the byte at `obj+0xF8` is set (read as a remotely driven object, not confirmed). Aircraft are struck
+  by the same swept query: `FUN_0048d2c0` finds the struck entity by walking the hit record's node
+  (`+0x24`) up to its owner, so the stale segment is tested against aircraft as well as the world,
+  and a ram partner standing on it is struck again. Ported as `SweepCadence.Hold`, aircraft
+  included; whether a spawn also leaves the origin stale is not decoded, so a spawn grace holds
+  nothing. The grace writes sit on the non-player branch only (`param_1 != DAT_0071c298`), against
+  a struck object of class 0 or 4 (`+0x67c`), so the original arms no grace when the player is the
+  striker. They share that branch with the 0.2 cut and the clearing of `local_11`, and none of the
+  three reads the severity. The port arms the pair on the resolver's entity detection
+  (`ContactOutcome.ArmsGrace`), so a person's ram arms none and a bot seat's arms both: a bot seat
+  is not the one player pointer the branch tests.
 - **`obj+0xB4`, a post-drop settling window.** Clock + **2.5**, written on the spawn paths only.
   `FUN_00452450` gives the context: the entity is repositioned, yawed to −π/2, and given the launch
   velocity minus 22.352 m/s vertically, which is a drop from a carrier at 50 mph. `AiGeneratorRuntime`
@@ -3558,9 +3598,12 @@ at `0x47d4f0` in `FUN_0047c210`, the wingman/MP mirror at `0x47e8d4`, and the de
 "You now have the nitrous injector" at `0x43dd99`/`0x43de2c`. An AI's comes from its roster
 block's `nitro` slot, copied by the spawner `FUN_00475820` at `0x475c9a`. The gauge
 (`nitrogauge`, `FUN_00456a40` at `0x49f8b7`) is shown only when the flag is set, and
-`FUN_004aff80` zeroes both flags at `0x4b0393`/`0x4b0399`. Losing the engine
-(`FUN_004b1690` with bit 2) calls `SetNitro(0)` at `0x4b16f1`, and an engine-out aircraft cannot
-re-engage.
+`FUN_004aff80` zeroes both flags at `0x4b0393`/`0x4b0399`. The systems-damage setter
+`FUN_004b1690` calls `SetNitro(0)` at `0x4b16f1` on every call whose mask holds bit 2, whether it
+sets the bit or clears it and whatever the boost state: each choke, and the choke's expiry, which
+clears the bit through the same setter at `0x48fdcb` in `FUN_0048fc40`. An engine-out aircraft
+cannot re-engage. Each of those calls is an ordinary release call, so it also ages the boost
+animation and keys the loop while the animation is alive.
 
 **The AI boosts with a nitro-flagged maneuver.** The maneuver starter `FUN_004201a0` calls
 `SetNitro(1)` at `0x420928` when the chosen maneuver's `nitro` flag (`0x71b215 + 0x1c·i`, the

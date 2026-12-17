@@ -67,6 +67,8 @@ public sealed record ZoneLighting
         new("fade_start", "Fade start", Shadows, 0f, 1f, 0.01f, l => l.FadeStart, (l, v) => l with { FadeStart = v }),
         new("shadow_strength", "Terrain + object shadow strength", Shadows, 0f, 1f, 0.01f, l => l.ShadowStrength, (l, v) => l with { ShadowStrength = v },
             "the terrain bake's share and the sun's shadow-map opacity, 1 fully shaded"),
+        new("terrain_shadow_scale", "Terrain bake strength scale", Shadows, 0f, 4f, 0.01f, l => l.TerrainShadowScale, (l, v) => l with { TerrainShadowScale = v },
+            "on the strength above for the baked terrain shadow alone, capped at fully shaded"),
         new("god_rays", "God-ray intensity", Clouds, 0f, 4f, 0.01f, l => l.GodRays, (l, v) => l with { GodRays = v },
             "over the mission's haze gain; draws only with Volumetric Clouds on"),
         new("fog_far", "Fog far, at least (m)", Clouds, 0f, 16000f, 250f, l => l.FogFar, (l, v) => l with { FogFar = v },
@@ -195,6 +197,13 @@ public sealed record ZoneLighting
     /// <summary>How dark terrain and object shadows fall, 1 fully shaded and 0 none. A base field, since
     /// C1B's caves need it with both options off.</summary>
     public float ShadowStrength { get; init; } = 1f;
+
+    /// <summary>A multiplier on <see cref="ShadowStrength"/> for the terrain bake alone, so the saved
+    /// strengths keep their look at the default 1.</summary>
+    public float TerrainShadowScale { get; init; } = 1f;
+
+    /// <summary>The terrain bake's share of the sun under full shade: the strength times its scale, at most 1.</summary>
+    public float TerrainShadowStrength => Math.Min(1f, ShadowStrength * TerrainShadowScale);
 
     /// <summary>The volumetric clouds' light shafts over the mission's haze gain, a <c>clouds</c> layer field.</summary>
     public float GodRays { get; init; } = 1f;

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -82,7 +83,7 @@ public sealed partial class XrHudPanel : Node3D
             CustomAabb = new Aabb(new Vector3(-1e7f, -1e7f, -1e7f), new Vector3(2e7f, 2e7f, 2e7f)),
             // The headset's own layer. Chat and scores can show over a presenting cutscene, and its
             // pair cameras drop this layer, so the panel stays out of the picture.
-            Layers = SplitScreen.HeadsetLayer,
+            Layers = CullLayers.HeadsetLayer,
             Visible = false,
         };
         panel.AddChild(panel._quad);

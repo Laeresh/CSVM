@@ -63,15 +63,14 @@ public readonly record struct ImpactOutcome
     /// caller owes the surrounding-bodies query rather than just damaging what it struck.</summary>
     public bool HasBlastDamage => Damage > 0f && BlastRadius > 0f;
 
-    /// <summary>Decides the impact from the weapon's <c>IMPACT</c> table at the struck surface id;
-    /// touches no scene, sink or sound archive (docs/org/weaponImpact.md). <c>default</c> already
-    /// backfills ids the weapon names no block for (<see cref="WeaponDefs.InheritDefaultRow"/>), so
-    /// do not re-add a fallback here, it would also fire on ids a weapon names and leaves empty,
-    /// like <c>player</c>(6). The last parameters are caller facts: whether the round's carve landed,
-    /// and whether the effects runtime carries a def of the name selected.</summary>
+    /// <summary>Decides the impact from the weapon's <c>IMPACT</c> row at the struck surface id,
+    /// touching no scene, sink or sound archive (docs/org/weaponImpact.md). ⚠ Add no fallback:
+    /// <see cref="WeaponDefs.InheritDefaultRow"/> already backfills unnamed ids. The trailing
+    /// parameters are caller facts: the carve landed, the runtime binds the name, the body struck
+    /// is an aircraft (no stand-in).</summary>
     public static ImpactOutcome Resolve(WeaponDef weapon, int surfaceId, bool modelResolved,
         bool hasEffectsRuntime, ImpactSuppression suppression = ImpactSuppression.None,
-        bool cratered = false, bool effectBound = false)
+        bool cratered = false, bool effectBound = false, bool struckAircraft = false)
     {
         // The struck id's IMPACT row, already carrying `default`'s binding if the weapon named no
         // block for this id (WeaponDefs.InheritDefaultRow).
@@ -85,9 +84,8 @@ public readonly record struct ImpactOutcome
         string? name = cratered ? null : animation ?? effect?.SurfaceAnimation;
         var standIn = cratered
             ? ImpactStandIn.None
-            : StandInFor(weapon, surfaceId, modelResolved, hasEffectsRuntime, effectBound);
-        // `player`(6) means a struck aircraft: no chapter material carries it (SurfaceIdOf).
-        bool aircraft = surfaceId == SurfaceRegistry.Player && !modelResolved;
+            : StandInFor(weapon, surfaceId, modelResolved, hasEffectsRuntime, effectBound, struckAircraft);
+        bool aircraft = struckAircraft && !modelResolved;
 
         return new ImpactOutcome
         {
@@ -107,13 +105,13 @@ public readonly record struct ImpactOutcome
     // ⚠ Do not stand anything in on an aircraft or for the guns' install-missing `bld_damage.flt`:
     // the original draws only the row there (docs/org/weaponImpact.md, vehicleDamage.md).
     private static ImpactStandIn StandInFor(WeaponDef weapon, int surfaceId, bool modelResolved,
-        bool hasEffectsRuntime, bool effectBound)
+        bool hasEffectsRuntime, bool effectBound, bool struckAircraft)
     {
         if (modelResolved)
             return ImpactStandIn.None;
         if (!weapon.IsGun && !hasEffectsRuntime)
             return ImpactStandIn.Explosion;
-        if (surfaceId == SurfaceRegistry.Player)
+        if (struckAircraft)
             return ImpactStandIn.None;
         if (surfaceId == SurfaceRegistry.Buildings && weapon.IsGun && !effectBound)
             return ImpactStandIn.None;

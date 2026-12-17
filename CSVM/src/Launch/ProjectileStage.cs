@@ -59,6 +59,13 @@ internal static class ProjectileStage
             WashSink = inputs.ScreenFlash != null ? inputs.ScreenFlash.PlayBlinding : null,
             EngineDeadBounds = TanglerChoke.EngineDeadBounds(inputs.WeaponDefs),
         };
+        // A mission script's own burst (CM02's and CM24's dropped glidebombs), through the same pool.
+        if (state.WorldRuntime != null)
+            state.WorldRuntime.DetonateWeaponSink = (id, at) =>
+            {
+                if (inputs.WeaponDefs.Get(id) is { } weapon)
+                    projectiles.Detonate(weapon, at);
+            };
         // ⚠ Bind EVERY pane's camera, never player 1's alone. The tracer pixel floor is a
         // screen-space rule over one shared world mesh. A single viewer sizes every round against
         // that pane and draws the same geometry oversized in all the others.

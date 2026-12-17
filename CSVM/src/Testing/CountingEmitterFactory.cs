@@ -45,9 +45,15 @@ public sealed record CountingEmitter(string Key) : IEmitter
     /// confirm the emitter is following its live host rather than a pose taken once at start.</summary>
     public Vector3 LastPos { get; private set; }
 
+    /// <summary>The farthest one feed moved from the previous one with no <see cref="SustainEnd"/>
+    /// between, the distance a real puffer's trail would draw a puff line across.</summary>
+    public float LongestJump { get; private set; }
+
     public void SustainAt(Vector3 worldPos, Basis worldBasis, float dt)
     {
-        if (!Sustaining)
+        if (Sustaining)
+            LongestJump = Mathf.Max(LongestJump, worldPos.DistanceTo(LastPos));
+        else
             Started++;
         Sustaining = true;
         LastPos = worldPos;

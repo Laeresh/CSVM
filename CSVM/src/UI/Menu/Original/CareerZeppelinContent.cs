@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Session.Career;
+using static CSVM.UI.Menu.Original.CareerWords;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// What the port's zeppelin page shows, pure over the career's state. That is the modules' upgrade rows and
+/// the wrecked cells' repairs, each with its refusal, action and tag, and the lines under them. The port page,
+/// <see cref="CareerPortPage"/>, keys the rows and draws them as a table.
+/// </summary>
+internal static class CareerZeppelinContent
+{
+    /// <summary>The zeppelin page's rows, each with its refusal (null when live), what a press does and its tag.
+    /// A module's row (<c>Module</c> set) reads its level, its name, the shipyard's days and the price, a dash at the
+    /// top level. Wrecked cells add their two repairs, the yard's then the shop's (<c>InShop</c>).</summary>
+    public static List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)> Rows(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var rows = new List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)>();
+        foreach (var module in Enum.GetValues<ZeppelinModule>())
+        {
+            int level = state.Zeppelin.Level(module);
+            var (cost, days) = state.Zeppelin.UpgradeQuote(module);
+            string? refusal = state.Zeppelin.UpgradeRefusal(module);
+            bool top = level >= Zeppelin.MaxLevel;
+            string text = string.Join('\t', level.ToString(CultureInfo.InvariantCulture), Words(module),
+                top ? "-" : days.ToString(CultureInfo.InvariantCulture), top ? "-" : Money(cost));
+            rows.Add((module, false, text, refusal, () => career.Upgrade(module), ModuleTip(state, module)));
+        }
+
+        if (!state.Zeppelin.GasCellsWrecked)
+        {
+            return rows;
+        }
+
+        var tunes = state.Tunes;
+        string? yard = state.Zeppelin.GasCellsRepairRefusal();
+        rows.Add((null, false, string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.repair_at_yard"), tunes.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
+            Money(tunes.GasCellsRepairCost)), yard, career.RepairGasCells,
+            new[] { Utils.Lines.Text("career_zeppelin.repair_at_yard") }));
+
+        // QueueGasCells names no refusal, so the row reads its three here.
+        string? queue = state.Workshop.Shop.Any(j => j.Plane == Workshop.GasCellsJob) ? QueuedCells
+            : state.Zeppelin.Work is { Repair: true } ? Utils.Lines.Text("career_zeppelin.the_shipyard_is_mending")
+            : !state.Hands.MechanicAboard ? NoMechanic
+            : null;
+        int shopCost = (int)Math.Round(tunes.GasCellsRepairCost * tunes.InHouseRepairShare, MidpointRounding.AwayFromZero);
+        rows.Add((null, true, string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.repair_in_shop"),
+            Utils.Lines.Format("career.hours", tunes.GasCellsShopHours), Money(shopCost)), queue, career.QueueGasCells,
+            new[] { Utils.Lines.Text("career_zeppelin.repair_in_shop") }));
+        return rows;
+    }
+
+    /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
+    /// against the counts, and the weekly upkeep.</summary>
+    public static List<string> Lines(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var zeppelin = state.Zeppelin;
+        var lines = new List<string> { zeppelin.GasCellsWrecked ? Utils.Lines.Text("career_zeppelin.gas_cells_wrecked_travel") : Utils.Lines.Text("career_zeppelin.gas_cells_sound") };
+        if (zeppelin.Work is { } work)
+        {
+            lines.Add(work.Repair
+                ? Utils.Lines.Format("career_zeppelin.yard_gas_cells_mended", CareerWords.Days(work.DaysLeft))
+                : Utils.Lines.Format("career_zeppelin.yard_to_level_in", Words(work.Module), zeppelin.Level(work.Module) + 1, CareerWords.Days(work.DaysLeft)));
+        }
+
+        lines.Add(Utils.Lines.Format("career_zeppelin.planes_of_on_the", state.Planes.Count, state.Zeppelin.HangarDeckCap));
+        lines.Add(Utils.Lines.Format("career_zeppelin.crew_of_in_the", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
+        lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep)));
+        return lines;
+    }
+
+    // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
+    // changes in numbers. The row beside it already shows the level, days, price and refusal.
+    private static string[] ModuleTip(CareerState state, ZeppelinModule module)
+    {
+        var t = state.Tunes;
+        int now = state.Zeppelin.Level(module), next = now + 1;
+        string Factor(IReadOnlyList<double> row) =>
+            Utils.Lines.Format("career_zeppelin.factor_change", CareerTunes.AtLevel(row, now), CareerTunes.AtLevel(row, next));
+        string Count(IReadOnlyList<int> row, string one, string many)
+        {
+            int a = CareerTunes.AtLevel(row, now), b = CareerTunes.AtLevel(row, next);
+            return Utils.Lines.Format(b - a == 1 ? one : many, b - a, a, b);
+        }
+
+        string Reveal(int n) => n >= CareerTunes.RevealAll ? Utils.Lines.Text("career_zeppelin.reveals_every_hidden_item")
+            : n == 1 ? Utils.Lines.Text("career_zeppelin.reveals_1_hidden_item") : Utils.Lines.Format("career_zeppelin.reveals_hidden_items", n);
+        var (about, change) = module switch
+        {
+            ZeppelinModule.HangarDeck => (Array.Empty<string>(), new[] { Count(t.HangarDeckCaps, "career_zeppelin.next_plane", "career_zeppelin.next_planes") }),
+            ZeppelinModule.MachineShop => (new[] { Utils.Lines.Text("career_zeppelin.lathes_and_benches_for"), Utils.Lines.Text("career_zeppelin.no_mechanic_aboard_no") },
+                new[] { Utils.Lines.Format("career_zeppelin.mechanics_hours", Factor(t.MachineShopFactors)) }),
+            ZeppelinModule.CrewQuarters => (new[] { Utils.Lines.Text("career_zeppelin.bunks_for_the_crew"), Utils.Lines.Text("career_zeppelin.better_berths_sweeter_paydays") },
+                new[] { Count(t.CrewQuartersCaps, "career_zeppelin.next_bunk", "career_zeppelin.next_bunks"), Utils.Lines.Format("career_zeppelin.morale_a_payday", t.MoralePerQuartersLevel) }),
+            ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_broadside_that_greets"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
+                new[] { Utils.Lines.Format("career_zeppelin.broadside_fire", Factor(t.GunDeckFactors)) }),
+            ZeppelinModule.GasCells => (new[] { Utils.Lines.Text("career_zeppelin.what_keeps_her_aloft"), Utils.Lines.Text("career_zeppelin.shot_up_cells_and") },
+                new[]
+                {
+                    CareerTunes.AtLevel(t.GasCellsSealRates, next) > CareerTunes.AtLevel(t.GasCellsSealRates, now)
+                        ? Utils.Lines.Format("career_zeppelin.gas_bags_self_seal", CareerTunes.AtLevel(t.GasCellsSealRates, next))
+                        : Utils.Lines.Format("career_zeppelin.gas_bags_hp", Factor(t.GasCellsHullFactors)),
+                }),
+            ZeppelinModule.Engines => (new[] { Utils.Lines.Text("career_zeppelin.faster_passage_thirstier_engines"), Utils.Lines.Text("career_zeppelin.a_good_navigator_shaves") },
+                new[] { Utils.Lines.Format("career_zeppelin.trip_days", Factor(t.EngineDaysFactors)), Utils.Lines.Format("career_zeppelin.fuel_a_day", Factor(t.EngineFuelFactors)) }),
+            ZeppelinModule.RadioRoom => (new[]
+            {
+                Utils.Lines.Text("career_zeppelin.listening_in_pays_a"),
+                Utils.Lines.Text("career_zeppelin.at_every_bargain"),
+                Utils.Lines.Format("career_zeppelin.hidden_cargo_needs_an", t.RadioOperatorFullSkill),
+            }, new[] { Count(t.RadioRoomNegotiationPoints, "career_zeppelin.next_point", "career_zeppelin.next_points"), Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next)) }),
+            ZeppelinModule.CargoHold => (new[] { Utils.Lines.Text("career_zeppelin.room_for_the_plunder"), Utils.Lines.Text("career_zeppelin.goes_to_the_first") },
+                new[] { Count(t.CargoHoldCaps, "career_zeppelin.next_crate", "career_zeppelin.next_crates") }),
+            _ => (new[] { Utils.Lines.Text("career_zeppelin.cells_for_prisoners_worth"), Utils.Lines.Text("career_zeppelin.the_rest_are_set") }, new[] { Count(t.BrigCaps, "career_zeppelin.next_captive", "career_zeppelin.next_captives") }),
+        };
+        var lines = new List<string> { Words(module) };
+        lines.AddRange(about);
+        if (now < Zeppelin.MaxLevel)
+        {
+            lines.Add(Utils.Lines.Text("career_zeppelin.next_level"));
+            lines.AddRange(change);
+            lines.Add(Utils.Lines.Format("career_zeppelin.upkeep_a_week", Money(t.UpkeepPerModuleLevel)));
+        }
+
+        return lines.ToArray();
+    }
+}

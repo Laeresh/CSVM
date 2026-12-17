@@ -1,3 +1,5 @@
+using CSVM.Utils;
+
 namespace CSVM.UI.Menu;
 
 /// <summary>
@@ -8,5 +10,5 @@ public static class FolderButtonText
 {
     /// <summary>What a folder button's screen says when Steam's Game Mode refused the open. Game
     /// Mode shows no window but the game's, so no file browser either.</summary>
-    public const string DesktopModeOnly = "The folder buttons are only available in Desktop Mode.";
+    public static string DesktopModeOnly => Lines.Text("shell.desktop_mode_only");
 }

@@ -122,10 +122,27 @@ public sealed partial class SpectatorCamera : Node
     /// (WASD/QE / left stick), so flying off ends the lock while looking keeps it.</summary>
     public Node3D? Follow { get; private set; }
 
+    /// <summary>The eye and the free look's yaw and pitch, read and set exactly. A restart stands the next session's
+    /// camera here with no round trip through a direction.</summary>
+    internal (Vector3 Eye, float Yaw, float Pitch) Pose
+    {
+        get => (_camera.Position, _yaw, _pitch);
+        set
+        {
+            _camera.Position = value.Eye;
+            (_yaw, _pitch) = (value.Yaw, value.Pitch);
+            ApplyOrientation();
+        }
+    }
+
     /// <summary>The desktop mouse mode the look writes while set, standing in for
     /// <c>Input.MouseMode</c> on a display that keeps no mode (<see cref="SeatMouse.ModeForTest"/>'s
     /// pattern). Null, the default, is the real desktop.</summary>
     internal Input.MouseModeEnum? ModeForTest { get; set; }
+
+    /// <summary>The keyboard half's hardware while set, standing in for the desktop's key state, which
+    /// one process flying two machines shares. Null, the default, reads the real keyboard.</summary>
+    internal IDeviceState? KeysForTest { get; set; }
 
     // True while a text input owns keyboard focus (the picker's filter): the camera polls raw key
     // state, which bypasses GUI focus, so without this typing WASD would fly the camera.
@@ -257,7 +274,7 @@ public sealed partial class SpectatorCamera : Node
         // consistent tick.
         _keyState.Refresh();
         _padState.Refresh();
-        _keyActions.Poll(_keyState);
+        _keyActions.Poll(KeysForTest ?? _keyState);
         _padActions.Poll(_padState);
         // Locked onto a target: orbit it, unless the user asks to translate (WASD/QE / pad),
         // that releases the lock and this frame flies freely instead.

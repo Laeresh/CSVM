@@ -305,4 +305,21 @@ public class DisplaySettingRowsTests
 
         Assert.Equal(0, at);
     }
+
+    /// <summary>The startup file always names the mode and the screen. Only a window carries a
+    /// size, since both fullscreen modes take the screen's own.</summary>
+    [Fact]
+    public void TheStartupFileCarriesASizeOnlyForAWindow()
+    {
+        string windowed = ResolutionSetting.StartupText(1, Godot.DisplayServer.WindowMode.Windowed, 1600, 900);
+        string borderless = ResolutionSetting.StartupText(0, Godot.DisplayServer.WindowMode.Fullscreen, 1600, 900);
+
+        Assert.StartsWith("[display]\n", windowed);
+        Assert.Contains("window/size/mode=0\n", windowed);
+        Assert.Contains("window/size/initial_screen=1\n", windowed);
+        Assert.Contains("window/size/window_width_override=1600\n", windowed);
+        Assert.Contains("window/size/window_height_override=900\n", windowed);
+        Assert.Contains("window/size/mode=3\n", borderless);
+        Assert.DoesNotContain("override", borderless);
+    }
 }

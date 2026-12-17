@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -57,6 +58,9 @@ public struct FlightHudState
     /// (<c>LandingApproachRuntime.AutoLandOffered</c>), so the auto-land button
     /// does something right now.</summary>
     public bool AutoLandOffered;
+
+    /// <summary>Whether the offered auto-land button leaves the area instead (<c>FlightController.AutoLandLeaves</c>).</summary>
+    public bool AutoLandLeaves;
 
     /// <summary>Whether the respawn button would actually bring this pilot back right now, copied
     /// from <c>FlightController.RespawnOffered</c>. It is false out of lives, after a final
@@ -130,6 +134,15 @@ public sealed class FlightHud
     /// texture archive lacks the compass textures.</summary>
     public CompassTape? Compass;
 
+    /// <summary>CSVM's own heading tape, drawn in <see cref="Compass"/>'s place while
+    /// <see cref="InstrumentsSetting"/> is New. Null if its art is missing from the build, which
+    /// leaves the original's tape up.</summary>
+    public HeadingTape? Tape;
+
+    /// <summary>The artificial horizon at the bottom centre, with or without its heading ring
+    /// (<see cref="HorizonGaugeSetting"/>). Null if its art is missing from the build.</summary>
+    public HorizonGauge? Horizon;
+
     /// <summary>The original's cockpit dials (altimeter / speedometer / damage display) rebuilt
     /// from the plane's own gauges subtree. Optional.</summary>
     public GaugeCluster? Gauges;
@@ -159,6 +172,14 @@ public sealed class FlightHud
     /// <see cref="Attach"/>, so every human pane has one; the session posts into it.</summary>
     public HudMessages? MessageStack;
 
+    /// <summary>The career captain's order d-pad, null until <see cref="AttachOrderPad"/> builds it for
+    /// a seat that gives orders.</summary>
+    public OrderPadHud? OrderPadHud;
+
+    /// <summary>A downed career captain's relaunch offer and spare plane list, null until
+    /// <see cref="AttachRelaunch"/> builds it.</summary>
+    public RelaunchHud? RelaunchHud;
+
     /// <summary>The original's auto-dock prompt, the centred line of its own the offer stands on.
     /// Built and parented by <see cref="Attach"/>, so every human pane has one; this feeds it the
     /// wording each frame.</summary>
@@ -182,6 +203,10 @@ public sealed class FlightHud
     /// <c>Respawn</c> binding at all. <see cref="CrashPrompt"/> is where it lands.</summary>
     public ControlLine RespawnPrompt = ControlLine.Empty;
 
+    /// <summary>The auto-land line in remake-only wording for a button that leaves the area, from
+    /// <see cref="ComposeLeavePrompt"/>, drawn in <see cref="AutoLandPrompt"/>'s place.</summary>
+    public ControlLine LeavePrompt = ControlLine.Empty;
+
     // The pipper's placement and smoothing are decoded (docs/org/aim-assist.md "What the pipper
     // follows"); no TUNE left in them.
     private const float ReticleFlightTime = 0.5f;      // s of flight the pipper marks
@@ -196,11 +221,6 @@ public sealed class FlightHud
     private const string AutoLandFallbackTemplate = AutoLandFallback + " - %1";
     private const string AutoLandPressKey = "MSG_PRESS_AUTOLAND";  // "Press %1 to autodock"
     private const string AutoLandClickKey = "MSG_CLICK_AUTOLAND";  // the mouse-button wording
-    // The respawn prompt's own wording. Respawn is this port's action, so the install's table
-    // carries no row for it and no language but ours; the shape is the table's all the same, a %1
-    // the control name fills today and a control glyph can fill instead.
-    private const string RespawnPressTemplate = "Press %1 to respawn";
-    private const string RespawnClickTemplate = "Click %1 to respawn";
     private const float DamageFlashTime = 2.5f;        // s the text block shows the impact line
     private const float AglRayLength = 1000f;          // m the altimeter's down ray reaches
 
@@ -224,6 +244,7 @@ public sealed class FlightHud
     private bool _instrumentsShown = true;       // SetInstrumentsVisible: off under --debug-spectate
     private bool _spectatorView;                 // SetSpectatorView: on while a race pane spectates
     private bool _cockpitView;                   // the cockpit interior is on the screen this frame
+    private (bool OwnTape, bool Gauge, bool Ring) _instruments; // FollowInstruments: the two instrument options
     private bool _throttlePlateShown;            // SetThrottlePlateShown: the Game Options box, off by default
     private float _textScale = -1f;              // last applied HudMetrics scale (window and pane)
     private float _textLeft = -1f;               // last applied reading-box left edge (0 at 16:9)
@@ -353,7 +374,7 @@ public sealed class FlightHud
     /// reach is bound. Which binding a side names, and the fallback to the other side, belong to
     /// <see cref="ActiveDevice.PromptBinding"/>.</summary>
     public static ControlLine ComposeRespawnPrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
-        DeviceSide side, bool onStick = false)
+        DeviceSide side, bool onStick = false, string? press = null, string? click = null)
     {
         if (ActiveDevice.PromptBinding(bindings, side, readsKeyboard, onStick) is not { } binding)
         {
@@ -361,9 +382,15 @@ public sealed class FlightHud
         }
 
         return ControlLine.Compose(
-            binding.Control.Kind == ControlKind.Mouse ? RespawnClickTemplate : RespawnPressTemplate,
-            binding);
+            binding.Control.Kind == ControlKind.Mouse ? click ?? RespawnClickTemplate : press ?? RespawnPressTemplate, binding);
     }
+
+
+    /// <summary>The leave prompt for a seat holding the auto-land <paramref name="bindings"/>, worded and
+    /// filled as <see cref="ComposeRespawnPrompt"/> is.</summary>
+    public static ControlLine ComposeLeavePrompt(IReadOnlyList<Binding> bindings, bool readsKeyboard,
+        DeviceSide side, bool onStick = false) =>
+        ComposeRespawnPrompt(bindings, readsKeyboard, side, onStick, LeavePressTemplate, LeaveClickTemplate);
 
     /// <summary>The gun gauge's selected-slot readout: the SELECTED firable group's ammo and short
     /// weapon name and the belt fraction per firable group (<paramref name="slotsOut"/>, cleared
@@ -450,10 +477,14 @@ public sealed class FlightHud
         }
         if (Compass != null)
             canvas.AddChild(Compass);
+        if (Tape != null)
+            canvas.AddChild(Tape);
         if (Gauges != null)
             canvas.AddChild(Gauges);
         if (ThrottlePlate != null)
             canvas.AddChild(ThrottlePlate);
+        if (Horizon != null)
+            canvas.AddChild(Horizon);
         if (Reticle != null)
             canvas.AddChild(Reticle); // gun aiming pipper, over the dials, under the text/marker
         if (StuntRun != null)
@@ -484,6 +515,43 @@ public sealed class FlightHud
             canvas.AddChild(scoreboard); // end-of-run results, drawn over everything
         if (FontTest != null)
             canvas.AddChild(FontTest); // --hud-font-test: the bitmap-font proof overlay
+        FollowInstruments();
+    }
+
+    /// <summary>The order d-pad, built onto the HUD layer the first time it is asked for. Null on a pane
+    /// <see cref="Attach"/> never reached.</summary>
+    public OrderPadHud? AttachOrderPad()
+    {
+        if (OrderPadHud == null && _canvas != null)
+        {
+            OrderPadHud = new OrderPadHud
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                FocusMode = Control.FocusModeEnum.None,
+            };
+            _canvas.AddChild(OrderPadHud);
+            ApplyVisibility();
+        }
+
+        return OrderPadHud;
+    }
+
+    /// <summary>The relaunch offer, built onto the message stack's layer the first time it is asked
+    /// for: the crash camera hides the HUD layer. Null on a pane <see cref="Attach"/> never reached.</summary>
+    public RelaunchHud? AttachRelaunch()
+    {
+        if (RelaunchHud == null && MessageStack?.GetParent() is { } messages)
+        {
+            RelaunchHud = new RelaunchHud
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                FocusMode = Control.FocusModeEnum.None,
+            };
+            messages.AddChild(RelaunchHud);
+            ApplyVisibility();
+        }
+
+        return RelaunchHud;
     }
 
     /// <summary>Frees every readout assembly built that <see cref="Attach"/> never parented, and
@@ -492,6 +560,8 @@ public sealed class FlightHud
     public void DiscardUnattached(bool freeNow)
     {
         Compass = Loose(Compass, freeNow);
+        Tape = Loose(Tape, freeNow);
+        Horizon = Loose(Horizon, freeNow);
         Gauges = Loose(Gauges, freeNow);
         ThrottlePlate = Loose(ThrottlePlate, freeNow);
         Reticle = Loose(Reticle, freeNow);
@@ -525,6 +595,19 @@ public sealed class FlightHud
     {
         if (Compass != null)
             Compass.HeadingDeg = state.HeadingDeg;
+        var attitude = GaugeCluster.HorizonAngles(state.Attitude);
+        var bearing = TargetBearing(state.Position);
+        if (Tape != null)
+        {
+            Tape.HeadingDeg = state.HeadingDeg;
+            Tape.Target = bearing;
+        }
+        if (Horizon != null)
+        {
+            Horizon.Attitude = attitude;
+            Horizon.HeadingDeg = state.HeadingDeg;
+            Horizon.Target = bearing;
+        }
         if (TargetHud != null)
         {
             TargetHud.PlanePos = state.Position;
@@ -543,7 +626,7 @@ public sealed class FlightHud
             Gauges.NitroBoosting = state.NitroBoosting;
             Gauges.NitroChargeFrac = state.NitroChargeFrac;
             Gauges.HeadingDeg = state.HeadingDeg;
-            (Gauges.HorizonPitchRad, Gauges.HorizonRollRad) = GaugeCluster.HorizonAngles(state.Attitude);
+            (Gauges.HorizonPitchRad, Gauges.HorizonRollRad) = attitude;
         }
         if (ThrottlePlate != null)
             ThrottlePlate.Lever = state.ThrottleCommand;
@@ -554,7 +637,7 @@ public sealed class FlightHud
         UpdateReticle(in state);
         if (AutoDock != null)
         {
-            AutoDock.Prompt = ShowsAutoLandPrompt(in state) ? AutoLandPrompt : ControlLine.Empty;
+            AutoDock.Prompt = !ShowsAutoLandPrompt(in state) ? ControlLine.Empty : state.AutoLandLeaves ? LeavePrompt : AutoLandPrompt;
         }
         if (CrashPrompt != null)
         {
@@ -601,6 +684,22 @@ public sealed class FlightHud
         ApplyVisibility();
     }
 
+    /// <summary>Follows the Instruments and Horizon Gauge options (<see cref="InstrumentsSetting"/>,
+    /// <see cref="HorizonGaugeSetting"/>), every frame. They choose the heading tape and the gauge. No tape
+    /// draws while the gauge carries its ring.</summary>
+    public void FollowInstruments()
+    {
+        var now = (InstrumentsSetting.OwnDrawn && Tape != null, HorizonGaugeSetting.Drawn && Horizon != null,
+            HorizonGaugeSetting.Ring && Horizon != null);
+        if (_instruments == now)
+        {
+            return;
+        }
+
+        _instruments = now;
+        ApplyVisibility();
+    }
+
     /// <summary>The outside views' HUD mode (<see cref="HudModeSetting"/>), followed every frame.
     /// Full draws every part. Minimal takes the dials, tape and
     /// plate off and shows the text block, built here the first time. None leaves the pipper, the
@@ -635,6 +734,10 @@ public sealed class FlightHud
             Gauges.Layout = layout;
         if (Compass != null)
             Compass.Layout = layout;
+        if (Tape != null)
+            Tape.Layout = layout;
+        if (Horizon != null)
+            Horizon.Layout = layout;
         if (ThrottlePlate != null)
         {
             ThrottlePlate.Layout = layout;
@@ -742,8 +845,8 @@ public sealed class FlightHud
     public List<string> ComposeTextLines(in FlightHudState state, float mph, float ft, bool wide)
     {
         _textLines.Clear();
-        string speedAlt = $"SPD {mph,4:0} MPH   ALT {ft,5:0} FT";
-        string throttle = $"THR {state.Throttle * 100,3:0}%";
+        string speedAlt = Lines.Format("hud.speed_alt", mph, ft);
+        string throttle = Lines.Format("hud.throttle", state.Throttle * 100);
         if (wide)
         {
             _textLines.Add(speedAlt);
@@ -754,16 +857,16 @@ public sealed class FlightHud
             _textLines.Add($"{speedAlt}   {throttle}");
         }
         if (!state.Held && state.Stalled)
-            _textLines.Add("⚠ STALLED - SPEED UP");
+            _textLines.Add(Lines.Text("hud.stalled"));
         if (AdvanceDamageFlash(state.WallDt, state.Halted, state.Crashed) is { } flashLine)
             _textLines.Add(flashLine);
         if (state.DamageSummary is { Length: > 0 } dmgSummary)
-            _textLines.Add($"DMG {dmgSummary}");
+            _textLines.Add(Lines.Format("hud.damage", dmgSummary));
         // Fallback only: stunt run status normally lives in the run HUD.
         if (state.StuntStatusLine is { } stuntStatus)
             _textLines.Add(stuntStatus);
         if (state.Halted)
-            _textLines.Add("⏸ PAUSED");   // the board's own menu says the rest
+            _textLines.Add(Lines.Text("hud.paused"));   // the board's own menu says the rest
         return _textLines;
     }
 
@@ -774,6 +877,18 @@ public sealed class FlightHud
     internal string? DrawnText => _text?.Text;
 
     internal Label? TextBlock => _text;
+
+    // The respawn prompt's own wording. Respawn is this port's action, so the install's table
+    // carries no row for it. The shape is that table's all the same: a control name or a control
+    // glyph fills the %1.
+    private static string RespawnPressTemplate => Lines.Text("hud.respawn_press");
+
+    private static string LeaveClickTemplate => Lines.Text("hud.leave_click");
+
+    private static string LeavePressTemplate => Lines.Text("hud.leave_press");
+
+    private static string RespawnClickTemplate => Lines.Text("hud.respawn_click");
+
 #pragma warning restore SA1201, SA1202
 
     // Where a round of `weapon` fired from `origin` along `forward` (carrying `inheritVel`, the
@@ -789,6 +904,13 @@ public sealed class FlightHud
         const float dt = 1f / 120f;
         return Ballistics.March(weapon, origin, forward, inheritVel, distance, dt);
     }
+
+    // The selected target's direction from the aircraft on the heading tape's scale, and the colour its
+    // brackets wear. Null with nothing selected.
+    private (float Deg, Color Ink)? TargetBearing(Vector3 from) =>
+        TargetHud is { Blinded: false, Selected: { } target }
+            ? (CompassTape.ReadingDeg(target.Position - from), TargetHud.MarkerColor(target, TargetHud.OwnTeam))
+            : null;
 
     // ⚠ Keep the text block at the slot Attach gave it, also when a Minimal step builds it late. It
     // draws under every readout Attach parented after it.
@@ -811,8 +933,9 @@ public sealed class FlightHud
     {
         bool readouts = _shown && !_spectatorView;
         bool overlay = readouts && !_cockpitView;
-        // The layout editor shows the three it places in any mode and view; false, it changes nothing.
+        // The layout editor shows what it places in any mode and view; false, it changes nothing.
         bool dials = (overlay && _hudMode == HudMode.Full) || (readouts && _layoutEditing);
+        bool tape = dials && (!_instruments.Ring || _layoutEditing);
         if (Gauges != null)
             Gauges.Visible = dials && _instrumentsShown;
         if (ThrottlePlate != null)
@@ -820,7 +943,11 @@ public sealed class FlightHud
         if (Reticle != null)
             Reticle.Visible = readouts && _instrumentsShown;
         if (Compass != null)
-            Compass.Visible = dials;
+            Compass.Visible = tape && !_instruments.OwnTape;
+        if (Tape != null)
+            Tape.Visible = tape && _instruments.OwnTape;
+        if (Horizon != null)
+            Horizon.Visible = dials && _instrumentsShown && (_instruments.Gauge || _layoutEditing);
         if (_text != null)
             _text.Visible = overlay && TextBlockInMode;
         if (StuntRun != null)
@@ -832,10 +959,14 @@ public sealed class FlightHud
         }
         if (MessageStack != null)
             MessageStack.Visible = readouts; // screen-space, so the cockpit panel does not replace it
+        if (OrderPadHud != null)
+            OrderPadHud.Visible = readouts; // a control prompt, which no cockpit panel carries
         if (AutoDock != null)
             AutoDock.Visible = readouts;   // a message, not an instrument: the panel carries no twin
         if (CrashPrompt != null)
             CrashPrompt.Visible = readouts; // a cutscene and photo mode take it; the crash cut cannot
+        if (RelaunchHud != null)
+            RelaunchHud.Visible = readouts; // the crash prompt's twin, shown over the crash cut
     }
 
     // Feeds the two cockpit weapon gauges from the same live ammo the firing code draws down. With

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Session.InstantAction;
+using CSVM.Spec;
 
 namespace CSVM.UI.Menu;
 
@@ -8,7 +9,7 @@ namespace CSVM.UI.Menu;
 /// screen. Each presentation maps a destination into its own graph on
 /// <see cref="IMenuPresentation.Activate"/>, so two presentations may land the same destination on
 /// entirely different screens. A destination a graph lacks maps to the nearest one it has.
-/// The hierarchy is closed: only these seven destinations exist.
+/// The hierarchy is closed: only these ten destinations exist.
 /// </summary>
 public abstract record MenuReturnDestination
 {
@@ -18,6 +19,12 @@ public abstract record MenuReturnDestination
 
     /// <summary>The Instant Action screen the sortie was set up on, its settings still standing.</summary>
     public static readonly MenuReturnDestination InstantAction = new InstantActionReturn();
+
+    /// <summary>The Free Flight screen the flight was set up on, its chapter and planes still standing.</summary>
+    public static readonly MenuReturnDestination FreeFlight = new FreeFlightReturn();
+
+    /// <summary>The local Dogfight screen the match was set up on, its seats, rules and map still standing.</summary>
+    public static readonly MenuReturnDestination LocalDogfight = new LocalDogfightReturn();
 
     private protected MenuReturnDestination()
     {
@@ -31,9 +38,11 @@ public abstract record MenuReturnDestination
     /// mission.</summary>
     public static MenuReturnDestination ForLaunch(MenuExit exit) => exit switch
     {
-        CampaignMissionExit { Profile.Length: 0, Net: not null } => new CoopGuestReturn(null),
+        CampaignMissionExit { Profile.Length: 0, Net: not null } or CareerGuestExit => new CoopGuestReturn(null),
         CampaignMissionExit mission => new CabinReturn(mission.Profile),
         LaunchExit { InstantAction: not null } or LaunchExit { Course: not null, Net: null } => InstantAction,
+        LaunchExit { Mode: MenuMode.Free, Net: null } => FreeFlight,
+        LaunchExit { Mode: MenuMode.Versus, Net: null } => LocalDogfight,
         _ => TopLevel,
     };
 
@@ -56,6 +65,16 @@ public sealed record TopLevelReturn : MenuReturnDestination;
 /// <see cref="MenuReturnDestination.InstantAction"/>.</summary>
 public sealed record InstantActionReturn : MenuReturnDestination;
 
+/// <summary>Back to the Free Flight screen, standing on the chapter that flew and each seat's plane,
+/// which are the features' as with <see cref="InstantActionReturn"/>. Use
+/// <see cref="MenuReturnDestination.FreeFlight"/>.</summary>
+public sealed record FreeFlightReturn : MenuReturnDestination;
+
+/// <summary>Back to the local Dogfight screen, player setup's own match with no network behind it.
+/// It stands on the setup feature's seats, rules and map. A Multiplayer Lobby match
+/// lands through <see cref="LobbyReturn"/> instead. Use <see cref="MenuReturnDestination.LocalDogfight"/>.</summary>
+public sealed record LocalDogfightReturn : MenuReturnDestination;
+
 /// <summary>Back to the Instant Action wrap-up, carrying one ended mission's final numbers. They
 /// are the outcome, the four counters and the stunt splits as they stood at the ending. They travel
 /// with the destination because the session that counted them is freed before the page draws. A
@@ -77,6 +96,15 @@ public sealed record DebriefReturn(
     string Profile, int MissionSeq, bool MissionWon,
     CSVM.Session.Campaign.CampaignMissionResult? SkipOffer = null) : MenuReturnDestination;
 
+/// <summary>Back to a career's debrief after a flown sortie: the contract it flew, how it ended and
+/// what the career made of the result. The result is already applied and saved when this is built;
+/// the debrief only shows it, and its continue lands on the career's bridge. The flag <paramref name="FlyAgain"/>
+/// offers the restart of a failed sortie (<see cref="CareerFlyAgainExit"/>), only while a launch snapshot stands. A Legends
+/// mission flies no contract; its pay, fame, standing and story plane ride <paramref name="Legends"/> (C22).</summary>
+public sealed record CareerDebriefReturn(
+    CSVM.Session.Career.Contract? Contract, CSVM.Session.Career.SortieEnding Ending,
+    CSVM.Session.Career.SortieOutcome Outcome, bool FlyAgain = false, CSVM.Session.Career.LegendsResult? Legends = null) : MenuReturnDestination;
+
 /// <summary>A co-op guest back from its host's mission, onto the host's boards again. It carries
 /// the guest's own attempt for the host's debrief, or null when it flew nothing. A guest
 /// whose link to the host has ended lands on the games list instead, which says why.</summary>
@@ -84,8 +112,8 @@ public sealed record CoopGuestReturn(CSVM.Session.Campaign.MissionAttempt? Attem
 
 /// <summary>Back into the Multiplayer Lobby a Dogfight was launched from, on its Game Scores page. It
 /// carries the match's final lines, best first, because the session that counted them is freed
-/// before the page draws. A stunt race carries its table in <paramref name="Race"/>. A start the
-/// host <paramref name="Cancelled"/> lands on the lobby itself, its last scores kept. A lobby whose
-/// link has ended lands on the games list instead.</summary>
+/// before the page draws. A stunt race carries its table in <paramref name="Race"/>. A start or a
+/// game the host <paramref name="Cancelled"/> lands on the lobby itself, its last scores kept. A
+/// lobby whose link has ended lands on the games list instead.</summary>
 public sealed record LobbyReturn(
     IReadOnlyList<DogfightScore> Scores, IReadOnlyList<RaceTableRow>? Race = null, bool Cancelled = false) : MenuReturnDestination;

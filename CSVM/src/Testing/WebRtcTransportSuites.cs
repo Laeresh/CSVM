@@ -123,7 +123,9 @@ internal static class WebRtcTransportSuites
     [Suite("webrtc-left-before-link",
         "a host told a guest left before its own end reports the link keeps negotiating: the guest "
         + "still links and both ends are told, and a guest that never links after leaving is dropped "
-        + "once the grace runs out")]
+        + "once the grace runs out; joins that never finish ICE hold no guest slot: a one-slot host "
+        + "keeps negotiating with every silent join up to its negotiation cap, a real guest still "
+        + "links past them, and once the slot is taken a further join is not negotiated at all")]
     internal static void ALeftBeforeTheLinkDoesNotCutIt(TestContext ctx)
     {
         if (!WebRtcTransport.Available)
@@ -173,6 +175,66 @@ internal static class WebRtcTransportSuites
         {
             silent?.Dispose();
             guest?.Dispose();
+            host?.Dispose();
+        }
+
+        UnlinkedJoinsHoldNoSlot(ctx);
+    }
+
+    // Joins that never finish ICE hold no guest slot, only a place in the capped negotiating set.
+    private static void UnlinkedJoinsHoldNoSlot(TestContext ctx)
+    {
+        var master = new LoopbackMaster();
+        var joins = new List<WebRtcTransport>();
+        WebRtcTransport? host = null;
+        try
+        {
+            host = WebRtcTransport.Host(master.Open, 1);
+            host.List(new MasterGame { Name = "Suite", Kind = MasterWire.DogfightKind, Players = 1, Cap = 2, Status = MasterWire.Waiting });
+            var atHost = new Recorder();
+            host.Bind(atHost);
+            Pump(host, null, () => host.JoinCode != null);
+            if (host.JoinCode == null)
+            {
+                ctx.Check(false, $"the host is given a code once it lists ({host.ListingFault})");
+                return;
+            }
+
+            // Never stepped, so none of these ends answers the host's offer.
+            for (int i = 0; i < WebRtcTransport.MaxNegotiating + 1; i++)
+            {
+                joins.Add(WebRtcTransport.Join(master.Open(), host.JoinCode, NetBuildVersion.Unknown));
+                host.Step(0.0);
+            }
+
+            ctx.Check(host.Negotiating == WebRtcTransport.MaxNegotiating,
+                $"the host negotiates with silent joins up to its cap, not its one slot ({host.Negotiating} of {WebRtcTransport.MaxNegotiating})");
+
+            // A silent join past its negotiation's life frees a place for a real guest.
+            host.Step(WebRtcTransport.NegotiationSeconds + 1.0);
+            ctx.Check(host.Negotiating == 0, $"a negotiation that never links times out ({host.Negotiating})");
+            var guest = WebRtcTransport.Join(master.Open(), host.JoinCode, NetBuildVersion.Unknown);
+            joins.Add(guest);
+            var silent = WebRtcTransport.Join(master.Open(), host.JoinCode, NetBuildVersion.Unknown);
+            joins.Add(silent);
+            Pump(host, guest, () => atHost.Connected.Count > 0);
+            ctx.Check(atHost.Connected.Count == 1 && guest.LinkState == NetLinkState.Up,
+                $"a real guest links beside a silent join on a one-slot host ({string.Join(",", atHost.Connected)}, {guest.LinkState}, '{guest.Fault}')");
+
+            var late = WebRtcTransport.Join(master.Open(), host.JoinCode, NetBuildVersion.Unknown);
+            joins.Add(late);
+            int negotiating = host.Negotiating;
+            host.Step(0.0);
+            ctx.Check(host.Negotiating == negotiating,
+                $"ABLE-TO-FAIL CONTROL: with the slot taken a further join is not negotiated ({negotiating} then {host.Negotiating})");
+        }
+        finally
+        {
+            foreach (var join in joins)
+            {
+                join.Dispose();
+            }
+
             host?.Dispose();
         }
     }

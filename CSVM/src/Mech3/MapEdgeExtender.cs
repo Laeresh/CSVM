@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.Json;
 using CSVM.Utils;
 using Godot;
@@ -17,6 +18,10 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class MapEdgeExtender : Node3D
 {
+    /// <summary>The whole cells one frame builds of a crossing's row, nearest first. A ground-only cell is a few
+    /// meshes and does not count.</summary>
+    public const int MaxCellsPerFrame = 1;
+
     /// <summary>The tile-grid overlay's mix strength. Deliberately weaker than
     /// <c>ClassOverlay</c>'s 0.5: this overlay is read while flying, over terrain that must stay
     /// legible as terrain, and the band boundaries, not the band colours, carry the
@@ -108,6 +113,13 @@ public sealed partial class MapEdgeExtender : Node3D
     // every pane from one window). Empty until the first Update.
     private readonly List<(int, int)> _centerCells = new();
 
+    // The cells the last re-center found missing, nearest first, and the next one to build.
+    private readonly List<(int Ring, (int, int) Cell, bool GroundOnly)> _pending = new();
+    private int _next;
+
+    // An empty window (the first one, a dropped one) builds whole in one frame: it is a load, not a crossing.
+    private bool _whole = true;
+
     // The activation version the live copies last followed.
     private int _activationVersion;
 
@@ -120,8 +132,11 @@ public sealed partial class MapEdgeExtender : Node3D
     private int _blockCells = 1;
     private bool _repeat = true;
 
-    // The canopy clumps each live cell copies from its source cell, null while none stand.
+    // The canopy clumps and a generated world's stones each live cell copies from its source cell, null while none stand.
     private CanopyClumps.Field? _clumps;
+    private GeneratedStones? _stones;
+    private GeneratedForest? _forest;
+    private GeneratedWater? _water;
 
     // Whether the live copies draw the Rich variant, so a live Vegetation Quality move rebuilds them.
     private bool _rich = VegetationQualitySetting.RichOn;
@@ -197,9 +212,6 @@ public sealed partial class MapEdgeExtender : Node3D
     /// cells to fold into. At this value the continuation mirrors the whole map.</summary>
     public int MaxBlockCells => Math.Max(1, Math.Min(_cols, _rows));
 
-    /// <summary>Whether the tile-grid overlay's tints are currently applied.</summary>
-    public bool TileTintShown => _tinted;
-
     /// <summary>Wall milliseconds the last fold-change rebuild took, 0 before the first one. Shown
     /// in the tile-grid overlay's HUD so the F15 hitch is a number on screen rather than a
     /// feeling.</summary>
@@ -269,9 +281,9 @@ public sealed partial class MapEdgeExtender : Node3D
         return m < b ? (a + m, false) : (a + ((2 * b) - 1 - m), true);
     }
 
-    /// <summary>The ground-tile decision, as a pure function of ONE mesh, vertices, polygon
-    /// texture names, cell size, kept separate from <see cref="IsGroundTile"/> so it can be
-    /// pinned by test. ⚠ A rejected node leaves a hole its cell's own width in every extension
+    /// <summary>The ground-tile decision, as a pure function of ONE mesh: vertices, polygon
+    /// texture names, cell size. It is separate from <see cref="ClassifyNode"/> so a test can
+    /// pin it. ⚠ A rejected node leaves a hole its cell's own width in every extension
     /// copy; see <see cref="AdoptComplements"/>. <paramref name="center"/>/<paramref name="span"/>
     /// are filled on every verdict except <see cref="TileVerdict.NoMesh"/>.</summary>
     public static TileVerdict ClassifyGroundMesh(IReadOnlyList<Vector3> vertices,
@@ -361,84 +373,27 @@ public sealed partial class MapEdgeExtender : Node3D
     }
 
     /// <summary>Single-focus convenience overload (the single-player flight camera).</summary>
-    public void Update(Vector3 focus) => Update(new[] { focus });
+    public void Update(Vector3 focus, int budget = MaxCellsPerFrame) => Update(new[] { focus }, budget);
 
-    /// <summary>Re-centers the window on the focus points (one per player camera, splitscreen
-    /// serves every pane from this one window, so the wanted set is the union of the rings around
-    /// each). Cheap no-op until one of them crosses into another cell; then freed/built cells diff
-    /// by ~one window row. Call once per frame.</summary>
-    public void Update(IReadOnlyList<Vector3> focuses)
+    /// <summary>Re-centers the window on the focus points, one per player camera. Splitscreen
+    /// serves every pane from this one window, so the wanted set is the union of their rings. A
+    /// cell crossing frees the cells left behind and queues the missing ones, nearest first. Each
+    /// call builds at most <paramref name="budget"/> whole cells of them, and a new or dropped
+    /// window builds at once. Call once per frame.</summary>
+    public void Update(IReadOnlyList<Vector3> focuses, int budget = MaxCellsPerFrame)
     {
         if (focuses.Count == 0)
             return;
         // Before the no-op check: a stamp switched while the window stands still must still follow.
         SyncActivation();
+        FollowFarGround();
         // No-op unless some focus changed cell (the common case, every frame).
         bool moved = focuses.Count != _centerCells.Count;
         for (int i = 0; !moved && i < focuses.Count; i++)
             moved = CellOf(focuses[i]) != _centerCells[i];
-        if (!moved)
-            return;
-        _centerCells.Clear();
-        foreach (var f in focuses)
-            _centerCells.Add(CellOf(f));
-
-        var wanted = new HashSet<(int, int)>();
-        var near = new HashSet<(int, int)>();
-        foreach (var (fx, fz) in _centerCells)
-            for (int dx = -Rings; dx <= Rings; dx++)
-                for (int dz = -Rings; dz <= Rings; dz++)
-                {
-                    var c = (fx + dx, fz + dz);
-                    // In-map cells are the real world's, never duplicated by the extension.
-                    if (c.Item1 >= 0 && c.Item1 < _cols && c.Item2 >= 0 && c.Item2 < _rows)
-                        continue;
-                    wanted.Add(c);
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) <= ClutterRings)
-                        near.Add(c);
-                }
-
-        List<(int, int)>? drop = null;
-        foreach (var (cell, node) in _live)
-            // A ground-only cell a focus has come near is dropped too, and built whole below.
-            if (!wanted.Contains(cell) || (near.Contains(cell) && _groundOnly.Contains(cell)))
-            {
-                node.QueueFree();
-                (drop ??= new List<(int, int)>()).Add(cell);
-            }
-        if (drop != null)
-            foreach (var cell in drop)
-            {
-                _live.Remove(cell);
-                _copies.Remove(cell);
-                _draws.Remove(cell);
-                _groundOnly.Remove(cell);
-            }
-
-        // A fold change (F15/F16) drops the whole window and rebuilds it here, which is ~10x a
-        // normal crossing's diff. Time it and say so rather than leaving the stutter unexplained:
-        // a debug key that hitches is fine, a debug key that hitches for an unknown reason is not.
-        long startedAt = _foldChanged ? Stopwatch.GetTimestamp() : 0L;
-        int built = 0;
-        foreach (var cell in wanted)
-            if (!_live.ContainsKey(cell))
-            {
-                bool groundOnly = !near.Contains(cell);
-                var node = BuildCell(cell.Item1, cell.Item2, groundOnly);
-                if (groundOnly)
-                    _groundOnly.Add(cell);
-                AddChild(node);
-                _live[cell] = node;
-                built++;
-            }
-        if (_foldChanged)
-        {
-            _foldChanged = false;
-            double ms = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-            LastRebuildMs = ms;
-            string mode = _repeat ? "repeat" : "mirror";
-            Log.Info("world", $"map edge: built {built} cells in {ms:F0} ms (block {_blockCells}, {mode})");
-        }
+        if (moved)
+            Recenter(focuses);
+        BuildPending(budget);
     }
 
     /// <summary>The clutter copies' visibility ranges follow the standing mode and fade scale. The
@@ -478,18 +433,24 @@ public sealed partial class MapEdgeExtender : Node3D
     public void SetClumps(CanopyClumps.Field? clumps)
     {
         _clumps = clumps;
-        foreach (var (at, cell) in _live)
-        {
-            if (_groundOnly.Contains(at))
-                continue;
-            if (cell.GetNodeOrNull(CanopyClumps.Field.CopyName) is { } old)
-            {
-                cell.RemoveChild(old);
-                old.QueueFree();
-            }
-            AddClumps(cell, at.Item1, at.Item2);
-        }
+        Recopy(CanopyClumps.Field.CopyName, clumps is { } c ? c.Copy : null);
     }
+
+    /// <summary>A generated world's stones the window's cells copy past the edge, null for none, as
+    /// <see cref="SetClumps"/> does for the clumps.</summary>
+    public void SetStones(GeneratedStones? stones)
+    {
+        _stones = stones;
+        Recopy(GeneratedStones.CopyName, stones is { } s ? s.Copy : null);
+    }
+
+    /// <summary>A generated world's forest, whose canopy sheet each cell built from here on copies past the edge. Set
+    /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
+    public void SetForest(GeneratedForest? forest) => _forest = forest;
+
+    /// <summary>A generated world's water, which each cell built from here on copies past the edge, as the forest. Set
+    /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
+    public void SetWater(GeneratedWater? water) => _water = water;
 
     /// <summary>Builds the extender for a world, or null when it carries no usable area/partition
     /// grid. <paramref name="clutter"/> lets the extension grow the same decorations the map
@@ -566,6 +527,100 @@ public sealed partial class MapEdgeExtender : Node3D
         }
     }
 
+    // Drops the cells no focus wants any more and queues the missing ones, nearest first.
+    private void Recenter(IReadOnlyList<Vector3> focuses)
+    {
+        _centerCells.Clear();
+        foreach (var f in focuses)
+            _centerCells.Add(CellOf(f));
+
+        var ringOf = new Dictionary<(int, int), int>();
+        foreach (var (fx, fz) in _centerCells)
+            for (int dx = -Rings; dx <= Rings; dx++)
+                for (int dz = -Rings; dz <= Rings; dz++)
+                {
+                    var c = (fx + dx, fz + dz);
+                    // In-map cells are the real world's, never duplicated by the extension.
+                    if (c.Item1 >= 0 && c.Item1 < _cols && c.Item2 >= 0 && c.Item2 < _rows)
+                        continue;
+                    int d = Math.Max(Math.Abs(dx), Math.Abs(dz));
+                    if (!ringOf.TryGetValue(c, out int had) || d < had)
+                        ringOf[c] = d;
+                }
+
+        List<(int, int)>? drop = null;
+        foreach (var (cell, node) in _live)
+            if (!ringOf.ContainsKey(cell))
+                (drop ??= new List<(int, int)>()).Add(cell);
+        if (drop != null)
+            foreach (var cell in drop)
+                Free(cell);
+
+        // A ground-only cell a focus has come near is queued whole and replaced once that copy is built.
+        _pending.Clear();
+        foreach (var (cell, d) in ringOf)
+        {
+            bool groundOnly = d > ClutterRings;
+            if (!_live.ContainsKey(cell) || (!groundOnly && _groundOnly.Contains(cell)))
+                _pending.Add((d, cell, groundOnly));
+        }
+        _pending.Sort((a, b) => a.Ring != b.Ring ? a.Ring.CompareTo(b.Ring) : a.Cell.CompareTo(b.Cell));
+        _next = 0;
+        // An empty first window counts as built, so its first crossing is spread too.
+        _whole &= _pending.Count > 0;
+    }
+
+    // One frame building a crossing's whole row is a visible hitch, so the row is spread over frames.
+    private void BuildPending(int budget)
+    {
+        if (_next >= _pending.Count)
+            return;
+        // A fold change (F15/F16) drops the whole window and rebuilds it here, which is ~10x a
+        // normal crossing's diff. Time it and say so rather than leaving the stutter unexplained:
+        // a debug key that hitches is fine, a debug key that hitches for an unknown reason is not.
+        long startedAt = _foldChanged ? Stopwatch.GetTimestamp() : 0L;
+        bool all = _whole;
+        _whole = false;
+        int built = 0, spent = 0;
+        // A whole window's forest sheets build together first, in parallel, rather than cell by cell in the loop below.
+        if (all && _forest != null)
+            _forest.PrepareCopies(_pending.Skip(_next).Select(p => SourceRect(p.Cell.Item1, p.Cell.Item2)));
+        for (; _next < _pending.Count; _next++)
+        {
+            var (_, cell, groundOnly) = _pending[_next];
+            if (!groundOnly && !all && spent++ >= budget)
+                break;
+            Free(cell);
+            var node = BuildCell(cell.Item1, cell.Item2, groundOnly);
+            if (groundOnly)
+                _groundOnly.Add(cell);
+            AddChild(node);
+            _live[cell] = node;
+            built++;
+        }
+        if (_foldChanged)
+        {
+            _foldChanged = false;
+            double ms = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            LastRebuildMs = ms;
+            string mode = _repeat ? "repeat" : "mirror";
+            Log.Info("world", $"map edge: built {built} cells in {ms:F0} ms (block {_blockCells}, {mode})");
+        }
+    }
+
+    // Frees a live cell's node, out of the tree at once, and its bookkeeping. No-op for a cell not live.
+    private void Free((int, int) cell)
+    {
+        if (_live.Remove(cell, out var node))
+        {
+            RemoveChild(node);
+            node.QueueFree();
+        }
+        _copies.Remove(cell);
+        _draws.Remove(cell);
+        _groundOnly.Remove(cell);
+    }
+
     // World transform mapping source cell (sx, sz) geometry onto target cell (ix, iz):
     // pure translation on an unflipped axis, reflection about the shared mirror plane on a
     // flipped one (x' = 2a − x with a = the plane between the copies).
@@ -598,6 +653,9 @@ public sealed partial class MapEdgeExtender : Node3D
         _copies.Clear();
         _draws.Clear();
         _centerCells.Clear();
+        _pending.Clear();
+        _next = 0;
+        _whole = true;
     }
 
     // Builds each live cell's copies of the kinds with a Rich variant again, in the variant now
@@ -671,20 +729,55 @@ public sealed partial class MapEdgeExtender : Node3D
             _draws[(ix, iz)] = draws;
         }
         if (!groundOnly)
-            AddClumps(cell, ix, iz);
+        {
+            AddCopy(cell, ix, iz, _clumps is { } clumps ? clumps.Copy : null);
+            AddCopy(cell, ix, iz, _stones is { } stones ? stones.Copy : null);
+        }
+        // The forest's sheet goes on the ground-only rings too: it is what the haze shows of them.
+        AddCopy(cell, ix, iz, _forest is { } forest ? forest.Copy : null);
+        AddCopy(cell, ix, iz, _water is { } water ? water.Copy : null);
         if (_tinted)
             ApplyTint(cell, ix, iz);
         return cell;
     }
 
-    // One extension cell's clumps: its source cell's, moved as the cell's ground is.
-    private void AddClumps(Node3D cell, int ix, int iz)
+    // The 3D Scenery word's ground distances, read every frame so a change applies live to the core and the copies.
+    private void FollowFarGround() => _scene.FollowGroundRanges();
+
+    // Each live cell drops its copy named `name` and takes a new one from `copy`.
+    private void Recopy(string name, Func<Rect2, Transform3D, Node3D?>? copy)
     {
+        foreach (var (at, cell) in _live)
+        {
+            if (_groundOnly.Contains(at))
+                continue;
+            if (cell.GetNodeOrNull(name) is { } old)
+            {
+                cell.RemoveChild(old);
+                old.QueueFree();
+            }
+            AddCopy(cell, at.Item1, at.Item2, copy);
+        }
+    }
+
+    // The in-map cell an extension cell copies, in world XZ.
+    private Rect2 SourceRect(int ix, int iz)
+    {
+        var (sx, _) = FoldAxis(ix, _cols, _blockCells, _repeat);
+        var (sz, _) = FoldAxis(iz, _rows, _blockCells, _repeat);
+        return new Rect2(_x0 + (sx * _tileX), _z0 + (sz * _tileZ), _tileX, _tileZ);
+    }
+
+    // One extension cell's copy of its source cell's clumps or stones, moved as the cell's ground is.
+    private void AddCopy(Node3D cell, int ix, int iz, Func<Rect2, Transform3D, Node3D?>? copy)
+    {
+        if (copy == null)
+            return;
         var (sx, fx) = FoldAxis(ix, _cols, _blockCells, _repeat);
         var (sz, fz) = FoldAxis(iz, _rows, _blockCells, _repeat);
-        var source = new Rect2(_x0 + (sx * _tileX), _z0 + (sz * _tileZ), _tileX, _tileZ);
-        if (_clumps?.Copy(source, MirrorTransform(ix, iz, sx, fx, sz, fz)) is { } copy)
-            cell.AddChild(copy);
+        var source = SourceRect(ix, iz);
+        if (copy(source, MirrorTransform(ix, iz, sx, fx, sz, fz)) is { } node)
+            cell.AddChild(node);
     }
 
     // ---------------------------------------------------------------- tile-grid overlay
@@ -782,7 +875,7 @@ public sealed partial class MapEdgeExtender : Node3D
             var rich = _rich ? kind.Rich : null;
             var mmi = Copies(kind.Mesh, rich?.Material ?? kind.Material, $"clutter_{kindIndex}", bodyRid, firstSlot);
             if (kind.Solid)
-                mmi.SetInstanceShaderParameter("node_bias", kind.NodeBias);
+                ClutterInstances.SetNodeBias(mmi, kind.NodeBias);
             DrawCity(mmi, kindIndex);
             var draw = EdgeDraw.Of(mmi, kindIndex, kind.Mesh.GetAabb(), placements) with { Rich = rich != null };
             draw.ApplyRange();
@@ -1003,12 +1096,6 @@ public sealed partial class MapEdgeExtender : Node3D
         }
         _spares.Clear();
     }
-
-    // A ground tile: an Object3d whose own mesh is a single ~one-cell terrain/water sheet
-    // (the regular 1024-unit tiles plus split half-tiles), NOT the cloudlayer deck / sky
-    // sheets (one-cell too). `center` = the mesh AABB centroid in node-local space.
-    private bool IsGroundTile(GameZNode n, out Vector3 center) =>
-        ClassifyNode(n, out center, out _) == TileVerdict.Accepted;
 
     // The node-level half of the classifier: the Object3d requirement and the mesh lookup that
     // ClassifyGroundMesh is deliberately free of, so the decision itself stays a pure function.

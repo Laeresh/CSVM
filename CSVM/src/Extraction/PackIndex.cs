@@ -43,7 +43,8 @@ internal sealed class PackIndex : IDisposable
         Root = root;
     }
 
-    /// <summary>The folder that was read, or null when there was none to read.</summary>
+    /// <summary>The folder that was read, or both for a <see cref="ModFolders"/> pair, as a message
+    /// names it. Null when there was none to read.</summary>
     public string? Root { get; }
 
     /// <summary>How many keys the folder offers.</summary>
@@ -56,18 +57,25 @@ internal sealed class PackIndex : IDisposable
     public static PackIndex Empty() => new(null);
 
     /// <summary>The packs under <paramref name="folder"/>, relative to the data root unless rooted;
-    /// <see cref="Empty"/> when the name is empty or the folder absent.</summary>
+    /// <see cref="Empty"/> when the name is empty or the folder absent. A <c>Mods/</c> name reads the
+    /// older folder's packs first (<see cref="ModFolders.Existing"/>).</summary>
     public static PackIndex Open(string dataRoot, string folder, IReadOnlySet<string> extensions, Func<PackFile, string?> keyOf)
     {
-        string root = Path.Combine(dataRoot, folder);
-        if (folder.Length == 0 || !Directory.Exists(root))
+        var roots = ModFolders.Existing(dataRoot, folder);
+        if (roots.Count == 0)
         {
             return Empty();
         }
 
-        var index = new PackIndex(root);
-        var sources = new List<string>(Directory.EnumerateFileSystemEntries(root));
-        sources.Sort(StringComparer.OrdinalIgnoreCase);
+        var index = new PackIndex(string.Join(" and ", roots));
+        var sources = new List<string>();
+        foreach (string root in roots)
+        {
+            var packs = new List<string>(Directory.EnumerateFileSystemEntries(root));
+            packs.Sort(StringComparer.OrdinalIgnoreCase);
+            sources.AddRange(packs);
+        }
+
         foreach (string source in sources)
         {
             if (Directory.Exists(source))
@@ -115,8 +123,18 @@ internal sealed class PackIndex : IDisposable
     public byte[]? Read(string key) => Read(_byKey, key);
 
     /// <summary>The bytes of the file at <paramref name="relativePath"/> within its pack, matched
-    /// without case but with its extension, or null.</summary>
-    public byte[]? ReadPath(string relativePath) => Read(_byPath, PathKeyOf(relativePath));
+    /// without case but with its extension, or null. Null too when a later pack offers the name
+    /// under another extension. Pack order outranks the extension, and the caller's key lookup
+    /// reaches that pack's file.</summary>
+    public byte[]? ReadPath(string relativePath)
+    {
+        string path = PathKeyOf(relativePath);
+        return _byPath.TryGetValue(path, out var exact)
+            && _byKey.TryGetValue(KeyOf(relativePath), out var winner)
+            && exact.Pack == winner.Pack
+            ? Read(_byPath, path)
+            : null;
+    }
 
     public void Dispose()
     {
@@ -191,7 +209,7 @@ internal sealed class PackIndex : IDisposable
                 Add(new PackFile(source, DropTop(name), true), zip, name, extensions, keyOf);
             }
         }
-        catch (InvalidDataException e)
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             Log.Warn("world", $"HD pack is not a readable zip, skipped: {source} ({e.Message})");
         }

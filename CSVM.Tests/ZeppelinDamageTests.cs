@@ -112,6 +112,18 @@ public class ZeppelinDamageTests
             ZeppelinDamage.CrossedStages(stages, 0.1f, ref fired));
     }
 
+    [Fact]
+    public void ASealingBag_RegainsToItsMax_AfterTheQuietSpell_AndABurstOneStaysBurst()
+    {
+        // 4 s quiet of a 5 s delay: nothing yet.
+        Assert.Equal(10f, ZeppelinDamage.Sealed(10f, 210f, 4f, 5f, 10f, 0.5f));
+        Assert.Equal(15f, ZeppelinDamage.Sealed(10f, 210f, 5f, 5f, 10f, 0.5f));
+        Assert.Equal(210f, ZeppelinDamage.Sealed(208f, 210f, 9f, 5f, 10f, 0.5f));
+        Assert.Equal(210f, ZeppelinDamage.Sealed(210f, 210f, 9f, 5f, 10f, 0.5f));
+        Assert.Equal(0f, ZeppelinDamage.Sealed(0f, 210f, 60f, 5f, 10f, 0.5f));
+        Assert.Equal(-5f, ZeppelinDamage.Sealed(-5f, 210f, 60f, 5f, 10f, 0.5f));
+    }
+
     private static HashSet<string> Dead(params string[] nodes) =>
         new(nodes, StringComparer.OrdinalIgnoreCase);
 

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
@@ -16,6 +17,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -135,6 +137,12 @@ public partial class GameSession : Node3D
     // Where an ended Instant Action mission's final numbers go on a presentation with a wrap-up
     // page of its own, routed by the Launcher. Null leaves the ending to the in-flight board.
     private readonly Action<IaWrapupSnapshot>? _instantActionWrapup;
+    // Where an ended career sortie goes, routed by the Launcher. Null on a command-line launch,
+    // which logs the ending and flies on.
+    private readonly Action<SortieEnding>? _careerSortieEnded;
+
+    // A career sortie's chart and orders, which its pause screen stands its strips over (G91); null for any other flight.
+    private readonly UI.Boards.ComposedBoard? _careerOrders;
     // A finished lobby match's landing on Game Scores, routed by the Launcher. Null leaves the
     // ending to the in-flight board.
     private readonly Action? _versusLobbyLanding;
@@ -171,7 +179,7 @@ public partial class GameSession : Node3D
     // see src/Session/Roster/LiveryResolver.cs and src/Session/Roster/SpawnPicker.cs.
     private LiveryResolver _liveryResolver = null!;
     private SpawnPicker _spawnPicker = null!;
-    // --crash[=frame]: fires once, the frame the sim clock first reaches _spec.CrashFrame.
+    // --crash[=frame]: fires once, the frame the sim clock first reaches _spec.World.CrashFrame.
     private bool _crashFired;
     // --debug-pause[=frame]: fires once, the frame the sim clock first reaches it.
     private bool _debugPauseFired;
@@ -197,8 +205,6 @@ public partial class GameSession : Node3D
     // The FBFX_COLOR_FROM_TO wash, one ramp per rendered view, painted into the pane(s) the burst
     // was near.
     private UI.Boards.ScreenFlash? _screenFlash;
-    // The stereo session's full-view colour layers (_xrHead), null in a flat session.
-    private UI.Boards.HeadLockedQuads? _headQuads;
     // The active smoke screens (D18): laid by the SMOKE_SCREEN fire path, walked over every rig
     // and AI plane each sim step, washing humans through _screenFlash and stunning AI pilots.
     private SmokeScreens? _smokeScreens;
@@ -232,10 +238,15 @@ public partial class GameSession : Node3D
     // StartSession, null outside a mission, which is what keeps every other session mode
     // (free flight, Dogfight) untouched by its existence.
     private InstantActionDirector? _iaDirector;
+    // The active career sortie's director (see CareerDirector), built beside the Instant Action one.
+    // Null outside a career launch, so no other session mode meets its placement.
+    private CareerDirector? _career;
     // The active campaign mission's director: the objectives graph, its world seam and the mission
     // end/return flow (see CampaignDirector). Built at the top of StartSession alongside the
     // Instant Action one, null outside a --campaign= launch.
     private CampaignDirector? _campaign;
+    // A Legends act's story mission's gang planes (phase 6 B11), beside the campaign director; null on any other launch.
+    private LegendsFlight? _legends;
     // The name the HUD kill line prints when the player is the one shot down. It is the flying
     // campaign profile's, and outside a campaign the profile last used. That is where the
     // original's startup takes its PlayerName from (docs/org/vehicleDamage.md "The kill message").
@@ -284,7 +295,7 @@ public partial class GameSession : Node3D
     // the static world's merged draws under Enhanced (null outside flight)
     private Mech3.WorldMerge? _worldMerge;
     // the splitscreen pane rig (null in single player)
-    private UI.Boards.SplitScreen? _split;
+    private Display.SplitScreen? _split;
     // whether each pane's spyglass is armed at level load, answered once by BuildRigs for its count
     private bool _spyglassOn = Spyglass.DefaultOn;
 
@@ -317,6 +328,8 @@ public partial class GameSession : Node3D
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
+    // The world's staged props (WorldSession.StagedProps), which the band's object gate judges.
+    private IReadOnlyList<Node3D> _stagedProps = Array.Empty<Node3D>();
     // The session-owned texture archive, kept open past the build scope so the data-driven crash can
     // bake its effect puffers lazily at crash time (the same reason --anim-lab keeps it open, but that
     // path hands it to the AnimLab node instead). Disposed by ReturnToMenu on teardown so a map reload
@@ -349,7 +362,8 @@ public partial class GameSession : Node3D
         // ⚠ Resolved here, before any consumer reads Chapter/Mission: a --campaign= launch names a
         // story position, not a chapter, and every path below is derived from those two fields.
         _spec = CampaignDirector.ResolveSeatedPlane(
-            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(spec, ctx.Paths.Data.Zrdr), ctx.Paths.Data));
+            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(
+                CareerSorties.SeatFreshGang(CareerSorties.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
         _paths = ctx.Paths;
         _courses = ctx.Courses;
         _decode = ctx.Decode;
@@ -362,7 +376,7 @@ public partial class GameSession : Node3D
         // before its own world stands, and a guest has nothing to build from until it has.
         _wire = new SessionNet(ctx, _masterSeed, _rigs, _seatRigs, () => _clock?.Time ?? 0.0)
         {
-            TraceSteps = _spec.DebugNetTrace,
+            TraceSteps = _spec.Labs.DebugNetTrace,
         };
         _camera = ctx.Camera;
         _xrRig = ctx.Xr;
@@ -378,6 +392,8 @@ public partial class GameSession : Node3D
         _pauseOptionsFactory = ctx.PauseOptions;
         _campaignMissionEnded = ctx.CampaignMissionEnded;
         _instantActionWrapup = ctx.InstantActionWrapup;
+        _careerSortieEnded = ctx.CareerSortieEnded;
+        _careerOrders = ctx.CareerOrders;
         _versusLobbyLanding = ctx.VersusLobbyLanding;
         _music = ctx.Music;
     }
@@ -442,10 +458,6 @@ public partial class GameSession : Node3D
     /// Read by the suite.</summary>
     internal Flight.Camera.SpyglassSun? SpyglassSun => _spyglassSun;
 
-    /// <summary>The stereo session's head-locked colour quads, null in a flat session. Read by the
-    /// suites.</summary>
-    internal UI.Boards.HeadLockedQuads? HeadQuads => _headQuads;
-
     /// <summary>The world flare rig, null where the session drew the screen rig or no flare. Read by
     /// the suites.</summary>
     internal WorldFlareRig? WorldFlare => _sky?.WorldFlare;
@@ -476,6 +488,9 @@ public partial class GameSession : Node3D
     /// <summary>The mission's zeppelins, null in a flight that runs none.</summary>
     internal ZeppelinRuntime? ZeppelinHulls => _zeppelins;
 
+    /// <summary>The session's shared round pool. Read by the suites.</summary>
+    internal ProjectilePool? Projectiles => _projectiles;
+
     /// <summary>Each seat's opening entry in a team match's whole spawn table, null outside one.
     /// </summary>
     internal IReadOnlyList<int>? TeamOpenings => _spawnPicker?.SeatEntries;
@@ -490,8 +505,10 @@ public partial class GameSession : Node3D
     internal PauseState? Pause => _pauseState;
 
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
-    /// flight is its host's, which restarts it for every machine.</summary>
-    internal bool RestartOffered => _wire.Link is null or { IsHost: true };
+    /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
+    /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false }
+        && _spec.World.CareerRace != false;
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -518,6 +535,10 @@ public partial class GameSession : Node3D
     /// seam the way a replayed definition's code does.</summary>
     internal CutsceneController? Cutscene => _cutscene;
 
+    /// <summary>The mid-mission cutscene trigger, null outside a story mission or a career sortie at
+    /// the gang's zeppelin. Read by the suites.</summary>
+    internal LandingApproachRuntime? Landings => _landings;
+
     /// <summary>A suite's control: an airframe swap leaves the replacement off the wire, which is
     /// how a swapped pilot's reports stop crossing.</summary>
     internal bool SkipSwapRewire { get; set; }
@@ -530,12 +551,21 @@ public partial class GameSession : Node3D
     /// Stunt Race flies the course with no mission behind it.</summary>
     internal InstantActionRuntime? InstantAction => _iaDirector?.Runtime;
 
+    /// <summary>The career sortie's director, null outside one. Read by the suites.</summary>
+    internal CareerDirector? Career => _career;
+
+    /// <summary>A Legends mission's gang planes and its ending, null outside one. Read by the suites.</summary>
+    internal LegendsFlight? Legends => _legends;
+
     /// <summary>How many AI aircraft the flight roster holds now.</summary>
     internal int AiAircraftCount => AiPlanes.Count;
 
     /// <summary>The session's subject plane (null until the build lands one), the Launcher's
     /// capture tick reads it, because CaptureDirector only shoots once a plane exists.</summary>
     internal Node3D? Plane => _plane;
+
+    /// <summary>The <c>--freecam</c> camera, which a <c>--poses=</c> run stands at each pose.</summary>
+    internal SpectatorCamera? Freecam => _labs?.Spectator;
 
     private IReadOnlyList<FlightController> AiPlanes =>
         _flightRoster?.AiAircraft ?? Array.Empty<FlightController>();
@@ -572,17 +602,18 @@ public partial class GameSession : Node3D
         // no session around it, can record its phases blind.
         _startup = new StartupProfile(_spec.ModeName, Time.GetTicksMsec())
         {
-            Subject = _spec.EmptyStage ? "stage=empty"
-                : _spec.NodeName != null ? $"chapter={_spec.Chapter} node={_spec.NodeName}"
-                : _spec.WorldMode ? $"chapter={_spec.Chapter}"
-                : $"plane={_spec.PlaneName}",
+            Subject = _spec.World.EmptyStage ? "stage=empty"
+                : _spec.World.NodeName != null ? $"chapter={_spec.World.Chapter} node={_spec.World.NodeName}"
+                : _spec.Kind.WorldMode ? $"chapter={_spec.World.Chapter}"
+                : $"plane={_spec.Aircraft.PlaneName}",
         };
         StartupProfile.Current = _startup;
+        var setupSpan = StartupProfile.Open();
         _worldRoot = new Node3D { Name = "Session" };
         AddChild(_worldRoot);
         // Built fresh per session: a launchscreen relaunch replaces _spec wholesale (FromMenu),
         // so these must not be cached across a rebuild.
-        _liveryResolver = new LiveryResolver(_spec, _paths.DataRoot);
+        _liveryResolver = new LiveryResolver(_spec.Aircraft, _paths.DataRoot);
         _spawnPicker = new SpawnPicker(_spec);
         _ambience = new Effects.EffectAmbience();
         _worldEffectsFactory = new WorldEffectsFactory(_spec, _worldRoot,
@@ -610,19 +641,19 @@ public partial class GameSession : Node3D
         // by nature, everything else runs at the wall delta.
         _clock = new GameClock
         {
-            Mode = _spec.Det || (_spec.AnimLab && _captureDirector.Pending) ? GameClock.RunMode.FixedStep
-                : _spec.AnimLab ? GameClock.RunMode.FixedAccum
+            Mode = _spec.Det || (_spec.Kind.AnimLab && _captureDirector.Pending) ? GameClock.RunMode.FixedStep
+                : _spec.Kind.AnimLab ? GameClock.RunMode.FixedAccum
                 : GameClock.RunMode.Realtime,
         };
         GameClock.Current = _clock;
         LoadProgress.Report(LoadStep.Scaffold);
         // World cameras outside the cockpit draw at the decoded base, and the viewer's 50 frames
         // a model. A free camera's own angle option replays a cockpit view an F11 line printed.
-        _camera.Fov = _spec.Fov ?? (_spec.Fly || _spec.Freecam || _spec.AnimLab
+        _camera.Fov = _spec.Placement.Fov ?? (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab
             ? CameraController.ExternalFovDeg : 50f);
         // One rig per rendered view, before anything camera-anchored is built (the skydome and
         // weather visuals below are per-rig). Single player reuses the main-viewport camera.
-        BuildRigs(_spec.Fly ? _spec.Players : 1);
+        BuildRigs(_spec.Kind.Fly ? _spec.Aircraft.Players : 1);
         _wire.BuildSeatRigs(_worldRoot);
         // ⚠ Do not let a draw-rule consumer re-derive its camera set from _rigs; every one shares
         // this single registration so they cannot disagree about what the cameras see.
@@ -646,12 +677,12 @@ public partial class GameSession : Node3D
             var panel = Flight.Hud.XrHudPanel.Build(() => xrOrigin.GlobalTransform, Flight.Hud.XrCockpit.Live, GetViewport());
             _worldRoot!.AddChild(panel);
             _rigs[0].ChromeParent = panel.Surface;
-            if (_spec.XrTune)
+            if (_spec.Placement.XrTune)
             {
                 _worldRoot!.AddChild(Flight.Hud.XrCockpitTuner.Build(panel.Surface, TunedSeat, SwapTunedAirframe));
             }
         }
-        else if (_spec.XrTune)
+        else if (_spec.Placement.XrTune)
         {
             Log.Warn("flight", $"xr tune: --xr-tune needs a headset or --xr-sim, ignoring it");
         }
@@ -688,22 +719,50 @@ public partial class GameSession : Node3D
         var state = new BuildState
         {
             Data = _paths.Data,
-            Chapter = _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission),
-            Mute = _spec.Mute,
-            DebugCollision = _spec.DebugCollision,
+            Chapter = _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission),
+            Mute = _spec.Host.Mute,
+            DebugCollision = _spec.Labs.DebugCollision,
         };
         LoadProgress.Report(LoadStep.Paths);
 
         // A fresh director per build, or null: construction (and its one-InstantActionRuntime ⚠)
         // lives on InstantActionDirector.TryCreate.
         _iaDirector = InstantActionDirector.TryCreate(_spec);
+        _career = CareerDirector.TryCreate(_spec, _paths.Data.Zrdr, state.ChapterZrdr, _paths.Data.LoadMissionZrdr);
+        state.WeatherMission = _career?.Mission.WeatherMission;
+        if (_career != null)
+        {
+            _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
+            if (_careerSortieEnded == null)
+            {
+                _career.FlewOut += OfferRestartAfterFlyOut;
+            }
+            _career.Mooring.FilmPlaying = () => _cutscene?.Playing == true;
+            _career.Mooring.BeginLaunchFilm = () => _cutscene?.BeginScripted(Mooring.LaunchFilm) == true;
+            _career.Mooring.EndLaunchFilm = () => _cutscene?.EndScripted();
+            _career.Site.BeginDockingFilm = () => _cutscene?.BeginScripted(Site.DockingFilm, skippable: false) == true;
+            _career.Site.EndDockingFilm = () => _cutscene?.EndScripted();
+            _career.Relaunch.SwapCaptain = SwapCareerCaptain;
+            _career.MissionAnim = _paths.Data.LoadMissionAnim;
+            // A co-op career sortie: the host's director decides, a guest's flies its own seat and follows.
+            if (_wire.Link is { } careerNet)
+            {
+                _career.Replicated = !careerNet.IsHost;
+                _career.LocalSeat = careerNet.LocalSeat;
+                _career.SeatAircraft = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null;
+                _career.SwapSeat = SwapCareerSeat;
+                _career.BeginSpectate = BeginCampaignSpectate;
+                _career.SendWord = word => _wire.World?.SendCareerWord(word);
+            }
+        }
+
         if (!ResolveCourse())
         {
             return false;
         }
 
         // The campaign's sibling, on the same "a load failure flies without a mission" contract.
-        _campaign = CampaignDirector.TryCreate(_spec, _paths.Data.Zrdr, state.MissionZrdr, _wire.CoopWingman, _wire.CoopPersisted);
+        _campaign = CampaignDirector.TryCreate(_spec.World, _paths.Data.Zrdr, state.MissionZrdr, _wire.CoopWingman, _wire.CoopPersisted);
         if (_campaign is { } campaign)
         {
             // The mission's own WAKEUP_SOUND_GROUP is what cues every campaign track, so the
@@ -713,16 +772,20 @@ public partial class GameSession : Node3D
             campaign.MissionEnded += OnCampaignMissionEnded;
             // Losing the aircraft loses the mission; --no-crash-loss keeps the debugging
             // convenience of flying on past a crash.
-            campaign.EndsOnPlayerDeath = !_spec.NoCrashLoss;
+            campaign.EndsOnPlayerDeath = !_spec.World.NoCrashLoss;
         }
+
+        _legends = _campaign != null && _spec.World.Legends is { } legends
+            ? new LegendsFlight(legends, _wire.Link is { IsHost: false } guestLink ? guestLink.LocalSeat : null) { SendWord = word => _wire.World?.SendCareerWord(word) }
+            : null;
 
         // Resolved once here rather than per death: a kill must not reach the disk.
         _pilotName = _campaign?.PilotName
-            ?? (_spec.Det ? null : CampaignProfileStore.ForSession(_spec.ProfilesDir).LastPlayedPilotName);
+            ?? (_spec.Det ? null : CampaignProfileStore.ForSession(_spec.World.ProfilesDir).LastPlayedPilotName);
 
         // The cutscene host, before the world build hands it to the animation runtime. Its world
         // hold stops the objectives update as well as the per-step world update (callback 20).
-        _cutscene = _spec.Fly && _spec.WorldMode ? new CutsceneController() : null;
+        _cutscene = _spec.Kind.Fly && _spec.Kind.WorldMode ? new CutsceneController() : null;
         if (_cutscene != null)
         {
             // The clock carries the authoritative hold into SessionSimulation; authored animation
@@ -743,6 +806,7 @@ public partial class GameSession : Node3D
                     ApplyDeferredSpawnOverride();
                 }
             };
+            _cutscene.OutOfFlightChanged = held => _campaign?.HoldForOutOfFlight(held);
             // Read live, not captured: the pane rig is built later in this same build, and an
             // intro's first code lands in the animation bootstrap before it exists (BindRigs
             // re-raises this for that episode).
@@ -752,21 +816,26 @@ public partial class GameSession : Node3D
             // cannot skip its intro.
             _stickSkip = Sticks.StickSkip.Live();
             _stickSkip.Prime();
-            // The mid-mission cutscene trigger, hosted by the same controller. ⚠ Story missions
-            // only: C3/IA1 carries hooked_to_klondike with its approach armed, so an Instant
-            // Action sortie would take a docking cutscene (WorldSession.Options.LandingTriggers).
-            if (_campaign != null)
+            // The mid-mission cutscene trigger, for a story mission and a career sortie's hookup home
+            // (CareerDirector.HookOpen), never Instant Action (WorldSession.Options.LandingTriggers).
+            if (_campaign != null || _career?.GangHull != null)
             {
                 _landings = new LandingApproachRuntime();
                 AddChild(_landings);
+            }
+
+            if (_campaign != null)
+            {
                 _ladder = new LadderSwitchRuntime();
                 AddChild(_ladder);
             }
         }
 
         LoadProgress.Report(LoadStep.Directors);
+        StartupProfile.Close("setup", setupSpan);
 
         Stopwatch sw;
+        var stageSpan = StartupProfile.Open();
         try
         {
             sw = Stopwatch.StartNew();
@@ -776,10 +845,10 @@ public partial class GameSession : Node3D
             // The SOUND archive is scoped to this build everywhere but the lab, whose node owns its
             // disposal. ⚠ Do not scope the TEXTURE archive here: the world runtime bakes puffers
             // all session, so LoadArchives hands it to the session instead.
-            using var soundsScope = _spec.AnimLab ? null : state.Sounds;
+            using var soundsScope = _spec.Kind.AnimLab ? null : state.Sounds;
             if (!ResolveNodeSubtree(state))
                 return false;
-            if (_spec.EmptyStage && _spec.Zep != null)
+            if (_spec.World.EmptyStage && _spec.World.Zep != null)
             {
                 // The graft goes through the chapter-world path with NodeSubtree set: one subtree,
                 // no MissionSetup and no clutter, but a real AnimRuntime, so the damage, targeting
@@ -788,11 +857,11 @@ public partial class GameSession : Node3D
                     return false;
                 AttachEmptyStageGrid(state);
             }
-            else if (_spec.EmptyStage)
+            else if (_spec.World.EmptyStage)
             {
                 BuildEmptyStage(state);
             }
-            else if (_spec.WorldMode)
+            else if (_spec.Kind.WorldMode)
             {
                 if (!BuildWorldStage(state))
                     return false;
@@ -808,9 +877,12 @@ public partial class GameSession : Node3D
             if (_labs.Spectator != null)
                 _labs.Spectator.ToggleGraphicsMode = _toggleGraphicsMode;
             LoadProgress.Report(LoadStep.WorldStage);
-            if (_spec.Fly)
+            StartupProfile.Close("stage", stageSpan);
+            if (_spec.Kind.Fly)
             {
+                var rigsSpan = StartupProfile.Open();
                 BuildFlightRigs(state);
+                StartupProfile.Close("rigs", rigsSpan);
                 ApplyDebugSpectate();
                 // AFTER the rigs, like the spectate override. A cutscene that started during the
                 // world build has nothing to hide until they exist. On a network guest the scripted
@@ -828,20 +900,33 @@ public partial class GameSession : Node3D
                     }
 
                     _cutscene.SwapAirframe = SwapPlayerAirframe;
-                    // The docking's own ending. Instant Action has no objectives graph to complete,
-                    // and its rows never raise the code, so an unbound seam is the right answer
-                    // there rather than a guarded one here.
-                    _cutscene.MissionComplete = () => _campaign?.Graph?.NotifyDockingComplete();
+                    // The docking's own ending, the career's hookup home too. Instant Action's rows
+                    // never raise the code, so an unbound seam is its answer, not a guard here.
+                    _cutscene.MissionComplete = () =>
+                    {
+                        _campaign?.Graph?.NotifyDockingComplete();
+                        _career?.HookUp();
+                    };
                     // The result is banked the frame the ending lands, which is the frame the
                     // leaving hold and its fade start on, so this reads true for every ending that
                     // landed under a film whatever raised it.
-                    _cutscene.EndingLanded = () => _campaign?.Result != null;
+                    _cutscene.EndingLanded = () => _campaign?.Result != null || _career?.LeavingOnHook == true;
                     // Read through the field rather than captured: the pool is built by the world
                     // phase, which a lab or bench session skips entirely.
                     _cutscene.ClearOrdnance = () => _projectiles?.Clear();
                 }
             }
             LoadProgress.Report(LoadStep.PlayerRigs);
+            // --debug-train: a train on the generated rail outside a contract, before --destroy so that can kill a car.
+            if (_spec.Labs.DebugTrain is { } route && state.WorldRuntime is { } trainWorld && state.WorldScene is { } trainScene
+                && state.Gamez is { Generated.Lines.Rail: { } rail } trainGamez)
+            {
+                float end = rail.Line.Points[^1].Along;
+                // A plane-less freecam builds no world-effects runtime, and the stack smoke plays through it.
+                _worldEffectsFactory.EnsureWorldEffects(trainGamez, trainScene, state.Textures, state.CrashProgram!, trainWorld);
+                Session.Career.Train.Spawn(trainWorld, trainGamez, trainScene, rail, route.ElementAtOrDefault(0), route.Length > 1 ? route[1] : end,
+                    route.Length > 2 ? route[2] : Session.Career.Train.Speed, Session.Career.Train.Consist, 0);
+            }
             _probes!.Destroy(state, _worldEffectsFactory, _labs?.Spectator);
             _probes.ForceObjective(state, _campaign);
             LogBuildSummary(state, sw);
@@ -866,28 +951,34 @@ public partial class GameSession : Node3D
         }
 
         FinishFraming(state);
-        _fullWorld = state.NodeSubtree == null && (_spec.Fly || _spec.Freecam);
+        _fullWorld = state.NodeSubtree == null && (_spec.Kind.Fly || _spec.Kind.Freecam);
         // Before the ocean stage, whose shore mask is baked from what draws.
         FollowShadowDecals();
         // The volumetric clouds hold the zone before the bake, so the sun they aim gets a terrain shadow.
         // A live toggle leaves the new bearing to the on-demand bake (TerrainShadow._Process).
         if (VolumetricCloudsSetting.Enabled && GraphicsMode.Enhanced && _sky?.Weather is { } held)
             held.HoldZone = true;
+        var span = StartupProfile.Open();
         FollowTerrainShadow();
+        StartupProfile.Close("terrain_shadow", span);
         BuildCloudShadow();
         _labs!.BuildCloudLab(() => _cloudShadow, SetVolumetricCloudsForFlight);
         FollowVolumetricClouds();
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
+        span = StartupProfile.Open();
         if (OceanStage.Eligible(_spec, state.NodeSubtree != null) && _plane != null)
         {
             var ocean = _ocean = new OceanStage(_spec, _plane, _worldScene, _sessionTextures, state.WorldRuntime, () => _surfaceVehicles,
                 state.Zrdr, _ambience);
             _labs!.BuildOceanLab(ocean.Saved, ocean.Sea, () => ocean.Ocean, ocean.Apply);
         }
+        StartupProfile.Close("ocean", span);
         if (state.NodeSubtree == null)
             _labs!.BuildLightingLab(state, _sky?.Weather, _liveryResolver, SetGlobalIlluminationForFlight);
         var gamez = state.Gamez;
+        if (state.Gamez?.Generated is { } laid)
+            _labs!.BuildBiomeLab(laid.Profile, _restartSession);
         // The labs' ground under the cursor, built on the first ray, so a session that never asks never pays for it.
         var ground = new Lazy<Vector3[]>(() =>
         {
@@ -896,7 +987,8 @@ public partial class GameSession : Node3D
             Log.Info("ui", $"labs: {triangles.Length / 3} ground triangles in {watch.ElapsedMilliseconds} ms");
             return triangles;
         });
-        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage)
+        // A generated world's entry and noise mask are not C2's, so its lab would save them over C2's.
+        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage && gamez.Generated == null)
         {
             _labs!.BuildVegetationLab(vegetation, stage.Apply, clutter.Mask, stage.Apply,
                 p => VegetationGround.LayersAt(gamez, p), (from, dir) => VegetationGround.RayHit(ground.Value, from, dir));
@@ -905,10 +997,13 @@ public partial class GameSession : Node3D
         {
             _labs!.BuildCourseLab(Courses(), (from, dir) => VegetationGround.RayHit(ground.Value, from, dir));
         }
+        span = StartupProfile.Open();
         BuildWorldMerge(state);
+        StartupProfile.Close("merge", span);
+        span = StartupProfile.Open();
         // By default only once this process has switched. The warm-up costs what one switch does,
         // and a player who never switches would pay it at every load.
-        if (_spec.ShaderWarmup == "load" || (_spec.ShaderWarmup == "auto" && EnhancedLook.HasSwitched))
+        if (_spec.Labs.ShaderWarmup == "load" || (_spec.Labs.ShaderWarmup == "auto" && EnhancedLook.HasSwitched))
             WarmShadersNow();
         _simulation = new SessionSimulation(new SessionSimulationRuntime(this));
         if (_sessionTextures?.ReleaseHdAhead() is > 0 and var untaken)
@@ -919,10 +1014,14 @@ public partial class GameSession : Node3D
         {
             Log.Info("world", $"shader warm-up: the build waited {waited:0} ms for it");
         }
+        StartupProfile.Close("shader_warm", span);
         Mech3.ShaderTwins.SaveWarmList();
+        // ⚠ Do not drop this collection. Left to the runtime, the build's garbage goes in one blocking pause
+        // early in flight, charged to whichever _Process is open (verification PERF-34).
+        GC.Collect();
         _startup?.EndBuild();
         InSession = true;
-        _wire.HoldStart(_clock);
+        _wire.HoldStart(_clock, _flightRoster);
         LoadProgress.Report(LoadStep.Finished);
         return true;
     }
@@ -960,7 +1059,7 @@ public partial class GameSession : Node3D
         foreach (var rig in _rigs)
         {
             if (rig.Controller?.Dressing.Pass?.Env is { } env)
-                EnhancedLook.ApplyEnvironment(env, enhanced, _spec.SkippedPasses);
+                EnhancedLook.ApplyEnvironment(env, enhanced, _spec.Look.SkippedPasses);
         }
         SwitchProfile.Mark("cockpit");
         FollowWindStreaks();
@@ -1088,7 +1187,7 @@ public partial class GameSession : Node3D
         // P halts the sim and . steps it one frame, in freecam and the static viewer. ⚠ Do not
         // handle either for flight or the animation lab. Both own their own transport, and in
         // flight both keys belong to the rebindable keymap (. is Yaw Right by default).
-        if (!_spec.AnimLab && !_spec.Fly && @event is InputEventKey { Pressed: true, Echo: false } clockKey
+        if (!_spec.Kind.AnimLab && !_spec.Kind.Fly && @event is InputEventKey { Pressed: true, Echo: false } clockKey
             && _clock != null)
         {
             if (clockKey.Keycode == Key.P)
@@ -1105,14 +1204,14 @@ public partial class GameSession : Node3D
                 return;
             }
         }
-        if (!_spec.AnimLab && !_spec.Fly && @event is InputEventKey { Pressed: false } clockKeyUp
+        if (!_spec.Kind.AnimLab && !_spec.Kind.Fly && @event is InputEventKey { Pressed: false } clockKeyUp
             && clockKeyUp.Keycode == Key.Period)
         {
             _stepHold.Release();
         }
         // Esc (menu-or-quit routing) and the F11/F12 capture keys are the Launcher's: they are
         // meaningful at the launchscreen too, where no session node exists.
-        if (_spec.Fly || _spec.Freecam || _spec.AnimLab)
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab)
             return; // the FlightController / SpectatorCamera owns the camera; no orbit controls
         _orbit.HandleInput(@event);
     }
@@ -1134,6 +1233,12 @@ public partial class GameSession : Node3D
             // replicated timestamp sees the correction land on one frame. Wall time, so a chat
             // line keeps its ten seconds whatever the sim clock is doing.
             _wire.Advance(delta);
+            // The original pumps its radio under the pause screen and a cutscene's hold. The line on
+            // air and the queue behind it carry on there (docs/formats/sounds.md).
+            if (clock.HeldDt(delta) is > 0f and var heldDt)
+            {
+                _voices?.Radio?.Tick(heldDt);
+            }
             if (clock.ParentDriven)
             {
                 DriveParentSimulation(clock);
@@ -1141,7 +1246,7 @@ public partial class GameSession : Node3D
             // --debug-wash=N: two scripted blend washes to viewer N, red on the first sim frame
             // and white two seconds in, overlapping so the blend and not just the routing is on
             // screen. Sim time, every clock mode; a viewer no pane answers to paints nothing.
-            if (_spec.DebugWash is int washViewer && _debugWashesFired < 2 && _screenFlash != null
+            if (_spec.Labs.DebugWash is int washViewer && _debugWashesFired < 2 && _screenFlash != null
                 && clock.Time >= _debugWashesFired * 2.0)
             {
                 _debugWashesFired++;
@@ -1189,12 +1294,13 @@ public partial class GameSession : Node3D
         {
             _focusPoints.Clear();
             // The window reaches as far as the longest fog any pane writes. Original keeps the base
-            // window, and so does --no-fog, whose range is out of reach.
+            // window, and so does --no-fog, whose range is out of reach. A biome's own haze reaches in both modes.
             float fogFar = 0f;
+            bool reaches = GraphicsMode.Enhanced || _spec.World.Sky != null;
             foreach (var rig in _rigs)
             {
                 _focusPoints.Add(rig.Camera.Position);
-                if (GraphicsMode.Enhanced && _sky?.Weather?.FogOf(rig.Index).Range.Y is { } far and < 1e6f)
+                if (reaches && _sky?.Weather?.FogOf(rig.Index).Range.Y is { } far and < 1e6f)
                     fogFar = Mathf.Max(fogFar, far);
             }
             _edgeExtender?.SetReach(fogFar);
@@ -1243,11 +1349,11 @@ public partial class GameSession : Node3D
     // code the constructor runs rather than a copy of it. See WithCampaignZeppelins for the why.
     internal static SessionSpec ResolveCampaignZeppelins(SessionSpec spec, GameData data)
     {
-        if (spec.CampaignProfile == null)
+        if (spec.World.CampaignProfile == null)
         {
             return spec;
         }
-        var missionZrdr = data.LoadChapter(spec.Chapter, spec.Mission).MissionZrdr;
+        var missionZrdr = data.LoadChapter(spec.World.Chapter, spec.World.Mission).MissionZrdr;
         return spec.WithCampaignZeppelins(
             HasMissionRecords(() => Zeppelins.Load(missionZrdr)),
             HasMissionRecords(() => EnemyGenerators.Load(missionZrdr)));
@@ -1260,10 +1366,22 @@ public partial class GameSession : Node3D
 
     /// <summary>Every board's and the pause sheet's way out. A network race says so first. A guest's
     /// word marks its seats left on the host; a host leaving an ended race takes every guest to the
-    /// lobby.</summary>
+    /// lobby. A lobby host leaving any game before its end does too (<c>NetFlight.Landing</c>).</summary>
     internal void LeaveFlight()
     {
         _raceDirector?.Leave(toLobby: _menuDriven);
+        // A career sortie left before its end is a quit: it reports its result as a failure.
+        _career?.Quit();
+        // A Legends mission left before its end is a failure too; one already decided keeps its outcome.
+        if (_legends != null && _campaign?.Result is { } decided)
+        {
+            OnCampaignMissionEnded(decided);
+        }
+        else
+        {
+            EndLegends(met: false, 0, 0, 0, 0, _campaign?.Graph?.Elapsed ?? 0f, quit: true);
+        }
+
         _exitSession();
     }
 
@@ -1349,13 +1467,52 @@ public partial class GameSession : Node3D
     // this director just wrote.
     private void OnCampaignMissionEnded(CampaignMissionResult result)
     {
-        if (_spec.CampaignProfile is not { } profile || _campaignMissionEnded == null)
+        if (_legends != null)
+        {
+            var attempt = result.Attempt;
+            EndLegends(result.Outcome == MissionOutcome.Won, attempt.CompletedMask, attempt.Kills.Sum() + attempt.AceKills.Sum(),
+                attempt.Shots, attempt.Hits, attempt.TimeMs / 1000f, quit: false);
+            return;
+        }
+
+        if (_spec.World.CampaignProfile is not { } profile || _campaignMissionEnded == null)
         {
             return;
         }
 
         Log.Info("core", $"campaign: {result.Outcome}, handing '{profile}' back to the menu's debrief");
         _campaignMissionEnded(profile, result);
+    }
+
+    // A Legends mission's end goes to the career as a sortie ending (phase 6 B11), never to the campaign's debrief. Once.
+    private void EndLegends(bool met, int objectives, int kills, int shots, int hits, float elapsed, bool quit)
+    {
+        if (_legends?.End(met, objectives, kills, shots, hits, elapsed, quit) is not { } ending)
+        {
+            return;
+        }
+
+        Log.Info("core", $"legends: mission {(met ? "met" : "failed")}{(quit ? " by a quit" : "")}, {ending.Result.Planes.Count} plane report(s){(ending.Result.Swap is { } code ? $", the captain swapped by {code}" : "")}");
+        _careerSortieEnded?.Invoke(ending);
+    }
+
+    // The gang planes' reports read while their aircraft live: the captain's seat, the mission's wingman block, each guest's.
+    private void StepLegends() =>
+        _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName),
+            seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null);
+
+    // Every plane that can fly beside a career's player: each human seat's, and the AI wingmen's or the Legends mission's.
+    private IEnumerable<FlightController?> CareerWingmen() =>
+        (_career?.GangFlight.Wingmen ?? new List<FlightController>()).Append(_campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName))
+            .Concat(_seatRigs.Select(r => r.Controller));
+
+    // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
+    // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
+    private void OfferRestartAfterFlyOut()
+    {
+        _career!.FadeLifted = true;
+        _pauseState?.TryToggle(0);
+        Log.Info("core", $"career: flown out with no menu to return to, the pause board offers Restart and Exit");
     }
 
     // What the start cover waits for. An intro owns the eye, so its camera having posed the rigs is
@@ -1468,15 +1625,39 @@ public partial class GameSession : Node3D
         return _humanScan;
     }
 
-    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude, meaning
-    // the session's aircraft and its placed zeppelins. Same reused-list shape as AllAircraft, read
-    // fresh each frame because both rosters change all flight long.
+    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude: the
+    // session's aircraft, its placed zeppelins and the world's staged props. Same
+    // reused-list shape as AllAircraft, read fresh each frame because the rosters change all flight long.
     private IReadOnlyList<Node3D> GatedObjects()
     {
         _gatedScan.Clear();
         _gatedScan.AddRange(AllAircraft());
         _zeppelins?.CollectHosts(_gatedScan);
+        _gatedScan.AddRange(_stagedProps);
         return _gatedScan;
+    }
+
+    // An Enhanced load's first frame would build every shader's advanced variants alone, 5 to 7 s.
+    // Raised before the world's shaders exist, the render thread builds them beside the rest of the load.
+    // ⚠ Upload the chapter's textures first: each upload waits on the device lock every variant build holds.
+    // Both modes upload them, so a session holds the same textures whichever mode it was launched in.
+    private void RaiseAdvancedVariantsEarly(BuildState state)
+    {
+        if (state.Gamez is not { } gamez || state.Textures is not { } textures)
+        {
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        textures.DecodeHdAhead(gamez.TextureNames);
+        int uploaded = gamez.TextureNames.Count(name => textures.Find(name) != null);
+        double uploadMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (GraphicsMode.Enhanced && _xrRig == null && EnhancedLook.WarmAdvancedVariants(this, beforeEnhancedLoad: true))
+        {
+            // The build holds the main thread until it ends, so the hidden frame is drawn here.
+            RenderingServer.ForceDraw(false);
+            Log.Info("world", $"advanced variants: raised before the world build, {uploaded} texture(s) uploaded first in {uploadMs:0} ms");
+        }
     }
 
     // The whole warm-up at once, while the load screen is still up (--shader-warmup=load).
@@ -1497,17 +1678,45 @@ public partial class GameSession : Node3D
         // --zep= grafts one chapter node onto the empty stage, so it needs that chapter's gamez.
         // The bare stage needs only planes.zbd. Chapter is already the flag's own by here.
         var chapter = state.Chapter;
-        Func<GameZ?> gamez = !_spec.WorldMode && _spec.Zep == null ? () => state.Data.Planes
+        // A generated world rewrites its gamez, so it takes a decode of its own, never the cache's.
+        Func<GameZ?> gamez = !_spec.Kind.WorldMode && _spec.World.Zep == null ? () => state.Data.Planes
+            : _spec.World.GeneratedSeed is { } seed && _spec.World.GeneratedBiome is { } biome ? () => Generated(biome, seed)
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
+
+        // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with. A menu
+        // contract lays the grid its briefing saved, as the catalogue does.
+        GameZ? Generated(string biome, int seed)
+        {
+            var tiles = SeamTiles.Load(biome);
+            bool coast = _spec.World.GeneratedCoast;
+            var contract = CareerSorties.ContractFor(_spec)?.Contract;
+            var models = _spec.Labs.DebugModels is { } named
+                ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                : null;
+            var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node));
+            // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
+            if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
+            {
+                var (dam, width) = lines.Narrowest(river, rise);
+                var lake = lines.Flood(dam, dam.Water + rise);
+                Log.Info("world", $"--debug-lake: dam at ({dam.At.X:0},{dam.At.Y:0}) {dam.Along:0} m down the river, valley {width:0} m across at {rise:0} m, level {lake.Level:0.0} m, {lake.Wet.Count(w => w)} samples flooded");
+            }
+            return gz;
+        }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
         // ambient SOUND_NODE emitters and needs the archive while it runs.
         var archives = SessionArchives.OpenFor(
-            _spec.AnimLab ? ArchiveIntent.Lab : ArchiveIntent.Session,
+            _spec.Kind.AnimLab ? ArchiveIntent.Lab : ArchiveIntent.Session,
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
+        if (state.Gamez?.Generated is { } generated)
+        {
+            GeneratedWorld.AddTextures(state.Textures, generated, state.Data.ReadChapterTextures);
+        }
         state.Sounds = archives.Sounds;
         state.SoundDefs = archives.SoundDefs;
         state.SoundGroups = archives.SoundGroups;
@@ -1515,7 +1724,7 @@ public partial class GameSession : Node3D
         state.SoundsOutliveBuild = archives.SoundsOutliveBuild;
         // ⚠ Keep the texture archive open past this build scope; the data-driven crash bakes its
         // effect puffers lazily. The lab owns its copy, every other mode hands it to the session.
-        if (_spec.AnimLab)
+        if (_spec.Kind.AnimLab)
         {
             state.LabTextures = archives.Textures;
             state.LabSounds = archives.Sounds;
@@ -1533,12 +1742,12 @@ public partial class GameSession : Node3D
     private bool ResolveCourse()
     {
         _courseRun = null;
-        if (_spec.Course is not { } wanted)
+        if (_spec.Kind.Course is not { } wanted)
         {
             return true;
         }
 
-        string? refusal = _spec.CourseRefusal;
+        string? refusal = _spec.Kind.CourseRefusal;
         if (refusal == null)
         {
             var library = Courses();
@@ -1551,8 +1760,7 @@ public partial class GameSession : Node3D
             }
             else if (_wire.Link != null && !Net.RaceStandingMessage.Carries(course.Sequence.Count))
             {
-                refusal = string.Create(CultureInfo.InvariantCulture,
-                    $"its {course.Sequence.Count} sequence entries pass the {Net.RaceStandingMessage.MaxZones} a network race carries");
+                refusal = Lines.Format("shell.course_too_long", course.Sequence.Count, Net.RaceStandingMessage.MaxZones);
             }
             else if (SeatFields.CoursePlaneRefusal(_spec, course) is { } planes)
             {
@@ -1560,7 +1768,7 @@ public partial class GameSession : Node3D
             }
             else if (StuntMission.ForCourse(course) is not { } run)
             {
-                refusal = "its sequence is empty";
+                refusal = Lines.Text("shell.course_empty");
             }
             else
             {
@@ -1598,7 +1806,7 @@ public partial class GameSession : Node3D
     {
         // --zep= is the same subtree build under another name: the record's hull instead of a node
         // the user named, so the graft borrows this resolution rather than repeating it.
-        if (_spec.Zep is { } zep)
+        if (_spec.World.Zep is { } zep)
         {
             var zepMatches = WorldBuilder.MatchNodes(state.Gamez, zep.Record);
             if (zepMatches.Count == 0)
@@ -1618,20 +1826,20 @@ public partial class GameSession : Node3D
             Log.Info("world", $"--zep='{zep.Chapter}/{zep.Mission}:{zep.Record}' grafting '{zepMatches[0].Name}'#{zepMatches[0].Index} onto the empty stage");
             return true;
         }
-        if (_spec.NodeName == null || !_spec.WorldMode)
+        if (_spec.World.NodeName == null || !_spec.Kind.WorldMode)
             return true;
-        var matches = WorldBuilder.MatchNodes(state.Gamez, _spec.NodeName);
+        var matches = WorldBuilder.MatchNodes(state.Gamez, _spec.World.NodeName);
         if (matches.Count == 0)
         {
-            var near = WorldBuilder.SuggestNodes(state.Gamez, _spec.NodeName, NodeSuggestCap);
-            Log.Warn("world", $"--node='{_spec.NodeName}' matches no node in {_spec.Chapter}'s gamez ({state.Gamez.Nodes.Count} nodes)");
+            var near = WorldBuilder.SuggestNodes(state.Gamez, _spec.World.NodeName, NodeSuggestCap);
+            Log.Warn("world", $"--node='{_spec.World.NodeName}' matches no node in {_spec.World.Chapter}'s gamez ({state.Gamez.Nodes.Count} nodes)");
             if (near.Count > 0)
             {
-                Log.Warn("world", $"--node= candidates containing '{_spec.NodeName}': {string.Join(", ", near)}");
+                Log.Warn("world", $"--node= candidates containing '{_spec.World.NodeName}': {string.Join(", ", near)}");
             }
             else
             {
-                Log.Warn("world", $"--node= no name in {_spec.Chapter} contains '{_spec.NodeName}' either, run the full world with --debug-names to read names off the objects");
+                Log.Warn("world", $"--node= no name in {_spec.World.Chapter} contains '{_spec.World.NodeName}' either, run the full world with --debug-names to read names off the objects");
             }
             _sessionTextures?.Dispose();
             _sessionTextures = null;
@@ -1644,10 +1852,10 @@ public partial class GameSession : Node3D
         {
             labels.Add($"{m.Name}#{m.Index}");
         }
-        Log.Info("world", $"--node='{_spec.NodeName}' matched {matches.Count} node(s): {string.Join(", ", labels)}");
+        Log.Info("world", $"--node='{_spec.World.NodeName}' matched {matches.Count} node(s): {string.Join(", ", labels)}");
         if (matches.Count > 1)
         {
-            Log.Warn("world", $"--node='{_spec.NodeName}' is ambiguous, building the first ({state.NodeSubtree.Name}#{state.NodeSubtree.Index}); name a unique node or pick by eye from the list above");
+            Log.Warn("world", $"--node='{_spec.World.NodeName}' is ambiguous, building the first ({state.NodeSubtree.Name}#{state.NodeSubtree.Index}); name a unique node or pick by eye from the list above");
         }
         return true;
     }
@@ -1657,7 +1865,7 @@ public partial class GameSession : Node3D
     private void BuildEmptyStage(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.ForceCollision, arena: _spec.Versus);
+        var stage = EmptyStage.Build(collision: _spec.Kind.Fly || _spec.Labs.ForceCollision, arena: _spec.Kind.Versus);
         StartupProfile.Record("world", mark);
         _plane = stage.Root;
         _stageArena = stage.Arena;
@@ -1672,7 +1880,7 @@ public partial class GameSession : Node3D
     private void AttachEmptyStageGrid(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.ForceCollision);
+        var stage = EmptyStage.Build(collision: _spec.Kind.Fly || _spec.Labs.ForceCollision);
         StartupProfile.Record("world", mark);
         _worldRoot!.AddChild(stage.Root);
         state.MeshInstances += stage.MeshInstanceCount;
@@ -1691,14 +1899,14 @@ public partial class GameSession : Node3D
         // clips must join the prewarm set now. ⚠ Prewarm the mission roster's own accents, not the
         // whole voice bank; a mission without a roster prewarms none.
         IReadOnlyCollection<string>? voiceClips = null;
-        if (_spec.Fly && state.NodeSubtree == null
+        if (_spec.Kind.Fly && state.NodeSubtree == null
             && state.SoundDefs is { } voiceDefs && state.SoundGroups is { } voiceGroups)
         {
             // Accents assigned outside the roster (--ai=…:accent=N, the Instant Action actors) join
             // the roster set. Their clips are first reached at runtime too, so an unprewarmed
             // accent would be a silent pilot.
             var extraAccents = new List<int>();
-            if (_spec.AiPlanes is { } aiEntries)
+            if (_spec.Aircraft.AiPlanes is { } aiEntries)
             {
                 foreach (var entry in aiEntries)
                 {
@@ -1719,11 +1927,13 @@ public partial class GameSession : Node3D
             voiceClips = CombatVoice.SessionPrewarmNames(
                 state.Zrdr, state.MissionZrdr, voiceDefs, voiceGroups, extraAccents, seatPilots);
         }
+        RaiseAdvancedVariantsEarly(state);
+        var worldOtherSpan = StartupProfile.Open();
         var session = WorldSession.Build(
             new WorldSession.Options
             {
-                Chapter = _spec.Chapter,
-                Mission = _spec.Mission,
+                Chapter = _spec.World.Chapter,
+                Mission = _spec.World.Mission,
                 Zrdr = state.Zrdr,
                 Interp = state.Data.Interp,
                 MissionZrdr = state.MissionZrdr,
@@ -1743,7 +1953,7 @@ public partial class GameSession : Node3D
                     ? cam.GlobalPosition
                     : Vector3.Zero,
                 // Every pane camera is a 3D audio listener, so the world is heard from the nearest
-                // of them (UI.Boards.SplitScreen). Same set as the rigs, for the debug log's column only.
+                // of them (Display.SplitScreen). Same set as the rigs, for the debug log's column only.
                 ListenerPositions = () =>
                 {
                     if (_rigs.Count == 0)
@@ -1767,13 +1977,13 @@ public partial class GameSession : Node3D
                 // Resolved on the spec: the damage-test census, --collision's overlay and
                 // --debug-damage's collider count all need real bodies in a non-fly harness.
                 Collision = BuildsCollision,
-                DebugAnim = _spec.DebugAnim,
-                AnimLod = _spec.AnimLod,
-                DebugDzPaths = _spec.DebugDzPaths,
-                NoClutter = _spec.NoClutter,
-                DebugClutterFlag = _spec.DebugClutterFlag,
-                HiddenAlpha = _spec.HiddenAlpha,
-                ClutterTemplates = _spec.ClutterTemplates,
+                DebugAnim = _spec.Labs.DebugAnim,
+                AnimLod = _spec.Look.AnimLod,
+                DebugDzPaths = _spec.Labs.DebugDzPaths,
+                NoClutter = _spec.Look.NoClutter,
+                DebugClutterFlag = _spec.Look.DebugClutterFlag,
+                HiddenAlpha = _spec.Look.HiddenAlpha,
+                ClutterTemplates = _spec.Look.ClutterTemplates,
                 // ⚠ Do not set these by hand; they come from LoadArchives's ArchiveIntent. The
                 // textures belong to the session so the runtime keeps a live PufferFactory; the
                 // sounds do not, being a `using` of this build outside the lab.
@@ -1781,13 +1991,15 @@ public partial class GameSession : Node3D
                 SoundsOutliveBuild = state.SoundsOutliveBuild,
                 VoiceClipNames = voiceClips,
                 // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, never
-                // referenced by the anim program, so nothing else would prewarm them (D33).
-                ExtraPrewarmNames = _campaign?.Script.SoundGroupNames(),
+                // referenced by the anim program, so nothing else would prewarm them (D33). A
+                // generated world's train sounds too: a train spawns after the build.
+                ExtraPrewarmNames = state.Gamez.Generated == null ? _campaign?.Script.SoundGroupNames()
+                    : [.. _campaign?.Script.SoundGroupNames() ?? [], Session.Career.Train.RunningSound, Session.Career.Train.DerailSound],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
                 // dispatches only RESET_STATEs and never consults it.
-                AutoStart = !_spec.AnimLab,
-                PlacesCalledTemplates = _spec.AnimLab,
+                AutoStart = !_spec.Kind.AnimLab,
+                PlacesCalledTemplates = _spec.Kind.AnimLab,
                 // The world's dice, RANDOM_WEIGHT verdicts, SOUND_GROUPS picks, crash-debris
                 // scatter, in every mode, not just the lab.
                 RuntimeSeed = Rng.IntSeedFor(Rng.Anim),
@@ -1797,6 +2009,11 @@ public partial class GameSession : Node3D
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
+                ScriptedFilms = _career != null,
+                AdmitAnims = _career == null ? null : _career.GangHull is { } moored ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
+                AdmitFrom = _career is { HookMission: { } mooring }
+                    ? (mooring, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring))
+                    : null,
                 PlanesGamez = state.Data.Planes,
                 CallbackHost = _cutscene != null ? _cutscene.Host : null,
                 // No owner named: the opening cutscene has no triggering human, so the episode is
@@ -1807,6 +2024,7 @@ public partial class GameSession : Node3D
                 FogStateSink = fog => _sky?.TakeFogState(fog),
             },
             state.Gamez, state.Textures, state.Sounds, state.SoundDefs, state.SoundGroups);
+        StartupProfile.Close("world_other", worldOtherSpan);
         _plane = session.Root;
         var builder = session.Builder;
         state.CloudDeck = session.CloudDeck;
@@ -1821,6 +2039,7 @@ public partial class GameSession : Node3D
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
+        _stagedProps = session.StagedProps;
         state.WorldRuntime = session.Runtime;
         _interiorFill = Effects.InteriorFill.Build(state.Gamez, session.Runtime);
         // The mission's craters, which need world colliders both to find the terrain a round struck
@@ -1840,11 +2059,23 @@ public partial class GameSession : Node3D
         state.StagedAircraftMeshes = session.Aircraft?.MeshInstances ?? 0;
         state.Landings = session.Landings;
         state.Pickups = session.Pickups;
+        if (_career != null && state.Gamez?.FindByName("world1") is { HasArea: true } area)
+        {
+            // A win with no hookup ends at the map's edge (CareerDirector.WayOut).
+            _career.MapArea = new Rect2(Mathf.Min(area.AreaLeft, area.AreaRight), Mathf.Min(area.AreaTop, area.AreaBottom),
+                Mathf.Abs(area.AreaRight - area.AreaLeft), Mathf.Abs(area.AreaBottom - area.AreaTop));
+        }
+
         if (_cutscene != null && _landings != null)
         {
             _cutscene.HostDefinitions(session.LandingCutsceneAnims);
             _landings.Bind(session.Runtime, session.Landings, _cutscene, () => _seatRigs);
             _ladder?.Bind(session.Runtime, _cutscene, () => _seatRigs, session.Pickups);
+            if (_career != null)
+            {
+                _career.Mooring.HookArmed = _landings.Armed > 0;
+                Log.Info("core", $"career: {_landings.Armed} hookup row(s) armed on the gang's zeppelin{(_career.Mooring.HookArmed ? "" : ", so no hookup ends this sortie and no ferry fee is charged")}");
+            }
         }
         // The screen wash. Set here rather than inside WorldSession for the same reason the
         // contact mask below is: the overlay is a session-owned surface and WorldSession builds
@@ -1865,7 +2096,8 @@ public partial class GameSession : Node3D
         // Chapter-scoped data, so the --node= partial stage skips it with the rest of the dressing.
         if (state.NodeSubtree == null)
         {
-            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers);
+            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers,
+                _spec.World.GeneratedSeed != null ? () => _career?.Nets ?? Array.Empty<AiNet>() : null);
         }
 
         // --node=: the built subtree's WORLD-frame box. ⚠ Do not read it from GlobalTransform (the
@@ -1901,25 +2133,29 @@ public partial class GameSession : Node3D
         // Map-edge continuation: a rolling window of mirrored terrain tiles that follows the plane
         // past the map boundary. On in --fly and in static weathered views; ⚠ leave it off for
         // plain orbit viewing, which is an honest view of the data.
-        if (_spec.Fly || _spec.Freecam || _spec.SkyZoneExplicit)
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             long edgeMark = StartupProfile.Mark();
             // Block depth is per chapter (A/B'd against the original); --map-edge-block= overrides
             // it, which is why the spec keeps it nullable rather than pre-defaulted.
-            int block = _spec.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.Chapter);
-            _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.MapEdgeRepeat,
-                census: _spec.DumpTileGrid);
+            int block = _spec.Look.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.World.Chapter);
+            _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.Look.MapEdgeRepeat,
+                census: _spec.Probes.DumpTileGrid);
             StartupProfile.Record("edge", edgeMark);
             if (_edgeExtender != null)
             {
                 _plane.AddChild(_edgeExtender);
+                _edgeExtender.SetForest(session.Forest);
+                _edgeExtender.SetWater(session.Water);
                 Log.Info("world", $"map edge: rolling tile window active, block {_edgeExtender.BlockCells} cell(s), {(_edgeExtender.RepeatInsteadOfMirror ? "repeat" : "mirror (NOT what the original does)")}");
             }
 
             if (_probes!.DumpTileGrid(_edgeExtender))
                 return false;
         }
-        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing);
+        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees);
+        if (session.Forest != null)
+            _labs!.BuildForestLab(session.Forest, () => _rigs.Count > 0 ? _rigs[0].Controller?.Mouse : null);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
         // the lens flare over them (src/Launch/SkyStage.cs).
         _sky!.Build(state, builder);
@@ -1947,12 +2183,12 @@ public partial class GameSession : Node3D
         // absent-and-undrawn rule ever reaches a chapter that ships the texture.
         if (builder.UndrawnPolygonCount > 0)
             Log.Info("world", $"undrawn polygons: {builder.UndrawnPolygonCount} dropped (texture absent from game data)");
-        state.What = $"chapter {_spec.Chapter} world";
+        state.What = $"chapter {_spec.World.Chapter} world";
 
         // The animation debugger (--anim-lab): the lab node owns the clock and the
         // transport; the world above is its quiet stage (AutoStart=false, reset states
         // and mission setup applied, nothing playing until A or --play-anim).
-        if (_spec.AnimLab)
+        if (_spec.Kind.AnimLab)
         {
             _labs!.BuildAnimLabStage(state, session, _spawnPicker, _liveryResolver, _masterSeed);
         }
@@ -2032,7 +2268,7 @@ public partial class GameSession : Node3D
         // On the empty stage the session gamez IS planes.zbd (there is no chapter world). ⚠ Unless
         // --zep= grafted a chapter node on: the session gamez is then that chapter's. The aircraft
         // then come from the game data's planes model, as everywhere else.
-        var planesGamez = _spec.EmptyStage && _spec.Zep == null
+        var planesGamez = _spec.World.EmptyStage && _spec.World.Zep == null
             ? state.Gamez
             : state.Data.Planes ?? throw new FileNotFoundException("the game data holds no planes.zbd");
         StartupProfile.Record("gamez", mark);
@@ -2083,6 +2319,7 @@ public partial class GameSession : Node3D
         var padAssignment = _menuPads ?? Pads.AssignPads(_rigs.Count);
         // Ahead of the rigs, because the assembler hands both to the per-pane stunt board.
         _pauseState = new PauseState { Overlay = _wire.Link != null };
+        _worldRoot!.AddChild(new SessionSoundPause(this, _pauseState, _music));
         _boards = new SessionBoards(new SessionBoards.Inputs
         {
             Spec = _spec,
@@ -2100,6 +2337,7 @@ public partial class GameSession : Node3D
             Messages = _paths.Data.Messages,
             Rimage = _paths.Data.Rimage,
             DataRoot = _paths.DataRoot,
+            CareerOrders = _careerOrders,
         });
         var boards = _boards;
         if (_menuPads != null)
@@ -2110,7 +2348,7 @@ public partial class GameSession : Node3D
         // Instant Action: the mission's own scenario key, and the aircraft it forces on every human
         // (src/Session/InstantAction/InstantActionDirector.cs), null for any other launch.
         var iaRt = _iaDirector?.Runtime;
-        string iaScenario = _iaDirector?.Scenario ?? _spec.Scenario;
+        string iaScenario = _iaDirector?.Scenario ?? _spec.World.Scenario;
         string? iaOverride = _iaDirector?.PlayerPlaneOverride();
         // One spawn list for the session; each player takes the next index (wrapping).
         _spawnPicker.ScenarioOverride = iaRt != null ? iaScenario : null;
@@ -2121,10 +2359,20 @@ public partial class GameSession : Node3D
         // A team Dogfight walks its teams' blocks of the whole table instead of the free-for-all's.
         _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec, _wire.Seats);
         // A course flies from its start point alone. The spawn, every rerun and every respawn land
-        // there through the list walk, on the Instant Action start state.
+        // there through the list walk, on the Instant Action start state. A career sortie likewise, a guest in its slot. A generated world
+        // starts over its middle at the biome's altitude: the chapter's own spawns stand on ground the biome may bury.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
+            : _career is { } careerStart ? careerStart.SeatStarts(_seatRigs.Count)
+            : _spec.World.GeneratedBiome is { } startBiome && BiomeProfile.Named(startBiome) is { } over
+                ? new List<SpawnPoint> { new(new Vector3(GeneratedWorld.CentreOf(over).X, over.SpawnAltitude, GeneratedWorld.CentreOf(over).Y), 0f) }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
+
+        // A career seat takes its own entry. The draw above stays, so no later roll moves.
+        if (_career != null)
+        {
+            spawnBase = 0;
+        }
         _spawnPicker.PlanTeams(spawnList, spawnBase);
 
         // The weapons catalogue and stock loadouts, loaded once, and ONE shared projectile pool
@@ -2198,49 +2446,7 @@ public partial class GameSession : Node3D
         StartupProfile.Record("weapon_models", modelMark);
         Log.Info("weapons", $"projectiles: pre-warmed {warmedModels} flyout/impact model(s) in {System.Diagnostics.Stopwatch.GetElapsedTime(modelMark).TotalMilliseconds:0} ms");
 
-        // Stunt run: the mission's danger-zone objectives, positions resolved against this chapter
-        // world's gamez. Parsed once for the session; each player then races an independent copy.
-        StuntMission? stuntZones = null;
-        StuntRace? race = null;
-        CourseVisuals? courseVisuals = null;
-        // An Instant Action stunt_flying mission IS a stunt run: the mission type asks for the
-        // zones, so --stunt is not the tester's flag to remember on an --ia= launch.
-        bool iaStunt = _iaDirector?.IsStuntRun ?? false;
-        bool wantStunt = _spec.Stunt || iaStunt;
-        if (wantStunt && _spec.EmptyStage)
-        {
-            Log.Info("flight", $"--stunt has no danger zones on the empty stage (no mission, no world), flying free");
-        }
-        else if (wantStunt)
-        {
-            stuntZones = _courseRun ?? StuntMission.Load(state.Gamez, state.MissionZrdr, state.Data.Messages);
-            if (_courseRun?.Course is { } course)
-            {
-                // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
-                // cuts and the run cues wait for the roster, which seats every run.
-                courseVisuals = CourseVisuals.Build(course);
-                _worldRoot!.AddChild(courseVisuals);
-            }
-
-            if (stuntZones == null)
-                // Expected for the chapters whose IA1 has no dzones (C1C, C2B), a data
-                // fact, not a fault, so a plain line (log hygiene: no stack traces).
-                Log.Info("flight", $"--stunt: no danger zones for {_spec.Chapter}/{_spec.Mission}, flying free");
-            else
-            {
-                // A network race opens its link here, before the roster, which feeds each local
-                // seat's run through it.
-                _raceDirector = StuntRaceDirector.TryCreate(_spec, stuntZones.TotalCount, new StuntRaceDirector.Field
-                {
-                    SeatRigs = _seatRigs,
-                    Panes = _rigs,
-                    NetSeats = _wire.Seats,
-                }, _wire.WireRace);
-                race = _raceDirector?.Race;
-            }
-            if (stuntZones != null && iaStunt && !_spec.Stunt)
-                Log.Info("flight", $"ia: stunt_flying, {stuntZones.TotalCount} danger zone(s) from {_spec.Chapter}/{_spec.Mission}, the mission type's own objective");
-        }
+        var (stuntZones, race, courseVisuals) = LoadStuntRun(state);
 
         // Dogfight (--vs): built here, before the rigs, for the reason Race is. HumanFlightAdapter
         // binds every pane's VersusStatusLine to this one instance. The score/respawn plumbing that
@@ -2268,12 +2474,16 @@ public partial class GameSession : Node3D
         // ⚠ No --det bypass on this arm, unlike the race arm below: a story mission has one
         // PLAYER_INIT, so the plain walk stacks the whole field on it
         // (docs/architecture.md, ## src/Session/Roster/StartGrid.cs).
-        bool coopCampaign = _spec.CampaignProfile != null && _seatRigs.Count > 1;
+        bool coopCampaign = _spec.World.CampaignProfile != null && _seatRigs.Count > 1;
         // ⚠ Choose the spawn placement ONCE, by picking an implementation here, never by a runtime
         // flag inside one. A --det race stays byte-identical because the shared start is not built.
         // It cannot move up beside new SpawnPicker, which runs before `race` is settled.
-        IFlightStarts flightStarts = coopCampaign ? new StartGrid(_spawnPicker, GroundSampler())
-            : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
+        IFlightStarts flightStarts = coopCampaign
+            ? new StartGrid(_spawnPicker, GroundSampler(), CampaignRosterPlan.AircraftStarts(
+                state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
+                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null,
+                _campaign?.WingmanNode))
+            : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker, GroundSampler())
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden
         // stay byte-identical because no count is ever begun. A race opens on its own count.
@@ -2364,7 +2574,7 @@ public partial class GameSession : Node3D
             PadAssignment = padAssignment,
             PauseState = _pauseState!,
             StuntBoard = boards.BuildSoloStuntBoard,
-            CourseScores = () => ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway),
+            CourseScores = () => ScoreStore.ForSession(_spec.World.ScoresPath, _spec.ScoresThrowaway),
             ToggleGraphicsMode = _toggleGraphicsMode,
             CycleHudMode = CycleHudMode,
             EditHudLayout = OpenHudLayoutEditor,
@@ -2381,10 +2591,18 @@ public partial class GameSession : Node3D
             Rigs = _seatRigs,
             InstantActionPlayerPlaneNode = iaOverride,
             InstantActionActive = iaRt != null,
-            Coop = _spec.Coop,
+            // A networked career sortie seats every human on the player's team, as campaign co-op does.
+            Coop = _spec.Match.Coop || (_spec.World.Career && _wire.Link != null),
             SmokeScreens = _smokeScreens,
         };
-        var flightRoster = new FlightRoster(FlightRosterPolicy.From(_spec, _spyglassOn), _liveryResolver,
+        // A guest's roster arrives only in StartSession, so the co-op guests are folded in here.
+        var rosterSpec = _wire.Link != null ? _spec.WithCoopGuests(_wire.Seats) : _spec;
+        if (rosterSpec.Match.CoopGuests > 0)
+        {
+            Log.Info("core", $"co-op: enemy aircraft hulls x{Flight.Hangar.Difficulty.CoopGuestFactor(rosterSpec.Match.CoopGuests):0.0#} for {rosterSpec.Match.CoopGuests} guest(s)");
+        }
+
+        var flightRoster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn), _liveryResolver,
             _worldEffectsFactory, _worldRoot!, aircraftResources, worldBindings, humanBindings,
             flightStarts);
         var rosterBuild = flightRoster.BuildPlayers(_seatRigs);
@@ -2406,19 +2624,21 @@ public partial class GameSession : Node3D
         {
             Campaign = _campaign,
             InstantAction = _iaDirector?.Runtime,
-            Teamed = VersusDirector.SeatTeams(_spec, _wire.Seats) != null,
+            Teamed = VersusDirector.SeatTeams(_spec.Kind, _wire.Seats) != null,
             World = state.WorldRuntime,
+            Wingmen = _career != null || _legends != null ? CareerWingmen : null,
         }, RestartOffered ? Rerun : null);
         BuildCockpitPasses();
         FollowSpyglassSun();
 
         // Damage lab in flight (F19), bound to P1's real damage (src/Launch/InspectionLabs.cs).
-        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec, 0)));
+        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)),
+            () => _career?.GangFlight.RepairCaptain());
 
         // --canopy-holes= gives struck glass from the spawn frame on. A scripted cockpit shot need
         // not wait on an AI burst and a 0.3 draw. Every human pane, a splitscreen canopy being per
         // pilot, and through the cue's own ledger, so a later round picks up where this left off.
-        if (_spec.CanopyHoles is { } holes)
+        if (_spec.Aircraft.CanopyHoles is { } holes)
         {
             foreach (var rig in _rigs)
             {
@@ -2437,7 +2657,7 @@ public partial class GameSession : Node3D
         if (_raceDirector is { } raceDirector)
         {
             var zoneNames = stuntZones!.Zones.Select(z => z.Description).ToList();
-            string context = $"{_spec.Chapter}   ·   {PlaneRoster.Humanize(_spec.Scenario)}";
+            string context = $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}";
             raceDirector.Wire(new StuntRaceDirector.WireInputs
             {
                 FirstCount = firstCount,
@@ -2447,6 +2667,8 @@ public partial class GameSession : Node3D
                     role.Guest ? StuntRaceBoard.WaitingForHost : null),
                 WorldRoot = _worldRoot!,
                 SpectatorCameras = _spectatorCameras,
+                // Read at the handoff: the world link is wired after the race.
+                SeatPresence = (seat, inPlay) => _wire.World?.SendSeatPresence(seat, inPlay),
             });
         }
 
@@ -2458,30 +2680,25 @@ public partial class GameSession : Node3D
             // word (NetFlight.LandsOnScores), which already decided whether this landing is set.
             var toScores = LandsInMenu ? _versusLobbyLanding : null;
 
-            // A local match's board waits out the end's hold, so its end lines are read first. A
-            // network board rises on the end itself.
-            bool held = _wire.Link == null;
-
             // The match's shared board, its R the director's rematch, its winner the end line's. A
             // guest's board says why it offers no Restart, except in Zeppelin vs Zeppelin, where each
-            // machine's own Restart takes it to the lobby.
+            // machine's own Restart takes it to the lobby. Every board waits out the end's hold.
             var board = toScores == null
-                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.Chapter}   ·   {PlaneRoster.Humanize(_spec.Scenario)}",
+                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.World.Chapter}   ·   {PlaneRoster.ScenarioLabel(_spec.World.Scenario)}",
                     dogfight.Restart,
-                    dogfight.RematchIsTheHosts && _spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
-                    () => dogfight.DecidedWinner,
-                    held)
+                    dogfight.RematchIsTheHosts && _spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
+                    () => dogfight.DecidedWinner)
                 : null;
             dogfight.Wire(new VersusDirector.WireInputs
             {
                 Spawns = _spawnPicker,
                 SpawnList = spawnList,
                 SpawnBase = spawnBase,
-                SpawnListName = _spawnPicker.ScenarioOverride ?? _spec.Scenario,
+                SpawnListName = _spawnPicker.ScenarioOverride ?? _spec.World.Scenario,
                 ReportDeath = _wire.ReportDeath,
                 ToLobby = _menuDriven ? _exitSession : null,
                 LandOnScores = toScores,
-                RaiseBoard = held && board != null ? board.Raise : null,
+                RaiseBoard = board == null ? null : board.Raise,
             });
         }
 
@@ -2502,15 +2719,15 @@ public partial class GameSession : Node3D
 
         // --incoming: the incoming-fire test rig, a phantom shooter on every pilot's six, so both
         // cues and the shield are reachable with one player, no AI gunner needed.
-        if (_spec.IncomingPass is float incomingPass)
+        if (_spec.Aircraft.IncomingPass is float incomingPass)
         {
-            var incoming = new IncomingFire(projectiles, weaponDefs, incomingPass, _spec.IncomingWeapon);
+            var incoming = new IncomingFire(projectiles, weaponDefs, incomingPass, _spec.Aircraft.IncomingWeapon);
             foreach (var rig in _rigs)
                 if (rig.Controller != null)
                     incoming.AddTarget(rig.Controller);
             _worldRoot!.AddChild(incoming);
             _incomingFire = incoming;
-            Log.Info("weapons", $"--incoming: rounds {incomingPass:0.0} m off every player's track{(_spec.IncomingWeapon != null ? $" ({_spec.IncomingWeapon})" : " (their own gun)")}");
+            Log.Info("weapons", $"--incoming: rounds {incomingPass:0.0} m off every player's track{(_spec.Aircraft.IncomingWeapon != null ? $" ({_spec.Aircraft.IncomingWeapon})" : " (their own gun)")}");
         }
 
         // The roster shares the session data the human field was built from, so later AI spawns
@@ -2567,47 +2784,32 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
-        // The campaign's roster build, at the same point and for the same reason: every block is
-        // placed against the built human field, and the leader pass names the player rig.
-        if (_campaign is { } campaignRoster)
+        // An exhibition flies the world's danger zones, read off this world's gamez.
+        if (_career?.Mission.Job == JobType.Exhibition && state.Gamez is { } showWorld
+            && StuntMission.Load(showWorld, state.MissionZrdr, state.Data.Messages) is { } show)
         {
-            int grafted = 0;
-            var surfaceVehicles = EnsureSurfaceVehicles(state);
-            state.What += campaignRoster.BuildRoster(new CampaignDirector.RosterInputs
-            {
-                SpawnSurface = surfaceVehicles != null
-                    ? (plan, pos, forward) => surfaceVehicles.Spawn(plan, pos, forward)
-                    : null,
-                ChapterZrdr = worldBindings.ChapterZrdr,
-                MissionZrdr = state.MissionZrdr,
-                Zrdr = state.Zrdr,
-                MinAiActiveDist = voices.MinAiActiveDist(),
-                Player = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
-                PlayerAirframe = flightRoster.FlyingAirframeOf(0),
-                NetTrailers = netTrailers,
-                FindNodes = worldBindings.WorldRuntime is { } rosterWorld
-                    ? name => rosterWorld.FindNodes(name)
-                    : null,
-                Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(
-                    CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
-                AttachMarkers = state.WorldRuntime is { } markerWorld
-                    && state.WorldScene is { } markerScene && state.Gamez is { } markerGamez
-                    ? (block, rig) => grafted +=
-                        RosterMarkers.Attach(markerGamez, markerScene, markerWorld, block, rig)
-                    : null,
-                RegisterVoice = voices.RegisterAi,
-                Rng = Rng.NewSystemRandom(Rng.Ai),
-            });
-            // ⚠ The first bind ran before any roster rig existed, so a row whose approach node the
-            // graft above has just created was dropped there. Re-bound here, and only when
-            // something was grafted, so a mission that adds nothing keeps one bind and one log line.
-            if (grafted > 0 && _landings != null && _cutscene != null
-                && state.WorldRuntime is { } landingWorld && state.Landings is { } landingRows)
-            {
-                _landings.Bind(landingWorld, landingRows, _cutscene, () => _seatRigs);
-                _ladder?.Bind(landingWorld, _cutscene, () => _seatRigs, state.Pickups);
-            }
+            _career.FlyZones(show);
         }
+
+        // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
+        if (_career is { } careerActors)
+        {
+            state.What += careerActors.BuildActors(new InstantActionDirector.ActorBuildInputs
+            {
+                Rigs = _rigs,
+                Zrdr = state.Zrdr,
+                Messages = state.Data.Messages,
+                LiveryResolver = _liveryResolver,
+                NetTrailers = netTrailers,
+                Spawn = flightRoster.SpawnAi,
+                RegisterVoice = voices.RegisterAi,
+            });
+        }
+        if (_campaign != null)
+        {
+            BuildCampaignRoster(state, _campaign, flightRoster, voices, netTrailers);
+        }
+
         // After every roster build, because a staged prop's livery is the one its own aeroplane's
         // rig resolved and that rig does not exist earlier.
         PaintStagedAircraft(state);
@@ -2633,13 +2835,21 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
-        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs);
+        // Our own cargo hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
+        if (_career?.Hulls.Any(h => h.Def.Node == Session.Career.CargoHull.Node) == true && state.WorldRuntime is { } hullWorld && _worldRoot != null)
+        {
+            // A client's hull wears its employer's colours, a raid's transport its owner's, the contract's target.
+            string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
+            var factions = Session.Career.Factions.Shipped;
+            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, factions.Of(owner) is { } flies ? flies with { Paint = factions.PaintOf(owner) } : null, _sessionTextures, _career.Contract.Seed);
+        }
+        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched
         // nodes feed the turret arm inside the emplacement block below.
         var iaZepTurretSwitch = _iaDirector != null && worldBindings.WorldRuntime is { } iaZepWorld
-            ? _iaDirector.SwitchZeppelins(iaZepWorld, _zeppelins, _spec.Chapter)
+            ? _iaDirector.SwitchZeppelins(iaZepWorld, _zeppelins, _spec.World.Chapter)
             : new List<(Node3D Node, bool Objective, string Name)>();
 
         // --generators: the mission's egen enemy generators, spawning through the roster. An
@@ -2681,56 +2891,21 @@ public partial class GameSession : Node3D
         // up, which is why it sits after the emplacement block rather than with the other
         // directors. It builds no node of its own.
         _worldRuntime = state.WorldRuntime;
+        // The career sortie's targets, copied once the world's own emplacements stand so their flak
+        // is adopted beside them. Then its objectives go up and the captain's loss is wired.
+        if (_career is { } careerTargets)
+        {
+            state.What += careerTargets.Site.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
+                _turretEmplacements, new GodotWorldQuery(_worldRoot!), _vegetation?.CanopyClumps);
+            careerTargets.Begin(_projectiles, state.WorldRuntime);
+        }
+
         // Loaded before the graph is armed rather than with the readouts below: a SET_HELP_LABEL
         // write reaches a marker-carrying aircraft through the director, which needs the table.
         var objectiveMessages = _campaign != null ? state.Data.Messages : null;
-        _campaign?.Attach(new CampaignDirector.WorldInputs
+        if (_campaign != null)
         {
-            Runtime = state.WorldRuntime,
-            Turrets = _turretEmplacements,
-            Generators = _generators,
-            Zeppelins = _zeppelins,
-            SurfaceVehicles = _surfaceVehicles,
-            // The campaign's danger-zone gates are chapter-world geometry, so the
-            // tracker needs the built gamez to resolve its dzpathN subtrees.
-            Gamez = state.Gamez,
-            Strings = objectiveMessages,
-            Sounds = state.WorldRuntime?.Sounds,
-            Projectiles = _projectiles,
-            ListenerPosition = () => _rigs.Count > 0 && _rigs[0].Controller is { } pilot
-                ? pilot.WorldPosition
-                : Vector3.Zero,
-            PlayerAircraft = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
-            // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
-            // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
-            PlayerPane = landed => _rigs.Count != 0
-                && (_rigs[0].Controller?.Photograph is { } eye && DangerZonePhotograph.Drawable
-                    ? eye.Request(landed)
-                    : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
-            Humans = HumanAircraft,
-            Aircraft = AllAircraft,
-            // The flight's Danger Zone praise (id 15), elected on P1's team. The original raises
-            // it in the zone's completion routine, for the local player's vehicle alone.
-            DangerZoneSpoken = () =>
-            {
-                if (voices.Voice is { } voice && _rigs.Count > 0 && _rigs[0].Controller is { } flown)
-                {
-                    voice.DangerZoneCompleted(flown);
-                }
-            },
-            BeginSpectate = BeginCampaignSpectate,
-            Rng = Rng.NewSystemRandom(Rng.Ai),
-        });
-        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Photograph is { } photo)
-        {
-            photo.Warm();
-        }
-
-        // The launch hook's CALLBACK codes, taken after the generator runtime's own bind so the
-        // director sits ahead of it and the rest of the chain still answers everything else.
-        if (state.WorldRuntime is { } callbackRuntime)
-        {
-            _campaign?.BindCallbackHost(callbackRuntime);
+            AttachCampaign(state, _campaign, voices, objectiveMessages);
         }
 
         _wire.WireDirector(_campaign, _worldRuntime);
@@ -2743,6 +2918,14 @@ public partial class GameSession : Node3D
             AiPlanes = () => AiPlanes,
             Voice = voices.Voice,
         });
+        if (_career != null && _wire.World is { } careerWorld)
+        {
+            careerWorld.CareerWord = _career.TakeWord;
+        }
+        else if (_legends != null && _wire.World is { } legendsWorld)
+        {
+            legendsWorld.CareerWord = _legends.TakeWord;
+        }
         // Zeppelin vs Zeppelin, once the hulls, their pools and the world's wire stand.
         _dogfight?.WireZeppelinVersus(new VersusDirector.ZeppelinVersusWireInputs
         {
@@ -2777,18 +2960,173 @@ public partial class GameSession : Node3D
             Stunting = stuntZones != null,
             Dogfight = _dogfight,
             StageArena = _stageArena,
+            Career = _career,
         });
 
         if (_rigs.Count > 1)
         {
             var flown = new List<string>(_rigs.Count);
             for (int pi = 0; pi < _rigs.Count; pi++)
-                flown.Add($"P{pi + 1} '{iaOverride ?? HumanFieldPlanes.PlaneFor(_spec, pi)}'");
+                flown.Add($"P{pi + 1} '{iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, pi)}'");
             state.What += $" + splitscreen {string.Join(", ", flown)}";
         }
         else
         {
-            state.What += $" + '{iaOverride ?? _spec.PlaneName}' flying";
+            state.What += $" + '{iaOverride ?? _spec.Aircraft.PlaneName}' flying";
+        }
+    }
+
+    // The session's stunt course or race, null where the flight has none, and the course's drawn gates.
+    private (StuntMission? Zones, StuntRace? Race, CourseVisuals? Visuals) LoadStuntRun(BuildState state)
+    {
+        // Stunt run: the mission's danger-zone objectives, positions resolved against this chapter
+        // world's gamez. Parsed once for the session; each player then races an independent copy.
+        StuntMission? stuntZones = null;
+        StuntRace? race = null;
+        CourseVisuals? courseVisuals = null;
+        // An Instant Action stunt_flying mission IS a stunt run. The mission type asks for the
+        // zones, so an --ia= launch needs no --stunt.
+        bool iaStunt = _iaDirector?.IsStuntRun ?? false;
+        bool wantStunt = _spec.Kind.Stunt || iaStunt;
+        if (wantStunt && _spec.World.EmptyStage)
+        {
+            Log.Info("flight", $"--stunt has no danger zones on the empty stage (no mission, no world), flying free");
+        }
+        else if (wantStunt)
+        {
+            stuntZones = _courseRun ?? StuntMission.Load(state.Gamez, state.MissionZrdr, state.Data.Messages);
+            if (_courseRun?.Course is { } course)
+            {
+                // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
+                // cuts and the run cues wait for the roster, which seats every run.
+                courseVisuals = CourseVisuals.Build(course);
+                _worldRoot!.AddChild(courseVisuals);
+            }
+
+            if (stuntZones == null)
+                // Expected for the chapters whose IA1 has no dzones (C1C, C2B). It is a data
+                // fact, not a fault, so a plain line with no stack trace.
+                Log.Info("flight", $"--stunt: no danger zones for {_spec.World.Chapter}/{_spec.World.Mission}, flying free");
+            else
+            {
+                // A network race opens its link here, before the roster, which feeds each local
+                // seat's run through it.
+                _raceDirector = StuntRaceDirector.TryCreate(_spec, stuntZones.TotalCount, new StuntRaceDirector.Field
+                {
+                    SeatRigs = _seatRigs,
+                    Panes = _rigs,
+                    NetSeats = _wire.Seats,
+                }, _wire.WireRace, laps: stuntZones.Course?.Laps ?? 1);
+                race = _raceDirector?.Race;
+            }
+            if (stuntZones != null && iaStunt && !_spec.Kind.Stunt)
+                Log.Info("flight", $"ia: stunt_flying, {stuntZones.TotalCount} danger zone(s) from {_spec.World.Chapter}/{_spec.World.Mission}, the mission type's own objective");
+        }
+
+        return (stuntZones, race, courseVisuals);
+    }
+
+    // The campaign's roster build, after the human field: every block is placed against it, and the
+    // leader pass names the player rig.
+    private void BuildCampaignRoster(BuildState state, CampaignDirector campaignRoster, FlightRoster flightRoster,
+        SessionVoices voices, NetTrailerTargets netTrailers)
+    {
+        int grafted = 0;
+        var surfaceVehicles = EnsureSurfaceVehicles(state);
+        state.What += campaignRoster.BuildRoster(new CampaignDirector.RosterInputs
+        {
+            SpawnSurface = surfaceVehicles != null
+                ? (plan, pos, forward) => surfaceVehicles.Spawn(plan, pos, forward)
+                : null,
+            ChapterZrdr = state.ChapterZrdr,
+            MissionZrdr = state.MissionZrdr,
+            Zrdr = state.Zrdr,
+            MinAiActiveDist = voices.MinAiActiveDist(),
+            Player = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
+            PlayerAirframe = flightRoster.FlyingAirframeOf(0),
+            NetTrailers = netTrailers,
+            FindNodes = state.WorldRuntime is { } rosterWorld
+                ? name => rosterWorld.FindNodes(name)
+                : null,
+            Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(
+                CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
+            AttachMarkers = state.WorldRuntime is { } markerWorld
+                && state.WorldScene is { } markerScene && state.Gamez is { } markerGamez
+                ? (block, rig) => grafted +=
+                    RosterMarkers.Attach(markerGamez, markerScene, markerWorld, block, rig)
+                : null,
+            RegisterVoice = voices.RegisterAi,
+            Rng = Rng.NewSystemRandom(Rng.Ai),
+        });
+        // ⚠ The first bind ran before any roster rig existed, so a row whose approach node the
+        // graft above has just created was dropped there. Re-bound here, and only when
+        // something was grafted, so a mission that adds nothing keeps one bind and one log line.
+        if (grafted > 0 && _landings != null && _cutscene != null
+            && state.WorldRuntime is { } landingWorld && state.Landings is { } landingRows)
+        {
+            _landings.Bind(landingWorld, landingRows, _cutscene, () => _seatRigs);
+            _ladder?.Bind(landingWorld, _cutscene, () => _seatRigs, state.Pickups);
+        }
+    }
+
+    // Hands the campaign's objectives graph every runtime a directive can touch, and the launch hook's callbacks.
+    private void AttachCampaign(BuildState state, CampaignDirector campaign, SessionVoices voices, Messages? objectiveMessages)
+    {
+        campaign.Attach(new CampaignDirector.WorldInputs
+        {
+            Runtime = state.WorldRuntime,
+            Turrets = _turretEmplacements,
+            Generators = _generators,
+            Zeppelins = _zeppelins,
+            SurfaceVehicles = _surfaceVehicles,
+            // The campaign's danger-zone gates are chapter-world geometry, so the
+            // tracker needs the built gamez to resolve its dzpathN subtrees.
+            Gamez = state.Gamez,
+            Strings = objectiveMessages,
+            Sounds = state.WorldRuntime?.Sounds,
+            Projectiles = _projectiles,
+            ListenerPosition = () => _rigs.Count > 0 && _rigs[0].Controller is { } pilot
+                ? pilot.WorldPosition
+                : Vector3.Zero,
+            PlayerAircraft = () => _rigs.Count > 0 ? _rigs[0].Controller : null,
+            // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
+            // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
+            PlayerPane = landed => _rigs.Count != 0
+                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
+                    ? eye.Request(landed)
+                    : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
+            Humans = HumanAircraft,
+            Aircraft = AllAircraft,
+            // The flight's Danger Zone praise (id 15), elected on P1's team. The original raises
+            // it in the zone's completion routine, for the local player's vehicle alone.
+            DangerZoneSpoken = () =>
+            {
+                if (voices.Voice is { } voice && _rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    voice.DangerZoneCompleted(flown);
+                }
+            },
+            // The camera's shutter, on P1's own-ship audio: the photograph is always P1's.
+            DangerZoneCamera = () =>
+            {
+                if (_rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    flown.Presentation.Audio?.OnDangerZoneCamera();
+                }
+            },
+            BeginSpectate = BeginCampaignSpectate,
+            Rng = Rng.NewSystemRandom(Rng.Ai),
+        });
+        if (campaign.HasDangerZones && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
+        {
+            photo.Warm();
+        }
+
+        // The launch hook's CALLBACK codes, taken after the generator runtime's own bind so the
+        // director sits ahead of it. The rest of the chain still answers everything else.
+        if (state.WorldRuntime is { } callbackRuntime)
+        {
+            campaign.BindCallbackHost(callbackRuntime);
         }
     }
 
@@ -2812,7 +3150,7 @@ public partial class GameSession : Node3D
             if (block != null && _campaign is { } director
                 && director.Roster.TryGetValue(block, out var rig))
             {
-                scheme = rig.Scheme;
+                scheme = rig.Presentation.Scheme;
             }
             else if (def != null)
             {
@@ -2873,7 +3211,18 @@ public partial class GameSession : Node3D
         if (_terrainShadow == null)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath);
+            // A mesh under a destructible pool's anchor heads or belongs to a group that can be shot away.
+            var anchors = _worldRuntime?.Destructibles.All.Select(i => i.Anchor.GetInstanceId()).ToHashSet() ?? new HashSet<ulong>();
+            bool Destructible(Node n)
+            {
+                for (Node? p = n; p != null; p = p.GetParent())
+                {
+                    if (anchors.Contains(p.GetInstanceId()))
+                        return true;
+                }
+                return false;
+            }
+            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.Look.TerrainShadowPath, Destructible);
             if (_terrainShadow == null)
             {
                 Log.Info("world", $"terrain shadow: no shadowless ground, not baked");
@@ -2908,10 +3257,11 @@ public partial class GameSession : Node3D
         var (authored, source) = Effects.CloudShadowPattern.ChooseDrift(ceiling, wind);
         var band = weather.Mission is { HasCloudBand: true } banded ? new Vector2(banded.CloudBottom, banded.CloudTop) : Vector2.Zero;
         _cloudShadow = Effects.CloudShadow.Create(authored, source, cloudy, weather.NightApplied,
-            Effects.CloudShadowChapters.Load(), _spec.Chapter, band);
+            Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
+        _cloudShadow.PatternStands = weather.Mission?.CloudLayer != null;
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
-        Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.Chapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
+        Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
     }
 
     // The volumetric clouds, over a full weathered world alone. They hide the deck, the cloud field
@@ -2948,7 +3298,7 @@ public partial class GameSession : Node3D
     // the mission shows.
     private void BuildWorldMerge(BuildState state)
     {
-        if (!_spec.Fly || state.NodeSubtree != null || _plane == null || _worldScene == null)
+        if (!_spec.Kind.Fly || state.NodeSubtree != null || _plane == null || _worldScene == null)
             return;
         var parked = _unplacedWatch;
         _worldMerge = new Mech3.WorldMerge(_plane, _worldScene, state.WorldRuntime,
@@ -2976,7 +3326,7 @@ public partial class GameSession : Node3D
         // Only the static views frame their subject; flight and the spectator camera (both
         // --freecam and --anim-lab) place their own eye (FrameCamera would yank the freecam back
         // to the world's AABB orbit).
-        if (!_spec.Fly && !_spec.Freecam && !_spec.AnimLab)
+        if (!_spec.Kind.Fly && !_spec.Kind.Freecam && !_spec.Kind.AnimLab)
             FrameCamera(state.NodeAabb);
 
         _labs!.BuildOverlays(state, _plane, _rigs, _edgeExtender);
@@ -2992,45 +3342,34 @@ public partial class GameSession : Node3D
             : null;
     }
 
-    // The production ground sampler StartGrid probes its slots with: the world height under a point,
+    // The production ground sampler StartGrid samples its slots with: the world height under a point,
     // or null when the physics space answered nothing.
     // ⚠ Report null, never a fabricated height: the anchor is an authored, flyable point, and a
-    // made-up correction would move a race field for no reason. This is the only place that knows
-    // what an empty probe means. The warning below is a tripwire for a changed build order, not a
-    // description of what happens today.
+    // made-up correction would move a field for no reason. This is the only place that knows
+    // what an empty ray means. The warning below fires over open water, which has no collider,
+    // and is a tripwire for a changed build order over land.
     private Func<Vector3, float?> GroundSampler()
     {
-        // The probe column starts above the slot, so one fanned into a hillside finds the surface
-        // rather than the terrain it is buried in. Generous on purpose: this runs a few times at
-        // build, not per frame.
-        const float ProbeAbove = 2000f;
-        const float ProbeBelow = 20000f;
-
         bool warned = false;
+        var world = new GodotWorldQuery(this);
         return at =>
         {
-            if (GetWorld3D()?.DirectSpaceState is { } space)
+            if (StartGrid.GroundUnder(world, at) is { } y)
             {
-                // ⚠ World, NOT WorldAndAircraft: a placement pick stays blind to planes, or a later
-                // caller probing while the field is airborne would stack a slot on an aircraft.
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                    at + (Vector3.Up * ProbeAbove), at - (Vector3.Up * ProbeBelow),
-                    CollisionLayers.World));
-                if (hit.Count > 0)
-                    return ((Vector3)hit["position"]).Y;
+                return y;
             }
 
             if (!warned)
             {
                 warned = true;
-                Log.Warn("flight", $"grid ground probe found nothing under a slot (probe {ProbeAbove:0}m up / {ProbeBelow:0}m down, mask=World). Measured, this does not happen at session build, so suspect the probe ran before the world stage was added rather than an empty map; the field keeps the spawn data's own altitude. Reported once per session.");
+                Log.Warn("flight", $"grid ground probe found nothing under a slot (mask=World). Open water carries no collider, so a field over the sea misses by design; over land, suspect the probe ran before the world stage was added; the field keeps the spawn data's own altitude. Reported once per session.");
             }
             return null;
         };
     }
 
     // Every player's own position: the flown aircraft where a rig has a bound FlightController,
-    // that rig's camera otherwise. ⚠ One shared snapshot behind both PlayerPositions consumers, so
+    // that rig's camera otherwise. A spectating pane reads its camera, the watcher's ear. ⚠ One shared snapshot behind both PlayerPositions consumers, so
     // EXECUTION_BY_RANGE and PLAYER_RANGE cannot answer "who is nearest" differently.
     private IReadOnlyList<Vector3> PlayerPositionsSnapshot()
     {
@@ -3042,7 +3381,7 @@ public partial class GameSession : Node3D
         if (_rigs.Count == 0)
             _playerPositions[0] = _camera!.GlobalPosition;
         for (int i = 0; i < _rigs.Count; i++)
-            _playerPositions[i] = _rigs[i].Controller is { } fc
+            _playerPositions[i] = _rigs[i].Controller is { Spectating: false } fc
                 ? fc.GlobalPosition
                 : _rigs[i].Camera.GlobalPosition;
         return _playerPositions;
@@ -3101,8 +3440,8 @@ public partial class GameSession : Node3D
             }
 
             if (@event is InputEventJoypadButton pad
-                ? pilot.PadDevices != null && System.Array.IndexOf(pilot.PadDevices, pad.Device) >= 0
-                : pilot.UseKeyboard)
+                ? pilot.Seat.PadDevices != null && System.Array.IndexOf(pilot.Seat.PadDevices, pad.Device) >= 0
+                : pilot.Seat.UseKeyboard)
             {
                 return rig.Index;
             }
@@ -3194,16 +3533,15 @@ public partial class GameSession : Node3D
     // whiteout, the flare and the director are all built later than this.
     private void BuildHeadQuads()
     {
-        var quads = UI.Boards.HeadLockedQuads.Build();
+        var quads = Display.HeadLockedQuads.Build();
         _worldRoot!.AddChild(quads);
         var clear = new Color(0f, 0f, 0f, 0f);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.Whiteout,
-            () => _rigs.Count > 0 ? UI.Boards.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.MissionEndFade,
-            () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? 0f));
-        _headQuads = quads;
+        quads.Follow(Display.HeadLockedQuads.Tier.Whiteout,
+            () => _rigs.Count > 0 ? Display.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.MissionEndFade,
+            () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? _career?.LeavingFade ?? 0f));
         Log.Info("flight", $"stereo: whiteout, flash, sun wash and mission-end fade drawn as head-locked quads");
     }
 
@@ -3242,7 +3580,7 @@ public partial class GameSession : Node3D
         {
             if (rig.Controller is not { } controller)
                 continue;
-            var streaks = controller.WindStreaks;
+            var streaks = controller.Presentation.WindStreaks;
             if (!GraphicsMode.Enhanced)
             {
                 streaks?.GetParent()?.RemoveChild(streaks);
@@ -3252,7 +3590,7 @@ public partial class GameSession : Node3D
             {
                 if (rig.VisualLayer != 0)
                     SplitScreen.SetVisualLayer(created, rig.VisualLayer);
-                controller.WindStreaks = streaks = created;
+                controller.Presentation.WindStreaks = streaks = created;
             }
             if (streaks != null && !streaks.IsInsideTree())
                 _worldRoot!.AddChild(streaks);
@@ -3288,7 +3626,7 @@ public partial class GameSession : Node3D
     // replaces the pass as well (ReseatCockpitPass).
     private void BuildCockpitPasses()
     {
-        if (!Flight.Hud.CockpitOverlay.InteriorInPass(_spec.CockpitPass, Flight.Hud.XrCockpit.Live))
+        if (!Flight.Hud.CockpitOverlay.InteriorInPass(_spec.Look.CockpitPass, Flight.Hud.XrCockpit.Live))
         {
             return;
         }
@@ -3327,9 +3665,23 @@ public partial class GameSession : Node3D
     // bookkeeping and anything else per-plane.
     private void Rerun()
     {
-        if (_iaDirector != null || _campaign != null)
+        // A career sortie's restart throws the attempt away: the session is freed without an ending,
+        // so nothing reaches the career and the contract stays taken.
+        if (_iaDirector != null || _campaign != null || _career != null)
         {
             _restartSession();
+            return;
+        }
+
+        // A career air race is a career sortie too: never a new window in place with its stake pending. The race board's and
+        // the auto-rematch's Restart reach here ungated, so the second-chances refusal is checked again.
+        if (_spec.World.CareerRace is { } secondChances)
+        {
+            if (secondChances)
+            {
+                _restartSession();
+            }
+
             return;
         }
         if (_raceDirector is { } race)
@@ -3364,11 +3716,11 @@ public partial class GameSession : Node3D
         foreach (var pane in _rigs)
         {
             if (pane.Controller != null)
-                pane.Controller.DebugHoldScores = _spec.DebugScores;
+                pane.Controller.Modes.DebugHoldScores = _spec.Labs.DebugScores;
             ScoresOverlay.Attach(pane, source);
         }
 
-        Log.Info("flight", $"display scores: {_rigs.Count} pane(s), the original's HUD text{(_spec.DebugScores ? ", held by --debug-scores" : "")}");
+        Log.Info("flight", $"display scores: {_rigs.Count} pane(s), the original's HUD text{(_spec.Labs.DebugScores ? ", held by --debug-scores" : "")}");
     }
 
     // Frames the parked plane in the orbit view. ⚠ --lookat is a POINT and is used verbatim;
@@ -3379,11 +3731,11 @@ public partial class GameSession : Node3D
         // ⚠ Use the --node= stage's own box, measured before the labs joined the subtree: MeshLab
         // parks empty overlay meshes at the session origin, and a merge over the live tree would
         // stretch a distant subtree's box back to them.
-        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!);
-        var pivot = _spec.LookAt;
-        if (pivot == null && _spec.CamDir is { } dir)
+        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!, drawnOnly: true);
+        var pivot = _spec.Placement.LookAt;
+        if (pivot == null && _spec.Placement.CamDir is { } dir)
         {
-            if (_spec.CamPos is { } eye)
+            if (_spec.Placement.CamPos is { } eye)
             {
                 float ahead = Mathf.Max((aabb.GetCenter() - eye).Dot(dir), MinOrbitRadius);
                 pivot = eye + dir * ahead;
@@ -3398,7 +3750,7 @@ public partial class GameSession : Node3D
                 Log.Info("core", $"orbit pivot from --direction: subject centre, eye swung to the aim");
             }
         }
-        _orbit.Frame(aabb, _spec.CamPos, pivot);
+        _orbit.Frame(aabb, _spec.Placement.CamPos, pivot);
     }
 
     // The mission-script host's airframe swap (callback codes 965 to 967). The episode owner's rig,
@@ -3416,10 +3768,16 @@ public partial class GameSession : Node3D
 
         var owner = order.Owner ?? _rigs[0];
         var outgoingPass = owner.Controller?.Dressing.Pass;
+        if (ReferenceEquals(owner, _rigs[0]))
+        {
+            // Before the rebuild frees the gang plane's aircraft.
+            _legends?.Swapped(order.Airframe.Code);
+        }
+
         try
         {
             var result = _flightRoster.RunSwap(owner, order,
-                AirframeHandover.Resolves(_spec.Chapter, _spec.Mission));
+                AirframeHandover.Resolves(_spec.World.Chapter, _spec.World.Mission));
             _wire.RewireSeat(owner, SkipSwapRewire);
 
             return result;
@@ -3468,6 +3826,57 @@ public partial class GameSession : Node3D
         }
     }
 
+    // A career relaunch (Relaunch.SwapCaptain): the mission swap's rebuild of the captain's
+    // seat at the wreck, on the spare's own build, paint and fit. Null when it fails.
+    private FlightController? SwapCareerCaptain(CareerSeatSpec seat)
+    {
+        if (_flightRoster == null || _rigs.Count == 0 || _rigs[0].Controller == null)
+        {
+            return null;
+        }
+
+        var outgoingPass = _rigs[0].Controller?.Dressing.Pass;
+        try
+        {
+            var plane = _flightRoster.SwapPlayerAirframe(_rigs[0], Flight.Hangar.StockAirframes.Node(seat.Build.Airframe),
+                shippedSkins: seat.ShippedSkins, build: seat.Build, fit: seat.Fit);
+            _wire.RewireSeat(_rigs[0], SkipSwapRewire);
+            return plane;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("flight", $"career relaunch in '{seat.Build.Name}' failed: {e.Message}");
+            return null;
+        }
+        finally
+        {
+            ReseatCockpitPass(_rigs[0], outgoingPass);
+        }
+    }
+
+    // A co-op career relaunch on any network seat, this machine's own or a copy (CareerDirector.SwapSeat). The seat is
+    // rebuilt at its wreck on the spare's build, paint and fit, then put back on the wire. Null when it fails.
+    private FlightController? SwapCareerSeat(int seat, CareerSeatSpec spare)
+    {
+        if (_flightRoster == null || seat < 0 || seat >= _seatRigs.Count || _seatRigs[seat].Controller == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var plane = _flightRoster.SwapPlayerAirframe(_seatRigs[seat], Flight.Hangar.StockAirframes.Node(spare.Build.Airframe),
+                shippedSkins: spare.ShippedSkins, build: spare.Build, fit: spare.Fit);
+            _wire.RewireSeat(_seatRigs[seat], SkipSwapRewire);
+            return plane;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("flight", $"career relaunch of seat {seat} in '{spare.Build.Name}' failed: {e.Message}");
+            return null;
+        }
+    }
+
     // --debug-spectate: build the whole session as it would be flown, then take every human out of
     // it, so the AI can be watched with nobody provoking it. Each human aircraft goes Held and
     // Inert, and its pane takes a SpectatorCamera following the first AI aircraft.
@@ -3476,18 +3885,28 @@ public partial class GameSession : Node3D
     // being watched. The mission's own end conditions are untouched.
     private void ApplyDebugSpectate()
     {
-        if (!_spec.DebugSpectate)
+        if (!_spec.Labs.DebugSpectate)
         {
             return;
         }
+        // =enemies also pins the humans' AI teammates (a career wingman), which would provoke the enemies as a human
+        // does, and follows the first enemy. Bare, every AI flies on, so the AI fight each other.
+        var humanTeams = _rigs.Where(r => r.Controller != null).Select(r => r.Controller!.Team).ToHashSet();
         FlightController? follow = null;
+        int pinnedAllies = 0;
         foreach (var ai in AiPlanes)
         {
-            if (ai is { InPlay: true })
+            if (ai is not { InPlay: true })
             {
-                follow = ai;
-                break;
+                continue;
             }
+            if (_spec.Labs.DebugSpectateEnemies && humanTeams.Contains(ai.Team))
+            {
+                (ai.Held, ai.Inert) = (true, true);
+                pinnedAllies++;
+                continue;
+            }
+            follow ??= ai;
         }
         foreach (var rig in _rigs)
         {
@@ -3516,11 +3935,11 @@ public partial class GameSession : Node3D
                 spectator.FollowNode(follow);
             }
         }
-        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
+        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) and {pinnedAllies} AI teammate(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
     }
 
-    // A co-op campaign human whose aircraft is lost while the others fly on uses the same
-    // hand-off Instant Action's last life runs, with the campaign's own loss rule deciding when.
+    // Instant Action's last-life hand-off, for a co-op campaign human lost while the others fly on.
+    // The campaign's loss rule decides when. A co-op career guest down with no relaunch left takes it too.
     private void BeginCampaignSpectate(FlightController pilot)
     {
         foreach (var rig in _rigs)
@@ -3566,7 +3985,7 @@ public partial class GameSession : Node3D
             // --crash[=frame]: force every player's crash rig at a fixed sim frame, the only
             // headless trigger for a crash a live collision otherwise gates. Spawned AI planes
             // crash too, while an inert one declines, since DebugForceCrash is gated on InPlay.
-            if (_spec.CrashFrame is int crashFrame && !_crashFired && clock.Frame >= crashFrame)
+            if (_spec.World.CrashFrame is int crashFrame && !_crashFired && clock.Frame >= crashFrame)
             {
                 _crashFired = true;
                 foreach (var rig in _rigs)
@@ -3576,7 +3995,7 @@ public partial class GameSession : Node3D
             }
             // --debug-pause[=frame]: the scripted Start press, so a --screenshot catches the pause
             // screen. Player 0 owns it, as a solo press would. Same single-fire shape as --crash.
-            if (_spec.DebugPauseFrame is int pauseFrame && !_debugPauseFired && clock.Frame >= pauseFrame)
+            if (_spec.Labs.DebugPauseFrame is int pauseFrame && !_debugPauseFired && clock.Frame >= pauseFrame)
             {
                 _debugPauseFired = true;
                 _pauseState?.TryToggle(0);
@@ -3584,7 +4003,7 @@ public partial class GameSession : Node3D
             // --debug-scoreboard: each mode director's single-fire force, the Dogfight's a scripted
             // kill and Instant Action's attributed to P1, so a results board reads non-zero.
             // Which modes have a force at all: docs/architecture.md on GameSession.cs.
-            if (_spec.DebugScoreboard)
+            if (_spec.Labs.DebugScoreboard)
             {
                 _dogfight?.ForceDebugScoreboard();
                 _iaDirector?.ForceDebugScoreboard();
@@ -3640,12 +4059,13 @@ public partial class GameSession : Node3D
         private readonly List<FlightController> _eligibleAiAircraft = new();
 
         public bool SimHeld => session._clock?.SimHeld ?? false;
-        public bool EndingHold => session._campaign?.Leaving ?? false;
+        public bool EndingHold => session._campaign?.Leaving ?? session._career?.LeavingOnHook ?? false;
 
         public void StepEndingHold(float dt)
         {
             session.HoldEndingFrame();
             session._campaign?.Step(dt);
+            session._career?.Step(dt);
         }
 
         public void CaptureAiAircraft()
@@ -3691,9 +4111,18 @@ public partial class GameSession : Node3D
 
         public void StepLandingApproaches()
         {
-            session._landings?.Tick();
+            // A career sortie's hookup is live only on its way home, so an earlier pass starts nothing.
+            bool open = session._career is not { HookOpen: false };
+            if (open)
+            {
+                session._landings?.Tick();
+            }
+
             session._wire.Starts?.Step();
-            if (session._landings is not { } landings)
+
+            // A win with no zeppelin to dock on: the same button leaves through the way out.
+            var career = session._career is { FlyOutOffered: true } c ? c : null;
+            if (session._landings == null && session._career == null)
             {
                 return;
             }
@@ -3704,14 +4133,26 @@ public partial class GameSession : Node3D
             {
                 if (rig.Controller is { } flown)
                 {
-                    flown.AutoLandOffered = landings.OffersAutoLandTo(rig.Index);
+                    flown.AutoLandOffered = career != null || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
+                    flown.AutoLandLeaves = career != null;
+                    if (career != null && flown.AutoLandPressed())
+                    {
+                        career.FlyOut();
+                    }
                 }
             }
         }
 
-        public void StepInstantAction(float dt) => session._iaDirector?.Step(dt);
+        // The career sortie steps in the same mission phase as Instant Action; one runs at a time.
+        public void StepInstantAction(float dt)
+        {
+            session._iaDirector?.Step(dt);
+            session._career?.Step(dt);
+        }
+
         public void StepCampaign(float dt)
         {
+            session.StepLegends();
             session._campaign?.Step(dt);
             if (EndingHold)
             {

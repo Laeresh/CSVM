@@ -49,7 +49,7 @@ Open these ports, and nothing else besides SSH:
 | 80 | TCP | Caddy, the certificate challenge and the redirect to HTTPS |
 | 443 | TCP | Caddy, HTTPS for the games list and the WebSocket |
 | 3478 | UDP and TCP | coturn, STUN and TURN |
-| 49160 to 49200 | UDP | coturn's relay range (`min-port`/`max-port` in `coturn/turnserver.conf`) |
+| 49160 to 50159 | UDP | coturn's relay range (`min-port`/`max-port` in `coturn/turnserver.conf`) |
 
 With `ufw`:
 
@@ -59,7 +59,7 @@ sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw allow 3478/udp
 sudo ufw allow 3478/tcp
-sudo ufw allow 49160:49200/udp
+sudo ufw allow 49160:50159/udp
 sudo ufw enable
 ```
 
@@ -225,26 +225,30 @@ first four from `.env`). Defaults suit one small VPS.
 | `Master__GuestSocketSeconds` | `120` | the longest a guest's negotiating socket may stay open |
 | `Master__OldestProtocol` | `1` | the oldest wire protocol served; a host or join below it is told to update CSVM. Raise it only once a game release speaking the newer protocol is out; `seen` in `/api/health` counts the versions still in use since the server started |
 
+An address, for every per-address limit, is an IPv4 address or an IPv6 client's /64, the block one
+connection usually holds. A host is told a guest's address the same way, and a boot bans it.
+
 A message over 16 KiB closes its socket; so does a socket silent for 90 seconds. A join naming a
 code no game is hosted under is answered `no game is listed under that code` and its socket
 closes, so guessing at a Private game's code costs a socket per guess, which `SocketsPerMinute`
 bounds.
 
 Each TURN credential lets its holder take up to coturn's `user-quota` (4) relay ports until it
-expires, and the relay range holds 41, so `TurnMintsPerHour` slows one address down rather than
-keeping it below the whole range: at the defaults one address can still pin most of the ports
-within its first hour. `TurnCredentialMinutes` is not the lever either, since the game is handed
-its credential once per join and coturn refuses a refresh past its expiry, so a shorter one ends
-long relayed matches.
+expires. At the defaults one address can pin about 500 ports (10 credentials an hour for 12 hours),
+half of the range's 1000. Raising `TurnMintsPerHour` or `TurnCredentialMinutes` raises that figure, so
+widen the range, its firewall rule and `total-quota` with them. `max-bps` (1 MB/s each way) caps one
+relayed session, not the server's total. Do not shorten `TurnCredentialMinutes` to save ports: the game
+is handed its credential once per join and coturn refuses a refresh past its expiry, so a shorter one
+ends long relayed matches.
 
 ## Without Docker
 
 The same three pieces, installed from the distribution:
 
 1. `sudo apt install coturn caddy` (Caddy's own apt repository: <https://caddyserver.com/docs/install>)
-   and the .NET 8 runtime (`sudo apt install aspnetcore-runtime-8.0` on Ubuntu 24.04; on Debian,
+   and the .NET 10 runtime (`sudo apt install aspnetcore-runtime-10.0` on Ubuntu 24.04; on Debian,
    Microsoft's package feed: <https://learn.microsoft.com/dotnet/core/install/linux-debian>).
-2. Build on any machine with the .NET 8 SDK: `dotnet publish server/MasterServer/MasterServer.csproj
+2. Build on any machine with the .NET 10 SDK: `dotnet publish server/MasterServer/MasterServer.csproj
    -c Release -o publish`, and copy `publish/` to `/opt/csvm-master/` on the VPS.
 3. `sudo useradd --system --no-create-home csvm-master`, then write `/etc/csvm-master.env` (mode
    600, owner root) with `Master__Stun=stun:csvm.example.org:3478`,

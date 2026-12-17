@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Spec;

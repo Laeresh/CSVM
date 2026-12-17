@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -29,7 +30,7 @@ public static class ScrapbookExport
         string target = folder ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (target.Length == 0 || name.Length == 0)
         {
-            return (false, "no desktop folder");
+            return (false, Lines.Text("campaign.no_desktop"));
         }
 
         try

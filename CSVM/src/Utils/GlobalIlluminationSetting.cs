@@ -39,11 +39,11 @@ public static class GlobalIlluminationSetting
     /// <summary>Every word, the cheaper first, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
-
     /// <summary>The setting's registry entry, beaten by <c>--global-illumination=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The word the run stands on, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -67,11 +67,11 @@ public static class GlobalIlluminationSetting
     {
         SavedField = "globalIllumination",
         LogName = "global_illumination",
-        Labels = GlobalIlluminationSetting.Labels,
+        LabelSource = static () => GlobalIlluminationSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Sunlight bounces off the ground into shadow, and streets and eaves block the sky. Applies at once."
-            : "Enhanced Graphics only: the original world is lit flat.",
+            ? Lines.Text("settings.gi_detail")
+            : Lines.Text("settings.gi_original"),
         Shown = static _ => Word,
         // ⚠ Ask the renderer only off --det: a unit test reads FallbackFor, having no renderer.
         Fallback = static context => FallbackFor(context.Det, !context.Det && ShadowQualitySetting.IntegratedGpu),

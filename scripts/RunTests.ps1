@@ -4,7 +4,7 @@
     with a single summary block and a single exit code.
 
 .DESCRIPTION
-    Stages, run in order, each reported PASS / FAIL / SKIP / TODO (goldens also REGEN / FLAKE):
+    Stages, run in order, each reported PASS / FAIL / SKIP / TODO (goldens also FLAKE):
 
       build    dotnet build CSVM/CSVM.sln. A failure stops the run: nothing downstream can
                say anything useful about a tree that does not compile.
@@ -28,7 +28,11 @@
                and fails on a shader text a headless shard made and no windowed one compiled.
       goldens  The golden-image tripwire: one Godot per shot in analysis/goldens/manifest.json,
                each a pinned --det capture, compared as md5 of the RAW pixel buffer (the engine
-               prints it; a PNG's encoded bytes are not the picture). Runs as its own scripted
+               prints it; a PNG's encoded bytes are not the picture) against the same shot drawn on
+               this machine by the code the tree grew from: published main, or a later landing that
+               passed the complete run. What is missing of that baseline is built and rendered first,
+               in .claude/worktrees/goldens-base, and kept in the git directory (GoldenBaseCore.ps1).
+               A shot the commits since then name in a "Goldens: a, b" line may move. Runs as its own scripted
                pass rather than as an in-engine suite because the --run-tests harness completes
                inside one _Ready call and never yields a frame, so it cannot photograph anything.
                Up to -GoldenWorkers shots launch at once (default 4, measured bit-identical against
@@ -36,9 +40,9 @@
                retry runs after the whole batch, serially. A mismatch names the shot and leaves the
                actual PNG and that shot's engine log in .scratch/goldens/. A moved Enhanced shot
                (--graphics=enhanced in its manifest args) is re-rendered once, serially, after the
-               batch: back on its pin it is a FLAKE, which keeps the stage out of the red and keeps
-               both frames, their diff and a machine census in .scratch/goldens-failures/<stamp>/;
-               off its pin it is MOVED. Every run and every move (re-rendered or not) is appended
+               batch: back on the baseline, or never more than one level off it, it is a FLAKE, which
+               keeps the stage out of the red and keeps both frames, their diff and a machine census in .scratch/goldens-failures/<stamp>/;
+               otherwise it is MOVED. Every run and every move (re-rendered or not) is appended
                to the main checkout's git-ignored goldens-ledger.jsonl (GoldenLedger.ps1 prints
                it). Each shot is
                launched under a per-shot timeout ($GoldenTimeoutSec); a shot that exceeds it is
@@ -132,10 +136,11 @@
 
 .PARAMETER Shards
     How many Godot processes the engine stage divides the catalog over. 0 (the default) means the
-    default (7) for a full run and 1 for an explicit -Suite/-Filter/-Quick selection, which
+    default (6) for a full run and 1 for an explicit -Suite/-Filter/-Quick selection, which
     is faster started once than started N times. A full run adds one process per suite the weights
-    file runs alone, so 7 is seven shared shards and the alone shard, and 1 is one shared shard and the
-    alone shard; a selection keeps its count.
+    file runs alone, so 6 is six shared shards and the alone shard, and 1 is one shared shard and the
+    alone shard; a selection keeps its count. Six is what the memory ledger admits at once with the
+    development machine's own programs open; pass 7 on a machine with about 30 GB free or more.
     Membership comes from analysis/engine-suite-weights.json through the harness's own
     shard:<index>/<count> term, so it is deterministic: the same tree divides the same way every
     run. Each shard gets its own engine log, report, scratch subdirectory and watchdog, which
@@ -145,7 +150,7 @@
     shards of this or a concurrent run open one port; at most 10 processes (docs/tooling.md).
 
 .PARAMETER Quick
-    The broad partial confidence gate: build, the quick unit tier (Tier=Quick), the quick engine
+    The broad partial confidence gate: build, the quick unit tier (Tier=Quick&Tier!=Release), the quick engine
     tier (--run-tests=tier:quick), and nothing else. Goldens and hitch are skipped and every
     omitted surface is named in the summary's "not checked:" lines. Membership of both tiers is
     checked in -- SuiteCatalog.QuickTier and the [Trait("Tier", "Quick")] classes -- and chosen by
@@ -162,12 +167,6 @@
 
 .PARAMETER SkipGoldens
     Skip the golden-image stage (it is the slow one -- one Godot launch per shot).
-
-.PARAMETER RegenGoldens
-    Re-render every shot and rewrite analysis/goldens/manifest.json with the hashes measured.
-    Deliberately a separate switch and never automatic: the rewritten file is the review artifact,
-    so a moved hash has to be explained in the commit that moves it. Without -Release, the
-    release-only shots keep the pins they have.
 
 .PARAMETER Release
     Also run what every other complete run leaves out: the golden shots marked "release": true in
@@ -252,7 +251,7 @@
 
 .PARAMETER SelfTest
     Check the rebuild stop's trigger (Get-RebuildCause) against a scratch DLL and log, the stall
-    watchdog, the shard plan, and the goldens' moved-shot verdict and frame diff, then exit
+    watchdog, the shard plan, and the goldens' moved-shot verdict, frame diff and baseline, then exit
     without building or launching Godot.
 
 .EXAMPLE
@@ -307,7 +306,6 @@ param(
     [switch]$SkipUnits,
     [switch]$SkipEngine,
     [switch]$SkipGoldens,
-    [switch]$RegenGoldens,
     [switch]$Release,
     [int]$GoldenWorkers = 4,
     [switch]$Hitch,
@@ -348,7 +346,8 @@ if ($Quick) {
 }
 $EngineSelector = ($SelectorTerms -join ",")
 if ($Quick -and -not $UnitFilter) {
-    $UnitFilter = "Tier=Quick"
+    # A class's Quick trait reaches its release sweeps too (xUnit merges class and method traits).
+    $UnitFilter = "Tier=Quick&Tier!=Release"
 }
 $SkipGoldensNow = ($SkipGoldens -or $Quick)
 # Perf/hitch only: "original" appends nothing, so the default arg lists are byte-identical
@@ -380,12 +379,13 @@ $EngineCeilingTimeoutSec = $EngineCeilingSec
 # without ever printing "over budget" first.
 $EngineBudgetCapSec = [math]::Floor(0.8 * $EngineCeilingSec)
 # Shared shards for the FULL catalog when -Shards is not given; each alone suite adds a process on
-# top (Get-EngineShardPlan). Seven is what the run's ten net port blocks leave beside the windowed
-# shard, the alone suite and the synthetic process ($NetPortSlotShards); the headless shards are
-# the stage's long pole on the development machine (8 cores, 16 threads). The shard watchdogs
-# above judge each launch's progress, so they are not a budget the shard count may be tuned
-# against.
-$DefaultEngineShards = 7
+# top (Get-EngineShardPlan). Six is what the memory ledger admits at once beside the windowed shard
+# and the synthetic process on the development machine with the user's own programs open (about
+# 27 GB free): a seventh waited out a whole shard as a second wave there. -Shards 7, the most the
+# run's ten net port blocks allow ($NetPortSlotShards), suits a machine with about 30 GB free or
+# more. The shard watchdogs above judge each launch's progress, so they are not a budget the shard
+# count may be tuned against.
+$DefaultEngineShards = 6
 
 # tools/ is git-ignored, so a git worktree checkout has no Godot. Fall back to the primary
 # tree named by CSVM_DATA_ROOT -- the same env var the engine and the unit tests read for
@@ -398,11 +398,8 @@ $DefaultEngineShards = 7
 # results from --log-file and the JSON reports, never from stdout; anything that needs to be seen on
 # the console is echoed from the log below. Launching it needs Invoke-Godot -- a GUI-subsystem
 # binary neither blocks PowerShell nor keeps its output inside the caller's pipes.
-$GodotRel = "tools\godot\Godot_v4.7-stable_mono_win64\Godot_v4.7-stable_mono_win64.exe"
-$GodotExe = Join-Path $RepoRoot $GodotRel
-if ((-not (Test-Path $GodotExe)) -and $env:CSVM_DATA_ROOT) {
-    $GodotExe = Join-Path $env:CSVM_DATA_ROOT $GodotRel
-}
+. (Join-Path $PSScriptRoot "GodotPath.ps1")
+$GodotExe = Get-GodotExe -RepoRoot $RepoRoot
 
 # Every launch goes on a separate, never-displayed Windows desktop, so nothing this script starts can
 # appear on screen at all. The engine hides its own window too, but only once _Ready knows the flags
@@ -415,12 +412,15 @@ if ((-not (Test-Path $GodotExe)) -and $env:CSVM_DATA_ROOT) {
 # Every goldens run and every golden move is appended to the goldens ledger.
 . (Join-Path $PSScriptRoot "GoldenLedgerCore.ps1")
 . (Join-Path $PSScriptRoot "TreeStampCore.ps1")
+. (Join-Path $PSScriptRoot "GoldenBaseCore.ps1")
 
 # The complete lane: every stage over everything. Only its PASS writes the green stamp, keyed on the
 # content it judged (TreeStampCore.ps1), which CheckPushGreen.ps1 asks for before a push to main.
-$CompleteRun = -not ($EngineSelector -or $UnitFilter -or $SkipUnits -or $SkipEngine -or $SkipGoldens -or $RegenGoldens -or $SelfTest)
+$CompleteRun = -not ($EngineSelector -or $UnitFilter -or $SkipUnits -or $SkipEngine -or $SkipGoldens -or $SelfTest)
 $GreenKey = if ($CompleteRun) { Get-TreeKey -Root $RepoRoot -Paths $GreenKeyPaths } else { "" }
 $GreenWhat = "CSVM/, CSVM.Tests/ and analysis/goldens/"
+# Read before the build, so a shot is cached for later runs only under the code that drew it.
+$GoldenCodeKey = if ($SkipGoldensNow -or $SelfTest) { "" } else { Get-TreeKey -Root $RepoRoot -Paths $GoldenCodePaths }
 # The plain complete run on content that already passed it, in any worktree, returns at once. Any
 # other argument asks for a run of its own, and -Force is the one that asks for nothing else.
 $plainRun = @($PSBoundParameters.Keys | Where-Object { $_ -notin @("WaitQuiet", "QuietTimeoutSec") }).Count -eq 0
@@ -615,13 +615,12 @@ function Invoke-GodotPool {
     $waiter = $null
     while ($running.Count -gt 0 -or ($pending.Count -gt 0 -and -not $script:Deferred)) {
         foreach ($item in @($running)) {
-            $handle = if ($item.Launch.Kind -eq "desktop") { $item.Launch.Handle } else { $item.Launch.Process.Handle }
             if ($TimeoutSec -gt 0 -and $item.Watch.Elapsed.TotalSeconds -ge $TimeoutSec) {
                 $item.Overdue = "ran past its ${TimeoutSec}s wall-time watchdog"
             } elseif ($StallSec -gt 0 -and (Get-LaunchQuietSec $item) -ge $StallSec) {
                 $item.Overdue = "its log did not grow for ${StallSec}s"
             }
-            if (-not $script:Rebuilt -and -not $item.Overdue -and -not [CSVMMemLedger]::HasExited($handle)) { continue }
+            if (-not $script:Rebuilt -and -not $item.Overdue -and -not (Test-GodotExited $item.Launch)) { continue }
             # An overdue launch is killed here, and its reservation released only after the kill.
             $item.ExitCode = Wait-Godot -Launch $item.Launch -TimeoutSec 1
             Close-MemReservation -Reservation $item.Reservation -LearnShardPeak:([bool]$item.LearnPeak)
@@ -653,8 +652,7 @@ function Invoke-GodotPool {
             } finally {
                 Remove-Item Env:\CSVM_MEM_RESERVATION -ErrorAction SilentlyContinue
             }
-            $handle = if ($next.Launch.Kind -eq "desktop") { $next.Launch.Handle } else { $next.Launch.Process.Handle }
-            Set-MemReservationPid -Reservation $reservation -ProcessId ([CSVMMemLedger]::ProcessId($handle))
+            Set-MemReservationPid -Reservation $reservation -ProcessId (Get-GodotPid $next.Launch)
             $next | Add-Member -NotePropertyName Reservation -NotePropertyValue $reservation -Force
             $next | Add-Member -NotePropertyName Watch -NotePropertyValue ([System.Diagnostics.Stopwatch]::StartNew()) -Force
             $next | Add-Member -NotePropertyName Quiet -NotePropertyValue ([System.Diagnostics.Stopwatch]::StartNew()) -Force
@@ -711,6 +709,18 @@ function Get-EngineShardPlan {
     }
 }
 
+# The order the pool admits the engine stage's processes in; it admits in order and waits on its
+# head. The synthetic process goes beside the windowed shard, while the headless shards could not
+# all fit anyway, so it never trails them as a wave of its own. An alone suite's process goes last,
+# so its estimate never holds the headless shards back while the windowed shard runs.
+function Get-EngineLaunchOrder {
+    param([object[]]$Runs, [string]$Selector)
+    $alone = @($Runs | Where-Object { $_.Kind -eq "engine-suites" -and -not $Selector })
+    $rest = @($Runs | Where-Object { $alone -notcontains $_ })
+    return @($rest | Where-Object { $_.Render -eq "windowed" }) + @($rest | Where-Object { $_.Synthetic }) +
+           @($rest | Where-Object { $_.Render -ne "windowed" -and -not $_.Synthetic }) + $alone
+}
+
 # The non-blocking half of Invoke-Godot, so the engine stage can have several shards in flight.
 # Returns a launch object Wait-Godot consumes exactly once; the two paths (hidden desktop, plain
 # ProcessStartInfo) are distinguished by its Kind, because only the second has streams to drain.
@@ -754,14 +764,30 @@ function Start-Godot {
     $psi.UseShellExecute        = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError  = $true
+    # Off Windows a windowed launch goes into a headless gamescope instead (HiddenDesktop.ps1).
+    $exitFile = Use-HeadlessCompositor -Psi $psi
     $p = Invoke-WithXrSimFeature -Arguments $Arguments -Launch { [System.Diagnostics.Process]::Start($psi) }
     # Joined after it starts, which is safe because Godot starts no child process of its own.
-    Add-ToRunJob -Process $p.Handle
+    Add-ToRunJob -Process $p
     return [pscustomobject]@{
-        Kind = "process"; Process = $p; StreamBase = $streamBase
+        Kind = "process"; Process = $p; StreamBase = $streamBase; ExitFile = $exitFile
         OutRead = $p.StandardOutput.ReadToEndAsync()
         ErrRead = $p.StandardError.ReadToEndAsync()
     }
+}
+
+# A Start-Godot launch's state, for either path: a desktop launch is a raw handle, a plain one a
+# Process (the only kind off Windows, where the handle APIs do not exist).
+function Test-GodotExited {
+    param($Launch)
+    if ($Launch.Kind -eq "desktop") { return [CSVMMemLedger]::HasExited($Launch.Handle) }
+    return $Launch.Process.HasExited
+}
+
+function Get-GodotPid {
+    param($Launch)
+    if ($Launch.Kind -eq "desktop") { return [CSVMMemLedger]::ProcessId($Launch.Handle) }
+    return $Launch.Process.Id
 }
 
 # Waits for one Start-Godot launch and returns its exit code (124 on timeout).
@@ -775,9 +801,13 @@ function Wait-Godot {
     }
     $p = $Launch.Process
     if ($TimeoutSec -gt 0 -and -not $p.WaitForExit($TimeoutSec * 1000)) {
-        $p.Kill()
+        if ($Launch.ExitFile) { $p.Kill($true) } else { $p.Kill() }
         $p.WaitForExit()
         $code = 124
+        if ($Launch.ExitFile) { $null = Get-HeadlessExitCode $Launch.ExitFile }
+    } elseif ($Launch.ExitFile) {
+        $p.WaitForExit()
+        $code = Get-HeadlessExitCode $Launch.ExitFile
     } else {
         $code = $p.ExitCode
     }
@@ -786,17 +816,18 @@ function Wait-Godot {
     return $code
 }
 
-# A golden shot's verdict: "ok" on its pin, else "moved", except a moved Enhanced shot (its own
-# args carry --graphics=enhanced) outside a regeneration, which is re-rendered once ("recheck").
-# A re-render back on the pin is a "flake": those shots move by a pixel or one level under
+# A golden shot's verdict: "ok" on its baseline, else "moved", except a moved Enhanced shot (its own
+# args carry --graphics=enhanced), which is re-rendered once ("recheck"). .hash is the baseline's.
+# A re-render back on the baseline is a "flake": those shots move by a pixel or one level under
 # conditions no probe has reproduced, so one such move is evidence to keep, not a red.
 function Get-GoldenVerdict {
     # $RetryHash untyped on purpose: $null means not yet re-rendered, "" a re-render with no hash.
-    param($Shot, $Hash, $RetryHash, [switch]$Regen)
+    # -InNoise: neither frame was more than one level off the baseline.
+    param($Shot, $Hash, $RetryHash, [switch]$InNoise)
     if ($Hash -eq $Shot.hash) { return "ok" }
-    if ($Regen -or @($Shot.args) -notcontains "--graphics=enhanced") { return "moved" }
+    if (@($Shot.args) -notcontains "--graphics=enhanced") { return "moved" }
     if ($null -eq $RetryHash) { return "recheck" }
-    if ($RetryHash -eq $Shot.hash) { return "flake" }
+    if ($RetryHash -eq $Shot.hash -or ($RetryHash -and $InNoise)) { return "flake" }
     return "moved"
 }
 
@@ -909,9 +940,10 @@ if ($SelfTest) {
         # shards teach the estimates.
         $gamingTwo = [pscustomobject]@{ shards = 2 }
         $plans = [ordered]@{
-            "default"      = @((Get-EngineShardPlan -Requested 0 -AloneCount 1), 7, 10, "1,0,1,1,1,1,1,1,1,0")
-            "-Shards 7"    = @((Get-EngineShardPlan -Requested 7 -AloneCount 1), 7, 10, "1,0,1,1,1,1,1,1,1,0")
-            "-RealData"    = @((Get-EngineShardPlan -Requested 0 -AloneCount 1 -RealData), 7, 10, "1,0,0,0,0,0,0,0,0,0")
+            "default"      = @((Get-EngineShardPlan -Requested 0 -AloneCount 1), 6, 9, "1,0,1,1,1,1,1,1,0")
+            "-Shards 6"    = @((Get-EngineShardPlan -Requested 6 -AloneCount 1), 6, 9, "1,0,1,1,1,1,1,1,0")
+            "-Shards 7"    = @((Get-EngineShardPlan -Requested 7 -AloneCount 1), 7, 10, "0,0,0,0,0,0,0,0,0,0")
+            "-RealData"    = @((Get-EngineShardPlan -Requested 0 -AloneCount 1 -RealData), 6, 9, "1,0,0,0,0,0,0,0,0")
             "-Shards 1"    = @((Get-EngineShardPlan -Requested 1 -AloneCount 1), 1, 4, "0,0,0,0")
             "-Shards 2"    = @((Get-EngineShardPlan -Requested 2 -AloneCount 1), 2, 5, "0,0,0,0,0")
             "gaming mode"  = @((Get-EngineShardPlan -Requested 0 -GamingSettings $gamingTwo -AloneCount 1), 2, 5, "0,0,0,0,0")
@@ -924,6 +956,18 @@ if ($SelfTest) {
             $got = ($p.Learns | ForEach-Object { [int]$_ }) -join ","
             Assert-SelfTest ($p.Shared -eq $shared -and $p.Total -eq $total -and $got -eq $learns) "shard plan, ${case}: $($p.Shared) shared of $($p.Total) process(es), learns $got"
         }
+        # The launch order: the synthetic process right behind the windowed shard, an alone suite last.
+        $runs = @(
+            [pscustomobject]@{ Label = "w1"; Render = "windowed"; Synthetic = $false; Kind = "engine-windowed" }
+            [pscustomobject]@{ Label = "w2"; Render = "windowed"; Synthetic = $false; Kind = "engine-suites" }
+            [pscustomobject]@{ Label = "h1"; Render = "headless"; Synthetic = $false; Kind = "engine-headless" }
+            [pscustomobject]@{ Label = "h2"; Render = "headless"; Synthetic = $false; Kind = "engine-headless" }
+            [pscustomobject]@{ Label = "syn"; Render = "synthetic"; Synthetic = $true; Kind = "engine-headless" }
+        )
+        $order = (Get-EngineLaunchOrder -Runs $runs | ForEach-Object { $_.Label }) -join ","
+        Assert-SelfTest ($order -eq "w1,syn,h1,h2,w2") "launch order, a full run: $order"
+        $order = (Get-EngineLaunchOrder -Runs @($runs | Where-Object { $_.Label -ne "w2" }) -Selector "hud" | ForEach-Object { $_.Label }) -join ","
+        Assert-SelfTest ($order -eq "w1,syn,h1,h2") "launch order, a selection: $order"
 
         # The goldens' moved-shot verdict over fabricated shots, and the frame diff over two
         # frames one pixel and one level apart.
@@ -935,19 +979,71 @@ if ($SelfTest) {
         Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -RetryHash "a1") -eq "moved") "goldens: moved, then moved again, is moved"
         Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -RetryHash "") -eq "moved") "goldens: a re-render that printed no hash is moved"
         Assert-SelfTest ((Get-GoldenVerdict -Shot $faithful -Hash "a1") -eq "moved") "goldens: a moved Faithful shot is moved, with no re-render"
-        Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -Regen) -eq "moved") "goldens: -RegenGoldens re-renders nothing"
-        Add-Type -AssemblyName System.Drawing
-        $frames = @(foreach ($green in 0, 1) {
-            $bmp = New-Object System.Drawing.Bitmap 4, 3
-            $bmp.SetPixel(2, 1, [System.Drawing.Color]::FromArgb(255, 0, $green, 0))
-            $framePath = Join-Path $dir "frame$green.png"
-            $bmp.Save($framePath, [System.Drawing.Imaging.ImageFormat]::Png)
-            $bmp.Dispose()
-            $framePath
+        Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -RetryHash "b2" -InNoise) -eq "flake") "goldens: one level off the baseline twice is a flake"
+        Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -RetryHash "" -InNoise) -eq "moved") "goldens: no re-rendered hash is moved, whatever the first frame's noise"
+        Assert-SelfTest ((Get-GoldenVerdict -Shot $faithful -Hash "a1" -InNoise) -eq "moved") "goldens: a Faithful shot has no noise allowance"
+
+        # The baseline over a throwaway repository: main published at one commit, then three landings
+        # of which the middle one is stamped, and a branch.
+        $repo = Join-Path $dir "repo"
+        $null = New-Item -ItemType Directory -Path (Join-Path $repo "CSVM") -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $repo "analysis/goldens") -Force
+        $savedPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        git -C $repo init -q -b main 2>$null
+        $shas = @(foreach ($n in 0..4) {
+            if ($n -eq 4) { git -C $repo checkout -q -b topic 2>$null }
+            [System.IO.File]::WriteAllText((Join-Path $repo "CSVM/a.txt"), "v$n")
+            $shotArgs = if ($n -eq 4) { '"--det", "--new"' } else { '"--det"' }
+            [System.IO.File]::WriteAllText((Join-Path $repo "analysis/goldens/manifest.json"), "{""size"":""1x1"",""shots"":[{""name"":""a"",""frame"":1,""args"":[$shotArgs]}]}")
+            git -C $repo add -A 2>$null
+            $message = @("c$n", "", "Goldens: shot-$n, both (why it moved)") -join "`n"
+            git -C $repo -c user.name=t -c user.email=t@invalid commit -q -m $message 2>$null
+            git -C $repo rev-parse HEAD
         })
-        $diff = Get-GoldenFrameDiff $frames[0] $frames[1]
-        Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
-        Assert-SelfTest ((Get-GoldenFrameDiff $frames[0] $frames[0]) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        git -C $repo update-ref refs/remotes/origin/main $shas[0]
+        $ErrorActionPreference = $savedPreference
+        Assert-SelfTest ((Get-GoldenBaseCommit $repo) -eq $shas[0]) "baseline: published main, with later landings unstamped"
+        Set-TreeStamp -Root $repo -Kind "green" -Key (Get-TreeKey -Root $repo -Paths $GreenKeyPaths -Commit $shas[2]) -Fields @{ time = "t" }
+        Assert-SelfTest ((Get-GoldenBaseCommit $repo) -eq $shas[2]) "baseline: the newest stamped landing, past an unstamped one"
+        Assert-SelfTest (((Get-GoldenDeclared $repo $shas[2]) -join ",") -eq "both,shot-3,shot-4") "baseline: every declaration since it, the reasons unread"
+        Set-TreeStamp -Root $repo -Kind "green" -Key (Get-TreeKey -Root $repo -Paths $GreenKeyPaths) -Fields @{ time = "t" }
+        $ErrorActionPreference = "Continue"
+        git -C $repo checkout -q -B main topic 2>$null
+        $ErrorActionPreference = $savedPreference
+        Assert-SelfTest ((Get-GoldenBaseCommit $repo) -eq $shas[2]) "baseline: a tree is never its own"
+        $oldIds = Get-GoldenShotIds $repo $shas[2]; $newIds = Get-GoldenShotIds $repo $shas[4]
+        Assert-SelfTest ($oldIds["a"] -and $oldIds["a"] -ne $newIds["a"]) "baseline: a shot with other args is another shot"
+        $cacheRoot = Get-GoldenCacheRoot $repo
+        $cacheDir = Join-Path $cacheRoot "m/c"
+        Assert-SelfTest ($null -eq (Get-GoldenCached $cacheDir "a-1")) "baseline: nothing cached reads as nothing"
+        Save-GoldenCached $cacheDir "a-1" $log @{ hash = "first" }
+        Save-GoldenCached $cacheDir "a-1" $log @{ hash = "second" }
+        Assert-SelfTest ((Get-GoldenCached $cacheDir "a-1").hash -eq "first") "baseline: a cached frame is not replaced"
+        $held = Enter-GoldenBaseLock $cacheRoot
+        Assert-SelfTest ($null -eq (Enter-GoldenBaseLock $cacheRoot -TimeoutSec 0)) "baseline: one renderer at a time"
+        $held.Dispose()
+        $tree = Set-GoldenBaseTree $repo $cacheRoot $shas[0]
+        Assert-SelfTest ([System.IO.File]::ReadAllText((Join-Path $tree "CSVM/a.txt")) -eq "v0") "baseline: its tree holds the commit"
+        $tree = Set-GoldenBaseTree $repo $cacheRoot $shas[2]
+        Assert-SelfTest ([System.IO.File]::ReadAllText((Join-Path $tree "CSVM/a.txt")) -eq "v2") "baseline: its tree moves to the next commit"
+        # System.Drawing is Windows-only on .NET 7 and later, so off Windows the diff reads "no diff".
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+            Write-Host "  SKIP  goldens: frame diff (System.Drawing is Windows-only)"
+        } else {
+            Add-Type -AssemblyName System.Drawing
+            $frames = @(foreach ($green in 0, 1) {
+                $bmp = New-Object System.Drawing.Bitmap 4, 3
+                $bmp.SetPixel(2, 1, [System.Drawing.Color]::FromArgb(255, 0, $green, 0))
+                $framePath = Join-Path $dir "frame$green.png"
+                $bmp.Save($framePath, [System.Drawing.Imaging.ImageFormat]::Png)
+                $bmp.Dispose()
+                $framePath
+            })
+            $diff = Get-GoldenFrameDiff $frames[0] $frames[1]
+            Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
+            Assert-SelfTest ((Get-GoldenFrameDiff $frames[0] $frames[0]) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        }
     } finally {
         $env:CSVM_MEM_AVAILABLE_GB = $savedAvail
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
@@ -985,7 +1081,7 @@ function Invoke-Dotnet {
     $p = [System.Diagnostics.Process]::Start($psi)
     # Joined after it starts, since ProcessStartInfo cannot start suspended: a child dotnet started
     # before this line would run outside the job, and its host has the SDK to load before it starts any.
-    Add-ToRunJob -Process $p.Handle
+    Add-ToRunJob -Process $p
     # Both streams are read at once, or a full stderr pipe blocks dotnet while stdout is drained.
     $readers = @($p.StandardOutput, $p.StandardError)
     $pending = @($readers[0].ReadLineAsync(), $readers[1].ReadLineAsync())
@@ -1061,7 +1157,6 @@ function Get-StatusColor {
     if ($Status -eq "PASS") { return "Green" }
     if ($Status -eq "FAIL") { return "Red" }
     if ($Status -eq "TODO")  { return "DarkYellow" }
-    if ($Status -eq "REGEN") { return "DarkYellow" }
     return "Yellow"
 }
 
@@ -1075,11 +1170,13 @@ function Stop-StrayGodots {
     $killed = 0
     $mine = @()
     $others = @()
-    $godots = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'" | Where-Object {
+    # Slashes compared as one, so a marker written with Windows separators matches on Linux too.
+    $Marker = $Marker -replace '\\', '/'
+    $godots = @(Get-GodotProcesses | Where-Object {
         $_.CommandLine -and $_.CommandLine.IndexOf($ProjectDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
     })
     foreach ($godot in $godots) {
-        if ($godot.CommandLine.IndexOf($Marker, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        if (($godot.CommandLine -replace '\\', '/').IndexOf($Marker, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
             $others += $godot
             continue
         }
@@ -1545,10 +1642,7 @@ if ($SkipEngine) {
             }
         }
     }
-    # The pool admits in order and waits on its head, so an alone suite's process goes last: its
-    # estimate must never hold the headless shards back while the windowed shard runs.
-    $shardRuns = @($shardRuns | Where-Object { $_.Kind -ne "engine-suites" -or $EngineSelector }) +
-                 @($shardRuns | Where-Object { $_.Kind -eq "engine-suites" -and -not $EngineSelector })
+    $shardRuns = Get-EngineLaunchOrder -Runs $shardRuns -Selector $EngineSelector
     Write-Host "  $($shardPlan.Windowed) windowed (alone suites included), $($shardPlan.Shared) headless, 1 synthetic$(if ($RealData) { ' (an extra pass: -RealData runs the ci tier in the headless shards)' }), weighted by analysis\engine-suite-weights.json" -ForegroundColor DarkGray
     Write-Host "  net ports: slot $netSlotNumber, bases $(($shardRuns | ForEach-Object { $_.NetPortBase }) -join ', ')" -ForegroundColor DarkGray
 
@@ -1657,47 +1751,6 @@ function ConvertTo-JsonString {
     return $sb.Append('"').ToString()
 }
 
-# Re-emits the manifest in its one canonical shape. Every field is written from the parsed
-# document, so a regeneration diff shows the hash lines and nothing else -- which is the whole
-# reason regeneration is a deliberate switch: the diff IS the review.
-function Write-GoldenManifest {
-    param($Doc, [string]$Path)
-    $lines = New-Object System.Collections.ArrayList
-    $null = $lines.Add("{")
-    $null = $lines.Add("  ""schema"": $([int]$Doc.schema),")
-    $null = $lines.Add("  ""regenerate"": $(ConvertTo-JsonString $Doc.regenerate),")
-    $null = $lines.Add("  ""readme"": $(ConvertTo-JsonString $Doc.readme),")
-    $null = $lines.Add("  ""size"": $(ConvertTo-JsonString $Doc.size),")
-    $null = $lines.Add("  ""gpu"": $(ConvertTo-JsonString $Doc.gpu),")
-    $null = $lines.Add("  ""notes"": [")
-    $notes = @($Doc.notes)
-    for ($i = 0; $i -lt $notes.Count; $i++) {
-        $comma = if ($i -eq $notes.Count - 1) { "" } else { "," }
-        $null = $lines.Add("    $(ConvertTo-JsonString $notes[$i])$comma")
-    }
-    $null = $lines.Add("  ],")
-    $null = $lines.Add("  ""shots"": [")
-    $shots = @($Doc.shots)
-    for ($i = 0; $i -lt $shots.Count; $i++) {
-        $s = $shots[$i]
-        $argJson = @($s.args | ForEach-Object { ConvertTo-JsonString $_ })
-        $null = $lines.Add("    {")
-        $null = $lines.Add("      ""name"": $(ConvertTo-JsonString $s.name),")
-        $null = $lines.Add("      ""frame"": $([int]$s.frame),")
-        $null = $lines.Add("      ""hash"": $(ConvertTo-JsonString $s.hash),")
-        $null = $lines.Add("      ""exercises"": $(ConvertTo-JsonString $s.exercises),")
-        if ($s.release) { $null = $lines.Add("      ""release"": true,") }
-        $null = $lines.Add("      ""args"": [$($argJson -join ', ')]")
-        $null = $lines.Add($(if ($i -eq $shots.Count - 1) { "    }" } else { "    }," }))
-    }
-    $null = $lines.Add("  ]")
-    $null = $lines.Add("}")
-    # UTF-8 without BOM, LF-terminated: this file is reviewed as a diff, so its bytes must not
-    # move for reasons nobody asked for.
-    $text = ($lines -join "`n") + "`n"
-    [System.IO.File]::WriteAllText($Path, $text, (New-Object System.Text.UTF8Encoding($false)))
-}
-
 # The last non-empty line of a log -- often the only clue a silent death leaves (BL-039).
 function Get-LastLogLine {
     param([string]$Path)
@@ -1747,7 +1800,7 @@ if ($SkipGoldensNow) {
 } else {
     $goldenWorkerCount = [Math]::Max(1, $GoldenWorkers)
     if ($Gaming.Settings) { $goldenWorkerCount = [Math]::Min($goldenWorkerCount, $Gaming.Settings.goldenWorkers) }
-    Write-Stage-Banner $(if ($RegenGoldens) { "goldens (regenerating)" } else { "goldens" })
+    Write-Stage-Banner "goldens"
     # Every launch here carries the .scratch\goldens output path, an argument nothing but this
     # stage passes -- so the kill cannot reach a live playtest or a hand-run capture.
     Stop-StrayGodots -Marker "\.scratch\goldens\"
@@ -1765,11 +1818,13 @@ if ($SkipGoldensNow) {
     # which turns every em-dash in the manifest's prose into mojibake the moment it is written back.
     $manifest = [System.IO.File]::ReadAllText($GoldenManifest) | ConvertFrom-Json
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $moved      = @()      # shots whose hash differs from the manifest
+    $moved      = @()      # shots whose hash differs from the baseline
+    $intended   = @()      # moved shots a commit since the baseline declares
+    $new        = @()      # shots the baseline's manifest does not hold as they are here
     $broken     = @()      # shots that did not render, or rendered the wrong frame/size
     $retried    = @()      # shots that died silently and were re-run once with --verbose
     $recheck    = @()      # moved Enhanced shots owed their one re-render
-    $flakes     = @()      # moved Enhanced shots whose re-render landed on the pin
+    $flakes     = @()      # moved Enhanced shots back on the baseline, or within its noise
     $reds       = @()      # moved Faithful shots, for the goldens ledger
     $adapters   = @{}
     # Lazily created: most runs never touch it, and BL-039's whole point is that a silent
@@ -1782,7 +1837,7 @@ if ($SkipGoldensNow) {
     function Get-GoldenShotArguments {
         param($State, [bool]$Verbose)
         $shotArgs = @($State.Shot.args) + @("--frames=$([int]$State.Shot.frame)", "--screenshot=$($State.Png)")
-        $godotArgs = @("--path", $ProjectDir, "--log-file", $State.Log)
+        $godotArgs = @("--path", $State.Project, "--log-file", $State.Log)
         if ($Verbose) {
             # Godot's own engine flag, so it must sit before the "--" that hands the rest to the
             # game's arg parser -- inside $shotArgs it would just be an unread user arg.
@@ -1805,13 +1860,13 @@ if ($SkipGoldensNow) {
             if ($script:failureRoot -eq $null) {
                 $script:failureRoot = Join-Path $ScratchDir "goldens-failures\$failureStamp"
             }
-            Save-GoldenFailureEvidence -FailureDir $script:failureRoot -ShotName $State.Shot.name `
+            Save-GoldenFailureEvidence -FailureDir $script:failureRoot -ShotName $State.Label `
                 -Attempt $State.Attempt -ShotLog $State.Log -Png $State.Png
             $State.TimedOut = $true
             return
         }
         $hasPng = Test-Path $State.Png
-        $hash = ""; $size = ""; $gpu = ""; $frame = -1; $clock = ""
+        $hash = ""; $size = ""; $gpu = ""; $frame = -1; $clock = ""; $source = ""
         if ($hasPng -and (Test-Path $State.Log)) {
             foreach ($line in (Get-Content -Path $State.Log)) {
                 if ($line -match 'shot pixmd5=(\w+) size=(\S+) gpu=(.*)$') {
@@ -1824,8 +1879,9 @@ if ($SkipGoldensNow) {
                     $frame = [int]$Matches[1]; $clock = $Matches[2]
                 }
             }
+            $source = Get-GoldenSource $State.Log
         }
-        $State.Hash = $hash; $State.Size = $size; $State.Gpu = $gpu; $State.Frame = $frame; $State.Clock = $clock
+        $State.Hash = $hash; $State.Size = $size; $State.Gpu = $gpu; $State.Frame = $frame; $State.Clock = $clock; $State.Source = $source
 
         # BL-039: a golden shot exiting nonzero with no PNG at all, silently, is the unreproduced
         # symptom this item exists for -- not the instant concurrent-run collision (LOG-13,
@@ -1836,11 +1892,11 @@ if ($SkipGoldensNow) {
             if ($script:failureRoot -eq $null) {
                 $script:failureRoot = Join-Path $ScratchDir "goldens-failures\$failureStamp"
             }
-            Save-GoldenFailureEvidence -FailureDir $script:failureRoot -ShotName $State.Shot.name `
+            Save-GoldenFailureEvidence -FailureDir $script:failureRoot -ShotName $State.Label `
                 -Attempt $State.Attempt -ShotLog $State.Log -Png $State.Png
             $lastLine = Get-LastLogLine -Path $State.Log
             Add-Content -Path (Join-Path $script:failureRoot "report.txt") -Value (
-                "$($State.Shot.name) attempt $($State.Attempt) : exit=$($State.ShotCode) png=$hasPng " +
+                "$($State.Label) attempt $($State.Attempt) : exit=$($State.ShotCode) png=$hasPng " +
                 "last-log-line: $lastLine")
             if ($State.Attempt -eq 1) {
                 $State.NeedsRetry = $true
@@ -1858,56 +1914,168 @@ if ($SkipGoldensNow) {
         }
     }
 
+    # One shot's launch: the tree it draws and where its files go. A baseline's shot is the same shot
+    # drawn by another tree.
+    function New-GoldenState {
+        param($Shot, [string]$Project, [string]$Dir, [string]$Label)
+        $state = [pscustomobject]@{
+            Shot = $Shot; Project = $Project; Png = (Join-Path $Dir "$($Shot.name).png"); Log = (Join-Path $Dir "$($Shot.name).log")
+            Attempt = 1; ShotCode = -1; Launch = $null; NeedsRetry = $false; TimedOut = $false
+            Label = $Label; Args = $null; ExitCode = -1; Id = (Get-GoldenShotId $Shot $manifest.size)
+            # An Enhanced shot holds about twice a Faithful one, so one kind would admit fewer of both.
+            Kind = $(if (@($Shot.args) -contains "--graphics=enhanced") { "capture-enhanced" } else { "golden-shot" })
+            Hash = ""; Size = ""; Gpu = ""; Frame = -1; Clock = ""; Source = ""; FirstHash = ""; FirstAttempt = 0
+        }
+        Remove-GoldenShotFiles -State $state
+        return $state
+    }
+
+    # Renders every state, the silent deaths a second time, and returns the ones that took no picture
+    # because the run was deferred.
+    function Invoke-GoldenShots {
+        param([object[]]$States)
+        # First pass: every shot's attempt 1 in registry order, at most $goldenWorkerCount in flight,
+        # each admitted by memory on its own. At 1 this is the serial loop, one launch, one wait, repeat.
+        # Each shot keeps its own per-launch watchdog, so one hung shot fails only itself.
+        foreach ($state in $States) {
+            $state.Args = Get-GoldenShotArguments -State $state -Verbose $false
+        }
+        $ErrorActionPreference = "Continue"
+        Invoke-GodotPool -Items $States -Kind "golden-shot" -MaxConcurrent $goldenWorkerCount -TimeoutSec $GoldenTimeoutSec
+        $ErrorActionPreference = "Stop"
+        # A shot the ledger never started, or the engine refused below the floor, took no picture and
+        # is neither a pass nor a break; the deferral itself is reported once by the stage row.
+        $unrun = @($States | Where-Object { -not $_.Launch -or $_.ExitCode -eq $MemTripwireExitCode })
+        foreach ($state in $States) {
+            $state.ShotCode = $state.ExitCode
+            if ($unrun -notcontains $state) {
+                Resolve-GoldenAttempt -State $state
+            }
+        }
+
+        # Second pass: the silent-death retry, serially and with --verbose, exactly as the plan
+        # requires -- a batch's worth of concurrent launches is not where a flaky retry should run.
+        foreach ($state in ($States | Where-Object { $_.NeedsRetry -and -not $script:Deferred })) {
+            $script:retried += $state.Label
+            Write-Host "  RETRY $($state.Label): exited $($state.ShotCode) with no PNG -- re-running with --verbose" -ForegroundColor DarkYellow
+            $state.Attempt = 2
+            $ErrorActionPreference = "Continue"
+            $state.ShotCode = Invoke-Godot (Get-GoldenShotArguments -State $state -Verbose $true) -TimeoutSec $GoldenTimeoutSec -Kind "golden-shot"
+            $ErrorActionPreference = "Stop"
+            Resolve-GoldenAttempt -State $state
+        }
+        # A deferral skips the retry, so a shot still owed one is unrun, not broken.
+        if ($script:Deferred) {
+            $unrun += @($States | Where-Object { $_.NeedsRetry -and $_.Attempt -lt 2 })
+        }
+        return $unrun
+    }
+
+    # Why a state's picture cannot be judged, or "" when it can.
+    function Get-GoldenFault {
+        param($State)
+        $name = $State.Label
+        if (-not (Test-Path $State.Png)) {
+            $detail = if ($State.TimedOut) {
+                "${name}: timed out after ${GoldenTimeoutSec}s (Godot exited 124) -- see $($State.Log)"
+            } else {
+                "${name}: no PNG written (Godot exited $($State.ShotCode)) -- see $($State.Log)"
+            }
+            if ($script:failureRoot) { $detail = "$detail; evidence preserved in $script:failureRoot" }
+            return $detail
+        }
+        if ($State.Hash.Length -eq 0) { return "${name}: no 'shot pixmd5=' line -- see $($State.Log)" }
+        # A shot that photographed a different frame is a clock regression, not a pixel one, and
+        # reads as neither if it is folded into the hash compare. Which counter names the frame is
+        # the capture's own answer and never this loop's: a session reports its sim clock, a screen
+        # with no session the rendered frames it waited, and both are compared the same way against
+        # the one number the manifest carries.
+        if ($State.Frame -ne [int]$State.Shot.frame) {
+            $counter = if ($State.Clock) { "$($State.Clock) clock" } else { "no frame line" }
+            return "${name}: captured frame=$($State.Frame) on the $counter, manifest says $([int]$State.Shot.frame)"
+        }
+        if ($State.Size -ne $manifest.size) { return "${name}: rendered $($State.Size), the manifest's shots are $($manifest.size)" }
+        return ""
+    }
+
+    # Keeps a drawn shot for the runs judged against this code.
+    function Save-GoldenRender {
+        param($State, [string]$Dir, [string]$Commit)
+        Save-GoldenCached -Dir $Dir -Id $State.Id -Png $State.Png -Fields ([ordered]@{
+            shot = $State.Shot.name; hash = $State.Hash; gpu = $State.Gpu; source = $State.Source
+            commit = $Commit; time = (Get-Date).ToString("s")
+        })
+    }
+
     $states = @()
     $releaseOnly = @(@($manifest.shots) | Where-Object { $_.release -and -not $Release }).Count
     foreach ($shot in @($manifest.shots)) {
         if ($shot.release -and -not $Release) { continue }
-        $state = [pscustomobject]@{
-            Shot = $shot; Png = (Join-Path $GoldenDir "$($shot.name).png"); Log = (Join-Path $GoldenDir "$($shot.name).log")
-            Attempt = 1; ShotCode = -1; Launch = $null; NeedsRetry = $false; TimedOut = $false
-            Label = $shot.name; Args = $null; ExitCode = -1
-            # An Enhanced shot holds about twice a Faithful one, so one kind would admit fewer of both.
-            Kind = $(if (@($shot.args) -contains "--graphics=enhanced") { "capture-enhanced" } else { "golden-shot" })
-            Hash = ""; Size = ""; Gpu = ""; Frame = -1; Clock = ""; FirstHash = ""; FirstAttempt = 0
-        }
-        Remove-GoldenShotFiles -State $state
-        $states += $state
-    }
-    # First pass: every shot's attempt 1 in registry order, at most $goldenWorkerCount in flight,
-    # each admitted by memory on its own. At 1 this is the serial loop, one launch, one wait, repeat.
-    # Each shot keeps its own per-launch watchdog, so one hung shot fails only itself.
-    foreach ($state in $states) {
-        $state.Args = Get-GoldenShotArguments -State $state -Verbose $false
-
-    }
-    $ErrorActionPreference = "Continue"
-    Invoke-GodotPool -Items $states -Kind "golden-shot" -MaxConcurrent $goldenWorkerCount -TimeoutSec $GoldenTimeoutSec
-    $ErrorActionPreference = "Stop"
-    # A shot the ledger never started, or the engine refused below the floor, took no picture and
-    # is neither a pass nor a break; the deferral itself is reported once by the stage row.
-    $unrun = @($states | Where-Object { -not $_.Launch -or $_.ExitCode -eq $MemTripwireExitCode })
-    foreach ($state in $states) {
-        $state.ShotCode = $state.ExitCode
-        if ($unrun -notcontains $state) {
-            Resolve-GoldenAttempt -State $state
-        }
+        $states += New-GoldenState -Shot $shot -Project $ProjectDir -Dir $GoldenDir -Label $shot.name
     }
 
-    # Second pass: the silent-death retry, serially and with --verbose, exactly as the plan
-    # requires -- a batch's worth of concurrent launches is not where a flaky retry should run.
-    foreach ($state in ($states | Where-Object { $_.NeedsRetry -and -not $script:Deferred })) {
-        $retried += $state.Shot.name
-        Write-Host "  RETRY $($state.Shot.name): exited $($state.ShotCode) with no PNG -- re-running with --verbose" -ForegroundColor DarkYellow
-        $state.Attempt = 2
-        $ErrorActionPreference = "Continue"
-        $state.ShotCode = Invoke-Godot (Get-GoldenShotArguments -State $state -Verbose $true) -TimeoutSec $GoldenTimeoutSec -Kind "golden-shot"
-        $ErrorActionPreference = "Stop"
-        Resolve-GoldenAttempt -State $state
+    # The baseline: what it holds of these shots, and the rest rendered by its own code. Every run
+    # needing one waits its turn, then finds what the last one left.
+    $baseCommit = Get-GoldenBaseCommit $RepoRoot
+    $baseError  = ""
+    $baseFaults = @{}
+    $baseDir    = ""
+    $baseDrawn  = 0
+    $cacheRoot  = Get-GoldenCacheRoot $RepoRoot
+    $dataRoot   = if ($env:CSVM_DATA_ROOT) { $env:CSVM_DATA_ROOT } else { $RepoRoot }
+    $machineDir = if ($cacheRoot) { Join-Path $cacheRoot (Get-GoldenMachineKey -GodotExe $GodotExe -DataRoot $dataRoot) } else { "" }
+    $baseIds    = @{}
+    $declared   = @()
+    if (-not $baseCommit) {
+        $baseError = "no baseline: this tree shares no commit with upstream/main, origin/main or main"
+    } else {
+        $baseShort = $baseCommit.Substring(0, 9)
+        $baseIds   = Get-GoldenShotIds $RepoRoot $baseCommit
+        $declared  = @(Get-GoldenDeclared $RepoRoot $baseCommit)
+        $baseDir   = Join-Path $machineDir (Get-TreeKey -Root $RepoRoot -Paths $GoldenCodePaths -Commit $baseCommit)
+        Update-GoldenCache -CacheRoot $cacheRoot -Dir $baseDir
+        $wanted = @($states | Where-Object { $baseIds[$_.Shot.name] -eq $_.Id })
+        $new    = @($states | Where-Object { $wanted -notcontains $_ } | ForEach-Object { $_.Shot.name })
+        $lack   = @($wanted | Where-Object { -not (Get-GoldenCached $baseDir $_.Id) })
+        Write-Host "  baseline $baseShort on this machine: $($wanted.Count - $lack.Count) shot(s) kept, $($lack.Count) to render" -ForegroundColor DarkGray
+        if ($lack.Count -gt 0) {
+            $baseLock = Enter-GoldenBaseLock $cacheRoot
+            $savedDataRoot = $env:CSVM_DATA_ROOT
+            try {
+                if (-not $baseLock) { throw "another run held the baseline tree for an hour" }
+                $lack = @($lack | Where-Object { -not (Get-GoldenCached $baseDir $_.Id) })
+                if ($lack.Count -gt 0) {
+                    $baseProject = Join-Path (Set-GoldenBaseTree -Root $RepoRoot -CacheRoot $cacheRoot -Commit $baseCommit) "CSVM"
+                    Set-RunJobBreakaway -On (-not $Gaming.Settings)
+                    Invoke-Dotnet -Arguments (@("build", (Join-Path $baseProject "CSVM.csproj"), "--nologo", "--verbosity", "quiet") + (Get-GamingDotnetArgs $Gaming.Settings -Build))
+                    $baseBuild = $LASTEXITCODE
+                    Set-RunJobBreakaway -On $false
+                    if ($baseBuild -ne 0) { throw "its build exited $baseBuild" }
+                    # The baseline's tree holds no game files, so it reads the ones this tree does.
+                    $env:CSVM_DATA_ROOT = $dataRoot
+                    $baseOut = Join-Path $GoldenDir "baseline"
+                    $null = New-Item -ItemType Directory -Path $baseOut -Force
+                    $baseStates = @($lack | ForEach-Object { New-GoldenState -Shot $_.Shot -Project $baseProject -Dir $baseOut -Label "baseline-$($_.Shot.name)" })
+                    $baseUnrun = @(Invoke-GoldenShots $baseStates)
+                    foreach ($state in $baseStates) {
+                        if ($baseUnrun -contains $state) { continue }
+                        $fault = Get-GoldenFault $state
+                        if ($fault) { $baseFaults[$state.Shot.name] = $fault; continue }
+                        Save-GoldenRender -State $state -Dir $baseDir -Commit $baseCommit
+                        $baseDrawn++
+                    }
+                }
+            } catch {
+                $baseError = "no baseline from ${baseShort}: $($_.Exception.Message)"
+            } finally {
+                $env:CSVM_DATA_ROOT = $savedDataRoot
+                if ($baseLock) { $baseLock.Dispose() }
+            }
+        }
     }
-    # A deferral skips the retry, so a shot still owed one is unrun, not broken.
-    if ($script:Deferred) {
-        $unrun += @($states | Where-Object { $_.NeedsRetry -and $_.Attempt -lt 2 })
-    }
+    if ($baseError) { Write-Host "  FAIL $baseError" -ForegroundColor Red }
+
+    $unrun = @(Invoke-GoldenShots $states)
 
     # Final classification, identical to the serial path's own per-shot checks.
     foreach ($state in $states) {
@@ -1915,51 +2083,52 @@ if ($SkipGoldensNow) {
         if ($unrun -contains $state) {
             continue
         }
-        if (-not (Test-Path $state.Png)) {
-            if ($state.TimedOut) {
-                $detail = "$($shot.name): timed out after ${GoldenTimeoutSec}s (Godot exited 124) -- see $($state.Log)"
-            } else {
-                $detail = "$($shot.name): no PNG written (Godot exited $($state.ShotCode)) -- see $($state.Log)"
-            }
-            if ($failureRoot) { $detail = "$detail; evidence preserved in $failureRoot" }
-            $broken += $detail
-            Write-Host "  FAIL $($shot.name): no PNG at $($state.Png)" -ForegroundColor Red
-            continue
-        }
-        if ($state.Hash.Length -eq 0) {
-            $broken += "$($shot.name): no 'shot pixmd5=' line -- see $($state.Log)"
-            Write-Host "  FAIL $($shot.name): the run printed no pixel hash" -ForegroundColor Red
+        $fault = Get-GoldenFault $state
+        if ($fault) {
+            $broken += $fault
+            Write-Host "  FAIL $fault" -ForegroundColor Red
             continue
         }
         $adapters[$state.Gpu] = 1
-        # A shot that photographed a different frame is a clock regression, not a pixel one, and
-        # reads as neither if it is folded into the hash compare. Which counter names the frame is
-        # the capture's own answer and never this loop's: a session reports its sim clock, a screen
-        # with no session the rendered frames it waited, and both are compared the same way against
-        # the one number the manifest carries.
-        if ($state.Frame -ne [int]$shot.frame) {
-            $counter = if ($state.Clock) { "$($state.Clock) clock" } else { "no frame line" }
-            $broken += "$($shot.name): captured frame=$($state.Frame) on the $counter, manifest says $([int]$shot.frame)"
-            Write-Host "  FAIL $($shot.name): frame=$($state.Frame) ($counter), expected $([int]$shot.frame)" -ForegroundColor Red
+        if ($new -contains $shot.name) {
+            Write-Host "  new  $($shot.name)  $($state.Hash), not in the baseline: $($state.Png)" -ForegroundColor DarkYellow
             continue
         }
-        if ($state.Size -ne $manifest.size) {
-            $broken += "$($shot.name): rendered $($state.Size), manifest hashes are $($manifest.size)"
-            Write-Host "  FAIL $($shot.name): rendered $($state.Size), expected $($manifest.size)" -ForegroundColor Red
+        $base = if ($baseDir) { Get-GoldenCached $baseDir $state.Id } else { $null }
+        # A driver or an install the machine key does not see: the kept frame is another machine's.
+        if ($base -and ($base.gpu -ne $state.Gpu -or ($base.source -and $state.Source -and $base.source -ne $state.Source))) {
+            Remove-Item -LiteralPath $base.png -Force
+            $broken += "$($shot.name): its baseline was drawn by $($base.gpu) from $($base.source), this run by $($state.Gpu) from $($state.Source); dropped it, run again"
+            Write-Host "  FAIL $($broken[-1])" -ForegroundColor Red
             continue
         }
-        $verdict = Get-GoldenVerdict -Shot $shot -Hash $state.Hash -Regen:$RegenGoldens
+        $shot | Add-Member -NotePropertyName hash -NotePropertyValue $(if ($base) { $base.hash } else { "none" }) -Force
+        $isDeclared = $declared -ccontains $shot.name
+        if (-not $base -and -not $isDeclared) {
+            $why = if ($baseError) { $baseError } elseif ($baseFaults[$shot.name]) { $baseFaults[$shot.name] } else { "nothing was kept for it" }
+            $broken += "$($shot.name): nothing to compare with, $why"
+            Write-Host "  FAIL $($broken[-1])" -ForegroundColor Red
+            continue
+        }
+        $verdict = if ($isDeclared -and $state.Hash -ne $shot.hash) { "intended" } else { Get-GoldenVerdict -Shot $shot -Hash $state.Hash }
         if ($verdict -eq "ok") {
             Write-Host "  ok   $($shot.name)  $($state.Hash)" -ForegroundColor DarkGray
         } else {
-            if (-not $RegenGoldens) {
-                # The next run deletes this image at its start, and an unexplained move is only
-                # judged by diffing the moved frame against the pinned one.
-                if ($failureRoot -eq $null) {
-                    $failureRoot = Join-Path $ScratchDir "goldens-failures\$failureStamp"
-                }
-                Save-GoldenFailureEvidence -FailureDir $failureRoot -ShotName $shot.name `
-                    -Attempt $state.Attempt -ShotLog $state.Log -Png $state.Png
+            # The next run deletes this image at its start, and a move is only judged by looking at
+            # the moved frame beside the baseline's.
+            if ($failureRoot -eq $null) {
+                $failureRoot = Join-Path $ScratchDir "goldens-failures\$failureStamp"
+            }
+            Save-GoldenFailureEvidence -FailureDir $failureRoot -ShotName $shot.name `
+                -Attempt $state.Attempt -ShotLog $state.Log -Png $state.Png
+            $basePng = Join-Path $failureRoot "$($shot.name).baseline.png"
+            if ($base) { Copy-Item -LiteralPath $base.png -Destination $basePng -Force }
+            $baseDiff = if ($base) { Get-GoldenFrameDiff $basePng $state.Png } else { "the baseline drew nothing" }
+            if ($verdict -eq "intended") {
+                $intended += $shot.name
+                Write-Host "  moved $($shot.name), as its commit declares: $baseDiff" -ForegroundColor DarkYellow
+                Write-Host "        before and after: $failureRoot" -ForegroundColor DarkYellow
+                continue
             }
             if ($verdict -eq "recheck") {
                 $state.FirstHash = $state.Hash
@@ -1969,12 +2138,19 @@ if ($SkipGoldensNow) {
                 continue
             }
             $moved += "$($shot.name) $($shot.hash) -> $($state.Hash) ($($state.Png))"
-            if (-not $RegenGoldens) { $reds += [pscustomobject]@{ Shot = $shot.name; Pin = $shot.hash; Hash = $state.Hash } }
-            $color = if ($RegenGoldens) { "DarkYellow" } else { "Red" }
-            Write-Host "  MOVED $($shot.name): $($shot.hash) -> $($state.Hash)" -ForegroundColor $color
-            Write-Host "        actual image: $($state.Png)" -ForegroundColor $color
+            $reds += [pscustomobject]@{ Shot = $shot.name; Pin = $shot.hash; Hash = $state.Hash; Diff = $baseDiff }
+            Write-Host "  MOVED $($shot.name): $($shot.hash) -> $($state.Hash); $baseDiff" -ForegroundColor Red
+            Write-Host "        actual image: $($state.Png)" -ForegroundColor Red
         }
-        $shot.hash = $state.Hash
+    }
+
+    # This tree's own frames are the baseline of whatever grows from it, unless the code changed
+    # since it was built.
+    if ($machineDir -and $GoldenCodeKey -and (Get-TreeKey -Root $RepoRoot -Paths $GoldenCodePaths) -eq $GoldenCodeKey) {
+        foreach ($state in $states) {
+            if ($unrun -contains $state -or (Get-GoldenFault $state)) { continue }
+            Save-GoldenRender -State $state -Dir (Join-Path $machineDir $GoldenCodeKey) -Commit "$(Get-GoldenGitLine $RepoRoot @('rev-parse', 'HEAD')) or its working tree"
+        }
     }
 
     # Third pass: each moved Enhanced shot's one re-render, serially after the batch, as the
@@ -1982,47 +2158,45 @@ if ($SkipGoldensNow) {
     # no census from the moved attempt's moment: gaming mode names the user's own game, the ledger
     # other trees' scripted Godots, and nvidia-smi, where it is on PATH, any other application.
     # The run tree's .scratch goes with a worktree; the goldens ledger (GoldenLedgerCore.ps1) keeps
-    # the history and never decides the stage. Every stage that judged shots outside a regeneration
+    # the history and never decides the stage. Every stage that judged shots
     # writes its run line, so clean runs are counted; nvidia-smi's table, the bulk of a line, is read
     # only when a move is recorded.
     $ledgerCensus = $null
-    if (-not $RegenGoldens) {
-        # Under "Stop", git's stderr outside a repo, or no git at all, would end the run here.
-        $ErrorActionPreference = "Continue"
-        $ledgerCommit = [string](& git -C $RepoRoot rev-parse HEAD 2>$null | Select-Object -First 1)
-        $ErrorActionPreference = "Stop"
-        $ledgerCensus = [ordered]@{
-            kind = "run"; run = [guid]::NewGuid().ToString("N").Substring(0, 12); time = (Get-Date -Format s)
-            tree = $RepoRoot; commit = $ledgerCommit; judged = $states.Count - $unrun.Count
-            broken = $broken.Count; gaming = ""; memory = @(); godots = @(); gpu = @()
-        }
+    # Under "Stop", git's stderr outside a repo, or no git at all, would end the run here.
+    $ErrorActionPreference = "Continue"
+    $ledgerCommit = [string](& git -C $RepoRoot rev-parse HEAD 2>$null | Select-Object -First 1)
+    $ErrorActionPreference = "Stop"
+    $ledgerCensus = [ordered]@{
+        kind = "run"; run = [guid]::NewGuid().ToString("N").Substring(0, 12); time = (Get-Date -Format s)
+        tree = $RepoRoot; commit = $ledgerCommit; judged = $states.Count - $unrun.Count
+        broken = $broken.Count; gaming = ""; memory = @(); godots = @(); gpu = @()
+    }
+    try {
+        $ledgerCensus.gaming = Format-GamingSummary $Gaming
+        $ledgerCensus.memory = @(Format-MemLedger)
+        $ledgerCensus.godots = @(Get-CsvmGodots | ForEach-Object { "scripted CSVM Godot: pid $($_.Pid) $($_.Kind) $($_.Worktree)" })
+    } catch {
+        Write-Host "  WARN goldens ledger: this run's census is incomplete: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+    $smi = Get-Command nvidia-smi -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($smi -and ($recheck.Count + $reds.Count) -gt 0) {
         try {
-            $ledgerCensus.gaming = Format-GamingSummary $Gaming
-            $ledgerCensus.memory = @(Format-MemLedger)
-            $ledgerCensus.godots = @(Get-CsvmGodots | ForEach-Object { "scripted CSVM Godot: pid $($_.Pid) $($_.Kind) $($_.Worktree)" })
-        } catch {
-            Write-Host "  WARN goldens ledger: this run's census is incomplete: $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-        $smi = Get-Command nvidia-smi -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($smi -and ($recheck.Count + $reds.Count) -gt 0) {
-            try {
-                $psi = New-Object System.Diagnostics.ProcessStartInfo $smi.Source
-                $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
-                $smiProc = [System.Diagnostics.Process]::Start($psi)
-                $smiOut = $smiProc.StandardOutput.ReadToEndAsync()
-                if ($smiProc.WaitForExit(10000)) {
-                    $ledgerCensus.gpu = @($smiOut.Result -split "`r?`n" | Where-Object { $_.Trim() })
-                } else {
-                    $smiProc.Kill()
-                }
-            } catch { }
-        }
-        Save-GoldenLedgerEntry $ledgerCensus "this run's census"
-        # A Faithful shot is never re-rendered, so its move is red at once and has no diff.
-        foreach ($red in $reds) {
-            Save-GoldenLedgerEntry (New-GoldenLedgerShot -Run $ledgerCensus -Shot $red.Shot -Verdict "red" -Pin $red.Pin `
-                -FirstHash $red.Hash -Diff "not re-rendered: a Faithful shot" -Failures $failureRoot) $red.Shot
-        }
+            $psi = New-Object System.Diagnostics.ProcessStartInfo $smi.Source
+            $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
+            $smiProc = [System.Diagnostics.Process]::Start($psi)
+            $smiOut = $smiProc.StandardOutput.ReadToEndAsync()
+            if ($smiProc.WaitForExit(10000)) {
+                $ledgerCensus.gpu = @($smiOut.Result -split "`r?`n" | Where-Object { $_.Trim() })
+            } else {
+                $smiProc.Kill()
+            }
+        } catch { }
+    }
+    Save-GoldenLedgerEntry $ledgerCensus "this run's census"
+    # A Faithful shot is never re-rendered, so its move is red at once; its diff is against the baseline.
+    foreach ($red in $reds) {
+        Save-GoldenLedgerEntry (New-GoldenLedgerShot -Run $ledgerCensus -Shot $red.Shot -Verdict "red" -Pin $red.Pin `
+            -FirstHash $red.Hash -Diff $red.Diff -Failures $failureRoot) $red.Shot
     }
     if ($recheck.Count -gt 0 -and -not $script:Deferred) {
         Add-Content -Path (Join-Path $failureRoot "report.txt") -Value (
@@ -2047,7 +2221,7 @@ if ($SkipGoldensNow) {
             $unrun += $state
             $deferredMoves += $shot.name
             Add-Content -Path (Join-Path $failureRoot "report.txt") -Value (
-                "$($shot.name): pin $($shot.hash), $first, not re-rendered: the run was deferred")
+                "$($shot.name): baseline $($shot.hash), $first, not re-rendered: the run was deferred")
             Save-GoldenLedgerEntry (New-GoldenLedgerShot -Run $ledgerCensus -Shot $shot.name -Verdict "deferred" -Pin $shot.hash `
                 -FirstHash $state.FirstHash -Diff "not re-rendered: the run was deferred" -Failures $failureRoot) $shot.name
             continue
@@ -2055,12 +2229,17 @@ if ($SkipGoldensNow) {
         Resolve-GoldenAttempt -State $state
         Save-GoldenFailureEvidence -FailureDir $failureRoot -ShotName $shot.name `
             -Attempt $state.Attempt -ShotLog $state.Log -Png $state.Png
-        $verdict = Get-GoldenVerdict -Shot $shot -Hash $state.FirstHash -RetryHash $state.Hash
         $firstPng = Join-Path $failureRoot "$($shot.name).attempt$($state.FirstAttempt).png"
+        $basePng = Join-Path $failureRoot "$($shot.name).baseline.png"
+        $levels = @(foreach ($png in $firstPng, $state.Png) {
+            if (Test-Path $png) { (ConvertTo-GoldenDiffFields (Get-GoldenFrameDiff $basePng $png)).maxLevel }
+        }) | Where-Object { $null -ne $_ }
+        $inNoise = @($levels).Count -eq 2 -and ($levels | Measure-Object -Maximum).Maximum -le 1
+        $verdict = Get-GoldenVerdict -Shot $shot -Hash $state.FirstHash -RetryHash $state.Hash -InNoise:$inNoise
         $diff = if (Test-Path $state.Png) { Get-GoldenFrameDiff $firstPng $state.Png } else { "the re-render wrote no PNG" }
         $retryText = if ($state.Hash) { $state.Hash } else { "no hash" }
         Add-Content -Path (Join-Path $failureRoot "report.txt") -Value (
-            "$($shot.name): pin $($shot.hash), $first, re-render (attempt $($state.Attempt)) $retryText, " +
+            "$($shot.name): baseline $($shot.hash), $first, re-render (attempt $($state.Attempt)) $retryText, " +
             "$($verdict.ToUpper()); attempt $($state.FirstAttempt) against the re-render: $diff")
         # A re-render that timed out or printed no hash says nothing about the pixels, so the
         # ledger keeps it apart from a move that stayed.
@@ -2069,7 +2248,7 @@ if ($SkipGoldensNow) {
             -FirstHash $state.FirstHash -Rerender $state.Hash -Diff $diff -Failures $failureRoot) $shot.name
         if ($verdict -eq "flake") {
             $flakes += $shot.name
-            Write-Host "  FLAKE $($shot.name): $($shot.hash) -> $($state.FirstHash), the re-render is on its pin; $diff" -ForegroundColor Yellow
+            Write-Host "  FLAKE $($shot.name): $($shot.hash) -> $($state.FirstHash), the re-render is $(if ($state.Hash -eq $shot.hash) { "on the baseline" } else { "one level off the baseline at most, as the first was" }); $diff" -ForegroundColor Yellow
         } else {
             $moved += "$($shot.name) $($shot.hash) -> $($state.FirstHash), re-render $retryText ($($state.Png))"
             Write-Host "  MOVED $($shot.name): $($shot.hash) -> $($state.FirstHash), re-render $retryText; $diff" -ForegroundColor Red
@@ -2082,38 +2261,30 @@ if ($SkipGoldensNow) {
         Add-Unchecked "$($retried.Count) golden shot(s) died silently on the first attempt and were retried with --verbose: $($retried -join ', ') -- evidence preserved in $failureRoot"
     }
 
-    # The one legitimate reason for every hash to move at once. Printed whether or not anything
-    # failed, because "the adapter also changed" is the difference between regenerate and
-    # stop-the-line.
     $liveGpu = @($adapters.Keys) -join " + "
-    if ($liveGpu -and $liveGpu -ne $manifest.gpu) {
-        Write-Host "  GPU CHANGED: manifest '$($manifest.gpu)', this run '$liveGpu'" -ForegroundColor Yellow
-        Write-Host "        a driver or card change legitimately moves every hash -- regenerate and say so in the commit" -ForegroundColor Yellow
-        $manifest.gpu = $liveGpu
-    }
-
     $shotCount = $states.Count
     $releaseText = if ($releaseOnly -gt 0) { "; $releaseOnly release-only shot(s) not run (-Release runs them)" } else { "" }
-    if ($RegenGoldens) {
-        Write-GoldenManifest -Doc $manifest -Path $GoldenManifest
-        $detail = "regenerated $shotCount shot(s), $($moved.Count) hash(es) changed -> $GoldenManifest$releaseText"
-        if ($broken.Count -gt 0) {
-            Add-Stage -Name "goldens" -Status "FAIL" -Seconds $watch.Elapsed.TotalSeconds -Detail "$detail; $($broken.Count) shot(s) did not render"
-            foreach ($b in $broken) {
-                Write-Host "  !! $b" -ForegroundColor Red
-            }
-        } else {
-            Add-Stage -Name "goldens" -Status "REGEN" -Seconds $watch.Elapsed.TotalSeconds -Detail $detail
-        }
-        Add-Unchecked "goldens were REGENERATED, not checked -- review the manifest diff and name the moved shots in the commit"
-    } elseif ($moved.Count -eq 0 -and $broken.Count -eq 0) {
-        $passDetail = "$shotCount shot(s) hash-identical; gpu $liveGpu"
-        if ($unrun.Count -gt 0) { $passDetail = "$($shotCount - $unrun.Count) of $shotCount shot(s) hash-identical, $($unrun.Count) not run; gpu $liveGpu" }
+    $baseText = if ($baseError) { "" } else { "; baseline $baseShort$(if ($baseDrawn -gt 0) { ", $baseDrawn shot(s) of it rendered first" })" }
+    if ($intended.Count -gt 0) { $baseText += "; $($intended.Count) moved as declared [$($intended -join ', ')]" }
+    if ($new.Count -gt 0) {
+        $baseText += "; $($new.Count) new [$($new -join ', ')]"
+        Add-Unchecked "$($new.Count) golden shot(s) are new or redefined since the baseline, so nothing judged them: look at them in $GoldenDir [$($new -join ', ')]"
+    }
+    $ran = @($states | Where-Object { $unrun -notcontains $_ } | ForEach-Object { $_.Shot.name })
+    $names = @($manifest.shots | ForEach-Object { $_.name })
+    $still = @($declared | Where-Object { $intended -cnotcontains $_ -and ($ran -ccontains $_ -or $names -cnotcontains $_) })
+    if ($still.Count -gt 0) {
+        Add-Unchecked "declared in a Goldens: line but not moved here, or not a shot: $($still -join ', ')"
+    }
+    if ($moved.Count -eq 0 -and $broken.Count -eq 0) {
+        $same = $shotCount - $unrun.Count - $intended.Count - $new.Count - $flakes.Count
+        $passDetail = "$same shot(s) hash-identical; gpu $liveGpu"
+        if ($unrun.Count -gt 0) { $passDetail = "$same of $shotCount shot(s) hash-identical, $($unrun.Count) not run; gpu $liveGpu" }
         if ($goldenWorkerCount -gt 1) { $passDetail = "$passDetail; $goldenWorkerCount workers" }
-        $passDetail = "$passDetail$deferredText$releaseText"
+        $passDetail = "$passDetail$baseText$deferredText$releaseText"
         if ($flakes.Count -gt 0) {
             Add-Stage -Name "goldens" -Status "FLAKE" -Seconds $watch.Elapsed.TotalSeconds `
-                -Detail "$passDetail; $($flakes.Count) moved and came back on the pin at one re-render [$($flakes -join ', ')], kept in $failureRoot"
+                -Detail "$passDetail; $($flakes.Count) moved within the baseline's noise [$($flakes -join ', ')], kept in $failureRoot"
         } else {
             Add-Stage -Name "goldens" -Status "PASS" -Seconds $watch.Elapsed.TotalSeconds -Detail $passDetail
         }
@@ -2121,9 +2292,12 @@ if ($SkipGoldensNow) {
         $names = @($moved | ForEach-Object { ($_ -split ' ')[0] }) + @($broken | ForEach-Object { ($_ -split ':')[0] })
         $flakeText = if ($flakes.Count -gt 0) { ", $($flakes.Count) flake(s) [$($flakes -join ', ')]" } else { "" }
         Add-Stage -Name "goldens" -Status "FAIL" -Seconds $watch.Elapsed.TotalSeconds `
-            -Detail "$($moved.Count) moved, $($broken.Count) broken of $shotCount [$($names -join ', ')]$flakeText$deferredText; actual images in $GoldenDir$(if ($failureRoot) { ", kept in $failureRoot" })"
+            -Detail "$($moved.Count) moved, $($broken.Count) broken of $shotCount [$($names -join ', ')]$flakeText$baseText$deferredText; actual images in $GoldenDir$(if ($failureRoot) { ", kept in $failureRoot" })"
         foreach ($m in $moved) {
             Write-Host "  !! moved: $m" -ForegroundColor Red
+        }
+        if ($moved.Count -gt 0) {
+            Write-Host "  meant to move? say so in the commit that moves them: Goldens: $(@($moved | ForEach-Object { ($_ -split ' ')[0] }) -join ', ')" -ForegroundColor Yellow
         }
         foreach ($b in $broken) {
             Write-Host "  !! $b" -ForegroundColor Red
@@ -2896,7 +3070,11 @@ Write-Host $dataRootLine
 if ($HiddenDesktop) {
     Write-Host "  windows: hidden desktop '$([CSVMHiddenDesktop]::Name)' -- nothing was drawn on your screen"
 } else {
-    Write-Host "  windows: THIS desktop -- the hidden one was refused, so launches were visible" -ForegroundColor Yellow
+    if (Test-HeadlessCompositor) {
+        Write-Host "  windows: headless gamescope -- nothing was drawn on your screen"
+    } else {
+        Write-Host "  windows: THIS desktop -- the hidden one was refused, so launches were visible" -ForegroundColor Yellow
+    }
 }
 Close-HiddenDesktop
 Close-RunJob

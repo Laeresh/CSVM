@@ -12,8 +12,9 @@ namespace CSVM.Utils;
 /// verdicts, no comparisons; a comparison needs a warm-up protocol this class deliberately does
 /// not own. Line grammar, the phase vocabulary and <c>boot</c>/<c>rest</c>/<c>first_frame</c>'s
 /// meaning: docs/org/startup-profile.md.
-/// ⚠ The line asserts <c>total = boot + Σ(phases) + rest + first_frame</c>. Keep every phase a
-/// leaf, never nested inside another, or the sum silently double-counts.
+/// ⚠ The line asserts <c>total = boot + Σ(phases) + rest + first_frame</c>. Keep every
+/// <see cref="Record"/> phase a leaf, never nested inside another, or the sum silently
+/// double-counts; a span that must enclose recorded phases goes through <see cref="Open"/>.
 /// </summary>
 public sealed class StartupProfile
 {
@@ -28,6 +29,7 @@ public sealed class StartupProfile
     private double _firstFrameMs = -1;
     private int _framesSinceBuild;
     private bool _emitted;
+    private double _phaseSum;
 
     /// <param name="mode">The session shape (<c>fly</c>, <c>freecam</c>, …), the same token the
     /// log file is named after.</param>
@@ -66,6 +68,21 @@ public sealed class StartupProfile
         LoadProgress.Tick();
     }
 
+    /// <summary>Opens a span for <see cref="Close"/>, which may enclose steps that record phases
+    /// of their own.</summary>
+    public static PhaseSpan Open() => new(Mark(), Current?._phaseSum ?? 0);
+
+    /// <summary>Adds the time since <paramref name="span"/> opened, less every phase recorded in
+    /// the meantime, so the enclosed phases are not counted twice and the line still sums.</summary>
+    public static void Close(string phase, PhaseSpan span)
+    {
+        if (Current is { } profile)
+        {
+            profile.Add(phase, MsSince(span.Mark) - (profile._phaseSum - span.PhasesBefore));
+        }
+        LoadProgress.Tick();
+    }
+
     /// <summary>Adds an already-measured span to a phase.</summary>
     public void Add(string phase, double ms)
     {
@@ -75,6 +92,7 @@ public sealed class StartupProfile
             _phases[phase] = 0;
         }
         _phases[phase] += ms;
+        _phaseSum += ms;
     }
 
     /// <summary>Closes the session build; everything after this counts towards
@@ -129,11 +147,6 @@ public sealed class StartupProfile
     /// never turns into a field separator.</summary>
     public string Format()
     {
-        double phaseSum = 0;
-        foreach (double ms in _phases.Values)
-        {
-            phaseSum += ms;
-        }
         double build = _buildMs < 0 ? 0 : _buildMs;
         double total = _bootMs + build + Math.Max(_firstFrameMs, 0);
 
@@ -149,7 +162,7 @@ public sealed class StartupProfile
         {
             Append(sb, phase, _phases[phase]);
         }
-        Append(sb, "rest", build - phaseSum);
+        Append(sb, "rest", build - _phaseSum);
         sb.Append(" first_frame=");
         if (_firstFrameMs < 0)
         {
@@ -172,4 +185,7 @@ public sealed class StartupProfile
     private static double MsSince(long mark) => MsBetween(mark, Stopwatch.GetTimestamp());
 
     private static double MsBetween(long from, long to) => (to - from) * 1000.0 / Stopwatch.Frequency;
+
+    /// <summary>An open <see cref="Close"/> span: its start and the phase total at that start.</summary>
+    public readonly record struct PhaseSpan(long Mark, double PhasesBefore);
 }

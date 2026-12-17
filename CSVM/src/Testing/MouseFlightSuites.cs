@@ -167,7 +167,7 @@ internal static class MouseFlightSuites
         var seat = Rig(ctx, stats, "CutsceneMouseSeat", human: true);
         var pad = Rig(ctx, stats, "CutscenePadSeat", human: true);
         pad.PlayerIndex = 1;
-        pad.UseKeyboard = false;
+        pad.Seat.UseKeyboard = false;
         var host = new Session.World.CutsceneController();
         var world = new Node3D { Name = "CutsceneMouseWorld" };
         var runtime = new Mech3.AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true };
@@ -273,7 +273,7 @@ internal static class MouseFlightSuites
         var seat = Rig(ctx, stats, "SpectateMouseSeat", human: true);
         var pad = Rig(ctx, stats, "SpectatePadSeat", human: true);
         pad.PlayerIndex = 1;
-        pad.UseKeyboard = false;
+        pad.Seat.UseKeyboard = false;
         var rigs = new[]
         {
             new PlayerRig { Index = 0, Camera = ctx.Camera, HudParent = ctx.Host, Controller = seat },
@@ -683,9 +683,7 @@ internal static class MouseFlightSuites
             PlaneModel = model,
             PlayerIndex = 0,
             IsHumanPiloted = human,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = name,
         };
         rig.AddChild(model);

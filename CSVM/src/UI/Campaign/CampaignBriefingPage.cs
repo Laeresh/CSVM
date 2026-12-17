@@ -6,6 +6,7 @@ using CSVM.UI.Boards;
 using CSVM.UI.Hangar;
 using CSVM.UI.Menu;
 using CSVM.UI.Overlays;
+using CSVM.Utils;
 
 namespace CSVM.UI.Campaign;
 
@@ -196,9 +197,9 @@ public sealed class CampaignBriefingPage : CampaignPage
     /// <inheritdoc/>
     public override string Detail(int row) => row switch
     {
-        ReplayRow => "Plays the briefing again from the start",
-        CabinRow => "Back to the cabin",
-        FlightCheckRow => "On to the flight check",
+        ReplayRow => Lines.Text("campaign.replay_briefing_detail"),
+        CabinRow => Lines.Text("campaign.to_cabin_detail"),
+        FlightCheckRow => Lines.Text("campaign.to_flight_check_detail"),
         _ => string.Empty,
     };
 

@@ -279,6 +279,61 @@ public sealed class StickMenuSeatTests : IDisposable
         Assert.False(seat.Unbind);
     }
 
+    /// <summary>The tab pair on stick buttons, read through the seat and its commands. A press is one
+    /// edge and a held button no second one. Neither fires while the seat captures text, nor when the
+    /// field lets go over a held button. The pad's and the keyboard's rows are
+    /// <see cref="MenuInputBindingTests"/>' (a key read needs the engine); the edge rule is shared.</summary>
+    [Fact]
+    public void StickRowsOnTheTabPairRaiseOneEdgeEachAndNoneUnderTextEntry()
+    {
+        var own = _set.ActiveFor(VkbR)!.Clone();
+        own.Map(InputContext.Menu).Assign(InputAction.MenuPreviousTab, Button(10));
+        own.Map(InputContext.Menu).Assign(InputAction.MenuNextTab, Button(11));
+        _set.Save(own);
+        var input = new MenuInput(() => _roster, () => _set, player: 1) { Keyboard = false, Pads = Array.Empty<int>() };
+        var seat = new MenuInputSeat(input);
+        seat.Prime();
+
+        _native.Press(2, 10);
+        var frame = seat.Poll(0.016f);
+        Assert.True(frame.PreviousTab);
+        Assert.False(frame.NextTab);
+        Assert.False(seat.Poll(0.016f).PreviousTab);
+        _native.Release(2, 10);
+        seat.Poll(0.016f);
+
+        _native.Press(2, 11);
+        frame = seat.Poll(0.016f);
+        Assert.True(frame.NextTab);
+        Assert.False(frame.PreviousTab);
+        _native.Release(2, 11);
+        seat.Poll(0.016f);
+
+        seat.CapturingText = true;
+        _native.Press(2, 10);
+        _native.Press(2, 11);
+        frame = seat.Poll(0.016f);
+        Assert.False(frame.PreviousTab || frame.NextTab);
+        seat.CapturingText = false;
+        frame = seat.Poll(0.016f);
+        Assert.False(frame.PreviousTab || frame.NextTab);
+    }
+
+    /// <summary>The pointer seat over seat 0 passes the tab pair through, with or without a pointer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThePointerSeatPassesTheTabPairThrough(bool pointer)
+    {
+        var inner = new ScriptedMenuSeat();
+        inner.Enqueue(new MenuCommands { PreviousTab = true });
+        inner.Enqueue(new MenuCommands { NextTab = true });
+        var seat = new CSVM.UI.Menu.Original.PointerSeat(inner, () => pointer ? (10f, 20f) : null, () => false);
+
+        Assert.True(seat.Poll(0.016f).PreviousTab);
+        Assert.True(seat.Poll(0.016f).NextTab);
+    }
+
     private static Binding Button(int index) => new(VkbR.Device, BindingControl.Button(index));
 
     private static Binding FullAxis(int axis, bool inverted) =>

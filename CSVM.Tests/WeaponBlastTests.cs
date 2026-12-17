@@ -150,27 +150,49 @@ public class WeaponBlastTests
         Assert.Equal(4f, ProjectilePool.SegmentPointDistance(a, a, new Vector3(0f, 4f, 0f)), 4);
     }
 
-    // D31: the one-shot pool's distance term, linear between a sound's own RANGE,
-    // full inside the near edge, silent past the far edge, 1 (skip the term) with no nearest
-    // human to measure against.
+    // A weapon one-shot plays at its definition's VOLUME with no weapon factor, and only a
+    // positional definition takes the decoded distance term. The radii are the shipped ones.
     [Fact]
-    public void OneShotDistanceGainIsFullInsideRangeMinAndZeroPastRangeMax()
+    public void RocketLaunchAtTheShooterPlaysAtFullLevel()
     {
-        Assert.Equal(1f, ProjectilePool.DistanceGain(0f, 20f, 200f));
-        Assert.Equal(1f, ProjectilePool.DistanceGain(20f, 20f, 200f));
-        Assert.Equal(0f, ProjectilePool.DistanceGain(200f, 20f, 200f));
-        Assert.Equal(0f, ProjectilePool.DistanceGain(5000f, 20f, 200f));
+        // snd_missile_sm, every small rocket's FIRE SOUND.
+        Assert.Equal(0f, ProjectilePool.OneShotGainDb(Shipped(200f, 1000f), 0f, 1f, 1f));
     }
 
     [Fact]
-    public void OneShotDistanceGainFallsOffLinearlyBetweenRangeMinAndRangeMax()
+    public void GunImpactAtTheShooterPlaysAtFullLevel()
     {
-        Assert.Equal(0.5f, ProjectilePool.DistanceGain(110f, 20f, 200f));
+        // snd_grnd_bullet, every gun's default IMPACT SOUND.
+        Assert.Equal(0f, ProjectilePool.OneShotGainDb(Shipped(80f, 800f), 0f, 1f, 1f));
     }
 
     [Fact]
-    public void OneShotDistanceGainSkipsTheTermWithNoPlayerPositionsWired()
+    public void PositionalOneShotAtRangeTakesTheDecodedRamp()
     {
-        Assert.Equal(1f, ProjectilePool.DistanceGain(float.MaxValue, 20f, 200f));
+        // snd_grnd_bullet at 400 m: shelf 90 m past 80, so 10 log2(90 / 320).
+        Assert.Equal(-18.30f, ProjectilePool.OneShotGainDb(Shipped(80f, 800f), 400f, 1f, 1f), 2);
+        // The session's range scale moves the radii: 2.5 x puts 400 m inside the shelf.
+        Assert.Equal(0f, ProjectilePool.OneShotGainDb(Shipped(80f, 800f), 400f, 2.5f, 1f));
     }
+
+    [Fact]
+    public void FlatOneShotAtRangeTakesNoDistanceTerm()
+    {
+        Assert.Equal(-10f, ProjectilePool.OneShotGainDb(Shipped(80f, 800f, is3D: false, volume: 0.5f), 5000f, 1f, 1f), 3);
+    }
+
+    [Fact]
+    public void OneShotSkipsTheDistanceTermWithNoPlayerPositionsWired()
+    {
+        Assert.Equal(0f, ProjectilePool.OneShotGainDb(Shipped(20f, 200f), float.MaxValue, 1f, 1f));
+    }
+
+    [Fact]
+    public void OneShotTakesTheSplitscreenShareOnTop()
+    {
+        Assert.Equal(-6.02f, ProjectilePool.OneShotGainDb(Shipped(200f, 1000f), 0f, 1f, 0.5f), 2);
+    }
+
+    private static SoundDef Shipped(float rangeMin, float rangeMax, bool is3D = true, float volume = 1f) =>
+        new() { RangeMin = rangeMin, RangeMax = rangeMax, Is3D = is3D, Volume = volume };
 }

@@ -152,6 +152,7 @@ public static class TestHarness
         var totals = new PhaseAttribution.Categorized();
         double totalBuildSeconds = 0, totalDisposalSeconds = 0, totalRestSeconds = 0, totalOverrunSeconds = 0;
         int totalWorldsBuilt = 0;
+        UI.Paint.PaintHand.Patience = TimeSpan.FromMinutes(5);
         var runGate = ctx.AuditFinalizersAcrossRun ? FinalizerGate.Hold() : null;
         if (ctx.DebugMem)
         {
@@ -984,17 +985,9 @@ public sealed class TestContext
 
     /// <summary>Reads every positional sound level and cull at the data's own <c>RANGE</c> radii
     /// until the returned handle is disposed, whatever factor the session carries. A suite that
-    /// pins the decoded law's numbers has to say which factor it reads them at. The shipped
-    /// <see cref="Mech3.SoundFalloff.ShippedRangeScale"/> is a remake-only rule over the radii the
-    /// law was decoded against. The session's factor comes back on dispose.</summary>
+    /// pins the decoded law's numbers reads them at the radii it was decoded against. The
+    /// session's factor comes back on dispose.</summary>
     public static IDisposable AtAuthoredSoundRadii() => new SoundRangeScope(1f);
-
-    /// <summary>The counterpart of <see cref="AtAuthoredSoundRadii"/>: reads every positional sound
-    /// level and cull at the factor the build ships, whatever the caller's session carries. What a
-    /// suite asking how far a cue reaches AT THE CONTROLS needs. That question is about the shipped
-    /// reach, not about the decoded radii.</summary>
-    public static IDisposable AtShippedSoundRadii() =>
-        new SoundRangeScope(Mech3.SoundFalloff.ShippedRangeScale);
 
     /// <summary>Records a check. A false verdict fails the suite but does not stop it, the rest of
     /// the checks still run, so one report names every broken thing rather than the first.</summary>
@@ -1335,16 +1328,18 @@ public sealed class TestContext
     }
 
     /// <summary>Does between two suites what a frame end does between two frames. It frees every
-    /// node still waiting on a <c>QueueFree</c>: the host's queued children and every queued orphan.
-    /// A node nobody queued is kept, so a cache's out-of-tree template survives.
+    /// node still waiting on a <c>QueueFree</c>, the host's queued children and every queued orphan,
+    /// and every aircraft under the host. Any other node nobody queued is kept, so a cache's
+    /// out-of-tree template survives.
     /// ⚠ Run it only between suites; inside one, a caller may still read what it queued.</summary>
     internal void FreeQueuedNodes()
     {
         // A predecessor's queued rig left under the host makes a same-named spawn @Node3D@N, and a
-        // lookup by name then finds the dead one.
+        // lookup by name then finds the dead one. An aircraft nobody queued is freed too: FlightRoster's
+        // ClearMembership drops a roster but not its nodes, and the next suite's spawn would ram one.
         foreach (var child in Host.GetChildren())
         {
-            if (child.IsQueuedForDeletion())
+            if (child.IsQueuedForDeletion() || child is Flight.Airframe.FlightController)
             {
                 child.Free();
             }

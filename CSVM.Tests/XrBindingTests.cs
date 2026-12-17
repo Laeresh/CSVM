@@ -174,6 +174,12 @@ public class XrBindingTests
         Assert.Equal(
             new Binding(DeviceId.Xr, BindingControl.Axis((int)XrAxis.LeftStickY, -1, ControlCapture.CapturedDeadzone)),
             stick.Poll(xr));
+
+        var look = new ControlCapture(Pad, readsKeyboard: true, InputAction.LookAimDown);
+        hands.Clear();
+        look.Arm(xr);
+        hands.Set(XrHand.Left, "primary", new Vector2(0f, -0.9f));
+        Assert.Equal(StickCapture.FlightDeadzone, look.Poll(xr)!.Value.Control.Deadzone);
     }
 
     /// <summary>A trigger binds as its axis, as a pad trigger does, and only on a pull begun after the

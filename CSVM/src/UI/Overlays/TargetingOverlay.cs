@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
@@ -212,7 +213,7 @@ public sealed partial class TargetingOverlay : Node
             {
                 continue;
             }
-            foreach (var t in rig.Turrets)
+            foreach (var t in rig.Weapons.Turrets)
             {
                 Turret(t);
             }

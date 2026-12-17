@@ -57,6 +57,9 @@ covers it.
 - **METHOD-33**, **Judge replicated motion on two independent frame loops; lockstep lands every
   sample on a step edge and hides arrival jitter.** The arrival-stamped pose buffer passed the
   lockstep suite while a frame-looped model read 15 to 33 % rms speed error.
+- **METHOD-34**, **Judge a flown AI behaviour over a sweep of starts; one run of a weave is a
+  single draw from a chaotic system.** One wingman leg's closest approach read 61.6 m, 15.4 m and
+  7.1 m across three rule variants that a sixteen-join sweep could not tell apart.
 
 ## DIAG, chasing a symptom
 
@@ -173,9 +176,9 @@ covers it.
 
 ## GOLD, golden images
 
-- **GOLD-1**, **Update moved hashes with the visual change, and explain each moved shot in the
-  commit message.** `manifest.json`'s `exercises` field says what a shot covers *today*; do not
-  append a re-pin note to it.
+- **GOLD-1**, **Name every shot a visual change moves in that commit's message, on a `Goldens:` line,
+  and explain the move there.** `manifest.json`'s `exercises` field says what a shot covers *today*;
+  do not append a note about a move to it.
 - **GOLD-2**, **A golden is a tripwire, not a diagnosis.**
 - **GOLD-3**, **For render-path changes, sweep every golden and inspect the largest movers.**
 - **GOLD-4**, **Reproduce a golden with its OWN `frame` count, or the A/B is meaningless.** An
@@ -185,12 +188,10 @@ covers it.
 - **GOLD-6**, **A pure TIMING change moves pixels, and a particle shot amplifies it without limit;
   judge one by what the moved shots ARE, never by the magnitude.** A 1/60 s event shift moved
   `c1-crash` by 79.7 % of its pixels and left 7 of 8 chapter captures bit-identical.
-- **GOLD-8**, **When an earlier item deliberately left goldens un-repinned, a later item's "moved"
-  list is about BOTH changes; recover the current item's own movers by A/B-ing hashes against a
-  temporarily reverted build.**
-- **GOLD-9**, **"13/13 hash-identical" proves nothing until `git diff` shows
-  `analysis/goldens/manifest.json` unmodified in the working tree.** A stray `-RegenGoldens`
-  re-baselines the tripwire onto the build under test.
+- **GOLD-8**, **The "moved" list covers every commit since the baseline the run prints; recover one
+  item's own movers by A/B-ing against a temporarily reverted build.**
+- **GOLD-9**, **"13 hash-identical" says nothing about a shot the same line counts as `new`, declared
+  or not run; read the whole stage row.**
 - **GOLD-10**, **Hash the raw pixel buffer, never the saved PNG.** Encoded bytes differ between
   two byte-identical images, so a PNG hash reports encoder state.
 - **GOLD-13**, **Every pinned shot is a settled frame, so a defect that lives on one transition
@@ -223,7 +224,7 @@ covers it.
 
 - **GOLD-21**, **A stereo golden that moves a few levels where the new code draws nothing is not yet
   the new code's defect; hide the new transparent and re-run before reading the move.** The HUD
-  panel's quad, every fragment discarded in Cockpit view, moved `c1-cockpit-xr-sim-aft` by at most 4
+  panel's quad, every fragment discarded in Cockpit view, moved a stereo cockpit golden by at most 4
   levels on the collimated reticle's lines alone, and hiding the quad restored the old hash. The
   cause was a sort tie the renderer broke differently with one more transparent in the frame
   (`docs/org/cameraViews.md`, "Draw order"), which the reticle's own sorting offset now settles.
@@ -399,6 +400,12 @@ covers it.
   the same mode stays there under lower load and the raw `[perf] rate` disagrees; reconcile the root
   and secondary viewports' GPU time first.** Half-resolution clouds exceeded 160 fps at 1280x720
   and rose above 16.67 ms with GPU load at 3444x1410 on the same hidden 60 Hz desktop.
+- **PERF-53**, **Compare an Enhanced command-line launch with a load-board launch (`--debug-load`, the
+  menu's path) by process wall time, or by `[perf] startup`'s `total` plus the next `[perf] rate`
+  line's `worst_ms`, never by `total` alone: the command-line launch's first TAA frame (PERF-45)
+  lands on the frame after the line is written, while the board's first pump draws it inside the
+  build.** C3 Enhanced read `total` 10.9 s from the command line and 22.2 s under the board, at
+  22.6 and 22.5 s of process wall time, the command-line run's next frame taking 11.3 s.
 
 ## LOG, logs, error censuses, and exit codes
 
@@ -594,7 +601,8 @@ covers it.
   assert the episode's DURATION too, and build the world the way the session that runs it does.**
   With `camera1` unbound a drop completed in the frame it started; bound, it runs 4.43 s.
 - **INSTR-22**, **An aircraft that sinks below `FlightController`'s under-map backstop is teleported
-  to its spawn with no crash flag, so gate a flown leg on an altitude floor.**
+  to its spawn with no crash flag unless its respawn rule crashes it there (the story rule), so gate
+  a flown leg on an altitude floor.** On the story rule the leg ends on a `Downed` report instead.
 - **INSTR-26**, **Model realtime at the clock-adapter boundary, not by giving each consumer a
   private callback again.** Install a Realtime `GameClock`, confirm it is not `ParentDriven`, and
   step `SessionSimulation` with the physics delta.
@@ -859,6 +867,13 @@ on the unchanged build (METHOD-8); green alone, the landing carries a `Waiver:` 
 owner. An entry leaves when its owner closes. A `DEFERRED` result (`memory`, `rebuild`, `quiet`, `gaming mode`) is
 not a red: re-run, with `-WaitQuiet` when other sessions' Godots are live (`docs/tooling.md`).
 
+- **A windowed shard crashed mid-run without a report**: `!! wN: Godot exited -1073741819` (or
+  `-1073740940`) and no `test-report.json`, its `.log.err` ending in `Fatal error. 0xC0000005` under
+  `Godot.Collections.Array.Finalize` or `Godot.StringName.Finalize`, the `.log.out` ending inside a
+  world build; or its engine-errors check failed on `Parameter "_p" is null. at: _unref` under
+  `Godot.Collections.Dictionary.Finalize`. Owner #546. Rerun: `.\scripts\RunTests.ps1 -Filter career- -SkipUnits -SkipGoldens
+  -WaitQuiet`.
+
 ## The standing checklist
 
 - [ ] `.\scripts\RunTests.ps1` exits 0; every `SKIP` is understood as not checked.
@@ -866,6 +881,6 @@ not a red: re-run, with `-WaitQuiet` when other sessions' Godots are live (`docs
 - [ ] Inputs, pose, clock mode, binary, and output files are confirmed.
 - [ ] Same-build noise and a current baseline were measured where relevant.
 - [ ] Complete logs were checked and “pre-existing” failures reproduced on the baseline.
-- [ ] Every moved golden is explained and updated in this commit.
+- [ ] Every moved golden is named on a `Goldens:` line and explained in the commit that moves it.
 - [ ] Relevant modes, chapters, branches, times, and viewpoints were sampled.
 - [ ] Anything requiring the user or original game is stated as unverified.

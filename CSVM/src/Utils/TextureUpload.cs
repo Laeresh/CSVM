@@ -18,6 +18,9 @@ public static class TextureUpload
     // holding its second native reference. Keep says the caller still owns the wrapper.
     private static readonly List<(Image Image, int Held, Godot.Collections.Array Hold, bool Keep)> Pending = new();
 
+    // A readable texture's current picture, kept so a copy needs no server readback.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageTexture, Image> Sources = new();
+
     /// <summary>A texture holding <paramref name="pixels"/> as its first picture.</summary>
     public static ImageTexture Create(int width, int height, Image.Format format, byte[] pixels) =>
         Create(Image.CreateFromData(width, height, false, format, pixels));
@@ -32,6 +35,24 @@ public static class TextureUpload
         Park(image, callerKeeps);
         return ImageTexture.CreateFromImage(image);
     }
+
+    /// <summary>A texture as <see cref="Create(Image, bool)"/> makes it, whose picture
+    /// <see cref="ReadBack"/> copies on this thread. The image is kept for the texture's lifetime.
+    /// ⚠ Hand over a fresh Image and never change it.</summary>
+    public static ImageTexture CreateReadable(Image image)
+    {
+        var texture = Create(image, callerKeeps: true);
+        Sources.AddOrUpdate(texture, image);
+        return texture;
+    }
+
+    /// <summary>A fresh copy of <paramref name="texture"/>'s picture, mip chain included. A texture from
+    /// <see cref="CreateReadable"/> copies its kept image; any other is read back from the server,
+    /// which waits on the render thread.</summary>
+    public static Image ReadBack(Texture2D texture) =>
+        texture is ImageTexture image && Sources.TryGetValue(image, out var source)
+            ? (Image)source.Duplicate()
+            : (Image)texture.GetImage().Duplicate();
 
     /// <summary>A cube texture <paramref name="size"/> texels a side, one of <paramref name="slices"/> per
     /// depth. Every slice's Image is held here as a 2D upload's is.</summary>
@@ -65,7 +86,12 @@ public static class TextureUpload
     public static void Replace(ImageTexture texture, Image image)
     {
         Release();
-        Park(image, keep: false);
+        bool readable = Sources.TryGetValue(texture, out _);
+        Park(image, keep: readable);
+        if (readable)
+        {
+            Sources.AddOrUpdate(texture, image);
+        }
         texture.Update(image);
     }
 

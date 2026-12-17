@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3;
 
 namespace CSVM.UI.Menu;
 
@@ -8,7 +9,7 @@ namespace CSVM.UI.Menu;
 /// setup screen when one is picked. Decoded from 19 records of 0x230 bytes at `0x0061b090`, applied
 /// by `FUN_004102c0` over the live setup struct at `0x0064ab5c`. The record layout, the per-preset
 /// configuration and the sentinel rules are in docs/formats/instant-action.md, "Table of Contents
-/// presets". The table below names each field (an environment by its chapter), not the record's
+/// presets". The table, <see cref="InstantAction.Presets"/>, names each field (an environment by its chapter), not the record's
 /// dropdown indices, so a roster reordering cannot silently invalidate it. The indices come from
 /// <see cref="Resolve"/> against <see cref="InstantActionFeature"/>'s rosters, every
 /// presentation's single source of order. Presets fly STOCK airframes (a record's own two plane
@@ -23,85 +24,12 @@ public static class InstantActionPresets
     // the aircraft always resolves. It never reaches a flown mission, the mission builder
     // FUN_004175f0 skips any wave at 0 enemies, but it IS what a pilot inherits on raising the
     // count of an empty wave, so dropping it would be right in one state and wrong in the other.
-    private const string UnsetMilitia = Mech3.InstantAction.PlayerMilitia;
+    private const string UnsetMilitia = InstantAction.PlayerMilitia;
     private const string UnsetAircraft = "Devastator";
     private const string UnsetSkill = "veteran";
 
-    // The 19 presets in langui 3600-3618 order, transcribed from docs/formats/instant-action.md's
-    // own table. A row is name, mission type, chapter, player aircraft, wingman count, wingman
-    // aircraft, then its waves in order. WingmanPlane is null wherever the count is 0. The record
-    // holds a value at +0x84 there, but the decode reports none for those presets. The screen hides
-    // the field at 0 wingmen, so there is nothing to apply.
-    private static readonly Preset[] Table =
-    {
-        new("Girl Trouble", "dogfight_squadron", "C4", "Firebrand", 2, "Peacemaker",
-            new Wave[] { new(4, "Medusa", "Kestrel", "veteran"), new(2, "Black Swan", "Fury", "ace") }),
-        new("Sour Grapes", "stunt_flying", "C5", "Bloodhawk", 0, null,
-            new Wave[] { new(4, "Blake Aviation", "Bloodhawk", "veteran") }),
-        new("Me and My Big Mouth", "dogfight_ace", "C1B", "Autogyro", 0, null,
-            Array.Empty<Wave>()),
-        new("The Angry Luau", "zeppelin_run", "C3", "Fury", 4, "Hellhound",
-            new Wave[] { new(6, "Fortune Hunter", "Devastator", "ace") }),
-        new("Hat Trick", "dogfight_squadron", "C1", "Brigand", 0, null,
-            new Wave[] { new(3, "Black Hat", "Warhawk", "veteran") }),
-        new("Seaside Show-Off", "stunt_flying", "C1B", "Peacemaker", 2, "Kestrel",
-            new Wave[] { new(4, "Hughes Aviation", "Fury", "veteran") }),
-        new("Two to Tango", "dogfight_ace", "C4", "Hellhound", 0, null,
-            Array.Empty<Wave>()),
-        new("Death of the Gemini", "zeppelin_run", "C2B", "Kestrel", 4, "Kestrel",
-            new Wave[]
-            {
-                new(6, "Hughes Aviation", "Bloodhawk", "ace"),
-                new(3, "Blake Aviation", "Peacemaker", "veteran"),
-            }),
-        new("Hares and Tortoises", "dogfight_squadron", "C2", "Bloodhawk", 2, "Bloodhawk",
-            new Wave[]
-            {
-                new(4, "Studio Security", "Autogyro", "novice"),
-                new(4, "Black Hat", "Warhawk", "veteran"),
-            }),
-        new("Swan's Gauntlet", "stunt_flying", "C1", "Fury", 0, null,
-            new Wave[] { new(4, "Black Swan", "Fury", "ace") }),
-        new("Aloha, Ace!", "dogfight_ace", "C3", "Devastator", 0, null,
-            Array.Empty<Wave>()),
-        new("Black Hats and Hoplites", "zeppelin_run", "C4", "Autogyro", 2, "Autogyro",
-            new Wave[] { new(6, "Black Hat", "Brigand", "veteran") }),
-        new("From Russia with Hate", "dogfight_squadron", "C2B", "Fury", 2, "Peacemaker",
-            new Wave[]
-            {
-                new(4, "Russian", "Devastator", "novice"),
-                new(4, "Russian", "Devastator", "veteran"),
-                new(2, "Russian", "Devastator", "ace"),
-            }),
-        new("Honor, Hollywood Style", "dogfight_ace", "C2", "Brigand", 0, null,
-            Array.Empty<Wave>()),
-        new("Manhattan Tea Party", "zeppelin_run", "C5", "Warhawk", 4, "Devastator",
-            new Wave[]
-            {
-                new(6, "British", "Peacemaker", "veteran"),
-                new(4, "Sacred Trust", "Hellhound", "ace"),
-            }),
-        new("Let's You, Me, and Him Fight", "dogfight_squadron", "C1B", "Hellhound", 3, "Firebrand",
-            new Wave[]
-            {
-                new(4, "Russian", "Devastator", "veteran"),
-                new(4, "Fortune Hunter", "Kestrel", "ace"),
-            }),
-        new("The Longest New York Minute", "dogfight_ace", "C5", "Brigand", 0, null,
-            Array.Empty<Wave>()),
-        new("Rocky Mountain Hijinks", "stunt_flying", "C4", "Peacemaker", 0, null,
-            new Wave[] { new(6, "Sacred Trust", "Warhawk", "veteran") }),
-        new("The Hollywood Brawl", "zeppelin_run", "C2", "Devastator", 4, "Kestrel",
-            new Wave[]
-            {
-                new(6, "Hollywood Knight", "Firebrand", "ace"),
-                new(4, "Studio Security", "Autogyro", "ace"),
-            }),
-    };
-
-    /// <summary>The 19 presets in the order the contents list shows them: their names are langui
-    /// 3600 to 3618, and the list-fill callback writes the literal count at `0x0040c019`.</summary>
-    public static IReadOnlyList<Preset> All => Table;
+    /// <summary>The 19 presets in the order the contents list shows them (<see cref="InstantAction.Presets"/>).</summary>
+    public static IReadOnlyList<InstantActionPreset> All => InstantAction.Presets;
 
     /// <summary>Turns preset <paramref name="index"/> into the cursor positions the setup holds,
     /// resolved against <see cref="InstantActionFeature"/>'s rosters so a preset can never disagree
@@ -111,10 +39,10 @@ public static class InstantActionPresets
     /// <see cref="InstantActionFeature.AircraftFor"/> applies to wizard-only data.</summary>
     public static Applied Resolve(int index, int waveSlots)
     {
-        if (index < 0 || index >= Table.Length)
-            throw new ArgumentOutOfRangeException(nameof(index), index, $"there are {Table.Length} presets");
+        if (index < 0 || index >= All.Count)
+            throw new ArgumentOutOfRangeException(nameof(index), index, $"there are {All.Count} presets");
 
-        var preset = Table[index];
+        var preset = All[index];
         int environmentIndex = IndexOf(InstantActionFeature.Environments, e => e.Code, preset.Environment, "environment", preset.Name);
         string code = preset.Environment;
         // The mission-type cursor indexes the FILTERED roster for that environment (Stunt Flying is
@@ -132,7 +60,7 @@ public static class InstantActionPresets
         {
             var wave = i < preset.Waves.Length
                 ? preset.Waves[i]
-                : new Wave(0, UnsetMilitia, UnsetAircraft, UnsetSkill);
+                : new InstantActionPresetWave(0, UnsetMilitia, UnsetAircraft, UnsetSkill);
             int militiaIndex = IndexOf(InstantActionFeature.Militias, m => m.Name, wave.Militia, "militia", preset.Name);
             waves[i] = new AppliedWave(
                 wave.Count,
@@ -156,25 +84,8 @@ public static class InstantActionPresets
         throw new ArgumentException($"preset '{preset}': '{value}' is not a known {what}");
     }
 
-    /// <summary>One wave of a preset: how many enemies, which militia flies it, which of that
-    /// militia's aircraft, and at which skill. Names, not indices, see the type's own
-    /// summary.</summary>
-    public readonly record struct Wave(int Count, string Militia, string Aircraft, string Skill);
-
     /// <summary>One wave resolved to the cursor positions the wave editor holds.</summary>
     public readonly record struct AppliedWave(int Count, int MilitiaIndex, int AircraftIndex, int SkillIndex);
-
-    /// <summary>One preset scenario as the decode reports it. <c>MissionType</c> is the `ia.json`
-    /// `mission_type` key; <c>Environment</c> is the environment's chapter code;
-    /// <c>WingmanPlane</c> is null exactly when <c>NumWingmen</c> is 0.</summary>
-    public sealed record Preset(
-        string Name,
-        string MissionType,
-        string Environment,
-        string PlayerPlane,
-        int NumWingmen,
-        string? WingmanPlane,
-        Wave[] Waves);
 
     /// <summary>A preset resolved against the live rosters. <c>WingmanPlaneIndex</c> is null when
     /// the preset flies no wingmen, in which case the screen's own wingman-aircraft cursor is left

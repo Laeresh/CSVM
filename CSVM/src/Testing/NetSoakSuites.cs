@@ -185,11 +185,11 @@ internal static class NetSoakSuites
         var hostGun = pair.Host.SeatRigs[0].Controller!;
         var guestGun = pair.Guest.SeatRigs[1].Controller!;
         // The pool counts only a scored shooter's rounds.
-        hostGun.Projectiles?.ScoredShooters.Add(hostGun.PlayerIndex);
-        guestGun.Projectiles?.ScoredShooters.Add(guestGun.PlayerIndex);
+        hostGun.Weapons.Projectiles?.ScoredShooters.Add(hostGun.PlayerIndex);
+        guestGun.Weapons.Projectiles?.ScoredShooters.Add(guestGun.PlayerIndex);
         int roundsBefore = Rounds(hostGun) + Rounds(guestGun);
-        hostGun.AutoFire = true;
-        guestGun.AutoFire = true;
+        hostGun.Weapons.AutoFire = true;
+        guestGun.Weapons.AutoFire = true;
         for (int i = 0; i < FlightSteps; i++)
         {
             pair.Step(1);
@@ -199,8 +199,8 @@ internal static class NetSoakSuites
             flight.GuestShown.Add(Pose(pair.Guest, 0));
         }
 
-        hostGun.AutoFire = false;
-        guestGun.AutoFire = false;
+        hostGun.Weapons.AutoFire = false;
+        guestGun.Weapons.AutoFire = false;
         flight.RoundsFired = Rounds(hostGun) + Rounds(guestGun) - roundsBefore;
         flight.Flying = pair.Both.All(s => s.SeatRigs.All(r => r.Controller is { InPlay: true }));
         return flight;
@@ -299,11 +299,11 @@ internal static class NetSoakSuites
     {
         pair.Mesh[0].SetConditions(1, LoopbackConditions.Perfect);
         pair.Mesh[1].SetConditions(0, LoopbackConditions.Perfect);
-        pair.Host.SeatRigs[0].Controller!.AutoFire = true;
-        pair.Guest.SeatRigs[1].Controller!.AutoFire = true;
+        pair.Host.SeatRigs[0].Controller!.Weapons.AutoFire = true;
+        pair.Guest.SeatRigs[1].Controller!.Weapons.AutoFire = true;
         pair.Step(FlushFireSteps);
-        pair.Host.SeatRigs[0].Controller!.AutoFire = false;
-        pair.Guest.SeatRigs[1].Controller!.AutoFire = false;
+        pair.Host.SeatRigs[0].Controller!.Weapons.AutoFire = false;
+        pair.Guest.SeatRigs[1].Controller!.Weapons.AutoFire = false;
         pair.Step(SettleSteps);
 
         // The events channel carries no sequence stream. Its unreliable losses, the clock's
@@ -345,7 +345,7 @@ internal static class NetSoakSuites
     }
 
     private static int Rounds(FlightController gun) =>
-        gun.Projectiles is { } pool ? pool.CannonRoundsFired : 0;
+        gun.Weapons.Projectiles is { } pool ? pool.CannonRoundsFired : 0;
 
     private static Vector3 Pose(GameSession session, int seat) =>
         session.SeatRigs[seat].Controller?.WorldPosition ?? Vector3.Zero;

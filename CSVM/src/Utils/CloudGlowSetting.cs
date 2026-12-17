@@ -33,11 +33,11 @@ public static class CloudGlowSetting
     /// <summary>Every word, the order the Options row offers them.</summary>
     public static readonly IReadOnlyList<string> Words = new[] { Off, On };
 
-    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
-    public static readonly IReadOnlyList<string> Labels = new[] { "Off", "On" };
-
     /// <summary>The setting's registry entry, beaten by <c>--cloud-glow=</c>.</summary>
     public static readonly WordSetting Lookup = Register();
+
+    /// <summary>What the Options row shows for each of <see cref="Words"/>, index for index.</summary>
+    public static IReadOnlyList<string> Labels => Lines.Texts("settings.off", "settings.on");
 
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
@@ -63,11 +63,11 @@ public static class CloudGlowSetting
     {
         SavedField = "cloudGlow",
         LogName = "cloud_glow",
-        Labels = CloudGlowSetting.Labels,
+        LabelSource = static () => CloudGlowSetting.Labels,
         EnhancedOnly = true,
         Detail = static enhanced => enhanced
-            ? "Tracers, rockets and explosions light the volumetric clouds round them. Off saves GPU time while firing in cloud. Applies at once."
-            : "Enhanced Graphics only: the original world has no volumetric clouds.",
+            ? Lines.Text("settings.cloud_glow_detail")
+            : Lines.Text("settings.cloud_glow_original"),
         Shown = static _ => Word,
         // ⚠ Ask the renderer only off --det: a unit test reads FallbackFor, having no renderer.
         Fallback = static context => FallbackFor(!context.Det && ShadowQualitySetting.IntegratedGpu),

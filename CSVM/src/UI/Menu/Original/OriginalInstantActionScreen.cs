@@ -7,6 +7,7 @@ using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -161,16 +162,14 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const float LivesLabelX = 420f;
     private const string LivesLabelText = "Lives:";
 
-    // The race time box's own width and title, which the section authors no row for either. Its
+    // The race time box's own width. The section authors no row for the box or its title. Its
     // line is the lives box's, the two never showing together.
     private const float RaceTimeWidth = 110f;
-    private const string RaceTimeLabelText = "Race Time:";
 
-    // The race toggle's width, title and two values, authored by no row. It shares the race time
-    // box's line, ending where the mission dropdown ends. Its title is short so both fit in the
-    // column; "Race Bots:" and a 60 px box would run past the column's frame.
+    // The race toggle's width. No row authors the box, its title or its two values. It shares the
+    // race time box's line, ending where the mission dropdown ends. Its title is short so both fit
+    // in the column; "Race Bots:" and a 60 px box would run past the column's frame.
     private const float RaceBotsWidth = 45f;
-    private const string RaceBotsLabelText = "Bots:";
 
     // The gap between two boxes on one line where the wingman row cannot be read.
     private const float FallbackBoxGap = 15f;
@@ -178,18 +177,15 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     // The Course box, alone on the setup stack's next clear line after the race time box's. As
     // wide as the mission dropdown, a course name being free text.
     private const float CourseWidth = 210f;
-    private const string CourseLabelText = "Course:";
 
     // The join board door, written in the "[continued ...]" note's idiom on that note's line, at
     // the title column. The setup stack has no clear line left for it.
-    private const string JoinBoardLabelText = "[join board ...]";
     private const string ContinuedKey = "IA_T_CONTINUED";
     private const float JoinBoardWidth = 82f;
 
     // The Import plaque: the screen's own label-drawn paper strip (Weapon Loadout's), on the
     // desk left of Build Custom Plane, where the shipped screen draws nothing. The strip is 132
     // pixels wide, too narrow for "Import from Crimson Skies".
-    private const string ImportLabelText = "Import Planes";
     private const float ImportGap = 12f;
 
     // A widget's size when the layout row is missing or its art cannot be measured.
@@ -201,8 +197,6 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const float FallbackButtonHeight = 42f;
 
     private static readonly string[] WaveKeyPrefixes = { "IA_D_NENEMY", "IA_D_EGROUP", "IA_D_DIFFICULTY", "IA_D_PLANEE" };
-
-    private static readonly string[] RaceBotsRows = { "Off", "On" };
 
     private readonly InstantActionFeature _instantAction;
     private readonly PlayerSetupFeature _setup;
@@ -712,12 +706,14 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         return names;
     }
 
-    private static IReadOnlyList<string> Counts(int max)
+    // A translated install counts aircraft through langui 1184 ("%1!d!" with its counter word).
+    private IReadOnlyList<string> Counts(int max)
     {
         var names = new string[max + 1];
         for (int i = 0; i <= max; i++)
         {
-            names[i] = i.ToString(CultureInfo.InvariantCulture);
+            string counted = LoadoutStrings.IsTranslation ? LoadoutStrings.Format(1184, i).Trim() : string.Empty;
+            names[i] = counted.Length > 0 ? counted : i.ToString(CultureInfo.InvariantCulture);
         }
 
         return names;
@@ -748,10 +744,52 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         return null;
     }
 
-    private static string PilotRowText(MenuAircraft row)
+    private string PilotRowText(MenuAircraft row)
     {
-        string airframe = AirframeOf(row)?.Name ?? row.Name;
-        return row.IsCustom ? row.Name + " " + airframe : "Stock " + airframe;
+        string airframe = AirframeOf(row) is { } stock ? AirframeWord(stock.Name) : row.Name;
+        return row.IsCustom ? row.Name + " " + airframe : LoadoutStrings.Word(134, "Stock") + " " + airframe;
+    }
+
+    // An airframe's singular name, langui 3020 on in the dropdown order (docs/formats/instant-action.md).
+    private string AirframeWord(string name)
+    {
+        var airframes = InstantActionFeature.Airframes;
+        for (int i = 0; i < airframes.Count; i++)
+        {
+            if (airframes[i].Name == name)
+            {
+                return LoadoutStrings.Word(3020 + i, name);
+            }
+        }
+
+        return name;
+    }
+
+    // A mission type's label, langui 3660 on in the full dropdown order.
+    private string MissionWord(InstantActionMissionType type)
+    {
+        var all = InstantActionFeature.AllMissionTypes;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i].Key == type.Key)
+            {
+                return LoadoutStrings.Word(3660 + i, type.Label);
+            }
+        }
+
+        return type.Label;
+    }
+
+    // A decoded block's labels, row i at langui baseId + i.
+    private IReadOnlyList<string> Words<T>(IReadOnlyList<T> rows, int baseId, Func<T, string> english)
+    {
+        var words = new string[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            words[i] = LoadoutStrings.Word(baseId + i, english(rows[i]));
+        }
+
+        return words;
     }
 
     // The rows: an open list's items alone while one is open, else the screen's widgets. A seat
@@ -878,7 +916,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             float column = presets.Count > window ? upSize.Width : 0f;
             for (int i = top; i < presets.Count && i < top + window; i++)
             {
-                rows.Add(new OriginalRow($"{ContentsKey}:{i}", presets[i].Name, OriginalRowKind.ListRow,
+                rows.Add(new OriginalRow($"{ContentsKey}:{i}", LoadoutStrings.Word(3600 + i, presets[i].Name), OriginalRowKind.ListRow,
                     x, y + ((i - top) * itemHeight), width - column, itemHeight, true, 0, null));
             }
 
@@ -919,7 +957,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
             if (_openJoinBoard != null && screen.Widget(ContinuedKey) is { } note)
             {
-                rows.Add(new OriginalRow(JoinBoardKey, JoinBoardLabelText, OriginalRowKind.TextButton, LivesTitleX(screen), note.Int("Y"),
+                rows.Add(new OriginalRow(JoinBoardKey, Lines.Text("instant.join_board"), OriginalRowKind.TextButton, LivesTitleX(screen), note.Int("Y"),
                     JoinBoardWidth, note.Int("Height", (int)FallbackItemHeight), true, 1, null));
             }
         }
@@ -1002,7 +1040,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private DropdownList RaceBotsDropdown()
     {
         var ia = _instantAction;
-        return new DropdownList(RaceBotsRows, ia.RaceBots ? 1 : 0, _ => true, i => ia.RaceBots = i == 1);
+        return new DropdownList(Lines.Texts("settings.off", "settings.on"), ia.RaceBots ? 1 : 0, _ => true, i => ia.RaceBots = i == 1);
     }
 
     // The Course list: the feature's rows, the Danger Zones first where the chapter ships them.
@@ -1155,7 +1193,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         var art = StripArt(paper.Art, 0, paper.Frames);
         var size = StripSize(art, FallbackButtonWidth, FallbackButtonHeight);
         var buildSize = StripSize(StripArt(build.Art, 0, build.Frames), FallbackButtonWidth, FallbackButtonHeight);
-        rows.Add(new OriginalRow(ImportKey, ImportLabelText, OriginalRowKind.TextButton,
+        rows.Add(new OriginalRow(ImportKey, Lines.Text("instant.import_planes"), OriginalRowKind.TextButton,
             build.Int("X") - ImportGap - size.Width, build.Int("Y") + ((buildSize.Height - size.Height) / 2f),
             size.Width, size.Height, _host.CanBuildPlane, 0, art));
     }
@@ -1203,7 +1241,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private void ResetRefusedBots() => _setup.Bots.ResetRefused(_instantAction.AdmitsBot);
 
     private DropdownList WingmanPlaneDropdown() =>
-        new(Names(InstantActionFeature.Airframes, a => a.Name), _instantAction.WingmanPlaneIndex, _ => true, _instantAction.SelectWingmanPlane);
+        new(Names(InstantActionFeature.Airframes, a => AirframeWord(a.Name)), _instantAction.WingmanPlaneIndex, _ => true, _instantAction.SelectWingmanPlane);
 
     // A pick moves the feature onto the row's stock airframe either way. The presets, the def's
     // nominal name and the wingman screens keep the stock vocabulary, and the build rides as the
@@ -1270,7 +1308,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             case WingmanPlaneKey:
                 return WingmanPlaneDropdown();
             case MissionKey:
-                return new DropdownList(Names(ia.MissionTypes, m => m.Label), ia.MissionTypeIndex, _ => true, i =>
+                return new DropdownList(Names(ia.MissionTypes, MissionWord), ia.MissionTypeIndex, _ => true, i =>
                 {
                     ia.SelectMissionType(i);
                     if (ia.IsAceDuel)
@@ -1310,19 +1348,19 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
             if (key == WaveKeyPrefixes[1] + n)
             {
-                return new DropdownList(Names(InstantActionFeature.Militias, m => m.Name), setup.MilitiaIndex, _ => true,
+                return new DropdownList(Words(InstantActionFeature.Militias, 3670, m => m.Name), setup.MilitiaIndex, _ => true,
                     i => ia.SelectWaveMilitia(w, i));
             }
 
             if (key == WaveKeyPrefixes[2] + n)
             {
-                return new DropdownList(Names(InstantActionFeature.Skills, s => Capitalise(s)), setup.SkillIndex, _ => true,
+                return new DropdownList(Words(InstantActionFeature.Skills, 3695, Capitalise), setup.SkillIndex, _ => true,
                     i => ia.SelectWaveSkill(w, i));
             }
 
             if (key == WaveKeyPrefixes[3] + n)
             {
-                return new DropdownList(Names(ia.WaveAircraft(w), a => a), setup.AircraftIndex, _ => true,
+                return new DropdownList(Names(ia.WaveAircraft(w), AirframeWord), setup.AircraftIndex, _ => true,
                     i => ia.SelectWaveAircraft(w, i));
             }
         }
@@ -1395,7 +1433,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             case ViewStoryKey:
                 // View Story formats the stored preset's name through IDS_IA_STORYTITLE, whose
                 // whole text is the name itself; nothing else changes.
-                _iaStoryTitle = _instantAction.PresetIndex >= 0 ? InstantActionFeature.Presets[_instantAction.PresetIndex].Name : string.Empty;
+                _iaStoryTitle = _instantAction.PresetIndex >= 0
+                    ? LoadoutStrings.Word(3600 + _instantAction.PresetIndex, InstantActionFeature.Presets[_instantAction.PresetIndex].Name)
+                    : string.Empty;
                 return null;
             case PageDownKey:
                 _iaPage = 1;
@@ -1528,7 +1568,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
         var lines = layers.Lines;
         AddText(screen, lines, "IA_T_TABLETITLE", TitleFont);
-        AddText(screen, lines, "IA_T_TABLEINSTR", InstructionFont);
+        AddText(screen, lines, "IA_T_TABLEINSTR", InstructionFont, fit: true);
         AddText(screen, lines, "IA_T_STORYINSTR", InstructionFont);
         AddText(screen, lines, "IA_T_STORYTITLE", StoryFont, _iaStoryTitle);
         AddText(screen, lines, "IA_T_PLAYERLABEL", InstructionFont);
@@ -1542,7 +1582,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             // and goes with its box in a race.
             if (HiddenRemakeKey != LivesKey)
             {
-                lines.Add(new BoardLine(LivesLabelText, LivesTitleX(screen), LivesBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(LoadoutStrings.Word(10100, LivesLabelText.TrimEnd(':')) + ":", LivesTitleX(screen), LivesBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             AddText(screen, lines, "IA_T_MISSIONTITLE", LabelFont);
@@ -1550,17 +1590,17 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             if (RaceTimeShown)
             {
                 // Titled the lives box's way, its words remake-only since no langui row has any.
-                lines.Add(new BoardLine(RaceTimeLabelText, LivesTitleX(screen), RaceTimeBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.race_time"), LivesTitleX(screen), RaceTimeBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             if (RaceBotsShown)
             {
-                lines.Add(new BoardLine(RaceBotsLabelText, RaceBotsTitleX(screen), RaceBotsBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.race_bots"), RaceBotsTitleX(screen), RaceBotsBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             if (CourseShown)
             {
-                lines.Add(new BoardLine(CourseLabelText, LivesTitleX(screen), CourseBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Lines.Text("instant.course"), LivesTitleX(screen), CourseBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             AddText(screen, lines, "IA_T_ENEMY0", LabelFont);
@@ -1793,7 +1833,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
     }
 
-    private void AddText(MenuLayoutScreen screen, List<BoardLine> lines, string key, float size, string? text = null)
+    // A fitted block steps its size down to stay inside its authored box: German's longer table
+    // instructions need a third line the box has no room for, and ran into the contents list.
+    private void AddText(MenuLayoutScreen screen, List<BoardLine> lines, string key, float size, string? text = null, bool fit = false)
     {
         if (screen.Widget(key) is not { } widget)
         {
@@ -1807,7 +1849,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         lines.Add(new BoardLine(words, widget.Int("X"), widget.Int("Y"), widget.Int("Width"), size,
-            IsWhite(widget) ? BoardInk.Dialog : BoardInk.Heading, -1, false, Justify(widget)));
+            IsWhite(widget) ? BoardInk.Dialog : BoardInk.Heading, -1, false, Justify(widget))
+        {
+            Height = fit ? widget.Int("Height") : 0f,
+        });
     }
 
     private UiStrings LoadoutStrings => _host.MenuStrings;

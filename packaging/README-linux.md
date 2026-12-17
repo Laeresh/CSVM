@@ -25,7 +25,7 @@ terminal in the folder holding it and run this, with the name replaced by the ar
 actually have:
 
 ```
-sha256sum CSVM-v0.8.0-linux-x64.tar.gz
+sha256sum CSVM-v0.9.0-linux-x64.tar.gz
 ```
 
 The printed hash must match the one on the release page (upper and lower case do not
@@ -62,7 +62,7 @@ CSVM first and unpack into it. From a terminal:
 
 ```
 mkdir CSVM
-tar -xzf CSVM-v0.8.0-linux-x64.tar.gz -C CSVM
+tar -xzf CSVM-v0.9.0-linux-x64.tar.gz -C CSVM
 ```
 
 `tar` keeps the executable permission that `CSVM.x86_64` carries in the archive. Put the
@@ -198,6 +198,9 @@ model. The Controls screen writes those files for you. To edit one by hand, for 
 set a deadzone, fly two sticks together, or stop a keypad being read as a stick, follow
 <https://github.com/Laeresh/CSVM/blob/main/docs/stick-profiles.md>, which links an example
 file that binds every action.
+
+Paint jobs you make or are given sit in `Mods/Paint` in the CSVM folder. Edit on the hangar's Paint tab opens the
+editor for them, and <https://github.com/Laeresh/CSVM/blob/main/docs/guides/plane-painter.md> is its guide.
 
 ## What else is in this folder
 

@@ -279,6 +279,50 @@ public class StickCaptureTests
             capture.Poll(rig.Seat));
     }
 
+    /// <summary>A look row reads its half axis as a deflection, so it takes the flight deadzone. A head
+    /// tracker centred at rest is captured on a turn short of half the axis, which a switch row refuses.
+    /// </summary>
+    [Fact]
+    public void AnAxisOnALookRowIsAHalfAxisWithTheFlightDeadzone()
+    {
+        using var rig = new Rig();
+        rig.Native.SetAxis(2, 4, Raw(0f));
+        var capture = rig.Arm(row: InputAction.LookAimRight);
+
+        rig.Native.SetAxis(2, 4, Raw(0.1f));
+        Assert.Null(capture.Poll(rig.Seat));
+        rig.Native.SetAxis(2, 4, Raw(0.25f));
+
+        Assert.Equal(
+            new Binding(VkbR.Device, BindingControl.Axis(4, 1, StickCapture.FlightDeadzone)),
+            capture.Poll(rig.Seat));
+    }
+
+    [Fact]
+    public void ASwitchRowRefusesTheTurnALookRowTakes()
+    {
+        using var rig = new Rig();
+        rig.Native.SetAxis(2, 4, Raw(0f));
+        var capture = rig.Arm(row: InputAction.FireGuns);
+
+        rig.Native.SetAxis(2, 4, Raw(0.25f));
+
+        Assert.Null(capture.Poll(rig.Seat));
+    }
+
+    [Fact]
+    public void AnAxisOnAFreeCameraRowKeepsTheCameraStickDeadzone()
+    {
+        using var rig = new Rig();
+        var capture = rig.Arm(row: InputAction.CameraLookLeft);
+
+        rig.Native.SetAxis(2, 4, Raw(-0.6f));
+
+        Assert.Equal(
+            new Binding(VkbR.Device, BindingControl.Axis(4, -1, DefaultBindings.CameraStickDeadzone)),
+            capture.Poll(rig.Seat));
+    }
+
     [Fact]
     public void TheAxisMovedFurthestWinsADiagonalPush()
     {

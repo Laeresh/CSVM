@@ -59,14 +59,14 @@ internal static class CampaignScratchProfileSuites
             report.AppendLine($"store {dir}; '{Copy}' is '{Original}' copied, file name unchanged");
 
             var spec = SessionSpec.Parse(new[] { $"--campaign={Copy}:{mission.Seq}", $"--profiles={dir}" });
-            ctx.Check(spec.ProfilesDir == dir, $"--profiles= is carried on the spec as given, got {spec.ProfilesDir}");
-            CheckLoad(ctx, spec, report);
+            ctx.Check(spec.World.ProfilesDir == dir, $"--profiles= is carried on the spec as given, got {spec.World.ProfilesDir}");
+            CheckLoad(ctx, spec.World, report);
 
             var seated = CampaignDirector.ResolveSeatedPlane(spec);
             string node = StockAirframes.Node(5);
-            ctx.Check(seated.PlaneNames.Count > 0 && seated.PlaneNames[0] == node,
+            ctx.Check(seated.Aircraft.PlaneNames.Count > 0 && seated.Aircraft.PlaneNames[0] == node,
                 $"the seat is read off the copy in the named store, {node}");
-            var director = CampaignDirector.TryCreate(seated, ctx.Zrdr, missionZrdr);
+            var director = CampaignDirector.TryCreate(seated.World, ctx.Zrdr, missionZrdr);
             ctx.Check(director != null, $"the director loads '{Copy}' from the named store");
             if (director == null)
             {
@@ -110,9 +110,9 @@ internal static class CampaignScratchProfileSuites
         return File.ReadAllBytes(path);
     }
 
-    private static void CheckLoad(TestContext ctx, SessionSpec spec, StringBuilder report)
+    private static void CheckLoad(TestContext ctx, WorldSpec world, StringBuilder report)
     {
-        var store = CampaignProfileStore.ForSession(spec.ProfilesDir);
+        var store = CampaignProfileStore.ForSession(world.ProfilesDir);
         var roster = store.List();
         report.AppendLine($"roster: {string.Join(", ", roster)}");
         ctx.Check(roster.SequenceEqual(new[] { Copy, Original }),

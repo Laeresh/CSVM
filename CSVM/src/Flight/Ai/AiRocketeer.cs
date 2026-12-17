@@ -101,6 +101,10 @@ public sealed class AiRocketeer
     /// (docs/org/aiPilot/aiWeapons.md, "The fire routine").</summary>
     public float RefireSeconds = 30f;
 
+    /// <summary>The share of each launch's lockout actually stamped, 1 for the decoded wait. A career
+    /// Use rockets order lowers it, remake-only, so the pilot spends ordnance faster.</summary>
+    public float RefireScale = 1f;
+
     /// <summary>A failed roll launches anyway: the original's <c>Network</c> override, read only
     /// on a failed roll at <c>0x004b6b84</c>. The dice are still drawn, so the stream advances
     /// as before. Off for every single-player AI, where the roll is the gate.</summary>
@@ -111,6 +115,10 @@ public sealed class AiRocketeer
     /// within <see cref="ReachFraction"/> of the round's <c>RANGE</c>. ⚠ Do not set it for campaign
     /// or Instant Action AI; they keep the decoded launch gates (docs/org/aiPilot/aiWeapons.md).</summary>
     public bool IsBotSeat;
+
+    /// <summary>A floor on a <c>DAMAGES_ZEPPELIN</c> pylon's band, metres, over whatever window it flies;
+    /// 0 for none. Remake-only: a career raider's, so its torpedo flies long enough to be shot down.</summary>
+    public float GasbagMinRangeM;
 
     private readonly Func<float> _roll;
     private readonly Dictionary<int, float> _slotLockouts = new();
@@ -306,6 +314,8 @@ public sealed class AiRocketeer
             if (_slotLockouts.TryGetValue(p.Index, out float slotLockout) && slotLockout > 0f)
                 continue;
             float minRange = !WingmanRule && p.MinRangeM > 0f ? p.MinRangeM : MinRangeM;
+            if (p.DamagesZeppelin)
+                minRange = Mathf.Max(minRange, GasbagMinRangeM);
             float maxRange = !WingmanRule && p.MaxRangeM > 0f ? p.MaxRangeM : MaxRangeM;
             float sep2 = p.MountPos.DistanceSquaredTo(targetPos);
             if (sep2 < minRange * minRange || sep2 > maxRange * maxRange)
@@ -348,7 +358,7 @@ public sealed class AiRocketeer
             }
             SelectedPylon = p.Index;
             LaunchDirWorld = (basis * clamped).Normalized();
-            float refire = !WingmanRule && p.RefireSeconds > 0f ? p.RefireSeconds : RefireSeconds;
+            float refire = (!WingmanRule && p.RefireSeconds > 0f ? p.RefireSeconds : RefireSeconds) * RefireScale;
             _lockout = refire;
             _slotLockouts[p.Index] = refire;
             // The dice, last and only here. Inclusive, as the original's compare is.

@@ -81,6 +81,11 @@ internal static class CityTraffic
         CityDressing.Look sedan, CityDressing.Look truck, Node3D parent)
     {
         var ranged = new List<(MultiMeshInstance3D, bool, float, float)>();
+        if (!Drives(ground))
+        {
+            Log.Info("world", $"city traffic: none, the ground repeats every {ground.TileM:0} m and the lanes are laid for {TileM:0} m");
+            return ranged;
+        }
         var materials = new Dictionary<(bool Truck, bool Far), ShaderMaterial>();
         foreach (bool isTruck in new[] { false, true })
         {
@@ -183,6 +188,8 @@ internal static class CityTraffic
     /// <see cref="StepM"/> and cut where no floored ground lies under it.</summary>
     internal static List<Run> Streets(GameZ gamez, CityGround ground)
     {
+        if (!Drives(ground))
+            return new List<Run>();
         var lines = new Dictionary<(int Nx, int Nz, long P), (Vector2 N, float P, SortedDictionary<int, float> Ys)>();
         // A line's half width in metres, the narrowest paint along it, so its lanes stay inside every kerb.
         var halves = new Dictionary<(int Nx, int Nz, long P), float>();
@@ -190,7 +197,8 @@ internal static class CityTraffic
         {
             foreach (var poly in mesh.Polygons)
             {
-                if (ground.FloorOf(node, poly) is not { } floor || poly.UvCoords is not { Count: >= 3 } uvs)
+                // shortcut: a polygon floored in another frame lays no lane, since no driven layout has one; lay its lanes through the frame when one does.
+                if (ground.FloorOf(node, poly) is not { Frame: 0 } floor || poly.UvCoords is not { Count: >= 3 } uvs)
                     continue;
                 var tris = new List<Vector3>();
                 for (int i = 0; i + 2 < poly.VertexIndices.Count; i++)
@@ -267,6 +275,13 @@ internal static class CityTraffic
         }
         return runs;
     }
+
+    /// <summary>Whether cars drive over <paramref name="ground"/>: its layout repeats every <see cref="TileM"/>. The lane
+    /// widths, the grid's street index and the block loops' corners are laid for C5's 256 m blocks.</summary>
+    internal static bool Drives(CityGround ground) => Drives(ground.TileM);
+
+    /// <summary>Whether cars drive over a ground whose layout repeats every <paramref name="tileM"/> metres.</summary>
+    internal static bool Drives(float tileM) => tileM == TileM;
 
     /// <summary>The axis-aligned runs as grid lines of one 256 m index each.</summary>
     internal static GridLines Grid(List<Run> runs)

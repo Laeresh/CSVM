@@ -696,8 +696,8 @@ the eye (the Warhawk's 7.9), inside a tub 22-39 units wide. At 0.04 m per unit t
 0.22-0.36 m, but the panel sits only 0.42-0.51 m away (the Warhawk's 0.32 m) and the tub is 0.9-1.6 m wide: depth is
 compressed and width is stretched, which is what an 80° flat view wants. Ten interiors (all but the
 Warhawk) also carry a flat head-and-shoulders plate 0.16-1.8 units behind the eye. These distances
-are from the interior's origin, where the flat view's eye sits; from the original's eye (below) the
-dials sit 10.6-12.4 units away on every airframe, the Warhawk's 11.9.
+are from the interior's origin. From the original's eye (below), where both views sit, the dials
+sit 10.6-12.4 units away on every airframe, the Warhawk's 11.9.
 
 ### Where the eye sits in the interior
 
@@ -719,12 +719,17 @@ The Kestrel's and Peacemaker's pilots really sit off the aircraft's centreline: 
 marker is on the right boom, the open seat with the rear turret behind it. So the outside eye is
 faithful, and only the eye inside the interior moved.
 
-The flat view draws the interior from its origin, mounted at the −4.70° head-pitch tilt, which
-brings the sight to within about a degree of the guns on the 0.75-unit airframes and leaves it
-8.7° and 10.3° to the side on the Kestrel and the Peacemaker. The stereo interior takes the
-original's eye: `PlaneBuilder.StereoMount` mounts it untilted with the marker's numbers on the
-marker, and `PlaneBuilder.InteriorEye` hands that point to `XrCockpit` and the collimated reticle.
-Head-look is not applied to either mount.
+Both views take the original's eye: `PlaneBuilder.InteriorMount` mounts the interior untilted with
+the marker's numbers on the marker, and `PlaneBuilder.InteriorEye` hands that point to the flat
+cockpit pass (`CockpitOverlay`), `XrCockpit` and the collimated reticle. The camera carries the
+−4.70° head-pitch offset and the interior does not, as in the original, so the sight glass and the
+gun pipper both sit on the nose axis. `InteriorEyeTests` pins that on all eleven airframes. Head-look
+is not applied to the mount.
+
+⚠ The interior's origin is not an eye. Drawn from it, the sight sits 2.90° to 15.67° high and up
+to 10.25° to the side. Tilting the mount by the −4.70° head-pitch offset does not repair it: that
+leaves the gun pipper 0.60° (about 6 px at 720p) off the sight ring on the best airframes and the
+sideways offsets untouched.
 
 ### The passenger seat
 
@@ -852,7 +857,7 @@ every reader of it agrees with the headset. No flat pane takes any of this.
 | Death camera | The authored spot, holding the level heading that faces the nearest point of the aircraft's track ahead (`XrMount.Watch`), so a passing aircraft crosses the view and swings at most about 90° round. |
 | Flyby | The authored spot's flank offset, but `StaticCameras.VrBehindM` (20 m) behind the tail instead of ahead of the nose, held for the drawn watch time plus `VrExtraWatchS` (1 s). Each new spot is a cut whose level heading faces the aircraft, which then flies away ahead of the seat. |
 | A spent pilot watching another aircraft | The VR chase on the watched aircraft. |
-| A presenting cutscene | Not around the seat: the theater screen plays it as a stereo pair over a dark surround (`UI/Boards/StereoPair.cs`). The origin stands at the cutscene camera's eye, so the sky centres where the pair is drawn from, on the level heading it held as the cutscene took the camera. A shot change inside the cutscene is no cut. |
+| A presenting cutscene | Not around the seat: the theater screen plays it as a stereo pair over a dark surround (`Display/StereoPair.cs`). The origin stands at the cutscene camera's eye, so the sky centres where the pair is drawn from, on the level heading it held as the cutscene took the camera. A shot change inside the cutscene is no cut. |
 | A camera another owner drives: the spectator and photo-mode cameras, the weapon lab's orbit | That camera's eye with its heading only. |
 
 Nothing in this table rolls or pitches the player's horizon except the aircraft the player flies:
@@ -972,7 +977,7 @@ stands; the mark gets no gain there.
 interior stands every geometry at the world origin, so their sort depths tie below float32's step at
 kilometres out. The renderer's order then moved whenever another transparent joined the frame: the
 HUD panel's fully discarded quad moved the reticle's lines by up to 4 levels on 272 pixels of
-`c1-cockpit-xr-sim-aft`. `GunsightReticle.SortAfterGlassM` gives the overlay a sorting offset of its
+a stereo cockpit golden 12.8 km out. `GunsightReticle.SortAfterGlassM` gives the overlay a sorting offset of its
 own, which `XrCockpit` keeps on top of the lift's, so the reticle always draws after the glass and
 every other interior transparent. It is the nearest blended surface on its rays, so last is the
 right place. With the panel's quad drawn against left out of every camera, the reticle's region is
@@ -988,8 +993,3 @@ interior's other blended surfaces.
 - **What reads `instruments.zrd`.** Its seven gauge positions (z −17.5, x ±9) are not where the
   built `cockpit1` meshes put the same assemblies (z ≈ −10.6, x ±5.0), and no uniform scale maps one
   onto the other. The port reads the meshes.
-- **The flat view's tilted interior mount overshoots by 0.60°.** It leaves the gun pipper about 6 px
-  above the sight ring's crosshair at 720p where the original has them coincident. The cause is the
-  flat eye at the interior's origin rather than at the marker ("Where the eye sits in the
-  interior"), which also leaves the Kestrel's and Peacemaker's flat sights 8.7° and 10.3° to the
-  side. The flat view has not taken the stereo interior's eye.

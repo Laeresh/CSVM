@@ -39,7 +39,7 @@ internal sealed class NetFlight
     // Whether the flight under way came out of the Dogfight lobby, whose seats carry picked fits.
     private bool _lobbyFlight;
 
-    // Set by a finished lobby match on its way out, so the door keeps the wire for the lobby.
+    // Set by a lobby flight landing on its lobby, so the door keeps the wire for it.
     private bool _keepLobby;
 
     // Set by a guest leaving its held start, so the door gives the wire up even in co-op.
@@ -51,6 +51,13 @@ internal sealed class NetFlight
     private Net.NetPlaneBuild?[] _seatBuilds = System.Array.Empty<Net.NetPlaneBuild?>();
     private StockLoadouts? _stock;
 
+    // A co-op career flight's sortie, whose seats give every human seat its plane, build and loads on
+    // both ends. Null on every other flight.
+    private Session.Career.CareerCoopWord? _career;
+
+    // A co-op career air race's bots, its AI wingmen and rivals, seated after the guests again on a restart. Empty otherwise.
+    private IReadOnlyList<Net.SeatedBot> _raceBots = System.Array.Empty<Net.SeatedBot>();
+
     /// <summary>A flight's network state over the launcher's two exits, the menu at a destination
     /// and the session's own exit.</summary>
     public NetFlight(System.Action<MenuReturnDestination> returnToMenu, System.Action exitSession)
@@ -59,9 +66,16 @@ internal sealed class NetFlight
         _exitSession = exitSession;
     }
 
+    /// <summary>The landing of a start or a game the host called off: the lobby itself, with its
+    /// players, teams and planes. Its last scores stay standing.</summary>
+    public static LobbyReturn CalledOff => new(System.Array.Empty<DogfightScore>(), Cancelled: true);
+
     /// <summary>Whether the flight under way came out of the Dogfight lobby with a pilot on a team,
     /// which picks the load screen's team dialog.</summary>
     public bool TeamedLobbyFlight => _lobbyFlight && Door?.Dogfight is { Teamed: true };
+
+    /// <summary>The seat roster the next session flies, null for none. Internal for career-air-race.</summary>
+    internal IReadOnlyList<Net.NetSeat>? Roster => _roster;
 
     // The multiplayer door, held here as well as on the menu host because the socket it opens
     // outlives the board. Null until OpenDoor, and on a launch with no menu.
@@ -103,6 +117,23 @@ internal sealed class NetFlight
         return RaceLanding(race) is { } table ? new LobbyReturn(System.Array.Empty<DogfightScore>(), table) : null;
     }
 
+    /// <summary>A lobby game left before its end: whether it goes back to the lobby, landing on
+    /// <see cref="CalledOff"/>. A host whose lobby a screen stands on calls the game off here. That
+    /// sends the call-off to every guest and drops each one deaf to it
+    /// (<see cref="SessionNet.CancelStart"/>). A guest answers whether it heard that; one leaving
+    /// alone gives its wire up.</summary>
+    public static bool CallGameOff(bool lobbyFlight, DogfightLobby? lobby, SessionNet wire) =>
+        lobbyFlight && (wire.Link is { IsHost: true }
+            ? lobby is { Shown: true } && wire.CancelStart()
+            : wire.GameCalledOff);
+
+    /// <summary>The landing <see cref="Landing(GameSession)"/> picks, off the flight's own lobby.
+    /// ⚠ The ended game's Game Scores come first. A host calling off a match that already ended
+    /// sends every machine to the lobby's first tab.</summary>
+    public static LobbyReturn? Landing(bool lobbyFlight, DogfightLobby? lobby, GameSession session) =>
+        LobbyLanding(lobbyFlight, lobby, session.Dogfight?.Match, session.NetSeats, session.RaceDirector?.Race)
+            ?? (CallGameOff(lobbyFlight, lobby, session.Wire) ? CalledOff : null);
+
     /// <summary>Whether a lobby flight's match ends on Game Scores rather than on a results board.
     /// The host's presentation decides for every machine. A host lands when a lobby screen stands on
     /// its lobby, and a guest when its host's options say so.</summary>
@@ -112,15 +143,15 @@ internal sealed class NetFlight
     /// <summary>An ended stunt race's table as the lobby's Game Scores draws it, a pilot who left
     /// marked; null for no race or one still running.</summary>
     public static IReadOnlyList<RaceTableRow>? RaceLanding(Flight.Modes.StuntRace? race) =>
-        race is { Ended: true } ? UI.Menu.Original.OriginalRaceTable.Rows(race.Standings(), race.ZoneCount) : null;
+        race is { Ended: true } ? UI.Menu.Original.OriginalRaceTable.Rows(race.Standings(), race.ZoneCount, race.Laps) : null;
 
     /// <summary>Whether a lobby Dogfight guest's host left its flight. The door, stepped in
     /// flight, has failed on a close notice or a lost link.</summary>
     public static bool VersusGuestFlightOver(NetPlayFeature door) =>
         door.Stage == NetDoorStage.Failed;
 
-    /// <summary>The door's half of a network flight's end. A co-op door, or a lobby whose match
-    /// ran to its end, takes <paramref name="wire"/> back, unless a guest is
+    /// <summary>The door's half of a network flight's end. A co-op door, or a lobby flight that
+    /// lands on its lobby, takes <paramref name="wire"/> back, unless a guest is
     /// <paramref name="leaving"/> its held start. A host otherwise closes through its door, which
     /// tells every guest first. Anything else disposes the wire and shuts the door.</summary>
     public static void EndNetWire(NetPlayFeature? door, Net.INetTransport wire, bool keepLobby, bool leaving = false)
@@ -194,21 +225,21 @@ internal sealed class NetFlight
     /// smoke that flies alone reads better than one that never starts.</summary>
     public void OpenCli(SessionSpec spec, Messages messages)
     {
-        if (spec.NetHostPort == null && spec.NetJoin == null)
+        if (spec.Match.NetHostPort == null && spec.Match.NetJoin == null)
         {
             return;
         }
 
         try
         {
-            if (spec.NetHostPort is { } port)
+            if (spec.Match.NetHostPort is { } port)
             {
-                _wire = Net.NetCarrier.Host(port, Net.NetSeats.MaxPlayers - 1, spec.NetHostBind);
+                _wire = Net.NetCarrier.Host(port, Net.NetSeats.MaxPlayers - 1, spec.Match.NetHostBind);
                 _isHost = true;
             }
             else
             {
-                var (address, joinPort) = SessionSpec.ParseJoin(spec.NetJoin!, Net.NetPorts.Game);
+                var (address, joinPort) = MatchSpec.ParseJoin(spec.Match.NetJoin!, Net.NetPorts.Game);
                 _wire = Net.NetCarrier.Join(address, joinPort);
                 _isHost = false;
             }
@@ -220,7 +251,7 @@ internal sealed class NetFlight
             return;
         }
 
-        if (spec.NetShape is { } shape)
+        if (spec.Match.NetShape is { } shape)
         {
             _wire = Net.ShapedTransport.OnWallClock(_wire, shape);
             Log.Info("core", $"net: shaping this end's link both ways, {Net.ShapedTransport.Describe(shape)}, on top of the real link's own delay and loss");
@@ -230,10 +261,25 @@ internal sealed class NetFlight
     }
 
     /// <summary>A local Dogfight with bots flies a seat roster with no wire. The roster outlives a
-    /// restart, and the next launch's take clears it. A launch on a wire keeps the field it has.
+    /// restart, and <see cref="Close"/> clears it. A launch on a wire keeps the field it has.
     /// A Random bot draws only a plane the course admits.</summary>
     public void SeatLocalField(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses) =>
-        _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec, courses)) : _roster;
+        _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec.Kind, courses)) : _roster;
+
+    /// <summary>A career air race's field (<see cref="Session.Career.CareerSorties.RaceSpec"/>): the local one with no wire, else
+    /// the spec's bots after a co-op host's seats and its guests'.</summary>
+    public void SeatRaceBots(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses)
+    {
+        if (_wire == null)
+        {
+            SeatLocalField(spec, messages, courses);
+        }
+        else if (_coopFlight && _isHost && _roster != null)
+        {
+            _raceBots = SeatFields.ResolveBots(spec.Match, _roster, messages, SeatFields.CourseRules(spec.Kind, courses));
+            _roster = SeatFields.WithBots(_roster, _raceBots, _wire.LocalPeer);
+        }
+    }
 
     /// <summary>The wire a menu launch carried, kept for the session build. A host also builds the
     /// match's field here: the transport's peer list is the field, and only the door has seen it.
@@ -300,6 +346,49 @@ internal sealed class NetFlight
         Log.Info("core", $"net: co-op launch with {_roster.Length - planes.Count} guest(s)");
     }
 
+    /// <summary>A co-op career host's wire, <see cref="TakeCoopLaunch"/>'s field. Each guest takes
+    /// the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies its career plane.
+    /// Answers <paramref name="sortie"/> so seated, which the launch spec flies and <see cref="TellCareer"/> tells. A Legends
+    /// act's guests fly <paramref name="spares"/> beside the gang's seats instead. Any other guest left without a wingman seat flies the next of them, after the flying ones.</summary>
+    public CareerSortieSpec TakeCareerCoopLaunch(MenuNetLaunch? net, IReadOnlyList<string> planes, IReadOnlyList<LoadoutChoice?> fits,
+        IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats,
+        IReadOnlyList<CareerSeatSpec>? spares = null)
+    {
+        TakeCoopLaunch(net, planes, fits, customs, "", null, null);
+        _career = null;
+        _raceBots = System.Array.Empty<Net.SeatedBot>();
+        if (!_coopFlight || !_isHost || _roster == null)
+        {
+            return sortie;
+        }
+
+        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats, spares, _stock);
+        _career = new Session.Career.CareerCoopWord("", null, seated);
+        return seated;
+    }
+
+    /// <summary>Tells every co-op guest the career sortie <paramref name="spec"/> flies, the host's launch spec whole,
+    /// before the session's opener. An air race, which flies no career sortie, tells the seated sortie
+    /// <see cref="TakeCareerCoopLaunch"/> kept on the race's world. Nothing on a flight that is not a co-op career host's.</summary>
+    public void TellCareer(SessionSpec spec)
+    {
+        var told = spec.World.CareerRace == null ? Session.Career.CareerCoop.Of(spec) : _career is { } race ? race with { Chapter = spec.World.Chapter } : null;
+        if (_career != null && _isHost && Door != null && told is { } word)
+        {
+            _career = word;
+            Door.TellCoopCareer(Session.Career.CareerCoop.Write(word));
+        }
+    }
+
+    /// <summary>A co-op guest's wire for its host's career sortie <paramref name="word"/>, whose seats carry every
+    /// human seat's plane, build and loads.</summary>
+    public void TakeCareerGuestLaunch(MenuNetLaunch? net, Session.Career.CareerCoopWord word)
+    {
+        TakeCoopLaunch(net, System.Array.Empty<string>(), System.Array.Empty<LoadoutChoice?>(),
+            System.Array.Empty<Flight.Hangar.CustomPlaneDef?>(), "", null, null);
+        _career = _coopFlight && !_isHost ? word : null;
+    }
+
     /// <summary>Whether a restart must leave the flight under way flying, said in the log. Only a
     /// local flight or a co-op host's restarts. A second session on a carrier the first still holds
     /// throws, and the load screen never comes down.</summary>
@@ -333,8 +422,18 @@ internal sealed class NetFlight
             return false;
         }
 
-        TakeCoopLaunch(launch, spec.PlaneNames, spec.MenuLoadouts, spec.MenuCustomPlanes, spec.CampaignProfile ?? "",
-            spec.ProfilesDir, spec.CampaignWingman);
+        var career = _career;
+        TakeCoopLaunch(launch, spec.Aircraft.PlaneNames, spec.Aircraft.MenuLoadouts, spec.Aircraft.MenuCustomPlanes, spec.World.CampaignProfile ?? "",
+            spec.World.ProfilesDir, spec.World.CampaignWingman);
+
+        // A career sortie keeps its guests' seats and tells them the sortie again under the new round.
+        if (career != null && _coopFlight && _roster != null)
+        {
+            _career = career;
+            _roster = SeatFields.WithBots(SeatFields.CareerRoster(_roster, career.Sortie), _raceBots, _wire!.LocalPeer);
+            TellCareer(spec);
+        }
+
         return true;
     }
 
@@ -388,7 +487,7 @@ internal sealed class NetFlight
 
         if (CoopGuestFlightOver(door))
         {
-            Log.Info("core", $"net: co-op flight over, {(door.IsCoopGuest ? "the host left the mission" : $"the link ended ({door.Fault})")}");
+            Log.Info("core", $"net: co-op flight over, {(door.IsCoopGuest ? "the host named another board" : $"the link ended ({door.Fault})")}");
             // The host's ending reaches the guest's director inside the host's own hold. A result
             // is therefore banked here whenever the host went on to its debrief.
             _returnToMenu(new CoopGuestReturn(session.Campaign?.Result?.Attempt));
@@ -398,7 +497,8 @@ internal sealed class NetFlight
     /// <summary>A lobby Dogfight's or stunt race's upkeep in flight; the session steps the wire,
     /// never the door. A host's door still advertises, so a player who joins mid-match waits in the
     /// lobby. A guest's door watches its host, and a host that leaves ends the flight here. A host
-    /// that takes an ended race to the lobby takes this guest there, the race's table with it.
+    /// that takes an ended race to the lobby takes this guest there, the race's table with it. One
+    /// that calls its game off takes it to the lobby itself.
     /// </summary>
     public void TickVersus(double delta, GameSession? session)
     {
@@ -413,19 +513,20 @@ internal sealed class NetFlight
             Log.Info("core", $"net: versus flight over, the host left ({door.Fault})");
             _returnToMenu(new LobbyReturn(System.Array.Empty<DogfightScore>()));
         }
-        else if (!_isHost && session.Wire.Race is { LobbyCalled: true })
+        else if (!_isHost && (session.Wire.Race is { LobbyCalled: true } || session.Wire.GameCalledOff))
         {
-            Log.Info("core", $"net: the host took the race back to the lobby");
+            Log.Info("core", $"net: the host took the {(session.Wire.GameCalledOff ? "game" : "race")} back to the lobby");
             _exitSession();
         }
     }
 
     /// <summary>Where the live <paramref name="session"/> lands when it leaves: its lobby's Game
-    /// Scores (<see cref="LobbyLanding"/>), or null for the launch's own destination. A landing
-    /// keeps the wire for the lobby when the flight closes.</summary>
+    /// Scores (<see cref="LobbyLanding"/>), or the lobby itself for a game called off. On a host
+    /// that call-off is made here and sent (<see cref="CallGameOff"/>). Null lands on the launch's
+    /// own destination. A landing keeps the wire for the lobby when the flight closes.</summary>
     public LobbyReturn? Landing(GameSession session)
     {
-        var landing = LobbyLanding(_lobbyFlight, Door?.Dogfight, session.Dogfight?.Match, session.NetSeats, session.RaceDirector?.Race);
+        var landing = Landing(_lobbyFlight, Door?.Dogfight, session);
         _keepLobby = landing != null;
         return landing;
     }
@@ -441,7 +542,7 @@ internal sealed class NetFlight
         }
 
         _keepLobby = true;
-        return new LobbyReturn(System.Array.Empty<DogfightScore>(), Cancelled: true);
+        return CalledOff;
     }
 
     /// <summary>A guest leaves its held start for the games list. The flight's close then gives the
@@ -452,7 +553,7 @@ internal sealed class NetFlight
     /// back. The door ignores this once the host has named any other board.</summary>
     public void LeaveCoopMission(GameSession? session)
     {
-        if (_coopFlight && !_isHost && session is { Campaign.Result: null })
+        if (_coopFlight && !_isHost && session is { Campaign.Result: null } or { Career.Ending: null })
         {
             Door?.LeaveCoopMission();
         }
@@ -461,9 +562,12 @@ internal sealed class NetFlight
     /// <summary>The end of a network flight: the wire is dropped, and the door gives the router's
     /// forwarded port back. The door never closes a transport it handed over, so the flight closes
     /// it here. A co-op door takes its wire back instead, since its session outlives a flight, and
-    /// so does a lobby whose match ran to its end.</summary>
+    /// so does a lobby flight that lands on its lobby.</summary>
     public void Close()
     {
+        // A local field's roster has no wire, and a later launch that takes none (a solo career sortie) would fly it.
+        _roster = null;
+        _raceBots = System.Array.Empty<Net.SeatedBot>();
         if (_wire == null)
         {
             return;
@@ -472,8 +576,8 @@ internal sealed class NetFlight
         var wire = _wire;
         bool keepLobby = _keepLobby;
         bool leaving = _leaving;
+        EndCareerFlight();
         _wire = null;
-        _roster = null;
         _isHost = false;
         _coopFlight = false;
         _lobbyFlight = false;
@@ -488,8 +592,8 @@ internal sealed class NetFlight
     private static System.Uri? MasterServer(SessionSpec spec)
     {
         var master = spec.Det
-            ? MasterAddress.Parse(spec.MasterServer)
-            : MasterAddress.Choose(spec.MasterServer, OptionsStore.UserOptions().Load().NetMasterServer);
+            ? MasterAddress.Parse(spec.Match.MasterServer)
+            : MasterAddress.Choose(spec.Match.MasterServer, OptionsStore.UserOptions().Load().NetMasterServer);
         if (master != null)
         {
             string webRtc = Net.WebRtcTransport.Available ? "loaded" : "not installed, so no internet host or join";
@@ -536,11 +640,26 @@ internal sealed class NetFlight
         _isHost = false;
     }
 
-    // The fit a seat flown elsewhere carries: a host's own launch word, or a guest's door's.
+    // A co-op career host's flight is over: its door names the debrief, which ends each guest's flight.
+    private void EndCareerFlight()
+    {
+        if (_career != null && _isHost && Door is { IsCoopHost: true } door)
+        {
+            door.ShowCoop(Net.NetCoopScreen.Debrief, Net.SessionAdvertMessage.NoMission, 0, 0);
+        }
+
+        _career = null;
+    }
+
+    private CareerSeatSpec? CareerSeatOf(int seat) => _career is { } career ? SeatFields.CareerSeatFor(career.Sortie, seat) : null;
+
+    // The fit a seat flown elsewhere carries: a host's own launch word, or a guest's door's. A career
+    // sortie's seats carry their own loads, whole, on both ends.
     private LoadoutChoice? SeatFit(int seat) =>
-        SeatFields.CoopSeatFitFor(seat, _isHost ? _seatFits : null, Door, _stock ??= StockLoadouts.Load());
+        _career != null ? CareerSeatOf(seat)?.Fit
+            : SeatFields.CoopSeatFitFor(seat, _isHost ? _seatFits : null, Door, _stock ??= StockLoadouts.Load());
 
     // The custom plane a seat flown elsewhere carries, by the same split.
     private Flight.Hangar.CustomPlaneDef? SeatBuild(int seat) =>
-        SeatFields.SeatBuildFor(seat, _isHost ? _seatBuilds : null, Door);
+        _career != null ? CareerSeatOf(seat)?.Build : SeatFields.SeatBuildFor(seat, _isHost ? _seatBuilds : null, Door);
 }

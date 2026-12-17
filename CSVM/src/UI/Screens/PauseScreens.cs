@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Overlays;
+using CSVM.Utils;
 
 namespace CSVM.UI.Screens;
 
@@ -244,10 +246,6 @@ public static class PauseScreens
     /// <summary>A strip's plate in authored pixels down (docs/org/pause-screen.md).</summary>
     public const float StripHeight = 28f;
 
-    /// <summary>What the remake-only strip reads. The authored four are set in title case, so this
-    /// one is too rather than shouting beside them.</summary>
-    public const string PhotoLabel = "Photo Mode";
-
     // The widget names the shared BUTTONS block authors, and the name the remake-only strip
     // carries, which no shipped file holds.
     private const string ResumeKey = "RESUME_MISSION_BTN";
@@ -255,6 +253,10 @@ public static class PauseScreens
     private const string PreferencesKey = "CONFIGURE_BTN";
     private const string QuitKey = "MAINMENU_BTN";
     private const string PhotoKey = "PHOTO_MODE_BTN";
+
+    /// <summary>What the remake-only strip reads. The authored four are set in title case, so this
+    /// one is too rather than shouting beside them.</summary>
+    public static string PhotoLabel => Lines.Text("board.photo");
 
     /// <summary>The four authored strips, in the order the shared <c>BUTTONS</c> block authors
     /// them. A sheet's own <see cref="PauseSheet.Strips"/> is this with the remake's photo strip

@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -77,13 +78,31 @@ internal static class NetCombatSuites
     // Steps that span a whole match-state tick whatever step the window opens on.
     private const int TickSteps = MatchStateCadence.TickStepInterval + 1;
 
+    // How far a guest's board may rise behind the host's, in sim steps: the steps a perfect
+    // loopback takes to carry the host's end message.
+    private const int BoardLagSteps = 2;
+
     // How far one host frame is wound on for the slew reading, in seconds. Past
     // NetClockSlew.SnapSeconds on purpose: a snap is countable and a walk is not.
     private const double SlewLeadSeconds = 6.0;
 
+    // The guest's pick in the host-left suite's lobby, a stock airframe other than the starter.
+    private const byte PickedAirframe = UI.Menu.CoopGuestPick.StarterAirframe == 1 ? 2 : 1;
+
     // The airframe order every peer reads a roster's airframe index against. Two different
     // entries, so a seat's pick crossing the wire cannot be satisfied by both ends sharing a default.
     private static readonly string[] Airframes = { "player_pfighter", "player_fbrand" };
+
+    // How a lobby Dogfight's host goes in HostLeaves.
+    private enum HostExit
+    {
+        LinkDropped,
+        WindowClosed,
+        PauseSheet,
+        PauseSheetOlderGuest,
+        PauseSheetRoundlessGuest,
+        AfterTheEnd,
+    }
 
     [Suite("net-combat-events",
         "a host session and a guest session in one process: the rounds one owner fires are spawned "
@@ -96,7 +115,8 @@ internal static class NetCombatSuites
         + "once out of play; a "
         + "guest kills the host and the host kills the guest with the score agreeing on both "
         + "peers, the suicide and turret-kill causes score as the decode says, and a guest's report "
-        + "of a seat it does not fly, or of a death notice only the host sends, scores nothing")]
+        + "of a seat it does not fly, of its own seat already down, or of a death notice only the "
+        + "host sends, scores nothing")]
     internal static void CombatEventsCrossTheWire(TestContext ctx)
     {
         var spec = MatchSpec(ctx, out _);
@@ -257,7 +277,9 @@ internal static class NetCombatSuites
         + "match ended on the kill limit and then level on the time limit holds all three machines with "
         + "the same reason and the same scoreboard, every pane posting \"Game Over:\" over the "
         + "winner the host named (the leader's callsign, then Draw), even on a guest whose own copy "
-        + "of the scores was skewed before the time limit to rank another seat first")]
+        + "of the scores was skewed before the time limit to rank another seat first; after each end "
+        + "every results board waits out the end's hold under those lines, the host's R inside it "
+        + "rematching nothing, then rises on all three machines within two steps of one another")]
     internal static void MatchStateIsTheHostsAlone(TestContext ctx)
     {
         // The scripted climb the star suites fly. This suite is the longest of the three, and a
@@ -356,16 +378,26 @@ internal static class NetCombatSuites
     [Suite("net-versus-host-left",
         "a lobby Dogfight flown by a host and a guest through their doors over a perfect loopback: a "
         + "host whose link drops ends the guest's flight with Host left the game and the host "
-        + "retires the guest's seat, and a host leaving through its pause sheet sends the guest a "
-        + "close notice that ends the guest's flight the same way")]
+        + "retires the guest's seat, a host whose window closes sends the guest a close notice that "
+        + "ends the guest's flight the same way, and a host leaving through its pause sheet calls the "
+        + "game off: both machines land on the lobby itself with their doors kept, every player's "
+        + "team and plane as before the flight on both machines, and the host can launch again; a "
+        + "guest whose loaded word came from an older build, or named no round of the flight, is "
+        + "dropped instead and leaves with Host left the game; a host leaving a match that has "
+        + "already ended lands on Game Scores, calls nothing off and keeps its door, the guest's "
+        + "link up")]
     internal static void AVersusHostLeaves(TestContext ctx)
     {
         var spec = MatchSpec(ctx, out _);
         var ambient = Ambient.Save();
         try
         {
-            HostLeaves(ctx, spec, 7301, quits: false);
-            HostLeaves(ctx, spec, 7302, quits: true);
+            HostLeaves(ctx, spec, 7301, HostExit.LinkDropped);
+            HostLeaves(ctx, spec, 7302, HostExit.WindowClosed);
+            HostLeaves(ctx, spec, 7303, HostExit.PauseSheet);
+            HostLeaves(ctx, spec, 7304, HostExit.PauseSheetOlderGuest);
+            HostLeaves(ctx, spec, 7305, HostExit.PauseSheetRoundlessGuest);
+            HostLeaves(ctx, spec, 7306, HostExit.AfterTheEnd);
         }
         finally
         {
@@ -448,7 +480,7 @@ internal static class NetCombatSuites
         args.AddRange(new[] { "--players=1", "--mute", "--no-pads" });
         args.AddRange(extraArgs);
         var spec = SessionSpec.Parse(args.ToArray());
-        var loaded = new SpawnPicker(spec).LoadSpawnList(missionZrdr, spec.Scenario);
+        var loaded = new SpawnPicker(spec).LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (loaded is not { Count: >= 2 })
         {
             throw new SuiteSkippedException($"{ArenaTable(ctx, spec)} holds no usable spawn table");
@@ -482,20 +514,20 @@ internal static class NetCombatSuites
 
     // What a skip names as the table a match walked, so an empty-stage skip points at the ring.
     internal static string ArenaTable(TestContext ctx, SessionSpec spec) =>
-        spec.EmptyStage ? "the empty stage's spawn ring" : $"{ctx.Chapter}/{MpMission}'s net.zrd";
+        spec.World.EmptyStage ? "the empty stage's spawn ring" : $"{ctx.Chapter}/{MpMission}'s net.zrd";
 
     // The airframe order a match's peers read a seat's airframe index against. The empty arena
     // stands on a data root with no MP map, so its seats fly the plane that root defaults to.
     // Two entries either way, so a suite indexing seat 1 reads the same on both. One airframe
     // there cannot show a pick crossing the wire; the run on the install still does.
     internal static string[] AirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, spec.PlaneName } : Airframes;
+        spec.World.EmptyStage ? new[] { spec.Aircraft.PlaneName, spec.Aircraft.PlaneName } : Airframes;
 
     // Two different airframes, for a suite whose check is a seat's pick crossing the wire. The
     // empty arena seats the root's own plane beside the lobby's starter. A synthetic tree so flies
     // both of its invented airframes there, and the MP map keeps the shipped pair.
     internal static string[] DistinctAirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, Airframes[0] } : Airframes;
+        spec.World.EmptyStage ? new[] { spec.Aircraft.PlaneName, Airframes[0] } : Airframes;
 
     // The field, seat 0 on the host and one seat per guest after it.
     internal static NetSeat[] Roster(int seats, SessionSpec match)
@@ -536,6 +568,41 @@ internal static class NetCombatSuites
             ctx.Check(top == "Game Over:", $"in the message table's row 135 ({top})");
         }
     }
+
+    // The end's hold on every machine, entered at most `since` steps after the host's end. Every
+    // board waits under the end lines with its world flying on, and the host's R inside the hold
+    // rematches nothing. Every board then rises once the hold is up, a guest's within
+    // BoardLagSteps of the host's, since its hold counts from the host's end message.
+    internal static void HoldsTheBoard(TestContext ctx, GameSession[] peers, int since)
+    {
+        ctx.Check(peers.All(p => p.Boards?.DogfightBoard is { Visible: false } && p.Pause is { Ended: false }),
+            $"every machine's results board waits under the end lines, its world flying on ({Raised(peers)})");
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
+        Lockstep(1, peers);
+        ctx.Check(peers.All(p => p.Dogfight!.Match.Completed && p.Dogfight!.End != NetMatchEnd.Running),
+            $"and the host's R inside the hold rematches nothing ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");
+
+        int hold = (int)Math.Ceiling(CSVM.Session.World.VersusDirector.EndHoldS / GameClock.FixedDt);
+        var rose = Enumerable.Repeat(-1, peers.Length).ToArray();
+        for (int step = 2; step <= hold + SettleSteps && rose.Contains(-1); step++)
+        {
+            Lockstep(1, peers);
+            for (int i = 0; i < peers.Length; i++)
+            {
+                if (rose[i] < 0 && peers[i].Pause is { Ended: true })
+                {
+                    rose[i] = step;
+                }
+            }
+        }
+
+        ctx.Check(rose.Min() >= hold - since - 1 && rose.Max() <= hold + BoardLagSteps && rose.Max() - rose.Min() <= BoardLagSteps
+                  && peers.All(p => p.Boards?.DogfightBoard is { Visible: true }),
+            $"and every board rises once the end has held {CSVM.Session.World.VersusDirector.EndHoldS:0.#} s, all within {BoardLagSteps} step(s) of one another (risen {string.Join(",", rose)} step(s) in, a hold of {hold} from an end at most {since} back; {Raised(peers)})");
+    }
+
+    private static string Raised(GameSession[] peers) =>
+        string.Join(", ", peers.Select(p => $"board up {p.Boards?.DogfightBoard?.Visible}, halted {p.Pause?.Ended}"));
 
     // One death on clean stacks: each machine's own pane then reads exactly the lines the run's
     // table words, top line newest. A relayed copy posted twice, or one machine silent, fails it.
@@ -667,12 +734,18 @@ internal static class NetCombatSuites
         }
     }
 
-    // One lobby Dogfight, launched through both doors, whose host then goes: its link cut, or its
-    // pause sheet's exit run in the launcher's order. The guest's door is stepped as the launcher
-    // steps it in flight.
-    private static void HostLeaves(TestContext ctx, SessionSpec spec, int seed, bool quits)
+    // One lobby Dogfight, launched through both doors, whose host then goes: its link cut, its
+    // window closed, or its pause sheet's exit. Each runs in the launcher's order, and the guest's
+    // door is stepped as the launcher steps it in flight.
+    private static void HostLeaves(TestContext ctx, SessionSpec spec, int seed, HostExit exit)
     {
-        string how = quits ? "pause-sheet exit" : "dropped link";
+        string how = exit switch
+        {
+            HostExit.LinkDropped => "dropped link",
+            HostExit.WindowClosed => "window closed",
+            HostExit.AfterTheEnd => "ended match",
+            _ => "pause-sheet exit",
+        };
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(seed));
         var hostDoor = new UI.Menu.NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[1]);
         var guestDoor = new UI.Menu.NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[1]);
@@ -684,6 +757,7 @@ internal static class NetCombatSuites
             guestDoor.OpenJoin();
             StepDoors(SettleSteps, hostDoor, guestDoor);
             ctx.Check(guestDoor.IsDogfightGuest, $"[{how}] the guest joins the host's Dogfight ({guestDoor.Stage})");
+            var stood = exit == HostExit.PauseSheet && guestDoor.IsDogfightGuest ? StandTheLobby(ctx, hostDoor, guestDoor) : ("", "");
             var hostLaunch = hostDoor.BuildLaunch();
             if (!guestDoor.IsDogfightGuest || hostLaunch == null)
             {
@@ -720,13 +794,26 @@ internal static class NetCombatSuites
                 $"ABLE-TO-FAIL CONTROL: [{how}] with the host flying the guest's flight goes on ({guestDoor.Stage})");
 
             var guestWire = (NetLobby)guestLaunch.Transport;
-            int steps = quits
-                ? QuitThroughThePause(host, guest, hostDoor, guestDoor, hostLaunch.Transport)
+            if (exit == HostExit.AfterTheEnd)
+            {
+                LeaveTheEnd(ctx, host, guest, hostDoor, guestDoor, hostLaunch.Transport);
+                return;
+            }
+
+            if (exit is not (HostExit.LinkDropped or HostExit.WindowClosed))
+            {
+                QuitToTheLobby(ctx, exit, host, guest, hostDoor, guestDoor, hostLaunch.Transport, guestWire, stood);
+                return;
+            }
+
+            bool closed = exit == HostExit.WindowClosed;
+            int steps = closed
+                ? CloseTheHost(host, guest, hostDoor, guestDoor, hostLaunch.Transport)
                 : DropTheHost(ctx, mesh, host, guest, hostDoor, guestDoor);
             ctx.Check(NetFlight.VersusGuestFlightOver(guestDoor) && guestDoor.Fault == UI.Menu.CoopDoorText.HostLeft,
                 $"[{how}] the guest's flight ends {steps} step(s) later with \"{UI.Menu.CoopDoorText.HostLeft}\" ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
-            ctx.Check(quits ? guestWire.Closed is { Reason: NetCloseReason.Closed } : guestWire.Closed == null,
-                $"[{how}] {(quits ? "on the host's close notice" : "with no close notice, off the link alone")} ({guestWire.Closed?.Reason.ToString() ?? "none"})");
+            ctx.Check(closed ? guestWire.Closed is { Reason: NetCloseReason.Closed } : guestWire.Closed == null,
+                $"[{how}] {(closed ? "on the host's close notice" : "with no close notice, off the link alone")} ({guestWire.Closed?.Reason.ToString() ?? "none"})");
         }
         finally
         {
@@ -755,9 +842,9 @@ internal static class NetCombatSuites
         return steps;
     }
 
-    // The launcher's order for a host's pause-sheet exit: the session freed, then the wire handed
-    // to the door's end of the flight. The menu steps the host's door from then on.
-    private static int QuitThroughThePause(Ends host, Ends guest, UI.Menu.NetPlayFeature hostDoor,
+    // The launcher's order for a host that quits the game from its window. The session is freed,
+    // then the wire goes to the door's end of the flight with no lobby to keep.
+    private static int CloseTheHost(Ends host, Ends guest, UI.Menu.NetPlayFeature hostDoor,
         UI.Menu.NetPlayFeature guestDoor, INetTransport hostWire)
     {
         host.Close();
@@ -771,6 +858,120 @@ internal static class NetCombatSuites
         }
 
         return steps;
+    }
+
+    // The lobby's players as each machine lists them: name, airframe, team and custom plane, with
+    // the Ready a landing clears left out.
+    private static string LobbyRows(UI.Menu.DogfightLobby? lobby) =>
+        lobby == null ? "no lobby" : string.Join("; ", lobby.Players.Select(p => $"{p.Name}/{p.Airframe}/{p.Team}/{p.Plane}"));
+
+    // Before the launch, the host captains a team the guest joins, and the guest picks a plane other
+    // than the starter. The rows each machine lists then, which the call-off must keep.
+    private static (string Host, string Guest) StandTheLobby(TestContext ctx, UI.Menu.NetPlayFeature hostDoor,
+        UI.Menu.NetPlayFeature guestDoor)
+    {
+        var hostLobby = hostDoor.Dogfight!;
+        var guestLobby = guestDoor.Dogfight!;
+        guestLobby.Show();
+        hostLobby.CreateTeam("Red");
+        StepDoors(SettleSteps, hostDoor, guestDoor);
+        byte team = guestLobby.Teams.Count > 0 ? guestLobby.Teams[0].Number : (byte)0;
+        bool joined = guestLobby.JoinTeam(team);
+        bool picked = guestLobby.Pick(PickedAirframe, default);
+        StepDoors(SettleSteps, hostDoor, guestDoor);
+        var rows = hostLobby.Players;
+        ctx.Check(joined && picked && rows.Count == 2 && rows.All(p => p.Team == team && team != 0) && rows[1].Airframe == PickedAirframe,
+            $"ABLE-TO-FAIL CONTROL: the lobby stands on a team both pilots joined and the guest's own plane ({LobbyRows(hostLobby)})");
+        return (LobbyRows(hostLobby), LobbyRows(guestLobby));
+    }
+
+    // The launcher's order for a host's pause-sheet exit: the call-off, the session freed, then the
+    // wire kept by the door. The guest follows the call the same way. A guest posed as deaf to the
+    // call (an older build's unmarked loaded word, or one under no round) is dropped instead.
+    private static void QuitToTheLobby(TestContext ctx, HostExit exit, Ends host, Ends guest, UI.Menu.NetPlayFeature hostDoor,
+        UI.Menu.NetPlayFeature guestDoor, INetTransport hostWire, INetTransport guestWire, (string Host, string Guest) stood)
+    {
+        string how = exit switch
+        {
+            HostExit.PauseSheetOlderGuest => "pause-sheet exit, older guest",
+            HostExit.PauseSheetRoundlessGuest => "pause-sheet exit, roundless guest",
+            _ => "pause-sheet exit",
+        };
+        bool deaf = exit != HostExit.PauseSheet;
+        if (deaf && guest.Session.Wire is { Link: { } link, StartGate: { } gate })
+        {
+            var word = exit == HostExit.PauseSheetOlderGuest
+                ? new StartGateMessage(NetStartWord.Loaded, gate.Round)
+                : StartGateMessage.LoadedWord(0);
+            link.Send(link.HostPeer, word, NetChannels.Events);
+            FlyTogether(SettleSteps, host, guest, hostDoor, guestDoor);
+        }
+
+        bool calledOff = NetFlight.CallGameOff(true, hostDoor.Dogfight, host.Session.Wire);
+        ctx.Check(calledOff, $"[{how}] the host's exit calls the game off");
+        host.Close();
+        NetFlight.EndNetWire(hostDoor, hostWire, keepLobby: calledOff);
+        int steps = 0;
+        while (steps < SettleSteps && !NetFlight.VersusGuestFlightOver(guestDoor) && (deaf || !guest.Session.Wire.GameCalledOff))
+        {
+            guest.Session._PhysicsProcess(GameClock.FixedDt);
+            StepDoors(1, hostDoor, guestDoor);
+            steps++;
+        }
+
+        if (deaf)
+        {
+            ctx.Check(NetFlight.VersusGuestFlightOver(guestDoor) && guestDoor.Fault == UI.Menu.CoopDoorText.HostLeft,
+                $"[{how}] the host drops its link, which ends its flight {steps} step(s) later with \"{UI.Menu.CoopDoorText.HostLeft}\" ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
+            ctx.Check(hostDoor.Stage == UI.Menu.NetDoorStage.Hosting && !hostDoor.Released,
+                $"[{how}] while the host keeps its door for the lobby ({hostDoor.Stage})");
+            return;
+        }
+
+        bool follows = NetFlight.CallGameOff(true, guestDoor.Dogfight, guest.Session.Wire);
+        ctx.Check(follows && !NetFlight.VersusGuestFlightOver(guestDoor),
+            $"[{how}] the guest hears the call {steps} step(s) later and lands on the lobby, its link up ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
+        guest.Close();
+        NetFlight.EndNetWire(guestDoor, guestWire, keepLobby: follows);
+        StepDoors(SettleSteps, hostDoor, guestDoor);
+        ctx.Check(hostDoor.Stage == UI.Menu.NetDoorStage.Hosting && !hostDoor.Released && guestDoor.IsDogfightGuest && !guestDoor.Released,
+            $"[{how}] both doors keep the wire ({hostDoor.Stage}, {guestDoor.Stage})");
+        var after = (Host: LobbyRows(hostDoor.Dogfight), Guest: LobbyRows(guestDoor.Dogfight));
+        ctx.Check(after == stood,
+            $"[{how}] the lobby keeps its players, their team and their planes on both machines (host {after.Host} was {stood.Host}; guest {after.Guest} was {stood.Guest})");
+        var again = hostDoor.BuildLaunch();
+        ctx.Check(again != null, $"[{how}] and the host can launch the next game from it");
+    }
+
+    // The launcher's order for a host leaving inside an ended match's hold. The landing is read off
+    // the live session, then the session is freed and the wire goes to the door.
+    private static void LeaveTheEnd(TestContext ctx, Ends host, Ends guest, UI.Menu.NetPlayFeature hostDoor,
+        UI.Menu.NetPlayFeature guestDoor, INetTransport hostWire)
+    {
+        var match = host.Session.Dogfight!.Match;
+        for (int i = 0; i <= match.KillTarget && !match.Completed; i++)
+        {
+            match.RegisterKill(shooter: 0, victim: 1);
+        }
+
+        FlyTogether(SettleSteps, host, guest, hostDoor, guestDoor);
+        ctx.Check(match.Completed && guest.Session.Dogfight!.Match.Completed,
+            $"[ended match] the host's kills end the match on both machines ({match.Completed}, {guest.Session.Dogfight!.Match.Completed})");
+        var landing = NetFlight.Landing(true, hostDoor.Dogfight, host.Session);
+        ctx.Check(landing is { Cancelled: false, Scores.Count: 2 },
+            $"[ended match] the host lands on Game Scores with both pilots' lines, not on a call-off (cancelled {landing?.Cancelled}, {landing?.Scores.Count} line(s))");
+        host.Close();
+        NetFlight.EndNetWire(hostDoor, hostWire, keepLobby: landing != null);
+        for (int i = 0; i < SettleSteps; i++)
+        {
+            guest.Session._PhysicsProcess(GameClock.FixedDt);
+            StepDoors(1, hostDoor, guestDoor);
+        }
+
+        ctx.Check(!guest.Session.Wire.GameCalledOff && !NetFlight.VersusGuestFlightOver(guestDoor),
+            $"[ended match] no call-off reaches the guest, whose link stays up ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
+        ctx.Check(hostDoor.Stage == UI.Menu.NetDoorStage.Hosting && !hostDoor.Released,
+            $"[ended match] and the host keeps its door for the lobby ({hostDoor.Stage})");
     }
 
     // A flight's step on both ends, the way the launcher runs one: each session, then each door.
@@ -893,9 +1094,9 @@ internal static class NetCombatSuites
             $"the seat is still down {WaitSteps * GameClock.FixedDt:0.0} s later on both machines ({Downs(peers)})");
 
         // The suites' held trigger stands in for the pilot's own press.
-        pilot.AutoFire = true;
+        pilot.Weapons.AutoFire = true;
         Lockstep(2, peers);
-        pilot.AutoFire = false;
+        pilot.Weapons.AutoFire = false;
         Lockstep(GrantSteps, peers);
         ctx.Check(peers.All(p => p.SeatRigs[1].Controller is { Crashed: false }),
             $"ABLE-TO-FAIL CONTROL: the pilot's Fire Guns press brings it back on both machines ({Downs(peers)})");
@@ -1025,6 +1226,7 @@ internal static class NetCombatSuites
             $"seat 1 reaches the host's kill target of {HostKillTarget(ctx)} ({Scoreboard(peers[0])})");
         Held(ctx, peers, "the kill limit", NetMatchEnd.ScoreTarget);
         EndLines(ctx, peers, peers[0].NetSeats[1].Callsign);
+        HoldsTheBoard(ctx, peers, SettleSteps);
     }
 
     // The host's rematch, and the guest's own key before it. Only the host may call one: a guest
@@ -1042,13 +1244,19 @@ internal static class NetCombatSuites
                                         && p.Boards!.DogfightBoard!.WithheldLine == VersusBoard.HostCallsTheRematch),
             $"each guest's board leaves Restart off and reads \"{VersusBoard.HostCallsTheRematch}\" ({string.Join(" | ", peers.Skip(1).Select(MenuRows))})");
 
-        peers[1].SeatRigs[1].Controller!.RestartMatch!();
+        peers[1].SeatRigs[1].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed),
             $"a guest's own rematch key restarts nothing, on its own machine or any other ({string.Join(", ", peers.Select(p => p.Dogfight!.Match.Completed))})");
 
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
+        // Each board retires on its own frame, which a suite's fixed steps never run.
+        foreach (var peer in peers)
+        {
+            peer.Boards?.DogfightBoard?._Process(GameClock.FixedDt);
+        }
+
         string scores = string.Join(" | ",
             peers.Select(p => string.Join(",", Enumerable.Range(0, 3).Select(s => p.Dogfight!.Match.ScoreOf(s)))));
         ctx.Check(peers.All(p => !p.Dogfight!.Match.Completed && p.Dogfight!.End == NetMatchEnd.Running),
@@ -1079,6 +1287,7 @@ internal static class NetCombatSuites
         ctx.Check(skewed.Winner() == 3,
             $"ABLE-TO-FAIL CONTROL: the first guest's own copy of the scores ranks seat 2 alone first ({Scoreboard(peers[1])})");
         EndLines(ctx, peers, null);
+        HoldsTheBoard(ctx, peers, TickSteps);
 
         // The board a guest ranking its own copy would title, which is what it read before it took
         // the host's winner.
@@ -1088,15 +1297,13 @@ internal static class NetCombatSuites
             $"and every machine's board headline reads the host's draw, the skewed guest's too, whose own ranking would title it '{ownRanking}' ({string.Join(" | ", headlines)})");
     }
 
-    // One ending, read on all three machines. The match over, the board holding the world, the
-    // host's own reason, and one ranked scoreboard derived from the scores each was sent. A guest
-    // whose copy a step skewed on purpose is left out of the last.
+    // One ending, read on all three machines. The match over, the host's own reason, and one
+    // ranked scoreboard derived from the scores each was sent. A guest whose copy a step skewed on
+    // purpose is left out of the last.
     private static void Held(TestContext ctx, GameSession[] peers, string what, NetMatchEnd reason, int skewed = -1)
     {
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed),
             $"{what}: the match is over on all three machines ({string.Join(", ", peers.Select(p => p.Dogfight!.Match.Completed))})");
-        ctx.Check(peers.All(p => p.Pause is { Ended: true }),
-            $"and the wrap-up board holds every one of them ({string.Join(", ", peers.Select(p => p.Pause!.Ended))})");
         ctx.Check(peers.All(p => p.Dogfight!.End == reason),
             $"and each names the host's own reason, {reason} ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");
 
@@ -1257,16 +1464,16 @@ internal static class NetCombatSuites
     private static void FireEvents(TestContext ctx, GameSession host, GameSession guest)
     {
         var shooter = host.SeatRigs[0].Controller!;
-        var here = shooter.Projectiles!;
-        var there = guest.SeatRigs[0].Controller!.Projectiles!;
+        var here = shooter.Weapons.Projectiles!;
+        var there = guest.SeatRigs[0].Controller!.Weapons.Projectiles!;
         here.ScoredShooters.Add(shooter.PlayerIndex);
         there.ScoredShooters.Add(guest.SeatRigs[0].Controller!.PlayerIndex);
         int mineBefore = here.CannonRoundsFired;
         int theirsBefore = there.CannonRoundsFired;
 
-        shooter.AutoFire = true;
+        shooter.Weapons.AutoFire = true;
         Lockstep(BurstSteps, host, guest);
-        shooter.AutoFire = false;
+        shooter.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, guest);
 
         int mine = here.CannonRoundsFired - mineBefore;
@@ -1291,15 +1498,15 @@ internal static class NetCombatSuites
         var layer = host.SeatRigs[0].Controller!;
         var copy = guest.SeatRigs[0].Controller!;
         if (OrdnanceSuites.PickWeapon(ctx, weapons, "wep_13", w => w.SmokeScreenTime != null) is not { } smoker
-            || layer.Loadout is not { Hardpoints.Count: > 0 } fit || layer.SmokeScreens is not { } here
-            || copy.SmokeScreens is not { } there)
+            || layer.Weapons.Loadout is not { Hardpoints.Count: > 0 } fit || layer.Weapons.SmokeScreens is not { } here
+            || copy.Weapons.SmokeScreens is not { } there)
         {
             ctx.Check(false, $"the smoker resolves and the host's seat carries a pylon and the session's screens");
             return;
         }
 
         var saved = fit.Hardpoints.Select(h => (h.Weapon, h.Capacity, h.Ammo)).ToArray();
-        int copyAmmo = copy.Loadout!.Hardpoints.Sum(h => h.Ammo);
+        int copyAmmo = copy.Weapons.Loadout!.Hardpoints.Sum(h => h.Ammo);
         try
         {
             ctx.Check(!there.IsLaying(copy),
@@ -1311,22 +1518,22 @@ internal static class NetCombatSuites
                 hp.Ammo = 1;
             }
 
-            layer.AutoFireRockets = true;
+            layer.Weapons.AutoFireRockets = true;
             for (int i = 0; i < BurstSteps && !here.IsLaying(layer); i++)
             {
                 Lockstep(1, host, guest);
             }
 
-            layer.AutoFireRockets = false;
+            layer.Weapons.AutoFireRockets = false;
             Lockstep(2, host, guest);
             ctx.Check(here.IsLaying(layer) && there.IsLaying(copy),
                 $"the host's smoke launch lays a screen behind its own seat and behind the guest's copy (host {here.IsLaying(layer)}, guest {there.IsLaying(copy)})");
-            ctx.Same(copyAmmo, copy.Loadout.Hardpoints.Sum(h => h.Ammo),
+            ctx.Same(copyAmmo, copy.Weapons.Loadout.Hardpoints.Sum(h => h.Ammo),
                 $"the copy's pylons spend nothing, the launch's ammo is the owner's alone");
         }
         finally
         {
-            layer.AutoFireRockets = false;
+            layer.Weapons.AutoFireRockets = false;
             for (int i = 0; i < saved.Length; i++)
             {
                 (fit.Hardpoints[i].Weapon, fit.Hardpoints[i].Capacity, fit.Hardpoints[i].Ammo) = saved[i];
@@ -1350,9 +1557,9 @@ internal static class NetCombatSuites
         // with no rig plays nothing and is never retried. A seat's rig is built in place, so the
         // pending build is a stand-in, and stepping alone must not consume it.
         bool built = false;
-        shown.ArmPendingCrashRig(() => built = true);
+        shown.CrashRig.Arm(() => built = true);
         Lockstep(SettleSteps, host, guest);
-        ctx.Check(shown.CrashRigPending && !built,
+        ctx.Check(shown.CrashRig.Pending && !built,
             $"ABLE-TO-FAIL CONTROL: a pending crash rig on the host's copy stays pending while nothing reports its hull ({(built ? "built" : "pending")})");
 
         shown.Body!.TakeProjectileHit(gun, shown.WorldPosition, 0, host.SeatRigs[0].Controller!.PlayerIndex);
@@ -1362,7 +1569,7 @@ internal static class NetCombatSuites
         Lockstep(SettleSteps, host, guest);
         ctx.Check(Ledger(owned) < ownedBefore,
             $"and the machine that owns that aeroplane applied the claim ({ownedBefore:0.0} to {Ledger(owned):0.0} armour plus health)");
-        ctx.Check(built && !shown.CrashRigPending,
+        ctx.Check(built && !shown.CrashRig.Pending,
             $"and its hull report builds the host copy's pending crash rig ({(built ? "built" : "pending")})");
 
         // The other side of the same fork. A round fired by a seat flown elsewhere is that
@@ -1408,6 +1615,15 @@ internal static class NetCombatSuites
         ctx.Check(ownStages.Count > 0 && shownStages.SequenceEqual(ownStages),
             $"and the copy plays the stages the owner played, in order (owner [{string.Join(", ", ownStages)}], copy [{string.Join(", ", shownStages)}])");
 
+        // The copy's damaged-engine loop gates on the r* def's engine zones, the tail, whatever the
+        // owner's own def flags (the Firebrand's are its wings).
+        if (shown.Stats?.RemoteEngineZones is { } remoteEngine)
+        {
+            bool sputters = EngineAudioCurves.EngineDamaged(shown.Damage!.EngineHealthFraction);
+            ctx.Check(sputters == remoteEngine.Contains("tail"),
+                $"the copy's engine reads its r* engine zones [{string.Join(", ", remoteEngine)}] off the mirrored tail (copy {shown.Damage.EngineHealthFraction:0.000}, owner {owned.Damage!.EngineHealthFraction:0.000}, {shown.Stats.DefName})");
+        }
+
         // A ledger counting other zones, as around an airframe swap: the whole pair is taken and
         // every zone stays as it stood.
         float tailBefore = shown.Damage!.Parts["tail"].Hp;
@@ -1447,7 +1663,7 @@ internal static class NetCombatSuites
     private static List<string> Stages(FlightController rig)
     {
         var stages = new List<string>();
-        var visuals = rig.Visuals!;
+        var visuals = rig.Presentation.Visuals!;
         var sink = visuals.DamageEffectSink;
         visuals.DamageEffectSink = anim =>
         {
@@ -1518,11 +1734,20 @@ internal static class NetCombatSuites
     {
         var scores = host.Dogfight!.Match.Scores;
         var link = guest.Wire.Link!;
+
+        // The guest's seat is still down from its last death, so a second report of it is one
+        // death too many and moves nothing.
+        link.Send(link.HostPeer, new DeathMessage(1, 0, NetDeathCause.Killer, 0u), NetChannels.Events);
+        Lockstep(SettleSteps, host, guest);
+        Board(ctx, host, guest, "a second report of a seat already down scores nothing", (scores.Kill, 1, 1), (scores.Kill, 1, 1));
+
+        Revive(host, guest);
         link.Send(link.HostPeer, new DeathMessage(1, NetMessage.NoSeat, NetDeathCause.Suicide, 0u),
             NetChannels.Events);
         Lockstep(SettleSteps, host, guest);
         Board(ctx, host, guest, "a death with nobody to charge", (scores.Kill, 1, 1), (scores.Kill + scores.Suicide, 2, 1));
 
+        Revive(host, guest);
         link.Send(link.HostPeer, new DeathMessage(1, 0, NetDeathCause.TurretOwner, 0u),
             NetChannels.Events);
         Lockstep(SettleSteps, host, guest);
@@ -1544,6 +1769,14 @@ internal static class NetCombatSuites
             (scores.Kill + scores.TurretKill, 1, 2), (scores.Kill + scores.Suicide, 3, 1));
         ctx.Check(host.Wire.Link!.Forged == forged + 3 && host.Wire.Link!.DroppedUnknown == unknown + 3,
             $"and the host drops the deaths as forged and the notices as a type it never takes ({host.Wire.Link!.Forged - forged} forged, {host.Wire.Link!.DroppedUnknown - unknown} unknown, of 3 each)");
+    }
+
+    // The guest's seat back in the air on both machines, so the next raw report is a new life's.
+    private static void Revive(GameSession host, GameSession guest)
+    {
+        Lift(guest.SeatRigs[1].Controller!);
+        Lift(host.SeatRigs[1].Controller!);
+        Lockstep(SettleSteps, host, guest);
     }
 
     // One reading of the board on both peers: the expected (score, deaths, kills) per seat. The
@@ -1585,13 +1818,13 @@ internal static class NetCombatSuites
         int relayedBefore = link.Relayed;
         int answeredBefore = host.Wire.Ping?.Answered ?? 0;
         var gun = first.SeatRigs[1].Controller!;
-        var pool = second.SeatRigs[1].Controller!.Projectiles!;
+        var pool = second.SeatRigs[1].Controller!.Weapons.Projectiles!;
         pool.ScoredShooters.Add(gun.PlayerIndex);
         int roundsBefore = pool.CannonRoundsFired;
 
-        gun.AutoFire = true;
+        gun.Weapons.AutoFire = true;
         Lockstep(StarFlightSteps, host, first, second);
-        gun.AutoFire = false;
+        gun.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, first, second);
 
         // The aeroplane one guest flies, as the other guest has it. The owner's own sim pose is
@@ -1635,9 +1868,9 @@ internal static class NetCombatSuites
         }
     }
 
-    // The process-global state several sessions in one process share. Saved before the first is
-    // opened and put back after the last is freed. This suite cannot then shift the streams, or
-    // the ambient clock, of every suite after it in the shard.
+    // The process-global state a GameSession reseeds or replaces. A suite that builds a session
+    // saves it first and restores it after the last session is freed. Later suites in the shard
+    // then keep their own streams and clock.
     internal readonly record struct Ambient(ulong Master, bool Pinned, GameClock? Clock, StartupProfile? Profile)
     {
         public static Ambient Save() =>
@@ -1728,6 +1961,7 @@ internal static class NetCombatSuites
                 ExitSession = exitSession ?? (() => { }),
                 VersusLobbyLanding = lobbyLanding,
                 RestartSession = () => { },
+                CareerOrders = spec.World.Career ? CareerSuites.PlainChart : null,
                 NetSeats = isHost ? roster : null,
                 NetTransport = transport,
                 NetHost = isHost && transport != null,

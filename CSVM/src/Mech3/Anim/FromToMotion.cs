@@ -40,6 +40,14 @@ internal sealed class FromToMotion : IAnimMotion
 
     public bool Finished => _t >= ActiveRunTime;
 
+    /// <summary>Whether this tween leaves the translation alone, so a falling body on the same node
+    /// keeps falling under it (<see cref="MotionSet.Add"/>).</summary>
+    public bool KeepsOrigin => _tTo == null;
+
+    /// <summary>Set while a falling body moves this tween's node: the origin is then read off the
+    /// node instead of held from the start.</summary>
+    public bool SharesNode { get; set; }
+
     // The longest run time among the channels this motion actually drives (an absent channel
     // contributes nothing), so a scale-only carry-forward does not hold a finished rotate open.
     private float ActiveRunTime
@@ -114,7 +122,7 @@ internal sealed class FromToMotion : IAnimMotion
 
         // Each channel either drives its component, on its own run time, or leaves the held
         // value alone.
-        var origin = _heldOrigin;
+        var origin = SharesNode ? Target.Transform.Origin : _heldOrigin;
         if (_tTo is { } tTo)
             origin = (_tFrom ?? _heldOrigin).Lerp(tTo, Fraction(t, _tRunTime));
 

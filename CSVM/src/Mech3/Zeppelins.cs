@@ -223,7 +223,7 @@ public sealed class ZeppelinCannonHealth
 /// while converting everything else to radians (its initial-pitch clamp is therefore a no-op;
 /// do not reproduce it as a working clamp, and never read the ±30 as radians).
 /// </summary>
-public sealed class ZeppelinDef
+public sealed record ZeppelinDef
 {
     /// <summary>The world node this instance drives (<c>piratezep</c>,
     /// <c>multiplayer1zep</c>, …).</summary>
@@ -286,6 +286,14 @@ public sealed class ZeppelinDef
     /// <summary>The engine nacelle nodes (12/14/18). The denominator of the engine-loss curve
     /// (<c>Flight.Airframe.ZeppelinMotion.EngineFactor</c>).</summary>
     public required IReadOnlyList<string> Engines { get; init; }
+
+    /// <summary>Each engine's hit points on a hull of our own (<c>CargoHull</c>). No original record authors
+    /// them: there an engine's pool comes from its compiled definition alone.</summary>
+    public float? EngineHp { get; init; }
+
+    /// <summary>A hull of our own sinks once it is killed, until its keel, this far under its node, meets the ground.
+    /// An original hull's fall is its own authored definition, so no original record sets this.</summary>
+    public float? SinkKeel { get; init; }
 
     /// <summary>Per-gasbag hit points and destruction anims. Authored on 57 of 58.</summary>
     public required IReadOnlyList<ZeppelinGasbag> Gasbags { get; init; }

@@ -8,11 +8,12 @@ namespace CSVM.Net;
 /// picks under way and which humans are Ready. Once a mission ends it carries the result. The host
 /// sends one to each guest on every change, since the slot differs per guest. Its
 /// <see cref="Extra"/> is how many seats after <see cref="Slot"/> that guest's other players got.
+/// <see cref="GuestActions"/> is a career host's leave for that guest's requests to change its career.
 /// It stays in the lobby, never reaches a session, and is reliable, since each is a whole state.</summary>
 public readonly record struct CoopFlowMessage(
     NetCoopScreen Screen, byte MissionSeq, byte Epoch, byte Slot,
     byte ReadyMask, byte Humans, byte Progress, bool Won,
-    ushort Airframes, int Objectives, int Cash, byte Locals = 1, byte Extra = 0)
+    ushort Airframes, int Objectives, int Cash, byte Locals = 1, byte Extra = 0, bool GuestActions = false)
     : INetMessage<CoopFlowMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
@@ -59,7 +60,7 @@ public readonly record struct CoopFlowMessage(
             ? (NetCoopScreen)screen
             : NetCoopScreen.Unknown;
         message = new CoopFlowMessage(known, seq, epoch, slot, ready, humans, progress,
-            (flags & 1) != 0, airframes, objectives, cash, locals, extra);
+            (flags & 1) != 0, airframes, objectives, cash, locals, extra, (flags & 2) != 0);
         return true;
     }
 
@@ -74,7 +75,7 @@ public readonly record struct CoopFlowMessage(
         writer.WriteByte(ReadyMask);
         writer.WriteByte(Humans);
         writer.WriteByte(Progress);
-        writer.WriteByte((byte)(Won ? 1 : 0));
+        writer.WriteByte((byte)((Won ? 1 : 0) | (GuestActions ? 2 : 0)));
         writer.WriteUInt16(Airframes);
         writer.WriteByte(Locals);
         writer.WriteByte(Extra);
@@ -431,6 +432,67 @@ public readonly record struct CoopWingmanMessage(byte Airframe, CoopFit Fit)
         writer.WriteByte(0);
         writer.WriteUInt16(0);
         Fit.Write(ref writer);
+        return writer.Close();
+    }
+}
+
+/// <summary>
+/// A co-op career's text under a round, as the career's own JSON. The host's launch spec goes to every guest before the
+/// session's opener, since each guest generates the sortie from it. The host's sortie draft and a guest's pick go on
+/// each change while the flight check is open. The host's career goes after each save (<see cref="CoopCareerKind"/>). Kept in the lobby, its width following its
+/// text up to <see cref="MaxSize"/>. Nothing here reads the text.
+/// </summary>
+public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCareerKind Kind = CoopCareerKind.Launch) : INetMessage<CoopCareerMessage>
+{
+    /// <summary>The widest message, header included, which the header's 16-bit length bounds.</summary>
+    public const int MaxSize = ushort.MaxValue;
+
+    // The header, the round, the kind and the text's count.
+    private const int FixedBytes = NetMessage.HeaderBytes + 1 + 1 + 2;
+
+    /// <inheritdoc/>
+    public static NetMessageType Type => NetMessageType.CoopCareer;
+
+    /// <inheritdoc/>
+    public static NetReliability Reliability => NetReliability.Reliable;
+
+    /// <summary>The bytes this message takes on the wire, header included.</summary>
+    public int Size => FixedBytes + System.Text.Encoding.UTF8.GetByteCount(Json ?? "");
+
+    /// <summary>Whether this message is no wider than <see cref="MaxSize"/>, so it can be sent.</summary>
+    public bool Fits => Size <= MaxSize;
+
+    /// <inheritdoc/>
+    public static bool TryRead(ReadOnlySpan<byte> from, out CoopCareerMessage message)
+    {
+        message = default;
+        var reader = new NetMessageReader(from);
+        if (!reader.Valid || reader.Type != Type || reader.Length < FixedBytes)
+            return false;
+
+        byte epoch = reader.ReadByte();
+        byte kind = reader.ReadByte();
+        string json = reader.ReadString();
+        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Request)
+            return false;
+
+        message = new CoopCareerMessage(epoch, json, (CoopCareerKind)kind);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>⚠ Do not write a message that fails <see cref="Fits"/>; its count would wrap, so this throws.</remarks>
+    public int Write(Span<byte> into)
+    {
+        if (!Fits)
+        {
+            throw new InvalidOperationException($"a career message of {Size} bytes passes the {MaxSize}-byte limit");
+        }
+
+        var writer = new NetMessageWriter(into, Type);
+        writer.WriteByte(Epoch);
+        writer.WriteByte((byte)Kind);
+        writer.WriteString(Json ?? "");
         return writer.Close();
     }
 }

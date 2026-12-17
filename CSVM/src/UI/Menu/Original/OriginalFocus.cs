@@ -8,7 +8,7 @@ namespace CSVM.UI.Menu.Original;
 /// Where a pad or arrow press moves the focus on an Original screen, the shell's one stepper. The
 /// live rows drawn on screen are the stops, read through <see cref="SpatialFocus.Step"/>; neither
 /// row order nor column decides a walk. A named neighbour (<see cref="OriginalRow.UpTo"/>,
-/// <see cref="OriginalRow.DownTo"/>) comes first. A list's scroll arrows take no stop while it has
+/// <see cref="OriginalRow.DownTo"/>, <see cref="OriginalRow.LeftTo"/>, <see cref="OriginalRow.RightTo"/>) comes first. A list's scroll arrows take no stop while it has
 /// rows to walk, a press off its end scrolling it. A band of value rows alone lets a wrapping press
 /// out. A sideways step that changes a value is the shell's business and never reaches this stepper.
 /// </summary>
@@ -70,7 +70,7 @@ internal static class OriginalFocus
         }
 
         var stops = new (float X, float Y, float Width, float Height)?[rows.Count];
-        string? named = moveX != 0 ? null : moveY < 0 ? rows[focus].UpTo : rows[focus].DownTo;
+        string? named = moveY < 0 ? rows[focus].UpTo : moveY > 0 ? rows[focus].DownTo : moveX < 0 ? rows[focus].LeftTo : rows[focus].RightTo;
         for (int i = 0; i < rows.Count; i++)
         {
             stops[i] = IsStop(rows[i], rows, lists) ? Box(rows[i]) : null;

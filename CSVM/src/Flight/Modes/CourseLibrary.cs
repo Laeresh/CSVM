@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
@@ -102,6 +103,15 @@ public sealed class CourseLibrary
         return course;
     }
 
+    /// <summary>Every course that loads over a generated world, from each root's folders named for one (<see cref="Course.World"/>).
+    /// The game folder's file stands in for a shipped one of the same name.</summary>
+    public IReadOnlyList<CourseFile> GeneratedCourses() =>
+        Roots().SelectMany(r => Folders(r.Root)).Where(f => GeneratedWorld.ParseCourseFolder(f) != null)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(List)
+            .Where(f => Load(f.Chapter, f.Name, out _) != null)
+            .ToList();
+
     /// <summary>What a screen calls the course <paramref name="chapter"/>/<paramref name="name"/>: its
     /// <see cref="Course.DisplayName"/>, or <paramref name="name"/> where the file is missing or broken.</summary>
     public string DisplayName(string chapter, string name) => Load(chapter, name, out _)?.DisplayName ?? name;
@@ -178,6 +188,16 @@ public sealed class CourseLibrary
             : Array.Empty<string>();
     }
 
+    private static IEnumerable<string> Folders(string root)
+    {
+        if (root.Contains("://"))
+        {
+            return ResFolders(root);
+        }
+
+        return Directory.Exists(root) ? Directory.GetDirectories(root).Select(d => System.IO.Path.GetFileName(d)!) : Array.Empty<string>();
+    }
+
     private static string? ReadText(string path) => path.Contains("://") ? ResText(path) : AtomicFile.ReadAllText(path);
 
     // The Godot calls sit in their own members, so a unit test over OS paths never reaches the engine.
@@ -186,6 +206,9 @@ public sealed class CourseLibrary
             ? DirAccess.GetFilesAt(folder).Where(f => f.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
                 .Select(f => f[..^Extension.Length])
             : Array.Empty<string>();
+
+    private static IEnumerable<string> ResFolders(string root) =>
+        DirAccess.DirExistsAbsolute(root) ? DirAccess.GetDirectoriesAt(root) : Array.Empty<string>();
 
     private static string? ResText(string path) =>
         Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsString(path) : null;

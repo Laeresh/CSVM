@@ -27,6 +27,13 @@ public sealed class StuntZone
     /// the delta between consecutive completions in <see cref="CompletionOrder"/>.</summary>
     public float CompletedAt;
 
+    /// <summary>Run clock from the crossing before this one (the run's start for the first) to this one.</summary>
+    public float SegmentTime;
+
+    /// <summary>Run clock into the lap at this crossing; on the crossing that closes a lap, the lap's
+    /// whole time. A run of one lap reads <see cref="CompletedAt"/>.</summary>
+    public float LapTime;
+
     /// <summary>0-based order in which this zone was cleared (the run is order-free, so this is
     /// the flown order, not the ia.json list order). −1 until completed.</summary>
     public int CompletionOrder = -1;
@@ -194,6 +201,9 @@ public sealed class StuntMission
     private Vector3 _lastPlanePos;
     private bool _haveLastPlanePos;
     private bool _clockStarted;
+    private bool _lapOpen;          // every entry of a lap race's lap flown, the first entry next to close it
+    private float _lapStartedAt;
+    private float _crossedAt;
 
     private StuntMission(List<StuntZone> zones) => _zones = zones;
 
@@ -201,6 +211,7 @@ public sealed class StuntMission
     {
         _zones = zones;
         Course = course;
+        Laps = course.Laps;
         _apertures = apertures;
         _entryGates = entryGates;
         _gateBounds = new (Vector3, float)[course.Gates.Count];
@@ -247,6 +258,13 @@ public sealed class StuntMission
     public bool Stopped { get; private set; }
 
     public int CompletedCount { get; private set; }
+
+    /// <summary>How many times a run flies its sequence before it is complete, its clock running on:
+    /// its course's <see cref="Course.Laps"/>, 1 on a Danger Zone run.</summary>
+    public int Laps { get; set; } = 1;
+
+    /// <summary>Whole laps flown in this run. A lap closes on crossing the first entry again.</summary>
+    public int LapsDone { get; private set; }
 
     public int TotalCount => _zones.Count;
 
@@ -387,7 +405,7 @@ public sealed class StuntMission
                 Position = centre,
                 GreenGate = marker,
                 RedGate = marker,
-                Description = $"Gate {i + 1}",
+                Description = Lines.Format("race.gate", i + 1),
             });
         }
 
@@ -601,6 +619,10 @@ public sealed class StuntMission
         _lastPlanePos = planePos;
     }
 
+    /// <summary>Whether <paramref name="z"/>, just crossed, is a lap race's first crossing of its first
+    /// entry: the start line, which no lap's times compare with.</summary>
+    public bool OnStartLine(StuntZone z) => Laps > 1 && LapsDone == 0 && z.CompletionOrder == 0;
+
     /// <summary>The pilot was placed rather than flown there, a respawn, so the next
     /// <see cref="Update"/> starts a fresh segment instead of testing the jump against every gate.
     /// The plane has left every touch volume, so an element entered again counts.</summary>
@@ -698,6 +720,10 @@ public sealed class StuntMission
             z.ExitTravel = Vector3.Zero;
         }
         CompletedCount = 0;
+        LapsDone = 0;
+        _lapOpen = false;
+        _lapStartedAt = 0f;
+        _crossedAt = 0f;
         AllComplete = false;
         Elapsed = 0f;
         PenaltyCount = 0;
@@ -1030,27 +1056,74 @@ public sealed class StuntMission
         var gate = Course!.Gates[g];
         bool pylons = gate.Kind == CourseGateKind.PylonGate;
         var element = pylons ? (e == 0 ? CourseElement.LeftCoursePylon : CourseElement.RightCoursePylon)
-            : e == 0 ? CourseElement.RingRim : CourseElement.Balloon;
+            : CourseElement.RingRim;
         int before = PenaltyCount;
         AddPenalty(CourseElements.TouchPenaltySeconds);
         bool added = PenaltyCount > before;
-        Log.Info("flight", $"stunt: {LogTag}touched {gate.Id} {element}{(e > 0 && !pylons ? $" {e - 1}" : "")}{(added ? ", time added" : "")}");
-        ElementTouched?.Invoke(new CourseTouch(g, element, pylons ? 0 : Math.Max(e - 1, 0), point, pylons ? height : 0f, added));
+        Log.Info("flight", $"stunt: {LogTag}touched {gate.Id} {element}{(added ? ", time added" : "")}");
+        ElementTouched?.Invoke(new CourseTouch(g, element, point, pylons ? height : 0f, added));
     }
 
     private void Complete(StuntZone z)
     {
+        // A lap race's lap runs from the first entry round to it again, so that crossing closes it.
+        bool closesLap = _lapOpen && CompletedCount == 0;
         z.Completed = true;
-        z.CompletedAt = Elapsed;      // cumulative run time, the scoreboard derives splits
+        z.CompletedAt = Elapsed;      // cumulative run time
+        z.SegmentTime = Elapsed - _crossedAt;
+        z.LapTime = Elapsed - _lapStartedAt;
+        _crossedAt = Elapsed;
         z.CompletionOrder = CompletedCount; // 0-based, before the increment below
         CompletedCount++;
+        if (closesLap)
+        {
+            _lapOpen = false;
+            _lapStartedAt = Elapsed;
+            LapsDone++;
+            Log.Info("flight", $"stunt: {LogTag}lap {LapsDone} of {Laps} at {Elapsed:0.0} s");
+        }
+
         Log.Info("flight", $"stunt: {LogTag}completed {z.DzName}, {z.MarkerText()} ({CompletedCount}/{TotalCount})");
         ZoneCompleted?.Invoke(z);
-        if (CompletedCount >= _zones.Count && !AllComplete)
+        if (closesLap && LapsDone >= Laps)
         {
-            AllComplete = true;
-            Log.Info("flight", $"stunt: {LogTag}ALL DANGER ZONES COMPLETE");
-            RunCompleted?.Invoke();
+            // The finish: the boards read the last lap, from the second entry round to the first.
+            for (int i = 0; i < _zones.Count; i++)
+            {
+                _zones[i].Completed = true;
+                _zones[i].CompletionOrder = (i + _zones.Count - 1) % _zones.Count;
+            }
+
+            CompletedCount = _zones.Count;
+            Finish();
+            return;
         }
+
+        if (CompletedCount >= _zones.Count && Laps > 1)
+        {
+            // The gates open again, the first entry next to close the lap, and the clock runs on.
+            foreach (var zone in _zones)
+            {
+                zone.Completed = false;
+                zone.CompletionOrder = -1;
+            }
+
+            CompletedCount = 0;
+            _lapOpen = true;
+            _crossedGates.Clear();
+            return;
+        }
+
+        if (CompletedCount >= _zones.Count)
+            Finish();
+    }
+
+    private void Finish()
+    {
+        if (AllComplete)
+            return;
+        AllComplete = true;
+        Log.Info("flight", $"stunt: {LogTag}ALL DANGER ZONES COMPLETE");
+        RunCompleted?.Invoke();
     }
 }

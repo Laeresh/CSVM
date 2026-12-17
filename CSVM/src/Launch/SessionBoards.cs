@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
@@ -12,6 +13,7 @@ using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;
+using CSVM.UI.Overlays;
 using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
@@ -75,6 +77,9 @@ internal sealed class SessionBoards
     /// and fires it, through this.</summary>
     public Action? PauseRestart => _originalPause?.Restart ?? (_pauseBoard as PauseBoard)?.Restart;
 
+    /// <summary>The Original pause sheet, null where the chrome board stands. A suite reads what it shows.</summary>
+    public OriginalPauseBoard? PauseSheetBoard => _originalPause;
+
     /// <summary>Whether the pause board is the Original sheet, whose parchment already carries the
     /// mission's objectives.</summary>
     public bool SheetCarriesObjectives => _originalPause != null;
@@ -131,7 +136,7 @@ internal sealed class SessionBoards
         // are collected here rather than at a construction site of their own.
         foreach (var rig in _in.Rigs)
         {
-            if (rig.Controller?.Scoreboard is not StuntScoreboard scoreboard)
+            if (rig.Controller?.Modes.Scoreboard is not StuntScoreboard scoreboard)
                 continue;
             int owner = rig.Index;
             scoreboard.PhotoMode = () => EnterPhotoMode(owner);
@@ -180,13 +185,13 @@ internal sealed class SessionBoards
 
     /// <summary>The match's shared results board, one layer over the whole window, since the match
     /// ends for everybody at once. The withheld line is what a board shows in place of a Restart
-    /// its machine may not call, null where it may. A <paramref name="held"/> board rises on
-    /// <see cref="VersusBoard.Raise"/> rather than on the end itself. <paramref name="winner"/> is
+    /// its machine may not call, null where it may. The board rises on
+    /// <see cref="VersusBoard.Raise"/> once the end has held. <paramref name="winner"/> is
     /// who the end names.</summary>
     public VersusBoard BuildDogfightBoard(VersusMatch match, string context, Action restart,
-        string? restartWithheld, Func<int> winner, bool held = false)
+        string? restartWithheld, Func<int> winner)
     {
-        var board = VersusBoard.Build(match, context, exitsToMenu: _in.MenuDriven, _in.PauseState, InputFor, _in.NetSeats, held, winner);
+        var board = VersusBoard.Build(match, context, exitsToMenu: _in.MenuDriven, _in.PauseState, InputFor, _in.NetSeats, winner);
         board.Restart = restart;
         if (restartWithheld != null)
             board.RestartWithheld = restartWithheld;
@@ -218,7 +223,7 @@ internal sealed class SessionBoards
     public Control BuildSoloStuntBoard(StuntMission run, string planeDisplay, string context,
         string scoreKey, Action rerun, StuntCapture shots)
     {
-        var scores = ScoreStore.ForSession(_in.Spec.ScoresPath, _in.Spec.ScoresThrowaway);
+        var scores = ScoreStore.ForSession(_in.Spec.World.ScoresPath, _in.Spec.ScoresThrowaway);
         var board = StuntScoreboard.Build(run, planeDisplay, context, scores, scoreKey,
             _in.MenuDriven, _in.PauseState, InputFor);
         board.Restart = rerun;
@@ -307,7 +312,7 @@ internal sealed class SessionBoards
         if (sheetInputs.Campaign is not { } campaign)
         {
             return BuildMultiplayerPauseBoard(sheetInputs) ?? BuildInstantActionPauseBoard(sheetInputs)
-                ?? BuildOwnModePauseBoard();
+                ?? BuildCareerPauseBoard(sheetInputs) ?? BuildOwnModePauseBoard();
         }
 
         var (chapterNumber, missionNumber) = campaign.Address;
@@ -325,7 +330,7 @@ internal sealed class SessionBoards
         var runtime = sheetInputs.World;
         return OriginalPauseBoard.Build(
             pauseState, InputFor, _in.DataRoot, _in.Rimage, sheet,
-            () => PauseReadoutFor(sheet, campaign, objectives, pauseState, runtime));
+            () => PauseReadoutFor(sheet, campaign, objectives, sheetInputs.Wingmen, runtime));
     }
 
     // A Dogfight's briefing blackboard, under the key its load screen read: the chapter, the type and
@@ -333,9 +338,9 @@ internal sealed class SessionBoards
     private OriginalPauseBoard? BuildMultiplayerPauseBoard(PauseSheetInputs sheetInputs)
     {
         var spec = _in.Spec;
-        if (!spec.Versus
+        if (!spec.Kind.Versus
             || LoadScreens.MultiplayerKey(
-                spec.Chapter, spec.MissionType, sheetInputs.Teamed) is not { } key)
+                spec.World.Chapter, spec.Match.MissionType, sheetInputs.Teamed) is not { } key)
         {
             return null;
         }
@@ -343,13 +348,30 @@ internal sealed class SessionBoards
         var sheet = PauseSheet.LoadMultiplayer(_in.Zrdr, _in.Messages, key);
         if (sheet == null)
         {
-            Log.Warn("ui", $"pause: no escape.zrd or Loading.zrd sheet for {spec.Chapter} ({key})");
+            Log.Warn("ui", $"pause: no escape.zrd or Loading.zrd sheet for {spec.World.Chapter} ({key})");
             return null;
         }
 
-        Log.Info("ui", $"pause: {spec.Chapter} Dogfight draws {sheet.State.Key}");
+        Log.Info("ui", $"pause: {spec.World.Chapter} Dogfight draws {sheet.State.Key}");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
+    }
+
+    // A career sortie: the blackboard's strips under the orders slip of its own chart and orders (G91). Its readout
+    // is the planes on that chart.
+    private OriginalPauseBoard? BuildCareerPauseBoard(PauseSheetInputs sheetInputs)
+    {
+        if (_in.CareerOrders is not { } orders || PauseSheet.LoadOwnMode(_in.Zrdr, _in.Messages, string.Empty) is not { } sheet)
+        {
+            return null;
+        }
+
+        Log.Info("ui", $"pause: {_in.Spec.World.Chapter} career sortie draws its chart and orders");
+        var board = OriginalPauseBoard.Build(
+            _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet with { Strips = CareerSortieBriefing.PauseStrips(sheet.Strips) },
+            () => PauseReadout.Empty with { Icons = PlaneIcons(MissionMap.OwnShipArt, sheetInputs.Wingmen) });
+        board.Under = orders;
+        return board;
     }
 
     // A mode of ours, or a sortie whose own dialog did not read: the bare blackboard headed as the
@@ -363,7 +385,7 @@ internal sealed class SessionBoards
             return null;
         }
 
-        Log.Info("ui", $"pause: {_in.Spec.Chapter} {heading} draws the bare blackboard");
+        Log.Info("ui", $"pause: {_in.Spec.World.Chapter} {heading} draws the bare blackboard");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
     }
@@ -380,15 +402,15 @@ internal sealed class SessionBoards
 
         var spec = _in.Spec;
         string key = EscapeDialog.InstantActionKey(
-            CampaignSequence.ChapterNumber(spec.Chapter), letter);
+            CampaignSequence.ChapterNumber(spec.World.Chapter), letter);
         var sheet = PauseSheet.Load(_in.Zrdr, _in.Messages, key, instantAction: true);
         if (sheet == null)
         {
-            Log.Warn("ui", $"pause: no ia_escape.zrd sheet for {spec.Chapter} {ia.Def.MissionType}");
+            Log.Warn("ui", $"pause: no ia_escape.zrd sheet for {spec.World.Chapter} {ia.Def.MissionType}");
             return null;
         }
 
-        Log.Info("ui", $"pause: {spec.Chapter} {ia.Def.MissionType} draws {sheet.State.Key}");
+        Log.Info("ui", $"pause: {spec.World.Chapter} {ia.Def.MissionType} draws {sheet.State.Key}");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
     }
@@ -414,23 +436,13 @@ internal sealed class SessionBoards
         PauseSheet sheet,
         CampaignDirector campaign,
         IReadOnlyList<BriefingObjective> objectives,
-        PauseState pauseState,
+        Func<IEnumerable<FlightController?>>? wingmen,
         AnimRuntime? runtime)
     {
         var graph = campaign.Graph;
         var rows = PauseReadout.Rows(objectives, n => graph?.CompletedOf(n) ?? false);
 
-        var icons = new List<PauseWorldIcon>();
-        if (RigOf(pauseState.OwnerPlayerIndex)?.Controller is { } own)
-        {
-            var forward = -own.GlobalTransform.Basis.Z;
-            if (PauseReadout.Icon(
-                sheet.Shared.OwnShip, own.GlobalPosition.X, own.GlobalPosition.Z,
-                forward.X, forward.Z) is { } ship)
-            {
-                icons.Add(ship);
-            }
-        }
+        var icons = PlaneIcons(sheet.Shared.OwnShip, wingmen);
 
         // The original looks its own zeppelin up by name and draws nothing when the mission has
         // none, as an empty find does here. The icon turns with the hull, as the reference stills
@@ -448,16 +460,46 @@ internal sealed class SessionBoards
             break;
         }
 
-        // Where each icon landed, one line per pause. A pose outside the dialog's world window draws
+        // Where each icon landed, one line per compose. A pose outside the dialog's world window draws
         // nothing, which looks like a lookup that found nothing. This line tells the two apart.
         foreach (var icon in icons)
         {
             string where = sheet.State.Map is { } chart
                 && chart.TryProject(icon.WorldX, icon.WorldZ, out _) ? "on" : "off";
-            Log.Info("ui", $"pause icon {icon.Bitmap} at ({icon.WorldX:0}, {icon.WorldZ:0}) {where} the chart");
+            Log.Debug("ui", $"pause icon {icon.Bitmap} at ({icon.WorldX:0}, {icon.WorldZ:0}) {where} the chart");
         }
 
         return new PauseReadout(rows, campaign.Memento, icons);
+    }
+
+    // Each wingman flying beside the pausing player, then that player's own plane over them.
+    private List<PauseWorldIcon> PlaneIcons(string ownArt, Func<IEnumerable<FlightController?>>? wingmen)
+    {
+        var icons = new List<PauseWorldIcon>();
+        if (RigOf(_in.PauseState.OwnerPlayerIndex)?.Controller is not { } own)
+        {
+            return icons;
+        }
+
+        void Add(string art, FlightController plane)
+        {
+            var nose = -plane.GlobalTransform.Basis.Z;
+            if (PauseReadout.Icon(art, plane.GlobalPosition.X, plane.GlobalPosition.Z, nose.X, nose.Z) is { } icon)
+            {
+                icons.Add(icon);
+            }
+        }
+
+        foreach (var plane in wingmen?.Invoke() ?? Array.Empty<FlightController?>())
+        {
+            if (GodotObject.IsInstanceValid(plane) && plane != own && plane!.InPlay && plane.Team == own.Team)
+            {
+                Add(MissionMap.WingmanArt, plane);
+            }
+        }
+
+        Add(ownArt, own);
+        return icons;
     }
 
     private PlayerRig? RigOf(int playerIndex)
@@ -493,7 +535,7 @@ internal sealed class SessionBoards
         pilot.SetPilotHudVisible(false);
         var eye = rig.Camera.Position;
         _photoCamera = new SpectatorCamera(rig.Camera, eye, eye - rig.Camera.Basis.Z,
-            pilot.PadDevices, pilot.UseKeyboard, pilot.LocalPlayer)
+            pilot.Seat.PadDevices, pilot.Seat.UseKeyboard, pilot.LocalPlayer)
         {
             Name = "photo_mode_camera",
             ShowReadout = false,   // the hint line is this mode's only furniture
@@ -505,7 +547,7 @@ internal sealed class SessionBoards
         // Locking any other plane would keep the offset and teleport the view.
         _photoCamera.FollowNode(pilot);
         _photoPilot = pilot;
-        _photoHud = UI.Overlays.PhotoModeHud.Build(pilot.PadDevices, pilot.UseKeyboard);
+        _photoHud = UI.Overlays.PhotoModeHud.Build(pilot.Seat.PadDevices, pilot.Seat.UseKeyboard);
         _photoHud.Exit += ExitPhotoMode;
         _in.WorldRoot.AddChild(_photoHud);
         Log.Info("flight", $"photo mode: P{playerIndex + 1}'s pane, over the frame the board froze");
@@ -627,6 +669,8 @@ internal sealed class SessionBoards
         public Func<IReadOnlyList<Node3D>> LockCandidates = null!;
         public ZrdrSet Zrdr = ZrdrSet.None;
         public string DataRoot = "";
+        // A career sortie's chart and orders, which its pause screen stands over (G91); null for any other flight.
+        public UI.Boards.ComposedBoard? CareerOrders;
         public Messages Messages = new();
         // The rimage art the Original pause and race sheets draw.
         public TextureSet Rimage = TextureSet.Empty;
@@ -641,5 +685,7 @@ internal sealed class SessionBoards
         public bool Teamed;
         // The world a campaign sheet looks the pirate zeppelin up in.
         public AnimRuntime? World;
+        // A career flight's wingmen, AI and human, the pausing player's own plane possibly among them; null for any other flight.
+        public Func<IEnumerable<FlightController?>>? Wingmen;
     }
 }

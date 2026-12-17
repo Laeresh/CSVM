@@ -119,12 +119,12 @@ internal static class NetBotRearmSuites
     private static void FightsOnAboveTheThresholds(TestContext ctx, GameSession[] peers, FlightController bot)
     {
         var order = bot.Pilot!.RearmOrder!;
-        foreach (var gun in bot.Loadout!.FirableGuns)
+        foreach (var gun in bot.Weapons.Loadout!.FirableGuns)
         {
             gun.Ammo = gun.Capacity / 2;
         }
 
-        foreach (var pylon in bot.Loadout.Hardpoints)
+        foreach (var pylon in bot.Weapons.Loadout.Hardpoints)
         {
             pylon.Ammo = Math.Max(1, pylon.Capacity / 2);
         }
@@ -140,7 +140,7 @@ internal static class NetBotRearmSuites
         }
 
         ctx.Check(!flew && chased,
-            $"ABLE-TO-FAIL CONTROL: with half its guns, rockets on its pylons and half its hull the bot keeps a quarry and starts no run over {ControlSteps} steps (guns {Load(bot.Loadout.FirableGuns)}, rockets {Load(bot.Loadout.Hardpoints)}, hull {bot.Damage.SummaryHealthFraction:0.00}, run {flew}, quarry {chased})");
+            $"ABLE-TO-FAIL CONTROL: with half its guns, rockets on its pylons and half its hull the bot keeps a quarry and starts no run over {ControlSteps} steps (guns {Load(bot.Weapons.Loadout.FirableGuns)}, rockets {Load(bot.Weapons.Loadout.Hardpoints)}, hull {bot.Damage.SummaryHealthFraction:0.00}, run {flew}, quarry {chased})");
     }
 
     // ABLE-TO-FAIL CONTROL for the gun trigger's removal: a dry magazine with full racks and a sound
@@ -149,7 +149,7 @@ internal static class NetBotRearmSuites
     {
         var order = bot.Pilot!.RearmOrder!;
         bot.Rearm();
-        foreach (var gun in bot.Loadout!.Guns)
+        foreach (var gun in bot.Weapons.Loadout!.Guns)
         {
             gun.Ammo = 0;
         }
@@ -161,8 +161,8 @@ internal static class NetBotRearmSuites
             flew |= order.Flying;
         }
 
-        ctx.Check(!flew && bot.Loadout.Guns.All(g => g.Ammo == 0),
-            $"ABLE-TO-FAIL CONTROL: its guns emptied with its racks full and its hull sound, it starts no run over {ControlSteps} steps (guns {Load(bot.Loadout.FirableGuns)}, rockets {Load(bot.Loadout.Hardpoints)}, hull {bot.Damage!.SummaryHealthFraction:0.00}, run {flew})");
+        ctx.Check(!flew && bot.Weapons.Loadout.Guns.All(g => g.Ammo == 0),
+            $"ABLE-TO-FAIL CONTROL: its guns emptied with its racks full and its hull sound, it starts no run over {ControlSteps} steps (guns {Load(bot.Weapons.Loadout.FirableGuns)}, rockets {Load(bot.Weapons.Loadout.Hardpoints)}, hull {bot.Damage!.SummaryHealthFraction:0.00}, run {flew})");
     }
 
     // Every pylon emptied, the bot breaks off at once and takes no quarry with one put in its path.
@@ -172,7 +172,7 @@ internal static class NetBotRearmSuites
         var pilot = bot.Pilot!;
         var order = pilot.RearmOrder!;
         var gunner = pilot.Gunner!;
-        foreach (var gun in bot.Loadout!.Guns)
+        foreach (var gun in bot.Weapons.Loadout!.Guns)
         {
             gun.Ammo = gun.Capacity;
         }
@@ -216,12 +216,12 @@ internal static class NetBotRearmSuites
         }
 
         var damage = bot.Damage!;
-        bool full = bot.Loadout.Hardpoints.Count > 0
-            && bot.Loadout.Hardpoints.All(h => h.Ammo == h.Capacity)
-            && bot.Loadout.FirableGuns.All(g => g.Ammo == g.Capacity)
+        bool full = bot.Weapons.Loadout.Hardpoints.Count > 0
+            && bot.Weapons.Loadout.Hardpoints.All(h => h.Ammo == h.Capacity)
+            && bot.Weapons.Loadout.FirableGuns.All(g => g.Ammo == g.Capacity)
             && Mathf.IsEqualApprox(damage.WholeHealth, damage.WholeHealthMax);
         ctx.Check(rearm.Rearms == before + 1 && full && order.Leg == AiRearmLeg.Clear,
-            $"it reaches the base, which restores its pylons, its guns and its hull ({rearm.Rearms - before} rearm(s), rockets {Load(bot.Loadout.Hardpoints)}, guns {Load(bot.Loadout.FirableGuns)}, health {damage.WholeHealth:0}/{damage.WholeHealthMax:0}, {order.Leg}, {steps} step(s), closest {closest:0.0} m)");
+            $"it reaches the base, which restores its pylons, its guns and its hull ({rearm.Rearms - before} rearm(s), rockets {Load(bot.Weapons.Loadout.Hardpoints)}, guns {Load(bot.Weapons.Loadout.FirableGuns)}, health {damage.WholeHealth:0}/{damage.WholeHealthMax:0}, {order.Leg}, {steps} step(s), closest {closest:0.0} m)");
         ctx.Check(lured && !engaged,
             $"on the way it takes no quarry and chases nothing, a hostile put {LureAhead:0} m ahead in its path included (lure placed {lured}, engaged {engaged})");
         ctx.Check(bot.RespawnCount == respawns && !bot.Crashed,
@@ -253,7 +253,7 @@ internal static class NetBotRearmSuites
     {
         var pilot = bot.Pilot!;
         var order = pilot.RearmOrder!;
-        foreach (var pylon in bot.Loadout!.Hardpoints)
+        foreach (var pylon in bot.Weapons.Loadout!.Hardpoints)
         {
             pylon.Ammo = pylon.Capacity;
         }
@@ -261,8 +261,8 @@ internal static class NetBotRearmSuites
         bot.Damage!.ScalePools(0.3f, 0.3f);
         int steps = StepUntil(() => order.Flying, peers, WaitSteps);
         ctx.Check(order.Flying && order.Reason.StartsWith("hull ", StringComparison.Ordinal)
-                  && bot.Loadout.Hardpoints.All(h => h.Ammo == h.Capacity),
-            $"its hull under the threshold, the bot breaks off with full racks ({order.Leg}, {order.Reason}, rockets {Load(bot.Loadout.Hardpoints)}, {steps} step(s))");
+                  && bot.Weapons.Loadout.Hardpoints.All(h => h.Ammo == h.Capacity),
+            $"its hull under the threshold, the bot breaks off with full racks ({order.Leg}, {order.Reason}, rockets {Load(bot.Weapons.Loadout.Hardpoints)}, {steps} step(s))");
         Lockstep(DownedAfter, peers);
         ctx.Check(order.Flying && pilot.Gunner!.Disengaged,
             $"ABLE-TO-FAIL CONTROL: the run still stands {DownedAfter} steps on, its gunner disengaged ({order.Leg})");
@@ -291,7 +291,7 @@ internal static class NetBotRearmSuites
 
     private static void EmptyPylons(FlightController bot)
     {
-        foreach (var pylon in bot.Loadout!.Hardpoints)
+        foreach (var pylon in bot.Weapons.Loadout!.Hardpoints)
         {
             pylon.Ammo = 0;
         }

@@ -12,6 +12,32 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class EnemyGenerators
 {
+    /// <summary>The vertical speed, m/s, a zeppelin's hangar launch adds to the carrier's own world
+    /// velocity (<c>FUN_00452450</c>).</summary>
+    public const float CarrierLaunchDownwardSpeed = 22.352f;
+
+    // The drop basis needs a horizontal component (Basis.LookingAt with world up), so the authored
+    // -90 degree drop pitch is clamped this far shy of vertical. Invented margin.
+    private const float MaxDropPitchDeg = 80f;
+
+    /// <summary>The direction a hangar launch leaves a host facing <paramref name="hostBasis"/> in.
+    /// It is the host's level forward pitched by <paramref name="rotationDeg"/>'s X, the authored drop
+    /// attitude (−90 = down), clamped shy of vertical. Unpitched with no rotation.</summary>
+    public static Vector3 DropDirection(Basis hostBasis, Vector3? rotationDeg)
+    {
+        var forward = -hostBasis.Z;
+        forward.Y = 0f;
+        forward = forward.LengthSquared() > 1e-6f ? forward.Normalized() : Vector3.Forward;
+        if (rotationDeg is not { } rot || Mathf.Abs(rot.X) <= 0.01f)
+        {
+            return forward;
+        }
+
+        // Rotating about the host's RIGHT axis (forward × up) by a negative angle pitches it down.
+        float pitch = Mathf.DegToRad(Mathf.Clamp(rot.X, -MaxDropPitchDeg, MaxDropPitchDeg));
+        return forward.Rotated(forward.Cross(Vector3.Up).Normalized(), pitch).Normalized();
+    }
+
     /// <summary>Loads every generator of one mission, in file order. Empty when the mission's
     /// file is <c>[null]</c>; throws <see cref="FileNotFoundException"/> when the mission scope
     /// carries no egen file at all (unseen in this install, all 53 mission dirs have one).</summary>

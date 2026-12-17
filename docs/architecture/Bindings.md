@@ -47,7 +47,8 @@ map resolves a full axis with, `PositiveOf` is the one row a file writes it unde
 turns a capture on either row into the binding with invert inferred from the direction moved.
 `IsAbsolute` names the one full-axis row outside every pair, Throttle (lever), whose capture
 direction is toward full throttle. One table for the map, the store and capture, so a stick cannot
-resolve backwards on one path only.
+resolve backwards on one path only. `ReadsDeflection` names the rows read as analog (flight, Look
+Aim, free camera), which a capture stamps with a small deadzone instead of a switch threshold.
 
 ## src/Bindings/LeverTakeover.cs
 When a bound Throttle (lever) drives the commanded throttle setting. A lever holds its position
@@ -122,31 +123,31 @@ each member is `DefaultBindings.ContextOf`.
 One player's keymap, an action to a `BindingSet`. `Assign` is the winning half of the steal rule and
 returns every action that lost the control, in enum order, so a screen can name each loss; `OwnersOf`
 asks without committing. `Add` binds without stealing, for the shipped defaults and a loaded file
-where a control is deliberately on two actions; `Shares` exempts `SkipCutscene` from stealing either
-way. `SameControl` is "the same control", modifiers included, a full axis matching either half of
-its axis. A full axis sits on both rows of its pair or neither, and `Unassign` or `Clear` on either
-row clears both; the lever row holds its full axis alone. `ResolveInto` reads every action once per
-tick, each full axis on its action's side or as the lever's position, via `ContestedFor`.
+where a control is deliberately on two actions; `Shares` exempts `SkipCutscene` (and, per binding, a
+flight order on a pad control) from stealing. `SameControl` is "the same control", modifiers
+included, a full axis matching either half of its axis. A full axis sits on both rows of its pair or
+neither, and `Unassign` or `Clear` on either row clears both; the lever row holds its full axis
+alone. `ResolveInto` reads every action once per tick, each full axis on its action's side or as the lever's position, via `ContestedFor`.
 
 ## src/Bindings/ControlCapture.cs
 What a rebinding screen may capture, and the scan that turns a press into a `Binding`: the bindable
 key list, Godot's pad button and SDL axis ranges, and the mouse buttons past the pointer's own. `Arm`
 masks everything already held; a pad control carries the seat's identity, not a GUID. A key under
-Shift, Ctrl or Alt carries them; a lone modifier resolves on release. A pad axis is rest-then-move,
-stamped by `PadDeadzoneFor(row)`: the stick's `DeadzoneFor(row)` on a flight row, `CapturedDeadzone`
-(0.5) elsewhere. Sticks are scanned through `StickCapture` (steered by `row` and `sticksOnly`), and so
-are the hand controllers: a trigger binds as its axis on a pull begun after `Arm`, its click let go,
-and `TakeListening` has the theater pointer swallow that pull. Escape cancels; B, held, cancels.
+Shift, Ctrl or Alt carries them; a lone modifier resolves on release. A pad or hand axis is
+rest-then-move, stamped by `PadDeadzoneFor(row)`: the shipped stick deadzone on an
+`AxisPairs.ReadsDeflection` row (0.18 camera, else `DeadzoneFor`), `CapturedDeadzone` (0.5) elsewhere.
+Sticks go through `StickCapture` (steered by `row`, `sticksOnly`); a hand trigger binds as its axis on
+a pull begun after `Arm`, `TakeListening` swallowing that pull. Escape cancels; B, held, cancels.
 
 ## src/Bindings/StickCapture.cs
 The stick half of a capture, over every identity the reader lists (`IStickDevices`): buttons 0..127,
 hats 0..3 per direction (release-first), and axes 0..7 measured from the value each read when the
-capture armed, since a lever rests anywhere. The axis moved furthest past `MoveThreshold` wins, or
-on the lever row one within `LeverEndBand` of a nearer end after `LeverMinTravel`. On a row where
-`AxisPairs.TakesFullAxis` holds it becomes `AxisPairs.FullAxisFor`, invert inferred, with
-`DeadzoneFor(row)` (0.08 on the throttle rate pair, 0.02 elsewhere); on any other row a half axis,
-captured only once it sits past its own deadzone. Nothing is scanned while `ReadsBlocked` holds, and
-the rests and masks are taken on the first unblocked poll, never from blocked zeros.
+capture armed, since a lever rests anywhere. The axis moved furthest past `MoveThreshold` wins
+(`AnalogMoveThreshold` on an analog half-axis row, for a head tracker's short travel), or on the
+lever row one within `LeverEndBand` of a nearer end after `LeverMinTravel`. A full-axis row gets
+`AxisPairs.FullAxisFor`, invert inferred, with `DeadzoneFor(row)` (0.08 throttle rate, else 0.02);
+any other row a half axis stamped and gated by `ControlCapture.PadDeadzoneFor(row)`. Nothing is
+scanned while `ReadsBlocked` holds; rests and masks come from the first unblocked poll.
 
 ## src/Bindings/IStickDevices.cs
 The seam a capture learns the seat's stick identities through, so `Bindings` never names the stick
@@ -189,18 +190,19 @@ end priority instead, so `MenuInput.Dir` reads those rather than this.
 ## src/Bindings/PlayerActions.cs
 What a polling site holds: a player's `ActionMap`, the tick's snapshot, and `Poll` as the one place
 hardware is read. `ReadsKeyboard` is the player-1-only keyboard rule, kept on the seat rather than in
-the map, so a pad-only splitscreen player keeps the shipped keyboard defaults in their map and simply
-reads none of them. Several of these over one `ActionMap` is the supported shape, for an action whose
-keyboard and pad halves take different processing and are then summed rather than ORed. Nothing
-resolves while `Utils/LoadGate.cs` is closed, and an action held through its opening reads released
-until it reads under half travel (`ActiveDevice.PressTravel`, `HandoverLatch.cs`). Read `BindingProfile.cs` for the whole seat above this.
+the map, so a pad-only splitscreen player keeps the shipped keyboard defaults in their map and reads
+none of them. Several of these over one `ActionMap` is the supported shape, for an action whose
+keyboard and pad halves are processed apart and summed. Nothing resolves while `Utils/LoadGate.cs`
+is closed, and a control held through its opening reads released until it reads under half travel
+(`ActiveDevice.PressTravel`), the absolute lever excepted. The latch holds the control, not the
+action, so the action's other controls act at once (`HeldThrough`). Read `BindingProfile.cs` next.
 
 ## src/Bindings/HandoverLatch.cs
 A control held through a handover reads released until it is let go: `Arm` marks an action, and
-`Read` answers released while it stays held and disarms it on the first reading that says up. One
-rule, two arming points: `Flight/Airframe/FlightReentryLatch.cs` arms flight's discrete commands on
-a cutscene skip or a pause dismiss, and `PlayerActions.cs` arms every action but the absolute lever
-as the load gate opens. Pure state with its own unit tests. Read `PlayerActions.cs` next.
+`Read` answers released while it stays held and disarms it on the first reading that says up.
+`Flight/Airframe/FlightReentryLatch.cs` arms flight's discrete commands on a cutscene skip or a
+pause dismiss. The load gate's per-control latch is `PlayerActions.cs`'s own. Pure state with its
+own unit tests. Read `PlayerActions.cs` next.
 
 ## src/Bindings/InputContext.cs
 Which controls a seat is reading: flight, menu, or the free camera. A seat holds one `ActionMap` per
@@ -219,6 +221,14 @@ list, which stops a migrating site meeting a hole one call at a time, and `Conte
 placeholder identity `AnyPad`, which no hardware reports; `MapFor` and `Retarget` put the seat's own
 pad in its place, so a seat with no pad keeps the rows and resolves them to nothing. The set is built
 through `ActionMap.Add` rather than `Assign`. Read `BindingStore.cs` next.
+
+## src/Bindings/FlightOrderKeys.cs
+The four flight orders a career captain gives the AI wingmen (`FlightOrder`), as one seat reads
+them. A key fires its order alone; a pad control fires it only when pressed while the pad half
+already holds `Respawn`, which a flying aircraft never reads, so a d-pad held before Y gives no order. While that layer is up, `Mask` stores the flight action sharing
+the order's pad control (the d-pad's target cycle, selectors, view cycle and headlight) as released,
+and keeps it released until that control is let go. `Pressed` tracks every edge even when not live,
+so a control held through a crash fires nothing. Engine-free; `SeatControls` hands it the snapshots.
 
 ## src/Bindings/BindingProfile.cs
 One seat's whole input: an `ActionMap` and a `PlayerActions` per context, and the keyboard gate that
@@ -250,7 +260,8 @@ Which side of a seat's hardware produced its last real input, keyboard and mouse
 and which of an action's bindings a prompt on that side names. One side at a time: a press hands the
 line over, a held control does not, and a stick short of `PressTravel` is drift, because the flight
 axes carry no deadzone of their own. A prompt takes the active side's binding and falls back to the
-other side's where that half is unbound, which is how an unbound pad action still reads as a key. A
+other side's where that half is unbound, which is how an unbound pad action still reads as a key.
+With `otherSide` off it names the active side's binding or none, the career logbook's hints' rule. A
 seat owns one through `BindingProfile.cs`, read next; `BindingLabels.cs` turns the chosen binding
 into the words.
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
@@ -94,7 +95,7 @@ internal sealed class SkyStage
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
     {
-        if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.ScreenFlare))
+        if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             return;
         }
@@ -121,7 +122,11 @@ internal sealed class SkyStage
     /// fog. The lens flare follows in every mode, after the domes it anchors to.</summary>
     public void Build(BuildState state, WorldBuilder builder)
     {
-        if (_spec.Fly || _spec.Freecam || _spec.SkyZoneExplicit)
+        // A global outlives its session: only a biome's own sky with a mist sets it again.
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, BiomeSky.NoMistGround);
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
         }
@@ -177,15 +182,15 @@ internal sealed class SkyStage
     // The rig UsesWorldFlare picks for the mode that stands now.
     private void BuildFlare()
     {
-        if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.ScreenFlare))
+        if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec, _xrHead);
-            WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter, _worldRoot);
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);
+            WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec);
-            Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter);
+            Flare = new LensFlareRig(_spec.Look);
+            Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }
 
@@ -198,7 +203,7 @@ internal sealed class SkyStage
         var fogVolumes = FogVolumeSpec.VolumesOf(state.Gamez);
         var fogVolumeSpec = FogVolumeSpec.Load(state.ChapterZrdr);
         var cloudField = FogVolumeClutter.Create(state.Gamez, state.Textures,
-            fogVolumeSpec, fogVolumes, _spec.CloudJitter);
+            fogVolumeSpec, fogVolumes, _spec.Look.CloudJitter);
         CloudField = cloudField;
         if (cloudField != null)
         {
@@ -206,8 +211,8 @@ internal sealed class SkyStage
             // The jitter is named on every launch, not only when a flag moved it. The shipped
             // offset is a remake-only rule over the decoded lattice, so a run's record has to say
             // which field it drew.
-            string jitterVia = _spec.CloudJitter > 0f
-                ? $", remake jitter {_spec.CloudJitter:0.#} m" : ", decoded lattice, no jitter";
+            string jitterVia = _spec.Look.CloudJitter > 0f
+                ? $", remake jitter {_spec.Look.CloudJitter:0.#} m" : ", decoded lattice, no jitter";
             Log.Info("world", $"fogvol clouds: {cloudField.InstanceCount} sprites ({cloudField.BaseCount} base + {cloudField.ExtensionCount} map-edge extension) over {fogVolumes.Count} volume(s), {cloudField.Summary}{jitterVia}");
         }
         // ⚠ Read the fvol zone from the data, never assume it. A chapter authoring -1 keeps the
@@ -240,9 +245,34 @@ internal sealed class SkyStage
         // entry of its own wearing that pane's fog.
         weather.SetSpyglassEyes(SpyglassEye);
         // The horizon's zone children go in with the mission's weather. The zone the fog and the
-        // dome share is picked from both, since three chapters ship an empty zone2.
-        weather.Build(state.MissionZrdr, _rigs, builder.HorizonZones(),
-            activeZone => BuildDomes(builder, activeZone));
+        // dome share is picked from both, since three chapters ship an empty zone2. A career sortie
+        // reads its rolled weather from another mission folder of the same world.
+        if (_spec.World.Sky is { } sky)
+        {
+            // A biome's own state stands in for the chapter's weather.json and horizon, and for a career sortie's roll.
+            var own = BiomeSky.Weather(_spec.World.GeneratedBiome!, sky);
+            Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
+            weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
+            var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated?.Lines?.River) : Vector4.Zero;
+            if (mist.Z > 0f)
+            {
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, mist);
+                var floor = BiomeSky.MistFloor(weather.Mission!, state.Gamez?.Generated?.Lines?.River);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, floor);
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var (ground, rect) = BiomeSky.MistGround(state.Gamez!.Generated!);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, ground);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundRectParam, rect);
+                Log.Info("world", $"sky state: the mist's smoothed ground, {ground.GetWidth()} texels a side over {BiomeSky.MistGroundRadius:0} m, in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
+                Log.Info("world", $"sky state: valley mist to {mist.X:0} m, thinning over {mist.Y:0} m, sight {3f / mist.Z:0} m, its top wandering {mist.W:0} m, a floor layer to {floor.X:0} m {floor.Z:0.#} times as dense at the river");
+            }
+        }
+        else
+        {
+            var weatherZrdr = state.WeatherMission is { } rolled ? state.Data.LoadMissionZrdr(_spec.World.Chapter, rolled) : state.MissionZrdr;
+            weather.Build(weatherZrdr, _rigs, builder.HorizonZones(),
+                activeZone => BuildDomes(builder, activeZone), state.WeatherMission);
+        }
         if (_fogStateBeforeWeather is { } heldFog)
         {
             _fogStateBeforeWeather = null;
@@ -297,6 +327,23 @@ internal sealed class SkyStage
             foreach (var d in built)
                 parts.Add($"{d.Node.Name} (zone_id {d.ZoneId})");
             Log.Info("world", $"horizon: {built.Count} dome(s) per rig, {string.Join(", ", parts)}{(built.Count > 1 ? "; shown by camera weather state" : "")}");
+        }
+    }
+
+    // A biome's own sky: one dome per rig at the far plane's fraction, anchored as a chapter's domes are.
+    private void BuildBiomeDomes(WeatherState sky, string zone)
+    {
+        foreach (var rig in _rigs)
+        {
+            var dome = BiomeSky.Dome(sky, zone);
+            dome.Scale = Vector3.One * (_camera.Far * HorizonFarFraction);
+            var anchor = new Node3D { Name = "horizon" };
+            anchor.AddChild(dome);
+            rig.HorizonDomes.Add(new HorizonDome(dome, -1));
+            if (rig.VisualLayer != 0)
+                SplitScreen.SetVisualLayer(anchor, rig.VisualLayer);
+            _worldRoot.AddChild(anchor);
+            rig.Horizon = anchor;
         }
     }
 

@@ -94,22 +94,8 @@ const vec3 CSKY_SWASH_WET = vec3(0.55, 0.55, 0.6);
 const vec3 CSKY_SWASH_FOAM = vec3(0.6, 0.65, 0.68);
 const float CSKY_SWASH_COVER = 0.8;
 
-// A painted coast's albedo under the swash, at a fragment `world` drawn at a footprint of metres per
-// pixel. On the land side of the coastline within the reach, each breaker runs up as a foam film over
-// wet sand and drains before the next. Sea-level fragments only, so a pier or a hull takes none.
-// Past the coastline the film keeps its value at the line, fading out over `seaward` metres: a coast
-// that still draws there (an opaque ramp blending out) shows no cut along the line.
-vec3 csky_ocean_swash_on(vec3 world, vec3 albedo, float footprint, float seaward) {
-    float reach = csky_ocean_surf.z;
-    if (csky_ocean_surf.y < 0.5 || abs(world.y) >= 0.5) {
-        return albedo;
-    }
-    float d = csky_ocean_inland_at(world.xz);
-    if (d <= -seaward || d >= reach) {
-        return albedo;
-    }
-    float carry = seaward > 0.0 ? smoothstep(-seaward, 0.0, d) : 1.0;
-    d = max(d, 0.0);
+// The film at `d` metres up the run, under `carry` of its strength.
+vec3 csky_swash_film(vec3 world, vec3 albedo, float footprint, float d, float carry, float reach) {
     // Cycles since the line's crest (sin(2 pi cyc) at its peak) reached the coastline.
     float s = fract(csky_surf_arrive(world.xz, csky_ocean_surf.x) - 0.25);
     // TUNE. The run-up climbs for 0.3 of a cycle, the backwash drains for the rest.
@@ -129,9 +115,45 @@ vec3 csky_ocean_swash_on(vec3 world, vec3 albedo, float footprint, float seaward
     return mix(col, CSKY_SWASH_FOAM, CSKY_SWASH_COVER * density * lace * carry);
 }
 
+// A painted coast's albedo under the swash, at a fragment `world` drawn at a footprint of metres per
+// pixel. On the land side of the coastline within the reach, each breaker runs up as a foam film over
+// wet sand and drains before the next. Sea-level fragments only, so a pier or a hull takes none.
+// Past the coastline the film keeps its value at the line, fading out over `seaward` metres: a coast
+// that still draws there (an opaque ramp blending out) shows no cut along the line.
+vec3 csky_ocean_swash_on(vec3 world, vec3 albedo, float footprint, float seaward) {
+    float reach = csky_ocean_surf.z;
+    if (csky_ocean_surf.y < 0.5 || abs(world.y) >= 0.5) {
+        return albedo;
+    }
+    float d = csky_ocean_inland_at(world.xz);
+    if (d <= -seaward || d >= reach) {
+        return albedo;
+    }
+    float carry = seaward > 0.0 ? smoothstep(-seaward, 0.0, d) : 1.0;
+    return csky_swash_film(world, albedo, footprint, max(d, 0.0), carry, reach);
+}
+
 // The swash ending at the coastline, for a coast that draws nothing past it.
 vec3 csky_ocean_swash(vec3 world, vec3 albedo, float footprint) {
     return csky_ocean_swash_on(world, albedo, footprint, 0.0);
+}
+
+// TUNE. How high the swash climbs a generated shore, metres. Its reach then shortens on a slope steeper than
+// CSKY_SWASH_RISE over the reach, so a cliff takes a band at its foot.
+const float CSKY_SWASH_RISE = 3.0;
+
+// The swash on a generated shore, whose land slopes from y = 0 rather than lying flat. A fragment is as far up
+// the run as the longer of its coast distance and its height scaled to the reach.
+vec3 csky_ocean_swash_climb(vec3 world, vec3 albedo, float footprint) {
+    float reach = csky_ocean_surf.z;
+    if (csky_ocean_surf.y < 0.5 || world.y >= CSKY_SWASH_RISE) {
+        return albedo;
+    }
+    float d = max(csky_ocean_inland_at(world.xz), world.y * reach / CSKY_SWASH_RISE);
+    if (d >= reach) {
+        return albedo;
+    }
+    return csky_swash_film(world, albedo, footprint, max(d, 0.0), 1.0, reach);
 }
 
 // Whether any texel the filter reads at a world X/Z is a ramp's open sea (OceanMaskRaster.RampSea).

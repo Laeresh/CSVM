@@ -329,12 +329,6 @@ public sealed class AircraftStage
         return paint.Painter;
     }
 
-    /// <summary>The livery <see cref="Paint"/> composited onto one staged subtree, null while it
-    /// still wears the shipped skins. The count of skins it repainted is what says the
-    /// substitution reached the built materials.</summary>
-    public PlanePainter? PainterOf(string nodeName) =>
-        _paints.TryGetValue(nodeName, out var paint) ? paint.Painter : null;
-
     /// <summary>The skin-texture prefix a staged subtree's own materials name (<c>bal</c>,
     /// <c>dev</c>), or null when it carries no decal placeholder to read one off and so no livery
     /// can reach it.</summary>

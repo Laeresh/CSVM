@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Utils;
 using Godot;
@@ -229,6 +230,53 @@ public sealed class SceneBuilder
     internal const string TerrainShadowInclude =
         "#include \"res://shaders/csky_terrain_shadow.gdshaderinc\"";
 
+    /// <summary>TUNE. The generated ground's normal map relief, a factor on the slopes the map stores.</summary>
+    internal const string GroundNormalStrength = "2.5";
+
+    /// <summary>The ground normal arm's sampler: linear data, never <c>source_color</c>.</summary>
+    internal const string GroundNormalDeclaration =
+        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform float ground_detail = 0.0;\n" + FineDetailFunction;
+
+    /// <summary>The fine detail layer: a picture's own brightness at <see cref="FineDetailRepeats"/> times its frequency, as a
+    /// factor about its mean. A profile's strength scales its contrast near the camera, and it fades out from DetailNear to DetailFar metres.
+    /// The mean is the picture's last mip level, and the quotient is guarded.</summary>
+    internal const string FineDetailFunction = $$"""
+        float csky_fine_detail(sampler2D tex, vec2 uv, float strength, float dist) {
+            vec3 fine = texture(tex, uv * {{FineDetailRepeats}}).rgb;
+            vec3 mean = textureLod(tex, vec2(0.5), 14.0).rgb;
+            float ratio = clamp(dot(fine, vec3(0.3, 0.59, 0.11)) / max(dot(mean, vec3(0.3, 0.59, 0.11)), 1e-3), 0.5, 1.6);
+            return max(1.0 + (ratio - 1.0) * strength * (1.0 - smoothstep({{FineDetailNear}}, {{FineDetailFar}}, dist)), 0.0);
+        }
+        """;
+
+    // TUNE. The detail's frequency over its picture's own, and the metres over which it fades out.
+    internal const string FineDetailRepeats = "16.0", FineDetailNear = "25.0", FineDetailFar = "110.0";
+
+    /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
+    /// (<c>ground_textures.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
+    /// its UVs. ⚠ Keep them outside any branch: they read screen derivatives.</summary>
+    internal const string GroundNormalBump = $$"""
+            vec3 gn_dp1 = dFdx(VERTEX);
+            vec3 gn_dp2 = dFdy(VERTEX);
+            vec2 gn_duv1 = dFdx(UV);
+            vec2 gn_duv2 = dFdy(UV);
+            vec3 gn_n = normalize(NORMAL);
+            vec3 gn_p2 = cross(gn_dp2, gn_n);
+            vec3 gn_p1 = cross(gn_n, gn_dp1);
+            vec3 gn_t = gn_p2 * gn_duv1.x + gn_p1 * gn_duv2.x;
+            vec3 gn_b = gn_p2 * gn_duv1.y + gn_p1 * gn_duv2.y;
+            float gn_s = sign(dot(cross(gn_dp1, gn_dp2), gn_n)) * inversesqrt(max(max(dot(gn_t, gn_t), dot(gn_b, gn_b)), 1e-20));
+            vec3 gn_m = texture(ground_normal_tex, UV, csky_mip_bias).rgb * 2.0 - 1.0;
+            NORMAL = normalize(gn_n * gn_m.z + (gn_t * gn_m.x + gn_b * gn_m.y) * (gn_s * {{GroundNormalStrength}}));
+        """;
+
+    /// <summary><see cref="GroundNormalBump"/> and the fine detail on <c>albedo_tex</c>.</summary>
+    internal const string GroundNormalLines = GroundNormalBump + "\n" + """
+            if (ground_detail > 0.0) {
+                ALBEDO *= csky_fine_detail(albedo_tex, UV, ground_detail, length(VERTEX));
+            }
+        """;
+
     /// <summary>The animation runtime's <c>OBJECT_OPACITY_STATE</c> translucency, a per-instance
     /// multiplier on ALPHA, because materials are cached and this changes at runtime. Declared in
     /// the shared ordered preamble, but emitted ONLY into variants that already write ALPHA: an
@@ -270,6 +318,17 @@ public sealed class SceneBuilder
     internal const string CoverageLines = "    ALPHA_ANTIALIASING_EDGE = 0.0;\n"
         + "    ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));";
 
+    /// <summary>Enhanced's edge clamp of <c>suv</c>: half a mip-0 texel of the bound texture, scaled to the sampled
+    /// mip. A tap at level n reaches 2^n mip-0 texels; the major axis sets n. <c>uv_edge_inset</c> only picks the axes.
+    /// ⚠ Measure in <c>textureSize</c>'s texels. An HD replacement reports the original's size (TextureArchive).
+    /// An inset scaled from <c>uv_edge_inset</c> is then 4x too wide and clamps a far roof into stripes.</summary>
+    internal const string MipInsetLines = "    vec2 csky_texels = vec2(textureSize(albedo_tex, 0));\n"
+        + "    vec2 csky_dx = dFdx(suv) * csky_texels;\n"
+        + "    vec2 csky_dy = dFdy(suv) * csky_texels;\n"
+        + "    float csky_major = sqrt(max(dot(csky_dx, csky_dx), dot(csky_dy, csky_dy))) * exp2(max(csky_mip_bias, 0.0));\n"
+        + "    vec2 csky_inset = mix(uv_edge_inset, min(0.5 * max(csky_major, 1.0) / csky_texels, vec2(0.5)), step(0.0, uv_edge_inset));\n"
+        + "    suv = clamp(suv, csky_inset, 1.0 - csky_inset);";
+
     /// <summary>Enhanced only: the declarations a blended surface takes to draw after the volumetric slab.
     /// <c>over_slab</c> is set while the material holds <see cref="OverSlabPriority"/>.</summary>
     internal const string SlabVeilDecl = "uniform bool over_slab = false;\n"
@@ -297,12 +356,12 @@ public sealed class SceneBuilder
 
     /// <summary>The stencil value the stereo interior's opaque and cutout surfaces write. A
     /// full-view layer drawn over the world reads it to leave the interior clear, wherever its
-    /// depth (<c>UI/Boards/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
+    /// depth (<c>Display/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
     internal const int XrInteriorStencil = 1;
 
     /// <summary>The draw order of the stereo interior's blended surfaces, its glass and decals. They
     /// draw after the world's transparents, the flare and the whiteout, and under the flash and the
-    /// fade. That is the flat cockpit pass's order. <c>UI/Boards/HeadLockedQuads.cs</c> keeps
+    /// fade. That is the flat cockpit pass's order. <c>Display/HeadLockedQuads.cs</c> keeps
     /// its quads on either side.</summary>
     internal const int XrInteriorBlendPriority = 110;
 
@@ -451,6 +510,10 @@ public sealed class SceneBuilder
     /// file (<see cref="ModAirframes.MeshesFor"/>). Null reads the pack. Set before building.</summary>
     internal HdModelMeshes? OwnMeshes;
 
+    /// <summary>A model pack's surfaces go through the substitution hook under their own material names, as a plane
+    /// mod's always do. An airframe sets it, so its painter reaches them.</summary>
+    internal bool PaintsPackSurfaces;
+
     /// <summary>Nodes that draw their gamez model whatever the model pack offers, the world's
     /// terrain and backdrop (<see cref="WorldBuilder"/>). Asked only for a node the pack has a key
     /// for. Null keeps none.</summary>
@@ -497,6 +560,9 @@ void fragment() {
 
     // The source UVs are exact 0.0/1.0 at the fold, so this only absorbs float noise.
     private const float UvEpsilon = 1e-6f;
+
+    // An unclamped axis's uv_edge_inset, the default the shader text writes: clamp(x, -1e30, 1 + 1e30) returns x.
+    private const float NoEdgeClamp = -1e30f;
 
     // The within-mesh equal-priority tie-break, reproducing the original's draw order (drawn later
     // = on top): surface rank is the first-occurrence order of the (material, priority) group in
@@ -611,6 +677,9 @@ void fragment() {
     private readonly Dictionary<int, Vector3> _meshPivotCache = new(); // billboard meshes only: local quad center
     // A built mesh's painted shadow decal surfaces, split off it (ShadowDecalTextures).
     private readonly Dictionary<ArrayMesh, ArrayMesh> _decalMeshes = new();
+    private readonly Dictionary<ArrayMesh, ArrayMesh> _edgeMeshes = new();
+    private readonly List<MeshInstance3D> _edgeInstances = new();
+    private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
     private readonly List<MeshInstance3D> _shadowDecals = new();
     private readonly Dictionary<int, ArrayMesh> _lightMeshCache = new();
     private readonly Dictionary<int, List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)>> _colliderCache = new();
@@ -642,8 +711,11 @@ void fragment() {
     // for every slider pixel). Only shader materials carrying an `albedo_tex` are listed.
     private readonly List<(ShaderMaterial Material, string TextureName)> _texturedMaterials = new();
 
-    // A mod's own surfaces the livery reached, with the material name and base texture Repaint paints again.
+    // An airframe's own surfaces the livery reached, with the material name and base texture Repaint paints again.
     private readonly Dictionary<ShaderMaterial, (string Name, ImageTexture? Albedo)> _ownPainted = new();
+
+    // The file's material of each name it drew with, whatever this builder drew in its place.
+    private readonly Dictionary<string, BaseMaterial3D> _fileMaterials = new(StringComparer.OrdinalIgnoreCase);
     // A built world material against the verdict its shader was generated for. The verdict is a
     // shader variant rather than a parameter, so by the time a surface is committed it is reachable
     // nowhere else. The material cache also hands one object back for every surface sharing it.
@@ -656,6 +728,10 @@ void fragment() {
     // The first gamez material skinned with each texture, by name without extension or case. Built
     // on the first replacement surface that asks.
     private Dictionary<string, int>? _materialByTexture;
+    // Whether the subtree being built is solid by its collisionSkip, colliders or not (BuildSubtree).
+    private bool _solid = true;
+    // The 3D Scenery word's ground distances (ReadGroundRanges), -1 until read.
+    private float _edgeMetres = -1f, _farMetres = -1f;
 
     /// <param name="fullbright">Render unshaded, like the original's world pass: texture × baked
     /// vertex colour, ignoring scene lights.</param>
@@ -722,11 +798,11 @@ void fragment() {
     /// ground the baked terrain shadow casts from (<c>Effects.TerrainShadow</c>).</summary>
     public List<MeshInstance3D> ShadowlessMeshes { get; } = new();
 
-    /// <summary>The <c>decal</c> instances drawing <see cref="ShadowDecalTextures"/>, beside their node's
-    /// <c>mesh</c>. Read by the suites.</summary>
-    public IReadOnlyList<MeshInstance3D> ShadowDecals => _shadowDecals;
+    /// <summary>The rest of the built solid mesh instances (no sky, deck or billboard), which the vegetation's
+    /// ground normals read with <see cref="ShadowlessMeshes"/> (<c>Effects.TerrainShadow</c>).</summary>
+    public List<MeshInstance3D> CastingMeshes { get; } = new();
 
-    /// <summary>Gets whether <see cref="ShadowDecals"/> are hidden; a decal built later takes it.</summary>
+    /// <summary>Gets whether the shadow decals (<see cref="ShadowDecalTextures"/>) are hidden; a decal built later takes it.</summary>
     public bool ShadowDecalsHidden { get; private set; }
 
     /// <summary>Whether this builder has drawn any placed cloud sprite, in either mode. A pooled swap is
@@ -813,13 +889,22 @@ void fragment() {
     public IReadOnlyList<(ShaderMaterial Material, string TextureName)> TexturedMaterials => _texturedMaterials;
 
     /// <summary>The shader condition that the drawing camera is a spyglass disc's, which shows the flat
-    /// sea: it carries <see cref="UI.Boards.SplitScreen.FlatSeaLayer"/> and not the sun's layer. Read in
+    /// sea: it carries <see cref="CullLayers.FlatSeaLayer"/> and not the sun's layer. Read in
     /// both stages: the ocean's grid collapses on it and the sheet's hide steps back. The vegetation
     /// cards and clumps keep no cell for a near model on it (<c>ClutterBuilder.ModelShare</c>). ⚠ Keep the sun's
     /// bit; a pass reporting every layer (a fresh camera, a shadow pass) would read as the disc. ⚠ Keep
     /// it a property: a field runs this type's engine statics, which the unit-test host cannot build.</summary>
     internal static string FlatSeaEye => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"((CAMERA_VISIBLE_LAYERS & {UI.Boards.SplitScreen.FlatSeaLayer | UI.Boards.SplitScreen.SunLayer}u) == {UI.Boards.SplitScreen.FlatSeaLayer}u)");
+        $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
+
+    /// <summary>The generated ground's swash, after the tint: each breaker climbs the shore's slope
+    /// (<c>csky_ocean_swash_climb</c>). ⚠ Keep the footprint outside the branch: it reads screen derivatives.</summary>
+    internal static string GroundSwashLines => $$"""
+            float swash_fp = max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001);
+            if (csky_ocean_on > 0.5 && !{{FlatSeaEye}}) {
+                ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);
+            }
+        """;
 
     /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
     /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth
@@ -987,6 +1072,33 @@ void fragment() {
     public bool PlacesInInterior(Material? material) =>
         material != null && _interiorPlaced.Contains(material.GetInstanceId());
 
+    /// <summary>This builder's material for a surface of our own glTF model, fogged as a pack's
+    /// surface and <paramref name="lit"/> as one, with <paramref name="tex"/> as its picture. The mesh takes the original's winding
+    /// (<see cref="HdModelMeshes.Reversed"/>).</summary>
+    public Material OwnModelMaterial(BaseMaterial3D? source, ImageTexture? tex = null, bool lit = true) =>
+        PackMaterial(source, tex, 0, doubleSided: false, clampUv: tex != null, UvClampAxes.None, lit, fogged: true, clutterFade: false);
+
+    /// <summary>Applies the 3D Scenery word's ground distances (<see cref="BiomeProfile.GroundEdgeTune"/>) to every tile
+    /// built so far. They say where its edge overlays stop and where its far version takes over.</summary>
+    public void FollowGroundRanges()
+    {
+        float edge = _edgeMetres, far = _farMetres;
+        _edgeMetres = _farMetres = -1f;
+        ReadGroundRanges();
+        if (_edgeMetres != edge)
+        {
+            _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+            foreach (var edges in _edgeInstances)
+                ApplyEdgeRange(edges);
+        }
+        if (_farMetres != far)
+        {
+            _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+            foreach (var (near, twin) in _farTwins)
+                ApplyFarRange(near, twin);
+        }
+    }
+
     /// <summary>The one biased albedo fetch every mip-mapped arm emits, defined in
     /// <c>csky_mip_bias.gdshaderinc</c> beside the global it reads.
     /// ⚠ Never emit a bare <c>texture(albedo_tex, ...)</c> anywhere. The original applies the
@@ -994,13 +1106,17 @@ void fragment() {
     /// mip level the original never chose (docs/org/textures.md).</summary>
     internal static string SampleAlbedo(string uv) => $"csky_sample_albedo(albedo_tex, {uv})";
 
+    /// <summary>A textured world surface's shader text under the current graphics mode, an aircraft's when
+    /// <paramref name="shaded"/>. For the suites.</summary>
+    internal static string WorldShaderCode(bool shaded, bool blend, bool scissor, bool scroll, bool clampUv, bool lit,
+        bool fogged) => BiasShaderCode(shaded, textured: true, blend, scissor, doubleSided: false, scroll, clampUv, lit,
+        fogged, clutterFade: false, water: false, sunVertexLit: shaded, gammaBlend: false, debugClutter: false,
+        noAlphaCoverage: false, raceGhost: false, oceanBase: false, xrInterior: false, stereoGhost: false);
+
     /// <summary>A plain aircraft surface's shader text under the current graphics mode: textured,
     /// opaque, lit, fogged and sun-vertex-lit. For the suites.</summary>
-    internal static string AircraftShaderCode() => BiasShaderCode(shaded: true, textured: true, blend: false,
-        scissor: false, doubleSided: false, scroll: false, clampUv: false, lit: true, fogged: true,
-        edgeClamp: UvClampAxes.None, clutterFade: false, water: false, sunVertexLit: true, gammaBlend: false,
-        debugClutter: false, noAlphaCoverage: false, raceGhost: false, oceanBase: false, xrInterior: false,
-        stereoGhost: false);
+    internal static string AircraftShaderCode() => WorldShaderCode(shaded: true, blend: false, scissor: false,
+        scroll: false, clampUv: false, lit: true, fogged: true);
 
     /// <summary>The <c>light()</c> of an Enhanced arm the baked terrain shadow reaches. It is Godot's
     /// own diffuse and specular from <c>csky_terrain_shadow.gdshaderinc</c>, the directional light
@@ -1058,17 +1174,20 @@ void light() {{
         var t = texture.ToLowerInvariant();
         // 'bldgshadow'/'bld_shadow' are baked ground shadow decals, not building geometry.
         if (t.Contains("shadow"))
-            return t.StartsWith("water") || t.Contains("splash") ? "water" : null;
-        if (t.StartsWith("water") || t.StartsWith("wtr") || t.StartsWith("srf")
+            return Starts(t, "water") || t.Contains("splash") ? "water" : null;
+        if (Starts(t, "water") || Starts(t, "wtr") || Starts(t, "srf")
             || t.Contains("wakefront") || t.Contains("watersquirt"))
             return "water";
         // 'empire'/'chrysler' are the C2/C5 film-set skyscraper walls (empire1, chrysler1/2,
         // the only 3 matching textures install-wide, measured before widening the classifier).
-        if (t.Contains("build") || t.StartsWith("hangar") || t.StartsWith("bld")
+        if (t.Contains("build") || Starts(t, "hangar") || Starts(t, "bld")
             || t.Contains("cblock") || t.Contains("warehouse") || t.Contains("roof")
-            || t.Contains("filmblock") || t.StartsWith("empire") || t.StartsWith("chrysler"))
+            || t.Contains("filmblock") || Starts(t, "empire") || Starts(t, "chrysler"))
             return "buildings";
         return null;
+
+        // Ordinal: the culture compare goes through ICU, which cost the world and clutter builds ~0.1 s each.
+        static bool Starts(string t, string prefix) => t.StartsWith(prefix, StringComparison.Ordinal);
     }
 
     /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
@@ -1126,8 +1245,7 @@ void light() {{
     /// the halo, with no quad edge.</summary>
     internal static ImageTexture ColorKeyed(ImageTexture tex)
     {
-        // ⚠ A copy: headless hands back the texture's own Image, which TextureUpload may still hold.
-        var img = (Image)tex.GetImage().Duplicate();
+        var img = TextureUpload.ReadBack(tex);
         img.ClearMipmaps();
         img.Convert(Image.Format.Rgba8);
         var bg = img.GetPixel(0, 0);
@@ -1162,8 +1280,7 @@ void light() {{
     /// colour, with a mip chain built from that. Their black darkens a soft edge in every smaller level.</summary>
     internal static ImageTexture EdgeFilled(ImageTexture tex)
     {
-        // ⚠ A copy, as in ColorKeyed.
-        var img = (Image)tex.GetImage().Duplicate();
+        var img = TextureUpload.ReadBack(tex);
         img.ClearMipmaps();
         img.Convert(Image.Format.Rgba8);
         CanopyClumps.Bleed(img);
@@ -1241,7 +1358,7 @@ void light() {{
         }
     }
 
-    /// <summary>Hides or shows every <see cref="ShadowDecals"/> instance, and returns whether that
+    /// <summary>Hides or shows every shadow decal instance, and returns whether that
     /// changed anything. A decal's node keeps its own visibility, which the mission anims drive.</summary>
     internal bool FollowShadowDecals(bool hidden)
     {
@@ -1280,6 +1397,30 @@ void light() {{
         && _materialAlpha.TryGetValue(material, out var alpha) && alpha != TransparencyClass.BlendSurface
         && ShaderTwins.FamilyOf(shader) == "world" && ShaderTwins.IsTracked(shaderMaterial);
 
+    /// <summary>The texture <paramref name="material"/> is painted over, by the name the substitution hook
+    /// takes, or null for a material this builder did not texture.</summary>
+    internal string? TextureOf(ShaderMaterial material) =>
+        _ownPainted.TryGetValue(material, out var own) ? own.Name
+            : _texturedMaterials.Find(t => ReferenceEquals(t.Material, material)).TextureName;
+
+    /// <summary>Whether a pack or a mod named <paramref name="material"/>'s texture, not the original model.</summary>
+    internal bool IsOwn(ShaderMaterial material) => _ownPainted.ContainsKey(material);
+
+    /// <summary>The picture a pack's or a mod's file gives the material of that name, or null.</summary>
+    internal ImageTexture? FileTexture(string name) =>
+        _fileMaterials.TryGetValue(name, out var material) ? (OwnMeshes ?? HdModelMeshes.Current).AlbedoOf(material) : null;
+
+    /// <summary>A copy of a <paramref name="skin"/> material for one surface, with the same alpha and
+    /// interior placement. <paramref name="back"/> narrows a two-sided one to its back or its front.</summary>
+    internal ShaderMaterial SurfaceCopy(ShaderMaterial skin, bool? back)
+    {
+        var copy = back is { } side ? ShaderTwins.FaceCopy(skin, side) : ShaderTwins.Copy(skin);
+        _materialAlpha[copy] = AlphaOf(skin);
+        if (_interiorPlaced.Contains(skin.GetInstanceId()))
+            _interiorPlaced.Add(copy.GetInstanceId());
+        return copy;
+    }
+
     /// <summary>The arrays a surface of this fullbright builder's mesh was committed from. Any other
     /// mesh gets Godot's read-back, which copies the surface off the GPU.</summary>
     internal Godot.Collections.Array SurfaceArrays(ArrayMesh mesh, int surface) =>
@@ -1313,7 +1454,7 @@ void light() {{
     // authored value once rather than squaring it.
     // ⚠ flagColors is per polygon, never an instance tint: the no_clutter flag varies WITHIN a mesh.
     private static void EmitPolygon(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, Vector3 offset,
-        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         int n = poly.VertexIndices.Count;
         if (n < 3)
@@ -1324,20 +1465,20 @@ void light() {{
             {
                 // alternate winding so all triangles of the strip face the same way
                 if ((i & 1) == 0)
-                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
                 else
-                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
             }
         }
         else
         {
             for (int i = 1; i + 1 < n; i++)
-                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
         }
     }
 
     private static void EmitTriangle(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, int a, int b, int c,
-        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         Vector3 Pos(int corner) => mesh.Vertices[poly.VertexIndices[corner]] - offset;
         // flat normal fallback for polygons without normal data
@@ -1354,11 +1495,15 @@ void light() {{
                     normal = mesh.Normals[ni].Normalized();
             }
             st.SetNormal(normal);
-            st.SetColor(flagColors
+            var color = flagColors
                 ? poly.NoClutter ? FlaggedColor : ClearColor
                 : !flatColorRestated && poly.VertexColors != null && corner < poly.VertexColors.Count
                     ? poly.VertexColors[corner]
-                    : Colors.White);
+                    : Colors.White;
+            // An overlay pass's own alpha (GameZPolygonPass.Alphas) replaces the corner's.
+            if (alphas != null && corner < alphas.Count)
+                color.A = alphas[corner];
+            st.SetColor(color);
             if (uvs != null && corner < uvs.Count)
                 st.SetUV(uvs[corner]);
             if (uv2 is { } second)
@@ -1535,6 +1680,9 @@ void light() {{
         LoadProgress.Tick();
         var n3d = new Node3D { Name = Sanitize(node.Name) };
         NodeMade?.Invoke(n3d);
+        // Solid whether or not this build makes colliders, for CastingMeshes; inherited like collidable.
+        bool wasSolid = _solid;
+        _solid &= collisionSkip == null || !collisionSkip(node);
         try
         {
             FillSubtree(n3d, node, skip, collisionSkip, collidable, forceDoubleSided, forceLit, zoneGate, applyActive);
@@ -1545,6 +1693,10 @@ void light() {{
             // the renderer, and a release build crashes in its teardown freeing it.
             n3d.Free();
             throw;
+        }
+        finally
+        {
+            _solid = wasSolid;
         }
         return n3d;
     }
@@ -1560,6 +1712,10 @@ void light() {{
         // binds them unambiguously where names do not: names are duplicated and carry a '.flt'
         // suffix inconsistently. See AnimRuntime.
         n3d.SetMeta(AnimRuntime.IndexMeta, node.Index);
+        if (node.Appended)
+        {
+            n3d.SetMeta(AnimRuntime.AppendedMeta, true);
+        }
         // The mission-structure flag and team travel with the built node because the destructible
         // registry meets a pool as a Node3D and has no gamez node to ask. Resolved here because
         // this is where the mission being built is known, and the ownership slot is per mission.
@@ -1615,6 +1771,10 @@ void light() {{
                     mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                     ShadowlessMeshes.Add(mi);
                 }
+                else if (_solid)
+                {
+                    CastingMeshes.Add(mi);
+                }
                 // Billboard meshes were recentered on their quad center; put the instance
                 // there so the material's billboard pivots at the center, not the node origin.
                 // ⚠ Never move a replacement by it; that pivot belongs to the original's quad.
@@ -1644,6 +1804,36 @@ void light() {{
                     decal.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
                     n3d.AddChild(decal);
                     _shadowDecals.Add(decal);
+                    MeshInstanceCount++;
+                }
+                // A generated tile's edge overlays, on their own instance so they stop at the 3D Scenery word's distance
+                // (FollowGroundRanges). Ranks and biases are the whole mesh's, so they sit over the ground as before.
+                ReadGroundRanges();
+                if (_edgeMeshes.TryGetValue(mesh, out var edgeMesh))
+                {
+                    var edges = new MeshInstance3D { Mesh = edgeMesh, Name = "edges", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    if (zoneLayer != 0)
+                        edges.Layers = zoneLayer;
+                    edges.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(edges);
+                    if (_edgeInstances.Count % 256 == 255)
+                        _edgeInstances.RemoveAll(e => !GodotObject.IsInstanceValid(e));
+                    _edgeInstances.Add(edges);
+                    ApplyEdgeRange(edges);
+                    MeshInstanceCount++;
+                }
+                // A generated tile with a far version draws it past the 3D Scenery word's distance. Only a word with a
+                // distance at build time lays the twin, and WorldMerge leaves a twinned tile whole, so Extreme keeps its merge.
+                ReadGroundRanges();
+                if (node.FarMeshIndex >= 0 && _farMetres > 0f && GetMesh(node.FarMeshIndex, node: node) is { } farMesh)
+                {
+                    var far = new MeshInstance3D { Mesh = farMesh, Name = "far", Layers = mi.Layers, CastShadow = mi.CastShadow };
+                    far.SetInstanceShaderParameter("node_bias", NodeBiasOf(node.Index));
+                    n3d.AddChild(far);
+                    if (_farTwins.Count % 256 == 255)
+                        _farTwins.RemoveAll(t => !GodotObject.IsInstanceValid(t.Near) || !GodotObject.IsInstanceValid(t.Far));
+                    _farTwins.Add((mi, far));
+                    ApplyFarRange(mi, far);
                     MeshInstanceCount++;
                 }
                 if (replacement != null)
@@ -1927,6 +2117,9 @@ void light() {{
         {
             var surface = surfaces[rank];
             var source = surface.Material as BaseMaterial3D;
+            if (source != null)
+                _fileMaterials.TryAdd(TextureStem(source.ResourceName), source);
+
             // glTF doubleSided is the importer's disabled culling. The import's reversal puts the
             // visible side where the data's is, so a one-sided surface takes an original's cull_front.
             bool doubleSided = forceDoubleSided || !_cullBackfaces
@@ -1959,8 +2152,8 @@ void light() {{
             else
             {
                 var albedo = shared.AlbedoOf(source);
-                // A mod's own surface takes its livery, the tint and the decals, by material name. A pack's never does.
-                string? own = OwnMeshes != null && _textureSubstitute != null ? source?.ResourceName : null;
+                // An airframe's own surface takes its livery, the tint and the decals, by material name.
+                string? own = (OwnMeshes != null || PaintsPackSurfaces) && _textureSubstitute != null && TextureStem(source?.ResourceName).Length > 0 ? source!.ResourceName : null;
                 var tex = own != null ? _textureSubstitute!(own, albedo) : albedo;
                 (clampUv, edgeClamp) = tex != null ? ClampFor(unitAxes, Vector2.Zero) : (false, UvClampAxes.None);
                 // A non-original surface is lit by default, whatever the model's flag.
@@ -2084,6 +2277,29 @@ void light() {{
             material.SetShaderParameter("alpha_cutoff", source?.AlphaScissorThreshold ?? 0.5f);
         _packMaterialCache[key] = material;
         return material;
+    }
+
+    private void ReadGroundRanges()
+    {
+        if (_farMetres >= 0f || _gamez.Generated?.Profile.GroundEdges is not { } tune)
+            return;
+        int word = Math.Max(VegetationModelsSetting.Words.ToList().IndexOf(VegetationModelsSetting.Forest.Word), 0);
+        _edgeMetres = tune.EdgeMetres.Count > 0 ? tune.EdgeMetres[Math.Min(word, tune.EdgeMetres.Count - 1)] : 0f;
+        _farMetres = tune.FarMetres.Count > 0 ? tune.FarMetres[Math.Min(word, tune.FarMetres.Count - 1)] : 0f;
+    }
+
+    private void ApplyFarRange(MeshInstance3D near, MeshInstance3D far)
+    {
+        near.VisibilityRangeEnd = _farMetres;
+        far.VisibilityRangeBegin = _farMetres;
+        far.Visible = _farMetres > 0f;
+    }
+
+    private void ApplyEdgeRange(MeshInstance3D edges)
+    {
+        edges.VisibilityRangeEnd = Math.Max(_edgeMetres, 0f);
+        edges.VisibilityRangeEndMargin = Math.Max(_edgeMetres, 0f) * 0.2f;
+        edges.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
     }
 
     private ArrayMesh? GetMesh(int meshIndex, bool forceDoubleSided = false, bool forceLit = false,
@@ -2220,7 +2436,7 @@ void light() {{
             return null;
 
         var arrayMesh = new ArrayMesh();
-        ArrayMesh? decalMesh = null;
+        ArrayMesh? decalMesh = null, edgeMesh = null;
         for (int rank = 0; rank < groups.Count; rank++)
         {
             var (materialIndex, priority, noClutter, doubleSided, pass, polys) = groups[rank];
@@ -2234,7 +2450,8 @@ void light() {{
                 && materialIndex >= 0 && materialIndex < _gamez.Materials.Count && Ground.Paints(_gamez.Materials[materialIndex].TextureName);
             foreach (var poly in polys)
                 EmitPolygon(st, mesh, poly, offset, PassUvs(poly, pass),
-                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null);
+                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null,
+                    pass > 0 ? poly.OverlayPasses![pass - 1].Alphas : null);
             // Wrapping is what produces the hairline seams on a surface mapped once (see ClampFor).
             var (clampUv, edgeClamp) = ClampFor(UvAxesWithinUnitSquare(polys, pass), scroll);
 
@@ -2254,7 +2471,8 @@ void light() {{
                 continue;
             // A clutter decoration's copy has no decal instance to carry one, so it keeps its own.
             bool decal = SplitsShadowDecals && !clutterFade && !glowSprite && cylAxis == CylAxis.None && IsShadowDecal(materialIndex);
-            var target = decal ? decalMesh ??= new ArrayMesh() : arrayMesh;
+            bool edge = !decal && _gamez.Generated?.EdgeMaterials?.Contains(materialIndex) == true;
+            var target = decal ? decalMesh ??= new ArrayMesh() : edge ? edgeMesh ??= new ArrayMesh() : arrayMesh;
             target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             target.SurfaceSetMaterial(target.GetSurfaceCount() - 1, surfaceMaterial);
             if (_fullbright)
@@ -2272,6 +2490,8 @@ void light() {{
             decalMesh.CustomAabb = whole;
             _decalMeshes[arrayMesh] = decalMesh;
         }
+        if (edgeMesh != null)
+            _edgeMeshes[arrayMesh] = edgeMesh;
         return arrayMesh;
     }
 
@@ -2568,7 +2788,7 @@ void light() {{
             bool paintedCoast = IsPaintedCoastTexture(texName);
             var drawn = filled != null && GraphicsMode.Enhanced ? filled : tex;
             var textured = BiasMaterial(priority, rank, noClutter, doubleSided, drawn, null, blend, scissor, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, water, oceanBase,
-                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null);
+                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName), detail: _textures.DetailOf(texName));
             // The texture alone follows the mode. The shader is the surface's own under either.
             if (filled != null)
                 _edgeFilledSwaps.Add((textured, tex, filled));
@@ -2581,9 +2801,9 @@ void light() {{
             {
                 bool scrolls = scroll != Vector2.Zero;
                 NoteKeyed(new KeyedSwap(textured,
-                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     plainTex, plainBlend, plainScissor,
-                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     keyed));
             }
             _texturedMaterials.Add((textured, texName)); // for a live repaint, see Repaint()
@@ -2667,7 +2887,7 @@ void light() {{
     private ShaderMaterial BiasMaterial(int priority, int rank, bool noClutter, bool doubleSided, ImageTexture? tex,
         Color? color, bool blend, bool scissor, Vector2 scroll, bool clampUv, bool lit, bool fogged, int pass = 0,
         UvClampAxes edgeClamp = UvClampAxes.None, bool clutterFade = false, bool water = false, bool oceanBase = false,
-        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null)
+        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null, float detail = 0f)
     {
         // Only a textured surface can scroll its UVs (a Colored material has no sampler).
         bool scrolls = tex != null && scroll != Vector2.Zero;
@@ -2676,11 +2896,19 @@ void light() {{
         // The floor samples the unclamped UV through a repeating sampler, which a seamless floor allows under a clamped
         // paint. A paint that scrolls or blends keeps its own arm.
         bool cityFloor = floor != null && Ground != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
+        // Only the generated ground carries a normal map (TextureArchive.NormalOf), so no chapter surface's key moves.
+        bool groundNormal = normal != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetBiasShader(shaded: !_fullbright, textured: tex != null,
-            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, edgeClamp, clutterFade, water, oceanBase,
-            replacement, oceanSurf, paintedCoast, cityFloor));
+            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, clutterFade, water, oceanBase,
+            replacement, oceanSurf, paintedCoast, cityFloor, groundNormal));
         if (cityFloor)
             Ground!.Bind(mat, floor!);
+        // Set under either mode: the Original text declares no such uniform, and a switch to Enhanced finds it.
+        if (groundNormal)
+        {
+            mat.SetShaderParameter("ground_normal_tex", normal!);
+            mat.SetShaderParameter("ground_detail", detail);
+        }
         NoteAlpha(mat, blend, scissor);
         if (XrPreciseInterior)
             _interiorPlaced.Add(mat.GetInstanceId());
@@ -2707,25 +2935,32 @@ void light() {{
             mat.SetShaderParameter("albedo_color", c);
         if (scrolls)
             mat.SetShaderParameter("scroll_rate", scroll);
+        // Read by the Enhanced texts that take these as uniforms, both true by default; the faithful text ignores them.
+        if (!fogged)
+            mat.SetShaderParameter("world_fogged", false);
+        if (!lit)
+            mat.SetShaderParameter("aircraft_lit", false);
         // Half a texel keeps every bilinear tap inside the texture without cropping any
         // visible content: sampling at exactly the inset returns the pure edge texel.
-        if (tex != null && edgeClamp != UvClampAxes.None)
+        // A sampler-clamped surface carries both insets too: the Enhanced text clamps it in the shader.
+        var insetAxes = clampUv ? UvClampAxes.Both : edgeClamp;
+        if (tex != null && insetAxes != UvClampAxes.None)
             mat.SetShaderParameter("uv_edge_inset", new Vector2(
-                edgeClamp.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : 0f,
-                edgeClamp.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : 0f));
+                insetAxes.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : NoEdgeClamp,
+                insetAxes.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : NoEdgeClamp));
         return mat;
     }
 
-    // `lit` / `fogged` are authored render flags that select shader VARIANTS, not a uniform. A lit,
+    // `lit` / `fogged` are authored render flags that select Original's shader VARIANTS, not a uniform. A lit,
     // fogged surface then emits the shader text it always did, free of a mix()'s float rounding.
-    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 edgeClamp, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
+    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 unused, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor, 2^30 the ground normal. Then
     // 4096 DebugClutterFlag, 8192 the interior floor, 16384 water, 32768 sun, 65536 gamma blend, 131072 NoAlphaCoverage, 262144 race ghost, 524288 base sea. Then
     // 1048576 stereo interior, 2097152 stereo ghost, 4194304 under the interior, 8388608 pack surface, 16777216 no shadow, 33554432 surf ring, 67108864 painted coast.
     // ⚠ Keep the graphics mode out of the key: each key holds one shader per mode (ShaderTwins).
     private ModeShader GetBiasShader(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp = UvClampAxes.None,
+        bool scroll, bool clampUv, bool lit, bool fogged,
         bool clutterFade = false, bool water = false, bool oceanBase = false, bool replacement = false,
-        bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false)
+        bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false, bool groundNormal = false)
     {
         // Only a lit world surface can take the water arm, and only a shaded one the sun term.
         water &= !shaded && lit;
@@ -2749,21 +2984,21 @@ void light() {{
         bool interiorFloor = shaded && InteriorAmbientFloor;
         int key = (shaded ? 1 : 0) | (textured ? 2 : 0) | (blend ? 4 : 0) | (scissor ? 8 : 0) | (doubleSided ? 16 : 0)
             | (scroll ? 32 : 0) | (clampUv ? 64 : 0) | (lit ? 0 : 128) | (fogged ? 0 : 256)
-            | ((int)edgeClamp << 9) | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
+            | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
             | (water ? 16384 : 0) | (sunVertexLit ? 32768 : 0) | (gammaBlend ? 65536 : 0)
             | (noAlphaCoverage ? 131072 : 0) | (raceGhost ? 262144 : 0) | (oceanBase ? 524288 : 0)
             | (xrInterior ? 1048576 : 0)
             | (stereoGhost ? 2097152 : 0) | (underInterior ? 4194304 : 0) | (replacement ? 8388608 : 0)
             | (NoShadowReceive ? 16777216 : 0) | (oceanSurf ? 33554432 : 0) | (paintedCoast ? 67108864 : 0)
-            | ((int)tint << 27) | (cityFloor ? 1 << 29 : 0);
+            | ((int)tint << 27) | (cityFloor ? 1 << 29 : 0) | (groundNormal ? 1 << 30 : 0);
         bool noShadowReceive = NoShadowReceive;
         ShaderTwins.EnsureCurrent();
         if (!BiasShaders.TryGetValue(key, out var twins))
         {
             BiasShaders[key] = twins = ShaderTwins.Make(() => BiasShaderCode(shaded, textured, blend, scissor,
-                doubleSided, scroll, clampUv, lit, fogged, edgeClamp, clutterFade, water, sunVertexLit, gammaBlend,
+                doubleSided, scroll, clampUv, lit, fogged, clutterFade, water, sunVertexLit, gammaBlend,
                 debugClutter, noAlphaCoverage, raceGhost, oceanBase, xrInterior, stereoGhost, underInterior, replacement,
-                noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor),
+                noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor, groundNormal),
                 "world", $"world:{key:x}");
         }
         return twins;
@@ -2775,11 +3010,11 @@ void light() {{
     // The bias shader's text under the current graphics mode. A pure function of its arguments and
     // GraphicsMode.Enhanced, so ShaderTwins can write it again under either mode.
     private static string BiasShaderCode(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp, bool clutterFade, bool water,
+        bool scroll, bool clampUv, bool lit, bool fogged, bool clutterFade, bool water,
         bool sunVertexLit, bool gammaBlend, bool debugClutter, bool noAlphaCoverage, bool raceGhost,
         bool oceanBase, bool xrInterior, bool stereoGhost, bool underInterior = false, bool replacement = false,
         bool noShadowReceive = false, bool oceanSurf = false, bool paintedCoast = false, SurfaceTint tint = SurfaceTint.None,
-        bool cityFloor = false, bool interiorFloor = false)
+        bool cityFloor = false, bool interiorFloor = false, bool groundNormal = false)
     {
         // Enhanced only, so the Original text of a paint is the text it always was.
         bool floorArm = cityFloor && GraphicsMode.Enhanced && textured && !xrInterior;
@@ -2791,6 +3026,8 @@ void light() {{
         // ⚠ The water arm exists only inside the lit world arm, so original mode's shader text
         // cannot move.
         bool waterLit = worldLit && water;
+        // The generated ground's relief needs a real light, so only the lit world arm takes it.
+        bool normalArm = groundNormal && worldLit && !waterLit && textured && !xrInterior;
         // The sea-level base sheet, the surf ring over it and C1's painted sea tiles step aside while the
         // wave ocean draws in their place. A sea tile hides only where the ocean draws, or its rock overlay's
         // gaps would open onto nothing.
@@ -2803,12 +3040,22 @@ void light() {{
         // Each breaker's swash runs up the land side of every coast that fades, opaque in the coast's own
         // pass. The coast_swash uniform leaves out the painted shallows, which are sea.
         bool swash = coastFade;
+        // A generated shore slopes up from the sea, so its ground takes the swash that climbs (csky_ocean_swash_climb).
+        // Only ground at the shore's height draws it.
+        bool groundSwash = normalArm;
         // The original's own aircraft light: unshaded, the per-vertex sun term times the authored
         // colour, clamped, then the texel (docs/org/vertexLighting.md). No Godot light reaches it.
         bool sunLit = sunVertexLit && !GraphicsMode.Enhanced;
-        // The coverage arm samples albedo_tex for its edge derivative, so an untextured cutout keeps
-        // the plain scissor. The archive cannot produce one, since a verdict needs a texture.
-        bool coverage = scissor && textured && GraphicsMode.Enhanced && !noAlphaCoverage;
+        // The coverage arm samples albedo_tex for its edge derivative, so an untextured cutout keeps the scissor.
+        // ⚠ Never on an aircraft: coverage draws in the transparent pass, which writes no motion vectors,
+        // so TAA smears a turning plane's decals (docs/org/textures.md).
+        bool coverage = scissor && textured && GraphicsMode.Enhanced && !noAlphaCoverage && !shaded;
+        // Enhanced reads scroll, fog and an aircraft's lit flag as uniforms, so those keys share a text. Each text
+        // costs the first TAA frame its advanced variants. A zero scroll_rate leaves UV exact.
+        // ⚠ Keep fog as text on the world-lit arm. Its FOG write takes the surface out of the froxel fog.
+        bool scrollText = scroll || (GraphicsMode.Enhanced && textured);
+        bool fogUniform = GraphicsMode.Enhanced && !worldLit;
+        bool fogText = fogged || fogUniform;
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("shader_type spatial;");
@@ -2854,7 +3101,9 @@ void light() {{
         // The clutter variant only: the authored far fade off the MultiMesh custom data. A discard
         // in the fragment stage is what keeps this out of every world shader.
         // Enhanced only: a night zone darkens the clutter toward its fog over the extended reach.
-        bool clutterDark = clutterFade && fogged && GraphicsMode.Enhanced;
+        bool clutterDark = clutterFade && fogText && GraphicsMode.Enhanced;
+        if (fogUniform)
+            sb.AppendLine("uniform bool world_fogged = true;");
         if (clutterFade)
         {
             sb.AppendLine(ClutterFadeInclude);
@@ -2872,13 +3121,16 @@ void light() {{
         // The point-light term reaches only the two original-mode arms that evaluate the original's
         // vertex light, and only on a model authored `lighting: true`.
         bool pointLit = lit && (fullbright || sunLit);
-        // The Enhanced aircraft take the muzzle lights the original's way, from their own set, as emission.
-        bool aircraftPoint = lit && shaded && sunVertexLit && GraphicsMode.Enhanced;
+        // The Enhanced aircraft take the muzzle lights the original's way, from their own set, as emission. Only
+        // `lit` reaches this arm, so aircraft_lit carries it.
+        bool aircraftPoint = shaded && sunVertexLit && GraphicsMode.Enhanced;
+        if (aircraftPoint)
+            sb.AppendLine("uniform bool aircraft_lit = true;");
         if (pointLit || aircraftPoint)
             sb.AppendLine(LightsInclude);
-        if (oceanHide || coastFade)
+        if (oceanHide || coastFade || groundSwash)
             sb.AppendLine(OceanInclude);
-        if (oceanHide || swash)
+        if (oceanHide || swash || groundSwash)
             sb.AppendLine("varying vec3 v_ocean_pos;");
         if (swash)
             sb.AppendLine("uniform float coast_swash = 0.0;");
@@ -2916,32 +3168,36 @@ void light() {{
             if (!planeShadow && !xrInterior)
                 sb.AppendLine("uniform vec3 light_origin = vec3(0.0);");
         }
+        // Enhanced shader-clamps a surface inside the unit square, sharing a tiling surface's text. The inset
+        // follows the mip (MipInsetLines), so a far mip's taps never reach the opposite edge's alpha.
+        bool samplerClamp = clampUv && !GraphicsMode.Enhanced;
         if (textured)
         {
             // Anisotropic mipmap filtering: the world is viewed at grazing angles from the air,
             // where isotropic selection blurs the ground to mush, and no higher-resolution archive
             // exists to fix it with (docs/formats/README.md on the rtexture tiers).
             sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, "
-                + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+                + (samplerClamp ? "repeat_disable;" : "repeat_enable;"));
             // The chapter's own mip LOD bias, one global because the original's is one device
             // render state a chapter sets once (docs/org/textures.md).
             sb.AppendLine(MipBiasInclude);
         }
         if (floorArm)
             sb.AppendLine(CityGround.Declarations);
+        if (normalArm)
+            sb.AppendLine(GroundNormalDeclaration);
         // UV animation (the model's texture_scroll / the boot script's Object3DSetScroll). Emitted
         // only for surfaces that actually scroll, so every other shader's text is unchanged.
         // ⚠ The phase must come from csky_time, not Godot's TIME, or the scroll ignores the clock.
-        if (scroll)
+        if (scrollText)
         {
             sb.AppendLine(TimeInclude);
             sb.AppendLine("uniform vec2 scroll_rate = vec2(0.0);");
         }
-        // Single-axis edge clamp (see UvAxesWithinUnitSquare): the sampler stays repeat_enable
-        // for the tiling axis, so the fitting axis is clamped on the coordinate instead,
-        // inset by half a texel so no bilinear tap can cross the edge and wrap.
-        if (textured && edgeClamp != UvClampAxes.None)
-            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(0.0);");
+        // The edge clamp (UvAxesWithinUnitSquare): a fitting axis clamps half a texel in, Enhanced's at the sampled mip. A uniform, so a
+        // clamped surface shares its text; the default (NoEdgeClamp) changes nothing.
+        if (textured && !samplerClamp)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // A replacement's textured surface also takes its glTF baseColorFactor here, the texture's multiplier.
         if (!textured || replacement)
             sb.AppendLine("uniform vec4 albedo_color : source_color = vec4(1.0);");
@@ -2981,7 +3237,7 @@ void light() {{
         // ⚠ Hide per fragment, never by collapsing vertices. A water ramp rising off the sea (C2, C5)
         // would stretch to its model origin. The colliders stay flat. The hide reads the ocean's mask
         // at the fragment's world X/Z, so a sheet shown after the bake still draws.
-        string oceanVertex = oceanHide || swash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
+        string oceanVertex = oceanHide || swash || groundSwash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         string terrainVertex = terrainShadow ? "    v_terrain_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         // Where the model frame's origin stands in the world: the XR origin, else the cockpit pass's eye or zero.
         string originAt = xrInterior ? XrOriginGlobal : "light_origin";
@@ -3053,21 +3309,17 @@ void fragment() {{");
         // The surface's own albedo is kept separately from the modulated result: a point light's
         // term is light falling ON the surface, so it must be modulated by the same albedo
         // rather than added to the final colour (an unlit black texture stays black under a lamp).
-        if (textured && edgeClamp != UvClampAxes.None)
+        if (textured)
         {
-            sb.AppendLine(scroll ? "    vec2 suv = UV + scroll_rate * csky_time;"
+            sb.AppendLine(scrollText ? "    vec2 suv = UV + scroll_rate * csky_time;"
                 : "    vec2 suv = UV;");
-            if (edgeClamp.HasFlag(UvClampAxes.U))
-                sb.AppendLine("    suv.x = clamp(suv.x, uv_edge_inset.x, 1.0 - uv_edge_inset.x);");
-            if (edgeClamp.HasFlag(UvClampAxes.V))
-                sb.AppendLine("    suv.y = clamp(suv.y, uv_edge_inset.y, 1.0 - uv_edge_inset.y);");
+            if (!samplerClamp)
+                sb.AppendLine(GraphicsMode.Enhanced ? MipInsetLines : "    suv = clamp(suv, uv_edge_inset, 1.0 - uv_edge_inset);");
             sb.AppendLine($"    vec4 base_col = {SampleAlbedo("suv")};");
         }
         else
         {
-            sb.AppendLine(!textured ? "    vec4 base_col = albedo_color;"
-                : scroll ? $"    vec4 base_col = {SampleAlbedo("UV + scroll_rate * csky_time")};"
-                : $"    vec4 base_col = {SampleAlbedo("UV")};");
+            sb.AppendLine("    vec4 base_col = albedo_color;");
         }
         if (floorArm)
             sb.AppendLine(CityGround.FragmentLines);
@@ -3075,6 +3327,8 @@ void fragment() {{");
             sb.AppendLine("    base_col *= albedo_color;");
         sb.AppendLine($"    vec4 col = {vcol} * base_col;");
         sb.AppendLine("    ALBEDO = col.rgb;");
+        if (normalArm)
+            sb.AppendLine(GroundNormalLines);
         // The lighting tune's sky or cloud tint, before the fog, so a distant tinted surface still fades to the fog colour.
         if (tint != SurfaceTint.None && GraphicsMode.Enhanced)
             sb.AppendLine(tint == SurfaceTint.Sky ? "    ALBEDO *= csky_tune_sky_tint;" : "    ALBEDO *= csky_tune_cloud_tint;");
@@ -3089,6 +3343,8 @@ void fragment() {{");
                 : "        ALBEDO = csky_ocean_swash(v_ocean_pos, ALBEDO, max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001));");
             sb.AppendLine("    }");
         }
+        if (groundSwash)
+            sb.AppendLine(GroundSwashLines);
         // Per-mission SUNLIGHT dimming (world/deck/clutter), skipped for a model authored
         // `lighting: false`. Neither lit arm applies it: a real sun carries that energy there, and
         // a scalar on ALBEDO would dim the surface a second time.
@@ -3124,10 +3380,12 @@ void fragment() {{");
             sb.AppendLine("    SPECULAR = 0.0;");
             sb.AppendLine(giFloor);
         }
-        // Distance fog, cylindrical: VERTEX is the view-space position here under
-        // skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
-        if (fogged)
-            sb.AppendLine("    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;");
+        // Distance fog: VERTEX is view space under skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
+        // The valley mist thins over metres of height, so it undoes the depth bias, or a layered ground surface reads too little mist.
+        if (fogText)
+            sb.AppendLine(xrInterior
+                ? "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;"
+                : "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX / (csky_mist.z > 0.0 ? 1.0 - (depth_bias + node_bias) : 1.0), 1.0)).xyz;");
         // Point lights go in before the fog mix, on the same texel as the vertex colour they scale.
         if (fullbright && lit)
             sb.AppendLine("    ALBEDO += base_col.rgb * v_point_gain;");
@@ -3137,25 +3395,34 @@ void fragment() {{");
             sb.AppendLine("    EMISSION = ALBEDO * csky_gi_self_lit;");
         // A model authored `fog: false` is exempt from distance fog entirely; the instance-level
         // csky_fog_on stays the per-instance opt-out beside it (see the uniform block).
-        if (fogged)
+        // An unfogged surface under the uniform holds fog_amt at 0, so the slab and muzzle-light terms keep it exact.
+        if (fogText)
         {
-            sb.AppendLine("    float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
+            sb.AppendLine(fogUniform
+                ? "    float fog_amt = world_fogged ? csky_fog_amount(fog_world, CAMERA_POSITION_WORLD) : 0.0;"
+                : "    float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
             if (clutterDark)
-                sb.AppendLine("    if (csky_night_fog(csky_fog_color_at(CAMERA_POSITION_WORLD))) { fog_amt = max(fog_amt, v_clutter_dark); }");
+                sb.AppendLine($"    if ({(fogUniform ? "world_fogged && " : "")}csky_night_fog(csky_fog_color_at(CAMERA_POSITION_WORLD))) {{ fog_amt = max(fog_amt, v_clutter_dark); }}");
             // ⚠ The lit arms fog through FOG, never ALBEDO: Godot lights whatever ALBEDO holds, so
             // a fogged albedo still varies with its normal at full fog. csky_fog_color is linear,
             // the space FOG.rgb resolves in and the one the fullbright arm's mix lands in.
             sb.AppendLine(worldLit
                 ? "    FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);"
-                : "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
+                : $"    {(fogUniform ? "if (world_fogged) " : "")}ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
         }
+        // SDFGI's floor, as the world arms take it. SDFGI replaces the ambient and a plane aloft reads
+        // almost none, so it draws black at night. The interior's pass keeps GI off.
+        bool planeGiFloor = shaded && !sunLit && GraphicsMode.Enhanced && !interiorFloor;
+        if (planeGiFloor)
+            sb.AppendLine("    EMISSION = ALBEDO * csky_gi_ambient_fill;");
         // Light falling on the texel, as the sun-lit arm's point term is; emission so no N.L shades it, faded with the fog.
         if (aircraftPoint)
         {
             string gain = AircraftMuzzleGain.ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
-            sb.AppendLine(fogged
-                ? $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
-                : $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
+            string op = planeGiFloor ? "+=" : "=";
+            sb.AppendLine(fogText
+                ? $"    if (aircraft_lit) {{ EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt); }}"
+                : $"    if (aircraft_lit) {{ EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain}; }}");
         }
         // The fill a dark zone lacks, on the albedo Godot's ambient multiplies. Emission, so no N.L
         // or shadow dims it, which is what an ambient term is.
@@ -3191,7 +3458,7 @@ void fragment() {{");
         }
         if (slabVeil)
             sb.AppendLine(SlabVeilLine);
-        if (slabVeil && fogged)
+        if (slabVeil && fogText)
             sb.AppendLine(SlabFogLine);
         if (scissor)
             sb.AppendLine(replacement ? "    ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;" : "    ALPHA_SCISSOR_THRESHOLD = 0.5;");
@@ -3356,6 +3623,12 @@ void fragment() {{
     {
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetCylindricalShader(axis, blend, scissor, glow, lit, fogged, clampUv));
         mat.SetShaderParameter("albedo_tex", tex);
+        // The Enhanced opaque text reads these rather than taking them as key text (CylindricalShaderCode).
+        mat.SetShaderParameter("cyl_glow", glow);
+        mat.SetShaderParameter("cyl_lit", lit);
+        mat.SetShaderParameter("cyl_fogged", fogged);
+        if (clampUv)
+            mat.SetShaderParameter("uv_edge_inset", new Vector2(0.5f / tex.GetWidth(), 0.5f / tex.GetHeight()));
         NoteAlpha(mat, blend, scissor);
         return mat;
     }
@@ -3390,9 +3663,21 @@ void fragment() {{
         if (scissor && GraphicsMode.Enhanced)
             sb.Append(CoverageMode);
         sb.AppendLine(";");
+        // Enhanced reads lit, fogged and glow as uniforms and shader-clamps an opaque facade, so those keys share a text.
+        // Each text costs the first TAA frame its advanced variants. A blend's glow changes its alpha line, so stays text.
+        // ⚠ Keep a cutout or blend on the sampler clamp. This inset is mip-0 wide, unlike MipInsetLines.
+        bool shared = GraphicsMode.Enhanced;
+        bool glowUniform = shared && !blend;
+        bool shaderClamp = shared && !blend && !scissor;
         // Clamp when the facade's UVs never leave the unit square, see GetBillboardShader.
         sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, "
-            + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+            + (clampUv && !shaderClamp ? "repeat_disable;" : "repeat_enable;"));
+        if (shared)
+            sb.AppendLine("uniform bool cyl_lit = true;\nuniform bool cyl_fogged = true;");
+        if (glowUniform)
+            sb.AppendLine("uniform bool cyl_glow = false;");
+        if (shaderClamp)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // The chapter mip bias, as in GetBillboardShader. A facade stands in the same street as
         // the walls beside it, and must choose its level the same way.
         sb.AppendLine(MipBiasInclude);
@@ -3425,17 +3710,22 @@ void vertex() {{
     VERTEX = (VIEW_MATRIX * vec4(origin + spin * VERTEX, 1.0)).xyz;
 }}
 
-void fragment() {{
-    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo("UV")};");
-        if (fogged)
+void fragment() {{{(shaderClamp ? "\n    vec2 suv = clamp(UV, uv_edge_inset, 1.0 - uv_edge_inset);" : "")}
+    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo(shaderClamp ? "suv" : "UV")};");
+        if (fogged || shared)
             sb.AppendLine(@"    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
     float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
-        string cylLight = glow || !lit ? "col.rgb" : "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
-        if (glow && GraphicsMode.Enhanced)
-            cylLight = $"col.rgb * {EmissiveLiteral}";
-        sb.AppendLine(fogged
-            ? $"    ALBEDO = mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);"
-            : $"    ALBEDO = {cylLight};");
+        const string worldLit = "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
+        string cylLight = glow || !lit ? "col.rgb" : worldLit;
+        if (shared)
+        {
+            string unglowed = $"(cyl_lit ? {worldLit} : col.rgb)";
+            cylLight = glowUniform ? $"(cyl_glow ? col.rgb * {EmissiveLiteral} : {unglowed})"
+                : glow ? $"col.rgb * {EmissiveLiteral}" : unglowed;
+        }
+        string fogMix = $"mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt)";
+        sb.AppendLine(shared ? $"    ALBEDO = cyl_fogged ? {fogMix} : {cylLight};"
+            : fogged ? $"    ALBEDO = {fogMix};" : $"    ALBEDO = {cylLight};");
         // As in GetBillboardShader: csky_tint exists only where the preamble was taken.
         if (blend || scissor)
         {
