@@ -1596,6 +1596,7 @@ internal static class ZeppelinSuites
                 var zeps = session.ZeppelinHulls;
                 var hull = session.WorldRuntime?.FindNodes("paladin").FirstOrDefault();
                 ctx.Check(LabOf(session) != null && hull != null && zeps?.BroadsideOf("paladin") != null, $"the lab stands over Paladin with its broadside");
+                ctx.Check(session.Weather == null, $"no chapter weather dims the lab's hull");
                 if (LabOf(session) is not { } lab || hull == null || zeps == null)
                     return;
                 var turrets = Turrets(zeps);
