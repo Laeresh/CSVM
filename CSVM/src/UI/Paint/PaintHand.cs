@@ -44,10 +44,6 @@ internal sealed partial class PaintHand : Node
         bench.Pen.Changed += bench.Texture.Redraw;
     }
 
-    /// <summary>Gets or sets how long an editor opened from now on waits for a stroke. The longest measured takes 0.4 s. A test
-    /// run sets far more, so that a busy PC decides nothing.</summary>
-    internal static TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(10);
-
     /// <summary>Gets a value indicating whether an undo takes back a point of the outline.</summary>
     public bool Setting => Polygon && _bench.Selection.Setting && Items.Picked == null;
 
@@ -56,6 +52,10 @@ internal sealed partial class PaintHand : Node
 
     /// <summary>Gets a value indicating whether the mouse holds a stroke or an item, which nothing else may end.</summary>
     public bool Busy => _stroke != null || _plane.Painting || Items.Dragging;
+
+    /// <summary>Gets or sets how long an editor opened from now on waits for a stroke. The longest measured takes 0.4 s. A test
+    /// run sets far more, so that a busy PC decides nothing.</summary>
+    internal static TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(10);
 
     private bool Polygon => _bench.Tools.Tool is PaintPolygonTool;
 
