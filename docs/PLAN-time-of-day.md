@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☐ The desert's four skies
 8. ☐ The islands' four skies
-9. ☐ The Plains' four skies, with windows and street lights
+9. ☑ The Plains' four skies, with windows and street lights
 10. ☐ The second look verdict
 
 ### Wave C, the career
@@ -485,7 +485,40 @@ and borrows C3's.
 **⚠ Traps.** Night lowers the sun's specular (`NightSunSpecular`) because a moon's glint stands out on a
 dark sea. Check whether surf and reefs glow at night.
 
-## B9 ☐ The Plains' four skies, with windows and street lights
+## B9 ☑ The Plains' four skies, with windows and street lights
+
+**Landed.** `plains_profile.json` lists `day` (day, first, so a plain `--stage` flies it), `dawn`, `dusk` and `night`,
+each a `plains_<state>_weather.zrd.json`. Day keeps the borrowed C2 day's world light (`SUNLIGHT_DIFFUSE` 1.1, `AMBIENT`
+0.5) and warm ambient, with a pale dusty blue haze (204, 212, 228) under a pale zenith, the sun 55 degrees up at bearing
+125 and fog 900 to 10000 m, where C2's was 2100 to 2400 m. Dawn is clear: the sun 7 degrees up at bearing 95, a peach
+haze (228, 204, 196) under a soft blue zenith, no valley mist. Dusk: the sun 5 degrees up at bearing 265, warm (255, 164,
+100), an orange haze (224, 150, 108) under a purple zenith (62, 56, 122), 0.8 and 0.35, so Original's world light is
+0.72 of the day's. Night: the moon 38 degrees up at bearing 160, Appalachia's night light (0.6 and 0.22 in pale blue,
+Original's world light 0.5), a haze (42, 52, 78) of 0.21 by the rig's key under a near-black zenith, fog 1400 to
+10000 m. `plains_lighting.json`'s `ZONE1` is the day's tune, its sun tint back near white since the files no longer
+carry C2's blue sun; `DAWN`, `DUSK` and `NIGHT` follow Appalachia's blocks. Night's tune turns the sun and the sky blue
+(`sun_r` 0.85, `sun_b` 1.2, `sky_r` 0.85, `sky_b` 1.2), since the Plains' pale ground stayed beige under Appalachia's
+white moon, and its grade only acts with Post-processing on.
+
+The lights needed no data: the Plains farms' and town's `house`, `town_house_a`, `town_house_b` and the three stores
+already have panes, a derelict `house_derelict` has none and stays dark, and each town's six `street_lamp`s stand on
+alternate sides of its main street (five on seed 1's western town, where one place is not clear). The farm fences (`GeneratedFences`, the
+Plains alone lays them) were unshaded standard materials, so at night they glowed at their day brightness, orange
+under Enhanced's night exposure. They now draw a small unshaded shader times `csky_vegetation_light` and the world
+light, as the forest does; both are 1 in a white-lit day zone, so a day frame is unchanged.
+
+The crops: the near wheat cards, the field ground and the far fields darken alike at dusk and night, and no field
+glows at the hand-over. A field keeps its hue at night (young wheat reads green-grey, ripe wheat tan), and in Original,
+which has no night grade, the ground keeps its day colours at half the light, as Appalachia's does.
+
+Captures: `.scratch/B9/cap/<enhanced|original>/<borrowed|dawn|day|dusk|night>/`, `cap/noclouds/night`, seed 2 in
+`cap2/`; montages `.scratch/B9/montage_enhanced.jpg` and `montage_original.jpg`.
+
+**Verified.** The agent's runs: the biome, sky, weather, farm, settlement, fence and light unit classes (240 tests),
+thirteen model, light, flare, moonlit and career suites, and `-Quick` (2176 units, 14 engine suites). The montages of
+both graphics modes were reviewed.
+
+**Original approach (kept for reference).**
 
 **Goal.** Amarillo's Plains fly their own dawn, day, dusk and night, with lit farms and towns.
 
