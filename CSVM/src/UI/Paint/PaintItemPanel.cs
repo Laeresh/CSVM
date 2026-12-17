@@ -32,6 +32,10 @@ internal sealed partial class PaintItemPanel : PanelContainer
         Down = PaintLook.Press("▼", () => Moved?.Invoke(-1));
         Up.TooltipText = Lines.Text("paint.forward");
         Down.TooltipText = Lines.Text("paint.back");
+        FlipAcross = PaintLook.Press("⇄", () => FlipPressed?.Invoke(false));
+        FlipDown = PaintLook.Press("⇅", () => FlipPressed?.Invoke(true));
+        FlipAcross.TooltipText = Lines.Text("paint.flip_across");
+        FlipDown.TooltipText = Lines.Text("paint.flip_down");
         Copy = PaintLook.Press(Lines.Text("paint.duplicate"), () => DuplicatePressed?.Invoke());
         Flatten = PaintLook.Press(Lines.Text("paint.flatten"), () => FlattenPressed?.Invoke());
         AllParts = new CheckBox { Text = Lines.Text("paint.all_parts") };
@@ -42,7 +46,7 @@ internal sealed partial class PaintItemPanel : PanelContainer
         column.AddChild(_edits);
         _words.AddChild(_text);
         _words.AddChild(_font);
-        foreach (var control in new Control[] { _words, AllParts, Row(Up, Down, Delete), Copy, Flatten })
+        foreach (var control in new Control[] { _words, AllParts, Row(Up, Down, FlipAcross, FlipDown, Delete), Copy, Flatten })
         {
             _edits.AddChild(control);
         }
@@ -75,6 +79,9 @@ internal sealed partial class PaintItemPanel : PanelContainer
     /// <summary>Raised as the player lets the picked item cover every part of the plane it meets, or one alone.</summary>
     public event Action<bool>? PartsToggled;
 
+    /// <summary>Raised to mirror the picked item, top for bottom or else left for right.</summary>
+    public event Action<bool>? FlipPressed;
+
     public event Action? DuplicatePressed;
 
     public event Action? FlattenPressed;
@@ -88,6 +95,10 @@ internal sealed partial class PaintItemPanel : PanelContainer
     public Button Up { get; }
 
     public Button Down { get; }
+
+    public Button FlipAcross { get; }
+
+    public Button FlipDown { get; }
 
     public Button Copy { get; }
 
@@ -124,6 +135,7 @@ internal sealed partial class PaintItemPanel : PanelContainer
         _edits.Visible = at >= 0;
         (Up.Disabled, Down.Disabled) = (at == items.Count - 1, at == 0);
         _words.Visible = placing?.Kind == PaintItemKind.Text;
+        FlipAcross.Visible = FlipDown.Visible = placing != null;
         AllParts.Visible = placing is { View: not null, Kind: PaintItemKind.Image or PaintItemKind.Text };
         if (picked == _picked)
         {
@@ -161,7 +173,7 @@ internal sealed partial class PaintItemPanel : PanelContainer
 
     public void Fit(float scale)
     {
-        _list.CustomMinimumSize = new Vector2(0f, 84f * scale);
+        _list.CustomMinimumSize = new Vector2(0f, 72f * scale);
         _list.FixedIconSize = new Vector2I(1, 1) * Mathf.RoundToInt(20f * scale);
     }
 

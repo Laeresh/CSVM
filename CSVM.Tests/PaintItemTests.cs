@@ -23,7 +23,7 @@ public class PaintItemTests
 
     public static TheoryData<string, string> Bad => new()
     {
-        { "at", "[1e9, 0]" }, { "at", "[1]" }, { "at", "\"x\"" }, { "size", "[0, 5]" }, { "turn", "[1, 2]" }, { "ink", "[0, 0, 300]" },
+        { "at", "[1e9, 0]" }, { "at", "[1]" }, { "at", "\"x\"" }, { "size", "[0, 5]" }, { "size", "[-0.0, 5]" }, { "size", "[5, 1e-60]" }, { "size", "[5, -1e9]" }, { "size", "[5, -1e60]" }, { "turn", "[1, 2]" }, { "ink", "[0, 0, 300]" },
         { "strength", "0" }, { "strength", "1e40" }, { "text", "\"\"" }, { "text", "\"a\\u0007\"" }, { "font", "7" },
         { "view", "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]" }, { "view", "[1]" }, { "eye", "null" }, { "pixels", "[0, 0]" }, { "linked", "3" },
     };
@@ -35,9 +35,11 @@ public class PaintItemTests
         foreach (var item in new[]
         {
             Text(picture),
+            Text(picture) with { Size = new Vector2(-120.5f, 30.3f) },
             new PaintPlacing(PaintItemKind.Line) { On = new PaintTarget(Wing, "wing-l_top"), At = new Vector2(3.25f, -7.5f), Size = new Vector2(40f, 0f), Width = 9, Hardness = 30, Layer = PaintLayer.Zones, Ink = (0, 255, 0) },
             new PaintPlacing(PaintItemKind.Ellipse) { On = OnWing, At = new Vector2(30f, 20f), Size = new Vector2(12f, 9f), Turn = -1.1f, Filled = false, Width = 4, Strength = 45, Layer = PaintLayer.Shading, Ink = (255, 255, 255) },
             new PaintPlacing(PaintItemKind.Image) { View = View, At = View.Size / 2f, Size = new Vector2(80f, 40f), Image = picture },
+            new PaintPlacing(PaintItemKind.Image) { On = OnWing, At = new Vector2(30f, 20f), Size = new Vector2(-80f, -40f), Image = picture },
         })
         {
             var job = new PaintJob { Name = "Test", Scale = 1 };
@@ -64,6 +66,65 @@ public class PaintItemTests
         data.AsObject().Remove(key);
         item.Data = JsonSerializer.SerializeToElement(data);
         Assert.Null(PaintPlacing.Read(item));
+    }
+
+    /// <summary>A shape looks the same mirrored, so a size under zero there is a broken file.</summary>
+    [Fact]
+    public void AShapeHasNoSizeUnderZero()
+    {
+        foreach (var kind in new[] { PaintItemKind.Line, PaintItemKind.Rectangle, PaintItemKind.Ellipse })
+        {
+            var item = new PaintPlacing(kind) { On = OnWing, At = new Vector2(30f, 20f), Size = new Vector2(20f, 10f), Turn = 0.4f };
+            Assert.Null(PaintPlacing.Read((item with { Size = new Vector2(-20f, 10f) }).Write(Array.Empty<PaintPiece>())));
+            foreach (bool down in new[] { false, true })
+                Assert.Equal(item with { Turn = -0.4f }, PaintPlacing.Read(item.Flipped(down).Write(Array.Empty<PaintPiece>())));
+        }
+    }
+
+    [Fact]
+    public void AFlippedItemShowsItsMirrorImageAboutItsMiddle()
+    {
+        var picture = Quarters(40);
+        var skin = new PaintArea(0, 0, 256, 64);
+        var middle = On(new Vector3(2f, 0f, 0f));
+        foreach (float turn in new[] { 0f, 0.5f })
+        {
+            foreach (var item in new[]
+            {
+                new PaintPlacing(PaintItemKind.Image) { On = OnWing, At = new Vector2(100f, 32f), Size = new Vector2(60f, 24f), Turn = turn, Image = picture },
+                new PaintPlacing(PaintItemKind.Image) { View = View, At = middle, Size = new Vector2(70f, 40f), Turn = turn, Image = picture },
+            })
+            {
+                foreach (bool down in new[] { false, true })
+                {
+                    var flipped = item.Flipped(down);
+                    Assert.Equal(item, flipped.Flipped(down));
+                    var (was, now) = (PaintStamp.Draw(item, _plane, skin), PaintStamp.Draw(flipped, _plane, skin));
+                    int seen = 0;
+                    for (int i = 0; i < 16; i++)
+                    {
+                        var off = new Vector2(((i % 4) - 1.5f) * 0.22f * item.Size.X, ((i / 4) - 1.5f) * 0.22f * item.Size.Y).Rotated(turn);
+                        var mirrored = down ? new Vector2(off.X, -off.Y) : new Vector2(-off.X, off.Y);
+                        if (Colour(_plane, was, item, item.At + off) is { } before && Colour(_plane, now, item, item.At + mirrored) is { } after)
+                        {
+                            Assert.Equal(before, after);
+                            seen++;
+                        }
+                    }
+
+                    Assert.True(seen > 8, $"{seen}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TheCutOfAFlippedItemStays()
+    {
+        var cut = new PaintClip(View, new[] { new Vector2(1f, 2f), new Vector2(30f, 2f), new Vector2(1f, 40f) });
+        var item = Text(Quarters(8)) with { Clip = cut };
+        Assert.Same(cut, item.Flipped(false).Clip);
+        Assert.Equal(item.At, item.Flipped(true).At);
     }
 
     [Fact]
@@ -144,15 +205,6 @@ public class PaintItemTests
                 Near(still, now.Corners()[(corner + 2) % 4]);
                 Near(new Vector2(60f, 40f), now.Size);
 
-                // Past the corner across, it stays a small item and does not turn over.
-                var small = PaintItemFrame.Dragged(item, PaintGrip.Corner, corner, held, still - (held - still));
-                Assert.True(small.Size.X >= 2f && small.Size.Y >= 2f && small.Size.X < 5f, $"{small.Size}");
-                Near(still, small.Corners()[(corner + 2) % 4]);
-                if (kind == PaintItemKind.Image)
-                {
-                    var wide = PaintItemFrame.Dragged(item, PaintGrip.Corner, corner, held, held + new Vector2(13f, 4f));
-                    Assert.Equal(1.5f, wide.Size.X / wide.Size.Y, 3);
-                }
             }
         }
 
@@ -160,6 +212,79 @@ public class PaintItemTests
         var longer = PaintItemFrame.Dragged(line, PaintGrip.Corner, 1, new Vector2(40f, 50f), new Vector2(10f, 90f));
         Near(new Vector2(10f, 10f), longer.Ends.From);
         Near(new Vector2(10f, 90f), longer.Ends.To);
+    }
+
+    /// <summary>The held corner goes to shares of the box, counted from the corner across. It follows the mouse freely. Locked, it
+    /// keeps to the proportions on the mouse's side of each edge.</summary>
+    [Theory]
+    [InlineData(2f, 0.5f)]
+    [InlineData(-1f, 1f)]
+    [InlineData(1f, -0.5f)]
+    [InlineData(-0.7f, -0.7f)]
+    [InlineData(-3f, 0.2f)]
+    public void ACornerResizesFreelyOrLockedAndTurnsTheItemOver(float across, float down)
+    {
+        foreach (var kind in new[] { PaintItemKind.Rectangle, PaintItemKind.Ellipse, PaintItemKind.Image, PaintItemKind.Text })
+        {
+            bool mirrors = kind is PaintItemKind.Image or PaintItemKind.Text;
+            foreach (var size in mirrors ? new[] { new Vector2(30f, 20f), new Vector2(-30f, 20f), new Vector2(-30f, -20f) } : new[] { new Vector2(30f, 20f) })
+            {
+                var item = new PaintPlacing(kind) { At = new Vector2(50f, 40f), Size = size, Turn = 0.8f };
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector2 held = item.Corners()[corner], still = item.Corners()[(corner + 2) % 4];
+                    var way = (held - still).Rotated(-item.Turn) * new Vector2(across, down);
+                    var to = still + way.Rotated(item.Turn);
+                    var free = PaintItemFrame.Dragged(item, PaintGrip.Corner, corner, held, to);
+                    Near(mirrors ? size * new Vector2(across, down) : (size * new Vector2(across, down)).Abs(), free.Size);
+                    Near((still + to) / 2f, free.At);
+                    Assert.Contains(free.Corners(), c => c.DistanceTo(still) < 0.01f);
+                    if (mirrors)
+                        Near(to, free.Corners()[corner]);
+
+                    var locked = PaintItemFrame.Dragged(item, PaintGrip.Corner, corner, held, to, locked: true);
+                    Assert.Equal(1.5f, MathF.Abs(locked.Size.X / locked.Size.Y), 3);
+                    Assert.Contains(locked.Corners(), c => c.DistanceTo(still) < 0.01f);
+                    var side = (locked.At - still).Rotated(-item.Turn);
+                    Assert.Equal((MathF.Sign(way.X), MathF.Sign(way.Y)), (MathF.Sign(side.X), MathF.Sign(side.Y)));
+                    if (mirrors)
+                        Assert.Equal((MathF.Sign(size.X * across), MathF.Sign(size.Y * down)), (MathF.Sign(locked.Size.X), MathF.Sign(locked.Size.Y)));
+
+                    // Back where it began, it is the item it was.
+                    var back = PaintItemFrame.Dragged(item, PaintGrip.Corner, corner, held, held, locked: true);
+                    Near(size, back.Size);
+                    Near(item.At, back.At);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ACornerOnTheOneAcrossLeavesASmallItem()
+    {
+        var item = new PaintPlacing(PaintItemKind.Image) { At = new Vector2(50f, 40f), Size = new Vector2(30f, -20f), Turn = 0.8f };
+        foreach (bool locked in new[] { false, true })
+        {
+            var small = PaintItemFrame.Dragged(item, PaintGrip.Corner, 1, item.Corners()[1], item.Corners()[3], locked).Size.Abs();
+            Assert.True(small.X is >= 2f and < 4f && small.Y is >= 2f and < 4f, $"{small}");
+        }
+
+        // A file can hold a flat rectangle.
+        var flat = new PaintPlacing(PaintItemKind.Rectangle) { Size = new Vector2(0f, 20f) };
+        Assert.True(PaintItemFrame.Dragged(flat, PaintGrip.Corner, 2, default, new Vector2(5f, 5f), locked: true).Size.IsFinite());
+    }
+
+    [Fact]
+    public void AMirroredItemHasItsTurnHandleOnTopAndItsBodyInside()
+    {
+        foreach (var size in new[] { new Vector2(90f, 50f), new Vector2(-90f, 50f), new Vector2(90f, -50f) })
+        {
+            var item = new PaintPlacing(PaintItemKind.Image) { View = View, At = On(new Vector3(2f, 0f, 0f)), Size = size, Image = Halves(8, 4) };
+            var frame = PaintItemFrame.On(item, View, _plane, 1f)!;
+            Assert.True(frame.TurnHandle()!.Value.At.Y < item.At.Y - 25f);
+            Assert.Equal((PaintGrip.Body, 0), frame.Hit(item.At + new Vector2(25f, 10f)));
+            Assert.Equal((PaintGrip.Corner, 2), frame.Hit(item.At + (size / 2f)));
+        }
     }
 
     [Fact]
@@ -254,6 +379,20 @@ public class PaintItemTests
     }
 
     private static void Near(Vector2 want, Vector2 got, float within = 0.01f) => Assert.True(want.DistanceTo(got) <= within, $"{want} {got}");
+
+    // A colour of its own in each quarter.
+    private static PaintImage Quarters(int side) => PaintImage.Picture(side, side, Enumerable.Range(0, side * side)
+        .SelectMany(i => new byte[] { i % side < side / 2 ? (byte)200 : (byte)0, i / side < side / 2 ? (byte)200 : (byte)0, 50, 255 }).ToArray());
+
+    // What an item paints at a point of its view or its skin, or null where it paints less than all.
+    private static (byte R, byte G, byte B)? Colour(PaintedPlane plane, IReadOnlyDictionary<PaintTarget, PaintMask> drawn, PaintPlacing item, Vector2 at)
+    {
+        var (target, x, y) = item.View == null ? (item.On, (int)at.X, (int)at.Y) : plane.Pick(View, at) is { Target: { } on } hit ? (on, hit.X, hit.Y) : default;
+        if (target.Skin == null || !drawn.TryGetValue(target, out var mask) || !mask.Area.Has(x, y))
+            return null;
+        int i = ((y - mask.Area.Y) * mask.Area.Width) + x - mask.Area.X;
+        return mask.Amounts[i] == 255 ? (mask.Colours![i * 3], mask.Colours[(i * 3) + 1], mask.Colours[(i * 3) + 2]) : null;
+    }
 
     private static PaintPlacing Text(PaintImage picture) => new(PaintItemKind.Text)
     {

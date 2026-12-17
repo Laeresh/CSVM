@@ -76,7 +76,7 @@ public static class PaintStamp
         const int Half = 8;
         return (from i in Enumerable.Range(-Half, (2 * Half) + 1)
                 from j in Enumerable.Range(-Half, (2 * Half) + 1)
-                let inside = item.Size * new Vector2(i, j) / (2 * Half)
+                let inside = item.Size.Abs() * new Vector2(i, j) / (2 * Half)
                 orderby inside.LengthSquared()
                 select plane.PartUnder(view, item.Place(inside))).FirstOrDefault(p => p != null);
     }
@@ -103,7 +103,7 @@ public static class PaintStamp
 
         var area = box.Area;
         var colours = new byte[box.Amounts.Length * 3];
-        float span = picture!.Span(item.Size);
+        float span = picture!.Span(item.Size.Abs());
         Parallel.For(0, area.Height, y =>
         {
             for (int x = 0; x < area.Width; x++)

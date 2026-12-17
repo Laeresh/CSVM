@@ -50,7 +50,8 @@ public sealed record PaintPlacing(PaintItemKind Kind)
     /// <summary>The middle of its box, in pixels of the view or texels of the skin.</summary>
     public Vector2 At { get; init; }
 
-    /// <summary>The box before it is turned. A line runs along its width and has no height.</summary>
+    /// <summary>The box before it is turned. A line runs along its width and has no height. Under zero, an image or a text is
+    /// mirrored that way. The other kinds look the same either way and are never under zero.</summary>
     public Vector2 Size { get; init; } = Vector2.One;
 
     /// <summary>The turn about the middle in radians, clockwise as it shows.</summary>
@@ -110,7 +111,7 @@ public sealed record PaintPlacing(PaintItemKind Kind)
                 Strength = Whole("strength", 1, 100),
                 Image = item.Image,
             };
-            if (kind is PaintItemKind.Image or PaintItemKind.Text ? item.Image == null || size.Min() <= 0f : size.Min() < 0f)
+            if (kind is PaintItemKind.Image or PaintItemKind.Text ? item.Image == null || size.Contains(0f) : size.Min() < 0f)
             {
                 return null;
             }
@@ -160,7 +161,16 @@ public sealed record PaintPlacing(PaintItemKind Kind)
     /// <summary>A point of the box, counted from its middle before the turn, where the item lies.</summary>
     public Vector2 Place(Vector2 inside) => At + inside.Rotated(Turn);
 
-    /// <summary>The box's corners, clockwise from the top left as it was before the turn.</summary>
+    /// <summary>The item as a mirror shows it, about its middle: left for right in its view, or top for bottom. What cuts it
+    /// stays.</summary>
+    public PaintPlacing Flipped(bool down) => this with
+    {
+        Turn = 0f - Turn,
+        Size = Kind is PaintItemKind.Image or PaintItemKind.Text ? Size * (down ? new Vector2(1f, -1f) : new Vector2(-1f, 1f)) : Size,
+    };
+
+    /// <summary>The box's corners, clockwise from the top left of what it shows, as it was before the turn. Where that is
+    /// mirrored one way, they run the other way round.</summary>
     public Vector2[] Corners()
     {
         var half = Size / 2f;

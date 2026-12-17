@@ -19,9 +19,9 @@ internal static class PaintItemSuites
     private static readonly Vector2 Middle = new(450f, 300f);
 
     [Suite(Suite,
-        "images, texts and shapes placed in the paint editor stay items: the mouse moves, turns and resizes one by its handles "
-        + "across fuselage and wing, the list reorders, duplicates, deletes and flattens, and each is one undo step whose undo and "
-        + "redo give the same texels. Flattening changes none. A save, the recovery copy and the flown job keep the drawing "
+        "images, texts and shapes placed in the paint editor stay items: the mouse moves, turns, resizes and mirrors one by its handles "
+        + "across fuselage and wing, with Shift in its proportions, the list mirrors, reorders, duplicates, deletes and "
+        + "flattens, and each is one undo step whose undo and redo give the same texels. Flattening changes none. A save, the recovery copy and the flown job keep the drawing "
         + "without the font. A dropped or pasted picture comes in, and a damaged or huge one is refused")]
     internal static void Items(TestContext ctx) => PaintToolSuites.Open(ctx, Suite, 2, flat =>
     {
@@ -29,6 +29,7 @@ internal static class PaintItemSuites
         string root = Path.Combine(ctx.ScratchDir, Suite), file = Path.Combine(root, "holiday-in-secret.png");
         File.WriteAllBytes(file, PngWriter.EncodeRgba(64, 32, Halves(64, 32)));
         CheckImage(ctx, hand, file);
+        CheckMirrored(ctx, hand);
         CheckText(ctx, hand);
         CheckList(ctx, hand);
         CheckKept(ctx, hand, root);
@@ -40,12 +41,12 @@ internal static class PaintItemSuites
     private static byte[] Halves(int width, int height) =>
         Enumerable.Range(0, width * height).SelectMany(i => i % width < width / 2 ? new byte[] { 250, 10, 10, 255 } : new byte[] { 10, 10, 250, 255 }).ToArray();
 
-    // All that the plane shows, in one value.
-    private static string Look(PaintPlaneSuites.PlaneHand hand)
+    // All that the plane shows, in one value, or what some surfaces show.
+    private static string Look(PaintPlaneSuites.PlaneHand hand, PaintTarget[]? on = null)
     {
         hand.Bench.Settle();
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var target in hand.Document.Targets)
+        foreach (var target in on ?? hand.Document.Targets)
         {
             var skin = hand.Document.Finished(target);
             hash.AppendData(System.Text.Encoding.UTF8.GetBytes(target.ToString()));
@@ -155,6 +156,61 @@ internal static class PaintItemSuites
         ctx.Check(items.Picked == null, $"a press beside it lets it go");
     }
 
+    private static void CheckMirrored(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
+    {
+        var items = hand.Bench.ItemHand;
+        Pick(hand, 0);
+        var first = items.Placing!;
+
+        // A flip can drop a copy from the plane's list that nothing is painted on any more, so the surfaces are held fixed.
+        var on = hand.Document.Targets.ToArray();
+        string look = Look(hand, on);
+        foreach (var (name, button, sides) in new[] { ("horizontal", hand.Bench.Items.FlipAcross, new Vector2(-1f, 1f)), ("vertical", hand.Bench.Items.FlipDown, new Vector2(1f, -1f)) })
+        {
+            Step(ctx, hand, $"a {name} flip", () => Press(button));
+            ctx.Check(items.Placing is { } flipped && flipped.Size == first.Size * sides && flipped.At == first.At, $"it turns over about its middle ({items.Placing!.Size})");
+            Press(button);
+            ctx.Check(Look(hand, on) == look && items.Placing == first, $"and a second one brings it back");
+        }
+
+        // From the corner across, over its left edge: one way alone, and with Shift in its own proportions.
+        bool locked = false;
+        var before = items.Locks;
+        items.Locks = () => locked;
+        var corners = items.FrameOn(false)!.Corners()!;
+        var past = corners[3] + ((corners[3] - corners[2]) * 0.5f);
+        hand.Press(corners[2]);
+        hand.Move(past);
+        var free = items.Placing!.Size;
+        locked = true;
+        hand.Step();
+        var kept = items.Placing.Size;
+        ctx.Check(free.X < 0f && free.Y > 0f && kept.X < 0f && Mathf.IsEqualApprox(MathF.Abs(kept.X / kept.Y), first.Size.X / first.Size.Y, 0.01f) && !Mathf.IsEqualApprox(kept.X, free.X, 1f),
+            $"Shift keeps the proportions of a mirrored item while the mouse rests ({free}, then {kept})");
+        locked = false;
+        hand.Step();
+        ctx.Check(items.Placing.Size == free, $"and lets them go again ({items.Placing.Size})");
+        hand.Flat.Key(Key.Escape);
+        hand.Release(past);
+        ctx.Check(Look(hand, on) == look && items.Placing == first, $"Escape brings back the item as it was");
+        var tool = hand.Bench.Tools.Tool;
+        Step(ctx, hand, "a corner past the one beside it", () =>
+        {
+            hand.Press(corners[2]);
+            hand.Move(past);
+            hand.Flat.Key(Key.L, shift: true);
+            hand.Flat.Key(Key.Kp7, shift: true);
+            hand.Release(past);
+            hand.Bench.Settle();
+        });
+        ctx.Check(items.Placing.Size.X < 0f && items.Placing.Size.Y > 0f && hand.Bench.Tools.Tool == tool, $"it stays mirrored, and no key took over meanwhile ({items.Placing.Size})");
+        items.Locks = before;
+        Step(ctx, hand, "a mirrored copy", () => Press(hand.Bench.Items.Copy));
+        Pick(hand, 0);
+        ctx.Check(items.Placing is { Size.X: < 0f }, $"which is mirrored too");
+        Step(ctx, hand, "flattening it", () => Press(hand.Bench.Items.Flatten), seen: false);
+    }
+
     private static void CheckText(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
     {
         var bench = hand.Bench;
@@ -186,6 +242,22 @@ internal static class PaintItemSuites
         foreach (string font in PaintArt.Fonts)
         {
             ctx.Check(PaintArt.Letters("Grüße", font) is { Height: > 50, Width: > 200 } letters && letters.Rgba()!.Where((_, i) => i % 4 == 3).Count(a => a == 255) > 500, $"{font} draws");
+        }
+
+        // Twice as wide and mirrored, which other words and another font keep.
+        float Stretch() => bench.ItemHand.Placing is { Image: { } letters } text ? text.Size.X / text.Size.Y / ((float)letters.Width / letters.Height) : 0f;
+        var ends = bench.ItemHand.FrameOn(false)!.Corners()!;
+        Step(ctx, hand, "a stretched text", () => hand.Drag(ends[2], ends[3] + (ends[3] - ends[2])));
+        float wide = Stretch(), high = bench.ItemHand.Placing!.Size.Y;
+        foreach (var (words, font) in new[] { ("Grüße", 1), ("Grüße", 0), ("ÄB4", 1) })
+        {
+            bench.Items.Face.Selected = font;
+            bench.Items.Words.Text = words;
+            bench.Items.Words.EmitSignal(LineEdit.SignalName.TextChanged, words);
+            hand.Flat.Editor.Step(0.3);
+            bench.Settle();
+            ctx.Check(wide is < -0.9f and > -1.1f && Mathf.IsEqualApprox(Stretch(), wide, 1e-3f) && Mathf.IsEqualApprox(bench.ItemHand.Placing.Size.Y, high),
+                $"{words} in {PaintArt.Fonts[font]} keeps its stretch ({Stretch():0.000} of {wide:0.000}) and height");
         }
 
         hand.Flat.Key(Key.Enter);
@@ -248,6 +320,8 @@ internal static class PaintItemSuites
             ctx.Check(items.All(i => PaintPlacing.Read(i) != null) == (job != flown), $"{name} {(job != flown ? "keeps them editable" : "holds no source and no words")}");
         }
 
+        ctx.Check(saved.Planes[Devastator].Items.Select(i => PaintPlacing.Read(i)?.Size).SequenceEqual(hand.Document.Items.Select(i => PaintPlacing.Read(i)?.Size))
+            && saved.Planes[Devastator].Items.Any(i => PaintPlacing.Read(i) is { Size.X: < 0f }), $"the mirrored text stays mirrored and stretched");
         ctx.Check(elsewhere.Planes[Devastator].Items.Select(PaintPlacing.Read).Any(i => i is { Text: "ÄB4", Font: "No Such Font", Image: not null }), $"the words come with their drawing");
     }
 
@@ -355,6 +429,15 @@ internal static class PaintItemSuites
         flat.Key(Key.B);
         Step(ctx, hand, "an image on the flat view", () => bench.ItemHand.Import(Path.Combine(ctx.ScratchDir, Suite, "holiday-in-secret.png")));
         ctx.Check(hand.Document.Items[^1] is var last && PaintPlacing.Read(last) is { View: null } && Look(hand) != look, $"goes to the view painted on last");
+        Pick(hand, 0);
+        var image = bench.ItemHand.Placing!;
+        var ends = image.Corners();
+        (int R, int G, int B) Left() => bench.ItemHand.Placing is { } now ? flat.At((int)(now.At.X - MathF.Abs(now.Size.X / 4f)), (int)now.At.Y).Finished : default;
+        bool red = Left() == (250, 10, 10);
+        bench.ItemHand.Locks = () => true;
+        Step(ctx, hand, "a mirrored image there with Shift", () => flat.Drag(ends[2], ends[3] + ((ends[3] - ends[2]) * 0.5f)));
+        bench.ItemHand.Locks = () => false;
+        ctx.Check(red && Left() == (10, 10, 250) && bench.ItemHand.Placing is { Size: { X: < 0f, Y: > 0f } mirrored } && Mathf.IsEqualApprox(-mirrored.X / mirrored.Y, 2f, 0.01f), $"has its right half on the left ({Left()}, {bench.ItemHand.Placing!.Size})");
 
         // The fullest the left column gets: a picked line, and a picked text, over the texture list.
         hand.Flat.Key(Key.Enter);

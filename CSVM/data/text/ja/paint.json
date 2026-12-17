@@ -37,6 +37,8 @@
   "item": "アイテム",
   "forward": "前面へ",
   "back": "背面へ",
+  "flip_across": "左右反転",
+  "flip_down": "上下反転",
   "flatten": "統合",
   "all_parts": "全パーツ",
   "delete": "削除",

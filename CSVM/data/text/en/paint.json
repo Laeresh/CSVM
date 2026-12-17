@@ -37,6 +37,8 @@
   "item": "Item",
   "forward": "Forward",
   "back": "Back",
+  "flip_across": "Flip Horizontal",
+  "flip_down": "Flip Vertical",
   "flatten": "Flatten",
   "all_parts": "All Parts",
   "delete": "Delete",

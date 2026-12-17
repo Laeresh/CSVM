@@ -37,6 +37,8 @@
   "item": "Objekt",
   "forward": "Nach vorn",
   "back": "Nach hinten",
+  "flip_across": "Horizontal spiegeln",
+  "flip_down": "Vertikal spiegeln",
   "flatten": "Einrechnen",
   "all_parts": "Alle Teile",
   "delete": "Löschen",

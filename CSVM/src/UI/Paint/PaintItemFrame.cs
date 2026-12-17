@@ -75,8 +75,10 @@ internal sealed class PaintItemFrame
         return new PaintItemFrame(item, p => Through(own, view, p), p => Through(view, own, p), scale);
     }
 
-    /// <summary>The item after a drag from one of its points to another. An image and a text keep their proportions.</summary>
-    public static PaintPlacing Dragged(PaintPlacing item, PaintGrip grip, int corner, Vector2 from, Vector2 to)
+    /// <summary>The item after a drag from one of its points to another. A corner past the one across turns it over that
+    /// way.</summary>
+    /// <param name="locked">Whether a corner keeps the proportions <paramref name="item"/> has.</param>
+    public static PaintPlacing Dragged(PaintPlacing item, PaintGrip grip, int corner, Vector2 from, Vector2 to, bool locked = false)
     {
         switch (grip)
         {
@@ -99,14 +101,16 @@ internal sealed class PaintItemFrame
         var size = (corners[corner] + to - from - still).Rotated(-item.Turn);
         var side = new Vector2(corner is 1 or 2 ? 1f : -1f, corner >= 2 ? 1f : -1f);
         size *= side;
-        if (item.Kind is PaintItemKind.Image or PaintItemKind.Text)
+        var box = size.Abs().Max(new Vector2(Least, Least));
+        if (locked)
         {
-            float times = size.Dot(item.Size) / item.Size.LengthSquared();
-            size = item.Size * MathF.Max(times, Least / MathF.Min(item.Size.X, item.Size.Y));
+            // A shape in a file can be flat.
+            var was = item.Size.Abs().Max(new Vector2(1e-3f, 1e-3f));
+            box = was * MathF.Max(size.Abs().Dot(was) / was.LengthSquared(), Least / MathF.Min(was.X, was.Y));
         }
 
-        size = size.Max(new Vector2(Least, Least));
-        return item with { Size = size, At = still + (size * side / 2f).Rotated(item.Turn) };
+        size = new Vector2(MathF.CopySign(box.X, size.X), MathF.CopySign(box.Y, size.Y));
+        return item with { Size = item.Kind is PaintItemKind.Image or PaintItemKind.Text ? size : box, At = still + (size * side / 2f).Rotated(item.Turn) };
     }
 
     /// <summary>A line from one point to another, or a rectangle or an ellipse between two corners.</summary>
@@ -131,7 +135,7 @@ internal sealed class PaintItemFrame
     /// it.</summary>
     public (Vector2 Foot, Vector2 At)? TurnHandle()
     {
-        if (_item.Kind == PaintItemKind.Line || Show(new[] { _item.At, _item.Place(new Vector2(0f, -_item.Size.Y / 2f)) }) is not { } line)
+        if (_item.Kind == PaintItemKind.Line || Show(new[] { _item.At, _item.Place(new Vector2(0f, -MathF.Abs(_item.Size.Y) / 2f)) }) is not { } line)
         {
             return null;
         }
@@ -169,7 +173,7 @@ internal sealed class PaintItemFrame
         }
         else
         {
-            inside = _take(at) is { } point && (point - _item.At).Rotated(-_item.Turn).Abs() is var off && off.X <= _item.Size.X / 2f && off.Y <= _item.Size.Y / 2f;
+            inside = _take(at) is { } point && (point - _item.At).Rotated(-_item.Turn).Abs() is var off && off.X <= MathF.Abs(_item.Size.X) / 2f && off.Y <= MathF.Abs(_item.Size.Y) / 2f;
         }
 
         return inside ? (PaintGrip.Body, 0) : null;

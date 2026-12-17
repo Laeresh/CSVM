@@ -64,6 +64,7 @@ job opens. From the command line you start at the list of your jobs, **Paint Job
 | `[` and `]` (the two keys right of P) | Smaller, larger brush |
 | + and -, Ctrl+0 | Zoom, show the whole plane |
 | Number pad 1, 3, 7 | Straight view from the front, the right, the top. With Ctrl: back, left, bottom. |
+| Shift while dragging a corner | Keep the proportions of the picked text, picture, rectangle or ellipse |
 | Delete | Remove the picked item |
 | Enter, Escape | Let the picked item go. Without one, Enter closes and then fills a polygon, and Escape removes it. |
 
@@ -83,6 +84,8 @@ six sides: Left, Right, Front, Back, Top and Bottom.
 They stay separate items in the list on the left, with the topmost first. Click one there to
 change it again, move it with **▲** and **▼** above or below the others, **Duplicate** it or **Delete** it.
 **Flatten** turns it into normal paint, after which it can no longer be moved.
+
+**⇄** mirrors it left to right and **⇅** top to bottom. Dragging a corner past the opposite side mirrors it too.
 
 A text or picture covers one part of the plane, such as the fuselage or one wing. **All Parts** lets it
 run across everything in view.

@@ -35,6 +35,10 @@ internal sealed class PaintItemHand
     private bool _flat;
     private float _scale = 1f;
     private (bool Flat, PaintItemFrame Frame, PaintGrip Grip, int Corner, Vector2 From, PaintPlacing Start)? _drag;
+
+    // Where the mouse last had it, and whether that kept its proportions.
+    private Vector2 _at;
+    private bool _locked;
     private (PaintImage Image, bool Own, ImageTexture Texture)? _ghost;
 
     public PaintItemHand(PaintWorkbench bench, PaintQueue queue)
@@ -71,6 +75,7 @@ internal sealed class PaintItemHand
             }
         };
         bench.Items.Moved += Reorder;
+        bench.Items.FlipPressed += Flip;
         bench.Items.DuplicatePressed += Duplicate;
         bench.Items.DeletePressed += Delete;
         bench.Items.FlattenPressed += Flatten;
@@ -85,6 +90,9 @@ internal sealed class PaintItemHand
     /// <summary>Gets how the picked item lies, as it is meant to once every change under way has come through.</summary>
     internal PaintPlacing? Placing => _wanted ?? _placing;
 
+    /// <summary>Gets or sets what tells whether Shift is down, which keeps an item's proportions while a corner is dragged.</summary>
+    internal Func<bool> Locks { get; set; } = () => Input.IsKeyPressed(Key.Shift);
+
     public void Fit(float scale) => _scale = scale;
 
     /// <summary>Starts over with another document.</summary>
@@ -94,9 +102,14 @@ internal sealed class PaintItemHand
         Show();
     }
 
-    /// <summary>One frame: what the player set on a slider or typed, once that rests.</summary>
+    /// <summary>One frame: what the player set on a slider or typed, once that rests, and Shift where the mouse rests.</summary>
     public void Step(double seconds)
     {
+        if (_drag is { } drag && _placing != drag.Start && _locked != Locks())
+        {
+            Move(_at);
+        }
+
         _rest += seconds;
         if (_wanted != null && _drag == null && _rest >= Rest)
         {
@@ -148,7 +161,8 @@ internal sealed class PaintItemHand
             Show(_bench.Document?.Hide(_picked));
         }
 
-        _placing = PaintItemFrame.Dragged(drag.Start, drag.Grip, drag.Corner, drag.From, to);
+        (_at, _locked) = (at, Locks());
+        _placing = PaintItemFrame.Dragged(drag.Start, drag.Grip, drag.Corner, drag.From, to, _locked);
         Redraw();
     }
 
@@ -292,8 +306,9 @@ internal sealed class PaintItemHand
         : flat ? PaintItemFrame.On(item, _bench.Texture, _scale)
         : _bench.Plane is { FacesReady: true, View: { } view, Faces: { } faces } ? PaintItemFrame.On(item, view, faces, _scale) : null;
 
-    private static PaintPlacing Lettered(PaintPlacing item, PaintImage image) =>
-        item with { Image = image, Size = new Vector2(item.Size.Y * image.Width / image.Height, item.Size.Y) };
+    // Other letters in place of a text's. Their height stays, and so does how far the old ones were stretched or mirrored.
+    private static PaintPlacing Lettered(PaintPlacing item, PaintImage image) => item.Image is not { } old ? item with { Image = image }
+        : item with { Image = image, Size = new Vector2(item.Size.X * ((float)image.Width / image.Height) / ((float)old.Width / old.Height), item.Size.Y) };
 
     private static PaintPlacing Fitted(PaintPlacing item, PaintImage image, Vector2 room) =>
         item with { Image = image, Size = new Vector2(image.Width, image.Height) * Math.Min(room.X / image.Width, room.Y / image.Height) };
@@ -494,6 +509,15 @@ internal sealed class PaintItemHand
                 (items[at], items[to]) = (items[to], items[at]);
                 Do(d => d.Place(items));
             }
+        }
+    }
+
+    private void Flip(bool down)
+    {
+        Settle();
+        if (_placing is { } item && item.Flipped(down) is var now && now != item)
+        {
+            Render(now, _picked);
         }
     }
 

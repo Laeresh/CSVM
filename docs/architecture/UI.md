@@ -113,12 +113,13 @@ a picture. Each change is a `PaintStamp.Draw` in the `PaintQueue` it shares with
 release. Sliders and typing wait for a short rest. ⚠ `Settle` before reading the document, as for a stroke. Suite `paint-items`.
 
 ## src/UI/Paint/PaintItemFrame.cs
-A picked item's handles in one view's pixels, what a point meets and what a drag makes of the `PaintPlacing`. Another view
+A picked item's handles in one view's pixels, what a point meets and what a drag makes of the `PaintPlacing`, with its
+proportions kept (`locked`, Shift in `PaintItemHand.Locks`) or free. Another view
 than the item's own shows it as a flat card at its place on the plane, so the handles work there too. Tests:
 `CSVM.Tests/PaintItemTests.cs`.
 
 ## src/UI/Paint/PaintItemPanel.cs
-The item list with its buttons, the All Parts switch, and a text's words and font. It raises events and changes nothing.
+The item list with its buttons for order, mirroring and copies, the All Parts switch, and a text's words and font. It raises events and changes nothing.
 Suite `paint-part`.
 
 ## src/UI/Paint/PaintArt.cs

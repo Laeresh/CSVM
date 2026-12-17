@@ -219,7 +219,7 @@ of the plane or on a skin. Its `data`:
 | Key | Kinds | Rule |
 |---|---|---|
 | `at` | All | The middle of the box: two numbers, in pixels of the view or texels of the painted grid. |
-| `size` | All | Its width and height before the turn. A line runs along its width, and its height is 0. |
+| `size` | All | Its width and height before the turn. A line runs along its width, and its height is 0. Under zero, an image or a text is mirrored left for right (width) or top for bottom (height), before the turn. Neither is 0 for these two, and the other kinds have none under zero. A build that does not know mirrored items shows the finished drawing and cannot edit the item. |
 | `turn` | All | One number in a list: radians about the middle, clockwise. |
 | `ink` | All | Red, green and blue that the item puts down. An image on `paint` has its own colours instead. |
 | `strength` | All | 1 to 100 percent. |
