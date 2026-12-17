@@ -47,6 +47,33 @@ public sealed class PaintScheme
     /// for it, null to paint its decals only (<see cref="PlanePainter.PatternMissesAircraft"/>).</summary>
     public string? WhereMissing;
 
+    /// <summary>A paint of this scheme's own, per skin and per surface, over the pattern's. Null for none.
+    /// ⚠ <see cref="ToString"/> tells it by <see cref="PaintJob"/> alone, so a cache keyed on that needs the id set.</summary>
+    public SurfacePaint? SurfacePaint;
+
+    /// <summary>The id of the paint job <see cref="SurfacePaint"/> comes from, or null. <see cref="PaintJobs.Wear"/>
+    /// sets both. An id is no pattern name, even when the two read alike.</summary>
+    public string? PaintJob;
+
+    /// <summary>False where <see cref="SurfacePaint"/> paints shared skins only, which spares a build dividing the
+    /// plane into surfaces.</summary>
+    public bool CopiesSurfaces = true;
+
+    /// <summary>True where every surface gets a material of its own, copied or not. A copy then comes and goes without
+    /// new meshes (<see cref="PlaneBuilder.Follow"/>).</summary>
+    public bool DividesSurfaces;
+
+    /// <summary><see cref="SurfacePaint"/> for the model a pack or a mod draws the plane with, null for the original's. Null
+    /// where the paint is the same on every model.</summary>
+    public Func<PaintModel?, SurfacePaint>? OnModel;
+
+    /// <summary>Whether this scheme's own paint of a skin is right on the model drawn, null for the original's. A skin it is not
+    /// right on wears <see cref="Instead"/>. Null for always.</summary>
+    public Func<PaintModel?, string, bool>? Fits;
+
+    /// <summary>What a skin wears that <see cref="Fits"/> turns away: the livery this plane would have without the paint job.</summary>
+    public PaintScheme? Instead;
+
     // player_fortune ships a pattern name and NO colours (they live engine-side, wherever the
     // pattern defaults are kept, still not located), so the catalog entry has to supply them.
     // Red / black / white, the same shape every shipped scheme has (identity colour, dark
@@ -195,7 +222,7 @@ public sealed class PaintScheme
     public Color ColorFor(int slot) => slot switch { 0 => Color1, 1 => Color2, _ => Color3 };
 
     public override string ToString() =>
-        $"{Label} [{Fmt(Color1)} {Fmt(Color2)} {Fmt(Color3)}] decals {NoseDecal}/{TailDecal}/{WingDecal}";
+        $"{Label} [{Fmt(Color1)} {Fmt(Color2)} {Fmt(Color3)}] decals {NoseDecal}/{TailDecal}/{WingDecal}{(PaintJob == null ? "" : $" job '{PaintJob}'")}";
 
     private static string Fmt(Color c) => $"{(int)Math.Round(c.R * 255)},{(int)Math.Round(c.G * 255)},{(int)Math.Round(c.B * 255)}";
 

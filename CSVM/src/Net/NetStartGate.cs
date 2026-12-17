@@ -150,8 +150,8 @@ public sealed class NetStartGate
     /// <summary>How long the gate was held, in seconds of steps taken while it was.</summary>
     public double WaitedSeconds { get; private set; }
 
-    /// <summary>The peers still waited on: the loading guests on a host, the host on a guest.
-    /// </summary>
+    /// <summary>The peers still waited on: the loading guests on a host, and the host itself after
+    /// <see cref="WaitOn"/>; the host on a guest.</summary>
     public IReadOnlyCollection<int> Waiting => _waiting;
 
     /// <summary>A host's barrier over <paramref name="peers"/>, the distinct machines flying a
@@ -173,6 +173,16 @@ public sealed class NetStartGate
     {
         int next = System.Threading.Interlocked.Increment(ref _lastRound);
         return (byte)(((next - 1) % byte.MaxValue) + 1);
+    }
+
+    /// <summary>Has a host's held gate wait on <paramref name="localPeer"/> too, its own machine, which is
+    /// built but not ready. <see cref="TakeLoaded"/> strikes it like a guest.</summary>
+    public void WaitOn(int localPeer)
+    {
+        if (IsHost && !Open)
+        {
+            _waiting.Add(localPeer);
+        }
     }
 
     /// <summary>A guest's loaded word under <paramref name="round"/>, on the host. True when it

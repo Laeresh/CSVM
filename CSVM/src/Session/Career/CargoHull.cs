@@ -111,8 +111,10 @@ internal static class CargoHull
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
         var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
         var logo = livery != null && decals?.FindByDecalIndex(livery.Value.Logo) is { } decal ? decals.FindImage(decal) : null;
-        if (_kit == null || _owner != owner?.Id)
-            (_kit, _owner) = (Own(owner, logo), owner?.Id);
+        // Its colours too: the paint editor can repaint a faction between two sorties.
+        string? wears = livery == null ? owner?.Id : $"{owner!.Id} {string.Join(' ', livery.Value.Colours)} {livery.Value.Logo}";
+        if (_kit == null || _owner != wears)
+            (_kit, _owner) = (Own(owner, logo), wears);
         if (_kit?.Template(Node) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {

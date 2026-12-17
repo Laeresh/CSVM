@@ -704,6 +704,26 @@
       "name": "MP_CREATETEAMBACKGROUND.PNG",
       "width": 360,
       "height": 240
+    },
+    {
+      "name": "MP_LOBBY_OUTLAWED.PNG",
+      "width": 360,
+      "height": 260
+    },
+    {
+      "name": "MP_LOBBY_TABMEDIUM.PNG",
+      "width": 90,
+      "height": 96
+    },
+    {
+      "name": "MP_B_READYCHECKBOX8STATES.PNG",
+      "width": 40,
+      "height": 192
+    },
+    {
+      "name": "MP_B_SCROLLBAR.PNG",
+      "width": 16,
+      "height": 12
     }
   ]
 }

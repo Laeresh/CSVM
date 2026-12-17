@@ -768,6 +768,9 @@ internal static class CareerSuites
         });
     }
 
+    /// <summary>Flies the rival nation's sortie for <see cref="PaintAssignSuites"/>, whose own paint the British wear.</summary>
+    internal static void FlyRivalNation(TestContext ctx, Action<TestContext, GameSession, CareerDirector, FlightController> ending) => FlySortie(ctx, RivalNationSeed, ending);
+
     [Suite("career-ground-ties",
         "the placer's ground probe answers two coplanar sheets the same in either order they join the physics space (#427): "
         + "ground level with water reads as land, and a node level with ground is floor that leaves the spot free")]

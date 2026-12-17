@@ -8,6 +8,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
+using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Campaign;
@@ -196,6 +197,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// <summary>The paint aid's argument that leaves the nose decal list standing open, which is
     /// the five-across grid of tiles over the page rather than a list under its box.</summary>
     public const string PlanePaintDecalsAid = "decals";
+
+    /// <summary>The paint aid's argument that puts the Fury's last paint job on (<c>--mods=</c>) and leaves
+    /// the pattern list open on it. Without a job it is the last pattern.</summary>
+    public const string PlanePaintJobAid = "job";
 
     /// <summary>The aid value that opens the hub's construction totals page.</summary>
     public const string PlanePurchaseAid = "plane-purchase";
@@ -929,6 +934,7 @@ public sealed class OriginalPresentation : IMenuPresentation
                     break;
                 case PlanePaintAid:
                 case PlanePaintAid + ":" + PlanePaintDecalsAid:
+                case PlanePaintAid + ":" + PlanePaintJobAid:
                     // A Fury in Fortune Hunters colours with a nose decal chosen.
                     _shell.OpenHangarTab(OriginalScreen.HangarPaint, AidPlaneName);
                     if (host.Features.TryGet<HangarFeature>(out var paint) && paint.IsOpen)
@@ -936,6 +942,11 @@ public sealed class OriginalPresentation : IMenuPresentation
                         paint.PickAirframe(7);
                         paint.SetPattern(4);
                         paint.SetDecal(0, 40);
+                        if (aid.EndsWith(PlanePaintJobAid, StringComparison.Ordinal))
+                        {
+                            HangarFeature.SetPaint(paint.Scratch, HangarFeature.PaintPicks(paint.Scratch, PaintJobs.Current)[^1]);
+                            _shell.Hangar?.OpenHangarDropdownOn(OriginalHangarScreen.PatternDropKey);
+                        }
                     }
 
                     if (aid.EndsWith(PlanePaintDecalsAid, StringComparison.Ordinal))
@@ -1545,6 +1556,13 @@ public sealed class OriginalPresentation : IMenuPresentation
             rules.SetOutlawed(NetPlaneRules.AllRocketsFlag, true);
         }
 
+        if (tab == "plane-settings" && host.Dogfight is { } planes)
+        {
+            // Before the pose too. One of the remake's two boxes stands ticked beside a clear one.
+            planes.SetOutlawComponents(true);
+            planes.SetAllowCustomPaint(true);
+        }
+
         NetDoorAid.PoseDogfight(host, guests);
         if (tab is "bots" or "bot" or "bot-scores" or "race" && host.Dogfight is { } field)
         {
@@ -1595,6 +1613,13 @@ public sealed class OriginalPresentation : IMenuPresentation
         if (outlaw)
         {
             _shell.Lobby.ShowOutlawList(tab == "outlaw-rockets" ? OutlawPage.Rockets : OutlawPage.Airframes);
+            _shell.StepNet(0.0);
+            return;
+        }
+
+        if (tab == "plane-settings")
+        {
+            _shell.Lobby.ShowPlaneSettings();
             _shell.StepNet(0.0);
             return;
         }

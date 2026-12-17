@@ -95,6 +95,10 @@ internal static class HudLayers
     /// screen hiding a process-wide fact.</summary>
     public const int Cinema = 12;
 
+    /// <summary>The paint editor (<c>UI.Paint.PaintEditor</c>), a window of its own over the menu and its readouts. No cinema
+    /// plays while it stands.</summary>
+    public const int PaintEditor = Cinema;
+
     /// <summary>The echo strip over Steam's on-screen keyboard (<c>UI.Screens.ScreenKeyboardEcho</c>).
     /// Above everything, because it repeats a field the keyboard may have covered, and it shows only
     /// while that keyboard is up.</summary>

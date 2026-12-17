@@ -196,8 +196,16 @@ internal static class LoadGateSuites
     // One key event through Godot's Input, then one frame of the board's own key read.
     private static void Key(Godot.Key key, bool pressed, LoadBoard? board = null)
     {
+        // Suites share one frame, and a color picker that closes in the frame of an Escape takes its old color back.
+        var cancels = InputMap.ActionGetEvents("ui_cancel");
+        InputMap.ActionEraseEvents("ui_cancel");
         Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
         Input.FlushBufferedEvents();
+        foreach (var cancel in cancels)
+        {
+            InputMap.ActionAddEvent("ui_cancel", cancel);
+        }
+
         board?._Process(0d);
     }
 

@@ -55,6 +55,12 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
     /// <summary>The notice the menu's first show posts (<see cref="MenuNoticeFeature"/>), or null.</summary>
     public System.Func<string?> Notice { get; init; } = static () => null;
 
+    /// <summary>What opens the paint editor over the menu, or null for no editor. Read on the menu's first show.</summary>
+    public System.Func<System.Action<PaintVisit>?> PaintEditor { get; init; } = static () => null;
+
+    /// <summary>Whether the paint editor stands over the menu, which then holds still.</summary>
+    public System.Func<bool> Painting { get; init; } = static () => false;
+
     /// <summary>Counts <paramref name="steps"/> wheel steps for the menu seat's next read.</summary>
     public void TurnWheel(int steps) => _wheel += steps;
 
@@ -133,7 +139,8 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
             });
         var host = new MenuHost(registry, _audio, exit);
         host.Availability = OriginalAvailable;
-        host.Held = () => stamp.DesktopModeNotice?.Visible == true;
+        host.Held = () => stamp.DesktopModeNotice?.Visible == true || Painting();
+        var painter = PaintEditor();
         host.Features.Add(new FreeFlightFeature());
         // The courses a launch would read, so the menu offers no course the flight cannot find and
         // greys the planes the flight would refuse.
@@ -162,6 +169,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         // reads no saved options and no player's saves.
         host.Features.Add(new HangarFeature(strings, StockAirframes.Node, () => StockLoadouts.Load(), at.Data.Zrdr)
         {
+            PaintEditor = painter,
             OriginalSaves = () => spec.Det ? System.Array.Empty<System.Collections.Generic.IReadOnlyList<string>>()
                 : CustomPlaneRecord.FindSaves(new[] { Extraction.RememberedInstall.Get(), paths().Game?.Location, Extraction.InstallLocator.Registered() }),
         });
@@ -174,8 +182,8 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         { Data = at.Data });
         // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
         host.Features.Add(UI.Menu.Original.OriginalLogbookScreen.IsAid(cli.Kind.MenuStartScreen)
-            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load(), () => CareerWeather.Load(), names: () => AceNames.Load())
-            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load(), weather: () => CareerWeather.Load(), names: () => AceNames.Load()));
+            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load(), () => CareerWeather.Load(), names: () => AceNames.Load()) { PaintEditor = painter }
+            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load(), weather: () => CareerWeather.Load(), names: () => AceNames.Load()) { PaintEditor = painter });
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split
         // off to the profile files. A reset takes them from the stick defaults. Injected so the
         // feature stays engine-free for a suite.

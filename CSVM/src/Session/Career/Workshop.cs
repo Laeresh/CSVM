@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Mech3;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -475,7 +476,7 @@ public sealed class Workshop
             _career.Market.BuyPrice(Math.Max(0, count - had) * HangarEconomy.HardpointCost));
     }
 
-    /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern, colours and shades) onto
+    /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern or paint job, colours and shades) onto
     /// every other plane of the gang (wingmen-market decision 13). Decals stay each plane's own; a plane whose airframe
     /// cannot wear the pattern keeps its own and takes the colours. No gang livery is kept, so a plane
     /// that joins later arrives in its own paint. Every plane, the source too, leaves its shipped skins
@@ -494,11 +495,13 @@ public sealed class Workshop
             plane.ShippedSkins = false;
         }
 
+        string? job = PaintJobs.Current.Covering(from.PaintJob, from.FlownNode(ModPlanes.Current));
         foreach (var to in others)
         {
-            if (HangarPaintTables.Default.Available(from.PaintPattern, to.Airframe))
+            if (job != null ? PaintJobs.Current.Covering(job, to.FlownNode(ModPlanes.Current)) != null
+                : HangarPaintTables.Default.Available(from.PaintPattern, to.Airframe))
             {
-                to.PaintPattern = from.PaintPattern;
+                (to.PaintPattern, to.PaintJob) = (from.PaintPattern, job);
             }
 
             from.PaintColours.CopyTo(to.PaintColours, 0);

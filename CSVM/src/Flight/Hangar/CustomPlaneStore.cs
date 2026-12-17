@@ -123,6 +123,12 @@ public sealed class CustomPlaneStore
             WriteInts(w, "shades", def.PaintShades);
             WriteInts(w, "decals", new[] { def.NoseDecal, def.TailDecal, def.WingDecal });
 
+            // Beside the pattern it is worn over, so a reader that does not know it paints that pattern.
+            if (def.PaintJob != null)
+            {
+                w.WriteString("job", def.PaintJob);
+            }
+
             // Written only when a slot wears its own picture, so every other plane's file is unchanged.
             if (Array.Exists(def.CustomDecals, d => d != null))
             {
@@ -251,6 +257,7 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
                     ReadCustomDecals(def, paint);
+                    def.PaintJob = paint.TryGetProperty("job", out var job) && job.ValueKind == JsonValueKind.String ? job.GetString() : null;
                 }
             }
 

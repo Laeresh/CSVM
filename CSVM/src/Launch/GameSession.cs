@@ -1021,7 +1021,7 @@ public partial class GameSession : Node3D
         GC.Collect();
         _startup?.EndBuild();
         InSession = true;
-        _wire.HoldStart(_clock);
+        _wire.HoldStart(_clock, _flightRoster);
         LoadProgress.Report(LoadStep.Finished);
         return true;
     }
@@ -2840,7 +2840,8 @@ public partial class GameSession : Node3D
         {
             // A client's hull wears its employer's colours, a raid's transport its owner's, the contract's target.
             string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
-            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, Session.Career.Factions.Shipped.Of(owner), _sessionTextures, _career.Contract.Seed);
+            var factions = Session.Career.Factions.Shipped;
+            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, factions.Of(owner) is { } flies ? flies with { Paint = factions.PaintOf(owner) } : null, _sessionTextures, _career.Contract.Seed);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
 

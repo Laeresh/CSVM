@@ -115,9 +115,12 @@ PNG and JPG files in `Mods/Decals/` beside the game files are your own decals: t
 picker lists them after the stock ones, cut to a square at 256x256. In multiplayer they reach other
 players only where the host ticks Allow Custom Decals, and nobody checks them: share only pictures you
 have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
-stock decals.
+stock decals and without their paint jobs.
+Paint jobs go in `Mods/Paint/`, and the hangar lists them beside the original's patterns. The
+[plane painter](docs/guides/plane-painter.md) makes them.
 
-**Editors.** [`docs/guides/`](docs/guides/) walks through CSVM's editors: air race courses
+**Editors.** [`docs/guides/`](docs/guides/) walks through CSVM's editors: your own paint jobs
+(the Edit button on the hangar's Paint tab, or `--paint-editor`), air race courses
 (`--course-edit=`), career scenarios (`--scenario-editor`) and, from a source checkout, the career
 factions' paint (`scripts/livery-editor.html`).
 
@@ -201,6 +204,7 @@ with, endorsed by, or sponsored by Microsoft or Zipper Interactive.
 
 ## Credits
 
+- **Plane painter**: the idea and the prototype are by p3r3gr1ne.
 - **Air race gate models**: the zeppelin ring and the chequered tower gate are by
   unknown.skymaster (Discord: @unknown.skymaster). The sources are in
   `CSVM/data/race_gate_models/source/`.

@@ -7,6 +7,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -52,6 +53,9 @@ internal sealed class HumanFlightAdapter
     // What each rig is flying now, by rig index: a swap replaces the entry. The mission-script
     // hand-over gives wingman_4 the aeroplane the player is LEAVING, and nothing else records it.
     private readonly Dictionary<int, FlyingAirframe> _flying = new();
+
+    // The seats whose paint job had not arrived when their plane was built.
+    private readonly Dictionary<int, (PlaneBuilder Builder, FlightController Controller, CustomPlaneDef Plane, string Node)> _late = new();
 
     // Every player's start, resolved in one call (see Assemble).
     private IReadOnlyList<FlightStart>? _starts;
@@ -140,6 +144,22 @@ internal sealed class HumanFlightAdapter
     public FlyingAirframe? Flying(int rigIndex) =>
         _flying.TryGetValue(rigIndex, out var flying) ? flying : null;
 
+    /// <summary>Repaints each plane whose paint job has arrived since it was built, and answers the jobs
+    /// still missing, by seat.</summary>
+    public IReadOnlyList<(int Seat, string Hash)> WearArrivedPaint()
+    {
+        foreach (var (pi, (builder, controller, plane, node)) in _late.Where(l => ReceivedPaint.Current.Has(l.Value.Plane.PaintHash!)).ToList())
+        {
+            _late.Remove(pi);
+            var scheme = CustomPlaneBuild.PaintOn(plane, node);
+            builder.Repaint(scheme);
+            (controller.Presentation.Scheme, controller.Presentation.Painter) = (scheme, builder.Painter);
+            Log.Info("world", $"[paint] {TagOf(pi)}{node} wears its paint job {plane.PaintHash![..8]}, which arrived after the build");
+        }
+
+        return _late.Select(l => (l.Key, l.Value.Plane.PaintHash!)).ToList();
+    }
+
     /// <summary>Builds player <paramref name="pi"/>'s aircraft into <paramref name="rig"/> and
     /// adds it to the session world. Call once per rig in ascending player order (see the class
     /// note on the shared rng streams). <paramref name="swap"/> is a mid-mission airframe swap
@@ -206,17 +226,21 @@ internal sealed class HumanFlightAdapter
                 ?? (militia is { Name: not Mech3.InstantAction.PlayerMilitia } && !_liveries.PaintRequested
                     ? (militiaPattern == null ? null : _liveries.CatalogScheme(_aircraft.Zrdr, militiaPattern))
                     : custom != null && !_liveries.PaintRequested
-                    ? Flight.Hangar.CustomPlaneBuild.PaintFor(custom, Flight.Hangar.CustomPlaneBuild.PatternName(custom.PaintPattern))
+                    ? Flight.Hangar.CustomPlaneBuild.PaintOn(custom, planeName)
                     : _liveries.SchemeFor(pi, _aircraft.Zrdr, _aircraft.PaintRng,
-                        _liveries.PatternsForPlane(_aircraft.PlanesGamez, planeName)));
+                        _liveries.PatternsForPlane(_aircraft.PlanesGamez, planeName), plane: planeName));
         _flying[pi] = new FlyingAirframe(planeName, scheme);
         // The stereo interior's per-plane scale goes on the mount before XrCockpit captures it.
         bool xrInterior = _policy.XrInterior && !paneless;
         var vrCockpit = xrInterior ? _policy.XrCockpits.For(planeName) : VrCockpit.Default;
         bool ghostSelf = _policy.DebugRaceGhost && !paneless;
+        bool paintOwed = custom?.PaintHash is { } hash && !_liveries.PaintRequested && !ReceivedPaint.Current.Has(hash);
         var planeBuilder = new PlaneBuilder(_aircraft.PlanesGamez, _aircraft.Textures, spinningProps: true,
             scheme: scheme, patterns: _liveries.Patterns, cockpitInterior: true, dockingHook: true,
-            raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor);
+            raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
+        {
+            ReserveCopies = paintOwed,
+        };
         var planeModel = planeBuilder.Build(planeName);
         var bodyCockpit = planeBuilder.Cockpit;
         // ponytail: none under the stereo path, whose lift draws the copies' flat shaders at the world
@@ -581,6 +605,12 @@ internal sealed class HumanFlightAdapter
         controller.PilotName = seat is not { Callsign.Length: > 0 } ? null
             : seat.Unnamed ? _aircraft.WeaponMessages?.Get(HudMessages.UnknownKey) ?? HudMessages.UnknownKey
             : seat.Callsign;
+        _late.Remove(pi);
+        if (paintOwed)
+        {
+            _late[pi] = (planeBuilder, controller, custom!, planeName);
+        }
+
         rig.Controller = controller;
         _worldRoot.AddChild(controller);
         // ⚠ Hide a remote seat's pilot HUD the frame it enters the tree. A human-piloted rig

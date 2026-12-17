@@ -693,7 +693,7 @@ public sealed class CampaignDirector
         static RosterSpawnPlan Seated(RosterSpawnPlan planned, CareerSeatSpec seat) => planned with
         {
             Build = seat.Build,
-            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern)),
+            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, planned.PlaneNode),
             Skills = seat.Pilot is { } pilot ? Career.CareerSorties.SkillsOf(pilot, Career.CareerTunes.Default) : planned.Skills,
             Nitro = CustomPlaneBuild.HasNitrous(seat.Build),
         };

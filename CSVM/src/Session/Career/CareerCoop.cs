@@ -575,6 +575,9 @@ public static class CareerCoop
         return seats.EnumerateArray().Select(s =>
         {
             var build = CustomPlaneStore.Deserialize(s.GetProperty("build").GetRawText()) ?? throw new FormatException("a seat's build does not read");
+
+            // A job of the same id here may hold other paint, so the seat flies its pattern.
+            build.PaintJob = null;
             LoadoutChoice? fit = null;
             if (s.TryGetProperty("fit", out var f))
             {

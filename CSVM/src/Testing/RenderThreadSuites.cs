@@ -19,7 +19,7 @@ internal static class RenderThreadSuites
         "The project draws on Godot's separate render thread; the measured render CPU and GPU times "
         + "read off the frame path equal a synchronous read once the render thread has caught up; a "
         + "pane read back through the rendering device lands the same pixels a synchronous read "
-        + "answers; a texture replaced many times over, its source bytes refilled after every "
+        + "answers; the window takes no new size while the render thread is in the middle of its work; a texture replaced many times over, its source bytes refilled after every "
         + "upload, holds the last picture uploaded; and a geometry subtree copied without "
         + "Duplicate() keeps its names, transforms, mesh, surface material, metadata and children")]
     internal static void RenderThreadHandoffs(TestContext ctx)
@@ -59,6 +59,7 @@ internal static class RenderThreadSuites
             pane.Free();
         }
 
+        TheWindowWaitsForTheFrame(ctx);
         UploadsKeepTheirOwnPicture(ctx);
         CopiesAGeometrySubtree(ctx);
     }
@@ -154,6 +155,36 @@ internal static class RenderThreadSuites
         ctx.Check(direct != null && direct.GetFormat() == landed.GetFormat()
             && direct.GetData().AsSpan().SequenceEqual(landed.GetData()),
             $"the landed frame is the one a synchronous read answers");
+    }
+
+    // Able to fail: without WindowResizeGuard the second read answers the new width. Drawn at that width, the old image
+    // loses the device.
+    private static void TheWindowWaitsForTheFrame(TestContext ctx)
+    {
+        if (!OperatingSystem.IsWindows() || RenderingServer.IsOnRenderThread())
+        {
+            ctx.Note($"the window's size is not checked: not on Windows, or one thread draws and takes the messages");
+            return;
+        }
+
+        var window = ctx.Host.GetWindow();
+        var size = window.Size;
+        var device = RenderingServer.GetRenderingDevice();
+        using var started = new ManualResetEventSlim(false);
+        int before = 0, after = 0;
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        {
+            before = device.ScreenGetWidth();
+            started.Set();
+            Thread.Sleep(100);
+            after = device.ScreenGetWidth();
+        }));
+        bool ran = started.Wait(TimeSpan.FromSeconds(5));
+        window.Size = size + new Vector2I(64, 0);
+        RenderingServer.ForceSync();
+        int grown = device.ScreenGetWidth();
+        window.Size = size;
+        ctx.Check(ran && before == after && grown == before + 64, $"a window that grows waits for the render thread width={before}/{after} then {grown}");
     }
 
     // Able to fail: an upload reusing one Image lets a later refill reach an earlier update. A

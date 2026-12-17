@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -27,6 +28,10 @@ public sealed partial class LiveryLab : Node
     // per plane (the Fury has four, the Balmoral two). Stepping is over this, not the
     // vehicle.json catalog, because a pattern the plane lacks would paint nothing.
     private readonly IReadOnlyList<string> _patterns;
+    // The names of the paint jobs that cover the plane (PaintJobs.Named), the player's before the shipped. They are stepped
+    // after the patterns, and _patternIndex runs on over all of them.
+    private readonly IReadOnlyList<string> _jobs;
+    private readonly string _plane;
     private readonly TextureArchive _textures;
     private readonly RandomNumberGenerator _rng = new();
     private readonly ColorRect[] _swatches = new ColorRect[3];
@@ -45,8 +50,10 @@ public sealed partial class LiveryLab : Node
     private bool _suppressCallbacks; // set while rewriting widgets from a scheme change
 
     public LiveryLab(PlaneBuilder builder, IReadOnlyList<PaintScheme> catalog,
-        TextureArchive textures, PaintScheme? initial, IReadOnlyList<string>? patterns = null)
+        TextureArchive textures, PaintScheme? initial, IReadOnlyList<string>? patterns = null, string plane = "")
     {
+        _plane = plane;
+        _jobs = PaintJobs.Current.For(plane).Concat(PaintJobs.Shipped.For(plane).Select(id => PaintJobs.ShippedPrefix + id)).ToList();
         _builder = builder;
         _catalog = catalog;
         _patterns = patterns ?? Array.Empty<string>();
@@ -64,6 +71,11 @@ public sealed partial class LiveryLab : Node
     /// widget sync, not just the layout. Same role as --debug-scoreboard / --debug-join.</summary>
     public bool DebugShow { get; init; }
     public int DebugPatternSteps { get; init; }
+
+    private int PaintCount => _patterns.Count + _jobs.Count;
+
+    // The stepped paint job's id, or null on a pattern.
+    private string? Job => _patternIndex >= _patterns.Count ? _jobs[_patternIndex - _patterns.Count] : null;
 
     public override void _Ready()
     {
@@ -94,6 +106,12 @@ public sealed partial class LiveryLab : Node
     private static string Rgb(Color c) =>
         $"{Mathf.RoundToInt(c.R * 255f)},{Mathf.RoundToInt(c.G * 255f)},{Mathf.RoundToInt(c.B * 255f)}";
 
+    private static string JobName(string name)
+    {
+        var (jobs, id) = PaintJobs.Named(name);
+        return jobs.Jobs[id].Name;
+    }
+
     private static Button StepButton(string text, Action pressed)
     {
         var b = new Button { Text = text, CustomMinimumSize = new Vector2(28, 0) };
@@ -114,6 +132,12 @@ public sealed partial class LiveryLab : Node
     // either spelling, vehicle.json says `player_fortune`, the archive folder is `FORTUNE`.
     private int IndexOfPattern(PaintScheme scheme)
     {
+        if (scheme.PaintJob is { } job)
+        {
+            int at = _jobs.ToList().IndexOf(job);
+            return at < 0 ? -1 : _patterns.Count + at;
+        }
+
         for (int i = 0; i < _patterns.Count; i++)
             if (string.Equals(_patterns[i], scheme.Pattern, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(_patterns[i], scheme.FolderName, StringComparison.OrdinalIgnoreCase))
@@ -141,9 +165,9 @@ public sealed partial class LiveryLab : Node
     // ones, since there is nothing canonical to load.
     private void SelectPattern(int delta)
     {
-        if (_patterns.Count == 0)
+        if (PaintCount == 0)
             return;
-        _patternIndex = Mathf.PosMod(_patternIndex + delta, _patterns.Count);
+        _patternIndex = Mathf.PosMod(_patternIndex + delta, PaintCount);
         LoadSquadronLivery();
     }
 
@@ -152,8 +176,15 @@ public sealed partial class LiveryLab : Node
     // which is how you get back to canonical after dragging the RGB sliders.
     private void LoadSquadronLivery()
     {
-        if (_patternIndex < 0 || _patternIndex >= _patterns.Count)
+        if (_patternIndex < 0 || _patternIndex >= PaintCount)
             return;
+        if (Job is { } job)
+        {
+            _scheme = JobLivery(job);
+            Apply();
+            return;
+        }
+
         var folder = _patterns[_patternIndex];
         var src = CatalogFor(folder);
         _scheme = new PaintScheme
@@ -169,6 +200,13 @@ public sealed partial class LiveryLab : Node
             WingDecal = src?.WingDecal ?? _scheme?.WingDecal ?? 7,
         };
         Apply();
+    }
+
+    // A paint job in its own colours and decals, over Fortune's as --paint=job: dresses it.
+    private PaintScheme JobLivery(string name)
+    {
+        var (jobs, id) = PaintJobs.Named(name);
+        return jobs.WearItsOwn((CatalogFor("FORTUNE") ?? new PaintScheme { Pattern = "FORTUNE" }).Copy(), id, _plane);
     }
 
     private void SetColor(int slot, Color c)
@@ -236,7 +274,7 @@ public sealed partial class LiveryLab : Node
         _paintedToggle.ButtonPressed = painted;
         _patternLabel.Text = !painted
             ? "unpainted (shipped skin)"
-            : $"{_scheme!.Label}{(_patternIndex >= 0 ? $"   [{_patternIndex + 1}/{_patterns.Count}]" : "   (not for this plane)")}";
+            : $"{(Job is { } id ? JobName(id) : _scheme!.Label)}{(_patternIndex >= 0 ? $"   [{_patternIndex + 1}/{PaintCount}]" : "   (not for this plane)")}";
 
         for (int slot = 0; slot < 3; slot++)
         {
@@ -269,11 +307,12 @@ public sealed partial class LiveryLab : Node
         // _patternIndex indexes THIS AIRCRAFT's pattern list, not the vehicle.json catalog,
         // different lists, different lengths. Resolve the catalog entry by name.
         bool clean = _patternIndex >= 0
-            && CatalogFor(_patterns[_patternIndex]) is { } canonical
+            && (Job is { } job ? JobLivery(job) : CatalogFor(_patterns[_patternIndex])) is { } canonical
             && SameAs(canonical, s);
+        string name = Job is { } id ? $"\"--paint={PaintJobs.Prefix}{id}\"" : $"--paint={s.Pattern}";
         if (clean)
-            return $"--paint={s.Pattern}";
-        string pattern = _patternIndex >= 0 ? $"--paint={s.Pattern} " : "";
+            return name;
+        string pattern = _patternIndex >= 0 ? name + " " : "";
         return pattern
             + $"--paint-color={Rgb(s.Color1)}/{Rgb(s.Color2)}/{Rgb(s.Color3)} "
             + $"--paint-decal={s.NoseDecal},{s.TailDecal},{s.WingDecal}";

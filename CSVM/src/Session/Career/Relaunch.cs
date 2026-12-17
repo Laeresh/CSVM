@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.Utils;
 
@@ -41,6 +43,7 @@ internal sealed class Relaunch
         _seat = seat;
         _post = post;
         Spares = seats.Skip(1 + wingmanSeats).Where(s => s.Guest == null).ToList();
+        PrepareSpares();
     }
 
     /// <summary>The seat whose flier a relaunch puts in a spare: the captain's, or on a co-op guest's machine its own.</summary>
@@ -80,6 +83,8 @@ internal sealed class Relaunch
 
             return false;
         }
+
+        PrepareSpares();
 
         // Held whole, so the seat's own respawn stays refused while the offer stands.
         wreck.ControlHold = FlightControlHold.All;
@@ -179,6 +184,16 @@ internal sealed class Relaunch
         var outcome = Hands.InjuryOf(roll, bailed, heavy, captain, tunes);
         Log.Info("core", $"career: plane {seat.Plane}'s flier rolls {outcome} at the down ({(bailed ? "bailed" : "rode it down")}{(heavy ? ", shot to pieces" : "")})");
         return outcome;
+    }
+
+    // A spare is built in flight, so its paint job's skins are made ahead at the launch. The offer asks again,
+    // since the kept ones may have been dropped between.
+    private void PrepareSpares()
+    {
+        foreach (var spare in Spares)
+        {
+            _ = PaintJobs.Current.Prepare(spare.Build.PaintJob, StockAirframes.Node(spare.Build.Airframe));
+        }
     }
 }
 

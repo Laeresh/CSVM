@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Net;
 
@@ -57,6 +58,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly Dictionary<int, NetPlaneBuild?[]> _pickBuilds = new();
     private readonly Dictionary<int, NetPlaneBuild?> _seatBuilds = new();
     private readonly NetDecalInbox _decals = new();
+    private readonly NetPaintShare _paint;
     private readonly List<int> _unpicked = new();
     private readonly List<CoopHangarMessage?> _hangar = new();
     private readonly Dictionary<(byte Chapter, int Node), CoopPersistMessage> _persisted = new();
@@ -68,7 +70,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<int> _deafToCallOff = new();
 
     // Wide enough for the widest lobby message, a course at its limit.
-    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize), PlaneDecalMessage.MaxSize)];
+    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize), Math.Max(PlaneDecalMessage.MaxSize, PaintPartMessage.MaxSize))];
 
     // Whether this end was handed its own mods, a host's. It then never takes a peer's set, so no
     // guest can push one through it.
@@ -101,6 +103,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         Mods = mods ?? NetModSet.None;
         _hostPassword = hostPassword ?? "";
         _joinPassword = joinPassword;
+        _paint = new NetPaintShare(this);
         _inner.Bind(this);
     }
 
@@ -186,6 +189,15 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
 
     /// <summary>The Dogfight host's latest plane rules, or null while none has arrived.</summary>
     public LobbyPlaneRulesMessage? PlaneRules { get; private set; }
+
+    /// <summary>The plane rules this end hands out as a Dogfight host, null on a guest and in co-op.</summary>
+    public LobbyPlaneRulesMessage? HostRules { get; set; }
+
+    /// <summary>The peer <see cref="PlaneRules"/> came from.</summary>
+    public int RulesFrom { get; private set; } = NetSession.NoPeer;
+
+    /// <summary>The paint jobs crossing this lobby.</summary>
+    public NetPaintShare Paint => _paint;
 
     /// <summary>The campaign wingman's aeroplane as the co-op host last launched it, or null while
     /// no host has named one. Every launch names it again before its opener.</summary>
@@ -337,6 +349,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     public NetPlaneBuild? BuildAt(int peer, int local) =>
         _pickBuilds.TryGetValue(peer, out var builds) && local >= 0 && local < builds.Length ? builds[local] : null;
 
+    /// <summary>The paint jobs the planes <paramref name="peer"/> picked wear, by hash.</summary>
+    public IReadOnlyList<string> PaintOf(int peer) => _pickBuilds.TryGetValue(peer, out var builds)
+        ? builds.Select(b => b?.PaintJob).OfType<string>().ToList() : Array.Empty<string>();
+
     /// <summary>Hands <paramref name="advert"/> to every peer now and to every peer that connects
     /// later. Sent only when it differs from the last one, so a board may call this every frame.
     /// </summary>
@@ -367,6 +383,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _boundFlow = Flow;
         _flightOver = false;
         _startCalledOff = false;
+        _paint.InFlight = false;
         _bound.Clear();
         _bound.AddRange(AllPeers);
         foreach (int peer in new List<int>(_bound))
@@ -388,6 +405,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     public void Unbind()
     {
         _listener = null;
+        _paint.InFlight = false;
         _bound.Clear();
         if (!_flightOver)
         {
@@ -457,15 +475,15 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
 
     /// <summary>Sends one lobby message to <paramref name="peer"/>, outside any session.</summary>
     /// <typeparam name="T">The message being sent.</typeparam>
-    public void Tell<T>(int peer, in T message)
+    public void Tell<T>(int peer, in T message, int channel = NetChannels.Events)
         where T : struct, INetMessage<T>
     {
         int length = message.Write(_scratch);
-        _inner.Send(peer, _scratch.AsSpan(0, length), T.Reliability);
+        _inner.Send(peer, _scratch.AsSpan(0, length), T.Reliability, channel);
     }
 
     /// <summary>Sends <paramref name="build"/> under <paramref name="seat"/> to <paramref name="peer"/>,
-    /// each custom decal's parts first, so the build arrives wearing them.</summary>
+    /// each custom decal's parts and its paint job's hash first, so the build arrives wearing them.</summary>
     public void TellBuild(int peer, byte seat, NetPlaneBuild? build)
     {
         for (int slot = 0; build != null && slot < NetPlaneBuild.PaintSlots; slot++)
@@ -477,6 +495,18 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
                     Tell(peer, part);
                 }
             }
+        }
+
+        string? paint = _paint.Tells(peer) ? build?.PaintJob : null;
+        if (paint != null)
+        {
+            Tell(peer, new PlanePaintMessage(seat, paint));
+        }
+
+        // A guest offers a job only once the host heard which seat wears it, or the host drops the offer.
+        if (PlaneBuildMessage.LocalOf(seat) is >= 0 and var local)
+        {
+            _paint.Wear(local, paint);
         }
 
         Tell(peer, new PlaneBuildMessage(seat, build));
@@ -504,6 +534,8 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
                 TurnAway(peer, NetCloseReason.WrongPassword);
             }
         }
+
+        _paint.Step(dt);
     }
 
     /// <summary>The address <paramref name="peer"/> reached this end from, or null when the carrier
@@ -728,6 +760,11 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
+        if (_paint.Take(peer, payload))
+        {
+            return false;
+        }
+
         if (PlaneBuildMessage.TryRead(payload, out var built))
         {
             TakeBuild(peer, built);
@@ -906,6 +943,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (LobbyPlaneRulesMessage.TryRead(payload, out var rules))
         {
             PlaneRules = rules;
+            RulesFrom = peer;
             return true;
         }
 
@@ -1008,6 +1046,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _careerRequests.RemoveAll(r => r.Peer == peer);
         _pickBuilds.Remove(peer);
         _decals.Forget(peer);
+        _paint.Forget(peer);
     }
 
     // A guest's own build goes with its seat's pick, by peer and place. A host's build names a seat
@@ -1017,6 +1056,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (built.Build is { } build)
         {
             _decals.Dress(peer, built.Seat, build);
+            build.PaintJob = _paint.NameOf(peer, built.Seat);
         }
 
         int local = PlaneBuildMessage.LocalOf(built.Seat);

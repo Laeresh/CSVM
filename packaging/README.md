@@ -201,6 +201,9 @@ set a deadzone, fly two sticks together, or stop a keypad being read as a stick,
 <https://github.com/Laeresh/CSVM/blob/main/docs/stick-profiles.md>, which links an example
 file that binds every action.
 
+Paint jobs you make or are given sit in `Mods\Paint` in this folder. Edit on the hangar's Paint tab opens the
+editor for them, and <https://github.com/Laeresh/CSVM/blob/main/docs/guides/plane-painter.md> is its guide.
+
 ## What else is in this folder
 
 - `CSVM.exe` and the `data_CSVM_windows_x86_64` folder beside it are the engine. They

@@ -273,6 +273,8 @@ Use the targeted/quick development loop above, then verify landed code with the 
 **`.\scripts\RunTests.ps1`**;
 
 
+The plane painter is in (`--paint-editor`, or Edit on the hangar's paint tab): [`docs/guides/plane-painter.md`](docs/guides/plane-painter.md) is the players' guide, [`docs/formats/paint-jobs.md`](docs/formats/paint-jobs.md) the format. The idea and the prototype are by p3r3gr1ne.
+
 Generated worlds: the desert, island, plains and Appalachia biomes are in (`--stage=generated:<biome>,<seed>`); [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. PLAN-appalachia-biome is closed: its at-the-controls checks are #626, the dam is #618 and the tunnel and viaduct cosmetics are #617.
 
 Career mode phases 1 to 5 are closed (PLAN-career-loop, PLAN-career-wingmen-market, PLAN-career-zeppelin-travel, PLAN-career-full-board and PLAN-career-living-sky); their at-the-controls checks are PLAN-career-logbook E54's batch. In progress: [`docs/PLAN-career-logbook.md`](docs/PLAN-career-logbook.md), the career's screens redrawn at 16:9 in the chart-table design. Next: [`docs/PLAN-career-legends-coop.md`](docs/PLAN-career-legends-coop.md), career mode phase 6 (the Legends acts, co-op guests, the career options and Ironman), written and not started. Trains on the generated rails (#496, PLAN-trains) are closed: the train defence and train attack jobs on the railed biomes; the train rescue job is #604. Authored scenarios are in: [`docs/guides/scenario-editor.md`](docs/guides/scenario-editor.md) is how to make one (`--scenario-editor`).
