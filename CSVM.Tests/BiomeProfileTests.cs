@@ -292,8 +292,9 @@ public class BiomeProfileTests
     }
 
     /// <summary>Every generated biome reads its lighting and cloud shadow tunes from files of its own, never from the
-    /// shared tables. A biome naming no state starts as a copy of the chapter it borrows. Appalachia's state is a
-    /// weather file of its own: one zone, no whiteout band, a cloud layer, a zenith and a light facing its sun.</summary>
+    /// shared tables. A biome naming no state starts as a copy of the chapter it borrows. Appalachia's and the islands'
+    /// states are weather files of their own. Each has one zone, no whiteout band, a cloud layer, a zenith and a light
+    /// facing its sun.</summary>
     [Fact]
     public void EveryBiomeReadsItsSkyFromItsOwnFiles()
     {
@@ -333,29 +334,34 @@ public class BiomeProfileTests
         Assert.Equal(("C2", "afternoon", "AFTERNOON"), (own.Chapter, own.Sky, own.SkyMission));
         Assert.Equal(BiomeProfile.SkyTime.Day, own.SkyTime);
         Assert.Equal(new[] { ("afternoon", BiomeProfile.SkyTime.Day), ("mist", BiomeProfile.SkyTime.Dawn), ("dusk", BiomeProfile.SkyTime.Dusk), ("night", BiomeProfile.SkyTime.Night) },
-            BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States).Select(s => (s.Name, s.Time)));
-        foreach (string state in BiomeProfile.Named("appalachia")!.Sky.States.Select(s => s.Name))
+            BiomeProfile.Named("appalachia")!.Sky.States.Select(s => (s.Name, s.Time)));
+        Assert.Equal(new[] { ("day", BiomeProfile.SkyTime.Day), ("dawn", BiomeProfile.SkyTime.Dawn), ("dusk", BiomeProfile.SkyTime.Dusk), ("night", BiomeProfile.SkyTime.Night) },
+            BiomeProfile.Named("islands")!.Sky.States.Select(s => (s.Name, s.Time)));
+        var isles = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
+        Assert.Equal(("C3", "day", "DAY"), (isles.Chapter, isles.Sky, isles.SkyMission));
+        foreach (var (biome, state, time) in new[] { "appalachia", "islands" }.SelectMany(b => BiomeProfile.Named(b)!.Sky.States.Select(s => (b, s.Name, s.Time))))
         {
-            var weather = WeatherState.Load(BiomeSky.Weather("appalachia", state))!;
+            var weather = WeatherState.Load(BiomeSky.Weather(biome, state))!;
             Assert.Equal(new[] { "zone1" }, weather.ZoneNames);
             Assert.False(weather.HasCloudBand);
             Assert.NotNull(weather.Zenith);
             var zone = weather.Zone("zone1");
             Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
             // Night's fog is dark enough for the shaders' own fog-colour night test, every other time's bright enough not to be.
-            Assert.Equal(BiomeProfile.Named("appalachia")!.Sky.States.Single(s => s.Name == state).Time == BiomeProfile.SkyTime.Night, WeatherRig.IsNightZone(zone));
+            Assert.Equal(time == BiomeProfile.SkyTime.Night, WeatherRig.IsNightZone(zone));
             var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));
             Assert.Equal(zone.SunOrientation.X, facing.X, 4);
             Assert.Equal(1f, Mathf.Cos(zone.SunOrientation.Y - facing.Y), 4);
-            // Only the mist names a valley mist; its top stands over the river's median level, and no river draws none.
-            Assert.Equal(state == "mist", weather.ValleyMist != null);
+            // Only Appalachia's mist names a valley mist; its top stands over the river's median level, and no river draws none.
+            bool misty = biome == "appalachia" && state == "mist";
+            Assert.Equal(misty, weather.ValleyMist != null);
             var river = new GeneratedLines.Line(0, GeneratedLines.LineKind.River, new[] { 100f, 140f, 120f }.Select(w => new GeneratedLines.LinePoint(Vector2.Zero, w, 80f, Vector2.Right, 0f, w - 2f, false)).ToList(), -1, 0f);
             var mist = BiomeSky.Mist(weather, river);
             Assert.Equal(weather.ValleyMist is { } m ? new Vector4(120f + m.X, m.Y, 3f / m.Z, m.W) : Vector4.Zero, mist);
             Assert.Equal(Vector4.Zero, BiomeSky.Mist(weather, null));
             // The mist's floor layer thickens from its top over the same median level down to the river.
             var floor = weather.ValleyMistFloor;
-            Assert.Equal(state == "mist", floor.Y > 0f);
+            Assert.Equal(misty, floor.Y > 0f);
             Assert.Equal(floor.Y > 0f ? new Vector4(120f + floor.X, floor.X, floor.Y, 0f) : Vector4.Zero, BiomeSky.MistFloor(weather, river));
             Assert.Equal(Vector4.Zero, BiomeSky.MistFloor(weather, null));
         }
@@ -398,8 +404,8 @@ public class BiomeProfileTests
         var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
         Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));
 
-        // A plain stage over a biome whose dawn is listed first flies the default day. Islands lists no sky of its own,
-        // so no other test reads the one put in here.
+        // A plain stage over a biome whose dawn is listed first flies the default day. The islands' own sky comes back
+        // in the finally, so no other test reads the one put in here.
         var islands = BiomeProfile.Named("islands")!;
         try
         {
@@ -437,7 +443,7 @@ public class BiomeProfileTests
         }
     }
 
-    /// <summary>A career sortie over Appalachia rolls each of its four states on about a quarter of its contract seeds. A seed
+    /// <summary>A career sortie over Appalachia or the islands rolls each of its four states on about a quarter of its contract seeds. A seed
     /// rolls one state every time. A sortie over a chapter or another biome flies no state of its own, so it keeps the
     /// chapter weather its contract rolls.</summary>
     [Fact]
@@ -447,10 +453,14 @@ public class BiomeProfileTests
         SessionSpec Sortie(ulong seed, string? biome) => SessionSpec.FromCareer(cli, biome == null ? "C2" : BiomeProfile.Named(biome)!.Chapter,
             new CareerSortieSpec((int)CSVM.Session.Career.JobType.Patrol, 1, seed, 0, Generated: biome == null ? null : new GeneratedStage(biome, 1, false)),
             new[] { "player_bhawk" });
-        var rolled = Enumerable.Range(1, 400).Select(s => Sortie((ulong)s * 7919UL, "appalachia").World.Sky).ToList();
-        Assert.All(BiomeProfile.Named("appalachia")!.Sky.States, state => Assert.InRange(rolled.Count(s => s == state.Name), 70, 130));
-        Assert.Equal(rolled[17], Sortie(18UL * 7919UL, "appalachia").World.Sky);
-        foreach (string? other in new[] { null, "plains", "desert", "islands" })
+        foreach (string biome in new[] { "appalachia", "islands" })
+        {
+            var rolled = Enumerable.Range(1, 400).Select(s => Sortie((ulong)s * 7919UL, biome).World.Sky).ToList();
+            Assert.All(BiomeProfile.Named(biome)!.Sky.States, state => Assert.InRange(rolled.Count(s => s == state.Name), 70, 130));
+            Assert.Equal(rolled[17], Sortie(18UL * 7919UL, biome).World.Sky);
+        }
+
+        foreach (string? other in new[] { null, "plains", "desert" })
         {
             Assert.All(Enumerable.Range(1, 50), s => Assert.Null(Sortie((ulong)s, other).World.Sky));
         }

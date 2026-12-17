@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the other three biomes
 
 7. ☐ The desert's four skies
-8. ☐ The islands' four skies
+8. ☑ The islands' four skies
 9. ☐ The Plains' four skies, with windows and street lights
 10. ☐ The second look verdict
 
@@ -469,7 +469,41 @@ with no `VALLEY_MIST`.
 **⚠ Traps.** The biome has no towns, so nothing on the ground is lit at night. The moonlight alone must
 show the mesas.
 
-## B8 ☐ The islands' four skies
+## B8 ☑ The islands' four skies
+
+**Landed.** `islands_profile.json` lists `day` (day, first, so a plain stage flies it), `dawn`, `dusk` and `night`, each
+a weather file `islands_<state>_weather.zrd.json` with a cloud layer at 1500 to 2500 m. Day keeps the borrowed C3 sun's
+bearing of 135 and raises it to 35 degrees, under a blue haze (190, 212, 232) and a deep zenith, fog 900 to 7000 m in
+place of C3's grey 1000 to 4500 m. Dawn is clear, with no `VALLEY_MIST`: the sun 8 degrees up at bearing 75, gold
+(255, 214, 172), a pink haze (232, 200, 196), fog 500 to 7000 m, Original's world light 0.83. Dusk: the sun 6 degrees up
+at bearing 255, orange (255, 160, 100), an orange haze (232, 144, 112) under a magenta-violet zenith (96, 56, 128),
+fog 500 to 7000 m, `SUNLIGHT_DIFFUSE` 0.8 and `SUNLIGHT_AMBIENT` 0.35, so Original's world light is 0.72. Night is
+Appalachia's level: the moon 38 degrees up at bearing 200, a slate haze (46, 58, 84), fog 1200 to 9000 m kept in
+Enhanced, `SUNLIGHT_DIFFUSE` 0.6 and `SUNLIGHT_AMBIENT` 0.22 in a silver blue, world light 0.5. The fog key: night 0.22,
+dusk 0.63.
+
+`islands_lighting.json`: the borrowed mission's `IA1` block, which a biome sky never reads, becomes `DAY`. `DAWN` and
+`DUSK` raise the Enhanced energies, put the base block's blue sky tint back to white and tint the volumetric clouds
+pink and orange; `NIGHT` caps the moon at sun 1.2 and ambient 1.6 (Appalachia's 2.2 left the sea a bright turquoise),
+saturation 0.5 and dark clouds. Every non-day block sets `vegetation_light` (0.5 at dawn, 0.35 at dusk and night).
+`islands_cloud_shadows.json` gains a `clouds` layer (coverage 0.05, size 1100): with the default cover the new layer
+overcast the whole sky. No C# and no water constant changed.
+
+The sea, at each time: Enhanced reflects each sky, the sun's glitter shows at dawn and dusk and the moon's at night at
+`NightSunSpecular`'s level, and its horizon meets the haze softly. Original's sea is C3's sheet, dimmed by the world
+light alone, so it stays teal under every sky and meets the haze in a sharp line at a low pose, as under the borrowed
+day; the shorter Original fog takes the haze colour onto the far sea. Surf, foam, reefs, shallows and the beaches do
+not glow at night; the jungle and palms darken with the ground. With the volumetric clouds off, night keeps the same
+level.
+
+Captures: `.scratch/B8/cap/<enhanced|original|noclouds|seed2>/`, montages `.scratch/B8/montage_enhanced.jpg` and
+`montage_original.jpg` (borrowed day, dawn, day, dusk, night; five poses and a seed 2 overview).
+
+**Verified.** The agent's runs: the biome, sky, weather, flare and cloud unit classes (106 tests), eleven moonlit,
+flare, ocean, career and generated world suites, and `-Quick` (2176 units, 14 engine suites). The montages of both
+graphics modes were reviewed.
+
+**Original approach (kept for reference).**
 
 **Goal.** Waimea's islands fly their own dawn, day, dusk and night.
 
