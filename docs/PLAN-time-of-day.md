@@ -93,6 +93,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☑ Lit windows at dusk and night
 5. ☑ Street lights in towns
 6. ☐ Steam Deck cost and the user's look verdict
+16. ☐ Every coal town has a main street (#601), before A6's verdict
 
 ### Wave B, the other three biomes
 
@@ -378,6 +379,26 @@ in or out. Start a fight over the town and check that explosion and fire lights 
 **⚠ Traps.** The pool ranks by significance, so a street of lamps can take a burst's slot. Fires carry a
 lower rank weight for that reason (`FireRankWeight`), and lamps need one too. `MaxActive` is a per-vertex
 cost in the shaders; do not raise it.
+
+## A16 ☐ Every coal town has a main street
+
+**Goal.** Every generated coal town has a main street between its houses, joined to the road that leaves the town,
+with the street lamps along it.
+
+**Evidence (confidence: traced).** Issue #601. `GeneratedCamps.Streets` runs the town's road in between two house rows
+where they leave 7 m and 2 m either side. `GeneratedCoalTowns.LayTown` steps each house up to 12 m along the slope
+with nothing holding the next row clear, so two of the four towns on seeds 1 and 12 get no street. The lamps
+(`GeneratedCoalTowns.Lamps`) stand by the house rows and know no street.
+
+**Approach.** `LayTown` picks each house's step so that a street's width stays clear for at least one pair of rows, out
+to the end a road can reach. The lamps then follow the street, and the rows without one keep theirs.
+
+**Model recommendation.** High.
+
+**Verify.** Every coal town on at least 20 seeds has a street, or the report says why not. Captures before and after.
+
+**⚠ Traps.** Moving a house moves the object lists of every Appalachia seed. A street may cost a row houses on a steep
+slope, and a town needs four at least. Which end a road reaches is decided later, in `GeneratedCamps.Link`.
 
 ## A6 ☐ Steam Deck cost and the user's look verdict
 
