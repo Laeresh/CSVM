@@ -32,12 +32,14 @@
     },
     "DUSK": {
       "ZONE1": {
+        "sun_energy": 2.25,
         "sun_g": 1,
         "sun_b": 1,
         "gi": {
           "sun_g": 1,
           "sun_b": 1
         },
+        "ambient_energy": 0.9,
         "vegetation_light": 0.35,
         "clouds": {
           "cloud_g": 0.86,

@@ -57,8 +57,8 @@ public sealed partial class GeneratedModels : Node
     // A set piece's self-lit mesh, drawn at every distance.
     private const string UnlitName = "pm_unlit";
 
-    // A lit house's windows, self-lit at every distance over the near and the far model. Past LodMetres a pane falls
-    // under a pixel, so a glow point stands on each. Both hang under the healthy group, so a death takes them down.
+    // A lit house's windows, self-lit over the near model. Past LodMetres a pane falls under a pixel, so a glow point
+    // stands for each. Both hang under the healthy group, so a death takes them down.
     private const string LitName = "pm_lit", LitFarName = "pm_lit_far";
 
     // TUNE. A far glow point's colour over its light and its lift off the glass in metres. It fades out over the
@@ -844,7 +844,7 @@ public sealed partial class GeneratedModels : Node
     }
 
     // Each near mesh hides past LodMetres and each far one nearer, by Godot's visibility range on the drawn meshes.
-    // The lit panes and lamp glass draw at every distance and cast no shadow.
+    // The lit panes give way to their glow points there too. They and the lamp glass, drawn at every distance, cast no shadow.
     private static void Lod(Node node)
     {
         foreach (var child in node.GetChildren())
@@ -855,7 +855,10 @@ public sealed partial class GeneratedModels : Node
                 if (name is FarName or WreckFarName or LitFarName)
                     mesh.VisibilityRangeBegin = LodMetres;
                 else if (name is LitName or LampName)
+                {
                     mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    mesh.VisibilityRangeEnd = name == LitName ? LodMetres : 0f;
+                }
                 else if (name is "pm_near" or "pm_wreck" or RigYaw or RigPitch || name.StartsWith("pm_debris", StringComparison.Ordinal))
                     mesh.VisibilityRangeEnd = LodMetres;
             }

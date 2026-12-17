@@ -8,8 +8,8 @@
       "FOG_RANGES", [500, 8000],
       "FOG_ALTITUDE", [700, 1200],
       "SUNLIGHT_ORIENTATION", [-6, 285, 0],
-      "SUNLIGHT_DIFFUSE", [1.0],
-      "SUNLIGHT_AMBIENT", [0.45],
+      "SUNLIGHT_DIFFUSE", [0.8],
+      "SUNLIGHT_AMBIENT", [0.35],
       "SUNLIGHT_COLOR_DIFFUSE", [255, 176, 120]
     ]
   ]

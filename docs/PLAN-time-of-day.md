@@ -237,7 +237,9 @@ clouds are coloured for day and need a night colour.
 (214, 172, 146) under a blue-violet zenith, fog 500 to 8000 m. `appalachia_night_weather.zrd.json`: the moon 35
 degrees up at bearing 200, a grey-blue haze (44, 54, 78) under a near-black zenith, fog 1200 to 9000 m kept as authored
 in Enhanced, `SUNLIGHT_DIFFUSE` 0.6 and `SUNLIGHT_AMBIENT` 0.22 in pale blue (Original's world light 0.5 against C1B's
-0.43), no valley mist. The lighting tune's `NIGHT` block lifts the capped moon to sun 1.2 and ambient 2.2, puts the day
+0.43), no valley mist. Dusk's
+`SUNLIGHT_DIFFUSE` 0.8 and `SUNLIGHT_AMBIENT` 0.35 put Original's world light at 0.72 against the day's 1, so the town's
+lights show; its tune raises the Enhanced energies by the same factors. The lighting tune's `NIGHT` block lifts the capped moon to sun 1.2 and ambient 2.2, puts the day
 block's green sun tint back to white, lowers the saturation to 0.6, the vegetation to 0.35 and the clouds to a third;
 `DUSK` puts the green tint back and sets the vegetation to 0.35 and warm clouds. Unit tests pin the four states, the night
 key on each state's fog colour, an even roll over four, and the night mark under `NightOff`.
@@ -293,7 +295,7 @@ and orange window lights (`CityModels.WindowLights`); C5's pale and blue ones re
 
 Past 500 m a pane falls under a pixel, which the plan's "draw on near and far alike" missed. A second node,
 `pm_lit_far`, holds one glow point per lit window (the city lights' sprites), shown from `LodMetres` and
-fading out by 5 km. A lit house past 500 m therefore draws two meshes (panes and glow points), not one.
+fading out by 5 km. The panes stop at 500 m, so a lit house draws one of the two.
 
 **Verified.** The agent's `RunTests.ps1 -Quick` (2173 units, 14 engine suites) and the `generated-models` suite
 passed; the suite checks that a day build has no pane, a night build lights houses, and a death darkens them.
@@ -383,14 +385,19 @@ cost in the shaders; do not raise it.
 
 **Goal.** The user has accepted Appalachia's dusk, night, windows and street lights, at a known cost.
 
-**Evidence (confidence: lead-only).** No cost is measured yet.
+**Evidence (confidence: direction-sound).** Steam Deck, Linux export, 1280x800, the Deck's default settings, one run
+per case, median frame time in ms (day, dusk, night). A low glide over the coal town: Enhanced 19.24, 19.13, 18.14;
+Original 5.49, 5.93, 6.04. A glide over the forest: Enhanced 18.16, 18.38, 16.51; Original 6.33, 6.32, 6.47. Night is
+cheaper than day in Enhanced. In Original the lit town adds up to 0.55 ms, 10 %, mostly its extra draws. The panes
+stop drawing past 500 m since that measurement, which is not measured again. The Deck left the network during the
+second run.
 
 **Approach.** Measure the same flown legs by day and by night on the Steam Deck. Build the montage, then
 ask for the verdict on each look separately.
 
 **Model recommendation.** Medium.
 
-**Verify.** <TODO: the frame-time limit the Deck run is held to>
+**Verify.** Dusk and night within 10 % of the day's median frame time on the same leg.
 
 **⚠ Traps.** The verdict is the user's, never a metric's. Copy captures out before removing the worktree.
 
