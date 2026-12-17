@@ -65,6 +65,13 @@ public sealed partial class GeneratedModels : Node
     // last FarGlowFade metres before FarGlowGone.
     private const float FarGlowGain = 0.3f, FarGlowLift = 0.3f, FarGlowGone = 5000f, FarGlowFade = 2000f;
 
+    // A lit street lamp's glass and glow point, drawn at every distance under the healthy group, so a death puts it out.
+    private const string LampName = "pm_lamp";
+
+    // TUNE. A lamp's glow colour over its light's, and its glass prism's sides.
+    private const float LampGlowGain = 0.6f;
+    private const int LampSides = 6;
+
     // The window sets a lit house draws one of, each lighting its own share of the windows.
     private const int WindowSets = 4;
 
@@ -249,6 +256,10 @@ public sealed partial class GeneratedModels : Node
         ["dam_spillway_50"] = Landmark,
         ["dam_abutment"] = Landmark,
         ["dam_intake"] = Landmark,
+        // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
+        // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
+        ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),
+        ["pole_lamp"] = new(5f, 0f, 0f, Mast, Foot: new(-0.35f, 0.35f, -0.35f, 1.65f), Lamp: new(new Vector3(0f, 6.1f, 1.3f), 0.09f, 0.07f)),
     };
 
     private readonly AnimRuntime _runtime;
@@ -261,6 +272,7 @@ public sealed partial class GeneratedModels : Node
     private readonly List<Topple> _topples = new();
     private readonly List<(float Due, string Effect, Vector3 At)> _later = new();
     private readonly List<Standing> _standing = new();
+    private readonly List<(Live Live, Vector3 Glass)> _lamps = new();
     private readonly Dictionary<string, Queue<float>> _landed = new(StringComparer.Ordinal);
     private float _clock;
     private float _standingDue;
@@ -426,6 +438,17 @@ public sealed partial class GeneratedModels : Node
     /// or <see cref="GeneratedEffects.HeapSmoke"/>. It is kept up while the camera is near (StepStanding).
     /// A model's stack needs no call, its <see cref="SmokeOf"/> point smokes while it stands.</summary>
     public void Stand(string effect, Vector3 at) => _standing.Add(new Standing(effect, null, at, null));
+
+    /// <summary>A <see cref="WorldLights"/> source: each standing street lamp built lit (<see cref="Builder.Lit"/>) lights
+    /// the ground about it. A dead one submits nothing.</summary>
+    public void SubmitLamps(WorldLights lights)
+    {
+        foreach (var (live, glass) in _lamps)
+        {
+            if (!live.Died && live.Anchor.IsInsideTree())
+                lights.AddLamp(live.Anchor.GlobalTransform * glass);
+        }
+    }
 
     /// <summary>Advances the debris throws and passes on every blast due by now. The fixed step calls it.</summary>
     public void Step(float dt)
@@ -720,6 +743,10 @@ public sealed partial class GeneratedModels : Node
             // A stack smokes while its model stands.
             if (spec.Smoke is { } mouth)
                 models._standing.Add(new Standing(GeneratedEffects.StackSmoke, anchor, mouth, live));
+
+            // A street lamp built lit lights the ground while it stands.
+            if (spec.Lamp is { } glass && anchor.FindChild(HealthyName, recursive: false, owned: false)?.FindChild(LampName, recursive: false, owned: false) != null)
+                models._lamps.Add((live, glass.At));
         }
 
         runtime.DestructibleDamaged += models.OnDamaged;
@@ -817,7 +844,7 @@ public sealed partial class GeneratedModels : Node
     }
 
     // Each near mesh hides past LodMetres and each far one nearer, by Godot's visibility range on the drawn meshes.
-    // The lit panes draw at every distance and cast no shadow.
+    // The lit panes and lamp glass draw at every distance and cast no shadow.
     private static void Lod(Node node)
     {
         foreach (var child in node.GetChildren())
@@ -827,7 +854,7 @@ public sealed partial class GeneratedModels : Node
                 string name = node.Name.ToString();
                 if (name is FarName or WreckFarName or LitFarName)
                     mesh.VisibilityRangeBegin = LodMetres;
-                else if (name == LitName)
+                else if (name is LitName or LampName)
                     mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 else if (name is "pm_near" or "pm_wreck" or RigYaw or RigPitch || name.StartsWith("pm_debris", StringComparison.Ordinal))
                     mesh.VisibilityRangeEnd = LodMetres;
@@ -1041,8 +1068,9 @@ public sealed partial class GeneratedModels : Node
             return;
         }
 
+        // A lamp's glow stays with the hidden healthy group: a dead lamp is out before it falls.
         static IEnumerable<MeshInstance3D> Drawn(Node3D group) => group.GetChildren().OfType<Node3D>()
-            .Where(n => !n.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal))
+            .Where(n => !n.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal) && n.Name.ToString() != LampName)
             .SelectMany(n => n.GetChildren().OfType<MeshInstance3D>()).Where(m => m.Visible);
 
         var inverse = anchor.GlobalTransform.AffineInverse();
@@ -1189,9 +1217,9 @@ public sealed partial class GeneratedModels : Node
         /// <summary>The texture stems the placed models draw, for <see cref="AddTextures"/>.</summary>
         public SortedSet<string> Stems { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>Whether a house lights its windows (<see cref="WindowsOf"/>, <see cref="WindowLight"/>): the flown sky is
-        /// dusk or night. Off, no node, mesh or material is added for them.</summary>
-        public bool LitWindows { get; init; }
+        /// <summary>Whether a house lights its windows (<see cref="WindowsOf"/>, <see cref="WindowLight"/>) and a street lamp its
+        /// glass: the flown sky is dusk or night. Off, no node, mesh or material is added for them.</summary>
+        public bool Lit { get; init; }
 
         /// <summary>Appends <paramref name="o"/>'s model as a root node standing on <paramref name="ground"/> and
         /// returns its index, or null for a model with no file. <paramref name="index"/> names and seeds it.</summary>
@@ -1211,8 +1239,10 @@ public sealed partial class GeneratedModels : Node
                 Specs[intact].Gun is not { } rig ? null : rig.Site != null ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
-            if (LitWindows && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
-                standing.AddRange(new int?[] { Lit(o.Name, windows, lit.Set, lit.Light, false), Lit(o.Name, windows, lit.Set, lit.Light, true) });
+            if (Lit && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
+                standing.AddRange(new int?[] { Panes(o.Name, windows, lit.Set, lit.Light, false), Panes(o.Name, windows, lit.Set, lit.Light, true) });
+            if (Lit && Specs[intact].Lamp is { } glass)
+                standing.Add(Lamp(intact, glass));
             int healthy = Group(HealthyName, true, standing.ToArray());
             var destroyedChildren = new List<int?>
             {
@@ -1336,7 +1366,7 @@ public sealed partial class GeneratedModels : Node
 
         // A lit house's window node: the windows set lights, self-lit in the light's colour, as panes or, far, as a
         // glow point each. Each set, light and kind is one mesh shared by every house of the model drawing it.
-        private int Lit(string file, Vector3[][][] windows, int set, int light, bool far)
+        private int Panes(string file, Vector3[][][] windows, int set, int light, bool far)
         {
             string name = far ? LitFarName : LitName;
             var key = (file, $"{name}{set}_{light}", false);
@@ -1380,6 +1410,44 @@ public sealed partial class GeneratedModels : Node
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }
             var node = new GameZNode { Kind = "Object3d", Name = name, MeshIndex = built.Mesh, Index = _gamez.Nodes.Count, Appended = true, Local = Transform3D.Identity };
+            _gamez.Nodes.Add(node);
+            return node.Index;
+        }
+
+        // A lit street lamp's glass: a self-lit prism over the lantern, sides and underside. A glow point at its middle
+        // stands for it in the distance. One mesh per model, shared by every lamp of it.
+        private int Lamp(string file, LampGlass glass)
+        {
+            var key = (file, LampName, false);
+            if (!_meshes.TryGetValue(key, out var built))
+            {
+                _gamez.Materials.Add(new GameZMaterial { Color = WorldLights.LampColor });
+                int material = _gamez.Materials.Count - 1;
+                var mesh = new GameZMesh { Lighting = false };
+                var (at, r, h) = glass;
+                var ring = Enumerable.Range(0, LampSides).Select(k => at + new Vector3(r * MathF.Cos(k * MathF.Tau / LampSides), 0f, r * MathF.Sin(k * MathF.Tau / LampSides))).ToList();
+                var up = new Vector3(0f, h, 0f);
+                var faces = Enumerable.Range(0, LampSides).Select(k => new[] { ring[(k + 1) % LampSides] - up, ring[k] - up, ring[k] + up, ring[(k + 1) % LampSides] + up })
+                    .Append(ring.Select(p => p - up).ToArray());
+                foreach (var face in faces)
+                {
+                    int first = mesh.Vertices.Count;
+                    var normal = (face[1] - face[0]).Cross(face[2] - face[0]).Normalized();
+                    mesh.Vertices.AddRange(face);
+                    mesh.Normals.AddRange(Enumerable.Repeat(normal, face.Length));
+                    for (int k = 1; k < face.Length - 1; k++)
+                    {
+                        var poly = new GameZPolygon { MaterialIndex = material, UvCoords = new List<Vector2> { default, default, default } };
+                        poly.VertexIndices.AddRange(new[] { first, first + k, first + k + 1 });
+                        poly.NormalIndices = poly.VertexIndices.ToList();
+                        mesh.Polygons.Add(poly);
+                    }
+                }
+                mesh.Lights.Add(new GameZLight { Position = at, Color = WorldLights.LampColor * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade });
+                _gamez.Meshes.Add(mesh);
+                _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
+            }
+            var node = new GameZNode { Kind = "Object3d", Name = LampName, MeshIndex = built.Mesh, Index = _gamez.Nodes.Count, Appended = true, Local = Transform3D.Identity };
             _gamez.Nodes.Add(node);
             return node.Index;
         }
@@ -1494,9 +1562,13 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A model's hit points, its death's blast radius and damage, its effects, its smoke point
-    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint.</summary>
+    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint. A street lamp has its glass, lit at dusk and night.</summary>
     internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, Vector3? Smoke = null,
-        Rig? Gun = null, Footing? Foot = null);
+        Rig? Gun = null, Footing? Foot = null, LampGlass? Lamp = null);
+
+    /// <summary>A street lamp's glass in the model's frame: its middle, and the radius and half height of the self-lit
+    /// prism drawn over it.</summary>
+    internal sealed record LampGlass(Vector3 At, float Radius, float Half);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
     /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its ai.zrd gunner's NODES bind

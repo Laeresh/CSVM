@@ -37,6 +37,10 @@ public static class GeneratedCoalTowns
     private const float RowFront = 76f, RowPitch = 28f, HousePitch = 15f;
     private const int RowMost = 16;
 
+    // TUNE. A pole lamp's metres down the slope off a front, and the houses of a row between two lamps.
+    private const float LampFront = 3f;
+    private const int LampEvery = 4;
+
     // TUNE. Metres a tipple's foot may stand over the ground off the formation's crest, its concrete pad's height.
     private const float FootDrop = 0.5f;
 
@@ -75,6 +79,27 @@ public static class GeneratedCoalTowns
             }
         }
         return towns;
+    }
+
+    /// <summary>Where <paramref name="town"/>'s pole lamps would stand, in world (x, z): before the store and the church.
+    /// Then, in each row, between a house and the next, from its second house and every <see cref="LampEvery"/>th after.
+    /// The placer keeps those on clear ground (<see cref="GeneratedSettlements.Lamps"/>).</summary>
+    internal static IEnumerable<Vector2> Lamps(Town town)
+    {
+        Vector2 World(float u, float v) => town.Origin + (town.Along * u) + (town.Up * v);
+        foreach (var m in town.Models.Where(m => GeneratedModels.BaseOf(m.Name) is "company_store" or "church"))
+        {
+            var q = new Vector2(m.Position.X, m.Position.Z) - town.Origin;
+            yield return World(q.Dot(town.Along), q.Dot(town.Up) - Foot(m.Name).Z1 - LampFront);
+        }
+        foreach (var row in town.Rows)
+        {
+            for (int k = 1; k < row.Count; k += LampEvery)
+            {
+                var (a, b) = (row[k], row[Math.Min(k + 1, row.Count - 1)]);
+                yield return World(0.5f * (a.GetCenter().X + b.GetCenter().X), Math.Min(a.Position.Y, b.Position.Y) - LampFront);
+            }
+        }
     }
 
     // The heap cut's corner nearest a world point. The map's low corner lies on that lattice.

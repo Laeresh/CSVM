@@ -17,14 +17,14 @@ internal static class GeneratedModelSuites
         "every generated model, intact and derelict, stands as a destructible with its hulls solid and its wreck hidden; "
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
         + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
-        + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows, "
-        + "a day build none, and a death darkens them; the fly-through barn's passage meets no "
+        + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows "
+        + "and every street lamp's glow and light, a day build none, and a death darkens both; the fly-through barn's passage meets no "
         + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; every chapter effect a model names is a bound world effect in C2's and C3's programs, and every effect of our own has its anchor root in the gamez; a stack and a stood heap smoke again every few seconds, and a dead model's stack stops; and two stages killed alike, a model of each class on them, throw their debris and pass their blasts alike")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
         ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/crate.glb.bin"), $"the generated model files (a repo checkout's)");
         var gamez = new GameZ();
-        var builder = new GeneratedModels.Builder(gamez) { LitWindows = true };
+        var builder = new GeneratedModels.Builder(gamez) { Lit = true };
         var names = GeneratedModels.Names;
         var roots = new List<int>();
         for (int i = 0; i < names.Count; i++)
@@ -105,16 +105,29 @@ internal static class GeneratedModelSuites
     private static int Place(GeneratedModels.Builder builder, string name, Vector3 at, int index) =>
         builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, at, 0f, 10f), index, (_, _) => 0f) ?? -1;
 
-    // A day build adds no pane; the night build lights some houses.
+    // A day build adds no pane and no lamp glow, which a lamp's light needs (Wire); the night build lights some houses and
+    // both lamps.
     private static void Windows(TestContext ctx, GameZ night)
     {
         var day = new GameZ();
         var builder = new GeneratedModels.Builder(day);
         for (int i = 0; i < GeneratedModels.Names.Count; i++)
             Place(builder, GeneratedModels.Names[i], new Vector3(i * Spacing, 0f, 0f), i);
-        int lit = night.Nodes.Count(n => n.Name == "pm_lit");
-        ctx.Check(lit > 0 && day.Nodes.All(n => !n.Name.StartsWith("pm_lit", StringComparison.Ordinal)),
-            $"a day build adds no pane, a night one lights {lit} house(s)");
+        int lit = night.Nodes.Count(n => n.Name == "pm_lit"), lamps = night.Nodes.Count(n => n.Name == "pm_lamp");
+        ctx.Check(lit > 0 && lamps == 2 && day.Nodes.All(n => !n.Name.StartsWith("pm_lit", StringComparison.Ordinal) && n.Name != "pm_lamp"),
+            $"a day build adds no pane and no lamp glow, a night one lights {lit} house(s) and {lamps} lamp(s)");
+    }
+
+    // The lights a model's street lamp submits within 10 m of its foot, seen from there.
+    private static int LampLights(GeneratedModels models, Node3D anchor)
+    {
+        var lights = new WorldLights();
+        lights.AddSource(models.SubmitLamps);
+        lights.Begin();
+        lights.Commit(new[] { anchor.GlobalPosition });
+        int near = lights.CommittedPositions.Count(p => p.DistanceTo(anchor.GlobalPosition) < 10f);
+        lights.Dispose();
+        return near;
     }
 
     // One model taken through both damage stages to its death.
@@ -160,6 +173,8 @@ internal static class GeneratedModelSuites
 
         var panes = healthy.FindChild("pm_lit", recursive: false, owned: false) as Node3D;
         ctx.Check(panes == null || panes.IsVisibleInTree(), $"{name} shows its lit windows while it stands");
+        var glow = healthy.FindChild("pm_lamp", recursive: false, owned: false) as Node3D;
+        int lamp = LampLights(models, anchor); ctx.Check(glow == null ? lamp == 0 : glow.IsVisibleInTree() && lamp == 1, $"{name} standing: {(glow == null ? "no lamp" : "its lamp glows")}, {lamp} light(s)");
         var fx = GeneratedModels.EffectsOf(name);
         float hp = live.Pool.MaxHealth;
         routed.Clear();
@@ -183,6 +198,8 @@ internal static class GeneratedModelSuites
         ctx.Check(!healthy.IsVisibleInTree() && destroyed.IsVisibleInTree() && standing.All(s => s.Disabled) && wreck.All(s => !s.Disabled)
                 && (panes == null || !panes.IsVisibleInTree()),
             $"{name} dead: wreck shown, healthy hidden, hulls off, {wreck.Count} wreck shape(s) solid and its windows {(panes == null ? "unlit" : "dark")}");
+        ctx.Check(glow == null || (!glow.IsVisibleInTree() && glow.GetParent() == healthy && LampLights(models, anchor) == 0),
+            $"{name} dead: {(glow == null ? "no lamp" : "its lamp's glow and light are out")}");
 
         models.Step(0.4f);
         bool flying = live.Debris.Count == 0 || live.Debris.Any(d => !d.Node.Transform.IsEqualApprox(d.Pose));

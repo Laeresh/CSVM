@@ -111,6 +111,21 @@ public sealed class WorldLights : IDisposable
     // loses, so a crowd of fires never takes a beacon's slot.
     private const float FireRankWeight = 0.25f;
 
+    // ---- the street lamps' light (AddLamp), one TUNE block, in both modes ----
+
+    // A lamp's ramp, from its glass 4 to 6 m up. Lamps some 30 m apart then meet in a chain of pools on the street.
+    private const float LampRangeMin = 6f;
+    private const float LampRangeMax = 22f;
+
+    // The gain on LampColor, and the nearest viewer's distance over which a lamp fades out. It ends inside the pool's
+    // own fade, so a town's lamps never crowd the pool, and is smooth, so none pops. Past it a lamp is its glow alone.
+    private const float LampGain = 0.5f;
+    private const float LampFadeStart = 350f;
+    private const float LampGone = 650f;
+
+    // A lamp's weight in the rank, well under a fire's, so a street never takes a burst's or a fire's slot.
+    private const float LampRankWeight = 0.05f;
+
     // The Enhanced omni budget at each effects level. The data texture keeps MaxActive whatever the
     // level, so the faithful shader and its goldens never move. Each omni is shaded per pixel.
     private const int OmniBudgetHigh = 64;
@@ -146,6 +161,9 @@ public sealed class WorldLights : IDisposable
     // The global shader parameters this set packs into: the world's, or the aircraft's.
     private readonly string _dataParam = DataParam;
     private readonly string _countParam = CountParam;
+
+    // The viewers of the frame being committed, which AddLamp fades against.
+    private IReadOnlyList<Vector3> _viewers = Array.Empty<Vector3>();
 
     private ImageTexture? _texture;
     private int _lastCount = -1;
@@ -194,6 +212,9 @@ public sealed class WorldLights : IDisposable
     /// <see cref="MaxActive"/> up to the effects level's budget. Diagnostics, like the positions.
     /// </summary>
     public int OmniCount { get; private set; }
+
+    /// <summary>TUNE: a street lamp's warm incandescent colour in the data's sRGB, which its glow sprite takes too.</summary>
+    internal static Color LampColor { get; } = new(1f, 0.78f, 0.48f);
 
     /// <summary>A set the Enhanced aircraft arm reads as its per-vertex point term, and nothing else
     /// does. It holds no world lamp and spawns no omni. A light submitted here reaches a plane the
@@ -272,6 +293,17 @@ public sealed class WorldLights : IDisposable
             FireColor.SrgbToLinear() * gain, FireLiftFraction * reach, reach, reach, FireRankWeight));
     }
 
+    /// <summary>This frame's light for one standing street lamp's glass, from a source during <see cref="Commit"/>. It fades
+    /// out by its own distance to the nearest viewer, well inside the pool's, and ranks under a fire.</summary>
+    public void AddLamp(Vector3 glass)
+    {
+        float fade = 1f - Mathf.SmoothStep(LampFadeStart, LampGone, NearestDistance(glass, _viewers));
+        if (fade <= 0f)
+            return;
+        _pending.Add(new Entry(glass, LampColor * (LampGain * fade), LampColor.SrgbToLinear() * (LampGain * fade), LampRangeMin, LampRangeMax,
+            OmniRange(LampRangeMin, LampRangeMax), LampRankWeight));
+    }
+
     /// <summary>A live switch to the faithful mode drops every live burst light, which that mode
     /// never registers, so none reaches its data texture. The omni pool follows on the next
     /// <see cref="Commit"/>, and the fire lights are asked for per frame.</summary>
@@ -312,6 +344,7 @@ public sealed class WorldLights : IDisposable
     /// the farthest, whose pools are the smallest on screen in every pane.</summary>
     public void Commit(IReadOnlyList<Vector3> viewerPositions)
     {
+        _viewers = viewerPositions;
         foreach (var submit in _sources)
             submit(this);
         LiveCount = _pending.Count;

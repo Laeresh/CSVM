@@ -1696,7 +1696,7 @@ public partial class GameSession : Node3D
                 : null;
             var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
                 state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node),
-                litWindows: _spec.World.SkyTime is BiomeProfile.SkyTime.Dusk or BiomeProfile.SkyTime.Night);
+                lit: _spec.World.SkyTime is BiomeProfile.SkyTime.Dusk or BiomeProfile.SkyTime.Night);
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
             if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
             {
@@ -2037,6 +2037,9 @@ public partial class GameSession : Node3D
         // Under Enhanced every burning emitter lights its surroundings; on the faithful path no
         // emitter registers, so the source submits nothing.
         _worldLights?.AddSource(_ambience.SubmitFires);
+        // A generated town's street lamps light the ground at dusk and night; by day none was built lit.
+        if (session.Models is { } models)
+            _worldLights?.AddSource(models.SubmitLamps);
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
