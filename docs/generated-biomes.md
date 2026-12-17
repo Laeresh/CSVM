@@ -41,11 +41,13 @@ never changes an older biome.
 No generated biome reads the shared `lighting.json` or `cloud_shadows.json`: its two tune files are its own, and
 the shared tables hold chapters only. A biome whose `sky.states` is empty still draws the borrowed chapter's weather
 (the install's `weather.json` of the borrowed mission) and its dome. A biome naming a state draws that state's
-weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics. A stage flies
-the first state, or the one `--sky=<state>` names. A career sortie over the biome rolls one of its states on its
-contract seed, every state as likely, in place of the chapter weather its contract rolls. To add a state, add its
-name to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced light under the state's name in
-capitals in the lighting tune. In a weather file:
+weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics. Each entry of
+`sky.states` is a `name` and a `time`, one of `dawn`, `day`, `dusk` and `night`. Several states may share a time, the
+first listed being that time's default, and a profile listing any state lists a day one. A stage flies the default
+day, or the state `--sky=<state>` names. A career sortie over the biome rolls one of its states on its contract seed,
+every state as likely, in place of the chapter weather its contract rolls. A state is night by its time, whatever its
+fog colour. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
+its Enhanced light under the state's name in capitals in the lighting tune. In a weather file:
 
 | Key | What it does |
 |---|---|

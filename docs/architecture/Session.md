@@ -662,7 +662,7 @@ The shipped Enhanced lighting tune, `CSVM/data/lighting.json`, keyed chapter, th
 folder, then weather zone. A chapter zone block holds the `Effects/ZoneLighting.cs` fields that differ from
 the defaults, and a mission block those that differ from its chapter's, so a chapter edit still
 reaches the mission. A zone block may carry a `clouds` and a `gi` layer, sparse blocks of the same fields that apply over the resolved zone, chapter then mission, while their option's word stands on (`ActiveLayers`); `gi` applies after `clouds`, and `WeatherRig.LightingFor` reads the words on every zone apply, so a live toggle takes the right layers.
-A mission's `night` flag makes it a moonlit mission: `WeatherRig` marks its zones (`WeatherState.SetMoonlit`), which `IsNightZone` counts as night under Enhanced alone. It ships
+A mission's `night` flag makes it a moonlit mission: `WeatherRig` marks its zones (`WeatherState.SetMoonlit`), which `IsNightZone` counts as night under Enhanced alone. A generated biome's own sky is night by its time instead (`WeatherState.SetNight`), whatever its fog or flag. It ships
 empty, and a malformed entry is a warning. `WithZone` is the lighting lab's write into the base block or a layer (a `ZoneBlock` names the chapter, mission, zone and layer), the
 night flag with it, keeping every other key in place; it never writes a field that belongs in one layer (`Belongs`, `ZoneLighting.Field.Layer`) into another or the base. `--dump-moonlit` prints the candidates (`Tooling/Probes.Moonlit`). Rule: [../org/weather.md](../org/weather.md).
 

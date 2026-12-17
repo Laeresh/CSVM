@@ -900,7 +900,7 @@ which lights the session sun, the Environment and every registered clone with it
 marked with a reset to the chapter's value. Save to chapter and Save to this mission write through `LightingTable.WithZone`
 and are off in an exported build. The sliders edit one layer, named under the title: `gi` while Global Illumination stands on, else `clouds` while Volumetric Clouds does, else the base block. That layer's blocks hold only what differs from the tune beneath them, and never a field that belongs in another layer (`god_rays` and `fog_far` in `clouds`, the GI fields in `gi`). A clouds field edited under the `gi` layer is saved to the chapter's `clouds` block (`LightingTable.WithLayerOwn`), and the save note names any other edit so left unsaved.
 `FollowLayer` re-reads the layer when either box flips, the panel opens or a Save starts, and drops any unsaved edit made over the other layer, so a Save never writes the wrong one. Entry off shows the untuned look. Night relights the mission as moonlit
-(`WeatherRig.SetMoonlit`) and either Save writes its flag. A parked plane, the anim lab's stage prop placed by `LabParking.cs`, turns on heading, pitch and bank sliders. `--debug-lighting` is the scripted twin.
+(`WeatherRig.SetMoonlit`) and either Save writes its flag; it is off over a generated biome's own sky, whose time decides night (`WeatherRig.TimedSky`). A parked plane, the anim lab's stage prop placed by `LabParking.cs`, turns on heading, pitch and bank sliders. `--debug-lighting` is the scripted twin.
 
 ## src/UI/Labs/LabParking.cs
 The ray the weapon lab's stand-off and the lighting lab's parked plane share: how far along a line from a point is

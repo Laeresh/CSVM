@@ -331,8 +331,10 @@ public class BiomeProfileTests
 
         var own = SessionSpec.Parse(new[] { "--stage=generated:appalachia,1" }).World;
         Assert.Equal(("C2", "afternoon", "AFTERNOON"), (own.Chapter, own.Sky, own.SkyMission));
-        Assert.Equal(new[] { "afternoon", "mist" }, BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States));
-        foreach (string state in BiomeProfile.Named("appalachia")!.Sky.States)
+        Assert.Equal(BiomeProfile.SkyTime.Day, own.SkyTime);
+        Assert.Equal(new[] { ("afternoon", BiomeProfile.SkyTime.Day), ("mist", BiomeProfile.SkyTime.Dawn) },
+            BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States).Select(s => (s.Name, s.Time)));
+        foreach (string state in BiomeProfile.Named("appalachia")!.Sky.States.Select(s => s.Name))
         {
             var weather = WeatherState.Load(BiomeSky.Weather("appalachia", state))!;
             Assert.Equal(new[] { "zone1" }, weather.ZoneNames);
@@ -374,6 +376,51 @@ public class BiomeProfileTests
         string text = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia_profile.json"));
         Assert.Equal(text, BiomeProfile.Write(text, BiomeProfile.Parse(text)));
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"afternoon\"", "\"\"")));
+    }
+
+    /// <summary>A sky state's time is a lower-case name of the four, never a number. A biome listing any sky lists a day
+    /// one. The first listed of a time is its default, and a plain stage flies the default day wherever it stands.</summary>
+    [Fact]
+    public void ASkyStateCarriesATime()
+    {
+        string text = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia_profile.json"));
+        const string Mist = "{ \"name\": \"mist\", \"time\": \"dawn\" }";
+        Assert.Contains(Mist, text, StringComparison.Ordinal);
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace(Mist, "{ \"name\": \"mist\", \"time\": \"noon\" }", StringComparison.Ordinal)));
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace(Mist, "{ \"name\": \"mist\", \"time\": 0 }", StringComparison.Ordinal)));
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"time\": \"day\"", "\"time\": \"dusk\"", StringComparison.Ordinal)));
+
+        BiomeProfile.SkyState S(string name, BiomeProfile.SkyTime time) => new() { Name = name, Time = time };
+        var sky = new BiomeProfile.SkyTune { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day), S("haze", BiomeProfile.SkyTime.Dawn) } };
+        Assert.Equal(("noon", "mist", null), (sky.Default(BiomeProfile.SkyTime.Day)?.Name, sky.Default(BiomeProfile.SkyTime.Dawn)?.Name, sky.Default(BiomeProfile.SkyTime.Night)?.Name));
+        var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
+        Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));
+
+        // A plain stage over a biome whose dawn is listed first flies the default day. Islands lists no sky of its own,
+        // so no other test reads the one put in here.
+        var islands = BiomeProfile.Named("islands")!;
+        try
+        {
+            BiomeProfile.Replace(islands with { Sky = sky });
+            var world = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
+            Assert.Equal(("noon", BiomeProfile.SkyTime.Day), (world.Sky, world.SkyTime));
+        }
+        finally
+        {
+            BiomeProfile.Replace(islands);
+        }
+    }
+
+    /// <summary>A biome's own sky is night by its time, whatever its fog. A chapter zone keeps the dark-fog rule.</summary>
+    [Fact]
+    public void ABiomesSkyIsNightByItsTime()
+    {
+        var dark = new WeatherState.ZoneWeather(new Color(0.05f, 0.05f, 0.1f), 100f, 1000f, 0f, 100f, 2000f, 1f, Vector3.Zero, 1f, 0.5f, Colors.White, Colors.White);
+        var bright = dark with { FogColor = new Color(0.8f, 0.8f, 0.85f) };
+        Assert.True(WeatherRig.IsNightZone(dark));
+        Assert.False(WeatherRig.IsNightZone(bright));
+        Assert.False(WeatherRig.IsNightZone(dark with { Night = false }));
+        Assert.True(WeatherRig.IsNightZone(bright with { Night = true }));
     }
 
     /// <summary>A career sortie over Appalachia rolls each of its two states on about half of its contract seeds, the same

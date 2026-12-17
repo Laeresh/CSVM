@@ -454,6 +454,9 @@ public sealed class WeatherRig
     /// <summary>Whether the mission lights as a moonlit mission: the file's night flag, or the lab's switch since.</summary>
     public bool Moonlit { get; private set; }
 
+    /// <summary>Whether the sky is a generated biome's own, whose time decides night in place of <see cref="Moonlit"/>.</summary>
+    public bool TimedSky => _spec.World.SkyTime != null;
+
     /// <summary>Puts the process-wide state a session's zone applies leave behind back to its defaults:
     /// <see cref="NightOff"/>, the terrain shadow's strength, GI's energy and sky light. It also zeroes
     /// the cockpit interior's lift and sets the vegetation's light to one. The session's exit calls it.</summary>
@@ -1249,10 +1252,11 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(GiSelfLitParam, live ? tune.SelfLitEmission : 0f);
     }
 
-    // The night test without NightOff: what the zone authors, whatever the volumetric clouds hold.
+    // The night test without NightOff: what the zone authors, whatever the volumetric clouds hold. A biome's
+    // own sky is night by its time alone (WeatherState.SetNight).
     private static bool IsNightSky(WeatherState.ZoneWeather fog)
-        => (fog.Moonlit && GraphicsMode.Enhanced)
-           || ((0.2126f * fog.FogColor.R) + (0.7152f * fog.FogColor.G) + (0.0722f * fog.FogColor.B) < NightFogLuminance);
+        => fog.Night ?? ((fog.Moonlit && GraphicsMode.Enhanced)
+           || ((0.2126f * fog.FogColor.R) + (0.7152f * fog.FogColor.G) + (0.0722f * fog.FogColor.B) < NightFogLuminance));
 
     private static (float Sun, float Ambient) EnhancedEnergies(WeatherState.ZoneWeather fog, ZoneLighting tune, bool night)
     {
@@ -1598,6 +1602,8 @@ public sealed class WeatherRig
             _weather!.SetMoonlit(true);
             Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
         }
+        if (_spec.World.SkyTime is { } time)
+            _weather?.SetNight(time == Mech3.BiomeProfile.SkyTime.Night);
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
             ApplySunTune(ZoneLighting.Default);

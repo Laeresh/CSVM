@@ -87,8 +87,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the structure and Appalachia
 
-1. ☐ A sky carries a name and a time
-2. ☐ Moon and stars on our own sky dome
+1. ☑ A sky carries a name and a time
+2. ☐ Moon, stars and night clouds on our own sky
 3. ☐ Appalachia's dusk and night
 4. ☐ Lit windows at dusk and night
 5. ☐ Street lights in towns
@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☐ The desert's four skies
 8. ☐ The islands' four skies
 9. ☐ The Plains' four skies, with windows and street lights
-10. ☐ Goldens and the second look verdict
+10. ☐ The second look verdict
 
 ### Wave C, the career
 
@@ -121,7 +121,39 @@ and C11. A4 and A5 may both edit the generated models' build, so do not run them
 
 # Wave A, the structure and Appalachia
 
-## A1 ☐ A sky carries a name and a time
+## A1 ☑ A sky carries a name and a time
+
+**Landed.** Each entry of a profile's `sky.states` is `{ "name": ..., "time": ... }`, the time a
+`BiomeProfile.SkyTime` (dawn, day, dusk, night) read through a string-enum converter on the profile's JSON
+options that refuses integers and unknown names; the profile has no other enum, so no other key changes.
+`Parse` refuses an empty or repeated name and a non-empty list with no day sky. `SkyTune.Default(time)` is
+a time's first listed state. `WorldSpec.SkyState` is the flown state, with `Sky` its name and `SkyTime` its
+time; with neither `--sky` nor a career roll it is the default day, not the first entry. `SkyTune.Roll`
+stays an even roll over every state until C11.
+
+Night comes from the time: `WeatherState.ZoneWeather` has a nullable `Night` mark, null for every chapter
+(the fog-colour and moonlit rule stands), and `WeatherRig.LoadWeather` sets it on every zone of a biome's
+own sky (`WeatherState.SetNight`, true for a night-timed state only). `IsNightSky` reads the mark first, so
+a dark day storm stays day. The lighting lab's Night switch is disabled over a biome's own sky
+(`WeatherRig.TimedSky`).
+
+The roll TODO: a roll that lands on a time the biome lacks has no sky to fly. C11 lands after Wave B, so
+Wave B adds a profile check that every biome listing any state lists all four times, and the roll needs no
+fallback.
+
+⚠ For the seeded weather follow-up (#639): the shader twin `csky_night_fog` in
+`shaders/csky_atmosphere.gdshaderinc` still decides night from the fog colour alone. It darkens the fvol
+cards (`Effects/FogVolumeClutter.cs`), the C5 city models (`Mech3/CityModels.cs`) and the chapter clutter's
+night fog (`SceneBuilder`'s `clutterDark` arm) under Enhanced. A dark day storm over a biome would turn
+those on while the rig calls it day, so #639 must feed the time mark to the shader (a global parameter)
+before it adds a dark day sky.
+
+**Verified.** `RunTests.ps1 -Quick` on the branch: 2171 units and 14 engine suites passed. The agent's run of
+the moonlit, career weather, career rescue, vegetation, graphics switch and island suites passed. No golden
+flies a generated world, so no picture check covers this. Both Appalachia skies are day under the old rule
+and the new one.
+
+**Original approach (kept for reference).**
 
 **Goal.** A biome profile lists its skies with a time each, and the session can ask which time it flies.
 
@@ -133,9 +165,8 @@ decided elsewhere, by `WeatherRig.IsNightZone`: a `FOG_COLOR` luminance under 0.
 **Approach.** Give each entry of `sky.states` a `name` and a `time` (dawn, day, dusk, night). A time may
 repeat, and its first entry is its default. `WorldSpec` exposes the sky's time beside its name. A launch
 with neither `--sky` nor a rolled time flies the default day. Everything this plan adds reads the time.
-Until Wave B a biome may have an empty list, or a list missing some times. <TODO: how a roll treats a
-time the biome does not have yet; the roll lands in C11, after Wave B, so a profile check that all four
-times are present may be enough>
+Until Wave B a biome may have an empty list, or a list missing some times. A roll on a missing time is
+left to a Wave B profile check that all four times are present, as **Landed** says.
 
 **Model recommendation.** High: every later item rests on this shape.
 
@@ -147,24 +178,30 @@ unknown time is refused, and a third sky added to a time leaves the others' defa
 night. Do not let windows, lamps, gates, pay or AI read `IsNightZone`. Decide here whether a biome's own
 sky also sets the rig's night from its time, since the follow-up needs it.
 
-## A2 ☐ Moon and stars on our own sky dome
+## A2 ☐ Moon, stars and night clouds on our own sky
 
-**Goal.** A night sky shows a moon disc and stars, and the light falls from the moon.
+**Goal.** A night sky shows a moon disc, stars and clouds lit by the moon, and the light falls from the moon.
 
 **Evidence (confidence: traced).** `BiomeSky.DomeShader` draws a haze-to-zenith gradient, a sun glow and
 disc, and painted clouds. It has no stars and no moon. `BiomeSky.Dome` marks the sun's place with
 `WorldBuilder.SunCardMeta`, and `WeatherRig.SkyAnchorOrientation` aims the light at that card, or at
-`MoonCardMeta` under a night zone.
+`MoonCardMeta` under a night zone. Original ignores the dome and lights from the zone's authored
+orientation. Both flare rigs look for a dome child named `sun`; without one no flare draws, but
+`LensFlareRig` warns that its gates disagree, since C2 and C3 register flare textures. The volumetric
+clouds set `WeatherRig.NightOff`, which lifts the night energy caps and the authored fog range, and their
+cloud colours are fixed day presets.
 
 **Approach.** Draw the stars and the moon in the dome shader at night only. Stars are placed by
 direction, so they do not slide with the eye. Mark the moon with `MoonCardMeta` and leave the sun card
-out, so the light, the shadows and the flare follow the existing night path.
+out, so the light, the shadows and the flare follow the existing night path. Stand the moon at
+`BiomeSky.SunDirection` of the zone, so both graphics modes light from one place. Suppress the sun disc and
+glow at night, and silence the flare warning for a biome's own dome. Give the volumetric clouds a night
+colour, and keep the night level the same with the clouds on and off.
 
 **Model recommendation.** High: shader work with a look to judge.
 
-**Verify.** Night captures in Original and Enhanced: the shadows point away from the moon. A day capture
-is unchanged. Look for star shimmer while turning. <TODO: whether the sun's lens flare must be held off
-for a moon>
+**Verify.** Night captures in Original and in Enhanced with the volumetric clouds on and off: the shadows point away from the moon. A day capture
+is unchanged. Look for star shimmer while turning.
 
 **⚠ Traps.** The lens flare anchors to the dome's sun node (`SkyStage.BuildFlare`). The dome's painted
 clouds are coloured for day and need a night colour.
@@ -194,33 +231,43 @@ at night).
 
 **Goal.** A share of the houses in farms, towns and coal towns show lit windows at dusk and night.
 
-**Evidence (confidence: lead-only).** The kits in `CSVM/data/generated_models/` (`farms.py`,
-`farm_town.py`, `coal_town.py`) model their windows with a `glass` material, and no generated model
-emits light. C5's Enhanced buildings light windows by a seeded roll (`CityModels`). <TODO: whether a
-glass pane can still be told apart in the built models, or is baked into a shared atlas>
+**Evidence (confidence: traced).** Each placement is its own node with shared meshes (`GeneratedModels`).
+The Plains town kit (`farm_town.py`) keeps its glass as surfaces of their own, `window` and `shopwindow`.
+The farms and coal towns bake every face into one atlas material, so their glass cannot be told apart at
+runtime, and only `TEXCOORD_0` is read. Near meshes hand over to far ones at 500 m, and no far mesh in any
+kit has windows. Nearly every window of the baked kits comes from one function, `window()` in
+`model_kit.py`, which lays the glass quad. C5 lights its windows from a seed hashed from the building's
+position (`CityModels.Seed`).
 
-**Approach.** Add an emission to the glass, on by the sky's time, with a seeded roll per building so
-whole houses are dark or lit. Derelict farms stay dark. Reuse C5's window colours where they fit.
+**Approach.** Do not rebake the atlases. Export each kit's panes as a separate small mesh of quads, from the
+geometry the generators already build, and draw it just proud of the glass on near and far models alike, at
+dusk and night only. One mechanism serves every kit. The share of lit houses and their colour come from the
+building's position, as C5's do. Derelict farms stay dark, and a destroyed house loses its lights.
 
 **Model recommendation.** High.
 
 **Verify.** Captures at 200 m, 1 km and 3 km at night, the far model stage included. By day, no frame moves.
 
-**⚠ Traps.** A far model stage that drops the panes makes a town go dark as the plane leaves it. The
+**⚠ Traps.** A town must not go dark at the 500 m handover. Tunnel and dam windows are not houses. The
 night exposure pushes a lit window toward white (the note in `CityModels`).
 
 ## A5 ☐ Street lights in towns
 
 **Goal.** Town streets have lamps that light the ground near the player and glow from further away.
 
-**Evidence (confidence: lead-only).** `WorldLights` already pools the nearest point lights. Other
-runtimes add theirs through `AddSource`. Under Enhanced they become real `OmniLight3D`s, budgeted at 64,
-48 or 32 by effects level, and Original reads up to 16 in its shaders. A light fades out between 900 m
-and 1500 m. <TODO: whether generated ground and houses take these lights in each graphics mode>
+**Evidence (confidence: traced).** `WorldLights` pools the nearest point lights, and other runtimes add
+theirs through `AddSource`, with a rank. Under Enhanced they become real `OmniLight3D`s, budgeted at 64, 48
+or 32 by effects level. They light generated ground, houses, track, water and crops per pixel, and never
+trees, bushes or clutter sprites, which are unshaded. Original reads up to 16 per vertex, and generated
+ground has a vertex every 64 m, so a lamp hardly shows on it there. A light fades out between 900 m and
+1500 m. Neither town type lays a street: a Plains town has a main axis with stores 15 m either side of it
+(`GeneratedSettlements`), and a coal town has house rows and a store line by the track
+(`GeneratedCoalTowns`). `setpieces.py` has a `lamp_post()`, used on the dam alone.
 
-**Approach.** Place a lamp post along the streets of the Plains towns and the coal towns at load. Submit
-its light through `AddSource` at dusk and night. Give every lamp a glow sprite, so a town reads beyond the
-lights' reach. Beyond the budget a lamp keeps its glow only. Use the kit's own materials for the post.
+**Approach.** Make a lamp post model from `lamp_post()`. Derive its places from the two town records: along
+the Plains main axis, and along the coal town's rows and store line. Submit the lamps near a viewer from one
+source, registered where `GameSession` registers the fires, at a rank well under a fire's 0.25. Give every
+lamp a glow sprite, so a town reads beyond the lights' reach and in Original.
 
 **Model recommendation.** High: it shares a light budget with combat.
 
@@ -296,20 +343,22 @@ and borrows C2's. It lays two to four towns and farms with a derelict share.
 
 **⚠ Traps.** The crops are drawn by several layers. Check that each darkens alike at night.
 
-## B10 ☐ Goldens and the second look verdict
+## B10 ☐ The second look verdict
 
-**Goal.** The user has accepted twelve skies, and the golden images hold them.
+**Goal.** The user has accepted twelve skies.
 
-**Evidence (confidence: lead-only).** The three biomes' days change by decision 2. <TODO: the list of
-goldens and world hashes that fly a generated world>
+**Evidence (confidence: traced).** None of the 30 shots in `analysis/goldens/manifest.json` flies a generated
+world, so no golden moves and none guards these skies. The pinned values that do move are in
+`CSVM.Tests/BiomeProfileTests.cs`: the borrowed biomes' light tables, the list of sky states and the
+sky each biome flies.
 
-**Approach.** Ask for a verdict per biome, then re-pin only the goldens that fly these biomes.
+**Approach.** Ask for a verdict per biome. Add the profile check that every biome lists all four times.
 
 **Model recommendation.** Medium.
 
-**Verify.** The complete battery. Every golden that moved flies one of the three biomes.
+**Verify.** The complete battery, with no golden moved.
 
-**⚠ Traps.** A moved golden on an original chapter is a defect, not a re-pin.
+**⚠ Traps.** A moved golden is a defect here, never a re-pin.
 
 # Wave C, the career
 

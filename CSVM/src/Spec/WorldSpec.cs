@@ -121,13 +121,17 @@ public sealed record WorldSpec
     /// <summary><c>--sky=&lt;state&gt;</c>: the generated biome's weather state asked for by hand, as given. Null when the
     /// flag was absent.</summary>
     public string? SkyAsked { get; private set; }
+    /// <summary>The name of the generated biome's own weather state this launch flies (<see cref="SkyState"/>).</summary>
+    public string? Sky => SkyState?.Name;
+    /// <summary>The time of day of the state this launch flies, null where <see cref="Sky"/> is.</summary>
+    public Mech3.BiomeProfile.SkyTime? SkyTime => SkyState?.Time;
     /// <summary>The generated biome's own weather state this launch flies. It is the one <see cref="SkyAsked"/> names,
     /// else a career sortie's roll on its contract seed (<see cref="Mech3.BiomeProfile.SkyTune.Roll"/>), else the profile's
-    /// first. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
-    public string? Sky =>
+    /// default day. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
+    public Mech3.BiomeProfile.SkyState? SkyState =>
         GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
-            ? sky.States.FirstOrDefault(s => s.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
-                ?? (CareerSortie is { } sortie ? sky.Roll(sortie.Seed) : sky.States[0])
+            ? sky.States.FirstOrDefault(s => s.Name.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
+                ?? (CareerSortie is { } sortie ? sky.Roll(sortie.Seed) : sky.Default(Mech3.BiomeProfile.SkyTime.Day))
             : null;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
@@ -436,7 +440,7 @@ public sealed record WorldSpec
         if (SkyAsked != null && !string.Equals(Sky, SkyAsked, StringComparison.OrdinalIgnoreCase))
         {
             var states = GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome)?.Sky.States : null;
-            notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states)})" : "this world, which has none of its own")}; ignoring"));
+            notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states.Select(s => s.Name))})" : "this world, which has none of its own")}; ignoring"));
         }
         // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
         // mission it names. So it takes both rather than threading a second pair through the build.
