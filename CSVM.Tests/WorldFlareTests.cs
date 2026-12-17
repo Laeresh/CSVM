@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Reflection;
 using CSVM.Launch;
+using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
@@ -136,6 +137,16 @@ public class WorldFlareTests
         Assert.True(SkyStage.UsesWorldFlare(stereo: false, enhanced: true, screenAsked: false));
         Assert.False(SkyStage.UsesWorldFlare(stereo: false, enhanced: true, screenAsked: true));
         Assert.False(SkyStage.UsesWorldFlare(stereo: false, enhanced: false, screenAsked: false));
+    }
+
+    /// <summary>A biome's dusk and dawn draw a third of the decoded glare. A chapter and a biome's day keep all of it.</summary>
+    [Fact]
+    public void ALowBiomeSunDrawsAThirdOfTheGlare()
+    {
+        Assert.Equal(1f, SkyStage.GlareOf(null));
+        Assert.Equal(1f, SkyStage.GlareOf(BiomeProfile.SkyTime.Day));
+        Assert.Equal(1f / 3f, SkyStage.GlareOf(BiomeProfile.SkyTime.Dusk));
+        Assert.Equal(1f / 3f, SkyStage.GlareOf(BiomeProfile.SkyTime.Dawn));
     }
 
     [Fact]

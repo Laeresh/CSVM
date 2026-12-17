@@ -245,8 +245,9 @@ key on each state's fog colour, an even roll over four, and the night mark under
 The TODO on the fog key: night's fog is 0.21 by the rig's key and about 0.037 linear by `csky_night_fog`'s, dusk's 0.69.
 
 Found while looking: at dusk the borrowed C2 flare's sun wash (`LensFlareRig`, up to 66 % white whenever the sun is on
-screen, through ridges too) whitens every view toward the low sun. It is the decoded behaviour and is left for the
-user's verdict; `--no-flare` shows the dusk without it. A plane at 3 km reads as a dark silhouette on the night haze,
+screen, through ridges too) whitens every view toward the low sun. It is the decoded behaviour. The user
+chose a third of it over generated worlds at dusk and dawn (`SkyStage.GlareOf`, read by both flare rigs); a biome's day
+and every chapter keep the full glare. A plane at 3 km reads as a dark silhouette on the night haze,
 fainter in Enhanced than in Original.
 
 Captures: `.scratch/A3/<clouds|noclouds|original>/<dawn|day|dusk|night>/`, one montage per mode

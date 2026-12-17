@@ -47,7 +47,8 @@ first listed being that time's default, and a profile listing any state lists a 
 day, or the state `--sky=<state>` names. A career sortie over the biome rolls one of its states on its contract seed,
 every state as likely, in place of the chapter weather its contract rolls. A state is night by its time, whatever its
 fog colour, and stays night with the volumetric clouds on. A night state's dome draws a moon where the sun would stand,
-stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. Night keeps the fog
+stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. A
+dusk or dawn state draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's colours show. Night keeps the fog
 range its file authors in Enhanced graphics, where a day state's is doubled, and its fog colour must stay under the
 night key (a luminance of 0.25), every other time's over it. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
 its Enhanced light under the state's name in capitals in the lighting tune. Night and dusk need the tune's
