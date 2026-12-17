@@ -222,9 +222,11 @@ internal sealed class Site
     private bool TrainRunning => (ClientTrain ?? EnemyTrain) != null && TrainState?.Invoke() is { Arrived: false, Stopped: false } && _director.Ending == null;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
-    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
+    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius. A town's street lamp
+    /// standing near a works is never one.</summary>
     internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
-        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && !root.Contains("_lamp_", StringComparison.Ordinal)
+        && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
 
     /// <summary>The zeppelin runtime holding <paramref name="hull"/>: the one OppositionStage adds beside the world under its own name.</summary>
     internal static ZeppelinRuntime? RuntimeOf(Node3D hull)

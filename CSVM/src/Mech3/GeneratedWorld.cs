@@ -248,10 +248,10 @@ public static class GeneratedWorld
     /// that chapter's world through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules,
     /// and a <paramref name="solved"/> one of these arguments as given. The <paramref name="debugModels"/> stand in a row at the first pad,
     /// for <c>--debug-models</c>. Only <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>).
-    /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// <paramref name="lit"/> lights the houses' windows and the street lamps. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
         Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null,
-        IEnumerable<string>? placed = null, Grid? solved = null)
+        IEnumerable<string>? placed = null, Grid? solved = null, bool lit = false)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -425,7 +425,8 @@ public static class GeneratedWorld
         var at = terrain.Pads.Count > 0 ? new Vector2(terrain.Pads[0].Position.X, terrain.Pads[0].Position.Z) : terrain.Centre;
         var debugRow = debugModels is { Count: > 0 } names
             ? GeneratedModels.Row(names, at, 4f, terrain.HeightAt) : new List<PlacedObject>();
-        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow);
+        // The street lamps come last, so no other object's index moves.
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(GeneratedSettlements.Lamps(terrain)), lit);
         terrain.Borrowed = donors.Textures;
         // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
         for (int k = shipped; k < gamez.Nodes.Count; k++)
@@ -2313,10 +2314,10 @@ public static class GeneratedWorld
     // drops the source's own transform, so a node authored in world coordinates stands where the tile says. A model
     // object stands one of our generated models, built as its own nodes (GeneratedModels).
     private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors,
-        IEnumerable<PlacedObject> extra)
+        IEnumerable<PlacedObject> extra, bool lit)
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var models = new GeneratedModels.Builder(gamez);
+        var models = new GeneratedModels.Builder(gamez) { Lit = lit };
         var stood = new HashSet<int>();
         int placed = 0, index = 0;
         foreach (var o in grid.Objects.Concat(extra))

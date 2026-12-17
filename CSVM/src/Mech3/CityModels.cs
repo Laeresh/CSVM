@@ -153,6 +153,9 @@ public static class CityModels
         }
     }
 
+    /// <summary>The lights a lit window takes, each with its share. The generated worlds' houses take the warm ones.</summary>
+    internal static IReadOnlyList<(Vector3 Rgb, float Share)> WindowLights => Lights;
+
     /// <summary>A building's seed: a 24-bit hash of its stamped point's X and Z bits, an integer a float holds
     /// exactly. The near variant, the far box and the map edge's copies all read it from the stamp's custom data.</summary>
     public static float Seed(Vector3 point)

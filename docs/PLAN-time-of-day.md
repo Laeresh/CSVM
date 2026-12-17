@@ -90,8 +90,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ A sky carries a name and a time
 2. ☑ Moon, stars and night clouds on our own sky
 3. ☑ Appalachia's dusk and night
-4. ☐ Lit windows at dusk and night
-5. ☐ Street lights in towns
+4. ☑ Lit windows at dusk and night
+5. ☑ Street lights in towns
 6. ☐ Steam Deck cost and the user's look verdict
 
 ### Wave B, the other three biomes
@@ -278,7 +278,29 @@ graphics modes, for A6. A plane and a ridge at 3 km read clearly at night.
 canopy and water have their own light terms, so look at each at night (#372 was vegetation too bright
 at night).
 
-## A4 ☐ Lit windows at dusk and night
+## A4 ☑ Lit windows at dusk and night
+
+**Landed.** The window kits' glass is exported as `models/<model>.panes.json` (16 files: the Plains town's
+house, three stores and two town houses; the farmhouses, bunkhouse and cookhouse; the coal towns' three
+house paints, store, church and depot). `model_kit.write_panes` cuts each pane from the glass faces' UV
+cells, lifted 6 mm off the wall, and `MakeVegetationModel.ps1 -Panes` writes only these files, so no model,
+texture or photo changed. `GameSession` passes `lit` to `GeneratedWorld.Apply` when the sky's time is
+dusk or night, and `GeneratedModels.Builder` then adds, for a house that burns (`WindowLight`, seeded by
+`CityModels.Seed` of its position, 60 % of houses and of their windows, four window sets), a self-lit
+shadowless `pm_lit` pane mesh shared per model, set and light, under `pm_healthy`. A derelict file has no
+panes, a death hides them with the healthy group, and a day build adds no node. The colours are C5's yellow
+and orange window lights (`CityModels.WindowLights`); C5's pale and blue ones read white on a house at night.
+
+Past 500 m a pane falls under a pixel, which the plan's "draw on near and far alike" missed. A second node,
+`pm_lit_far`, holds one glow point per lit window (the city lights' sprites), shown from `LodMetres` and
+fading out by 5 km. A lit house past 500 m therefore draws two meshes (panes and glow points), not one.
+
+**Verified.** The agent's `RunTests.ps1 -Quick` (2173 units, 14 engine suites) and the `generated-models` suite
+passed; the suite checks that a day build has no pane, a night build lights houses, and a death darkens them.
+Captures at 200 m, 1 km and 3 km read warm in both graphics modes. Not seen yet: dusk, the real night sky, and
+a flight across the 500 m handover. A6 measures whether dropping the panes past 500 m is worth it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A share of the houses in farms, towns and coal towns show lit windows at dusk and night.
 
@@ -302,7 +324,35 @@ building's position, as C5's do. Derelict farms stay dark, and a destroyed house
 **⚠ Traps.** A town must not go dark at the 500 m handover. Tunnel and dam windows are not houses. The
 night exposure pushes a lit window toward white (the note in `CityModels`).
 
-## A5 ☐ Street lights in towns
+## A5 ☑ Street lights in towns
+
+**Landed.** Two models in `setpieces.py`: `street_lamp`, the cast-iron `lamp_post()` at 4.6 m, for a Plains
+town, and `pole_lamp`, a 7 m timber pole with a steel arm, an enamelled shade and a bare bulb, for a coal
+town. Each is a destructible with 5 hit points and solid hulls, as the pump trough and crates are, and topples
+whole (`Mast`). `GeneratedSettlements.Lamps` derives the places from the town records by geometry alone, with
+no draw: six `street_lamp`s 30 m apart on alternate sides of a Plains town's main street, 5 m off its middle,
+and in a coal town a `pole_lamp` 3 m before the company store and the church and one between every fourth
+pair of houses in a row (`GeneratedCoalTowns.Lamps`). A lamp keeps off models, water, pads, paving, tracks,
+the rail's middle by 8 m, lanes and a camp strip's approach. `GeneratedWorld.Apply` builds the lamps after
+every other object and never adds them to `Grid.Objects`, so no seeded draw, model index, career site or
+map entry moves. The posts stand by day too.
+
+At dusk and night (`Builder.Lit`, renamed from `LitWindows`) each lamp gets `pm_lamp` under `pm_healthy`: a
+self-lit prism over its lantern or bulb and a glow point at its middle. The plan's glow sprite alone does not
+show near: a point sprite draws a few pixels here and the lantern hides it, so the lit glass carries the near
+look and the glow point the distance. `GeneratedModels.SubmitLamps`, a `WorldLights` source registered beside
+the fires, adds `WorldLights.AddLamp` for each lamp still standing. A lamp ranks at 0.05, under a fire's
+0.25, submits in both graphics modes, reaches 6 to 22 m from its glass, and fades out smoothly between 350
+and 650 m from the nearest viewer. A dead lamp hides `pm_lamp` with the healthy group and submits nothing. A
+works site does not adopt a lamp near it (`Site.InCamp`). The town records carry no derelict or attacked
+state, so every town's lamps light.
+
+**Verified.** The agent's runs passed: `-Quick` (2174 units, 14 engine suites), the generated model and world light
+suites, five career suites that fly Plains and Appalachia, and 13 unmoved goldens. A hash of every placed object on
+three seeds each of Plains and Appalachia is the same with and without the lamps. The captures were reviewed in both
+graphics modes. A fight over a lit town is not shown, but the rank that decides it is tested.
+
+**Original approach (kept for reference).**
 
 **Goal.** Town streets have lamps that light the ground near the player and glow from further away.
 

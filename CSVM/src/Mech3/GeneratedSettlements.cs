@@ -26,12 +26,19 @@ public static class GeneratedSettlements
     // TUNE. Tries at a fly-through barn site; the first half wants prairie under it, the rest clears a field.
     private const int BarnTries = 600;
 
+    // TUNE. A street lamp's metres off the main street's middle, past the track's paint and short of the stores' fronts.
+    // The metres a lamp keeps clear of a model's reach, of a track's middle, the rail's, and a runway or a strip's approach.
+    private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4.5f, LampRailKeep = 8f, LampRunwayKeep = 60f;
+
     // Every model a settlement's kits hold, intact.
     private static readonly HashSet<string> Laid = GeneratedKits.YardFarms.Values.SelectMany(k => k.Models)
         .Concat(GeneratedKits.YardCamps.Values.SelectMany(k => k).Select(p => p.Model)).Concat(GeneratedKits.Barns.Values)
         .Concat(GeneratedKits.StreetTowns.Values.SelectMany(k => k.Models)).ToHashSet(StringComparer.Ordinal);
 
     private static readonly (int X, int Z)[] Axes = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    // TUNE. The main street's lamps, metres along it from the crossing, about 30 m apart past the stores.
+    private static readonly float[] StreetLamps = { -40f, -10f, 20f, 50f, 80f, 110f };
 
     /// <summary>Whether <paramref name="model"/> is one a settlement's kit holds.</summary>
     public static bool Lays(string model) => Laid.Contains(GeneratedModels.BaseOf(model));
@@ -158,6 +165,40 @@ public static class GeneratedSettlements
             laid.Add(new Settlement(kind, f.At(64f, 64f), f.Box(0f, 0f, 128f, 128f), ToV(Neg(f.V)), lane));
         }
         return laid;
+    }
+
+    /// <summary>The street lamps: a cast-iron <c>street_lamp</c> along each town's main street, each side in turn, and a
+    /// <c>pole_lamp</c> at each coal town's places (<see cref="GeneratedCoalTowns.Lamps"/>). A place is kept only on dry ground
+    /// clear of every model, track, rail, lane, runway, pad and strip approach. Pure geometry on the laid grid: no stream
+    /// draws more, and a world stands the same lamps every launch.</summary>
+    internal static List<GeneratedWorld.PlacedObject> Lamps(GeneratedWorld.Grid g)
+    {
+        var trackNear = TrackNearCached(g);
+        var lanes = g.Farms.SelectMany(f => f.Plots).Where(p => p.Crop == GeneratedFarms.Crop.Lane).ToList();
+        float approach = g.Profile.Camps.ApproachMetres;
+        bool Clear(Vector2 p) => g.UnbuiltAt(p.X, p.Y, LampKeep) && !g.WaterAt(p.X, p.Y) && !g.PadAt(p.X, p.Y) && !g.PavedNear(p.X, p.Y, LampRunwayKeep)
+            && !trackNear(p, LampTrackKeep) && !(g.Lines?.OnBed(p.X, p.Y) ?? false) && g.Lines?.Rail?.Nearest(p.X, p.Y, LampRailKeep) == null
+            && !lanes.Exists(l => l.Holds(p.X, p.Y)) && !g.Camps.Any(c => c.Strip is { } s && s.Outside(p, c.Overrun + approach) < LampRunwayKeep);
+        GeneratedWorld.PlacedObject Lamp(string model, Vector2 p, float heading) => new(SeamTiles.TileObject.ModelKind, model,
+            new Vector3(p.X, g.HeightAt(p.X, p.Y), p.Y), heading, GeneratedModels.FootingOf(model)!.Reach);
+        var lamps = new List<GeneratedWorld.PlacedObject>();
+        foreach (var town in g.Settlements.Where(s => s.Kind == Town))
+        {
+            var across = town.Front.Orthogonal();
+            for (int k = 0; k < StreetLamps.Length; k++)
+            {
+                var p = town.Centre + (town.Front * StreetLamps[k]) + (across * (k % 2 == 0 ? StreetLampOff : -StreetLampOff));
+                if (Clear(p))
+                    lamps.Add(Lamp("street_lamp", p, 0f));
+            }
+        }
+        foreach (var town in g.CoalTowns)
+        {
+            // Its arm out over the street, toward the track, as the town's buildings face.
+            float heading = Mathf.RadToDeg(MathF.Atan2(town.Up.X, -town.Up.Y));
+            lamps.AddRange(GeneratedCoalTowns.Lamps(town).Where(Clear).Select(p => Lamp("pole_lamp", p, heading)));
+        }
+        return lamps;
     }
 
     // Whether a tracked quad side passes within metres of a world point.
