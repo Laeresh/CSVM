@@ -262,7 +262,7 @@ Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
 
 ## src/Mech3/PaintPlacing.cs
 How an editor's item lies on the plane: a box in a `PaintView` or in a skin's texels, and what fills it. `Write` and `Read`
-are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
+are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. A mirrored image or text has a `Size` under zero (`Flipped`), so take `Abs` for lengths. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
 [../formats/paint-jobs.md](../formats/paint-jobs.md#the-editors-items). Tests: `CSVM.Tests/PaintItemTests.cs`.
 
 ## src/Mech3/PaintClip.cs
@@ -286,7 +286,7 @@ Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the br
 A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
-and past propellers. `Texel` is the one size a texel counts as on the whole plane. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
+and past propellers. `Texel` is the one size a texel counts as on the whole plane, and `Grain` the finest detail most of it can show. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
 shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane.
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 
@@ -302,7 +302,7 @@ float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`
 One stroke of a detail brush: the share of a place it covers and its grey there, in metres from the stroke.
 `PaintProjection.Stroke` takes one, from either view, and puts the grey into `PaintMask.Colours`. A row's rhythm goes
 on from piece to piece. Wear is fixed noise over the plane's frame, whose grey and cover rise together, so a stroke in pieces
-has no seams. Smoothing has no value here: `PaintDocument.Tone` sets one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
+has no seams. Its sizes are metres and end at `PaintedPlane.Grain`, so textures of any density wear alike. Smoothing has no value here: `PaintDocument.Tone` sets one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
 
 ## src/Mech3/PaintPicture.cs
 A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and

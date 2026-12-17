@@ -385,7 +385,7 @@ public static class PaintProjection
                 last = next;
             }
 
-            var reach = Vector3.One * (detail?.Reach(plane.Texel) ?? (radius * 2f));
+            var reach = Vector3.One * (detail?.Reach(plane.Texel, plane.Grain) ?? (radius * 2f));
             var found = new List<int>();
             var way = lines.ConvertAll(l => (l.From, l.To));
             foreach (var (a, b) in detail?.Marks(way) ?? way)
@@ -413,7 +413,7 @@ public static class PaintProjection
         {
             var middle = (a + d) / 2f;
             float texel = _plane.Faces[face].Texel;
-            return Off(face, middle, out _).Length() <= (_detail?.Reach(texel) ?? (_radius + texel)) + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
+            return Off(face, middle, out _).Length() <= (_detail?.Reach(texel, _plane.Grain) ?? (_radius + texel)) + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
         }
 
         public override byte Amount(int face, Vector3 at)
@@ -421,14 +421,15 @@ public static class PaintProjection
             float texel = _plane.Faces[face].Texel;
             var off = Off(face, at, out bool beyond);
             if (_detail != null)
-                return ToByte(_detail.At(at, off, beyond, texel).Amount);
+                return ToByte(_detail.At(at, off, beyond, texel, _plane.Faces[face].Normal, _plane.Grain).Amount);
 
             // The same edge as PaintDocument.Line gives the brush on the flat skin.
             float t = Math.Clamp((_radius + (texel / 2f) - off.Length()) / MathF.Max(texel, _soft), 0f, 1f);
             return ToByte(t * t * (3f - (2f * t)));
         }
 
-        public override void Colour(int face, Vector3 at, Span<byte> rgb) => rgb.Fill(_detail!.At(at, Off(face, at, out bool beyond), beyond, _plane.Faces[face].Texel).Value);
+        public override void Colour(int face, Vector3 at, Span<byte> rgb) =>
+            rgb.Fill(_detail!.At(at, Off(face, at, out bool beyond), beyond, _plane.Faces[face].Texel, _plane.Faces[face].Normal, _plane.Grain).Value);
 
         // The way from the nearest point of the lines to a place, and whether the place lies past an end. Where two lines meet,
         // a place beside their point is a rounding off one of them and not past it.

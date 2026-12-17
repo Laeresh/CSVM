@@ -33,8 +33,8 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     // TUNE: the sizes in metres of the wear's flakes, coarse to fine.
     private static readonly (float Size, float Share)[] Flakes = { (0.06f, 0.5f), (0.025f, 0.3f), (0.01f, 0.2f) };
 
-    // TUNE: the scratches in the metal, thin and drawn out along the plane, as the wind and the cloth leave them.
-    private static readonly Vector3 Scratches = new(0.007f, 0.007f, 0.12f);
+    // TUNE: the width and the length in metres of the scratches in the metal, which run as the wind and the cloth leave them.
+    private static readonly (float Width, float Length) Scratches = (0.007f, 0.12f);
 
     // A line's light edge lies on the side that looks this way. It is along no axis, so no usual line has both sides alike.
     private static readonly Vector3 Light = new(0.2f, 1f, -0.5f);
@@ -47,8 +47,13 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     public bool HasValues => kind != PaintDetailKind.Smooth;
 
     /// <summary>The metres from its way past which it covers nothing on texels of this size.</summary>
-    internal float Reach(float texel) => kind is PaintDetailKind.Wear or PaintDetailKind.Smooth
-        ? (MathF.Max(Width, texel) / 2f) + texel : (MathF.Max(Width, texel) * 1.5f) + (2f * texel);
+    /// <param name="grain">The plane's <see cref="PaintedPlane.Grain"/>.</param>
+    internal float Reach(float texel, float grain) => kind switch
+    {
+        PaintDetailKind.Wear => (MathF.Max(Width, grain) / 2f) + texel,
+        PaintDetailKind.Smooth => (MathF.Max(Width, texel) / 2f) + texel,
+        _ => (MathF.Max(Width, texel) * 1.5f) + (2f * texel),
+    };
 
     /// <summary>Where it marks along the next piece of its way. For rivets those are the places of the heads.</summary>
     internal List<(Vector3 From, Vector3 To)> Marks(List<(Vector3 From, Vector3 To)> way)
@@ -77,7 +82,10 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     /// <summary>The share of a place it covers, and how bright it is there.</summary>
     /// <param name="off">The way to the place from the nearest point of the marks.</param>
     /// <param name="beyond">Whether that point is an end.</param>
-    internal (float Amount, byte Value) At(Vector3 place, Vector3 off, bool beyond, float texel)
+    /// <param name="normal">Which way the surface looks there.</param>
+    /// <param name="grain">The plane's <see cref="PaintedPlane.Grain"/>. ⚠ Wear takes every size from it and none from
+    /// <paramref name="texel"/>, or its look changes from one texture to the next.</param>
+    internal (float Amount, byte Value) At(Vector3 place, Vector3 off, bool beyond, float texel, Vector3 normal, float grain)
     {
         float far = off.Length(), half = Width / 2f;
         float Disc(float radius) => Math.Clamp(((radius - far) / texel) + 0.5f, 0f, 1f);
@@ -92,8 +100,8 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
                 float core = Disc(half), edge = beyond || Vector3.Dot(off, Light) <= 0f ? 0f : Disc(half + MathF.Max(half, texel * 0.75f)) - core;
                 return Stronger(Glint * edge, Core * core);
             case PaintDetailKind.Wear:
-                half = MathF.Max(half, texel / 2f);
-                float grain = far < half ? Grain(place) : 0f, worn = Math.Clamp(((1.2f * (1f - (far / half))) + grain - 1f) / 0.2f, 0f, 1f);
+                half = MathF.Max(half, grain / 2f);
+                float flakes = far < half ? Flaked(place, grain) : 0f, worn = Math.Clamp(((1.2f * (1f - (far / half))) + flakes - 1f) / 0.2f, 0f, 1f);
                 if (worn == 0f)
                 {
                     return (0f, 0);
@@ -101,7 +109,7 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
 
                 // The grey and the cover both rise with the wear alone. Else a later piece of the stroke could leave the edge an
                 // earlier one had there.
-                float metal = Metal + (Mottle * (grain - 0.5f)) + (Scratch * (Noise(place / Scratches) - 0.5f));
+                float metal = Metal + (Mottle * (flakes - 0.5f)) + (Scratch * (Scratched(place, normal, grain) - 0.5f));
                 return (Bare * MathF.Sqrt(worn), (byte)float.Lerp(Broken, metal, worn * worn * (3f - (2f * worn))));
             default:
                 float soft = Math.Clamp((half + (texel / 2f) - far) / MathF.Max(texel, half / 2f), 0f, 1f);
@@ -111,17 +119,32 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
 
     private static (float Amount, byte Value) Stronger(float light, float dark) => light > dark ? (light, (byte)255) : (dark, (byte)0);
 
-    // From 0 to 1, about even, the same at one place always.
-    private static float Grain(Vector3 place)
+    // From 0 to 1, about even, the same at one place always. Flakes fade out as they near the grain, the coarsest never.
+    private static float Flaked(Vector3 place, float grain)
     {
-        float sum = 0f;
+        float sum = 0f, power = 0f;
         foreach (var (size, share) in Flakes)
         {
-            sum += share * Noise(place / size);
+            float shown = size == Flakes[0].Size ? share : share * Math.Clamp((size / grain) - 1f, 0f, 1f);
+            if (shown > 0f)
+            {
+                sum += shown * (Noise(place / size) - 0.5f);
+                power += shown * shown;
+            }
         }
 
-        // Blended values crowd around the middle.
-        return Math.Clamp(((sum - 0.5f) * 2f) + 0.5f, 0f, 1f);
+        // Blended values crowd around the middle, the more of them the closer.
+        return Math.Clamp((sum * 1.23f / MathF.Sqrt(power)) + 0.5f, 0f, 1f);
+    }
+
+    // From 0 to 1. The scratches run along the plane, and down an edge that faces the wind. So they lie in every surface, and go on
+    // from the wing onto its edge. On the sides they are thin in height, elsewhere in span.
+    private static float Scratched(Vector3 place, Vector3 normal, float grain)
+    {
+        bool side = MathF.Abs(normal.X) > MathF.Max(MathF.Abs(normal.Y), MathF.Abs(normal.Z));
+        float width = MathF.Max(Scratches.Width, grain * 1.2f);
+        var sizes = side ? new Vector3(Scratches.Length, width, Scratches.Length) : new Vector3(width, Scratches.Length, Scratches.Length);
+        return Noise(place / sizes);
     }
 
     // From 0 to 1, with a new value at each whole place and blended between them.

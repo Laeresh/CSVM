@@ -212,14 +212,16 @@ public sealed class PaintedPlane
         Faces = faces.ToArray();
         Tree = new FaceTree(Faces);
 
-        var wearing = Faces.Where(f => f.Own != null).Select(f => (f.Texel, Area: System.Numerics.Vector3.Cross(f.AB, f.AC).Length())).OrderBy(f => f.Texel).ToArray();
-        float half = wearing.Sum(f => f.Area) / 2f;
-        Texel = wearing.FirstOrDefault(f => (half -= f.Area) <= 0f).Texel;
+        (Texel, Grain) = (Median(f => f.Texel), Median(LongSide));
     }
 
     /// <summary>Gets the metres one texel spans on the plane: half its painted area has smaller ones, half larger. It turns
     /// a brush size in texels into one size for the whole plane, so a stroke keeps its width from skin to skin.</summary>
     public float Texel { get; }
+
+    /// <summary>Gets the finest detail in metres that most of the plane can show: half its painted area has texels whose
+    /// longer side is under it. A pattern that keeps to it looks alike on a texture of any density.</summary>
+    public float Grain { get; }
 
     /// <summary>Gets a place amid the plane, for a point of the view that meets none of it.</summary>
     public Vector3 Middle { get; }
@@ -342,6 +344,18 @@ public sealed class PaintedPlane
         return places.Where(p => texels == null || showing.Contains(p.Key)).Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
     }
 
+    // The metres a face's texel spans along the way it is stretched most.
+    private static float LongSide(PaintFace face)
+    {
+        if (face.Thin)
+            return face.Texel;
+        var across = (face.AB * face.UAC.Y) - (face.AC * face.UAB.Y);
+        var down = (face.AC * face.UAB.X) - (face.AB * face.UAC.X);
+        float a = across.LengthSquared(), b = down.LengthSquared(), skew = System.Numerics.Vector3.Dot(across, down);
+        float longest = ((a + b) / 2f) + MathF.Sqrt(((a - b) * (a - b) / 4f) + (skew * skew));
+        return MathF.Sqrt(longest) / MathF.Abs(System.Numerics.Vector2.Cross(face.UAB, face.UAC));
+    }
+
     // Some points of an area that the place under a hit shows. Null where its faces are too thin to show any.
     private static List<Vector2>? Common(PaintSheet sheet, PaintArea area, PaintHit hit)
     {
@@ -381,6 +395,14 @@ public sealed class PaintedPlane
         }
 
         return corners.Select(c => c.At.Godot()).ToArray();
+    }
+
+    // Half the painted area has a smaller size, half a larger one.
+    private float Median(Func<PaintFace, float> size)
+    {
+        var wearing = Faces.Where(f => f.Own != null).Select(f => (Size: size(f), Area: System.Numerics.Vector3.Cross(f.AB, f.AC).Length())).OrderBy(f => f.Size).ToArray();
+        float half = wearing.Sum(f => f.Area) / 2f;
+        return wearing.FirstOrDefault(f => (half -= f.Area) <= 0f).Size;
     }
 
     private PaintSheet SheetOf(PaintTarget target, int width, int height)

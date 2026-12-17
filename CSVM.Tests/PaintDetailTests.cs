@@ -157,6 +157,76 @@ public class PaintDetailTests
         Assert.Equal(once.Colours, again.Colours);
     }
 
+    /// <summary>Three texels for one leave every third one in the same place. The wing, the most of the plane, sets the grain.</summary>
+    [Fact]
+    public void ADenserTextureWearsWithTheSamePattern()
+    {
+        PaintedPlane plain = At(4), dense = At(4, body: 3);
+        Assert.Equal(2f / 16 / 4, plain.Grain, 5);
+        Assert.Equal(plain.Grain, dense.Grain);
+        PaintMask Body(PaintedPlane plane) =>
+            PaintProjection.Stroke(plane, View, On(new Vector3(0f, 1.4f, 0.2f)), On(new Vector3(2f, 0f, 0.2f)), new PaintDetail(PaintDetailKind.Wear, 0.6f)).Single(m => m.Key.Skin == PaintProjectionTests.Body).Value;
+        PaintMask coarse = Body(plain), fine = Body(dense);
+        int worn = 0, bare = 0;
+        for (int y = 0; y < 128; y++)
+        {
+            for (int x = 0; x < 128; x++)
+            {
+                Vector2 at = new(x, y), same = new((x * 3) + 1, (y * 3) + 1);
+
+                // A texel past the edge takes its colour from inside, which is another place on each.
+                if (Amount(coarse, at) is not (> 0 and var amount) || Amount(fine, same) == 0)
+                {
+                    bare++;
+                    continue;
+                }
+
+                Assert.InRange(amount - Amount(fine, same), -3, 3);
+                Assert.InRange(Value(coarse, at) - Value(fine, same), -3, 3);
+                worn++;
+            }
+        }
+
+        Assert.True(worn > 300 && bare > 300, $"{worn} {bare}");
+    }
+
+    /// <summary>On top, on the front and on the side, they are fine across and long the other way.</summary>
+    [Fact]
+    public void ScratchesLieInEverySurface()
+    {
+        var wear = new PaintDetail(PaintDetailKind.Wear, 1f);
+        const float Grain = 0.005f, Little = 0.006f;
+        foreach (var (normal, along, across) in new[]
+        {
+            (System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitX),
+            (-System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitY, System.Numerics.Vector3.UnitX),
+            (System.Numerics.Vector3.UnitX, System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitY),
+        })
+        {
+            float Value(int i, System.Numerics.Vector3 off) =>
+                wear.At((along * (i % 40) * 0.031f) + (across * (i / 40) * 0.047f) + off, default, false, 0.002f, normal, Grain).Value;
+            float Change(System.Numerics.Vector3 way) => Enumerable.Range(0, 1600).Average(i => MathF.Abs(Value(i, way * Little) - Value(i, default)));
+            Assert.True(Change(across) > 2f * Change(along), $"{normal}: {Change(across)} {Change(along)}");
+        }
+    }
+
+    /// <summary>A small part with many texels would else show what the rest of the plane cannot.</summary>
+    [Fact]
+    public void WearHasNoDetailUnderThePlanesGrain()
+    {
+        var wear = new PaintDetail(PaintDetailKind.Wear, 1f);
+        (float Amount, byte Value) At(float x, float grain) =>
+            wear.At(new System.Numerics.Vector3(x, 0.013f, 0.02f), new System.Numerics.Vector3(0.28f, 0f, 0f), false, 0.002f, System.Numerics.Vector3.UnitY, grain);
+        (float Amount, float Value) Change(float grain)
+        {
+            var steps = Enumerable.Range(0, 4000).Select(i => (A: At(i * 0.003f, grain), B: At((i + 1) * 0.003f, grain))).ToList();
+            return (steps.Average(s => MathF.Abs(s.A.Amount - s.B.Amount)), steps.Average(s => MathF.Abs(s.A.Value - s.B.Value)));
+        }
+
+        var (fine, coarse) = (Change(0.003f), Change(0.024f));
+        Assert.True(coarse.Amount < fine.Amount * 0.6f && coarse.Value < fine.Value * 0.6f, $"{fine} {coarse}");
+    }
+
     [Fact]
     public void WornMetalIsGreyOnEveryPaintAndLetsTheShadingThrough()
     {
@@ -404,10 +474,12 @@ public class PaintDetailTests
         }
     }
 
-    private static PaintedPlane At(int scale)
+    // The body can have more texels than its scale gives it, as a small part's texture does.
+    private static PaintedPlane At(int scale, int body = 1)
     {
         var all = Fuselage().ToList();
-        return new PaintedPlane(all, t => SkinSurfaces.Divide(all.Where(d => d.Texture == t).Select(d => d.Rest).ToList()), Sizes.ToDictionary(s => s.Key, s => (s.Value.Width * scale, s.Value.Height * scale)));
+        int Times(string skin) => scale * (skin == Body ? body : 1);
+        return new PaintedPlane(all, t => SkinSurfaces.Divide(all.Where(d => d.Texture == t).Select(d => d.Rest).ToList()), Sizes.ToDictionary(s => s.Key, s => (s.Value.Width * Times(s.Key), s.Value.Height * Times(s.Key))));
     }
 
     private static PaintBitmap Grounds(string skin, byte[]? body)

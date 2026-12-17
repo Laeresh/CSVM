@@ -857,6 +857,8 @@ it shows in every outlined place. Captures of both.
 - **Ink.** An image on Free Paint has its own colours. On a colour zone, light or dark it is a stencil of its alpha. A text is always a stencil.
 - **The view.** An item on the plane keeps its `PaintView`. From another view its frame is a flat card at the item's place, and the
   mouse is carried through that card, so handles work until the card is seen nearly from its edge.
+- **Resizing and mirroring.** A corner changes width and height on their own, and Shift keeps the proportions. Past the opposite side
+  the item turns over, as with the two flip buttons. A mirrored image or text has a size under zero in the job.
 - **A drag costs no projection.** The skins show without the item (`PaintDocument.Hide`) and a flat ghost follows the mouse. The release
   projects once through `PaintQueue`. A slider and typing take effect after 0.25 s of rest, as one undo step.
 - **Undo.** `PaintDocument.Place` takes a whole new list of items, so placing, changing, reordering, copying and deleting are one
@@ -999,7 +1001,10 @@ the player sees is in `docs/plane-painter.md`.
   a row has one rhythm in both views, on texels of any shape and over a seam between skins. This replaces the approach below.
 - **Values per texel** go through `PaintMask.Colours`, which `PaintDocument.Cover` now takes for strokes too. All masks of one stroke
   have colours, or none has.
-- **Wear** is value noise over the place in the plane's frame, so the pattern is the same from any view.
+- **Wear** is value noise over the place in the plane's frame, so the pattern is the same from any view. Its detail ends at one size for
+  the whole plane (`PaintedPlane.Grain`, 5.8 mm on the Devastator at 4x). With each texture's own texels as the limit, the Devastator's
+  wing edge (2.3 to 2.9 mm) was sharper than the wing (3.9 to 5.0 mm). Its scratches lie in every surface. Thin in span and height at
+  once, they broke into grains on faces that look forward.
 - **Smoothing stores one colour a stroke**, the mean shading of a square of at least 8 x 8 of the game's own texels around the press
   (`PaintDocument.Tone`). Where the surface or the polygon holds only part of the square that part counts, down to a quarter of it. A
   test looks for original texels in the saved job.
@@ -1033,7 +1038,7 @@ it changes.
   0.47 s now, of 25 cm 0.22 to 0.49 s and 0.08 to 0.39 s, smoothing of 1 m 0.9 to 1.1 s and 0.2 to 0.55 s. The Brigand and the Fury were
   not timed again.
 - **Limits.** Rivets and panel lines show on worn metal only as a trace, also when stamped later. Erasing worn metal takes the free
-  paint and the original's artwork under it along. At 1x a flake is made of whole texels of 2 cm.
+  paint and the original's artwork under it along. At 1x the Devastator's texels of about 2 cm leave the 6 cm flakes alone and scratches 3 cm wide.
 
 **Verified, wear as bare metal.** Complete battery on c592303b4: PASS, 11194 units (6 skipped), 622 engine suites (5 skipped), 13 goldens identical.
 
