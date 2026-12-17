@@ -213,8 +213,8 @@ public sealed class WorldLights : IDisposable
     /// </summary>
     public int OmniCount { get; private set; }
 
-    /// <summary>TUNE: a street lamp's warm incandescent colour in the data's sRGB, which its glow sprite takes too.</summary>
-    internal static Color LampColor { get; } = new(1f, 0.78f, 0.48f);
+    /// <summary>TUNE: a street lamp's pale electric-bulb colour in the data's sRGB, which its glow sprite takes too.</summary>
+    internal static Color LampColor { get; } = new(1f, 0.9f, 0.7f);
 
     /// <summary>A set the Enhanced aircraft arm reads as its per-vertex point term, and nothing else
     /// does. It holds no world lamp and spawns no omni. A light submitted here reaches a plane the

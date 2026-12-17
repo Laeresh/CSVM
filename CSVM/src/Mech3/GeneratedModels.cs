@@ -259,7 +259,7 @@ public sealed partial class GeneratedModels : Node
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),
-        ["pole_lamp"] = new(5f, 0f, 0f, Mast, Foot: new(-0.35f, 0.35f, -0.35f, 1.65f), Lamp: new(new Vector3(0f, 6.1f, 1.3f), 0.09f, 0.07f)),
+        ["pole_lamp"] = new(5f, 0f, 0f, Mast, Foot: new(-0.35f, 0.35f, -0.35f, 1.65f), Lamp: new(new Vector3(0f, 6.05f, 1.3f), 0.17f, 0.12f)),
     };
 
     private readonly AnimRuntime _runtime;
@@ -1382,7 +1382,8 @@ public sealed partial class GeneratedModels : Node
                 var lit = windows.Where((_, w) => WindowLit(set, w, windows.Length)).ToList();
                 if (far)
                 {
-                    var c = Lights[light].Rgb * FarGlowGain;
+                    // Squared, a deeper hue: the points add onto pale walls, which wash the light's own colour out.
+                    var c = Lights[light].Rgb * Lights[light].Rgb * FarGlowGain;
                     mesh.Lights.AddRange(lit.Select(w => new GameZLight
                     {
                         Position = w.SelectMany(q => q).Aggregate(Vector3.Zero, (s, p) => s + p) / (w.Length * 4)
