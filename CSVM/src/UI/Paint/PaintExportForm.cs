@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using CSVM.Mech3;
-using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
 
@@ -17,7 +17,6 @@ internal sealed partial class PaintExportForm : VBoxContainer
     private readonly Func<string, string> _planeName;
     private readonly Func<int, string> _patternName;
     private readonly Func<string, IReadOnlyList<int>> _patterns;
-    private readonly Theme _look;
     private readonly OptionButton _plane = new();
     private readonly OptionButton _kind = new();
     private readonly OptionButton _pattern = new();
@@ -34,7 +33,7 @@ internal sealed partial class PaintExportForm : VBoxContainer
     public PaintExportForm(PaintJob job, IReadOnlyList<string> nodes, string plane, int pattern, Func<string, string> planeName,
         Func<int, string> patternName, Func<string, IReadOnlyList<int>> patterns, Theme look)
     {
-        (_job, _nodes, _planeName, _patternName, _patterns, _look) = (job, nodes, planeName, patternName, patterns, look);
+        (_job, _nodes, _planeName, _patternName, _patterns) = (job, nodes, planeName, patternName, patterns);
         var grid = new GridContainer { Columns = 2 };
         AddChild(grid);
         AddChild(new Label { Text = Lines.Text("paint.original_art") });
@@ -95,6 +94,16 @@ internal sealed partial class PaintExportForm : VBoxContainer
     /// <summary>Gets the lines that name what a pack leaves out.</summary>
     internal IReadOnlyList<string> LeftOut { get; private set; } = Array.Empty<string>();
 
+    /// <summary>The system's own folder window, or the engine's where the system has none.</summary>
+    public static FileDialog Picker(string? from) => new()
+    {
+        FileMode = FileDialog.FileModeEnum.OpenDir,
+        Access = FileDialog.AccessEnum.Filesystem,
+        UseNativeDialog = true,
+        Title = Lines.Text("paint.folder"),
+        CurrentDir = from ?? OS.GetSystemDir(OS.SystemDir.Documents),
+    };
+
     /// <summary>Takes <paramref name="folder"/> as the place to write to.</summary>
     public void Take(string folder)
     {
@@ -135,8 +144,8 @@ internal sealed partial class PaintExportForm : VBoxContainer
 
     private void Browse()
     {
-        var picker = InstallPicker.Create(_look, Lines.Text("paint.folder"));
-        picker.Chosen = Take;
+        var picker = Picker(Folder);
+        picker.DirSelected += dir => Take(Path.GetFullPath(dir));
         picker.VisibilityChanged += () =>
         {
             if (!picker.Visible)
@@ -145,6 +154,6 @@ internal sealed partial class PaintExportForm : VBoxContainer
             }
         };
         AddChild(picker);
-        picker.Open(Folder ?? OS.GetSystemDir(OS.SystemDir.Documents));
+        picker.PopupCenteredRatio(0.6f);
     }
 }

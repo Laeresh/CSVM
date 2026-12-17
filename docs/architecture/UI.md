@@ -212,7 +212,7 @@ a plate. The page then puts any colours on. Tests: `CSVM.Tests/ShippedPaintTests
 
 ## src/UI/Paint/PaintExportForm.cs
 The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the
-patterns every picked plane has in the hangar. The folder comes from `UI/Screens/InstallPicker.cs`. `PaintEditor` writes.
+patterns every picked plane has in the hangar. The folder comes from the system's own window (`Picker`). `PaintEditor` writes.
 Suite `paint-export`.
 
 ## src/UI/Paint/PaintLook.cs

@@ -94,6 +94,7 @@ internal static class PaintLayoutSuites
         var editor = Open("old");
         var session = editor.Session!;
         ctx.Check(session.Aside.SetEquals(new[] { Wing }), $"the old job's wing is put aside ({string.Join(", ", session.Aside)})");
+        ctx.Check(editor.Messages.Visible && editor.Messages.Text.Contains(Wing), $"and the line at the foot names it ({editor.Messages.Text})");
         ctx.Check(session.Document!.Targets.Any(t => t.Skin == Panel) && !session.Document.Targets.Any(t => t.Skin == Wing), $"the pack's own texture is open for paint and the wing is not");
         Dab(session, Body, Green);
         session.Save();

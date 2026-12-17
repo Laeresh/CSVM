@@ -8,7 +8,6 @@ using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Paint;
-using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
 
@@ -117,11 +116,15 @@ internal static class PaintExportSuites
         var form = Opened(editor);
         ctx.Check(editor.Dialog!.GetOkButton().Disabled && form.Kind == PaintExportKind.Pack, $"the dialog opens on a pack and waits for a folder");
         ctx.Check(form.LeftOut.Count == 1 && form.LeftOut[0].Contains(PaintSurfacePicker.NameOf(WingTop)), $"it names the surface a pack leaves out ({string.Join(", ", form.LeftOut)})");
-        Press(form, Lines.Text("paint.choose"));
-        var picker = form.GetChildren().OfType<InstallPicker>().FirstOrDefault();
-        ctx.Check(picker is { UseNativeDialog: false, FileMode: FileDialog.FileModeEnum.OpenDir }, $"the folder is chosen in the engine's own dialog");
-        picker!.Hide();
-        picker.Chosen!(files);
+
+        // ⚠ Never press Choose here: it opens a window of the system, which waits for a person.
+        using (var picker = PaintExportForm.Picker(files))
+        {
+            ctx.Check(picker is { UseNativeDialog: true, FileMode: FileDialog.FileModeEnum.OpenDir }, $"the folder is chosen in the system's own window");
+            picker.Free();
+        }
+
+        form.Take(files);
         Answer(editor);
         string made = Path.Combine(files, "Copies", "planes", Devastator, "paint", "FORTUNE", Wing + ".BM");
         ctx.Check(File.Exists(made) && PaintBitmap.Load(File.ReadAllBytes(made)) is { } bm && bm.ToBytes().AsSpan().SequenceEqual(want.ToBytes()),

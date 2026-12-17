@@ -196,5 +196,6 @@ and your paint comes back with the model.
 | "Not loaded: ..." after saving in another program | Save as PNG at the size it had. If the message says the colors differ all over, turn off the color profile when you export. |
 | CSVM crashed or lost power | Start the painter again. It asks **Restore unsaved work**. Restore brings it back. |
 | A job you were given is not in the list | `job.json` must lie directly in the job's folder, or in the zip's one top folder. Restart CSVM after adding it. A job it could not read is grey at the end of **Paint Jobs**, with the reason. |
+| A texture takes no paint, and the line at the bottom says **Painted for another model** | The job was painted on an HD model whose textures are laid out differently. Open it with that model pack on. |
 | Your plane wears Fortune Hunters | The job is no longer in `Mods/Paint`, or its folder has another name. Put it back and restart. |
 | Others do not see your job | See [Multiplayer](#multiplayer). A plane with very much paint is not sent either. |

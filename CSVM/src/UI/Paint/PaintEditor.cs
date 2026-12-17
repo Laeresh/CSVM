@@ -432,6 +432,11 @@ public sealed partial class PaintEditor : Control
         _export.Disabled = _exporting != null || _plane.ItemCount == 0;
         _save.Disabled = !session.Unsaved;
         _bench.Show(session);
+        if (session.Aside.Count > 0 && !_messages.Visible)
+        {
+            _messages.Tell(Lines.Format("paint.other_model", string.Join(", ", session.Aside.Order())));
+        }
+
         if (IsInsideTree())
         {
             _plane.GrabFocus();
