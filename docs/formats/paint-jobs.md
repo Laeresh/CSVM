@@ -113,6 +113,29 @@ The editor writes an empty object, so the faction follows the job. An id is 1 to
 and is matched with case. An id the faction table lacks is kept and does nothing: the job may come from a CSVM with other
 factions, and saving it must not lose them.
 
+The editor's Assign, for the player's own job:
+
+| | Rule |
+|---|---|
+| What it writes | The faction's id into the job's `factions`. The game's files, the career save and what a co-op host sends stay as they are. |
+| What the faction wears | The job's colours and decals as they are at the time, so a later change of the job's colours reaches the faction too. |
+| Planes the job lacks | They keep the faction's shipped paint, or its militia's. Fortune is the player's own gang's pattern, so it would look out of place on them. |
+| One job a faction | Assign takes the faction from every other job in the folder, and the dialog names the job it replaces. A job can repaint several factions. |
+| The list | Each job shows the factions that wear it in square brackets, before its planes. |
+| Ending it | Clear in the dialog, or removing the job. A copy of a job starts without factions. |
+| In the running game | The next sortie flies it. |
+
+Where a player's repaint shows:
+
+| Place | Shows |
+|---|---|
+| The sortie's enemies and third parties of that faction | Yes. A scenario's flight that names a militia keeps that militia's paint. |
+| The faction's aces | Yes, unless its Aces boxes keep their own paint or decals. A co-op guest's ace wears its militia's paint. |
+| The faction's cargo airship | Its three colours and its logo |
+| Logbook, reputation, contracts, sortie page, crew and prizes | No. They show a faction's name alone, and a captured plane its shipped skins. |
+| The livery lab and the paint editor | The job itself |
+| `scripts/livery-editor.html` | No. It shows the game's data. |
+
 ### A plane
 
 | Key | Rule |
@@ -302,13 +325,23 @@ longer side has 1024 texels at 4x. A base of another size is resampled, each tex
 ([paint.md](paint.md#surfaces)) over the model's own triangles.
 
 **On disk and in the editor.** The editor writes `layout` when a skin is first painted and keeps that first one, so that small
-changes of a pack do not add up. A skin that does not fit the model at hand is put aside and written back as it was.
+changes of a pack do not add up. A skin that does not fit the model at hand is put aside and written back as it was. The editor shows
+it in Fortune with the job's colours, and it takes no paint.
+
+**What takes paint.** Each texture of the model, but not its glass, cut-outs and decals, and no surface without a texture.
+
+**What stands in** for a skin that does not fit: the build's own pattern in the hangar, a faction's shipped paint, the sender's pattern in a
+lobby game, Fortune elsewhere.
+
+**Parts.** As on the stock plane under a pack. A mod of more than 4000 triangles is one part, so an image or a text covers all it can
+see, and no part of it can be hidden.
 
 Limits:
 
 - A pack's highlights brighter than its mask's plain grey are cut off under the paint.
 - Wreck pieces that a pack does not replace are stock pieces, and wear paint made for the pack's layout wrongly.
 - Two players with different models of one plane see a job only where it fits their own model.
+- A job holds one paint for each texture of a plane. For the original and a pack, the player makes a copy of the job.
 
 ## Exported files
 
@@ -354,6 +387,26 @@ back becomes ordinary paint of the job. The format knows nothing of it.
   detail. `ShippedPaintCheck` looks for originals in jobs that ship.
 - **PNGs.** Grey, palette and 16-bit files are read by their numbers. A colour profile and `gAMA` are ignored. An interlaced file is
   refused. The size in the header is compared before anything is decoded.
+
+What the player can rely on:
+
+| Question | Rule |
+|---|---|
+| What comes in | Only what changed since the last save of that file. One save is one undo step. |
+| Paint on both sides | Both stay. Where they meet, the last save wins, and undo brings the other back. |
+| Paint made in the editor after the press | It is not in the files already handed out. The button hands out a fresh copy in a folder of its own, and the older one goes on working. |
+| Undo in the editor | The other program does not know of it. What was undone stays undone unless that place is painted again. |
+| Another surface or plane | Each copy belongs to the surface it was made of. A save for a plane that is not open waits until it is. |
+| Zones | Red, green and blue are the amounts of the colours 1, 2 and 3. Where they sum to more than is possible they share. Black is bare metal. |
+| Rubbed out | In the free paint file, no paint. In the zones and surface files, the original shows again. |
+| Placed images and texts | They are not in the files and stay above what comes back. |
+| Another size, or no PNG | Refused with a line at the foot, and the layer stays. |
+| Every texel a little off | Up to 4 of 255 is no change. If more than half of the picture is off by a little more, the file is refused, since that is a colour profile at work. |
+| Saving and closing | Both take in what was saved outside first. Closing asks before a refused file is lost. |
+
+The folder is `PaintOutside/<texture>` in user data, beside the recovery copies. The files hold original art, so a place in a git
+working tree is refused. Closing the job deletes them and the program's backups of them. A file saved there under another name,
+such as a `.kra`, stays. What a crash leaves is deleted when the editor opens, once nobody has saved there for a day.
 
 ## Shipped jobs
 

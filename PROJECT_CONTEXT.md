@@ -273,7 +273,7 @@ Use the targeted/quick development loop above, then verify landed code with the 
 **`.\scripts\RunTests.ps1`**;
 
 
-In progress: [`docs/PLAN-plane-painter.md`](docs/PLAN-plane-painter.md), an in-game editor for new paint jobs (`--paint-editor`). The editor is in, and its at-the-controls checks are open. [`docs/guides/plane-painter.md`](docs/guides/plane-painter.md) is the players' guide, [`docs/plane-painter.md`](docs/plane-painter.md) the design in short.
+The plane painter is in (`--paint-editor`, or Edit on the hangar's paint tab): [`docs/guides/plane-painter.md`](docs/guides/plane-painter.md) is the players' guide, [`docs/formats/paint-jobs.md`](docs/formats/paint-jobs.md) the format. The idea and the prototype are by p3r3gr1ne.
 
 Generated worlds: the desert, island, plains and Appalachia biomes are in (`--stage=generated:<biome>,<seed>`); [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. PLAN-appalachia-biome is closed: its at-the-controls checks are #626, the dam is #618 and the tunnel and viaduct cosmetics are #617.
 

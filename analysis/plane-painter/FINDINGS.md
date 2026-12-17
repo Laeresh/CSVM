@@ -2,8 +2,7 @@
 
 **Question.** Which texture areas do the stock planes use more than once, which installed HD models keep
 the original texture layout, what does a skin at 4x cost to rebuild and to send, and can paint be projected
-through the view across several textures? Asked by PLAN-plane-painter item A1, which holds the verdicts and
-recommendations.
+through the view across several textures?
 
 **Instrument.** `PaintSurveyProbe.cs` holds five in-engine suites, and `ScreenProjection.cs` the projection
 routine they test. Neither is part of the build. To run them, copy both into `CSVM/src/Testing/`, build with

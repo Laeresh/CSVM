@@ -69,6 +69,105 @@ hardpoint counts and the paint, as a value record the hub composes off its scrat
 the camera to, a wing for a hardpoint count and the decal's area for a decal. The stage that draws
 it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
+## The rules the plane painter keeps
+The players' guide is [../guides/plane-painter.md](../guides/plane-painter.md). These are the exact rules behind it. What a job stores is in
+[../formats/paint-jobs.md](../formats/paint-jobs.md).
+
+**Views.** A small compass in the corner of the 3D view names the plane's six sides and turns with the camera. A click on a
+label looks straight at that side, with the whole plane in view.
+
+| | Rule |
+|---|---|
+| Perspective | Next to none on a side, so a circle stays round and text keeps its proportions. Turning the plane away brings the usual perspective back at the same size. |
+| Up | From above and from below the nose is up, so text across the wings is upright, its top at the leading edge. Text along the fuselage is placed from the left or the right, or turned a quarter. |
+| Keys | Number pad 1 front, 3 right, 7 top. With Ctrl the opposite side: back, left, bottom. |
+| While the mouse holds the plane | A stroke or a drag of an item goes on in the view it began in. |
+
+**Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
+resize it. A press outside its frame, Enter or Escape lets it go, and the press then does what the tool does. While an item
+is picked, the tool bar's values, the colours and Linked Places change that item. The list under the tools picks it again
+later. An image comes from the Image button, a file dropped on the window or Ctrl+V, a text from the Text button.
+
+| | Rule |
+|---|---|
+| View | An item on the plane keeps the view it was placed through, and its handles work from other views too. One on the flat view keeps its place on that texture. |
+| Resize | A corner changes width and height on their own. With Shift held the item keeps the proportions it had when the drag began, and Shift can be pressed or let go at any moment of the drag. A line's ends move freely. A stretched text keeps its stretch when its words or font change. |
+| Mirror | A corner dragged past the opposite side turns the item over that way, and back again. Flip Horizontal and Flip Vertical (⇄ and ⇅) do it about the item's middle. What a polygon cut off stays where it is on the plane. |
+| One part | An image or a text on the plane covers only the part under its middle: the body, one wing, one fin. It is drawn there as if the other parts were not in the way, so a name on the body is whole from another side too. With the middle beside the plane it takes the nearest part inside its frame. |
+| All Parts | The switch lets a picked image or text cover everything in view. Lines, rectangles and ellipses always do. |
+| Image | Its own colours on Free Paint. On a colour zone, light or dark, its opacity alone, as a stencil. |
+| Text | In the picked colour, zone, light or dark. The job keeps the drawn letters, so a machine without the font shows and moves them. |
+| Fonts | Libre Baskerville and Open Sans, both shipped with the game. A letter that neither has, as in Japanese, is drawn in a font of the player's system. |
+| Flatten | Changes no texel. Items of the same layer that it lies on are flattened with it. |
+| Limits | 50 items a plane. A picture file up to 64 MB and 64 million pixels, kept at 2048 pixels on its longest side. |
+
+**Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
+The outline covers every surface visible inside it, across textures, so one stripe can run from the
+fuselage onto the wing. White and dark stripes show that area on both views. It follows the view at every moment, so a turn of
+the plane changes what lies inside.
+
+| | Rule |
+|---|---|
+| Close | Enter, or a click on the first point, which is the larger one. The points can still be dragged. |
+| Take back | Backspace or Ctrl+Z removes the last point while the outline is open. Once it is closed, Backspace opens it again and Ctrl+Z is the paint's undo. Points are no undo step of the paint. |
+| Clear | Escape, with any tool. A picked item is let go first. |
+| Paint | Every tool stays inside the closed outline, on the flat view too. Enter, with any tool, and Fill fill all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
+| Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
+| Flat view | Shows the area and sets no points. |
+
+**Hiding parts.** Hide Part (H) takes the part under a click out of the 3D view: the body, one wing, one fin, with its control
+surfaces, decals, guns and lights, and a propeller with its engine or body. Only This Part (K) leaves the clicked one alone. Stripes mark the
+part under the mouse. Show All brings everything back. The three buttons stand in the 3D view's corner, and are grey on a plane mod that is
+all one part.
+
+| | Rule |
+|---|---|
+| Paint | Nothing on the 3D view meets a hidden part, and what lies behind it can be seen and painted. The last part cannot be hidden. |
+| Shared texels | With Linked Places on, paint also reaches hidden places. With it off, a hidden part takes paint only where one surface shows the same texels on a visible part too, since those are one texel. |
+| How long | Until Show All, another plane or the editor's end. It is no undo step and is not in the job. Undo and redo of paint reach hidden parts. |
+| Flat view, Edit Outside | Always have every part. |
+| Items | An item keeps to what was hidden when it was placed, so no later hiding, showing or change cuts it or lets it onto another part. An image or a text of one part that is dragged goes to the part that shows under it. |
+
+**Detail brushes.** Rivets (N), panel lines (J) and smoothing (S) change brightness only and go into the surface layer, whatever ink is
+picked. The colour zones tint them, so they take the colours of whoever flies the plane, and on dark paint they show less. Wear (W) puts
+grey bare metal into the free paint, so it looks the same on every colour and stays grey in anyone's colours.
+
+| Brush | What it paints |
+|---|---|
+| Rivets | Light heads with a dark rim: one by a click, or a row at even spacing. A row keeps its spacing from one texture onto the next. |
+| Panel Line | A dark line with a faint light edge on its upper side. A click alone draws nothing. |
+| Wear | Bare metal with fine scratches along the plane, ragged edges and a thin dark rim where the paint breaks off. A trace of what lies below shows through, more of it at a lower Strength. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
+| Smooth | One even brightness, the average around the place where the stroke began. A new stroke takes a new one. |
+
+| | Rule |
+|---|---|
+| Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
+| Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
+| Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
+| Wear's detail | Flakes, scratches and rim have one size in centimetres on the whole plane, and its finest detail follows the plane's textures as a whole. So a wing's edge looks like the wing, and wear is softer at 1x than at 4x, and on the Balmoral than on the Devastator. |
+| Free paint | Lies above the surface layer, so it hides rivets, panel lines and smoothing. Worn metal does too: they show on it only faintly, whichever came first. Wear covers free paint and the original's artwork. |
+| Erasing | The eraser (E) picked right after one of these brushes takes the marks of that brush off, since the ink changes to its layer: Free Paint for Wear, Light for the others. ⚠ On Free Paint it also takes the free paint and the original's artwork under the metal, as it always does. |
+
+Light and Dark are inks for the brush, the fill, shapes, texts and images, and lay down an even tone. The detail brushes make the
+marks an even tone cannot.
+
+**Shared areas.** The original planes use most texture areas in several places: left and right, both faces
+of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,
+which gets its own copy of the texture once it is painted differently. The Linked Places switch paints every
+place together, as the original does, and outlines those places under the mouse first. A `.BM` export cannot hold
+separate surfaces.
+
+**One rule for both views.** The Area list and the switch are one setting. The list names a surface in plain words
+("Left Wing, Top"), or All Places, which is the switch turned on. A press on the plane picks the surface under it.
+
+| | A stroke on the plane | The flat view shows and paints |
+|---|---|---|
+| Switch off | Each surface it meets, on its own copy | The surface in the list, only where the plane shows it |
+| Switch on | The shared skin, in every place | The shared skin |
+
+Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
+Shared drops a surface's copy as one undo step, with what placed items draw on it. An item that lies nowhere else goes too.
+
 ## src/UI/Paint/PaintEditor.cs
 The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
 `PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
