@@ -248,7 +248,7 @@ internal static class CareerContractsContent
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night || m.RolledNight ? Lines.Text("career_contracts.night_clause")
+        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
             : string.Empty);

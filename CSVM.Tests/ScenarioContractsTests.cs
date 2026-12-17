@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Session.Career;
+using CSVM.Spec;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -228,6 +229,48 @@ public class ScenarioContractsTests
             Assert.True(order != null, refusal);
             Assert.Same(loans[0], order!.Seats[0].Loan);
             Assert.Equal(0, order.Seats[1].Plane);
+        }
+        finally
+        {
+            ScenarioLibrary.Current = was;
+        }
+    }
+
+    [Fact]
+    public void ABoardScenariosTime_IsNamedAndFlown_BySoloAndGuest_AndPaysNoNightShare()
+    {
+        var was = ScenarioLibrary.Current;
+        try
+        {
+            string root = TestData.TempDir();
+            string night = Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", "appalachia", 7).Replace("\"seed\": 7", "\"seed\": 7, \"time\": \"night\"", StringComparison.Ordinal);
+            Folder(root, "night", night);
+            Open(root);
+            var board = new ContractBoard(CareerPorts.Of("bluefield")!);
+            board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+            var offer = board.Offers.Single(c => c.Unique);
+            var m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
+            Assert.Equal(BiomeProfile.SkyTime.Night, m.Time);
+            Assert.False(m.RolledNight);
+            Assert.Equal((offer.Fee, offer.Threat), (m.Fee(offer.Fee, Tunes), m.Threat(offer.Threat, CareerTunes.RevealAll, Tunes)));
+
+            var cli = SessionSpec.Parse(Array.Empty<string>());
+            var build = new CustomPlaneDef { Name = "Guest Plane", Airframe = 5, Engine = 1 };
+            var sortie = CareerSorties.SortieOf(offer, 1) with
+            {
+                Seats = new[] { new CareerSeatSpec(0, build, new int[9], 0, null), new CareerSeatSpec(1, build, new int[9], 0, null, Guest: 1) },
+            };
+            var solo = SessionSpec.FromCareer(cli, CareerSorties.ChapterOf(offer), sortie, new[] { "player_bhawk" });
+            var guest = CareerCoop.GuestSpec(cli, CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(CareerSorties.ChapterOf(offer), null, sortie)))!, 1)!;
+            Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Night, solo.World.SkyTime);
+            Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Night, guest.World.SkyTime);
+
+            // The same file with no time flies by day.
+            Folder(root, "night", night.Replace(", \"time\": \"night\"", string.Empty, StringComparison.Ordinal));
+            Open(root);
+            board = new ContractBoard(CareerPorts.Of("bluefield")!);
+            board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+            Assert.Equal(BiomeProfile.SkyTime.Day, ContractModifiers.Roll(board.Offers.Single(c => c.Unique), CareerWeather.None, Tunes).Time);
         }
         finally
         {

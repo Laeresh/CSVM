@@ -148,7 +148,7 @@ public class CareerTimeRollTests
 
         Assert.Equal(4, times.Count);
 
-        // A unique contract, a scenario's among them, flies the default day.
+        // A unique contract flies the default day, a scenario's whose file is gone among them.
         var unique = Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia").Select(c => c with { Scenario = "made-up" }).Take(50);
         Assert.All(unique, c => Assert.Equal(BiomeProfile.SkyTime.Day, SessionSpec.FromCareer(cli, c.Chapter, CareerSorties.SortieOf(c, 0), new[] { "player_bhawk" }).World.SkyTime));
     }

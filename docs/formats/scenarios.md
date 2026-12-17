@@ -86,6 +86,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 |---|---|
 | `map` | Required. A chapter's world, `C1`, `C1B`, `C1C`, `C2`, `C2B`, `C3`, `C4` or `C5`, or a generated biome, one per `<biome>_profile.json` in `CSVM/data/generated_tiles` (`appalachia`, `desert`, `islands`, `plains`). |
 | `seed` | A generated biome's world seed, a whole number from 0 to 2147483646, required for a biome. A chapter's world takes none (absent or `null`). |
+| `time` | A generated biome's time of day, `dawn`, `day`, `dusk` or `night`; absent is `day`, and the writer leaves out `day`, so a file without it round-trips byte for byte. The sortie flies the biome's default sky of that time (`BiomeProfile.SkyTune.Default`), or its day where the biome has none of that time. It pays nothing extra and adds no skull. A chapter's world takes none (absent or `null`). |
 
 ### `gang`
 
