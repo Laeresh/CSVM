@@ -487,7 +487,7 @@ public sealed class CareerDirector
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
-        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
+        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario.Sky, Authored: true)
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
         // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
         if (spec.World.Sky is { } own)

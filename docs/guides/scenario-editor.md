@@ -50,7 +50,10 @@ The chart is on the left, the order sheet on the right.
 **1. Name, world and job.** The name is what players see on the board. **World** is a chapter's
 ground or a generated biome. A chapter with more than one chart has a **Chart** button that steps
 through them. A generated world has a seed field and **Reroll**, and its map draws a moment after
-the seed changes. **Job** is what the gang is hired to do.
+the seed changes. A generated world also has **Time**: dawn, day, dusk or night. The scenario
+flies at that time in a test flight, on a career board and for a co-op guest, and a biome with no
+sky of that time flies its day. A chapter flies its own sky and has no Time. **Job** is what the
+gang is hired to do.
 
 **2. Briefing.** The text the captain reads before the sortie, as you write it.
 
@@ -148,7 +151,8 @@ scenario goes to the port of its biome: Barstow for the desert, Waimea for the i
 for the plains. Scenarios are not rolled: a board holds one unique contract at a time, and offers
 the next scenario in list order (shipped first, then yours) until it is flown. Each scenario is flown
 once per career. Changing a scenario's file withdraws an
-offer not yet taken.
+offer not yet taken. The board and the briefing name a dawn, dusk or night scenario's time. Unlike a
+rolled night, a scenario's night pays nothing extra and adds no skull.
 
 In a co-op career the scenario's seats stay as you authored them. Each guest flies an extra wingman
 seat beside them, in a spare gang plane or, with none left, a loaned stock Devastator, so a one-seat

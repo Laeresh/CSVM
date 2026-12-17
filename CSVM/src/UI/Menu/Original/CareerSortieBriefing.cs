@@ -567,7 +567,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             threats.Add(Lines.Format("career_sortie.weather", w.Label));
         }
 
-        if (m.Night || m.RolledNight)
+        if (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night)
         {
             threats.Add(Lines.Text("career_sortie.night"));
         }

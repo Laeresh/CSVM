@@ -106,7 +106,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ The time roll, the board line and the night pay
 12. ☐ Air races at any time, with floodlit gates
-13. ☐ A time choice in the scenario editor
+13. ☑ A time choice in the scenario editor
 14. ☐ Shorter AI, turret and flak ranges on a career night
 15. ☐ Documentation and closing #493
 
@@ -588,7 +588,27 @@ away. Bots finish as they do by day. By day no frame moves.
 **⚠ Traps.** The floor must not change the wrong-side cross or the next-gate fill, which use the same
 shader. Races on C1B and C5 are original night worlds. <TODO: whether their gates take the floor too>
 
-## C13 ☐ A time choice in the scenario editor
+## C13 ☑ A time choice in the scenario editor
+
+**Landed.** `Scenario.Time` (dawn, day, dusk or night, default day) is read from and written to `world.time`, written
+only off day, so a file without it round-trips byte for byte and keeps its hash. An unknown time is refused by path
+(`world.time: unknown time "noon"`), and a time on a chapter is refused as a seed there is (`world.time: a chapter's
+world takes no time`). The file stores the time, and `Scenario.Sky` resolves it at launch to the biome's
+`SkyTune.Default(time)`, else its day, null over a chapter, so a later weather sky moves no file and the three biomes
+without a night yet fly their day with no code change. `ScenarioTestFlight.SpecOf` sets `CareerSortieSpec.Sky` from
+it. On the board, `ContractModifiers.Roll` gives a scenario's unique contract its file's sky (through
+`UniqueContracts.ScenarioOf`) with the new `Authored` flag, so `CareerSorties.SortieOf` carries it to the solo session
+and to a co-op guest (`CareerCoop`'s `sky`), and `WorldSpec.SkyTime` (which C14 reads) is the authored time. The board's
+terms line and the briefing name the time: their night clause now reads `Time is Night` instead of `RolledNight`. An
+authored night pays no `WeatherFeeShare` and adds no skull, since `RolledNight` is false under `Authored`: the author
+sets the fee with the night (decision 8 pays a rolled night only). `ScenarioEditorScreen` shows a **Time** option list
+under the world row on a generated map only, built like the Job row; switching to a chapter resets it to day.
+
+**Verified.** The agent's runs: the scenario and career unit classes in every tier (1291 tests), four scenario suites,
+13 goldens unmoved, and `-Quick` (2180 units, 14 engine suites). The editor's capture was reviewed beside one without
+the control.
+
+**Original approach (kept for reference).**
 
 **Goal.** A scenario's author picks its time on a generated map, and an edit elsewhere never changes it.
 

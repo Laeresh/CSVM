@@ -151,7 +151,7 @@ public sealed class CareerWeather
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
-    Mech3.BiomeProfile.SkyState? Sky = null)
+    Mech3.BiomeProfile.SkyState? Sky = null, bool Authored = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
@@ -178,8 +178,9 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <summary>The time of the sky flown, null over a chapter or a biome with no sky of its own.</summary>
     public Mech3.BiomeProfile.SkyTime? Time => Sky?.Time;
 
-    /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not.</summary>
-    public bool RolledNight => Time == Mech3.BiomeProfile.SkyTime.Night;
+    /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not, nor a
+    /// scenario's (<see cref="Authored"/>): its author chose the night and set the fee with it.</summary>
+    public bool RolledNight => !Authored && Time == Mech3.BiomeProfile.SkyTime.Night;
 
     /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="CareerTunes.TimeChances"/>,
     /// then one of that time's skies on a draw of its own. A biome with no sky of the rolled time flies its default day, one with
@@ -216,10 +217,10 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
-        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus.
+        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus. A scenario flies its author's time.
         if (contract.Unique)
         {
-            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>());
+            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: UniqueContracts.ScenarioOf(contract)?.Sky, Authored: true);
         }
 
         // A fight within the gang carries nothing beside it, nor does an air race.
