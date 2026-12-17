@@ -322,7 +322,12 @@ public sealed partial class HangarPreviewStage : SubViewport
 
         var drawn = _builder.DrawnTriangles();
         var surfaces = PaintModel.SurfacesOf(_planes, _textures, root);
-        return Task.Run(() => new PaintedPlane(drawn, surfaces.Of, sizes, surfaces.Stock));
+        return Task.Run(() =>
+        {
+            var plane = new PaintedPlane(drawn, surfaces.Of, sizes, surfaces.Stock);
+            _ = Task.Run(plane.Ready);
+            return plane;
+        });
     }
 
     /// <summary>One step: <paramref name="dragX"/> and <paramref name="dragY"/> are this frame's drag

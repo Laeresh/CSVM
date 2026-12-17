@@ -41,17 +41,27 @@ public static class PaintProjection
     /// <param name="radius">In metres. <see cref="PaintHit.TexelMetres"/> turns texels into them.</param>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
         PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, float radius, double hardness, bool linked = false, CancellationToken cancel = default) =>
-        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), from, to, radius, (float)Math.Clamp(hardness, 0, 1)), linked, cancel);
+        Stroke(plane, view, new[] { from, to }, radius, hardness, null, linked, cancel);
+
+    /// <summary>The same over several points, the next piece of a stroke.</summary>
+    /// <param name="past">The stroke's earlier pieces from this view. The masks then hold only what this one adds.</param>
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> way, float radius, double hardness, PaintPast? past, bool linked = false, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), way, radius, (float)Math.Clamp(hardness, 0, 1)), linked, cancel, past: past);
 
     /// <summary>The next piece of a detail brush's stroke. The masks hold its brightness as colours, where it has one for each
     /// texel.</summary>
     public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
         PaintedPlane plane, PaintView view, Vector2 from, Vector2 to, PaintDetail detail, bool linked = false, CancellationToken cancel = default) =>
-        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), from, to, detail.Width / 2f, 1f, detail), linked, cancel);
+        Stroke(plane, view, new[] { from, to }, detail, null, linked, cancel);
+
+    public static IReadOnlyDictionary<PaintTarget, PaintMask> Stroke(
+        PaintedPlane plane, PaintView view, IReadOnlyList<Vector2> way, PaintDetail detail, PaintPast? past, bool linked = false, CancellationToken cancel = default) =>
+        Cover(plane, view.Eye.Plain(), new Path(plane, p => plane.Pick(view, p), way, detail.Width / 2f, 1f, detail), linked, cancel, past: past);
 
     /// <summary>The same from one point of a texture to another, on the places that show them, seen from anywhere or not. Null
     /// where the plane shows nothing of it.</summary>
-    public static PaintMask? Stroke(PaintedPlane plane, PaintTarget target, Vector2 from, Vector2 to, PaintDetail detail)
+    public static PaintMask? Stroke(PaintedPlane plane, PaintTarget target, Vector2 from, Vector2 to, PaintDetail detail, PaintPast? past = null)
     {
         PaintTarget? near = null;
         PaintHit? Pick(Vector2 at)
@@ -61,7 +71,7 @@ public static class PaintProjection
             return hit;
         }
 
-        return Cover(plane, null, new Path(plane, Pick, from, to, detail.Width / 2f, 1f, detail, alone: true), target.Surface == null, default).GetValueOrDefault(target);
+        return Cover(plane, null, new Path(plane, Pick, new[] { from, to }, detail.Width / 2f, 1f, detail, alone: true), target.Surface == null, default, past: past).GetValueOrDefault(target);
     }
 
     /// <summary>One touch of the brush.</summary>
@@ -146,12 +156,14 @@ public static class PaintProjection
     }
 
     // Without an eye, what hides a place or turns it away does not count.
-    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3? from, Shape shape, bool linked, CancellationToken cancel, int? part = null)
+    private static Dictionary<PaintTarget, PaintMask> Cover(PaintedPlane plane, Vector3? from, Shape shape, bool linked, CancellationToken cancel, int? part = null, PaintPast? past = null)
     {
         bool looks = from != null;
         var eye = from ?? default;
         var work = new Dictionary<PaintSheet, Work>();
         var slivers = new List<(PaintSheet Sheet, Work On, int Face)>();
+        var options = new ParallelOptions { CancellationToken = cancel };
+        var met = new List<(PaintSheet Sheet, Work On, int Face, List<Part> Parts)>();
         foreach (int f in shape.Faces)
         {
             cancel.ThrowIfCancellationRequested();
@@ -166,6 +178,13 @@ public static class PaintProjection
                 continue;
             }
 
+            met.Add((sheet, on, f, new List<Part>()));
+        }
+
+        Parallel.ForEach(met, options, one =>
+        {
+            var (sheet, _, f, parts) = one;
+            var face = plane.Faces[f];
             Blocks(face, sheet, (x, y, w, h) =>
             {
                 Vector3 At(float px, float py)
@@ -174,59 +193,93 @@ public static class PaintProjection
                     return face.At(b, c);
                 }
 
-                if (!shape.Reaches(f, At(x, y), At(x + w, y), At(x, y + h), At(x + w, y + h)))
+                var done = past?.Of(f, x, y, w, h);
+                if (done?.Left == 0)
                     return;
-                int left = Mathf.PosMod(x, sheet.Width), top = Mathf.PosMod(y, sheet.Height);
-                if (!on.Blocks.TryGetValue((left / Block, top / Block), out var pieces))
-                    on.Blocks[(left / Block, top / Block)] = pieces = new List<(int, int, int, int, int)>();
-                pieces.Add((f, x, y, w, h));
-                on.Area = on.Area.With(new PaintArea(left, top, w, h));
+                Vector3 p = At(x, y), q = At(x + w, y), r = At(x, y + h), s = At(x + w, y + h);
+                if (shape.Reaches(f, p, q, r, s))
+                    parts.Add(new Part(shape.On(f, p, q, r, s), f, x, y, w, h, done));
             });
+        });
+
+        foreach (var (sheet, on, _, parts) in met)
+        {
+            foreach (var block in parts)
+            {
+                int left = Mathf.PosMod(block.X, sheet.Width), top = Mathf.PosMod(block.Y, sheet.Height);
+                if (!on.Blocks.TryGetValue((left / Block, top / Block), out var pieces))
+                    on.Blocks[(left / Block, top / Block)] = pieces = new List<Part>();
+                pieces.Add(block);
+                on.Area = on.Area.With(new PaintArea(left, top, block.Width, block.Height));
+            }
         }
 
-        var options = new ParallelOptions { CancellationToken = cancel };
         Parallel.ForEach(slivers, options, job =>
         {
             var (sheet, on, f) = job;
-            var held = new Dictionary<(int X, int Y), (byte Amount, Vector3 At)>();
-            PaintSheet.Sample(plane.Faces[f], shape.Grain, (a, b, c, d) =>
+            var held = new Dictionary<(int X, int Y), List<(byte Amount, Vector3 At)>>();
+            PaintSheet.Sample(plane.Faces[f], shape.Grain, shape, (near, a, b, c, d) =>
             {
                 cancel.ThrowIfCancellationRequested();
-                return shape.Reaches(f, a, b, c, d);
-            }, (x, y, at) =>
+                return near.Reaches(f, a, b, c, d) ? near.On(f, a, b, c, d) : null;
+            }, (near, x, y, at) =>
             {
                 (x, y) = (Mathf.PosMod(x, sheet.Width), Mathf.PosMod(y, sheet.Height));
-                byte amount = shape.Amount(f, at);
-                if (amount > held.GetValueOrDefault((x, y)).Amount && sheet.Area.Has(x, y) && (!looks || Seen(plane, eye, at, part)))
-                    held[(x, y)] = (amount, at);
+                byte amount = near.Amount(f, at);
+                if (amount == 0 || !sheet.Area.Has(x, y))
+                    return;
+                if (!held.TryGetValue((x, y), out var points))
+                    held[(x, y)] = points = new List<(byte, Vector3)>();
+                points.Add((amount, at));
             });
-            lock (on)
+
+            // A texel takes its strongest point that is seen. One sliver can show a few texels at a hundred thousand points, so
+            // each texel is a job of its own.
+            Parallel.ForEach(held, options, texel =>
             {
-                foreach (var ((x, y), (amount, at)) in held)
+                var ((x, y), points) = texel;
+                var done = past?.Thin(f, x, y);
+                foreach (var (amount, at) in points.OrderByDescending(p => p.Amount))
                 {
-                    // Of two faces that cover it alike, one has to win whichever thread comes first.
-                    var other = on.Thin.GetValueOrDefault((x, y));
-                    if (amount > other.Amount || (amount == other.Amount && f < other.Face))
-                        on.Thin[(x, y)] = (amount, f, at);
-                    on.Area = on.Area.With(new PaintArea(x, y, 1, 1));
+                    if (amount <= done?.Had)
+                        return;
+                    if (looks && (done?.Hidden.Contains(at) == true || !Seen(plane, eye, at, part)))
+                    {
+                        done?.Hidden.Add(at);
+                        continue;
+                    }
+
+                    if (done != null)
+                        done.Had = amount;
+                    lock (on)
+                    {
+                        // Of two faces that cover it alike, one has to win whichever thread comes first.
+                        var other = on.Thin.GetValueOrDefault((x, y));
+                        if (amount > other.Amount || (amount == other.Amount && f < other.Face))
+                            on.Thin[(x, y)] = (amount, f, at);
+                        on.Area = on.Area.With(new PaintArea(x, y, 1, 1));
+                    }
+
+                    return;
                 }
-            }
+            });
         });
 
-        var jobs = new List<(PaintSheet Sheet, Work On, List<(int Face, int X, int Y, int W, int H)> Pieces)>();
+        var jobs = new List<(PaintSheet Sheet, Work On, PaintArea Block, List<Part> Pieces)>();
         foreach (var (sheet, on) in work.Where(w => !w.Value.Area.IsEmpty))
         {
             var area = on.Area;
             on.Area = new PaintArea(area.X - PaintSheet.Margin, area.Y - PaintSheet.Margin, area.Width + (2 * PaintSheet.Margin), area.Height + (2 * PaintSheet.Margin)).And(sheet.Area);
             on.Amounts = new byte[on.Area.Width * on.Area.Height];
             on.Colours = shape.HasColours ? new byte[on.Amounts.Length * 3] : null;
-            jobs.AddRange(on.Blocks.Values.Select(b => (sheet, on, b)));
+            jobs.AddRange(on.Blocks.Select(b => (sheet, on, new PaintArea(b.Key.X * Block, b.Key.Y * Block, Block, Block), b.Value)));
         }
 
-        Parallel.ForEach(jobs, options, () => new List<int>(), (job, _, before) =>
+        var adds = new bool[jobs.Count];
+        Parallel.ForEach(jobs, options, () => new List<int>(), (job, _, number, before) =>
         {
             Span<Vector3> corners = stackalloc Vector3[4];
-            foreach (var (f, x0, y0, w, h) in job.Pieces)
+            foreach (var (near, f, x0, y0, w, h, done) in job.Pieces)
             {
                 var face = plane.Faces[f];
                 Vector3 At(float x, float y)
@@ -247,23 +300,36 @@ public static class PaintProjection
                     int to = ((top + y - job.On.Area.Y) * job.On.Area.Width) + left - job.On.Area.X;
                     for (int x = 0; x < w; x++)
                     {
+                        byte had = done?.At(x, y) ?? 0;
+                        if (had == byte.MaxValue)
+                            continue;
                         var (b, c) = Weights(face, x0 + x + 0.5f, y0 + y + 0.5f);
                         if (b < 0f || c < 0f || b + c > 1f)
+                        {
+                            done?.Set(x, y, byte.MaxValue);
                             continue;
+                        }
+
                         var at = face.At(b, c);
-                        byte amount = shape.Amount(f, at);
-                        if (amount <= job.On.Amounts[to + x])
+                        byte amount = near.Amount(f, at);
+                        if (amount <= had || (done == null && amount <= job.On.Amounts[to + x]))
                             continue;
-                        var (start, ray) = Way(eye, at);
-                        float reach = 1f - (Lies / ray.Length());
                         bool seen = true;
-                        for (int i = 0; seen && i < before.Count; i++)
-                            seen = !plane.Tree.Hides(before[i], start, ray, reach);
-                        if (!seen)
+                        if (had == 0 && before.Count > 0)
+                        {
+                            var (start, ray) = Way(eye, at);
+                            float reach = 1f - (Lies / ray.Length());
+                            for (int i = 0; seen && i < before.Count; i++)
+                                seen = !plane.Tree.Hides(before[i], start, ray, reach);
+                        }
+
+                        done?.Set(x, y, seen ? amount : byte.MaxValue);
+                        if (!seen || amount <= job.On.Amounts[to + x])
                             continue;
+                        adds[number] = true;
                         job.On.Amounts[to + x] = amount;
                         if (job.On.Colours != null)
-                            shape.Colour(f, at, job.On.Colours.AsSpan((to + x) * 3, 3));
+                            near.Colour(f, at, job.On.Colours.AsSpan((to + x) * 3, 3));
                     }
                 }
             }
@@ -287,6 +353,8 @@ public static class PaintProjection
 
             if (!on.Amounts.AsSpan().ContainsAnyExcept((byte)0))
                 continue;
+            if (past != null)
+                on.Crop(jobs.Where((j, i) => adds[i] && j.On == on).Select(j => j.Block).Concat(on.Thin.Keys.Select(t => new PaintArea(t.X, t.Y, 1, 1))), sheet.Area);
             sheet.Bleed(on.Area, on.Amounts, on.Colours);
             found[sheet.Target] = new PaintMask(on.Area, on.Amounts) { Colours = on.Colours };
         }
@@ -309,6 +377,9 @@ public static class PaintProjection
         /// <summary>Whether any of a flat block can be covered, by its corners. It may say yes for nothing.</summary>
         public abstract bool Reaches(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d);
 
+        /// <summary>The shape with what such a block needs of it, which answers the same there.</summary>
+        public virtual Shape On(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => this;
+
         public abstract byte Amount(int face, Vector3 at);
 
         public virtual void Colour(int face, Vector3 at, Span<byte> rgb)
@@ -325,11 +396,12 @@ public static class PaintProjection
         private readonly PaintDetail? _detail;
 
         /// <param name="alone">Whether it stays on the surfaces it runs over, as it does from the flat view.</param>
-        public Path(PaintedPlane plane, Func<Vector2, PaintHit?> pick, Vector2 from, Vector2 to, float radius, float hardness, PaintDetail? detail = null, bool alone = false)
+        public Path(PaintedPlane plane, Func<Vector2, PaintHit?> pick, IReadOnlyList<Vector2> way, float radius, float hardness, PaintDetail? detail = null, bool alone = false)
         {
             (_plane, _radius, _soft, _detail) = (plane, radius, (1f - hardness) * radius, detail);
             float joins = MathF.Max(radius / 2f, detail == null ? 0f : Joint);
             var lines = new List<(Vector3 From, Vector3 To, int Face)>();
+            int bend = 0;
             var over = new HashSet<PaintTarget>();
             PaintHit? Pick(Vector2 at)
             {
@@ -342,7 +414,7 @@ public static class PaintProjection
             void Line(PaintHit a, PaintHit b)
             {
                 // Along one face the line runs straight on, so one piece holds it.
-                if (a.Face == b.Face && lines.Count > 0 && lines[^1].Face == a.Face && lines[^1].To == a.At.Plain())
+                if (a.Face == b.Face && lines.Count > bend && lines[^1].Face == a.Face && lines[^1].To == a.At.Plain())
                     lines[^1] = (lines[^1].From, b.At.Plain(), a.Face);
                 else
                     lines.Add((a.At.Plain(), b.At.Plain(), a.Face == b.Face ? a.Face : -1));
@@ -363,7 +435,7 @@ public static class PaintProjection
                 {
                     foreach (var end in new[] { a, b })
                     {
-                        if (end is { } hit && (lines.Count == 0 || lines[^1].To != hit.At.Plain()))
+                        if (end is { } hit && (lines.Count == bend || lines[^1].To != hit.At.Plain()))
                             Line(hit, hit);
                     }
 
@@ -376,19 +448,25 @@ public static class PaintProjection
                 Between(half, middle, q, b);
             }
 
-            int steps = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / Step));
-            var last = Pick(from);
-            for (int i = 1; i <= steps; i++)
+            var last = Pick(way[0]);
+            for (int leg = 1; leg < way.Count; leg++)
             {
-                var next = Pick(from.Lerp(to, (float)i / steps));
-                Between(from.Lerp(to, (float)(i - 1) / steps), last, from.Lerp(to, (float)i / steps), next);
-                last = next;
+                // Each leg has lines of its own, since they turn where it ends.
+                bend = lines.Count;
+                Vector2 from = way[leg - 1], to = way[leg];
+                int steps = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / Step));
+                for (int i = 1; i <= steps; i++)
+                {
+                    var next = Pick(from.Lerp(to, (float)i / steps));
+                    Between(from.Lerp(to, (float)(i - 1) / steps), last, from.Lerp(to, (float)i / steps), next);
+                    last = next;
+                }
             }
 
             var reach = Vector3.One * (detail?.Reach(plane.Texel, plane.Grain) ?? (radius * 2f));
             var found = new List<int>();
-            var way = lines.ConvertAll(l => (l.From, l.To));
-            foreach (var (a, b) in detail?.Marks(way) ?? way)
+            var run = lines.ConvertAll(l => (l.From, l.To));
+            foreach (var (a, b) in detail?.Marks(run) ?? run)
             {
                 found.Clear();
                 plane.Tree.Near(Vector3.Min(a, b) - reach, Vector3.Max(a, b) + reach, found);
@@ -403,6 +481,12 @@ public static class PaintProjection
             }
         }
 
+        private Path(Path whole, int face, List<(Vector3 From, Vector3 To)> near)
+        {
+            (_plane, _radius, _soft, _detail) = (whole._plane, whole._radius, whole._soft, whole._detail);
+            _near[face] = near;
+        }
+
         public override IEnumerable<int> Faces => _near.Keys;
 
         public override float Grain => Math.Clamp(_radius / 4f, 0.01f, 0.05f);
@@ -414,6 +498,17 @@ public static class PaintProjection
             var middle = (a + d) / 2f;
             float texel = _plane.Faces[face].Texel;
             return Off(face, middle, out _).Length() <= (_detail?.Reach(texel, _plane.Grain) ?? (_radius + texel)) + MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b));
+        }
+
+        // Keeps the lines that can be the nearest to some of the block. A piece of many moves has many.
+        public override Shape On(int face, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var lines = _near[face];
+            if (lines.Count < 3)
+                return this;
+            var middle = (a + d) / 2f;
+            float far = Off(face, middle, out _).Length() + (2f * MathF.Max(Vector3.Distance(middle, a), Vector3.Distance(middle, b))) + _plane.Faces[face].Texel;
+            return new Path(this, face, lines.FindAll(l => Way(l.From, l.To, middle).LengthSquared() <= far * far));
         }
 
         public override byte Amount(int face, Vector3 at)
@@ -431,6 +526,15 @@ public static class PaintProjection
         public override void Colour(int face, Vector3 at, Span<byte> rgb) =>
             rgb.Fill(_detail!.At(at, Off(face, at, out bool beyond), beyond, _plane.Faces[face].Texel, _plane.Faces[face].Normal, _plane.Grain).Value);
 
+        // The way from the nearest point of a line to a place.
+        private static Vector3 Way(Vector3 from, Vector3 to, Vector3 at)
+        {
+            var line = to - from;
+            float length = line.LengthSquared();
+            float along = length > 0f ? Math.Clamp(Vector3.Dot(at - from, line) / length, 0f, 1f) : 0f;
+            return at - (from + (line * along));
+        }
+
         // The way from the nearest point of the lines to a place, and whether the place lies past an end. Where two lines meet,
         // a place beside their point is a rounding off one of them and not past it.
         private Vector3 Off(int face, Vector3 at, out bool beyond)
@@ -441,8 +545,8 @@ public static class PaintProjection
             foreach (var (from, to) in _near[face])
             {
                 var line = to - from;
-                float length = line.LengthSquared(), along = length > 0f ? Math.Clamp(Vector3.Dot(at - from, line) / length, 0f, 1f) : 0f;
-                var way = at - (from + (line * along));
+                float length = line.LengthSquared();
+                var way = Way(from, to, at);
                 if (way.LengthSquared() < nearest)
                     (nearest, off, beyond) = (way.LengthSquared(), way, length == 0f || MathF.Abs(Vector3.Dot(way, line)) > half * MathF.Sqrt(length));
             }
@@ -536,10 +640,13 @@ public static class PaintProjection
         }
     }
 
+    // A block of one face.
+    private sealed record Part(Shape Shape, int Face, int X, int Y, int Width, int Height, PaintPast.Piece? Done);
+
     // What one call does to one sheet.
     private sealed class Work
     {
-        public Dictionary<(int X, int Y), List<(int Face, int X, int Y, int W, int H)>> Blocks { get; } = new();
+        public Dictionary<(int X, int Y), List<Part>> Blocks { get; } = new();
 
         public Dictionary<(int X, int Y), (byte Amount, int Face, Vector3 At)> Thin { get; } = new();
 
@@ -548,5 +655,21 @@ public static class PaintProjection
         public byte[] Amounts { get; set; } = Array.Empty<byte>();
 
         public byte[]? Colours { get; set; }
+
+        // Keeps only the parts given and the margin around them.
+        public void Crop(IEnumerable<PaintArea> parts, PaintArea within)
+        {
+            var (from, width, amounts, colours) = (Area, Area.Width, Amounts, Colours);
+            var kept = parts.Aggregate(default(PaintArea), (a, p) => a.With(p));
+            Area = new PaintArea(kept.X - PaintSheet.Margin, kept.Y - PaintSheet.Margin, kept.Width + (2 * PaintSheet.Margin), kept.Height + (2 * PaintSheet.Margin)).And(within).And(from);
+            Amounts = new byte[Area.Width * Area.Height];
+            Colours = colours == null ? null : new byte[Amounts.Length * 3];
+            for (int y = 0; y < Area.Height; y++)
+            {
+                int at = ((Area.Y + y - from.Y) * width) + Area.X - from.X, to = y * Area.Width;
+                amounts.AsSpan(at, Area.Width).CopyTo(Amounts.AsSpan(to));
+                colours?.AsSpan(at * 3, Area.Width * 3).CopyTo(Colours.AsSpan(to * 3));
+            }
+        }
     }
 }

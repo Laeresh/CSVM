@@ -230,6 +230,10 @@ public sealed class PaintedPlane
 
     internal FaceTree Tree { get; }
 
+    /// <summary>Works out the texels of every surface, which the first stroke there waits for otherwise: up to a second for
+    /// a wide brush. Any thread may call it, also while the plane is in use.</summary>
+    public void Ready() => Parallel.ForEach(_sheets.Values.Where(s => s.Target.Surface != null), s => s.Ready());
+
     /// <summary>What a point of the view shows, or null past the plane. It looks through holes in a texture, past
     /// decals and past propellers.</summary>
     public PaintHit? Pick(PaintView view, Vector2 point)

@@ -12,6 +12,9 @@ namespace CSVM.UI.Paint;
 internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind) : PaintTool(name, key)
 {
     private PaintDetail? _stroke;
+
+    // What the stroke has painted on the flat view. The other view's is the PaintAim's.
+    private PaintPast _past = new();
     private Vector2 _last;
 
     // Where a straight one began, its width in texels, and which view it is on.
@@ -122,7 +125,7 @@ internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind
     private void Start(PaintPen pen, Vector2 at, float texel, bool flat)
     {
         _stroke = new PaintDetail(kind, pen.Width / 100f, pen.Spacing / 100f);
-        (_last, _toned) = (at, kind != PaintDetailKind.Smooth);
+        (_last, _toned, _past) = (at, kind != PaintDetailKind.Smooth, new PaintPast());
         _straight = pen.Straight && Options(pen).HasFlag(PaintOptions.Straight) ? (at, pen.Width / 100f / texel, flat) : null;
     }
 
@@ -144,7 +147,7 @@ internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind
     {
         var from = _last;
         _last = to;
-        return _stroke is { } stroke && spot.Plane() is { } plane && PaintProjection.Stroke(plane, spot.Target, from, to, stroke) is { } mask
+        return _stroke is { } stroke && spot.Plane() is { } plane && PaintProjection.Stroke(plane, spot.Target, from, to, stroke, _past) is { } mask
             ? spot.Document.Cover(spot.Target, mask, spot.Selection) : Nothing;
     }
 
@@ -173,6 +176,6 @@ internal sealed class PaintDetailTool(string name, Key key, PaintDetailKind kind
             });
         }
 
-        aim.Project(stop => PaintProjection.Stroke(plane, view, from, to, stroke, linked, stop));
+        aim.Stroke(from, to, stroke, alone: kind is PaintDetailKind.Rivets or PaintDetailKind.Line);
     }
 }

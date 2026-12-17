@@ -126,6 +126,12 @@ job per plane, then `latency`, `stress` (`CSVM_PROBE_STROKES`, `CSVM_PROBE_SEED`
 - Move to shown, median / 90 % / most, for a brush of 24 and one of 100 texels: Devastator 4 / 27 / 188 and 11 / 48 / 130 ms,
   HD Devastator 10 / 42 / 311 and 10 / 39 / 164 ms, Balmoral 14 / 50 / 139 and 13 / 46 / 90 ms, Hellhound 7 / 23 / 349 and
   10 / 27 / 90 ms. 42 to 60 moves each, the CPU at 62 to 98 % before the first run and 27 to 60 % before the others.
+- A brush of 512 texels dragged for 1.2 s, debug build, headless, the CPU at 55 to 93 %, the Devastator at 4x. With one whole
+  projection a move, a drag of 1500 pixels a second with 1000 events a second queued 1192 projections of about 19 ms and took 21 to
+  25 s to finish after the release. 71 % was the sight test of texels, 19 % the search for blocks and 10 % the margins. With waiting moves in
+  one piece and `PaintPast`, it finishes with the release: 16 to 17 ms behind the mouse at the median, up to 140 to 320 ms in 95 % of frames. At
+  200 pixels a second it stays within 23 to 27 ms in 95 %.
+- Slivers are the cost on the Balmoral: 260,000 to 390,000 rays for about 2600 texels, nearly all of them for a single face.
 - In a stroke's inside, 75 of 89 wrong pixels had a bare texel of another part of the surface within 7 texels. None lay at
   the skin's end, so the texture's wrapping is not the reason. The other 14 were not traced.
 

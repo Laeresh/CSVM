@@ -23,6 +23,10 @@ internal sealed partial class PaintPlaneView : PanelContainer
     // What an arrow key turns the plane by, in the stage's drag pixels. TUNE.
     private const float KeyStep = 12f;
 
+    // The texels a frame takes during a stroke, unless one texture alone has more. A surface's first paint brings its whole copy,
+    // and a wide brush meets a dozen at once. TUNE.
+    private const int MostTexels = 512 * 1024;
+
     private readonly SubViewportContainer _frame = new() { Stretch = true, FocusMode = FocusModeEnum.All, MouseDefaultCursorShape = CursorShape.Cross };
     private readonly Control _over = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly HangarPreviewStage? _stage;
@@ -182,8 +186,17 @@ internal sealed partial class PaintPlaneView : PanelContainer
         {
             var changed = _changed;
             _changed = new();
+            int texels = 0;
             foreach (var (target, area) in changed)
             {
+                // What is left goes first in the next step.
+                if (Held && texels > 0 && texels + (area.Width * area.Height) > MostTexels)
+                {
+                    _changed[target] = area;
+                    continue;
+                }
+
+                texels += area.Width * area.Height;
                 _stage?.Follow(target.Skin, target.Surface, area);
             }
         }

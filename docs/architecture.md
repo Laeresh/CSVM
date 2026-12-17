@@ -80,6 +80,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
 - `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
 - `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/PaintPast.cs`, what the earlier pieces of a stroke have settled.
 - `src/Mech3/PaintDetail.cs`, how rivets, panel lines, wear and smoothing cover a place on the plane, in metres.
 - `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
 - `src/Mech3/PaintClip.cs`, an outline in a view of the plane that paint stays inside of, and the texels it holds.

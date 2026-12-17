@@ -135,6 +135,79 @@ public class PaintPlaneToolTests
         Assert.Equal((10, 200, 90), document.Pick(hit.Target!.Value, hit.X, hit.Y)!.Value.Finished);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PaintDetailKind.Rivets)]
+    [InlineData(PaintDetailKind.Line)]
+    [InlineData(PaintDetailKind.Wear)]
+    [InlineData(PaintDetailKind.Smooth)]
+    public void MovesThatWaitGoIntoOneProjectionAndPaintTheSameTexels(PaintDetailKind? kind)
+    {
+        (_pen.Size, _pen.Hardness, _pen.Strength, _pen.Width, _pen.Straight) = (40, 30, 60, 20, false);
+        var way = Enumerable.Range(0, 121).Select(i => OnBody.Lerp(OnWing, MathF.Abs(MathF.Sin(i / 25f))) + new Vector2(0f, 12f * MathF.Sin(i / 4f))).ToArray();
+        PaintTool tool = kind is { } detail ? new PaintDetailTool("detail", Key.None, detail) : new PaintBrushTool("brush", Key.None, erases: false);
+        var brush = tool.Brush(_pen);
+        var (one, each) = (Document(), Document());
+        var queue = new PaintQueue(Long);
+        var gate = new ManualResetEventSlim();
+        int projections = 0;
+        var runs = Aim(one, queue);
+        var aim = runs with
+        {
+            Project = work =>
+            {
+                projections++;
+                runs.Project(stop =>
+                {
+                    gate.Wait(stop);
+                    return work(stop);
+                });
+            },
+        };
+        one.Begin(brush);
+        tool.Press(aim, way[0]);
+        foreach (var at in way.Skip(1))
+            tool.Move(aim, at);
+        Assert.InRange(projections, 1, kind is PaintDetailKind.Rivets or PaintDetailKind.Line ? way.Length : 2);
+        gate.Set();
+        queue.Finish();
+        one.End();
+
+        // Every move alone, and whole.
+        each.Begin(brush);
+        if (kind == PaintDetailKind.Smooth)
+        {
+            var hit = _plane.Pick(View, way[0])!.Value;
+            each.Tone(hit.Target!.Value, hit.X, hit.Y, _pen.Width / 200f / hit.TexelMetres, _plane.Shown(hit.Target.Value));
+        }
+
+        var stroke = kind is { } its ? new PaintDetail(its, _pen.Width / 100f, _pen.Spacing / 100f) : null;
+        for (int i = 0; i < way.Length; i++)
+        {
+            var from = way[Math.Max(i - 1, 0)];
+            foreach (var (target, mask) in stroke != null ? PaintProjection.Stroke(_plane, View, from, way[i], stroke) : PaintProjection.Stroke(_plane, View, from, way[i], aim.Radius, 0.3))
+                each.Cover(target, mask);
+        }
+
+        each.End();
+        Assert.Equal(each.Targets, one.Targets);
+        Assert.Contains(one.Targets, t => t.Surface != null);
+
+        // Two grades of wear that round to one cover can be up to two greys apart, and the first one there stays.
+        int apart = kind == PaintDetailKind.Wear ? 2 : 0;
+        void Alike(byte[] whole, byte[] pieces)
+        {
+            Assert.Equal(whole.Length, pieces.Length);
+            Assert.InRange(whole.Zip(pieces, (a, b) => Math.Abs(a - b)).DefaultIfEmpty().Max(), 0, apart);
+        }
+
+        foreach (var target in one.Targets)
+        {
+            Alike(each.Finished(target).Overlay ?? Array.Empty<byte>(), one.Finished(target).Overlay ?? Array.Empty<byte>());
+            Alike(each.Finished(target).Shading, one.Finished(target).Shading);
+        }
+    }
+
     [Fact]
     public void ResultsComeInOrderOnTheThreadThatTakesThem()
     {

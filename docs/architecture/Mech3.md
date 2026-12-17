@@ -298,6 +298,10 @@ off the main thread and can cancel it. ⚠ A ray to a place goes through `Way`, 
 float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
 `analysis/plane-painter/FINDINGS.md`.
 
+## src/Mech3/PaintPast.cs
+What the pieces of one stroke have settled, by face and block, so `PaintProjection.Stroke` works out and hands over only what the
+next piece adds. `PaintAim` (`src/UI/Paint/PaintTool.cs`) holds one per stroke. Tests: `CSVM.Tests/PaintProjectionTests.cs`.
+
 ## src/Mech3/PaintDetail.cs
 One stroke of a detail brush: the share of a place it covers and its grey there, in metres from the stroke.
 `PaintProjection.Stroke` takes one, from either view, and puts the grey into `PaintMask.Colours`. A row's rhythm goes

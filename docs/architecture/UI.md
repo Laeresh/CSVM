@@ -141,6 +141,7 @@ owns the document. `Finish` waits. It gives up a projection that does not end, s
 points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
 `Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
 `PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
+`PaintAim.Stroke` gathers the moves that come while a projection runs into the next one, so a wide brush keeps up with the mouse.
 
 ## src/UI/Paint/PaintDetailTool.cs
 The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
@@ -178,7 +179,7 @@ The four views. Each is a `PaintBitmap` that shares the skin's texels, so `Plane
 ## src/UI/Paint/PaintPlaneView.cs
 The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
 The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
-events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame. `Ring` is the brush's edge on
+events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame, during a stroke up to a limit of texels. `Ring` is the brush's edge on
 the surface. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
 and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
 another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.

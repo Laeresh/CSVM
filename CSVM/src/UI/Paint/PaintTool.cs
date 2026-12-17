@@ -48,6 +48,12 @@ internal sealed record PaintAim(
     PaintDocument Document, PaintPen Pen, PaintedPlane Plane, PaintView View, Action<PaintProject> Project, Action<Func<IReadOnlyList<PaintChange>>> Do,
     Action<PaintPlacing> Place)
 {
+    private readonly PaintPast _past = new();
+    private readonly object _gate = new();
+
+    // The points of the last piece until its projection starts.
+    private List<Vector2>? _waiting;
+
     /// <summary>Gets a value indicating whether the tool paints the skin all surfaces share, not the surface it meets.</summary>
     public bool Linked { get; init; }
 
@@ -60,11 +66,37 @@ internal sealed record PaintAim(
     /// <summary>The width of a line as wide as the brush, in pixels of the view as they lie at one of its points.</summary>
     public float LineAt(Vector2 at) => Radius * 2f * View.PixelsPerMetre(Plane.Pick(View, at)?.At ?? Plane.Middle);
 
-    /// <summary>Paints the brush's way from one point of the view to another.</summary>
-    public void Stroke(Vector2 from, Vector2 to)
+    /// <summary>Paints the brush's way from one point of the view to another, or a <paramref name="detail"/> brush's. Moves
+    /// that come while a projection runs go into the next one together, since one a move falls behind the mouse.
+    /// ⚠ <paramref name="from"/> is where the last one ended.</summary>
+    /// <param name="alone">Gives each move its own projection. ⚠ Rivets and lines need it: they are not strongest at their
+    /// middle, so where two meet the nearer one would win, not the stronger.</param>
+    public void Stroke(Vector2 from, Vector2 to, PaintDetail? detail = null, bool alone = false)
     {
+        List<Vector2> way;
+        lock (_gate)
+        {
+            if (_waiting != null && !alone)
+            {
+                _waiting.Add(to);
+                return;
+            }
+
+            _waiting = way = new List<Vector2> { from, to };
+        }
+
         var (plane, view, radius, hardness, linked) = (Plane, View, Radius, Pen.Hardness / 100.0, Linked);
-        Project(stop => PaintProjection.Stroke(plane, view, from, to, radius, hardness, linked, stop));
+        Project(stop =>
+        {
+            lock (_gate)
+            {
+                _waiting = null;
+            }
+
+            return detail == null
+                ? PaintProjection.Stroke(plane, view, way, radius, hardness, _past, linked, stop)
+                : PaintProjection.Stroke(plane, view, way, detail, _past, linked, stop);
+        });
     }
 }
 

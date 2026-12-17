@@ -51,6 +51,9 @@ internal sealed class PaintSheet
         Area = Area.With(new PaintArea(x, y, w, h));
     }
 
+    /// <summary>Works its texels out now.</summary>
+    public void Ready() => _ = Map;
+
     /// <summary>Gives each margin texel in <paramref name="area"/> the amount of the texel it repeats, and its colour.</summary>
     public void Bleed(PaintArea area, byte[] amounts, byte[]? colours = null)
     {
@@ -118,10 +121,12 @@ internal sealed class PaintSheet
     }
 
     /// <summary>The texels a thin face shows, each with a point of the face that shows it. A texel the face
-    /// stretches comes up many times. Its points lie up to <paramref name="grain"/> metres apart. Parts whose four
-    /// corners <paramref name="reaches"/> refuses are left out. One point can show four texels, as the texture is
-    /// sampled between them.</summary>
-    internal static void Sample(PaintFace face, float grain, Func<Vector3, Vector3, Vector3, Vector3, bool>? reaches, Action<int, int, Vector3> texel)
+    /// stretches comes up many times. Its points lie up to <paramref name="grain"/> metres apart. One point can show four
+    /// texels, as the texture is sampled between them.</summary>
+    /// <param name="shape">What the points are asked for.</param>
+    /// <param name="narrow">Gives what a part needs of it, by the part's four corners, or null to leave the part out.</param>
+    internal static void Sample<T>(PaintFace face, float grain, T shape, Func<T, Vector3, Vector3, Vector3, Vector3, T?> narrow, Action<T, int, int, Vector3> texel)
+        where T : class
     {
         // From the corner between its two shorter ways, a sliver takes few steps along one of them.
         int Steps(Vector3 side, Vector2 uv) => (int)Math.Clamp(MathF.Ceiling(MathF.Max(side.Length() / grain, uv.Length() * 2f)), 1f, 4096f);
@@ -133,16 +138,16 @@ internal sealed class PaintSheet
             (a, ab, ac, ua, uab, uac) = (a + ac, -ac, ab - ac, ua + uac, -uac, uab - uac);
         int across = Steps(ab, uab), along = Steps(ac, uac);
 
-        void Part(int i, int j, int wide, int high)
+        void Part(T of, int i, int j, int wide, int high)
         {
             float b = (float)i / across, c = (float)j / along, b1 = (float)(i + wide) / across, c1 = (float)(j + high) / along;
-            if (b + c > 1f || reaches?.Invoke(a + (ab * b) + (ac * c), a + (ab * b1) + (ac * c), a + (ab * b) + (ac * c1), a + (ab * b1) + (ac * c1)) == false)
+            if (b + c > 1f || narrow(of, a + (ab * b) + (ac * c), a + (ab * b1) + (ac * c), a + (ab * b) + (ac * c1), a + (ab * b1) + (ac * c1)) is not { } its)
                 return;
             if (wide > 1 || high > 1)
             {
                 bool split = wide >= high;
-                Part(i, j, split ? wide / 2 : wide, split ? high : high / 2);
-                Part(split ? i + (wide / 2) : i, split ? j : j + (high / 2), split ? wide - (wide / 2) : wide, split ? high : high - (high / 2));
+                Part(its, i, j, split ? wide / 2 : wide, split ? high : high / 2);
+                Part(its, split ? i + (wide / 2) : i, split ? j : j + (high / 2), split ? wide - (wide / 2) : wide, split ? high : high - (high / 2));
                 return;
             }
 
@@ -153,11 +158,11 @@ internal sealed class PaintSheet
             for (int y = (int)MathF.Floor(uv.Y - 0.25f); y <= (int)MathF.Floor(uv.Y + 0.25f); y++)
             {
                 for (int x = (int)MathF.Floor(uv.X - 0.25f); x <= (int)MathF.Floor(uv.X + 0.25f); x++)
-                    texel(x, y, a + (ab * b) + (ac * c));
+                    texel(its, x, y, a + (ab * b) + (ac * c));
             }
         }
 
-        Part(0, 0, across, along);
+        Part(shape, 0, 0, across, along);
     }
 
     // The texels from low to high with the margin, or the whole side where the texture repeats across its end.
@@ -233,7 +238,7 @@ internal sealed class PaintSheet
             if (!_faces[f - 1].Thin)
                 continue;
             int face = f;
-            Sample(_faces[f - 1], float.MaxValue, null, (x, y, p) =>
+            Sample(_faces[f - 1], float.MaxValue, this, (all, _, _, _, _) => all, (_, x, y, p) =>
             {
                 int at = Index(x, y);
                 if (at >= 0 && owner[at] == 0)

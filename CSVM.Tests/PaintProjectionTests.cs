@@ -23,6 +23,19 @@ public class PaintProjectionTests
     internal static readonly PaintView View = Look(new Vector3(6f, 5f, 3f), new Vector3(1.5f, 0.5f, 0f));
 
     [Fact]
+    public void APieceOfAStrokeHandsOverOnlyWhatItAdds()
+    {
+        var plane = Plane(Fuselage());
+        Vector2 from = On(new Vector3(1.5f, 0f, 0.2f)), to = On(new Vector3(2.5f, 0f, 0.2f));
+        var past = new PaintPast();
+        int Texels(Vector2 a, Vector2 b) => PaintProjection.Stroke(plane, View, new[] { a, b }, 0.4f, 0.8, past).Values.Sum(m => m.Amounts.Count(v => v != 0));
+        int whole = Texels(from, from), step = Texels(from, from.MoveToward(to, 2f));
+        Assert.InRange(step, 1, whole / 3);
+        Assert.Equal(0, Texels(from, from));
+        Assert.Equal(0, Texels(from.MoveToward(to, 2f), from));
+    }
+
+    [Fact]
     public void AStrokeFromTheBodyToTheWingCoversBothSkinsUpToTheirSeam()
     {
         var plane = Plane(Fuselage());
@@ -135,6 +148,42 @@ public class PaintProjectionTests
         Assert.Equal(0, At(mask, hit.X + 40, hit.Y));
 
         static PaintTriangle Line(PaintTriangle t) => t with { Ua = new(t.Ua.X, 0.3f), Ub = new(t.Ub.X, 0.3f), Uc = new(t.Uc.X, 0.3f) };
+    }
+
+    [Fact]
+    public void APieceOfAStrokeOverAHalfHiddenSliverAddsUpToTheWholeStroke()
+    {
+        static PaintTriangle Line(PaintTriangle t) => t with { Ua = new(t.Ua.X, 0.3f), Ub = new(t.Ub.X, 0.3f), Uc = new(t.Uc.X, 0.3f) };
+        var plane = Plane(Quad(Wing, new(0f, 0f, 0f), new(0f, 0f, 2f), new(2f, 0f, 0f)).Select(d => d with { At = Line(d.At), Rest = Line(d.Rest) })
+            .Concat(Quad(Body, new(0.6f, 0.3f, 0.5f), new(0f, 0f, 1f), new(0.5f, 0f, 0f))));
+        var view = Look(new Vector3(1f, 5f, 1.1f), new Vector3(1f, 0f, 1f));
+        var way = Enumerable.Range(0, 9).Select(i => view.Project(new Vector3(0.2f + (0.2f * i), 0f, 0.4f + (0.1f * i)))!.Value).ToArray();
+        var past = new PaintPast();
+        var (whole, pieces) = (new Dictionary<(PaintTarget, int, int), byte>(), new Dictionary<(PaintTarget, int, int), byte>());
+        for (int i = 1; i < way.Length; i++)
+        {
+            Add(whole, PaintProjection.Stroke(plane, view, way[i - 1], way[i], 0.4f, 0.3));
+            Add(pieces, PaintProjection.Stroke(plane, view, new[] { way[i - 1], way[i] }, 0.4f, 0.3, past));
+        }
+
+        Assert.Equal(whole.OrderBy(t => t.Key.ToString()), pieces.OrderBy(t => t.Key.ToString()));
+        Assert.Contains(whole, t => t.Key.Item1.Skin == Wing);
+        Assert.Empty(PaintProjection.Stroke(plane, view, way, 0.4f, 0.3, past));
+
+        static void Add(Dictionary<(PaintTarget, int, int), byte> to, IReadOnlyDictionary<PaintTarget, PaintMask> masks)
+        {
+            foreach (var (target, mask) in masks)
+            {
+                for (int y = mask.Area.Y; y < mask.Area.Y + mask.Area.Height; y++)
+                {
+                    for (int x = mask.Area.X; x < mask.Area.X + mask.Area.Width; x++)
+                    {
+                        if (At(mask, x, y) is > 0 and var amount)
+                            to[(target, x, y)] = (byte)Math.Max(amount, to.GetValueOrDefault((target, x, y)));
+                    }
+                }
+            }
+        }
     }
 
     [Fact]
