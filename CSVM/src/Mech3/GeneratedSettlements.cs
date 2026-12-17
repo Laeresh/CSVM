@@ -196,7 +196,7 @@ public static class GeneratedSettlements
         {
             // Its arm out over the street, toward the track, as the town's buildings face.
             float heading = Mathf.RadToDeg(MathF.Atan2(town.Up.X, -town.Up.Y));
-            lamps.AddRange(GeneratedCoalTowns.Lamps(town).Where(Clear).Select(p => Lamp("pole_lamp", p, heading)));
+            lamps.AddRange(GeneratedCoalTowns.Lamps(town, 0.5f * g.Profile.Roads.Width, p => lanes.Exists(l => l.Holds(p.X, p.Y))).Where(Clear).Select(p => Lamp("pole_lamp", p, heading)));
         }
         return lamps;
     }

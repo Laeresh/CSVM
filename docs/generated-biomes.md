@@ -54,7 +54,8 @@ its file authors in Enhanced graphics, where a day state's is doubled, and its f
 
 Under a `dusk` or `night` state the houses that have window panes (the Plains town's, the farmhouses and camp houses,
 the coal towns' houses, store, church and depot) light some of their windows, seeded by where they stand. The street
-lamps along a Plains town's main street and in a coal town's store line and house rows stand by day too, and under a
+lamps along a Plains town's and a coal town's main street, and in a coal town's store line and other house rows, stand
+by day too, and under a
 `dusk` or `night` state their glass glows and each lights a pool of ground about it.
 
 To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced
@@ -241,7 +242,9 @@ on quad edges. A biome without roads carries the block with every value 0.
 
 They stand at the rail's sidings (`GeneratedCoalTowns`), in world space on their own seeded stream after the
 settlements: the mine's tipple over the siding, its works on the side away from the main line, the depot by the track
-and rows of company houses along the contour. The rises a profile allows (`rise`, `works_rise`) are limits, not needs,
+and rows of company houses along the contour, 40 m clear of the works. A main street runs between the first two rows,
+which keep its width clear, and joins the town's road out where one reaches a lane. Coal waste lies under the tipple, the
+headframe and the heaps alone. The rises a profile allows (`rise`, `works_rise`) are limits, not needs,
 so level ground is enough. A world whose rail is not laid has no town.
 
 Their spoil heaps are world-space cones and ridges the ground's height reads over the 64 m mesh: a heap's quads are cut
