@@ -195,7 +195,7 @@ internal sealed class FrameInstruments
         if (_spec.Host.DebugMem && _lastFrameStamp - _memCensusStamp >= System.Diagnostics.Stopwatch.Frequency)
         {
             _memCensusStamp = _lastFrameStamp;
-            Log.Info("perf", $"mem frame={Engine.GetProcessFrames()} {MemoryCensus.Line(Mech3.ShaderTwins.Made)}");
+            Log.Info("perf", $"mem frame={Engine.GetProcessFrames()} {MemoryCensus.Line(Mech3.ShaderTwins.Made, waitForRender: false)}");
         }
     }
 
