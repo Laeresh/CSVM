@@ -291,7 +291,7 @@ public static class DumpGameFiles
             Militias = InstantAction.Militias.Select(m =>
             {
                 var scheme = MilitiaPaint.PatternFor(byMilitia, m.Name) is { } pattern
-                    ? catalog.Find(c => string.Equals(c.Pattern, pattern, StringComparison.OrdinalIgnoreCase)) : null;
+                    ? MilitiaPaint.SchemeOf(catalog, pattern) : null;
                 return new
                 {
                     m.Name,

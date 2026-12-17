@@ -33,8 +33,7 @@ public sealed class MilitiaFits
         return new MilitiaFits(MilitiaPaint.PatternByMilitia(root, messages), VehicleDefs.FromRoot(root));
     }
 
-    /// <summary>The pattern a militia of the militia table wears, null for Fortune Hunter and
-    /// Broadway Bomber, which name none.</summary>
+    /// <summary>The pattern a militia of the militia table wears, null for Fortune Hunter, which names none.</summary>
     public string? PatternFor(string militia) => MilitiaPaint.PatternFor(_patterns, militia);
 
     /// <summary>The def a militia flies <paramref name="planeNode"/> as, whose weapons block its

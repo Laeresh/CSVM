@@ -57,11 +57,9 @@ public class MilitiaPaintTests
         Assert.Null(MilitiaPaint.PatternForWave(Patterns(), "MSG_OBJ_IVARS_FIREBRAND"));
     }
 
-    // Every militia the wave editor offers paints, except the two the install ships no colours for:
-    // Fortune Hunter is the player's own (the livery picker's default covers it) and Broadway Bomber
-    // has masks under no def at all.
+    // Every militia the wave editor offers paints, except Fortune Hunter, the player's own, which the livery picker's default covers.
     [ExtractedDataFact]
-    public void EveryMenuMilitiaPaintsExceptTheTwoWithNoColoursShipped()
+    public void EveryMenuMilitiaPaintsExceptThePlayersOwn()
     {
         var patterns = Patterns();
         var catalog = PaintScheme.LoadCatalog(ZrdrPath);
@@ -73,11 +71,10 @@ public class MilitiaPaintTests
                 string? pattern = MilitiaPaint.PatternForWave(patterns, $"{militia} {aircraft}");
                 if (pattern == null)
                 {
-                    Assert.True(militia is "Fortune Hunter" or "Broadway Bomber",
-                        $"'{militia}' names no pattern and is not one of the two that ship none");
+                    Assert.Equal("Fortune Hunter", militia);
                     continue;
                 }
-                Assert.Contains(catalog, s => s.Pattern == pattern);
+                Assert.Equal(pattern, MilitiaPaint.SchemeOf(catalog, pattern)?.Pattern);
             }
         }
     }

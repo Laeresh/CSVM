@@ -529,7 +529,7 @@ internal sealed class Opposition
     private static PaintScheme? On(string? faction, EnemyFlight flight) => PaintOf(faction, flight)?.Scheme(StockAirframes.Node(flight.Airframe), DecalPixels.Named);
 
     // A militia's pattern in its shipped colours, as an Instant Action wave is painted; null
-    // keeps the shipped skins (Broadway Bomber names no pattern).
+    // keeps the shipped skins.
     private static PaintScheme? MilitiaScheme(InstantActionDirector.ActorBuildInputs inputs, string militia)
     {
         try

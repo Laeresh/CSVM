@@ -578,8 +578,8 @@ colour, and all of them are gone:
   that the three-way render test singled out. Two unrelated routes, same answer.
 - **`player_fortune`'s colours** are inferred from artwork (above), not located in a file.
 - **`BROADWAY` and `ITSTAXI`** ship masks (Peacemaker and Autogyro) but no `paint_pattern`
-  names them, so they have no canonical colours; the remake offers them with whatever colours
-  are current.
+  names them. The Broadway Bombers' colours are in the executable ([instant-action.md](instant-action.md)). Picked by
+  hand, both patterns come with whatever colours are current.
 
 ## Evidence & limits
 

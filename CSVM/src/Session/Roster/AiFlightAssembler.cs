@@ -585,8 +585,6 @@ internal sealed class AiFlightAssembler
         if (_liveryDefsLogged.Add(def))
         {
             // Once per def, not per spawn: a mission fields fourteen of one militia variant.
-            // A def authoring none is the Balmoral and the Broadway Bomber's masks, which ship
-            // under no def at all, so there are no colours to fill them with and none are invented.
             if (scheme != null)
             {
                 Log.Info("world", $"[paint] ai def '{def}' wears its authored '{scheme.Pattern}'");

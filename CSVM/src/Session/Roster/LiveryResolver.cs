@@ -64,9 +64,9 @@ public sealed class LiveryResolver
     }
 
     /// <summary>The catalog's scheme for <paramref name="pattern"/>, the shipped colours a militia's
-    /// pattern is worn in; null for a pattern no def authors.</summary>
+    /// pattern is worn in; null for a pattern without any.</summary>
     public PaintScheme? CatalogScheme(ZrdrSet zrdr, string pattern) =>
-        PaintCatalog(zrdr).Find(s => string.Equals(s.Pattern, pattern, StringComparison.OrdinalIgnoreCase));
+        MilitiaPaint.SchemeOf(PaintCatalog(zrdr), pattern);
 
     /// <summary>The livery a vehicle def authors for itself, cached per def name. This is what an AI
     /// aircraft wears in the original: the spawn resolves each paint field against the def and only
