@@ -1,0 +1,416 @@
+# Time of day on generated worlds
+
+**ACTIVE PLAN** (written 2026-12-17). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers #493: a generated world flies at dawn, day, dusk or night, and the career rolls,
+names and pays for it. The sky list is built so that seeded weather can join it later without moving
+anything this plan ships. #493 was read against the code while this plan was written: no generated
+biome has a night sky, and three of the four have no sky of their own. Its statement that contracts
+already carry a time of day is wrong, see below.
+
+Out of scope, each with a follow-up issue: seeded weather (#639) and runway and camp lights (#640).
+
+## Milestone goal
+
+- Each generated biome has four skies of its own, one per time of day.
+- A career contract over a generated world rolls its time, the board names it, and a rolled night pays more.
+- Towns show lit windows and real street lights at dusk and night, and race gates stay readable.
+- At night in a career sortie, AI pilots, turrets and flak notice targets at a shorter range.
+
+**No weather is rolled here.** Each time has one sky with its own built-in weather. Storm, overcast and
+rain skies belong to the follow-up, which adds entries to the list this plan builds.
+
+## Decisions (2026-12-17)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Which times | **Dawn, day, dusk and night**, as fixed skies. No moving clock |
+| 2 | The borrowed day of the desert, islands and Plains | **Each gets its own day sky**, as PLAN-appalachia-biome decision 46 says. Their daytime look changes |
+| 3 | Time against weather | **One sky per time for now.** Its built-in weather is only that time's default and must stay changeable: seeded weather comes later |
+| 4 | How weather joins later | Each sky carries a **name and a time**. A time may list several skies, the first its default. The career rolls the time first and the sky within it on a separate draw, so adding a sky never changes a contract's time |
+| 5 | Appalachia's present skies | `mist` is its dawn, `afternoon` its day |
+| 6 | Mist elsewhere | **Only Appalachia has a misty dawn.** The user: it makes no sense in a dry area. The other three dawns are clear |
+| 7 | Odds | Day 40 %, and dawn, dusk and night 20 % each, as career tunes |
+| 8 | Board and pay | The board names dawn, dusk or night. A rolled night pays 15 % more and adds one skull. The weather line borrowed from the chapter goes on generated worlds |
+| 9 | La Push (C1B) and Manhattan (C5) | Always night, and their fees and threat stay as they are |
+| 10 | Night level | **Bright moonlit**: full moon, stars, blue-grey ground, ridges and planes readable at a few kilometres. Brighter than C1B |
+| 11 | Ground lights | Lit windows, and street lights in towns |
+| 12 | Street lights | The user: they "could be **real lights**". Nearby lamps light the ground, and every lamp shows a glow |
+| 13 | Scenarios | The author picks the time in the scenario editor on a generated map. A file without one flies by day |
+| 14 | Air races | Roll any time, night included, with no bonus |
+| 15 | Night gates | **A floodlit look**: the gate shader keeps the gates near their day brightness at dusk and night |
+| 16 | AI at night | **Everyone sees less**: pilots, turrets and flak on both sides at 60 % of their range, at night only |
+| 17 | Where decision 16 applies | Every career night sortie, C1B and C5 included. The campaign, Instant Action and multiplayer keep the original's ranges |
+| 18 | Order | Appalachia's dusk and night first, for the user's look verdict, then the other three biomes, then the rules |
+
+Assumptions put to the user and not objected to: the skies, windows, lamps and gates draw in both
+graphics modes; unique contracts built on original presets stay as they are; `--stage` without `--sky`
+flies by day.
+
+## ⚠ Read this before implementing anything
+
+| # | The wrong claim | How it died |
+|---|---|---|
+| 1 | Career contracts already carry a time of day (#493's text) | `ContractModifiers.Roll` copies a fixed flag per chapter from `career_weather.json`, true for C1B and C5 alone. Nothing is rolled |
+| 2 | The weather line on a generated port's board is what the sortie flies | At Bluefield the sortie flies the biome's own state (`SkyStage.BuildWeather`), while the board and the fee use C2's rolled weather |
+| 3 | Smuggling runs have watchers that see by distance | `Site.StepCeiling` raises an alert from height over the ground alone. Decision 16 does not touch it |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the structure and Appalachia
+
+1. ☐ A sky carries a name and a time
+2. ☐ Moon and stars on our own sky dome
+3. ☐ Appalachia's dusk and night
+4. ☐ Lit windows at dusk and night
+5. ☐ Street lights in towns
+6. ☐ Steam Deck cost and the user's look verdict
+
+### Wave B, the other three biomes
+
+7. ☐ The desert's four skies
+8. ☐ The islands' four skies
+9. ☐ The Plains' four skies, with windows and street lights
+10. ☐ Goldens and the second look verdict
+
+### Wave C, the career
+
+11. ☐ The time roll, the board line and the night pay
+12. ☐ Air races at any time, with floodlit gates
+13. ☐ A time choice in the scenario editor
+14. ☐ Shorter AI, turret and flak ranges on a career night
+15. ☐ Documentation and closing #493
+
+## Dependency and parallelism notes
+
+A1 blocks everything: every later item reads the time it adds. A2 comes before A3, and A3 before A4
+and A5, which need a night to be judged in. A6 is a stop for the user's verdict, and no Wave B sky is
+authored before it. B7, B8 and B9 touch separate biome files and can run in parallel; B10 follows all
+three. C11 comes before C12 and C13, which carry the time to a launch the same way. C14 needs only A1
+and C11. A4 and A5 may both edit the generated models' build, so do not run them in parallel.
+
+---
+
+# Wave A, the structure and Appalachia
+
+## A1 ☐ A sky carries a name and a time
+
+**Goal.** A biome profile lists its skies with a time each, and the session can ask which time it flies.
+
+**Evidence (confidence: traced).** `BiomeProfile.SkyTune.States` is a list of names, read by
+`WorldSpec.Sky`, which takes `--sky`, else `SkyTune.Roll` on a career seed, else the first. Night is
+decided elsewhere, by `WeatherRig.IsNightZone`: a `FOG_COLOR` luminance under 0.25
+(`NightFogLuminance`), or the lighting table's moonlit flag under Enhanced.
+
+**Approach.** Give each entry of `sky.states` a `name` and a `time` (dawn, day, dusk, night). A time may
+repeat, and its first entry is its default. `WorldSpec` exposes the sky's time beside its name. A launch
+with neither `--sky` nor a rolled time flies the default day. Everything this plan adds reads the time.
+Until Wave B a biome may have an empty list, or a list missing some times. <TODO: how a roll treats a
+time the biome does not have yet; the roll lands in C11, after Wave B, so a profile check that all four
+times are present may be enough>
+
+**Model recommendation.** High: every later item rests on this shape.
+
+**Verify.** Unit tests: the profile parses, a repeated time gives its first entry as the default, an
+unknown time is refused, and a third sky added to a time leaves the others' defaults alone.
+`--sky=mist` and a plain `--stage=generated:appalachia,1` draw the same frames as before.
+
+**⚠ Traps.** The dark-fog night rule is right for a moonlit sky but would read a dark day storm as
+night. Do not let windows, lamps, gates, pay or AI read `IsNightZone`. Decide here whether a biome's own
+sky also sets the rig's night from its time, since the follow-up needs it.
+
+## A2 ☐ Moon and stars on our own sky dome
+
+**Goal.** A night sky shows a moon disc and stars, and the light falls from the moon.
+
+**Evidence (confidence: traced).** `BiomeSky.DomeShader` draws a haze-to-zenith gradient, a sun glow and
+disc, and painted clouds. It has no stars and no moon. `BiomeSky.Dome` marks the sun's place with
+`WorldBuilder.SunCardMeta`, and `WeatherRig.SkyAnchorOrientation` aims the light at that card, or at
+`MoonCardMeta` under a night zone.
+
+**Approach.** Draw the stars and the moon in the dome shader at night only. Stars are placed by
+direction, so they do not slide with the eye. Mark the moon with `MoonCardMeta` and leave the sun card
+out, so the light, the shadows and the flare follow the existing night path.
+
+**Model recommendation.** High: shader work with a look to judge.
+
+**Verify.** Night captures in Original and Enhanced: the shadows point away from the moon. A day capture
+is unchanged. Look for star shimmer while turning. <TODO: whether the sun's lens flare must be held off
+for a moon>
+
+**⚠ Traps.** The lens flare anchors to the dome's sun node (`SkyStage.BuildFlare`). The dome's painted
+clouds are coloured for day and need a night colour.
+
+## A3 ☐ Appalachia's dusk and night
+
+**Goal.** Appalachia flies at all four times.
+
+**Evidence (confidence: direction-sound, the values TUNE).** The recipe is `docs/generated-biomes.md`,
+"A biome's sky": a weather file per state and the state's block in `appalachia_lighting.json`. The night
+path caps the sun and ambient energies and keeps the authored fog range, where a day zone's is doubled.
+
+**Approach.** Write `appalachia_dusk_weather.zrd.json` and `appalachia_night_weather.zrd.json`. Night
+follows decision 10. Author its fog range at the distance wanted, since Enhanced does not double it.
+Tune in the lighting lab, and check on disk that the lab saved.
+
+**Model recommendation.** High: look authoring.
+
+**Verify.** A montage of all four times over a town, a ridge line, the river and the forest, in both
+graphics modes, for A6. A plane and a ridge at 3 km read clearly at night.
+
+**⚠ Traps.** Night's fog colour must stay under the 0.25 luminance key and dusk's over it. Forest,
+canopy and water have their own light terms, so look at each at night (#372 was vegetation too bright
+at night).
+
+## A4 ☐ Lit windows at dusk and night
+
+**Goal.** A share of the houses in farms, towns and coal towns show lit windows at dusk and night.
+
+**Evidence (confidence: lead-only).** The kits in `CSVM/data/generated_models/` (`farms.py`,
+`farm_town.py`, `coal_town.py`) model their windows with a `glass` material, and no generated model
+emits light. C5's Enhanced buildings light windows by a seeded roll (`CityModels`). <TODO: whether a
+glass pane can still be told apart in the built models, or is baked into a shared atlas>
+
+**Approach.** Add an emission to the glass, on by the sky's time, with a seeded roll per building so
+whole houses are dark or lit. Derelict farms stay dark. Reuse C5's window colours where they fit.
+
+**Model recommendation.** High.
+
+**Verify.** Captures at 200 m, 1 km and 3 km at night, the far model stage included. By day, no frame moves.
+
+**⚠ Traps.** A far model stage that drops the panes makes a town go dark as the plane leaves it. The
+night exposure pushes a lit window toward white (the note in `CityModels`).
+
+## A5 ☐ Street lights in towns
+
+**Goal.** Town streets have lamps that light the ground near the player and glow from further away.
+
+**Evidence (confidence: lead-only).** `WorldLights` already pools the nearest point lights. Other
+runtimes add theirs through `AddSource`. Under Enhanced they become real `OmniLight3D`s, budgeted at 64,
+48 or 32 by effects level, and Original reads up to 16 in its shaders. A light fades out between 900 m
+and 1500 m. <TODO: whether generated ground and houses take these lights in each graphics mode>
+
+**Approach.** Place a lamp post along the streets of the Plains towns and the coal towns at load. Submit
+its light through `AddSource` at dusk and night. Give every lamp a glow sprite, so a town reads beyond the
+lights' reach. Beyond the budget a lamp keeps its glow only. Use the kit's own materials for the post.
+
+**Model recommendation.** High: it shares a light budget with combat.
+
+**Verify.** A night pass over a town at low level: the ground under the lamps is lit, and no lamp pops
+in or out. Start a fight over the town and check that explosion and fire lights still show.
+
+**⚠ Traps.** The pool ranks by significance, so a street of lamps can take a burst's slot. Fires carry a
+lower rank weight for that reason (`FireRankWeight`), and lamps need one too. `MaxActive` is a per-vertex
+cost in the shaders; do not raise it.
+
+## A6 ☐ Steam Deck cost and the user's look verdict
+
+**Goal.** The user has accepted Appalachia's dusk, night, windows and street lights, at a known cost.
+
+**Evidence (confidence: lead-only).** No cost is measured yet.
+
+**Approach.** Measure the same flown legs by day and by night on the Steam Deck. Build the montage, then
+ask for the verdict on each look separately.
+
+**Model recommendation.** Medium.
+
+**Verify.** <TODO: the frame-time limit the Deck run is held to>
+
+**⚠ Traps.** The verdict is the user's, never a metric's. Copy captures out before removing the worktree.
+
+# Wave B, the other three biomes
+
+## B7 ☐ The desert's four skies
+
+**Goal.** Barstow's desert flies its own dawn, day, dusk and night.
+
+**Evidence (confidence: direction-sound, the values TUNE).** `desert_profile.json` has an empty sky list
+and borrows C2's weather and dome. `desert_lighting.json` is already its own.
+
+**Approach.** Four weather files and lighting blocks, on the level accepted in A6. Dawn is dry and clear,
+with no `VALLEY_MIST`.
+
+**Model recommendation.** High.
+
+**Verify.** A four-time montage beside the present borrowed day.
+
+**⚠ Traps.** The biome has no towns, so nothing on the ground is lit at night. The moonlight alone must
+show the mesas.
+
+## B8 ☐ The islands' four skies
+
+**Goal.** Waimea's islands fly their own dawn, day, dusk and night.
+
+**Evidence (confidence: direction-sound, the values TUNE).** `islands_profile.json` has an empty sky list
+and borrows C3's.
+
+**Approach.** As B7, with a clear dawn. The sea is most of the frame, so tune it at each time.
+
+**Model recommendation.** High.
+
+**Verify.** As B7, with poses low over the water toward the sun and toward the moon.
+
+**⚠ Traps.** Night lowers the sun's specular (`NightSunSpecular`) because a moon's glint stands out on a
+dark sea. Check whether surf and reefs glow at night.
+
+## B9 ☐ The Plains' four skies, with windows and street lights
+
+**Goal.** Amarillo's Plains fly their own dawn, day, dusk and night, with lit farms and towns.
+
+**Evidence (confidence: direction-sound, the values TUNE).** `plains_profile.json` has an empty sky list
+and borrows C2's. It lays two to four towns and farms with a derelict share.
+
+**Approach.** As B7, with a clear dawn, plus A4 and A5 on its farms and towns.
+
+**Model recommendation.** High.
+
+**Verify.** As B7, with a town and a farm at night.
+
+**⚠ Traps.** The crops are drawn by several layers. Check that each darkens alike at night.
+
+## B10 ☐ Goldens and the second look verdict
+
+**Goal.** The user has accepted twelve skies, and the golden images hold them.
+
+**Evidence (confidence: lead-only).** The three biomes' days change by decision 2. <TODO: the list of
+goldens and world hashes that fly a generated world>
+
+**Approach.** Ask for a verdict per biome, then re-pin only the goldens that fly these biomes.
+
+**Model recommendation.** Medium.
+
+**Verify.** The complete battery. Every golden that moved flies one of the three biomes.
+
+**⚠ Traps.** A moved golden on an original chapter is a defect, not a re-pin.
+
+# Wave C, the career
+
+## C11 ☐ The time roll, the board line and the night pay
+
+**Goal.** A contract over a generated world rolls its time, shows it and pays for a night, and the sortie
+flies what the board says.
+
+**Evidence (confidence: traced).** `ContractModifiers.Roll` is the one place the board, briefing, fee,
+threat and session compute modifiers. `CareerDirector` logs the biome's sky but still passes the borrowed
+weather on as `MissionSpec.WeatherMission`, and `CareerState` pays `WeatherFeeShare` when
+`WeatherFlown` is set from it.
+
+**Approach.** Roll the time in `ContractModifiers`, on a new fixed draw index, for a contract whose
+`Generated` is set. The sky within that time is a second draw. No chapter weather is rolled there. Night
+reuses the weather's fee share and threat shift. Contracts over chapters keep every present draw. Show the
+time on the offer line and the briefing, with new lines in `CSVM/data/text` for en, de and ja (career
+lines en only, until #615).
+
+**Model recommendation.** High: it moves money and saved offers.
+
+**Verify.** Unit tests: the odds over many seeds, the fee and skull on a night, C1B and C5 unchanged, and
+every chapter contract's modifiers unchanged for a fixed set of seeds. A suite compares the board's time
+with the sky flown, for a solo player and for a co-op guest.
+
+**⚠ Traps.** Never draw on the generator's `"mission"` stream, and never renumber the existing draws.
+The fee is computed again at the debrief, so the result must carry that a night was flown. A contract
+accepted before this change will show its new time, which is acceptable.
+
+## C12 ☐ Air races at any time, with floodlit gates
+
+**Goal.** A career air race over a generated world flies at its rolled time, and its gates read at night.
+
+**Evidence (confidence: traced).** An air race returns early from `ContractModifiers.Roll` and launches as
+a Stunt Race with no `CareerSortie`, so `WorldSpec.Sky` has no seed to roll on. Every gate is drawn by
+`CourseVisuals`' one unshaded shader, lit by the zone's sun term.
+
+**Approach.** Roll the time for a race with no bonus or skull, and carry it on the race's launch. In the
+gate shader, hold the light term at a floor at dusk and night.
+
+**Model recommendation.** Medium.
+
+**Verify.** A night race on the desert, Plains and Appalachia courses: the next gate reads from one gate
+away. Bots finish as they do by day. By day no frame moves.
+
+**⚠ Traps.** The floor must not change the wrong-side cross or the next-gate fill, which use the same
+shader. Races on C1B and C5 are original night worlds. <TODO: whether their gates take the floor too>
+
+## C13 ☐ A time choice in the scenario editor
+
+**Goal.** A scenario's author picks its time on a generated map, and an edit elsewhere never changes it.
+
+**Evidence (confidence: traced).** `ScenarioTestFlight.SeedOf` hashes the scenario's text into the
+contract seed, and the sky is rolled from that seed. `Scenario` has no time field.
+
+**Approach.** An optional time on `Scenario`, read, checked and written with the file, defaulting to day.
+A control in `ScenarioEditorScreen`, shown on generated maps only. The launch takes the scenario's time
+instead of a roll.
+
+**Model recommendation.** Medium.
+
+**Verify.** Unit tests: round trip, a file without the field flies by day and keeps its hash, an unknown
+time is refused with a reason. One flight from the editor at night.
+
+**⚠ Traps.** A scenario offer is withdrawn when its file's hash changes, so an old file must not be
+rewritten on load. Add no sentence explaining the control.
+
+## C14 ☐ Shorter AI, turret and flak ranges on a career night
+
+**Goal.** In a career sortie at night, both sides notice targets at 60 % of their range.
+
+**Evidence (confidence: traced, the 60 % TUNE).** Pilots admit targets inside `AiModeMachine.AttackRange`,
+2000 m, set in `AiFlightAssembler.ApplyRanges`. Turrets and flak use `Def.DetectionRange` in
+`TurretController`. A pilot also drops a standing target beyond its attack range
+(`AiTargetRanking.KeepsStandingTarget`).
+
+**Approach.** One career tune, 0.6, applied where a career session sets each range, when the flown sky is
+night or the chapter is a night world. Every other mode passes 1. A range a scenario's author set on a
+flight stands as written. The default one is scaled.
+
+**Model recommendation.** High: it changes combat.
+
+**Verify.** Suites: 1200 m on a career night on a generated world and on C5, 2000 m in the campaign and
+Instant Action on C5, and the turret's range the same way. A full night sortie still ends: enemies and
+wingmen find each other.
+
+**⚠ Traps.** 2000 m is decoded, so never change the default itself. Mission patrols wait 1500 to 2000 m
+off a recon's checkpoints (`ReconNetOffset`), so at 1200 m a recon's enemy may never notice the player.
+
+## C15 ☐ Documentation and closing #493
+
+**Goal.** The docs say what is, and #493 is closed.
+
+**Evidence (confidence: traced).** `docs/generated-biomes.md` "A biome's sky" describes a list of names
+rolled evenly. `docs/career-mode.md` says time of day is not rolled and lists #493 as open.
+
+**Approach.** Update both, the architecture entries, `docs/cli.md` for `--sky`, and the scenario editor
+guide. Add the recipe for a second sky in a time, for the weather follow-up.
+
+**Model recommendation.** Medium.
+
+**Verify.** The content gate and the complete `.\scripts\RunTests.ps1`.
+
+**⚠ Traps.** Docs carry no dates and no account of what changed.
