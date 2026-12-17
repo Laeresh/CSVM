@@ -57,6 +57,24 @@ public sealed partial class GeneratedModels : Node
     // A set piece's self-lit mesh, drawn at every distance.
     private const string UnlitName = "pm_unlit";
 
+    // A lit house's windows, self-lit at every distance over the near and the far model. Past LodMetres a pane falls
+    // under a pixel, so a glow point stands on each. Both hang under the healthy group, so a death takes them down.
+    private const string LitName = "pm_lit", LitFarName = "pm_lit_far";
+
+    // TUNE. A far glow point's colour over its light and its lift off the glass in metres. It fades out over the
+    // last FarGlowFade metres before FarGlowGone.
+    private const float FarGlowGain = 0.3f, FarGlowLift = 0.3f, FarGlowGone = 5000f, FarGlowFade = 2000f;
+
+    // The window sets a lit house draws one of, each lighting its own share of the windows.
+    private const int WindowSets = 4;
+
+    // TUNE. The share of the houses with windows that light them at dusk and night, and of a lit house's windows.
+    private const float LitHouseShare = 0.6f, LitWindowShare = 0.6f;
+
+    // TUNE. A lit window's colour over its light. Night exposure pushes a full light past the tonemap's
+    // shoulder, where every light reads white.
+    private const float WindowGain = 1.0f;
+
     // A gun's rig nodes: ai.zrd's MSG_TUR_AAA PARTS (traverse ring, gun, firepoint) and its default HEALTHY_NODE. The
     // last holds the rig, so the gunner dies as the standing model hides.
     private const string RigYaw = "turret", RigPitch = "gun", RigMuzzle = "firepoint", RigHealthy = "healthy";
@@ -68,6 +86,12 @@ public sealed partial class GeneratedModels : Node
     private const float TwoSites = 24f, ThreeSites = 60f;
 
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
+
+    // A model's lit windows by file, read once (WindowsOf); null where the model lights none.
+    private static readonly Dictionary<string, Vector3[][][]?> WindowFiles = new(StringComparer.Ordinal);
+
+    // C5's yellow and orange window lights. Its pale and blue ones read white on a house at night.
+    private static readonly (Vector3 Rgb, float Share)[] Lights = CityModels.WindowLights.Where(l => l.Rgb.Z < l.Rgb.X * 0.5f).ToArray();
 
     // A model file's meshless nodes (its marks) and where each stands, filled by Read.
     private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
@@ -606,6 +630,52 @@ public sealed partial class GeneratedModels : Node
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
 
+    /// <summary>The windows <paramref name="model"/> lights at dusk and night, each a list of pane quads in its own frame.
+    /// Null for a model that lights none: all but the houses and town buildings, and every derelict one. Read once from
+    /// the generator's <c>&lt;model&gt;.panes.json</c>.</summary>
+    internal static Vector3[][][]? WindowsOf(string model)
+    {
+        model = FileOf(model);
+        if (!WindowFiles.TryGetValue(model, out var windows))
+        {
+            string path = $"{Folder}/{model}.panes.json";
+            WindowFiles[model] = windows = FileAccess.FileExists(path) ? ParseWindows(FileAccess.GetFileAsString(path)) : null;
+        }
+        return windows;
+    }
+
+    /// <summary>A panes file's windows: <c>{"windows": [[[x0, y0, z0, ... x3, y3, z3], ...], ...]}</c>, each quad wound outward.</summary>
+    internal static Vector3[][][] ParseWindows(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("windows").EnumerateArray().Select(w => w.EnumerateArray().Select(q =>
+        {
+            float[] f = q.EnumerateArray().Select(e => e.GetSingle()).ToArray();
+            return Enumerable.Range(0, 4).Select(i => new Vector3(f[3 * i], f[(3 * i) + 1], f[(3 * i) + 2])).ToArray();
+        }).ToArray()).ToArray();
+    }
+
+    /// <summary>The window set and the light a house standing at <paramref name="at"/> draws at dusk and night, or null
+    /// where it stays dark. Drawn from its position as a C5 building's seed (<see cref="CityModels.Seed"/>), so a world
+    /// lights the same houses every time.</summary>
+    internal static (int Set, int Light)? WindowLight(Vector3 at)
+    {
+        uint seed = (uint)CityModels.Seed(at);
+        if ((seed & 0xFFu) / 256f >= LitHouseShare)
+            return null;
+        float pick = ((seed >> 8) & 0xFFu) / 256f * Lights.Sum(l => l.Share);
+        int light = 0;
+        float below = Lights[0].Share;
+        while (light < Lights.Length - 1 && pick >= below)
+            below += Lights[++light].Share;
+        return ((int)(seed >> 16) % WindowSets, light);
+    }
+
+    /// <summary>Whether window <paramref name="window"/> of <paramref name="count"/> is lit in window set
+    /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one.</summary>
+    internal static bool WindowLit(int set, int window, int count) =>
+        window == set % count || Unit(set, window, 0) < LitWindowShare;
+
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
         && char.IsDigit(node[^1]);
 
@@ -747,6 +817,7 @@ public sealed partial class GeneratedModels : Node
     }
 
     // Each near mesh hides past LodMetres and each far one nearer, by Godot's visibility range on the drawn meshes.
+    // The lit panes draw at every distance and cast no shadow.
     private static void Lod(Node node)
     {
         foreach (var child in node.GetChildren())
@@ -754,8 +825,10 @@ public sealed partial class GeneratedModels : Node
             if (child is MeshInstance3D mesh)
             {
                 string name = node.Name.ToString();
-                if (name is FarName or WreckFarName)
+                if (name is FarName or WreckFarName or LitFarName)
                     mesh.VisibilityRangeBegin = LodMetres;
+                else if (name == LitName)
+                    mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 else if (name is "pm_near" or "pm_wreck" or RigYaw or RigPitch || name.StartsWith("pm_debris", StringComparison.Ordinal))
                     mesh.VisibilityRangeEnd = LodMetres;
             }
@@ -1105,6 +1178,9 @@ public sealed partial class GeneratedModels : Node
         private readonly Dictionary<string, int> _materials = new(StringComparer.Ordinal);
         private readonly Dictionary<(string File, string Node, bool Twins), (int Mesh, Vector3 Centre)> _meshes = new();
 
+        // A window light's material by its index in Lights.
+        private readonly Dictionary<int, int> _lights = new();
+
         public Builder(GameZ gamez) => _gamez = gamez;
 
         /// <summary>Every model placed so far.</summary>
@@ -1112,6 +1188,10 @@ public sealed partial class GeneratedModels : Node
 
         /// <summary>The texture stems the placed models draw, for <see cref="AddTextures"/>.</summary>
         public SortedSet<string> Stems { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Whether a house lights its windows (<see cref="WindowsOf"/>, <see cref="WindowLight"/>): the flown sky is
+        /// dusk or night. Off, no node, mesh or material is added for them.</summary>
+        public bool LitWindows { get; init; }
 
         /// <summary>Appends <paramref name="o"/>'s model as a root node standing on <paramref name="ground"/> and
         /// returns its index, or null for a model with no file. <paramref name="index"/> names and seeds it.</summary>
@@ -1131,6 +1211,8 @@ public sealed partial class GeneratedModels : Node
                 Specs[intact].Gun is not { } rig ? null : rig.Site != null ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
+            if (LitWindows && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
+                standing.AddRange(new int?[] { Lit(o.Name, windows, lit.Set, lit.Light, false), Lit(o.Name, windows, lit.Set, lit.Light, true) });
             int healthy = Group(HealthyName, true, standing.ToArray());
             var destroyedChildren = new List<int?>
             {
@@ -1250,6 +1332,56 @@ public sealed partial class GeneratedModels : Node
             int group = Group(node, true, drawn);
             _gamez.Nodes[group].Local = new Transform3D(Basis.Identity, pivot);
             return group;
+        }
+
+        // A lit house's window node: the windows set lights, self-lit in the light's colour, as panes or, far, as a
+        // glow point each. Each set, light and kind is one mesh shared by every house of the model drawing it.
+        private int Lit(string file, Vector3[][][] windows, int set, int light, bool far)
+        {
+            string name = far ? LitFarName : LitName;
+            var key = (file, $"{name}{set}_{light}", false);
+            if (!_meshes.TryGetValue(key, out var built))
+            {
+                if (!_lights.TryGetValue(light, out int material))
+                {
+                    var c = Lights[light].Rgb * WindowGain;
+                    _gamez.Materials.Add(new GameZMaterial { Color = new Color(c.X, c.Y, c.Z) });
+                    _lights[light] = material = _gamez.Materials.Count - 1;
+                }
+                var mesh = new GameZMesh { Lighting = false };
+                var lit = windows.Where((_, w) => WindowLit(set, w, windows.Length)).ToList();
+                if (far)
+                {
+                    var c = Lights[light].Rgb * FarGlowGain;
+                    mesh.Lights.AddRange(lit.Select(w => new GameZLight
+                    {
+                        Position = w.SelectMany(q => q).Aggregate(Vector3.Zero, (s, p) => s + p) / (w.Length * 4)
+                            + ((w[0][1] - w[0][0]).Cross(w[0][2] - w[0][0]).Normalized() * FarGlowLift),
+                        Color = new Color(c.X, c.Y, c.Z),
+                        FadeFar = FarGlowGone,
+                        FadeSlope = 1f / FarGlowFade,
+                    }));
+                }
+                foreach (var quad in far ? Enumerable.Empty<Vector3[]>() : lit.SelectMany(w => w))
+                {
+                    int first = mesh.Vertices.Count;
+                    var normal = (quad[1] - quad[0]).Cross(quad[2] - quad[0]).Normalized();
+                    mesh.Vertices.AddRange(quad);
+                    mesh.Normals.AddRange(Enumerable.Repeat(normal, 4));
+                    foreach (int[] tri in new[] { new[] { 0, 1, 2 }, new[] { 0, 2, 3 } })
+                    {
+                        var poly = new GameZPolygon { MaterialIndex = material, UvCoords = new List<Vector2> { default, default, default } };
+                        poly.VertexIndices.AddRange(tri.Select(k => first + k));
+                        poly.NormalIndices = poly.VertexIndices.ToList();
+                        mesh.Polygons.Add(poly);
+                    }
+                }
+                _gamez.Meshes.Add(mesh);
+                _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
+            }
+            var node = new GameZNode { Kind = "Object3d", Name = name, MeshIndex = built.Mesh, Index = _gamez.Nodes.Count, Appended = true, Local = Transform3D.Identity };
+            _gamez.Nodes.Add(node);
+            return node.Index;
         }
 
         // A siteless gun's node holding its traverse ring on its pivot, the gun on its trunnion and the muzzle, each

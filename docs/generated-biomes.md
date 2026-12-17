@@ -46,7 +46,8 @@ weather file and a dome built from it (`BiomeSky`) in place of both, in Original
 first listed being that time's default, and a profile listing any state lists a day one. A stage flies the default
 day, or the state `--sky=<state>` names. A career sortie over the biome rolls one of its states on its contract seed,
 every state as likely, in place of the chapter weather its contract rolls. A state is night by its time, whatever its
-fog colour. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
+fog colour. Under a `dusk` or `night` state the houses that have window panes (the Plains town's, the farmhouses and
+camp houses, the coal towns' houses, store, church and depot) light some of their windows, seeded by where they stand. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
 its Enhanced light under the state's name in capitals in the lighting tune. In a weather file:
 
 | Key | What it does |

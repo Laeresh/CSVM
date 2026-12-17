@@ -90,7 +90,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ A sky carries a name and a time
 2. ☐ Moon, stars and night clouds on our own sky
 3. ☐ Appalachia's dusk and night
-4. ☐ Lit windows at dusk and night
+4. ☑ Lit windows at dusk and night
 5. ☐ Street lights in towns
 6. ☐ Steam Deck cost and the user's look verdict
 
@@ -227,7 +227,29 @@ graphics modes, for A6. A plane and a ridge at 3 km read clearly at night.
 canopy and water have their own light terms, so look at each at night (#372 was vegetation too bright
 at night).
 
-## A4 ☐ Lit windows at dusk and night
+## A4 ☑ Lit windows at dusk and night
+
+**Landed.** The window kits' glass is exported as `models/<model>.panes.json` (16 files: the Plains town's
+house, three stores and two town houses; the farmhouses, bunkhouse and cookhouse; the coal towns' three
+house paints, store, church and depot). `model_kit.write_panes` cuts each pane from the glass faces' UV
+cells, lifted 6 mm off the wall, and `MakeVegetationModel.ps1 -Panes` writes only these files, so no model,
+texture or photo changed. `GameSession` passes `litWindows` to `GeneratedWorld.Apply` when the sky's time is
+dusk or night, and `GeneratedModels.Builder` then adds, for a house that burns (`WindowLight`, seeded by
+`CityModels.Seed` of its position, 60 % of houses and of their windows, four window sets), a self-lit
+shadowless `pm_lit` pane mesh shared per model, set and light, under `pm_healthy`. A derelict file has no
+panes, a death hides them with the healthy group, and a day build adds no node. The colours are C5's yellow
+and orange window lights (`CityModels.WindowLights`); C5's pale and blue ones read white on a house at night.
+
+Past 500 m a pane falls under a pixel, which the plan's "draw on near and far alike" missed. A second node,
+`pm_lit_far`, holds one glow point per lit window (the city lights' sprites), shown from `LodMetres` and
+fading out by 5 km. A lit house past 500 m therefore draws two meshes (panes and glow points), not one.
+
+**Verified.** The agent's `RunTests.ps1 -Quick` (2173 units, 14 engine suites) and the `generated-models` suite
+passed; the suite checks that a day build has no pane, a night build lights houses, and a death darkens them.
+Captures at 200 m, 1 km and 3 km read warm in both graphics modes. Not seen yet: dusk, the real night sky, and
+a flight across the 500 m handover. A6 measures whether dropping the panes past 500 m is worth it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A share of the houses in farms, towns and coal towns show lit windows at dusk and night.
 
