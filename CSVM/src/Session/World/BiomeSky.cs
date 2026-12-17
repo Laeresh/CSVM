@@ -37,7 +37,8 @@ public static class BiomeSky
     public static readonly StringName MistGroundRectParam = "csky_mist_ground_rect";
 
     // The dome's shader. The horizon wears the fog's colour, so the far ground meets it unseen, under the state's blue
-    // overhead. The sun is a glow and a disc. Unlit and unfogged, as a chapter's dome is.
+    // overhead. By day the sun is a glow and a disc; by night sun_dir is the moon's, a disc with a halo, under stars.
+    // Unlit and unfogged, as a chapter's dome is.
     // Without the volumetric pass it paints a few clouds of its own, so Original graphics has them too.
     private static readonly string DomeShader = $@"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -45,6 +46,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 zenith : source_color;
 uniform vec3 sun_colour : source_color;
 uniform vec3 sun_dir;
+uniform bool night;
 // Zero while the volumetric clouds do not draw, which is when the dome paints its own.
 global uniform vec4 csky_pc_ground;
 varying vec3 v_dir;
@@ -69,6 +71,24 @@ float sky_cloud(vec2 p) {{
     return smoothstep(0.46, 0.56, shape) * smoothstep(0.5, 0.66, sky_noise(p / 3.0 + vec2(0.0, 11.0), 16.0));
 }}
 
+// Stars fixed to directions on a cube's faces, at most one to a cell, kept off the cell's edges. Each is drawn at least
+// a pixel wide (px, radians) with its light kept, so none flickers as it crosses pixels while the view turns.
+float sky_stars(vec3 d, float px) {{
+    vec3 a = abs(d);
+    vec3 n = a.x >= a.y && a.x >= a.z ? vec3(sign(d.x), 0.0, 0.0) : a.y >= a.z ? vec3(0.0, sign(d.y), 0.0) : vec3(0.0, 0.0, sign(d.z));
+    vec3 t = n.x != 0.0 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 b = cross(n, t);
+    vec2 g = (vec2(dot(d, t), dot(d, b)) / dot(d, n) * 0.5 + 0.5) * 100.0;
+    vec2 cell = floor(g) + dot(n, vec3(1.0, 2.0, 4.0)) * vec2(131.0, 37.0);
+    if (sky_hash(cell) > 0.1) {{
+        return 0.0;
+    }}
+    vec2 at = (floor(g) + 0.25 + 0.5 * vec2(sky_hash(cell + 0.37), sky_hash(cell + 0.71))) / 50.0 - 1.0;
+    float off = length(cross(d, normalize(n + t * at.x + b * at.y)));
+    float r = max(px, 0.0015);
+    return 1.5 * pow(sky_hash(cell + 0.53), 6.0) * (0.0015 * 0.0015) / (r * r) * exp(-(off * off) / (r * r));
+}}
+
 void vertex() {{
     v_dir = VERTEX;
     // Drawn at the far plane (depth 0, reversed), so every cloud and far ridge stands in front of the sky.
@@ -79,10 +99,24 @@ void vertex() {{
 void fragment() {{
     vec3 d = normalize(v_dir);
     float up = clamp(d.y, 0.0, 1.0);
-    vec3 col = mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith, 1.0 - pow(1.0 - up, 4.0));
+    vec3 haze = csky_fog_color_at(CAMERA_POSITION_WORLD);
+    vec3 col = mix(haze, zenith, 1.0 - pow(1.0 - up, 4.0));
     float toward = max(dot(d, sun_dir), 0.0);
-    // The glow is widest low in the haze. The disc is about a degree across.
-    col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * smoothstep(0.99986, 0.99993, toward));
+    // Taken before any branch: a pixel's width in radians, which the stars are drawn no narrower than.
+    float px = length(fwidth(d));
+    float disc = smoothstep(0.99986, 0.99993, toward);
+    float stars = 0.0;
+    if (night) {{
+        // The moon is a mottled disc as wide as the sun's, in a small halo. Stars thin out into the haze and the halo.
+        vec3 across = normalize(cross(sun_dir, abs(sun_dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+        vec2 m = vec2(dot(d, across), dot(d, cross(sun_dir, across))) * 250.0;
+        float mare = 0.75 + 0.25 * sky_noise(m + 40.0, 1000.0);
+        col += sun_colour * (0.05 * pow(toward, 30.0) + 0.12 * pow(toward, 600.0) + 1.4 * mare * disc);
+        stars = sky_stars(d, px) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.99, 0.9995, toward));
+    }} else {{
+        // The glow is widest low in the haze. The disc is about a degree across.
+        col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * disc);
+    }}
     if (dot(abs(csky_pc_ground), vec4(1.0)) == 0.0) {{
         // Placed by bearing and elevation, so no cloud slides with the eye. None stands high enough to read as a deck.
         float bearing = atan(d.x, d.z);
@@ -92,9 +126,15 @@ void fragment() {{
         vec2 sunward = vec2(0.6 * sin(atan(sun_dir.x, sun_dir.z) - bearing), 0.4);
         float lit = clamp(0.6 + 1.6 * (sky_cloud(p) - sky_cloud(p + sunward)), 0.0, 1.0);
         vec3 cloud = mix(vec3(0.6, 0.65, 0.74), mix(vec3(1.0), sun_colour, 0.4), lit);
-        cloud = mix(csky_fog_color_at(CAMERA_POSITION_WORLD), cloud, smoothstep(0.04, 0.3, d.y));
+        // By night a heap is the haze's colour, darker on its far flank, and silvered on the moon's side near it.
+        if (night) {{
+            cloud = haze * (0.7 + 0.6 * lit) + sun_colour * 0.3 * lit * pow(toward, 6.0);
+        }}
+        cloud = mix(haze, cloud, smoothstep(0.04, 0.3, d.y));
         col = mix(col, cloud, cover * 0.9);
+        stars *= 1.0 - cover;
     }}
+    col += stars;
     // From inside the valley mist the sky whitens by the mist along the ray, as the ground does. The top stays level here:
     // its wander read 20 km out changes from one pixel to the next.
     if (csky_mist.z > 0.0) {{
@@ -191,7 +231,9 @@ void fragment() {{
 
     /// <summary>The dome of <paramref name="weather"/>'s <paramref name="zone"/>, a unit sphere the caller scales and
     /// anchors to the eye. Its <c>sun</c> child and <see cref="WorldBuilder.SunCardMeta"/> stand where a chapter dome's
-    /// sun card does. A weather naming no zenith wears its fog colour overhead.</summary>
+    /// sun card does. A night zone (<see cref="WeatherState.ZoneWeather.Night"/>) has a moon there, marked by
+    /// <see cref="WorldBuilder.MoonCardMeta"/>. It has no <c>sun</c> child, so no flare draws.
+    /// A weather naming no zenith wears its fog colour overhead.</summary>
     public static Node3D Dome(WeatherState weather, string zone)
     {
         ShaderCensus.Note(DomeShader);
@@ -202,6 +244,8 @@ void fragment() {{
         material.SetShaderParameter("zenith", weather.Zenith ?? z.FogColor);
         material.SetShaderParameter("sun_colour", z.SunColorDiffuse);
         material.SetShaderParameter("sun_dir", sun);
+        bool night = z.Night == true;
+        material.SetShaderParameter("night", night);
         var dome = new MeshInstance3D
         {
             Name = $"dome_{zone}",
@@ -211,8 +255,9 @@ void fragment() {{
             GIMode = GeometryInstance3D.GIModeEnum.Disabled,
         };
         // The card reader takes a point under a metre from the centre for no card.
-        dome.SetMeta(WorldBuilder.SunCardMeta, sun * 100f);
-        dome.AddChild(new Node3D { Name = "sun", Position = sun });
+        dome.SetMeta(night ? WorldBuilder.MoonCardMeta : WorldBuilder.SunCardMeta, sun * 100f);
+        if (!night)
+            dome.AddChild(new Node3D { Name = "sun", Position = sun });
         return dome;
     }
 

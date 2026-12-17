@@ -88,8 +88,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the structure and Appalachia
 
 1. ☑ A sky carries a name and a time
-2. ☐ Moon, stars and night clouds on our own sky
-3. ☐ Appalachia's dusk and night
+2. ☑ Moon, stars and night clouds on our own sky
+3. ☑ Appalachia's dusk and night
 4. ☐ Lit windows at dusk and night
 5. ☐ Street lights in towns
 6. ☐ Steam Deck cost and the user's look verdict
@@ -178,7 +178,31 @@ unknown time is refused, and a third sky added to a time leaves the others' defa
 night. Do not let windows, lamps, gates, pay or AI read `IsNightZone`. Decide here whether a biome's own
 sky also sets the rig's night from its time, since the follow-up needs it.
 
-## A2 ☐ Moon, stars and night clouds on our own sky
+## A2 ☑ Moon, stars and night clouds on our own sky
+
+**Landed.** `BiomeSky.Dome` reads the zone's night mark. A night dome draws a mottled moon disc as wide as the sun's
+in a small halo at `SunDirection`, no sun glow, and stars: at most one to a cell of a cube's faces, kept off the cell
+edges, each drawn at least a pixel wide (`fwidth` of the view direction) with its light kept. Its painted clouds wear
+the haze's colour, darker on the far flank and silvered toward the moon, and hide the stars behind them. The dome marks
+the moon with `MoonCardMeta` and has no `sun` child, so Enhanced aims the light at the moon and Original lights from the
+same authored bearing. `SkyStage.BuildFlare` builds no flare over a night biome sky, so neither rig logs a gate
+disagreement.
+
+`WeatherRig.IsNightZone` reads the night mark before `NightOff`: a biome's own sky is night or day by its time alone,
+with the volumetric clouds on or off, so night keeps its energy caps, its authored fog range and the moon bearing under
+them. A chapter's mark is null, so `NightOff` acts on C1B and C5 as before. The volumetric clouds keep their daylight
+presets; the state's lighting tune darkens them in its `clouds` layer (`cloud_r`, `cloud_g`, `cloud_b`, and `god_rays`
+0, since the shafts greyed the whole night sky).
+
+The forest, canopy and clumps multiply `csky_vegetation_light`, whose gain of 3.6 clamps a moonlit forest near its day
+level and a dusk forest to white, brighter than the ground beside it and without the light's cast. The tune gains a
+`vegetation_light` field, a multiplier on that gain before the clamp, 1 by default, so no chapter changes.
+
+**Verified.** `RunTests.ps1 -Quick` on the branch: 2171 units and 14 engine suites passed. The agent's runs: all
+10883 unit tests that can run, the flare, moonlit, cloud, graphics switch and generated world suites, and all 30 golden
+shots unmoved, the night chapters' among them. The captures were reviewed in all three modes.
+
+**Original approach (kept for reference).**
 
 **Goal.** A night sky shows a moon disc, stars and clouds lit by the moon, and the light falls from the moon.
 
@@ -206,7 +230,33 @@ is unchanged. Look for star shimmer while turning.
 **⚠ Traps.** The lens flare anchors to the dome's sun node (`SkyStage.BuildFlare`). The dome's painted
 clouds are coloured for day and need a night colour.
 
-## A3 ☐ Appalachia's dusk and night
+## A3 ☑ Appalachia's dusk and night
+
+**Landed.** `appalachia_profile.json` lists `dusk` (dusk) and `night` (night) after `afternoon` and `mist`.
+`appalachia_dusk_weather.zrd.json`: the sun 6 degrees up at bearing 285, warm (255, 176, 120), a pink-buff haze
+(214, 172, 146) under a blue-violet zenith, fog 500 to 8000 m. `appalachia_night_weather.zrd.json`: the moon 35
+degrees up at bearing 200, a grey-blue haze (44, 54, 78) under a near-black zenith, fog 1200 to 9000 m kept as authored
+in Enhanced, `SUNLIGHT_DIFFUSE` 0.6 and `SUNLIGHT_AMBIENT` 0.22 in pale blue (Original's world light 0.5 against C1B's
+0.43), no valley mist. The lighting tune's `NIGHT` block lifts the capped moon to sun 1.2 and ambient 2.2, puts the day
+block's green sun tint back to white, lowers the saturation to 0.6, the vegetation to 0.35 and the clouds to a third;
+`DUSK` puts the green tint back and sets the vegetation to 0.35 and warm clouds. Unit tests pin the four states, the night
+key on each state's fog colour, an even roll over four, and the night mark under `NightOff`.
+
+The TODO on the fog key: night's fog is 0.21 by the rig's key and about 0.037 linear by `csky_night_fog`'s, dusk's 0.69.
+
+Found while looking: at dusk the borrowed C2 flare's sun wash (`LensFlareRig`, up to 66 % white whenever the sun is on
+screen, through ridges too) whitens every view toward the low sun. It is the decoded behaviour and is left for the
+user's verdict; `--no-flare` shows the dusk without it. A plane at 3 km reads as a dark silhouette on the night haze,
+fainter in Enhanced than in Original.
+
+Captures: `.scratch/A3/<clouds|noclouds|original>/<dawn|day|dusk|night>/`, one montage per mode
+(`.scratch/A3/montage_<mode>.png`).
+
+**Verified.** `RunTests.ps1 -Quick` on the branch: 2171 units and 14 engine suites passed. The agent's runs: all
+10883 unit tests that can run, the flare, moonlit, cloud, graphics switch and generated world suites, and all 30 golden
+shots unmoved, the night chapters' among them. The captures were reviewed in all three modes.
+
+**Original approach (kept for reference).**
 
 **Goal.** Appalachia flies at all four times.
 

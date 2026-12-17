@@ -165,6 +165,6 @@
     "bump": 1, "tile_gain": 1.18, "tile_metres": 96, "crown_metres": 7.5, "sheen": 0.3, "sink": 0.1,
     "surface_tint": [0.99, 0.95, 0.86], "litter_dark": 0.5, "cut_pale": 1.2
   },
-  "sky": { "states": [{ "name": "afternoon", "time": "day" }, { "name": "mist", "time": "dawn" }] },
+  "sky": { "states": [{ "name": "afternoon", "time": "day" }, { "name": "mist", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }] },
   "sortie": { "battery": "flak_pit", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
 }

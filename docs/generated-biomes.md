@@ -46,8 +46,14 @@ weather file and a dome built from it (`BiomeSky`) in place of both, in Original
 first listed being that time's default, and a profile listing any state lists a day one. A stage flies the default
 day, or the state `--sky=<state>` names. A career sortie over the biome rolls one of its states on its contract seed,
 every state as likely, in place of the chapter weather its contract rolls. A state is night by its time, whatever its
-fog colour. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
-its Enhanced light under the state's name in capitals in the lighting tune. In a weather file:
+fog colour, and stays night with the volumetric clouds on. A night state's dome draws a moon where the sun would stand,
+stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. Night keeps the fog
+range its file authors in Enhanced graphics, where a day state's is doubled, and its fog colour must stay under the
+night key (a luminance of 0.25), every other time's over it. To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file
+its Enhanced light under the state's name in capitals in the lighting tune. Night and dusk need the tune's
+`vegetation_light` under 1: at the unshaded trees' gain alone a forest clamps near white, brighter than the ground. A
+night state also wants a dark `cloud_r`, `cloud_g`, `cloud_b` in its `clouds` layer, since the volumetric clouds are lit by
+daylight presets. In a weather file:
 
 | Key | What it does |
 |---|---|

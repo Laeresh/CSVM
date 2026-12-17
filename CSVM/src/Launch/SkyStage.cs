@@ -182,6 +182,9 @@ internal sealed class SkyStage
     // The rig UsesWorldFlare picks for the mode that stands now.
     private void BuildFlare()
     {
+        // A biome's night dome has a moon and no sun node, which the rigs would log as a gate disagreement.
+        if (_spec.World.SkyTime == Mech3.BiomeProfile.SkyTime.Night)
+            return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);

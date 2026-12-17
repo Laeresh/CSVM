@@ -332,7 +332,7 @@ public class BiomeProfileTests
         var own = SessionSpec.Parse(new[] { "--stage=generated:appalachia,1" }).World;
         Assert.Equal(("C2", "afternoon", "AFTERNOON"), (own.Chapter, own.Sky, own.SkyMission));
         Assert.Equal(BiomeProfile.SkyTime.Day, own.SkyTime);
-        Assert.Equal(new[] { ("afternoon", BiomeProfile.SkyTime.Day), ("mist", BiomeProfile.SkyTime.Dawn) },
+        Assert.Equal(new[] { ("afternoon", BiomeProfile.SkyTime.Day), ("mist", BiomeProfile.SkyTime.Dawn), ("dusk", BiomeProfile.SkyTime.Dusk), ("night", BiomeProfile.SkyTime.Night) },
             BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States).Select(s => (s.Name, s.Time)));
         foreach (string state in BiomeProfile.Named("appalachia")!.Sky.States.Select(s => s.Name))
         {
@@ -342,6 +342,8 @@ public class BiomeProfileTests
             Assert.NotNull(weather.Zenith);
             var zone = weather.Zone("zone1");
             Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
+            // Night's fog is dark enough for the shaders' own fog-colour night test, every other time's bright enough not to be.
+            Assert.Equal(BiomeProfile.Named("appalachia")!.Sky.States.Single(s => s.Name == state).Time == BiomeProfile.SkyTime.Night, WeatherRig.IsNightZone(zone));
             var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));
             Assert.Equal(zone.SunOrientation.X, facing.X, 4);
             Assert.Equal(1f, Mathf.Cos(zone.SunOrientation.Y - facing.Y), 4);
@@ -421,10 +423,22 @@ public class BiomeProfileTests
         Assert.False(WeatherRig.IsNightZone(bright));
         Assert.False(WeatherRig.IsNightZone(dark with { Night = false }));
         Assert.True(WeatherRig.IsNightZone(bright with { Night = true }));
+
+        // The volumetric clouds light a chapter's night as day, but a biome's night stays night under them.
+        try
+        {
+            WeatherRig.NightOff = true;
+            Assert.False(WeatherRig.IsNightZone(dark));
+            Assert.True(WeatherRig.IsNightZone(dark with { Night = true }));
+        }
+        finally
+        {
+            WeatherRig.NightOff = false;
+        }
     }
 
-    /// <summary>A career sortie over Appalachia rolls each of its two states on about half of its contract seeds, the same
-    /// state for the same seed. A sortie over a chapter or another biome flies no state of its own, so it keeps the
+    /// <summary>A career sortie over Appalachia rolls each of its four states on about a quarter of its contract seeds. A seed
+    /// rolls one state every time. A sortie over a chapter or another biome flies no state of its own, so it keeps the
     /// chapter weather its contract rolls.</summary>
     [Fact]
     public void ACareerSortieRollsTheBiomesOwnSky()
@@ -434,8 +448,7 @@ public class BiomeProfileTests
             new CareerSortieSpec((int)CSVM.Session.Career.JobType.Patrol, 1, seed, 0, Generated: biome == null ? null : new GeneratedStage(biome, 1, false)),
             new[] { "player_bhawk" });
         var rolled = Enumerable.Range(1, 400).Select(s => Sortie((ulong)s * 7919UL, "appalachia").World.Sky).ToList();
-        Assert.Equal(400, rolled.Count(s => s is "mist" or "afternoon"));
-        Assert.InRange(rolled.Count(s => s == "mist"), 160, 240);
+        Assert.All(BiomeProfile.Named("appalachia")!.Sky.States, state => Assert.InRange(rolled.Count(s => s == state.Name), 70, 130));
         Assert.Equal(rolled[17], Sortie(18UL * 7919UL, "appalachia").World.Sky);
         foreach (string? other in new[] { null, "plains", "desert", "islands" })
         {
