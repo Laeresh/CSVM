@@ -20,7 +20,8 @@ public readonly record struct PaintArea(int X, int Y, int Width, int Height)
     public PaintArea And(PaintArea other)
     {
         int x = Math.Max(X, other.X), y = Math.Max(Y, other.Y);
-        return new PaintArea(x, y, Math.Max(0, Math.Min(Right, other.Right) - x), Math.Max(0, Math.Min(Bottom, other.Bottom) - y));
+        int width = Math.Min(Right, other.Right) - x, height = Math.Min(Bottom, other.Bottom) - y;
+        return width > 0 && height > 0 ? new PaintArea(x, y, width, height) : new PaintArea(x, y, 0, 0);
     }
 
     /// <summary>The smallest area that holds both. An empty one adds nothing.</summary>

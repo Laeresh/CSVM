@@ -19,9 +19,6 @@ internal sealed partial class PaintHand : Node
     // TUNE: the share of its size a key adds to the brush.
     private const double SizeStep = 0.15;
 
-    // The longest stroke measured takes 0.4 s.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
-
     private readonly PaintWorkbench _bench;
     private readonly PaintPlaneHand _plane;
     private (PaintTool Tool, PaintSpot Spot)? _stroke;
@@ -46,6 +43,10 @@ internal sealed partial class PaintHand : Node
         bench.Tools.Picked += bench.Texture.Redraw;
         bench.Pen.Changed += bench.Texture.Redraw;
     }
+
+    /// <summary>Gets or sets how long an editor opened from now on waits for a stroke. The longest measured takes 0.4 s. A test
+    /// run sets far more, so that a busy PC decides nothing.</summary>
+    internal static TimeSpan Patience { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Gets a value indicating whether an undo takes back a point of the outline.</summary>
     public bool Setting => Polygon && _bench.Selection.Setting && Items.Picked == null;

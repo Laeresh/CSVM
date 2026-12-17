@@ -66,6 +66,24 @@ public class PaintClipTests
         Assert.Empty(PaintClip.Cut(stroke, new PaintClip(View, Array.Empty<Vector2>()).Cover(_plane, false)));
     }
 
+    // Beside, below, off a corner, touching and across: a stroke that misses the outline is cut away and harms no other.
+    [Theory]
+    [InlineData(20, 0, 0)]
+    [InlineData(0, 20, 0)]
+    [InlineData(20, 20, 0)]
+    [InlineData(-20, 3, 0)]
+    [InlineData(10, 0, 0)]
+    [InlineData(6, 0, 40)]
+    public void PaintBesideAnOutlineOnItsTextureIsCutAway(int x, int y, int left)
+    {
+        static PaintMask Full(int x, int y) => new(new PaintArea(x, y, 10, 10), Enumerable.Repeat((byte)255, 100).ToArray());
+        PaintTarget on = new(Wing), other = new(Wing, "another");
+        var masks = new Dictionary<PaintTarget, PaintMask> { [on] = Full(40, 40), [other] = Full(40, 40) };
+        var cut = PaintClip.Cut(masks, new Dictionary<PaintTarget, PaintMask> { [on] = Full(40 + x, 40 + y), [other] = Full(40, 40) });
+        Assert.Equal(left, cut.TryGetValue(on, out var mask) ? mask.Amounts.Count(a => a > 0) : 0);
+        Assert.Equal(100, cut[other].Amounts.Count(a => a == 255));
+    }
+
     [Fact]
     public void AnOutlineEndsWhereItPassesBehindTheEye()
     {
