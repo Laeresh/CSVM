@@ -212,15 +212,15 @@ public sealed class PaintedPlane
         Faces = faces.ToArray();
         Tree = new FaceTree(Faces);
 
-        (Texel, Grain) = (Median(f => f.Texel), Median(LongSide));
+        (Texel, Grain) = (Median(f => f.Texel), Median(ShortSide));
     }
 
     /// <summary>Gets the metres one texel spans on the plane: half its painted area has smaller ones, half larger. It turns
     /// a brush size in texels into one size for the whole plane, so a stroke keeps its width from skin to skin.</summary>
     public float Texel { get; }
 
-    /// <summary>Gets the finest detail in metres that most of the plane can show: half its painted area has texels whose
-    /// longer side is under it. A pattern that keeps to it looks alike on a texture of any density.</summary>
+    /// <summary>Gets the finest detail in metres that much of the plane can show one way. Half its painted area has texels
+    /// whose shorter side is under it. A pattern that keeps to it looks much alike on a texture of any density.</summary>
     public float Grain { get; }
 
     /// <summary>Gets a place amid the plane, for a point of the view that meets none of it.</summary>
@@ -348,16 +348,16 @@ public sealed class PaintedPlane
         return places.Where(p => texels == null || showing.Contains(p.Key)).Select(p => new PaintPlace(p.Key.Target, p.Key.Tile, p.Value)).ToArray();
     }
 
-    // The metres a face's texel spans along the way it is stretched most.
-    private static float LongSide(PaintFace face)
+    // The metres a face's texel spans along the way it is stretched least.
+    private static float ShortSide(PaintFace face)
     {
         if (face.Thin)
             return face.Texel;
         var across = (face.AB * face.UAC.Y) - (face.AC * face.UAB.Y);
         var down = (face.AC * face.UAB.X) - (face.AB * face.UAC.X);
         float a = across.LengthSquared(), b = down.LengthSquared(), skew = System.Numerics.Vector3.Dot(across, down);
-        float longest = ((a + b) / 2f) + MathF.Sqrt(((a - b) * (a - b) / 4f) + (skew * skew));
-        return MathF.Sqrt(longest) / MathF.Abs(System.Numerics.Vector2.Cross(face.UAB, face.UAC));
+        float shortest = ((a + b) / 2f) - MathF.Sqrt(((a - b) * (a - b) / 4f) + (skew * skew));
+        return MathF.Sqrt(MathF.Max(shortest, 0f)) / MathF.Abs(System.Numerics.Vector2.Cross(face.UAB, face.UAC));
     }
 
     // Some points of an area that the place under a hit shows. Null where its faces are too thin to show any.

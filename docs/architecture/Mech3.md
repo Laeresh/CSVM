@@ -286,7 +286,7 @@ Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the br
 A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
 `DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
 counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
-and past propellers. `Texel` is the one size a texel counts as on the whole plane, and `Grain` the finest detail most of it can show. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
+and past propellers. `Texel` is the one size a texel counts as on the whole plane, and `Grain` the finest detail much of it can show. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
 shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane.
 ⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
 

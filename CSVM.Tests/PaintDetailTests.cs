@@ -162,7 +162,7 @@ public class PaintDetailTests
     public void ADenserTextureWearsWithTheSamePattern()
     {
         PaintedPlane plain = At(4), dense = At(4, body: 3);
-        Assert.Equal(2f / 16 / 4, plain.Grain, 5);
+        Assert.Equal(4f / 64 / 4, plain.Grain, 5);
         Assert.Equal(plain.Grain, dense.Grain);
         PaintMask Body(PaintedPlane plane) =>
             PaintProjection.Stroke(plane, View, On(new Vector3(0f, 1.4f, 0.2f)), On(new Vector3(2f, 0f, 0.2f)), new PaintDetail(PaintDetailKind.Wear, 0.6f)).Single(m => m.Key.Skin == PaintProjectionTests.Body).Value;
@@ -225,6 +225,10 @@ public class PaintDetailTests
 
         var (fine, coarse) = (Change(0.003f), Change(0.024f));
         Assert.True(coarse.Amount < fine.Amount * 0.6f && coarse.Value < fine.Value * 0.6f, $"{fine} {coarse}");
+
+        // The Balmoral's grain at 4x is 12 mm, and its wear keeps most of the fine flakes and scratches.
+        var middle = Change(0.012f);
+        Assert.True(middle.Amount > fine.Amount * 0.6f && middle.Value > fine.Value * 0.6f, $"{fine} {middle}");
     }
 
     [Fact]

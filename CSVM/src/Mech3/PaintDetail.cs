@@ -30,6 +30,10 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     // with half of the next two has to stay within 255.
     private const float Metal = 138f, Mottle = 50f, Scratch = 70f, Broken = 20f;
 
+    // TUNE: the part of the plane's grain at which a flake size is gone, and the width in grains of the thinnest scratch. Higher
+    // values look blurred on a plane with coarse textures, and lower ones ask for detail under a texel.
+    private const float Fade = 0.25f, Thinnest = 0.9f;
+
     // TUNE: the sizes in metres of the wear's flakes, coarse to fine.
     private static readonly (float Size, float Share)[] Flakes = { (0.06f, 0.5f), (0.025f, 0.3f), (0.01f, 0.2f) };
 
@@ -125,7 +129,7 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
         float sum = 0f, power = 0f;
         foreach (var (size, share) in Flakes)
         {
-            float shown = size == Flakes[0].Size ? share : share * Math.Clamp((size / grain) - 1f, 0f, 1f);
+            float shown = size == Flakes[0].Size ? share : share * Math.Clamp((size / grain) - Fade, 0f, 1f);
             if (shown > 0f)
             {
                 sum += shown * (Noise(place / size) - 0.5f);
@@ -142,7 +146,7 @@ public sealed class PaintDetail(PaintDetailKind kind, float width, float spacing
     private static float Scratched(Vector3 place, Vector3 normal, float grain)
     {
         bool side = MathF.Abs(normal.X) > MathF.Max(MathF.Abs(normal.Y), MathF.Abs(normal.Z));
-        float width = MathF.Max(Scratches.Width, grain * 1.2f);
+        float width = MathF.Max(Scratches.Width, grain * Thinnest);
         var sizes = side ? new Vector3(Scratches.Length, width, Scratches.Length) : new Vector3(width, Scratches.Length, Scratches.Length);
         return Noise(place / sizes);
     }

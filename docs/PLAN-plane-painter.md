@@ -1002,7 +1002,8 @@ the player sees is in `docs/plane-painter.md`.
 - **Values per texel** go through `PaintMask.Colours`, which `PaintDocument.Cover` now takes for strokes too. All masks of one stroke
   have colours, or none has.
 - **Wear** is value noise over the place in the plane's frame, so the pattern is the same from any view. Its detail ends at one size for
-  the whole plane (`PaintedPlane.Grain`, 5.8 mm on the Devastator at 4x). With each texture's own texels as the limit, the Devastator's
+  the whole plane (`PaintedPlane.Grain`, the median of a texel's shorter side: at 4x 3.9 mm on the Devastator, 4.2 mm on the Fury and 11.8 mm on
+  the Balmoral). The longer side (20 mm on the Balmoral) made the flakes there visibly large and soft. With each texture's own texels as the limit, the Devastator's
   wing edge (2.3 to 2.9 mm) was sharper than the wing (3.9 to 5.0 mm). Its scratches lie in every surface. Thin in span and height at
   once, they broke into grains on faces that look forward.
 - **Smoothing stores one colour a stroke**, the mean shading of a square of at least 8 x 8 of the game's own texels around the press
@@ -1038,7 +1039,8 @@ it changes.
   0.47 s now, of 25 cm 0.22 to 0.49 s and 0.08 to 0.39 s, smoothing of 1 m 0.9 to 1.1 s and 0.2 to 0.55 s. The Brigand and the Fury were
   not timed again.
 - **Limits.** Rivets and panel lines show on worn metal only as a trace, also when stamped later. Erasing worn metal takes the free
-  paint and the original's artwork under it along. At 1x the Devastator's texels of about 2 cm leave the 6 cm flakes alone and scratches 3 cm wide.
+  paint and the original's artwork under it along. At 1x the Devastator's texels of about 2 cm show the smallest
+  flakes only weakly, and its scratches are 14 mm wide.
 
 **Verified, wear as bare metal.** Complete battery on c592303b4: PASS, 11194 units (6 skipped), 622 engine suites (5 skipped), 13 goldens identical.
 

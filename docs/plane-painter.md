@@ -113,7 +113,7 @@ grey bare metal into the free paint, so it looks the same on every colour and st
 | Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
 | Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
 | Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
-| Wear's detail | Flakes, scratches and rim have one size in centimetres on the whole plane, and its finest detail is what most of the plane's textures can show. So a wing's edge looks like the wing, and wear at 1x is softer than at 4x. |
+| Wear's detail | Flakes, scratches and rim have one size in centimetres on the whole plane, and its finest detail follows the plane's textures as a whole. So a wing's edge looks like the wing, and wear is softer at 1x than at 4x, and on the Balmoral than on the Devastator. |
 | Free paint | Lies above the surface layer, so it hides rivets, panel lines and smoothing. Worn metal does too: they show on it only faintly, whichever came first. Wear covers free paint and the original's artwork. |
 | Erasing | The eraser (E) picked right after one of these brushes takes the marks of that brush off, since the ink changes to its layer: Free Paint for Wear, Light for the others. ⚠ On Free Paint it also takes the free paint and the original's artwork under the metal, as it always does. |
 
