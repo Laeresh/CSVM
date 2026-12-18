@@ -381,7 +381,7 @@ public class BiomeProfileTests
         Assert.Equal("mist", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=MIST" }).World.Sky);
         Assert.Equal("afternoon", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=fog" }).World.Sky);
         Assert.Equal(("day", "night"), (SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--sky=mist" }).World.Sky, SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--sky=night" }).World.Sky));
-        Assert.Null(SessionSpec.Parse(new[] { "--stage=generated:desert,1", "--sky=mist" }).World.Sky);
+        Assert.Equal("haze", SessionSpec.Parse(new[] { "--stage=generated:desert,1", "--sky=mist" }).World.Sky);
 
         // The biome lab's save leaves the states as written, and a state with no name is refused.
         string text = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia_profile.json"));
