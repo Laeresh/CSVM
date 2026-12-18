@@ -44,7 +44,7 @@ public static class PaintJobSkins
             return part.Blank ? Scaled(source, 1, 1, blank: true) : source;
         }
 
-        int width = edited!.Width * job.Scale, height = edited.Height * job.Scale;
+        int width = edited!.Width * job.ScaleOf(edited), height = edited.Height * job.ScaleOf(edited);
         if (width % source.Width != 0 || height % source.Height != 0)
         {
             Log.Warn("world", $"[paint] {job.Name}: {skin} is painted for {edited.Width}x{edited.Height}, which {part.Base}'s {source.Width}x{source.Height} does not divide; it wears {part.Base}");

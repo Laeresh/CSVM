@@ -117,7 +117,7 @@
   "other_model": "Painted for another model: {0}",
   "original_art": "The files contain original game art.",
   "exporting": "Exporting",
-  "exported": "Exported to {0}",
+  "exported": "Exported to {0} ({1:0.0} MB)",
   "not_exported": "Not exported: {0}",
   "outside": "Edit Outside",
   "outside_written": "Files to edit: {0}",

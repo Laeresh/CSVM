@@ -36,6 +36,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
     private Vector3[] _lines = Array.Empty<Vector3>();
     private Dictionary<PaintTarget, PaintArea> _changed = new();
     private Task<PaintedPlane>? _faces;
+    private Dictionary<string, (int Width, int Height)>? _sizes;
 
     // What Faces answers while some part is hidden.
     private PaintedPlane? _shown;
@@ -170,19 +171,24 @@ internal sealed partial class PaintPlaneView : PanelContainer
         _changed.Clear();
         bool same = _session == session && _stage?.Shown?.Node == session.Plane;
         _session = session;
-        if (same)
+        var sizes = session.Document is { } document
+            ? document.Targets.Where(t => t.Surface == null).ToDictionary(t => t.Skin, t => (document.Finished(t).Width, document.Finished(t).Height)) : null;
+        if (same && sizes != null && _sizes != null && sizes.Count == _sizes.Count && !sizes.Except(_sizes).Any())
         {
             _stage?.Repaint();
+            return;
         }
-        else if (session.Plane is { } plane)
+
+        if (!same && session.Plane is { } plane)
         {
-            (_shown, _asked, _part) = (null, null, null);
             _stage?.Hide(null);
             _stage?.Show(new HangarPreviewPose(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null));
-            _stage?.Repaint();
-            _faces = session.Document is { } document
-                ? _stage?.Painted(document.Targets.Where(t => t.Surface == null).ToDictionary(t => t.Skin, t => (document.Finished(t).Width, document.Finished(t).Height))) : null;
         }
+
+        // A texture painted at another size needs the faces' texels again, on the same plane too.
+        (_shown, _asked, _part, _sizes) = (null, null, null, sizes);
+        _stage?.Repaint();
+        _faces = sizes != null ? _stage?.Painted(sizes) : null;
     }
 
     /// <summary>Hides the part of the plane at a point of the view, unless it is the last one.</summary>
