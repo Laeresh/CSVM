@@ -372,6 +372,13 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private static HBoxContainer Row(params Control[] items)
     {
+        // A wrapping label that leads a row has no width of its own, so wider fields beside it squeeze it to a column of letters.
+        if (items.Length > 1 && items[0] is Label lead)
+        {
+            lead.AutowrapMode = TextServer.AutowrapMode.Off;
+            lead.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        }
+
         var row = new HBoxContainer();
         foreach (var item in items)
         {
@@ -1060,6 +1067,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             line.AddChild(Spin(0, int.MaxValue - 1, _s.Seed ?? 1, v => Set(_s with { Seed = v }, false)));
             line.AddChild(Press("REROLL", () => Set(_s with { Seed = Random.Shared.Next(int.MaxValue - 1) }, true)));
+            ((Button)line.GetChild(-1)).ThemeTypeVariation = ListRowType;
         }
         else if (ChartsOf(_s.Map).Count > 1)
         {
@@ -1069,6 +1077,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 _chartPick = (at + 1) % ChartsOf(_s.Map).Count;
                 Rebuild();
             }));
+            ((Button)line.GetChild(-1)).ThemeTypeVariation = ListRowType;
         }
 
         _doc.AddChild(line);
