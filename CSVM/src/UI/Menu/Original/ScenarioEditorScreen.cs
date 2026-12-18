@@ -1055,7 +1055,13 @@ public sealed partial class ScenarioEditorScreen : Control
             Set(_s with { Map = maps[i], Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null, Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol }, true);
         });
         world.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var line = Row(Heading("World"), world);
+        world.ClipText = true;
+        world.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        // Unwrapped, or a long world name squeezes the heading into a column of letters that sets the row's height.
+        var heading = Heading("World");
+        heading.AutowrapMode = TextServer.AutowrapMode.Off;
+        heading.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        var line = Row(heading, world);
         if (IsBiome(_s.Map))
         {
             line.AddChild(Spin(0, int.MaxValue - 1, _s.Seed ?? 1, v => Set(_s with { Seed = v }, false)));
