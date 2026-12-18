@@ -234,6 +234,7 @@
     "chase-trail": 0.009,
     "cinema-skip-pad": 0.004,
     "city-buildings": 17.62,
+    "city-deferred": 17.4,
     "cloud-band-object-gate": 0.025,
     "cloud-band-point-gate": 0.226,
     "cloud-band-staged-prop-gate": 2.29,

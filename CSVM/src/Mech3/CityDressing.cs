@@ -92,16 +92,17 @@ public sealed class CityDressing
     private readonly GameZ _gamez;
     private readonly CityGround _ground;
     private readonly string _chapter;
-    private readonly Dictionary<string, Look> _looks;
+    private readonly Func<string, Image?>? _textures;
     private readonly List<(MultiMeshInstance3D Node, bool Far, float Far2, float Radius)> _ranged = new();
+    private Dictionary<string, Look>? _looks;
     private bool _built;
 
-    private CityDressing(GameZ gamez, CityGround ground, string chapter, Dictionary<string, Look> looks)
+    private CityDressing(GameZ gamez, CityGround ground, string chapter, Func<string, Image?>? textures)
     {
         _gamez = gamez;
         _ground = ground;
         _chapter = chapter;
-        _looks = looks;
+        _textures = textures;
         Root.AddChild(NearRoot);
         Root.AddChild(FarRoot);
     }
@@ -121,40 +122,18 @@ public sealed class CityDressing
     /// <summary>Every instance placed, with the floor variant its block draws, empty until the first build.</summary>
     internal IReadOnlyList<Placed> Placements { get; private set; } = Array.Empty<Placed>();
 
-    /// <summary>The kinds' models of <paramref name="chapter"/> over <paramref name="ground"/>, null with no ground or no
-    /// model. Nothing is placed yet. <paramref name="textures"/> lends the facade the chapter's posters.</summary>
+    /// <summary>The city's floor this dressing stands on.</summary>
+    internal CityGround Floor => _ground;
+
+    /// <summary>The dressing of <paramref name="chapter"/> over <paramref name="ground"/>, null with no ground, or with
+    /// no model while the city is drawn. Nothing is placed yet. Original never draws the city, so no model is read until
+    /// it is drawn. <paramref name="textures"/> lends the facade the chapter's posters.</summary>
     public static CityDressing? Create(GameZ gamez, CityGround? ground, string chapter, Func<string, Image?>? textures)
     {
         if (ground == null)
             return null;
-        var looks = new Dictionary<string, Look>(StringComparer.Ordinal);
-        foreach (var kind in KindTable)
-        {
-            if (kind.CrownM > 0f)
-            {
-                if (VegetationModels.ForMean(chapter, kind.Name, null) is { } model)
-                {
-                    var far = VegetationModels.ForMean(chapter, kind.Name + "_far", null) is { } stand
-                        ? (stand.Mesh, (Material)VegetationModels.Material(stand, lit: true, fogged: true, cardWidth: kind.CrownM, far: true, gain: true, scaled: kind.Sized)) : ((Mesh, Material)?)null;
-                    // A species may ship further shapes on the first one's atlas, numbered from 2.
-                    var shapes = new List<Mesh> { model.Mesh };
-                    while (kind.Sized && VegetationModels.ForMean(chapter, $"{kind.Name}{shapes.Count + 1}", null) is { } shape)
-                        shapes.Add(shape.Mesh);
-                    looks[kind.Name] = new Look(kind, shapes.ToArray(),
-                        VegetationModels.Material(model, lit: true, fogged: true, cardWidth: kind.CrownM, gain: true, scaled: kind.Sized), far);
-                }
-            }
-            else if (CityModels.For(chapter, kind.Name, textures) is { Near.Count: > 0 } hull)
-            {
-                if (kind.BoardTone != Vector4.One)
-                    CityModels.Tone(hull, kind.BoardTone);
-                looks[kind.Name] = new Look(kind, hull.Near.Cast<Mesh>().ToArray(), hull.NearMaterial, kind.Far ? (hull.Box, hull.BoxMaterial) : null);
-            }
-        }
-        if (looks.Count == 0)
-            return null;
-        Log.Info("world", $"city dressing: models for {string.Join(", ", looks.Keys)}");
-        return new CityDressing(gamez, ground, chapter, looks);
+        var dressing = new CityDressing(gamez, ground, chapter, textures);
+        return CityModels.On && dressing.Looks().Count == 0 ? null : dressing;
     }
 
     /// <summary>Shows the dressing exactly while <see cref="CityModels.On"/>, placing and building it the first time, and
@@ -162,10 +141,12 @@ public sealed class CityDressing
     public void Follow()
     {
         bool on = CityModels.On;
-        if (on && !_built)
+        // A chapter with no model places nothing, as a session opened under the city has no dressing at all.
+        if (on && !_built && Looks().Count > 0)
             Build();
+        _built |= on;
         Root.Visible = on;
-        foreach (var look in _looks.Values)
+        foreach (var look in _looks?.Values ?? Enumerable.Empty<Look>())
         {
             foreach (var material in new[] { look.Material, look.Far?.Material }.OfType<ShaderMaterial>())
             {
@@ -740,6 +721,40 @@ public sealed class CityDressing
 
     private static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
 
+    // The kinds' models, read once.
+    private Dictionary<string, Look> Looks()
+    {
+        if (_looks != null)
+            return _looks;
+        _looks = new Dictionary<string, Look>(StringComparer.Ordinal);
+        foreach (var kind in KindTable)
+        {
+            if (kind.CrownM > 0f)
+            {
+                if (VegetationModels.ForMean(_chapter, kind.Name, null) is { } model)
+                {
+                    var far = VegetationModels.ForMean(_chapter, kind.Name + "_far", null) is { } stand
+                        ? (stand.Mesh, (Material)VegetationModels.Material(stand, lit: true, fogged: true, cardWidth: kind.CrownM, far: true, gain: true, scaled: kind.Sized)) : ((Mesh, Material)?)null;
+                    // A species may ship further shapes on the first one's atlas, numbered from 2.
+                    var shapes = new List<Mesh> { model.Mesh };
+                    while (kind.Sized && VegetationModels.ForMean(_chapter, $"{kind.Name}{shapes.Count + 1}", null) is { } shape)
+                        shapes.Add(shape.Mesh);
+                    _looks[kind.Name] = new Look(kind, shapes.ToArray(),
+                        VegetationModels.Material(model, lit: true, fogged: true, cardWidth: kind.CrownM, gain: true, scaled: kind.Sized), far);
+                }
+            }
+            else if (CityModels.For(_chapter, kind.Name, _textures) is { Near.Count: > 0 } hull)
+            {
+                if (kind.BoardTone != Vector4.One)
+                    CityModels.Tone(hull, kind.BoardTone);
+                _looks[kind.Name] = new Look(kind, hull.Near.Cast<Mesh>().ToArray(), hull.NearMaterial, kind.Far ? (hull.Box, hull.BoxMaterial) : null);
+            }
+        }
+        if (_looks.Count > 0)
+            Log.Info("world", $"city dressing: models for {string.Join(", ", _looks.Keys)}");
+        return _looks;
+    }
+
     // Places every slot on the floored polygons reached from world1 and builds one node per cell and mesh.
     private void Build()
     {
@@ -783,7 +798,7 @@ public sealed class CityDressing
         Counts = placed.GroupBy(p => p.Kind).ToDictionary(g => g.Key, g => g.Count());
         double placing = clock.Elapsed.TotalMilliseconds;
         long bytes = Draw(placed);
-        if (CityTraffic.Wanted && _looks.TryGetValue("gd_sedan", out var sedan) && _looks.TryGetValue("gd_truck", out var truck))
+        if (CityTraffic.Wanted && Looks().TryGetValue("gd_sedan", out var sedan) && Looks().TryGetValue("gd_truck", out var truck))
         {
             var traffic = new Node3D { Name = "traffic" };
             Root.AddChild(traffic);
@@ -806,7 +821,7 @@ public sealed class CityDressing
         }
         foreach (var p in placed)
         {
-            if (!_looks.TryGetValue(p.Kind, out var look))
+            if (!Looks().TryGetValue(p.Kind, out var look))
                 continue;
             var o = p.Transform.Origin;
             float seed = CityModels.Seed(o);
@@ -821,7 +836,7 @@ public sealed class CityDressing
         long bytes = 0;
         foreach (var ((far, _, _, kind, m), list) in bins)
         {
-            var look = _looks[kind];
+            var look = Looks()[kind];
             var mesh = far ? look.Far!.Value.Mesh : look.Meshes[m];
             // The origins' box grown by the mesh's reach, stretch included, bounds every instance however it turns.
             var meshBox = mesh.GetAabb();

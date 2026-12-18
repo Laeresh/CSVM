@@ -569,6 +569,65 @@ internal static class GraphicsSwitchSuites
         }
     }
 
+    [Suite("city-deferred",
+        "C2 opened under Original at rich and near reads none of its Enhanced city: no building takes a hull, the dressing "
+        + "is unplaced and the floor images unread; a live switch to Enhanced reads them, the box cells hold every stamp "
+        + "with a hull, and the hull kinds, box cells, near nodes and dressing instances equal a session opened under Enhanced")]
+    internal static void CityDeferred(TestContext ctx)
+    {
+        RequireData(ctx, "C2");
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        string launched = VegetationQualitySetting.Word;
+        string launchedModels = Utils.VegetationModelsSetting.Word;
+        string root = CityModels.Root;
+        try
+        {
+            VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
+            Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
+            // Forgets every hull read before, so the switch below reads its own.
+            CityModels.Root = CityModels.ShippedRoot;
+            CityCount? switched = null;
+            var live = Open(ctx, false, 1, "C2");
+            try
+            {
+                if (!live.Built || live.Session.Vegetation is not { Clutter.ExportedKinds: { } kinds, Dressing: { } dressing } || ClutterRoot(live.Session) is not { } cityRoot)
+                {
+                    ctx.Check(false, $"the C2 session under Original builds its clutter and its dressing");
+                    return;
+                }
+                ctx.Check(kinds.All(k => k.City == null) && dressing.Placements.Count == 0 && !dressing.Floor.Filled,
+                    $"under Original no kind holds a hull ({kinds.Count(k => k.City != null)}), the dressing places none ({dressing.Placements.Count}) and the floor images are unread");
+                Switch(live, true);
+                switched = CountCity(kinds, cityRoot, dressing);
+                ctx.Check(switched is { Hulls: > 0, Near: > 0, Placed: > 0 } c && c.BoxStamps == c.Stamps && dressing.Floor.Filled,
+                    $"switched to Enhanced, the box cells hold every stamp with a hull ({switched}) and the floor images are read");
+            }
+            finally
+            {
+                live.Close();
+            }
+
+            var built = Open(ctx, true, 1, "C2");
+            try
+            {
+                var opened = built.Built && built.Session.Vegetation is { Clutter.ExportedKinds: { } kinds, Dressing: { } dressing } && ClutterRoot(built.Session) is { } cityRoot
+                    ? CountCity(kinds, cityRoot, dressing) : (CityCount?)null;
+                ctx.Check(switched != null && opened == switched, $"the switched session's city {switched} equals a session opened under Enhanced {opened}");
+            }
+            finally
+            {
+                built.Close();
+            }
+        }
+        finally
+        {
+            CityModels.Root = root;
+            Utils.VegetationModelsSetting.Resolve(launchedModels, null, null);
+            VegetationQualitySetting.Resolve(launched, null, null);
+            Restore(wasEnhanced);
+        }
+    }
+
     [Suite("canopy-activation",
         "the islands C3's scripts hide carry no Enhanced vegetation in a flight at rich, CM02's by name and CM01's by area "
         + "toggle: no canopy clump, no crown model and no Rich card (the brushed palms included) stands in a canopy cell "
@@ -2184,6 +2243,16 @@ internal static class GraphicsSwitchSuites
         return cells;
     }
 
+    // The city a session draws, counted: its hull kinds, box cells, their stamps, the stamps with a hull, near nodes and
+    // dressing instances. Node and instance counts only, which a headless run keeps.
+    private static CityCount CountCity(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds, Node cityRoot, Mech3.CityDressing dressing)
+    {
+        var hulls = kinds.Where(k => k.City?.Box != null).ToList();
+        var cells = hulls.Select(k => k.City!.Box!).Distinct().SelectMany(m => CityCells(cityRoot, m)).ToList();
+        return new CityCount(hulls.Count, cells.Count, cells.Sum(c => c.Multimesh.InstanceCount), hulls.Sum(k => k.Placements.Count),
+            hulls.Sum(k => k.Instances?.ModelCellCount ?? 0), dressing.Placements.Count);
+    }
+
     // The stamps the cells drawing any of the meshes hold collapsed (a zero basis), or whole, by Key in world space.
     private static HashSet<string> DrawnStamps(Node root, IEnumerable<Mesh> meshes, bool collapsed)
     {
@@ -2798,6 +2867,8 @@ internal static class GraphicsSwitchSuites
         ctx.Check(fresh.Sun == switched.Sun, $"{what}: the sun ({switched.Sun} against fresh {fresh.Sun})");
         ctx.Check(fresh.Cockpit == switched.Cockpit, $"{what}: the cockpit pass ({switched.Cockpit} against fresh {fresh.Cockpit})");
     }
+
+    private sealed record CityCount(int Hulls, int BoxCells, int BoxStamps, int Stamps, int Near, int Placed);
 
     private sealed record Reading(string Layers, string Clutter, int EdgeRanged, string Shaders, string Puffs, string Alpha, int AlphaLevels, string Env, string Sun,
         string Cockpit, bool SunCasts, int Omnis)

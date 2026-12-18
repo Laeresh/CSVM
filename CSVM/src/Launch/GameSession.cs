@@ -2153,7 +2153,7 @@ public partial class GameSession : Node3D
             if (_probes!.DumpTileGrid(_edgeExtender))
                 return false;
         }
-        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees);
+        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees, session.Builder.Scene.Ground);
         if (session.Forest != null)
             _labs!.BuildForestLab(session.Forest, () => _rigs.Count > 0 ? _rigs[0].Controller?.Mouse : null);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
