@@ -1401,13 +1401,15 @@ internal static class CareerSuites
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
         + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. A third flight puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas "
-        + "bag. The client's hull is photographed for the user")]
+        + "bag. The client's hull is photographed for the user. Over the plains world 1 the client is the class its draw gives, "
+        + "every turret on it awake on the player's team, and a raider brought over the top one is taken as a target")]
     internal static void CareerClientDefence(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, ClientSeed, DefendTheClient);
         FlySortie(ctx, FarClientSeed, LoseTheClient);
         FlySortie(ctx, FarClientSeed, PressPastThePursuer);
+        FlyOurClient(ctx, JobType.ClientDefence);
     }
 
     [Suite("career-weather-flown",
@@ -1487,7 +1489,7 @@ internal static class CareerSuites
         "our cargo hull on a generated world's raid, for the user's eye: the flight career-cargo-raid checks, then the killed hull "
         + "sinks until its keel rests on the ground along its length and stays shown, and one hull per livery layout is built in a "
         + "faction's colours with its logo on four panels, each on a seed that flies another crane or the deck under the H tail, "
-        + "photographed from both sides and close on the flank")]
+        + "its rolled tail and fin logos drawn past the mid and the far switch, photographed from both sides and close on the flank")]
     internal static void CareerCargoHullLooks(TestContext ctx)
     {
         FlySortie(ctx, OurHullSortie.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: true), Flying(OurHullSortie), OurHullSortie.Chapter);
@@ -1640,7 +1642,8 @@ internal static class CareerSuites
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
         + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
         + "which loses it unpaid. A fourth puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas bag. "
-        + "The escorted hull is photographed for the user")]
+        + "The escorted hull is photographed for the user. Over the plains world 1 the client is the class its draw gives, "
+        + "every turret on it awake on the player's team, and a raider brought over the top one is taken as a target")]
     internal static void CareerEscort(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -1648,6 +1651,7 @@ internal static class CareerSuites
         FlySortie(ctx, EscortSeed, EscortPastEveryRaider);
         FlySortie(ctx, EscortSeed, LoseTheClient);
         FlySortie(ctx, EscortSeed, PressPastThePursuer);
+        FlyOurClient(ctx, JobType.Escort);
     }
 
     [Suite("career-train",
@@ -2003,6 +2007,49 @@ internal static class CareerSuites
     }
 
     // A threat 3 job of seed on chapter, the contract the career-worlds suites fly.
+    // The job over the plains world 1 on the first contract seed whose client class (or the world's own hull) carries turrets.
+    private static void FlyOurClient(TestContext ctx, JobType job)
+    {
+        string plains = BiomeProfile.Named("plains")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        bool Armed(Contract c) => new[] { false, true }.All(o => HullChoice.Choose(c, o, classes.Values) is not { } name || classes[name].Turrets.Count > 0);
+        var contract = Enumerable.Range(0, 200).Select(i => Job(job, WorldSeed + (ulong)i, plains) with { Generated = new GeneratedStage("plains", 1, false) }).First(Armed);
+        FlySortie(ctx, contract.Seed, OurClientFights, Flying(contract), plains);
+    }
+
+    // A generated world's client is one of our class hulls. Its turrets are awake on the player's team and take a
+    // raider brought over the top one.
+    private static void OurClientFights(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var hulls = session.ZeppelinHulls;
+        string? node = career.ClientHull?.Node;
+        int index = hulls == null || node == null ? -1 : Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == node, -1);
+        ctx.Check((career.Escort || career.ClientDefence) && index >= 0,
+            $"a generated world's {career.Contract.Job} flies a client hull (record {node ?? "none"}, hull {index})");
+        if (index < 0)
+        {
+            return;
+        }
+
+        var parts = new List<HullPart>();
+        hulls!.CollectHullParts(index, parts);
+        var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(turrets.Count > 0 && turrets.All(t => t.Alive && t.Activated && t.Team == AimAssist.PlayerTeam),
+            $"the client {node}'s {turrets.Count} turret(s) are awake and alive on the player's team {AimAssist.PlayerTeam}: {string.Join(", ", turrets.Select(t => $"{t.Label} {(t.Activated ? "awake" : "asleep")} team {t.Team}"))}");
+        if (turrets.Count == 0)
+        {
+            return;
+        }
+
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var top = turrets.MaxBy(t => t.WorldPosition.Y)!;
+        raider.WarpTo(top.WorldPosition + (Vector3.Up * 150f), 0f, 40f);
+        FlyLive(session, 2f);
+        ctx.Check(turrets.Any(t => t.TargetSource == raider),
+            $"a raider 150 m over the client's top turret is taken as a target: {string.Join(", ", turrets.Select(t => $"{t.Label} {t.Gate} on {TargetPool.TargetLabel(t.TargetSource)}"))}");
+    }
+
     private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
 
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
@@ -6272,9 +6319,27 @@ internal static class CareerSuites
             ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
                     && Up("deck") == want.Deck && new[] { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h" }.All(t => Up(t) == (t == want.Tail)),
                 $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked" : "no deck")}, its tail {want.Tail} alone shown");
+            // The stand-ins carry no tail, so the rolled tail and its fin logos draw past the mid and the far switch.
+            string fin = want.Deck ? "logo_finh_" : "logo_fin_";
+            var tail = new[] { want.Tail, fin + "r", fin + "l" }.Select(p => painted?.FindChild(p, recursive: false, owned: false)).OfType<Node>()
+                .SelectMany(n => n.FindChildren("*", nameof(MeshInstance3D), true, false).Append(n)).OfType<MeshInstance3D>().ToList();
+            var cut = tail.Where(m => m.VisibilityRangeBegin > 0f || m.VisibilityRangeEnd > 0f).Select(m => painted!.GetPathTo(m).ToString()).ToList();
+            ctx.Check(tail.Count >= 3 && cut.Count == 0, $"seed {fitted}'s tail {want.Tail} and its fin logos ({tail.Count} mesh(es)) draw at every distance [{string.Join(", ", cut.Take(6))}]");
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(-420f, -60f, 260f)).LookingAt(stand.Position + new Vector3(0f, -20f, 80f), Vector3.Up), "port-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(470f, 90f, 150f)).LookingAt(stand.Position + new Vector3(0f, 0f, 60f), Vector3.Up), "livery-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));
+
+            // The tail on the mid and the far stand-in, from past each switch, zoomed to the hull's length.
+            foreach (float range in new[] { 5000f, 10000f })
+            {
+                var far = Transform3D.Identity.Translated(stand.Position + (new Vector3(0.8f, 0.1f, 0.6f).Normalized() * range)).LookingAt(stand.Position, Vector3.Up);
+                if (Photograph(ctx, session, far, Mathf.RadToDeg(2f * MathF.Atan(500f / range))) is { } image)
+                {
+                    string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", $"range{range:0}-{want.Tail}.png");
+                    image.SavePng(png);
+                    ctx.Note($"{want.Tail} at {range:0} m: {png}");
+                }
+            }
             stand.Visible = false;
         }
     }
@@ -6285,7 +6350,7 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:75 pm_turret1:75 pm_turret2:75 pm_turret3:75 pm_leng1:88 pm_leng2:88 pm_leng3:88 pm_leng4:88 "
             + "pm_reng1:88 pm_reng2:88 pm_reng3:88 pm_reng4:88 pm_envelope0:150 pm_envelope1:150 pm_envelope2:150 pm_envelope3:150 pm_envelope4:150; "
-            + "turrets 4; engines 8; ranges 0-0x22 0-4000x107 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x26 0-4000x103 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
             [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",

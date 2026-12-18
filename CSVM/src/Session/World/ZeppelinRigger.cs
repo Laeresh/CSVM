@@ -453,7 +453,7 @@ public static class ZeppelinRigger
             string top = hull.GetPathTo(mesh).GetName(0);
             if (!top.StartsWith("aagun", StringComparison.Ordinal))
                 mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
-            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : top.StartsWith("fins", StringComparison.Ordinal) ? (0f, 0f) : (0f, MidRange);
+            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : (top.StartsWith("fins", StringComparison.Ordinal) || top.StartsWith("logo_fin", StringComparison.Ordinal)) ? (0f, 0f) : (0f, MidRange);
         }
     }
 
