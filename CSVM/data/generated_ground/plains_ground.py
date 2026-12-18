@@ -240,6 +240,9 @@ def smooth(lo, hi, x):
 # Dusty brown-grey at farmstead-02's and derelict-02's track brightness (black and white). TUNE.
 TRACK = {"crown": (0.460, 0.440, 0.310), "rut": (0.430, 0.390, 0.320), "dust": (0.600, 0.550, 0.460),
          "verge": (0.380, 0.370, 0.260)}
+# The track's brightness grain along the line, each noise's share: set so a pixel row along the road varies as much as
+# the meadow beside it does, at both picture sizes. TUNE.
+GRAIN = {"patch": 0.06, "grit": 0.05, "mottle": 0.10, "gravel": 0.10, "tuft": 0.5}
 
 
 def track(rng):
@@ -255,7 +258,20 @@ def track(rng):
     verge = smooth(2.6, 3.0, d + 0.3 * patch)
     crown = np.clip(1 - rut - dust - verge, 0, 1)
     rgb = sum(w[..., None] * np.array(TRACK[k]) for k, w in (("crown", crown), ("rut", rut), ("dust", dust), ("verge", verge)))
-    rgb = np.clip(rgb * (1 + 0.06 * patch + 0.05 * grit)[..., None], 0, 1)
+    # The half track is four pixel rows at the original's size, so the ruts' and the dust's lines blur together; the
+    # grain lies along it instead: clods and wheel-churned patches a few metres long, gravel, and grass tufts on the
+    # crown and verge, at the meadow's strength. Each band of the track reads its grain off another quarter of the noise,
+    # so the bands' blotches do not line up into bars across the road. Drawn after the alpha's noise, so the strip's
+    # shape keeps its bytes.
+    zones = (crown, rut, dust, verge)
+    coarse, fine = band(rng, 4) + 0.6 * band(rng, 1.8, 0.6), band(rng, 0.9, 0.7)
+    mottle = sum(w * coarse[k * rows_n:(k + 1) * rows_n] for k, w in enumerate(zones))
+    gravel = sum(w * fine[k * rows_n:(k + 1) * rows_n] for k, w in enumerate(zones))
+    tuft = np.maximum(band(rng, 2.5, 0.6)[:rows_n], 0) ** 2 * (crown + verge)
+    shade = 1 + GRAIN["patch"] * patch + GRAIN["grit"] * grit + GRAIN["mottle"] * mottle + GRAIN["gravel"] * gravel
+    rgb = rgb * shade[..., None]
+    rgb = rgb + np.clip(GRAIN["tuft"] * tuft, 0, 1)[..., None] * (np.array(TRACK["verge"]) * 0.75 - rgb)
+    rgb = np.clip(rgb, 0, 1)
     alpha = 1 - smooth(3.2, 3.8, d + 0.25 * patch)
     return np.dstack([np.broadcast_to(rgb, (rows_n, SIZE, 3)), np.broadcast_to(alpha, (rows_n, SIZE))])
 
