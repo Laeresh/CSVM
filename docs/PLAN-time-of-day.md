@@ -105,7 +105,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the career
 
 11. ☑ The time roll, the board line and the night pay
-12. ☐ Air races at any time, with floodlit gates
+12. ☑ Air races at any time, with floodlit gates
 13. ☑ A time choice in the scenario editor
 14. ☐ Shorter AI, turret and flak ranges on a career night
 15. ☐ Documentation and closing #493
@@ -640,7 +640,31 @@ with the sky flown, for a solo player and for a co-op guest.
 The fee is computed again at the debrief, so the result must carry that a night was flown. A contract
 accepted before this change will show its new time, which is acceptable.
 
-## C12 ☐ Air races at any time, with floodlit gates
+## C12 ☑ Air races at any time, with floodlit gates
+
+**Landed.** `ContractModifiers.Roll` gives an air race its time by the same `SkyOf` draw a contract uses, with C13's flag,
+generalised and renamed `Unpaid`: a race's or a scenario's night pays no `WeatherFeeShare` and adds no skull, while the board
+and briefing name the time as for any contract. A race over a chapter rolls nothing, as before. The race launches as a Stunt
+Race with no `CareerSortieSpec`, so `SessionSpec.WithCareerRace(secondChances, sky)` carries the sky's name in
+`WorldSpec.RaceSky`, which `WorldSpec.SkyState` resolves beside `CareerSortieSpec.Sky`: the host passes its seated sortie's
+`Sky` (`Launcher.StartCareerFromMenu`), and a co-op guest the word's `sky` (`CareerCoop.GuestSpec`). An Instant Action,
+multiplayer or `--stunt` race sets neither and flies the biome's default day unless `--sky=` asks. The gates: the course
+shader gains a `lit_floor` uniform, and `CourseVisuals.Build(litFloor:)` sets it on every gate and cue material when
+`CourseVisuals.LitFloor(WorldSpec.SkyTime)` is over 0, that is, under a generated world's dusk or night (0.85, TUNE).
+The sun term is held at the floor, so the gates, the start cone, the wrong-side cross and the next-gate fill keep near their
+day colours. By day, at dawn and over every original chapter no material is touched. **Decided:** the floor applies over
+generated worlds only; races on C1B and C5 keep their gates exactly as drawn, so no frame of an original chapter moves.
+A course draws no furniture on another material: the pylons, towers, zeppelin rings with their hull, the start cone and both
+cues are all this one shader. At night the HUD's gate bracket and label read as by day, and the zeppelin hull over a ring
+reads floodlit white, which marks the ring from a long way off. The floodlit gates read somewhat brighter than the desert's
+day gates, whose low sun leaves the pylons grey; the floor is a TUNE for the user's look verdict.
+
+**Verified.** The agent's runs: the course, stunt race, career, session spec and scenario unit classes in every tier
+(1848 tests), ten race, course and co-op race suites, and nine bot fields (three courses by day, dusk and night) with
+identical standings and times. Day frames and C1B's are bit-identical before and after the floor. The montages of both
+graphics modes were reviewed.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career air race over a generated world flies at its rolled time, and its gates read at night.
 
@@ -657,7 +681,7 @@ gate shader, hold the light term at a floor at dusk and night.
 away. Bots finish as they do by day. By day no frame moves.
 
 **⚠ Traps.** The floor must not change the wrong-side cross or the next-gate fill, which use the same
-shader. Races on C1B and C5 are original night worlds. <TODO: whether their gates take the floor too>
+shader. Races on C1B and C5 are original night worlds; their gates take no floor (decided, above).
 
 ## C13 ☑ A time choice in the scenario editor
 
@@ -668,10 +692,10 @@ world takes no time`). The file stores the time, and `Scenario.Sky` resolves it 
 `SkyTune.Default(time)`, else its day, null over a chapter, so a later weather sky moves no file and the three biomes
 without a night yet fly their day with no code change. `ScenarioTestFlight.SpecOf` sets `CareerSortieSpec.Sky` from
 it. On the board, `ContractModifiers.Roll` gives a scenario's unique contract its file's sky (through
-`UniqueContracts.ScenarioOf`) with the new `Authored` flag, so `CareerSorties.SortieOf` carries it to the solo session
+`UniqueContracts.ScenarioOf`) with the `Unpaid` flag, so `CareerSorties.SortieOf` carries it to the solo session
 and to a co-op guest (`CareerCoop`'s `sky`), and `WorldSpec.SkyTime` (which C14 reads) is the authored time. The board's
 terms line and the briefing name the time: their night clause now reads `Time is Night` instead of `RolledNight`. An
-authored night pays no `WeatherFeeShare` and adds no skull, since `RolledNight` is false under `Authored`: the author
+authored night pays no `WeatherFeeShare` and adds no skull, since `RolledNight` is false under `Unpaid`: the author
 sets the fee with the night (decision 8 pays a rolled night only). `ScenarioEditorScreen` shows a **Time** option list
 under the world row on a generated map only, built like the Job row; switching to a chapter resets it to day.
 

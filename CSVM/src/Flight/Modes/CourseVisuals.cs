@@ -51,6 +51,9 @@ public sealed partial class CourseVisuals : Node3D
     private const float CrossShowRangeM = 800f;
     private const float CrossHideRangeM = 1000f;
 
+    // The floodlit gates' sun term, near a day zone's lit face, TUNE.
+    private const float FloodlitTerm = 0.85f;
+
     // A mesh is centred on its own origin, so a column runs from minus half its height to plus half.
     // The ripple function is the one place a vertex moves: wave, a cut stump's sag, a falling top's
     // tip and drop. The bands and the cut's clip window read the undisplaced v_local. Both faces draw,
@@ -77,6 +80,7 @@ public sealed partial class CourseVisuals : Node3D
         uniform float plank_m = 1.0;
         uniform float gores = 0.0;
         uniform float frame_m = 1.0;
+        uniform float lit_floor = 0.0;
 
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_srgb.gdshaderinc"
@@ -109,6 +113,9 @@ public sealed partial class CourseVisuals : Node3D
             vec3 fill;
             csky_sun_rgb_at(CAMERA_POSITION_WORLD, sun_dir, ambient, diffuse, fill);
             v_lit = ambient + diffuse * max(dot(normalize(MODEL_NORMAL_MATRIX * NORMAL), sun_dir), 0.0);
+            if (lit_floor > 0.0) {
+                v_lit = max(v_lit, vec3(lit_floor));
+            }
         }
 
         void fragment() {
@@ -174,6 +181,7 @@ public sealed partial class CourseVisuals : Node3D
     private (Mesh Mesh, Transform3D Local)[] _fills = System.Array.Empty<(Mesh, Transform3D)>();
     private Mesh[] _crosses = System.Array.Empty<Mesh>();
     private double _unclocked;
+    private float _litFloor;
 
     private CourseVisuals()
     {
@@ -197,13 +205,19 @@ public sealed partial class CourseVisuals : Node3D
     public static bool WrongSide(bool shown, float beyond, float range) =>
         range <= (shown ? CrossHideRangeM : CrossShowRangeM) && beyond > (shown ? -WrongSideM : WrongSideM);
 
+    /// <summary>The floor <see cref="Build"/> holds the gates' sun term at, under a generated world's dusk or night sky, else 0.
+    /// Floodlit gates read from one gate away. An original chapter's night keeps its own gates.</summary>
+    public static float LitFloor(Mech3.BiomeProfile.SkyTime? time) =>
+        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Night ? FloodlitTerm : 0f;
+
     /// <summary>The course's gates, posed at sim time 0, plus a cone at the start point along its
     /// heading when <paramref name="withStart"/>. With <paramref name="solid"/> the towers and
-    /// zeppelins collide. ⚠ The course lab builds without: its ground picks would land on them. The
-    /// caller adds it to the world.</summary>
-    public static CourseVisuals Build(Course course, bool withStart = false, bool solid = true)
+    /// zeppelins collide. ⚠ The course lab builds without: its ground picks would land on them. A
+    /// <paramref name="litFloor"/> over 0 holds every gate and cue's sun term at least that bright (<see cref="LitFloor"/>).
+    /// The caller adds it to the world.</summary>
+    public static CourseVisuals Build(Course course, bool withStart = false, bool solid = true, float litFloor = 0f)
     {
-        var visuals = new CourseVisuals { _course = course, _entryGates = new int[course.Sequence.Count] };
+        var visuals = new CourseVisuals { _course = course, _entryGates = new int[course.Sequence.Count], _litFloor = litFloor };
         for (int i = 0; i < course.Sequence.Count; i++)
         {
             while (course.Gates[visuals._entryGates[i]].Id != course.Sequence[i].GateId)
@@ -251,6 +265,7 @@ public sealed partial class CourseVisuals : Node3D
             visuals.AddChild(cone);
         }
 
+        visuals.Floodlight(visuals);
         visuals.Pose(0.0);
         return visuals;
     }
@@ -367,6 +382,8 @@ public sealed partial class CourseVisuals : Node3D
             Cue("after_highlight" + suffix, null, Yellow, HighlightFade, layer));
         AddChild(cues.Cross);
         AddChild(cues.Highlight);
+        Floodlight(cues.Cross);
+        Floodlight(cues.Highlight);
         _cues.Add(cues);
         return cues;
     }
@@ -652,6 +669,25 @@ public sealed partial class CourseVisuals : Node3D
         }
 
         return _zepParts;
+    }
+
+    // Sets the floor on every course material under node. By day nothing is set, so no material changes.
+    private void Floodlight(Node node)
+    {
+        if (_litFloor <= 0f)
+        {
+            return;
+        }
+
+        if (node is MeshInstance3D part && (part.MaterialOverride ?? (part.Mesh as PrimitiveMesh)?.Material) is ShaderMaterial material)
+        {
+            material.SetShaderParameter("lit_floor", _litFloor);
+        }
+
+        foreach (var child in node.GetChildren())
+        {
+            Floodlight(child);
+        }
     }
 
     // A new entry starts hidden. Forward entries are flown along the gate's -Z.

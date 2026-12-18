@@ -104,7 +104,7 @@ public static class CareerCoop
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
                     CareerTunes.Default, world: word.Sortie.Generated)
-                .WithCareerRace(word.Sortie.SecondChances);
+                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).

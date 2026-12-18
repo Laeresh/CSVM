@@ -772,8 +772,9 @@ public sealed record SessionSpec
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { World = World.WithMission(chapter, "IA1") };
 
-    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>).</summary>
-    public SessionSpec WithCareerRace(bool secondChances) => this with { World = World.WithCareerRace(secondChances) };
+    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>),
+    /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>).</summary>
+    public SessionSpec WithCareerRace(bool secondChances, string? sky = null) => this with { World = World.WithCareerRace(secondChances, sky) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

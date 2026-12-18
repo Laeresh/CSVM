@@ -112,8 +112,8 @@ internal static class StuntRaceBotSuites
     // #322 research: who wins a mixed field, race after race. Not a gate; it notes standings only.
     [Suite("stunt-race-bot-field",
         "#322 research: a local race of six veteran bots in six planes (CSVM_RACE_PLANE one plane) over the course "
-        + "CSVM_RACE_COURSE names, flown under eight seeds; notes every bot's run times and the standings of each race. "
-        + "Skips with CSVM_RACE_COURSE unset")]
+        + "CSVM_RACE_COURSE names, flown under eight seeds (CSVM_RACE_SEEDS fewer) and the sky CSVM_RACE_SKY names; notes every bot's run "
+        + "times and the standings of each race. Skips with CSVM_RACE_COURSE unset")]
     internal static void FieldStandings(TestContext ctx)
     {
         // CSVM_RACE_COURSE names <chapter>/<course>, whose laps make each run a race's whole.
@@ -129,9 +129,11 @@ internal static class StuntRaceBotSuites
         var field = planes.Select((p, i) => new VsBotEntry(p, NetBotSkill.Veteran, 0, $"{p["player_".Length..]}{i + 1}")).ToArray();
         float window = 300f;
         var wins = new Dictionary<string, int>();
-        for (ulong s = 0; s < 8; s++)
+        string[] args = System.Environment.GetEnvironmentVariable("CSVM_RACE_SKY") is { Length: > 0 } sky ? [.. NetStuntRaceSuites.RaceArgs(ctx), $"--sky={sky}"] : NetStuntRaceSuites.RaceArgs(ctx);
+        ulong seeds = ulong.TryParse(System.Environment.GetEnvironmentVariable("CSVM_RACE_SEEDS"), out ulong few) ? few : 8;
+        for (ulong s = 0; s < seeds; s++)
         {
-            var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
+            var spec = SessionSpec.FromMenu(SessionSpec.Parse(args), chapter, new[] { "player_pfighter" },
                 MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: field, course: named[1]);
             var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
             var ambient = NetCombatSuites.Ambient.Save();
@@ -173,7 +175,7 @@ internal static class StuntRaceBotSuites
                 for (int p = 0; p < standing.Count; p++)
                 {
                     var (racer, t) = standing[p];
-                    ctx.Note($"[field seed {s}] {p + 1}. {racer.Callsign}: best {Time(racer)}, runs {string.Join(" ", t.Select(x => x.ToString("0.0")))}");
+                    ctx.Note($"[field seed {s} sky {spec.World.Sky ?? "chapter"}] {p + 1}. {racer.Callsign}: best {Time(racer)}, runs {string.Join(" ", t.Select(x => x.ToString("0.0")))}");
                 }
             }
             finally

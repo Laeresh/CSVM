@@ -1100,7 +1100,9 @@ and rims reads the same numbers. Read `CourseVisuals`.
 Course gates to `CourseGateShape`'s sizes: banded course pylons, the zep ring model (`data/race_gate_models/zep_ring.py`),
 chequered towers (`TowerMesh`). Towers and zeppelin are world-layer `StaticBody3D`s a plane crashes on; the lab's `Build(solid: false)` omits them.
 `Build` makes one node per pool gate, in pool order, plus an optional start cone; `Pose(seconds)` stands each at `CourseMotion.Pose`, which `_Process` does on the session clock. One
-shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. A course
+shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. Under a generated
+world's dusk or night sky (`LitFloor` of `WorldSpec.SkyTime`) `Build` holds every gate and cue's sun term at a floor, so the
+gates read floodlit; by day and on an original chapter no material is touched. A course
 pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in
 `ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
 `ElementTouched` (course pylons only) and restores on `RunReset`; `FollowSeats` follows every local seat's run once the roster is built and sets `RegrowSeconds` from the racer count, and a remote seat's touch reaches `Cut` through `NetRaceLink`. Read `CoursePylonCut`.

@@ -151,7 +151,7 @@ public sealed class CareerWeather
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
-    Mech3.BiomeProfile.SkyState? Sky = null, bool Authored = false)
+    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
@@ -178,9 +178,9 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <summary>The time of the sky flown, null over a chapter or a biome with no sky of its own.</summary>
     public Mech3.BiomeProfile.SkyTime? Time => Sky?.Time;
 
-    /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not, nor a
-    /// scenario's (<see cref="Authored"/>): its author chose the night and set the fee with it.</summary>
-    public bool RolledNight => !Authored && Time == Mech3.BiomeProfile.SkyTime.Night;
+    /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not, nor an
+    /// <see cref="Unpaid"/> one. A scenario's author set the fee with the night, and an air race pays its purse alone.</summary>
+    public bool RolledNight => !Unpaid && Time == Mech3.BiomeProfile.SkyTime.Night;
 
     /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="CareerTunes.TimeChances"/>,
     /// then one of that time's skies on a draw of its own. A biome with no sky of the rolled time flies its default day, one with
@@ -220,13 +220,14 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         // A unique contract flies its preset as set up, with no weather, night, ambush or bonus. A scenario flies its author's time.
         if (contract.Unique)
         {
-            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: UniqueContracts.ScenarioOf(contract)?.Sky, Authored: true);
+            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: UniqueContracts.ScenarioOf(contract)?.Sky, Unpaid: true);
         }
 
-        // A fight within the gang carries nothing beside it, nor does an air race.
+        // A fight within the gang carries nothing beside it. An air race carries only its time, which pays nothing.
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny || contract.Job == JobType.AirRace)
         {
-            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>());
+            bool race = contract.Job == JobType.AirRace;
+            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>(), Sky: race ? SkyOf(contract, tunes) : null, Unpaid: race);
         }
 
         var dice = CareerDice.For(contract.Seed, Stream);
