@@ -25,44 +25,56 @@ import veg_blender as vb  # noqa: E402
 SPEC = {
     "seed": 47,
     "radius": 0.45,
-    "discs": 7,
+    "discs": 9,
     "sides": 10,
-    # sRGB stem colours from dark to light: weathered grey-brown to bleached straw. TUNE in game.
-    "colours": ((0.30, 0.24, 0.17), (0.50, 0.41, 0.28), (0.70, 0.61, 0.45)),
-    # Stems: how many arcs, their width in pixels, and the share of them hugging the rim.
-    "stems": {"count": 140, "width": 2.2, "rim": 0.7},
+    # Each disc's centre pushed off the ball's by up to this share of the radius, so no outline is one circle.
+    "offset": 0.12,
+    # sRGB stem colours from dark to light: weathered straw to bleached straw. TUNE in game.
+    "colours": ((0.55, 0.47, 0.33), (0.74, 0.65, 0.48), (0.88, 0.81, 0.65)),
+    # Twigs: how many, their width in pixels, length in pixels, and alpha.
+    "twigs": {"count": 700, "width": 1.6, "length": (14, 46), "alpha": 1.0},
+    # The ball's alpha falls from 1 at this share of the radius to 0 at the rim, and twigs start ever rarer
+    # toward it, so the edge is a thin, ragged fringe.
+    "soft_from": 0.6,
 }
 
 SIZE = 256
 
 
 def draw_texture(spec, rng):
-    """The tangle, alpha 1 on a stem and 0 between, inside a circle of the texture's width."""
+    """The tangle: short bent twigs in every direction, dense in the middle and thinning to a ragged fringe at the rim.
+    A twig's alpha is spec alpha, faded toward the rim; 0 between twigs."""
     img = np.zeros((SIZE, SIZE, 4), np.float32)
-    st = spec["stems"]
+    tw = spec["twigs"]
     c = SIZE / 2
     rim = c - 3
     cols = [np.array(x, np.float32) for x in spec["colours"]]
-    k = int(math.ceil(st["width"]))
-    offs = [(dx, dy) for dx in range(-k, k + 1) for dy in range(-k, k + 1) if dx * dx + dy * dy <= (st["width"] / 2 + 0.5) ** 2]
-    for _ in range(st["count"]):
-        # An arc about the centre near the rim, or a chord-like one across the middle.
-        r0 = rng.uniform(0.7, 0.97) * rim if rng.uniform() < st["rim"] else rng.uniform(0.15, 0.7) * rim
-        a0 = rng.uniform(0, 2 * math.pi)
-        span = rng.uniform(0.6, 2.2)
-        wob, freq, phase = rng.uniform(0.03, 0.1) * rim, rng.uniform(2, 6), rng.uniform(0, 2 * math.pi)
-        n = int(r0 * span * 2) + 2
-        t = np.linspace(0.0, 1.0, n)
-        a = a0 + span * t
-        r = np.minimum(r0 + wob * np.sin(freq * a + phase), rim)
-        xs, ys = c + r * np.cos(a), c + r * np.sin(a)
+    k = int(math.ceil(tw["width"]))
+    offs = [(dx, dy) for dx in range(-k, k + 1) for dy in range(-k, k + 1) if dx * dx + dy * dy <= (tw["width"] / 2 + 0.25) ** 2]
+    placed = 0
+    while placed < tw["count"]:
+        # Uniform over the disc, kept with a share falling to 0 at the rim.
+        r0 = rim * math.sqrt(rng.uniform())
+        if rng.uniform() > 1 - (r0 / rim) ** 2:
+            continue
+        placed += 1
+        a0, head = rng.uniform(0, 2 * math.pi), rng.uniform(0, 2 * math.pi)
+        length, bend = rng.uniform(*tw["length"]), rng.uniform(-0.06, 0.06)
+        n = int(length) + 2
+        heading = head + bend * np.arange(n)
+        xs = c + r0 * math.cos(a0) + np.cumsum(np.cos(heading))
+        ys = c + r0 * math.sin(a0) + np.cumsum(np.sin(heading))
+        r = np.hypot(xs - c, ys - c)
+        keep = r < rim
+        xs, ys, r = xs[keep], ys[keep], r[keep]
+        fade = np.clip((rim - r) / (rim * (1 - spec["soft_from"])), 0.0, 1.0)
         light = float(np.clip(rng.normal(0.55, 0.2), 0.0, 1.0))
         col = cols[0] + (cols[1] - cols[0]) * (light / 0.5) if light < 0.5 else cols[1] + (cols[2] - cols[1]) * ((light - 0.5) / 0.5)
         for dx, dy in offs:
             ix = np.clip(np.round(xs).astype(int) + dx, 0, SIZE - 1)
             iy = np.clip(np.round(ys).astype(int) + dy, 0, SIZE - 1)
             img[iy, ix, :3] = col
-            img[iy, ix, 3] = 1.0
+            img[iy, ix, 3] = np.maximum(img[iy, ix, 3], tw["alpha"] * fade)
     # The stems' mean colour under the clear texels, so the mips' edges do not darken.
     on = img[..., 3] > 0
     img[~on, :3] = img[on, :3].mean(axis=0)
@@ -80,12 +92,13 @@ def build(spec, mat, rng):
         phi = d * math.pi * (3 - math.sqrt(5)) + rng.uniform(-0.3, 0.3)
         n = Vector((math.sqrt(1 - z * z) * math.cos(phi), math.sqrt(1 - z * z) * math.sin(phi), z)).normalized()
         rot = n.to_track_quat("Z", "Y").to_matrix() @ Matrix.Rotation(rng.uniform(0, 2 * math.pi), 3, "Z")
-        centre = bm.verts.new(Vector((0, 0, 0)))
+        shift = rot @ Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)) * r * spec["offset"]
+        centre = bm.verts.new(shift)
         normals[centre] = n
         rim = []
         for k in range(sides):
             ang = 2 * math.pi * k / sides
-            p = rot @ Vector((math.cos(ang), math.sin(ang), 0)) * r * rng.uniform(0.9, 1.05)
+            p = shift + rot @ Vector((math.cos(ang), math.sin(ang), 0)) * r * rng.uniform(0.9, 1.05)
             v = bm.verts.new(p)
             normals[v] = p.normalized()
             rim.append((v, (0.5 + 0.5 * math.cos(ang), 0.5 + 0.5 * math.sin(ang))))

@@ -23,10 +23,11 @@ public sealed partial class GeneratedTumbleweeds : Node3D
     // Metres inside the square's edge over which a tumbleweed shrinks to nothing.
     private const float EdgeFade = 30f;
 
-    // The vegetation models' sun and fog on a model turned and scaled by its instance.
+    // The vegetation models' sun and fog on a model turned and scaled by its instance. Blended, so the twig fringe and its
+    // averaged mips read as a soft, see-through edge. The prepass keeps the solid twigs' depth, as Clutter's blended cards do.
     private const string ShaderCode = """
             shader_type spatial;
-            render_mode unshaded, cull_disabled, shadows_disabled;
+            render_mode unshaded, cull_disabled, shadows_disabled, blend_mix, depth_prepass_alpha;
 
             uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
             uniform vec3 grade = vec3(1.0);
@@ -44,7 +45,6 @@ public sealed partial class GeneratedTumbleweeds : Node3D
                 ALBEDO = col.rgb * grade * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
             """ + VegetationModels.SunLitLines + ClutterBuilder.FogLines + """
                 ALPHA = col.a;
-                ALPHA_SCISSOR_THRESHOLD = 0.5;
             }
             """;
 

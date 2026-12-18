@@ -844,7 +844,7 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. `tumbleweed.py` builds
-  `PLAINS/tumbleweed`, a ball of seven alpha-masked discs of a drawn stem tangle, its pivot at its
+  `PLAINS/tumbleweed`, a ball of nine off-centre, alpha-blended discs of a straw twig tangle that thins to a faded rim, its pivot at its
   centre so `GeneratedTumbleweeds` rolls it. Its
   files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
   `yardtree.py` builds C2's six yard trees for the tree cells of the suburb floor, which no card
