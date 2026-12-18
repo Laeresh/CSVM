@@ -234,6 +234,28 @@ internal sealed class PaintItemHand
         Render(item, null);
     }
 
+    /// <summary>Draws every item on <paramref name="skin"/> again after the skin changed size. A text or a picture then comes out
+    /// as sharp as the new grid allows.</summary>
+    public void Redraw(string skin)
+    {
+        Settle();
+        if (_bench.Document is not { } document)
+        {
+            return;
+        }
+
+        foreach (var item in document.Items.Where(i => i.Drawn.Exists(d => string.Equals(d.Skin, skin, StringComparison.OrdinalIgnoreCase))).ToList())
+        {
+            if (PaintPlacing.Read(item) is { } placing)
+            {
+                Render(placing, item);
+            }
+        }
+
+        Settle();
+        LetGo();
+    }
+
     public void Delete()
     {
         Settle();

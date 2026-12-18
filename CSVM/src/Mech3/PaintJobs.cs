@@ -340,7 +340,7 @@ public sealed class PaintJobs
         {
             var its = job.Planes[plane].Skins.GetValueOrDefault(skin);
             made = PaintJobSkins.Skin(job, plane, skin, surface, model == null ? Pattern
-                : (pattern, name) => model.Base(pattern, name, Pattern, (its?.Width ?? 0) * job.Scale, (its?.Height ?? 0) * job.Scale));
+                : (pattern, name) => model.Base(pattern, name, Pattern, (its?.Width ?? 0) * job.ScaleOf(its), (its?.Height ?? 0) * job.ScaleOf(its)));
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {

@@ -43,7 +43,7 @@ public sealed class PaintJob
     /// <summary>The suggested nose, tail and wing decal as <see cref="PaintScheme"/> counts them, or null for none.</summary>
     public int[]? Decals { get; set; }
 
-    /// <summary>1, 2 or 4: the painted texels along each side of one original texel.</summary>
+    /// <summary>1, 2 or 4: the painted texels along each side of one original texel, for a skin without a scale of its own.</summary>
     public int Scale { get; set; } = 4;
 
     /// <summary>The career factions the job repaints in the game of whoever has it, by the faction table's ids. An id the
@@ -52,6 +52,13 @@ public sealed class PaintJob
 
     /// <summary>The planes the job covers, by model node (<c>player_pfighter</c>).</summary>
     public SortedDictionary<string, PaintJobPlane> Planes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The scales a skin may have of its own: 8 makes small text readable where 4 blurs it.</summary>
+    public static bool IsSkinScale(int scale) => scale is 1 or 2 or 4 or 8;
+
+    /// <summary>The painted texels along each side of one original texel on <paramref name="skin"/>, or the job's where it is
+    /// null or has none of its own.</summary>
+    public int ScaleOf(PaintJobSkin? skin) => skin?.Scale ?? Scale;
 }
 
 /// <summary>What a faction wears a job in: three colours and the nose, tail and wing decal, each null for the job's own.</summary>
@@ -86,7 +93,7 @@ public sealed class PaintJobPlane
         var plane = new PaintJobPlane { Base = Base, Blank = Blank };
         foreach (var (name, skin) in Skins)
         {
-            var divided = plane.Skins[name] = new PaintJobSkin(skin.Width, skin.Height) { Layout = skin.Layout };
+            var divided = plane.Skins[name] = new PaintJobSkin(skin.Width, skin.Height) { Layout = skin.Layout, Scale = skin.Scale };
             foreach (var (layer, image) in skin.Layers)
             {
                 divided.Layers.Add(layer, image);
@@ -108,6 +115,45 @@ public sealed class PaintJobPlane
 
         return plane;
     }
+
+    /// <summary>The plane with <paramref name="skin"/> moved from scale <paramref name="from"/> to <paramref name="to"/>. Its
+    /// layers and every piece on it are resampled (<see cref="PaintImage.Rescaled"/>). An item placed on its texels keeps its
+    /// size there, and one seen from a view keeps its place. The skin follows <paramref name="jobScale"/> where that is the same.</summary>
+    public PaintJobPlane Rescaled(string skin, int from, int to, int jobScale)
+    {
+        bool On(string name) => string.Equals(name, skin, StringComparison.OrdinalIgnoreCase);
+        var plane = new PaintJobPlane { Base = Base, Blank = Blank };
+        foreach (var (name, was) in Skins)
+        {
+            if (!On(name))
+            {
+                plane.Skins.Add(name, was);
+                continue;
+            }
+
+            var now = plane.Skins[name] = new PaintJobSkin(was.Width, was.Height) { Layout = was.Layout, Scale = to == jobScale ? null : to };
+            foreach (var (layer, image) in was.Layers)
+            {
+                now.Layers.Add(layer, image.Rescaled(from, to));
+            }
+
+            foreach (var (surface, layers) in was.Surfaces)
+            {
+                now.Surfaces.Add(surface, new SortedDictionary<PaintLayer, PaintImage>(layers.ToDictionary(l => l.Key, l => l.Value.Rescaled(from, to))));
+            }
+        }
+
+        float times = (float)to / from;
+        foreach (var item in Items)
+        {
+            var drawn = item.Drawn.Select(d => On(d.Skin) ? d with { Image = d.Image.Rescaled(from, to) } : d).ToList();
+            plane.Items.Add(PaintPlacing.Read(item) is { View: null } placed && On(placed.On.Skin)
+                ? (placed with { At = placed.At * times, Size = placed.Size * times, Width = Math.Max(1, (int)MathF.Round(placed.Width * times)) }).Write(drawn)
+                : item.With(drawn));
+        }
+
+        return plane;
+    }
 }
 
 /// <summary>One edited skin. ⚠ <paramref name="width"/> and <paramref name="height"/> are the game texture's, never
@@ -120,6 +166,9 @@ public sealed class PaintJobSkin(int width, int height)
 
     /// <summary>Where the skin lies on the model it was painted on, or null for the original game's layout.</summary>
     public PaintLayout? Layout { get; set; }
+
+    /// <summary>The skin's own scale (<see cref="PaintJob.IsSkinScale"/>), or null for the job's.</summary>
+    public int? Scale { get; set; }
 
     /// <summary>The layers every surface of the skin shows.</summary>
     public SortedDictionary<PaintLayer, PaintImage> Layers { get; } = new();
@@ -195,10 +244,10 @@ public sealed class PaintImage
         _read = () => png.Value;
     }
 
-    /// <summary>The left column on the skin's grid at the job's scale.</summary>
+    /// <summary>The left column on the skin's grid at its scale.</summary>
     public int X { get; }
 
-    /// <summary>The top row on the skin's grid at the job's scale.</summary>
+    /// <summary>The top row on the skin's grid at its scale.</summary>
     public int Y { get; }
 
     public int Width { get; }
@@ -255,6 +304,55 @@ public sealed class PaintImage
     /// only when a file wants it, by the thread that writes that.</summary>
     internal static PaintImage? Drawn(PaintArea at, ReadOnlySpan<byte> rgba) =>
         Cut(at.Width, at.Height, rgba) is var (area, part) ? new PaintImage(area with { X = area.X + at.X, Y = area.Y + at.Y }, part) : null;
+
+    /// <summary>The same picture on a skin's grid at scale <paramref name="to"/> where it lay at <paramref name="from"/>, both
+    /// <see cref="PaintJob.IsSkinScale"/>. Up, each texel becomes a square of them. Down, a texel is the mean of those it
+    /// covers, each colour weighted by its alpha. Throws <see cref="InvalidDataException"/> when the picture does not read.</summary>
+    internal PaintImage Rescaled(int from, int to)
+    {
+        byte[] rgba = Rgba() ?? throw new InvalidDataException($"{File}.png does not read");
+        if (to >= from)
+        {
+            int f = to / from, w = Width * f, h = Height * f;
+            var up = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    rgba.AsSpan((((y / f) * Width) + (x / f)) * 4, 4).CopyTo(up.AsSpan(((y * w) + x) * 4));
+                }
+            }
+
+            return Packed(X * f, Y * f, w, h, up);
+        }
+
+        int d = from / to, left = X / d, top = Y / d, right = (X + Width + d - 1) / d, bottom = (Y + Height + d - 1) / d;
+        int dw = right - left, dh = bottom - top;
+        var down = new byte[dw * dh * 4];
+        for (int y = 0; y < dh; y++)
+        {
+            for (int x = 0; x < dw; x++)
+            {
+                long r = 0, g = 0, b = 0, a = 0;
+                for (int sy = Math.Max((top + y) * d, Y); sy < Math.Min((top + y + 1) * d, Y + Height); sy++)
+                {
+                    for (int sx = Math.Max((left + x) * d, X); sx < Math.Min((left + x + 1) * d, X + Width); sx++)
+                    {
+                        int at = (((sy - Y) * Width) + sx - X) * 4, weight = rgba[at + 3];
+                        (r, g, b, a) = (r + (rgba[at] * weight), g + (rgba[at + 1] * weight), b + (rgba[at + 2] * weight), a + weight);
+                    }
+                }
+
+                if (a > 0)
+                {
+                    int put = ((y * dw) + x) * 4;
+                    (down[put], down[put + 1], down[put + 2], down[put + 3]) = ((byte)((r + (a / 2)) / a), (byte)((g + (a / 2)) / a), (byte)((b + (a / 2)) / a), (byte)((a + (d * d / 2)) / (d * d)));
+                }
+            }
+        }
+
+        return Packed(left, top, dw, dh, down);
+    }
 
     private static (PaintArea Area, byte[] Part)? Cut(int width, int height, ReadOnlySpan<byte> rgba)
     {

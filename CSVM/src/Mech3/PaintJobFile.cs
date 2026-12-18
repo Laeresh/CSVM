@@ -410,6 +410,11 @@ public static class PaintJobFile
         {
             w.WriteStartObject(name.ToLowerInvariant());
             WriteNumbers(w, "size", skin.Width, skin.Height);
+            if (skin.Scale is { } scale)
+            {
+                w.WriteNumber("scale", scale);
+            }
+
             if (skin.Layout is { } layout)
             {
                 WriteNumbers(w, "layout", layout.Numbers.ToArray());
@@ -704,9 +709,17 @@ public static class PaintJobFile
 
         private PaintJobSkin Skin(JsonElement value, string at)
         {
-            var fields = Object(value, at, "size", "layout", "layers", "surfaces");
-            int[] size = Numbers(Need(fields, "size", at), $"{at} size", 2, 1, MaxSide / _scale);
-            var skin = new PaintJobSkin(size[0], size[1]);
+            var fields = Object(value, at, "size", "scale", "layout", "layers", "surfaces");
+            int? skinScale = null;
+            if (fields.TryGetValue("scale", out var given))
+            {
+                skinScale = given.ValueKind == JsonValueKind.Number && given.TryGetInt32(out int n) && PaintJob.IsSkinScale(n) ? n
+                    : throw new InvalidDataException($"{at} scale is not 1, 2, 4 or 8");
+            }
+
+            int scale = skinScale ?? _scale;
+            int[] size = Numbers(Need(fields, "size", at), $"{at} size", 2, 1, MaxSide / scale);
+            var skin = new PaintJobSkin(size[0], size[1]) { Scale = skinScale };
             if (fields.TryGetValue("layout", out var layout))
             {
                 skin.Layout = PaintLayout.Read(Numbers(layout, $"{at} layout", PaintLayout.Points * PaintLayout.PerPoint, -PaintLayout.Reach, PaintLayout.Reach))
@@ -733,7 +746,7 @@ public static class PaintJobFile
                 }
             }
 
-            long texels = (long)size[0] * size[1] * _scale * _scale;
+            long texels = (long)size[0] * size[1] * scale * scale;
             _finished = Within(_finished, texels * (1 + skin.Surfaces.Count), $"{at}: the plane's finished skins");
             return skin;
         }
@@ -743,7 +756,7 @@ public static class PaintJobFile
             foreach (var (name, image) in Object(value, at, LayerNames))
             {
                 var fields = Object(image, $"{at} {name}", "at", "size", "file");
-                into.Add((PaintLayer)Array.IndexOf(LayerNames, name), Image(fields, skin.Width * _scale, skin.Height * _scale, $"{at} {name}"));
+                into.Add((PaintLayer)Array.IndexOf(LayerNames, name), Image(fields, skin.Width * (skin.Scale ?? _scale), skin.Height * (skin.Scale ?? _scale), $"{at} {name}"));
             }
         }
 
@@ -783,7 +796,7 @@ public static class PaintJobFile
                     throw new InvalidDataException($"{at} is drawn on {name} {surface}, which the plane's skins do not list");
                 }
 
-                item.Drawn.Add(new PaintPiece(name, surface, Image(piece, skin.Width * _scale, skin.Height * _scale, at)));
+                item.Drawn.Add(new PaintPiece(name, surface, Image(piece, skin.Width * (skin.Scale ?? _scale), skin.Height * (skin.Scale ?? _scale), at)));
             }
 
             return item;
