@@ -391,10 +391,10 @@ internal sealed class CareerSortieHost
             : null;
 
     /// <summary>On a co-op guest: the chart and orders of the host's sortie <paramref name="word"/> launches, as the host's
-    /// launch builds them. They are composed off the host's last draft this guest heard. Null for an act or
-    /// an air race, which keep their own screens, and for a briefing of another contract.</summary>
+    /// launch builds them. They are composed off the host's last draft this guest heard. Null for an act, which keeps its own
+    /// screens, and for a briefing of another contract.</summary>
     internal Boards.ComposedBoard? GuestOrders(CareerCoopWord word) =>
-        word is { Legends: null, Sortie.Job: not (int)JobType.AirRace } && _launchOrders is { } held && held.Seed == word.Sortie.Seed ? held.Board : null;
+        word is { Legends: null } && _launchOrders is { } held && held.Seed == word.Sortie.Seed ? held.Board : null;
 
     /// <summary>One frame of a co-op guest. On its host's sortie screens the host's draft opens the host's career unsaved,
     /// and its settled picks replace this machine's. Between sorties the sortie drops and the career followed is the
@@ -532,8 +532,8 @@ internal sealed class CareerSortieHost
         var seats = GuestSeats(order);
         var spares = UnseatedSpares(order, seats.Count(s => s == 0));
         (GuestResult, DebriefWord) = (null, null);
-        // An air race keeps the race's screens (G91).
-        var orders = order.Contract?.Job == JobType.AirRace ? null : CareerSortieBriefing.Orders(_sortie);
+        // Composed after the stake is placed; the slip reads no field the stake changes.
+        var orders = CareerSortieBriefing.Orders(_sortie);
         return _net() is { IsCoopHost: true, Released: false } door
             ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats, orders, spares)
             : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, Orders: orders);

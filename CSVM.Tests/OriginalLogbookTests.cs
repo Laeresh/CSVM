@@ -2009,6 +2009,16 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void ACareerAirRace_Launches_WithItsOrdersBoard()
+    {
+        var shell = Checked(out _, s => s.Jobs.ActiveContract = s.Jobs.ActiveContract! with { Job = JobType.AirRace });
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+        Assert.Equal(JobType.AirRace, exit.Contract.Job);
+        Assert.True(exit.Contract.Stake > 0);
+        Assert.IsType<CSVM.UI.Boards.ComposedBoard>(exit.Orders);
+    }
+
+    [Fact]
     public void ACareerCoopHost_SeatsItsGuestOnAWingmansSeat_LaunchesWithTheWire_AndTellsItsResult()
     {
         var shell = Checked(out _);
@@ -2611,9 +2621,9 @@ public class OriginalLogbookTests
             Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(lucy.TakeNetExit()).Orders));
             Assert.Equal(Text(exit.Orders), Text(Assert.IsType<CareerGuestExit>(nat.TakeNetExit()).Orders));
 
-            // An act, an air race and another contract bring none.
+            // An air race of the same contract brings them too; an act and another contract bring none.
+            Assert.NotNull(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Job = (int)JobType.AirRace } }));
             Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Legends = 0 }));
-            Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Job = (int)JobType.AirRace } }));
             Assert.Null(lucy.Logbook.Sortie.GuestOrders(word with { Sortie = word.Sortie with { Seed = word.Sortie.Seed + 1 } }));
         }
         finally

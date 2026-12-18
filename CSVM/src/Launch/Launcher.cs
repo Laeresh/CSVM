@@ -1318,10 +1318,11 @@ public partial class Launcher : Node3D
 
     // The career sortie's chart and orders for the launch of spec, null for any other flight. A menu sortie brings its own,
     // a co-op guest the host's as it followed it. A --career-seed flight has no career, so a scratch gang's draft of the
-    // same contract stands in. Internal for the launch-return suite, which drives it on the live node.
+    // same contract stands in. A career air race flies as a Stunt Race, so it is known by its CareerRace mark. Internal for
+    // the suites, which drive it on the live node.
     internal UI.Boards.ComposedBoard? CareerOrders(SessionSpec spec)
     {
-        if (!spec.World.Career || spec.World.Legends != null)
+        if (!(spec.World.Career || spec.World.CareerRace != null) || spec.World.Legends != null)
         {
             return null;
         }
@@ -2925,8 +2926,8 @@ public sealed record LauncherContext
     /// Null when this process was not launched into the menu, where the ending is logged.</summary>
     public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
 
-    /// <summary>A career sortie's chart and orders as its briefing composes them, which its pause screen stands over (G91).
-    /// Null for every other flight, and for an air race, which keeps the race's screens.</summary>
+    /// <summary>A career sortie's chart and orders as its briefing composes them, which its pause screen stands over.
+    /// A career air race takes its own; null for every other flight.</summary>
     public UI.Boards.ComposedBoard? CareerOrders { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a

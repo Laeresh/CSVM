@@ -153,6 +153,18 @@ public static class CareerSorties
     /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed, and the generated world it races over, if any.</summary>
     public static string? RaceCourse(string chapter, ulong seed, GeneratedStage? world = null) => RaceFile(chapter, seed, world)?.Name;
 
+    /// <summary>The folder and name of the course a race flies: a chapter's from its table, a generated world's from the courses over it.</summary>
+    public static (string Folder, string Name)? RaceFile(string chapter, ulong seed, GeneratedStage? world)
+    {
+        if (world != null)
+        {
+            var on = GeneratedRaceCourses.On(world);
+            return on.Count == 0 ? null : on[CareerDice.For(seed, RaceCourseStream).Range(1, 0, on.Count - 1)];
+        }
+
+        return RaceCourses.TryGetValue(chapter, out var names) ? (chapter, names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)]) : null;
+    }
+
     /// <summary>The AI wingmen of a race's wing <paramref name="seats"/>: every seat past the captain's that no co-op guest flies.</summary>
     public static int RaceWingmen(IReadOnlyList<CareerSeatSpec>? seats) => seats?.Skip(1).Count(s => s.Guest == null) ?? 0;
 
@@ -767,16 +779,4 @@ public static class CareerSorties
     // The wingman seats of a duel or an authored scenario that fly before SeatGuests adds the guests' seats. A duel scenario's
     // slots count its guests alone (MissionGenerator's duel), so its authored wingmen stay aboard.
     private static int FlyingWingmen(int job, bool authored, int wingmen) => authored && job == (int)JobType.Duel ? 0 : wingmen;
-
-    // The folder and name of the course a race flies: a chapter's from its table, a generated world's from the courses over it.
-    private static (string Folder, string Name)? RaceFile(string chapter, ulong seed, GeneratedStage? world)
-    {
-        if (world != null)
-        {
-            var on = GeneratedRaceCourses.On(world);
-            return on.Count == 0 ? null : on[CareerDice.For(seed, RaceCourseStream).Range(1, 0, on.Count - 1)];
-        }
-
-        return RaceCourses.TryGetValue(chapter, out var names) ? (chapter, names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)]) : null;
-    }
 }

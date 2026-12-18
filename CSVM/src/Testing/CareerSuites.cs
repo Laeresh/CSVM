@@ -1092,7 +1092,9 @@ internal static class CareerSuites
         + "(Launcher.CareerRaceEnding, then ApplyCareerEnding, the menu career's save): every world's race course loads from the shipped "
         + "courses, and the race flies its course as a Stunt Race of the wing, the captain and an AI wingman seated as a bot under its "
         + "pilot's name in its plane's airframe, against the tunes' rivals seated after it, its Restart offered under second chances and "
-        + "its bests never saved, and leaving the solo race drops its roster. The wingman's posted run beats the captain's, and a quit "
+        + "its bests never saved, and leaving the solo race drops its roster. Its briefing, on its chapter and over PLAINS-1, draws the "
+        + "world's chart with the course's start in the window, and its launch carries that chart and orders to the load and pause "
+        + "screens, where a lobby race takes none. The wingman's posted run beats the captain's, and a quit "
         + "while that first is provisional loses the stake. At time up the finished captain, handed to spectating on the final run's first step with no crash "
         + "camera's wait, leaves the world unharmed and settles nothing while a rival's run goes on. At the race's end the first is final and pays four times the stake; put "
         + "back by the restart's snapshot, the captain's crash and then its quit each keep that paying first. "
@@ -1135,6 +1137,15 @@ internal static class CareerSuites
         ctx.Check(spec is { Kind.Stunt: true } && roster?.Length == 2 + tunes.AirRaceRivals && roster[1] is { IsBot: true } wingman && wingman.Callsign.Length > 0 && pilot.Name.StartsWith(wingman.Callsign, StringComparison.Ordinal)
                   && wingman.PlaneNode == StockAirframes.Node(state.Planes[1].Build.Airframe) && roster.Skip(2).All(s => s.IsBot),
             $"[{cell}] the race is a Stunt Race of the captain, wingman {pilot.Name} in seat 1 in {StockAirframes.Node(state.Planes[1].Build.Airframe)} and {tunes.AirRaceRivals} rivals after it on {world} ({spec.Match.VsBots.Count} bot(s), roster {string.Join(", ", roster?.Select(s => s.Callsign + "/" + s.PlaneNode) ?? Array.Empty<string>())})");
+        CheckRaceChart(ctx, $"{cell} on {world}", CareerSortieDraft.Open(career, ctx.Data), spec, lobby);
+        var plains = GeneratedWorld.ParseCourseFolder("PLAINS-1")!;
+        using (GeneratedRaceCourses.With(new[] { ("PLAINS-1", "Plains_Oval") }))
+        {
+            var over = flown with { Chapter = BiomeProfile.Named(plains.Biome)!.Chapter, Generated = plains };
+            CheckRaceChart(ctx, $"{cell} over PLAINS-1", CareerSortieDraft.Open(career, ctx.Data, flown: over),
+                CareerSorties.RaceSpec(SessionSpec.Parse(Array.Empty<string>()), over, "player_pfighter", null, null, tunes).WithCareerRace(true), lobby: null);
+        }
+
         if (roster == null)
         {
             return;
@@ -1973,6 +1984,38 @@ internal static class CareerSuites
 
     // A threat 3 job of seed on chapter, the contract the career-worlds suites fly.
     private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+
+    // A career race's draft has a chart whose window holds the course's start. Its orders board rides the launch to the load
+    // and pause screens. A lobby race given the same exit takes none.
+    private static void CheckRaceChart(TestContext ctx, string cell, CareerSortieDraft draft, SessionSpec race, SessionSpec? lobby)
+    {
+        var shown = draft.Window(CSVM.UI.Menu.Original.CareerSortiePage.MapWindow.Width / CSVM.UI.Menu.Original.CareerSortiePage.MapWindow.Height);
+        var start = draft.Course is { Count: > 1 } course ? course[0] : default((float X, float Z)?);
+        bool Holds(EscapeRect w, (float X, float Z) p) =>
+            p.X >= Math.Min(w.X0, w.X1) && p.X <= Math.Max(w.X0, w.X1) && -p.Z >= Math.Min(w.Y0, w.Y1) && -p.Z <= Math.Max(w.Y0, w.Y1);
+        ctx.Check(draft.Map != null && shown is { } window && start is { } at && Holds(window.World, at),
+            $"[{cell}] the race's briefing draws a chart ({draft.Map?.Bitmap ?? "none"}) whose window holds the course's start ({draft.Course?.Count ?? 0} course point(s), start {start}, window {shown?.World})");
+        var orders = CSVM.UI.Menu.Original.CareerSortieBriefing.Orders(draft);
+        if (ctx.Host.GetParent() is not Launcher launcher)
+        {
+            ctx.Check(false, $"[{cell}] the suite runs under the launcher");
+            return;
+        }
+
+        var restore = launcher.ExitDestination;
+        try
+        {
+            launcher.LaunchedFrom(new CareerSortieExit(draft.Contract!, 0, Array.Empty<MenuSeatChoice>(), Orders: orders));
+            bool carried = orders.ChartAt != null && ReferenceEquals(launcher.CareerOrders(race), orders);
+            bool lobbyNone = lobby == null || launcher.CareerOrders(lobby) == null;
+            ctx.Check(carried && lobbyNone, $"[{cell}] the race's launch carries its chart and orders to the load and pause screens (carried {carried}), a lobby race none ({lobbyNone})");
+        }
+        finally
+        {
+            launcher.LaunchedFrom(new CareerSortieExit(draft.Contract!, 0, Array.Empty<MenuSeatChoice>()));
+            launcher.ExitDestination = restore;
+        }
+    }
 
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
     private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => Flying(Job(job, seed, chapter));
