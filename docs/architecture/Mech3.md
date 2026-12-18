@@ -1073,14 +1073,14 @@ rather than a constructor snapshot. Ambient emitter plumbing is `WorldSounds.cs`
 grammar is docs/formats/sounds.md.
 
 ## src/Mech3/Anim/LightChannel.cs
-One runtime's `LIGHT_STATE`/`LIGHT_ANIMATION` events: `HandleLightState` (a partial update that
-never defaults an absent field), `HandleLightAnimation` (the signed-delta tween over `run_time`),
-`Tick` (the advance, then the owner's whole `WorldLights` frame or, under
-`AnimRuntime.ContributeLightsTo`, only a registered submission), `SwitchOff` (a definition's end,
-keeping the entry), `Reset` and two `DiscardFor`s: a stop's, over the stopped definition's own light
-names at its anchor, and the whole anchor's, which `PlayEffectAt` runs on a reused pooled copy so each call starts dark like the original's
-per-call clone. Under `Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and
-`LightViewerPositions` stay fields on `AnimRuntime`, read through closures that fold in the single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
+One runtime's `LIGHT_STATE`/`LIGHT_ANIMATION` events: `HandleLightState` (a partial update that never defaults an absent field),
+`HandleLightAnimation` (the signed-delta tween over `run_time`), `Tick` (the advance, then the owner's whole `WorldLights` frame or,
+under `AnimRuntime.ContributeLightsTo`, only a registered submission; at dt 0, a halted frame's call from `AnimRuntime._Process`,
+nothing ages and every submission is re-faded and re-ranked against the cameras where they stand), `SwitchOff` (a definition's end,
+keeping the entry), `Reset` and two `DiscardFor`s: a stop's, over the stopped definition's own light names at its anchor, and the
+whole anchor's, which `PlayEffectAt` runs on a reused pooled copy so each call starts dark like the original's per-call clone. Under
+`Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and `LightViewerPositions` stay fields on `AnimRuntime`,
+read through closures that fold in the single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
 
 ## src/Mech3/Anim/PoseChannel.cs
 One runtime's object-pose/visual events as a module: the nine `OBJECT_*` handler bodies, the pose

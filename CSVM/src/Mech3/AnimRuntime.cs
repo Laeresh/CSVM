@@ -1580,6 +1580,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             {
                 Advance(clock.Dt);
             }
+            // A paused frame advances nothing, but its lights still answer to the cameras. Photo
+            // mode flies a pane's camera far from where the pause froze the set.
+            if (clock.Halted && clock.Steps == 0)
+            {
+                Light.Tick(0f);
+            }
             return;
         }
         Advance((float)delta);

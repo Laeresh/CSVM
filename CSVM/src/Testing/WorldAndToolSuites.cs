@@ -850,6 +850,91 @@ internal static class WorldAndToolSuites
         }
     }
 
+    // A world light far from the paused plane, lit once photo mode's camera stands over it. A suite
+    // spends one engine frame, so each frame's session and world-runtime steps are called here.
+    // Able to fail: lit too early, a frozen paused set, or a sim step while paused. Also a
+    // muzzle flash the pause drops, or either light still lit after the return.
+    [Suite("photo-mode-world-lights",
+        "a world light 3 km from the plane is outside the committed set in flight and under the pause, "
+        + "is committed once photo mode's camera stands over it while the sim advances no step, and "
+        + "leaves the set again once photo mode is left and the flight resumes; an Original muzzle flash "
+        + "lit at the pause stays committed through photo mode's paused frames and goes on the first step after")]
+    internal static void PhotoModeWorldLights(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        var gun = Flight.Weapons.WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.IsGun);
+        ctx.Check(gun != null, $"a gun weapon loaded from the catalogue");
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        GraphicsMode.Set(false);
+        var spec = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", "--mute", "--no-pads" });
+        ctx.RequireData(ctx.MissionZrdr(ctx.Chapter, spec.World.Mission), $"{ctx.Chapter}/{spec.World.Mission} zrdr");
+        const float Dt = GameClock.FixedDt;
+        var ambient = NetCombatSuites.Ambient.Save();
+        NetCombatSuites.Ends? end = null;
+        try
+        {
+            end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 646, roster: null);
+            var session = end.Session;
+            if (!end.Built || session.WorldRuntime is not { Lights: { } lights } runtime || session.SimClock is not { } clock
+                || session.Rigs.FirstOrDefault() is not { Controller: { } plane } rig || session.Projectiles is not { } pool || gun == null)
+            {
+                ctx.Check(false, $"the flight builds with a world light set, a clock, a pilot and a projectile pool (built={end.Built})");
+                return;
+            }
+
+            var far = plane.WorldPosition + new Vector3(3000f, 0f, 0f);
+            lights.AddSource(set => set.Add(far, Colors.White, 10f, 40f));
+            bool Lit() => lights.CommittedPositions.Contains(far);
+            void Frame()
+            {
+                session._Process(Dt);
+                runtime._Process(Dt);
+            }
+
+            var muzzle = new Transform3D(Basis.Identity, plane.WorldPosition + new Vector3(0f, 5f, 0f));
+            pool.Spawn(gun, muzzle, Vector3.Zero, shooterId: 0);
+            var flash = pool.PendingPointFlashes().FirstOrDefault().Position;
+            bool Flashed() => pool.PendingPointFlashes().Any() && lights.CommittedPositions.Contains(flash);
+            session._Process(Dt);
+            runtime.Advance(Dt);
+            ctx.Check(Flashed(), $"an Original shot's muzzle flash is committed on the frame it fires");
+            ctx.Check(!Lit(), $"ABLE-TO-FAIL CONTROL: in flight the light {far.DistanceTo(rig.Camera.GlobalPosition):0} m from the camera is not committed");
+
+            session.Pause!.TryToggle(0);
+            plane.PollPauseForTest(clock);
+            session.Boards!.EnterPhotoModeForTest(0);
+            long frame = clock.Frame;
+            var parked = plane.WorldPosition;
+            Frame();
+            Frame();
+            ctx.Check(clock.Halted && !Lit(), $"paused in photo mode over the plane it stays out (halted={clock.Halted})");
+            ctx.Check(Flashed(), $"and the muzzle flash lit at the pause stays committed through two paused frames");
+
+            rig.Camera.GlobalPosition = far + new Vector3(0f, 30f, 0f);
+            Frame();
+            ctx.Check(Lit(), $"with photo mode's camera 30 m over it the paused frame commits it ({lights.CommittedPositions.Count} committed)");
+            ctx.Check(clock.Frame == frame && plane.WorldPosition == parked,
+                $"and the sim advanced no step (frames {frame} -> {clock.Frame}, plane moved {parked.DistanceTo(plane.WorldPosition):0.###} m)");
+
+            session.Boards.ExitPhotoMode();
+            session.Pause.TryToggle(0);
+            plane.PollPauseForTest(clock);
+            plane._Process(Dt);
+            session._Process(Dt);
+            runtime.Advance(Dt);
+            ctx.Check(!clock.Halted && !Lit(),
+                $"left and resumed, the pane's camera is back with the plane ({rig.Camera.GlobalPosition.DistanceTo(plane.WorldPosition):0} m off) and the light leaves the set");
+            ctx.Check(!pool.PendingPointFlashes().Any(), $"ABLE-TO-FAIL CONTROL: the first step after the pause drops the muzzle flash");
+        }
+        finally
+        {
+            end?.Close();
+            ambient.Restore();
+            GraphicsMode.Set(wasEnhanced);
+        }
+    }
+
     // The interior's own render pass (--cockpit-pass): the panel leaves the plane model for a
     // world of its own, where both it and the camera sit at the origin, so no chapter-scale
     // coordinate enters its transform chain. Able to fail: a pass that shares the main World3D, one
