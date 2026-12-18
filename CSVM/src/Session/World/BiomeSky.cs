@@ -37,7 +37,7 @@ public static class BiomeSky
     public static readonly StringName MistGroundRectParam = "csky_mist_ground_rect";
 
     // The dome's shader. The horizon wears the fog's colour, so the far ground meets it unseen, under the state's blue
-    // overhead. By day the sun is a glow and a disc; by night sun_dir is the moon's, a disc with a halo, under stars.
+    // overhead. By day the sun is a glow and a disc; by night sun_dir is the moon's, a wide disc with a halo, under stars.
     // Unlit and unfogged, as a chapter's dome is.
     // Without the volumetric pass it paints a few clouds of its own, so Original graphics has them too.
     private static readonly string DomeShader = $@"shader_type spatial;
@@ -107,12 +107,14 @@ void fragment() {{
     float disc = smoothstep(0.99986, 0.99993, toward);
     float stars = 0.0;
     if (night) {{
-        // The moon is a mottled disc as wide as the sun's, in a small halo. Stars thin out into the haze and the halo.
+        // The moon is a mottled disc 7.5 degrees across, as wide as the original's moon card, in a halo. Stars thin out
+        // into the haze and the halo.
         vec3 across = normalize(cross(sun_dir, abs(sun_dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-        vec2 m = vec2(dot(d, across), dot(d, cross(sun_dir, across))) * 250.0;
-        float mare = 0.75 + 0.25 * sky_noise(m + 40.0, 1000.0);
-        col += sun_colour * (0.05 * pow(toward, 30.0) + 0.12 * pow(toward, 600.0) + 1.4 * mare * disc);
-        stars = sky_stars(d, px) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.99, 0.9995, toward));
+        // The noise's cells stay near zero: the hash loses its low bits on large cells, which shows as steps on a disc this wide.
+        vec2 m = vec2(dot(d, across), dot(d, cross(sun_dir, across))) * 55.0;
+        float mare = 0.5 + 0.5 * smoothstep(0.2, 0.8, 0.7 * sky_noise(m * 0.4 + vec2(2.3, 1.7), 1000.0) + 0.3 * sky_noise(m * 0.9 + vec2(5.1, 3.4), 1000.0));
+        col += sun_colour * (0.05 * pow(toward, 30.0) + 0.12 * pow(toward, 120.0) + 1.4 * mare * smoothstep(0.99768, 0.99792, toward));
+        stars = sky_stars(d, px) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.985, 0.9965, toward));
     }} else {{
         // The glow is widest low in the haze. The disc is about a degree across.
         col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * disc);

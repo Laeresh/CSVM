@@ -45,6 +45,12 @@ rain skies belong to the follow-up, which adds entries to the list this plan bui
 | 16 | AI at night | **Everyone sees less**: pilots, turrets and flak on both sides at 60 % of their range, at night only |
 | 17 | Where decision 16 applies | Every career night sortie, C1B and C5 included. The campaign, Instant Action and multiplayer keep the original's ranges |
 | 18 | Order | Appalachia's dusk and night first, for the user's look verdict, then the other three biomes, then the rules |
+| 19 | Sun glare at dusk and dawn | A third of the full glare over generated worlds. A biome's day and every chapter keep it full |
+| 20 | Lamp colour | A pale electric yellow, the incandescent lamp of 1937. Farmhouse windows may stay orange |
+| 21 | The moon's size | As wide as the original's moon card, 7.5 degrees. The sun's disc stays as it is |
+| 22 | The pilots' range at night | Stays at 60 % for now, knowing that career pilots notice at 10000 m by day, so 6000 m at night |
+| 23 | A scenario's night | Named on the board, with no night share and no skull: only a rolled night pays (the orchestrator's call, open to the user) |
+| 24 | Race gates on C1B and C5 | Keep their look: the floodlit floor applies over generated worlds only (the orchestrator's call, open to the user) |
 
 Assumptions put to the user and not objected to: the skies, windows, lamps and gates draw in both
 graphics modes; unique contracts built on original presets stay as they are; `--stage` without `--sky`
@@ -183,7 +189,7 @@ sky also sets the rig's night from its time, since the follow-up needs it.
 
 ## A2 ☑ Moon, stars and night clouds on our own sky
 
-**Landed.** `BiomeSky.Dome` reads the zone's night mark. A night dome draws a mottled moon disc as wide as the sun's
+**Landed.** `BiomeSky.Dome` reads the zone's night mark. A night dome draws a mottled moon disc 7.5 degrees across, the width of the original's moon card (decision 21),
 in a small halo at `SunDirection`, no sun glow, and stars: at most one to a cell of a cube's faces, kept off the cell
 edges, each drawn at least a pixel wide (`fwidth` of the view direction) with its light kept. Its painted clouds wear
 the haze's colour, darker on the far flank and silvered toward the moon, and hide the stars behind them. The dome marks
