@@ -126,6 +126,50 @@ public class GeneratedMapTests
         GeneratedMap.Lay(laidSand, W, desert, LaidMeans(desert));
         Assert.Equal(sand, laidSand);
     }
+
+    /// <summary>The islands' map draws its sea by the world's waterline. With a blended beach that is ground under y = 0,
+    /// whatever its quad's kind. The open sea takes the profile's sea colour and the water by the coast its shallow
+    /// colour. The land stays as it was.</summary>
+    [Fact]
+    public void TheIslandsSeaDrawsDeepToShallow()
+    {
+        const int W = 512;
+        var islands = SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "islands.json")), BiomeProfile.Named("islands"));
+        var grid = GeneratedWorld.Solve(islands, 1)!;
+        Assert.True(grid.Profile.BeachBlend > 0f);
+        byte[] px = Flat(new Godot.Color(0.5f, 0.5f, 0.5f), W);
+        byte[] before = (byte[])px.Clone();
+        GeneratedMap.DrawSea(px, W, grid);
+
+        var map = grid.Profile.Map;
+        static (byte, byte, byte) Rgb(IReadOnlyList<float> l)
+        {
+            var c = new Godot.Color(l[0], l[1], l[2]);
+            return ((byte)c.R8, (byte)c.G8, (byte)c.B8);
+        }
+
+        var extent = GeneratedMap.ExtentOf(grid);
+        float pixel = extent.Size.X / W;
+        var seen = new HashSet<string>();
+        for (int k = 0; k < W * W; k++)
+        {
+            float x = extent.Position.X + (((k % W) + 0.5f) * pixel), z = extent.Position.Y + (((k / W) + 0.5f) * pixel);
+            var drawn = (px[3 * k], px[(3 * k) + 1], px[(3 * k) + 2]);
+            if (grid.HeightAt(x, z) >= 0f)
+            {
+                Assert.Equal((before[3 * k], before[(3 * k) + 1], before[(3 * k) + 2]), drawn);
+                seen.Add("land");
+            }
+            else if (grid.Shallowness(x, z) is var s && (s == 0f || s == 1f))
+            {
+                Assert.Equal(Rgb(s == 0f ? map.SeaColour : map.ShallowColour), drawn);
+                seen.Add(s == 0f ? "deep" : "shallow");
+            }
+        }
+
+        Assert.Equal(new[] { "deep", "land", "shallow" }, seen.Order());
+    }
+
     /// <summary>Each cell of the solved desert lands on the map where its middle's world position does. Cells run row by
     /// row from the low x, low z corner, the north-up map's top left.</summary>
     [Fact]
