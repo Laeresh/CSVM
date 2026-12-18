@@ -222,16 +222,17 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             float slab_t = 1.0;
             bool slab_traced = false;
             vec4 trace_eye = csky_pc_trace_eye;
-            if (trace_eye.w > 0.0 && csky_pc_traced_view(CAMERA_POSITION_WORLD, INV_VIEW_MATRIX, INV_PROJECTION_MATRIX,
+            // Must match the slab quad's eye, or csky_pc_traced_view never matches.
+            vec3 cam = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz;
+            if (trace_eye.w > 0.0 && csky_pc_traced_view(cam, INV_VIEW_MATRIX, INV_PROJECTION_MATRIX,
                     trace_eye.xyz, csky_pc_trace_back.xyz, csky_pc_trace_lens)) {
                 float edge = 1.0 / float(max(textureSize(csky_pc_trace_a, 0).x, 1));
                 vec2 trace_uv = vec2(trace_eye.w < 1.0 ? clamp(SCREEN_UV.x, edge, 1.0 - edge) * trace_eye.w : SCREEN_UV.x, SCREEN_UV.y);
                 vec4 trace = csky_pc_trace_back.w < 0.5 ? texture(csky_pc_trace_a, trace_uv) : texture(csky_pc_trace_b, trace_uv);
-                float scene = csky_pc_slab_scene(scene_raw, SCREEN_UV, INV_PROJECTION_MATRIX);
+                float scene = csky_pc_slab_scene(scene_raw, SCREEN_UV, INV_PROJECTION_MATRIX, EYE_OFFSET);
                 // A scene nearer than the first cloud stands in front of it, as the slab draws it.
                 if (scene > trace.a) {
-                    vec3 cam = CAMERA_POSITION_WORLD;
-                    vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+                    vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET);
                     vec2 span = csky_pc_slab_span(cam, dir, csky_pc_veil.x, csky_pc_veil.y);
                     vec4 look = csky_pc_trace_look;
                     vec4 m = vec4(csky_pc_cloud_light(trace.xy, cam, csky_pc_trace_amb.rgb, csky_pc_trace_amb.w, look.x,

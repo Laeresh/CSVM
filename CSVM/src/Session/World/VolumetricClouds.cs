@@ -478,9 +478,10 @@ internal sealed partial class VolumetricClouds : Node3D
         }
 
         void fragment() {
-            vec3 eye = CAMERA_POSITION_WORLD;
-            vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
-            float scene = csky_pc_slab_scene(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
+            // A headset's eye stands at EYE_OFFSET off the combined camera, which CAMERA_POSITION_WORLD names.
+            vec3 eye = (INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz;
+            vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET);
+            float scene = csky_pc_slab_scene(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, EYE_OFFSET);
             vec2 span = csky_pc_slab_span(eye, dir, layer_bottom, layer_top);
             vec4 trace;
             // The reduced march ignored the scene, so it serves every pixel whose scene stands outside
@@ -542,7 +543,7 @@ internal sealed partial class VolumetricClouds : Node3D
             // The shafts' half stays put: the quad filters it at fixed texel centres.
             vec2 cuv = UV.x < 0.5 ? vec2(UV.x * 2.0, UV.y) + jitter : vec2(UV.x * 2.0 - 1.0, UV.y) / shaft_scale;
             vec2 uv = vec2(cuv.x, 1.0 - cuv.y);
-            vec3 dir = csky_pc_ray_dir(uv, view_inv_projection, view_camera);
+            vec3 dir = csky_pc_ray_dir(uv, view_inv_projection, view_camera, vec3(0.0));
             vec2 span = csky_pc_slab_span(eye, dir, layer_bottom, layer_top);
             vec2 dither_px = dither_phase.x >= 0.0 ? floor(FRAGCOORD.xy) * 2.0 + dither_phase + 0.5 : FRAGCOORD.xy;
             float dither = fract(csky_pc_dither(dither_px) + frame_offset) * dither_k;
@@ -639,7 +640,7 @@ internal sealed partial class VolumetricClouds : Node3D
             COLOR = vec4(cur, hit);
             if (history_ok) {
                 vec3 eye = view_camera[3].xyz;
-                vec3 dir = csky_pc_ray_dir(vec2(UV.x, 1.0 - UV.y), view_inv_projection, view_camera);
+                vec3 dir = csky_pc_ray_dir(vec2(UV.x, 1.0 - UV.y), view_inv_projection, view_camera, vec3(0.0));
                 vec4 clip = prev_view_projection * vec4(eye + dir * hit, 1.0);
                 vec2 prev = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5;
                 prev.y = 1.0 - prev.y;
