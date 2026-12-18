@@ -78,6 +78,11 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     /// <summary>The <c>vertex()</c> line that sets <see cref="VeilDecl"/>'s varying.</summary>
     internal const string VeilSet = "v_veil = csky_pc_veil_at(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);";
 
+    /// <summary><see cref="VeilDecl"/> for what dims by the slab toward the sun rather than at its own
+    /// pixel: the flare's rings and the sun wash. It adds the slab's live tune, whose z is how far its
+    /// march reaches; the shader declares <c>sun_dir</c> itself.</summary>
+    internal const string SunVeilDecl = VeilDecl + "\nglobal uniform vec4 csky_pc_trace_look;";
+
     private const string ShaderCode = """
         shader_type spatial;
         render_mode BLEND_MODE, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
@@ -463,6 +468,10 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         _mixAbove?.Publish(above);
         _addAbove?.Publish(above);
     }
+
+    /// <summary>The <c>vertex()</c> line that sets <see cref="SunVeilDecl"/>'s varying: the slab's
+    /// transmittance from <paramref name="eye"/> along <c>sun_dir</c>, one value per quad.</summary>
+    internal static string SunVeilSet(string eye) => $"v_veil = csky_pc_veil_at({eye}, {eye} + sun_dir * csky_pc_trace_look.z);";
 
     // One variant's text under a graphics mode, a pure function of its five arguments. The stereo
     // text is the flat one with its pose and sun projection swapped, so the flat text never moves.

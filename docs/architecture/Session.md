@@ -699,9 +699,9 @@ and calibration: `git show analysis-archive:analysis/bl-165-lens-flare/FINDINGS.
 The same flare drawn in the world: the core and three rings as view-space quads at sky depth on the great circle from the sun
 to the view axis, so in a flat pane each lands on the screen rig's pixel at its size. The core is depth-tested and draws under
 the volumetric cloud slab; the rings skip the seat and draw over the slab and the rain, dimmed by `csky_pc_veil_at` toward the
-sun. Each element adds in gamma space, as the canvas does. Every stereo and flat Enhanced session builds it in place of
-`LensFlareRig` (`--screen-flare` restores the screen rig in flat Enhanced; `Launch/SkyStage.cs` chooses at the build); stereo
-places it for the tracked head and hands its wash to `Display/HeadLockedQuads`. AgX tonemaps these quads and not the canvas,
+sun, and the wash keeps the screen rig's opacity under the same veil (`Effects/EmitterRenderer.cs`'s `SunVeilSet`, in its canvas shader).
+Each element adds in gamma space, as the canvas does. Every stereo and flat Enhanced session builds it in place of `LensFlareRig` (`--screen-flare` restores the screen rig in flat Enhanced; `Launch/SkyStage.cs` chooses at the build); stereo
+places it for the tracked head and hands its wash and sun direction (`SunDirFor`) to `Display/HeadLockedQuads`. AgX tonemaps these quads and not the canvas,
 so under Enhanced the rings take a per-ring gain (`EnhancedGain`, measured in `docs/org/weather.md`). Each pane's quads stand
 on its own `Display.SplitScreen.WorldFlareLayer` (`LayerOf`), which no picture camera draws.
 

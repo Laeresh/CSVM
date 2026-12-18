@@ -74,7 +74,7 @@ its flat layer's colour every frame, so the flat layers stay untouched. The shad
 view space, locked to the head, composited in gamma space as the canvas is. Its render priorities are
 the stereo twin of `HudLayers`: the cockpit-locked HUD panel's (`Flight/Hud/XrHudPanel.cs`), the flight markers' world cards under it and their head ring over it (`Flight/Hud/XrMarkers.cs`), then the ring's spyglass picture (`SpyglassPriority`). Under them sit the world's late transparent tiers, which the modules drawing them read from here: the world flare's core, the volumetric cloud slab, what the slab veils, the rain over it, and the flare's rings. The quads stand on `CullLayers.HeadOverlayLayer`, off the spyglass picture. The whiteout alone
 is depth-tested at the seat clearance, which keeps the in-world interior clear of it as the flat
-cockpit pass does. `Launch/GameSession.cs` builds and wires it when the launcher hands it an XR head.
+cockpit pass does. The sun wash's quad alone dims by the cloud slab toward the sun (`FollowSun`), as the flat wash does. `Launch/GameSession.cs` builds and wires it when the launcher hands it an XR head.
 
 ## src/Display/TheaterScreen.cs
 A stereo session's theater screen: the menus, boards, load screens, cinemas and cutscenes on a quad ahead of the

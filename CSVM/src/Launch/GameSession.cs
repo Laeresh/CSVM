@@ -3540,6 +3540,7 @@ public partial class GameSession : Node3D
             () => _rigs.Count > 0 ? Display.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
         quads.Follow(Display.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
         quads.Follow(Display.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
+        quads.FollowSun(() => _sky?.WorldFlare?.SunDirFor(0) ?? Vector3.Zero);
         quads.Follow(Display.HeadLockedQuads.Tier.MissionEndFade,
             () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? _career?.LeavingFade ?? 0f));
         Log.Info("flight", $"stereo: whiteout, flash, sun wash and mission-end fade drawn as head-locked quads");

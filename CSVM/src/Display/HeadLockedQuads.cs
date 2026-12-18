@@ -96,12 +96,13 @@ public sealed partial class HeadLockedQuads : Node3D
         var host = new HeadLockedQuads { Name = "head_locked_quads", ProcessPriority = AfterXrOrigin };
         var tested = new Shader { Code = QuadShader(depthTest: true) };
         var untested = new Shader { Code = QuadShader(depthTest: false) };
+        var sunVeiled = new Shader { Code = QuadShader(depthTest: false, sunVeil: true) };
         foreach (Tier tier in Enum.GetValues<Tier>())
         {
             bool seat = tier == Tier.Whiteout;
             var material = new ShaderMaterial
             {
-                Shader = seat ? tested : untested,
+                Shader = seat ? tested : tier == Tier.SunWash ? sunVeiled : untested,
                 RenderPriority = PriorityOf(tier),
             };
             material.SetShaderParameter("distance_m", seat ? SeatClearanceM : NearM);
@@ -152,6 +153,10 @@ public sealed partial class HeadLockedQuads : Node3D
     /// colour in the flat layer's own terms (sRGB and alpha).</summary>
     public void Follow(Tier tier, Func<Color> colour) => _quads[tier].Source = colour;
 
+    /// <summary>Has the sun wash's quad dim by the cloud slab along <paramref name="sunDir"/>, the
+    /// direction to the sun, read every frame as the flat wash's.</summary>
+    public void FollowSun(Func<Vector3> sunDir) => _quads[Tier.SunWash].SunDir = sunDir;
+
     /// <summary>What <paramref name="tier"/>'s quad drew with at the last <see cref="Refresh"/>, clear
     /// while it is hidden. Read by the suite.</summary>
     public Color ColourOf(Tier tier) => _quads[tier].Mesh.Visible ? _quads[tier].Shown : Clear;
@@ -177,6 +182,11 @@ public sealed partial class HeadLockedQuads : Node3D
                 quad.Material.SetShaderParameter("tint", new Vector4(c.R, c.G, c.B, c.A));
             }
 
+            if (shows && quad.SunDir != null)
+            {
+                quad.Material.SetShaderParameter("sun_dir", quad.SunDir());
+            }
+
             quad.Shown = c;
         }
     }
@@ -184,10 +194,12 @@ public sealed partial class HeadLockedQuads : Node3D
     // A colour quad in view space at distance_m, composited in gamma space like its canvas layer.
     // The alpha remap is the puffer mix's own (docs/org/puffer.md).
     // The depth-tested quad also skips the stereo interior's stencil mark, which covers its wings.
-    private static string QuadShader(bool depthTest) => $$"""
+    // The sun wash's quad dims by the slab toward the sun, as the flat wash does.
+    private static string QuadShader(bool depthTest, bool sunVeil = false) => $$"""
         shader_type spatial;
         render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(depthTest ? $"; stencil_mode read, compare_not_equal, {Mech3.SceneBuilder.XrInteriorStencil}" : ", depth_test_disabled")}};
         #include "res://shaders/csky_srgb.gdshaderinc"
+        {{(sunVeil ? Effects.MultiMeshEmitterRenderer.SunVeilDecl + "\nuniform vec3 sun_dir;" : "")}}
 
         uniform vec4 tint = vec4(0.0);
         uniform float distance_m = 0.25;
@@ -195,11 +207,12 @@ public sealed partial class HeadLockedQuads : Node3D
 
         void vertex() {
             POSITION = PROJECTION_MATRIX * vec4(VERTEX.xy * (distance_m * {{Spread.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}}), -distance_m, 1.0);
+            {{(sunVeil ? Effects.MultiMeshEmitterRenderer.SunVeilSet("CAMERA_POSITION_WORLD") : "")}}
         }
 
         void fragment() {
             ALBEDO = csky_srgb_to_linear(tint.rgb);
-            ALPHA = tint.a;
+            ALPHA = tint.a{{(sunVeil ? " * v_veil" : "")}};
         {{Effects.MultiMeshEmitterRenderer.GammaMixComposite}}
         }
         """;
@@ -217,6 +230,8 @@ public sealed partial class HeadLockedQuads : Node3D
         public ShaderMaterial Material { get; }
 
         public Func<Color>? Source { get; set; }
+
+        public Func<Vector3>? SunDir { get; set; }
 
         public Color Shown { get; set; } = new(0f, 0f, 0f, 0f);
     }
