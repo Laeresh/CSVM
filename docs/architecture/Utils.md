@@ -788,3 +788,10 @@ executable (`.scratch/userdata/` in a repo run). Every production store resolves
 `OptionsStore`, `BindingStore`, `CampaignProfileStore`, `CustomPlaneStore`, `ScoreStore`,
 `StickProfiles`, `StuntCapture` and the UPnP router memories. Godot's own files (its log,
 `Launch/XrShaderCache.cs`'s shader cache) stay in Godot's folder.
+
+## src/Utils/ZeppelinGunsSetting.cs
+How fast a zeppelin's gun turrets fire, as the words `full`, `half` and `original`: a plane gun's rate for the turret's
+calibre, half of it, or the turret's own. It is no registered word setting: the saved `zeppelinGuns` word reaches the
+world spec (`--det` ignores it, and a launch with nothing saved runs `full`), and the GAME OPTIONS page shows it as the
+Zeppelin Guns dropdown. `Launch/OppositionStage` paces every hull's gun turrets by it as the session builds; a flak turret
+keeps its own rate.

@@ -112,7 +112,7 @@ internal static class CargoHull
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
     /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. The hull's node is <paramref name="node"/>, the
-    /// class's name by default. Its strafe wires stand where the class or <paramref name="wires"/> asks, and it wears the paint
+    /// class's name by default. Its strafe wires stand where the class (drawn per hull, <see cref="Strung"/>) or <paramref name="wires"/> asks, and it wears the paint
     /// job <see cref="PaintJob"/> picks. Null where the model's file is missing or does not fit the class.</summary>
     public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
         Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false,
@@ -149,7 +149,7 @@ internal static class CargoHull
         fit?.Invoke(hull);
 
         // A hidden subtree's colliders are disabled (WorldCollision), so unasked wires neither draw nor stop a plane.
-        bool strung = cls.Wires || wires;
+        bool strung = wires || (cls.Wires && Strung(cls, owner, node ?? cls.Name));
         if (hull.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) is Node3D cables)
             AnimRuntime.SetSubtreeActive(cables, strung);
         else if (strung)
@@ -202,6 +202,16 @@ internal static class CargoHull
     {
         int least = owner == null ? 0 : KindOf(owner) switch { "pirate" => 2, "corporation" when !cls.Role.Contains("Passenger", StringComparison.Ordinal) => 1, _ => 0 };
         return CareerDice.For(0, $"wear {owner?.Id} {node}").Range(0, least, least + 1);
+    }
+
+    /// <summary>Whether a hull of a wired class strings its strafe wires: most military and pirate hulls do, few freighters
+    /// and liners. Drawn per owner and hull, as <see cref="Wear"/> is; a hull with no owner always does.</summary>
+    internal static bool Strung(ZeppelinClass cls, Faction? owner, string node)
+    {
+        if (owner == null)
+            return true;
+        bool armed = KindOf(owner) is "pirate" or "nation" or "security" && !cls.Role.Contains("Passenger", StringComparison.Ordinal);
+        return CareerDice.For(0, $"wires {owner.Id} {node}").Unit(0) < (armed ? 0.7 : 0.2);
     }
 
     // The mask kind an owner wears: a gang the pirate's, a nation or militia the nation's.
@@ -257,7 +267,7 @@ internal static class CargoHull
 
     // One of the hull's atlases under its owner's colours and its wear, tinted on the CPU as the texture loads, a row to a
     // thread. Each channel of its paint job's mask takes one colour; the wear map's are dirt, lost paint and fading.
-    private static Image Painted(string stem, Image atlas, Faction? owner, string? mask, int wear = 0, string? paint = null)
+    private static Image Painted(string stem, Image atlas, Faction? owner, string? mask, int wear = 0, string? paint = null, float[]? hull = null)
     {
         Image? weightsImage = null;
         var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
@@ -303,6 +313,9 @@ internal static class CargoHull
                     float value = pixels[i + c] * clean;
                     for (int k = 0; weights != null && k < 3; k++)
                         value *= 1f + ((colours[k][c] + ((Bleached[c] - colours[k][c]) * pale) - 1f) * kept * weights[i + k] / 255f);
+                    // The class's own hull colour takes what the paint job's areas leave bare.
+                    if (hull != null && weights != null)
+                        value *= 1f + ((hull[c] + ((Bleached[c] - hull[c]) * pale) - 1f) * kept * Math.Max(0, 255 - weights[i] - weights[i + 1] - weights[i + 2]) / 255f);
                     pixels[i + c] = (byte)(value + 0.5f);
                 }
             }
@@ -359,7 +372,8 @@ internal static class CargoHull
             if (stem == model)
                 image = Lined(model, image);
             if (stem == model || stem == model + "_near")
-                return Painted(stem, image, owner, stem + job?.Mask[model.Length..], wear, stem == model && owner != null ? job?.Name ?? KindOf(owner) : null);
+                return Painted(stem, image, owner, stem + job?.Mask[model.Length..], wear, stem == model && owner != null ? job?.Name ?? KindOf(owner) : null,
+                    ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(model)?.Hull);
             return stem == model + "_fit" && owner != null ? Painted(stem, image, owner, model + "_fit_mask") : image;
         });
         if (logo != null)

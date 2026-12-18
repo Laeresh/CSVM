@@ -71,7 +71,7 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list}
+         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list, "hull": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
 MASK = {"name": str, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
@@ -82,7 +82,7 @@ BLOCKS = ("colours", "count", "length", "height")
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
-OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts", "dorsal"}
+OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts", "dorsal", "hull"}
 MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.

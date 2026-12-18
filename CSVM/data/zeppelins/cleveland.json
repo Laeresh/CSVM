@@ -9,8 +9,7 @@
     "speed": "Slow",
     "armor": "Yes",
     "turrets": [
-      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" },
-      { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".30" }
+      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" }
     ]
   },
   "shape": {

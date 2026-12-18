@@ -684,6 +684,10 @@ public sealed record SessionSpec
     public SessionSpec WithSavedAimAssist(string? saved) =>
         Aircraft.AimAssistExplicit || Det || saved == null ? this : this with { Aircraft = Aircraft.WithAimAssistLevel(AimAssistSetting.LevelOf(saved)) };
 
+    /// <summary>The saved zeppelin gun rate folded in. A <c>--det</c> run reads no saved option.</summary>
+    public SessionSpec WithSavedZeppelinGuns(string? saved) =>
+        Det || saved == null ? this : this with { World = World.WithZeppelinGunShare(ZeppelinGunsSetting.ShareOf(saved)) };
+
     /// <summary>The saved lead marker folded in, on <see cref="WithSavedAimAssist"/>'s rules with
     /// <c>--lead-marker</c> as the flag.</summary>
     public SessionSpec WithSavedLeadMarker(bool? saved) =>

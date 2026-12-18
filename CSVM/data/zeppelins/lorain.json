@@ -8,8 +8,7 @@
     "engines": 16,
     "speed": "Fast",
     "turrets": [
-      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".30" },
-      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".30" },
       { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".30" }
     ]
   },
@@ -21,6 +20,7 @@
     "stern_power": 2.2,
     "stern_tip": 0.12,
     "fins": "fins_box",
+    "dorsal": [0.2, 0.72],
     "gondolas": [
       {
         "from": 0.08, "to": 0.87, "width": 15, "height": 13, "form": "freight",

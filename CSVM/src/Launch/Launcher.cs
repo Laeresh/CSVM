@@ -1761,7 +1761,7 @@ public partial class Launcher : Node3D
         var saved = OptionsStore.UserOptions().Load();
         _spec = _spec.WithSavedDifficulty(saved.Difficulty).WithSavedNearestAfterKill(saved.NearestAfterKill)
             .WithSavedDefaultView(saved.DefaultView).WithSavedAutoHeadTurn(saved.AutoHeadTurn)
-            .WithSavedAimAssist(saved.AimAssist).WithSavedLeadMarker(saved.LeadMarker)
+            .WithSavedAimAssist(saved.AimAssist).WithSavedLeadMarker(saved.LeadMarker).WithSavedZeppelinGuns(saved.ZeppelinGuns)
             .WithSavedThrottlePlate(saved.ThrottlePlate)
             .WithHeadsetView(_xr != null);
         HudModeSetting.ApplySaved(_spec.Det, saved);

@@ -44,6 +44,9 @@ public sealed record ZeppelinClass
 
     public required string SizeClass { get; init; }
 
+    /// <summary>The shipyard's price when the class file's overrides set one, else null for its size class's price.</summary>
+    public int? Price { get; init; }
+
     public required float LengthM { get; init; }
 
     /// <summary>Top speed, m/s.</summary>
@@ -101,6 +104,10 @@ public sealed record ZeppelinClass
     /// <summary>True where the shape asks for strafe wires: the model's <c>wires</c> node shown and its <c>col_wire</c> hulls solid.</summary>
     public bool Wires { get; init; }
 
+    /// <summary>The colour of the canvas no paint job's area covers, sRGB 0 to 1, where <c>shape.hull</c> sets one; else null for
+    /// the bare canvas.</summary>
+    public float[]? Hull { get; init; }
+
     /// <summary>The paint jobs the shape's masks list, by owner kind (<c>nation</c>, <c>corporation</c>, <c>security</c>,
     /// <c>pirate</c>), first the kind's own mask. A kind the shape does not list has none here and one mask of its own.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<ZeppelinPaintJob>> PaintJobs { get; init; } = new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>();
@@ -157,6 +164,7 @@ public sealed record ZeppelinClass
             ["max_rate_yaw_deg"] = sizeClass.MaxRateYawDeg,
             ["max_rate_pitch_deg"] = template.Lift is { } lift ? rules.LiftBandPitchRate[lift] : null,
             ["keel_m"] = null,
+            ["price"] = null,
         };
 
         // A recorded figure still has to be well formed, though it changes no number.
@@ -191,6 +199,7 @@ public sealed record ZeppelinClass
             Maker = Text(Required(j, "maker", at), $"{at}.maker"),
             Role = role,
             SizeClass = size,
+            Price = numbers["price"] is { } price ? (int)price : null,
             LengthM = (float)Value("length_m"),
             MaxSpeed = (float)Value("max_speed"),
             GasBags = Count("gas_bags"),
@@ -219,6 +228,11 @@ public sealed record ZeppelinClass
                 : 0,
             Wires = root.TryGetProperty("shape", out var strung) && strung.ValueKind == JsonValueKind.Object && strung.TryGetProperty("wires", out var wires)
                 && (wires.ValueKind is JsonValueKind.True or JsonValueKind.False ? wires.GetBoolean() : throw Fail($"{file} shape.wires", "is not true or false")),
+            Hull = root.TryGetProperty("shape", out var hulled) && hulled.ValueKind == JsonValueKind.Object && hulled.TryGetProperty("hull", out var hull)
+                ? hull.ValueKind == JsonValueKind.Array && hull.GetArrayLength() == 3 && hull.EnumerateArray().All(v => v.TryGetInt32(out int b) && b is >= 0 and <= 255)
+                    ? hull.EnumerateArray().Select(v => v.GetInt32() / 255f).ToArray()
+                    : throw Fail($"{file} shape.hull", "is not three whole numbers from 0 to 255")
+                : null,
             PaintJobs = root.TryGetProperty("shape", out var painted) && painted.ValueKind == JsonValueKind.Object && painted.TryGetProperty("masks", out var masks)
                 ? PaintJobList(masks, $"{file} shape.masks")
                 : new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>(),

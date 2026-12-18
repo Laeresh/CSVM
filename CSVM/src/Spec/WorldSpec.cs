@@ -182,6 +182,11 @@ public sealed record WorldSpec
     public string? ZeppelinOwner { get; private set; }
     /// <summary>How worn the zeppelin lab's hull is, 0 factory new to 3 run down; null for its owner's own.</summary>
     public int? ZeppelinWear { get; private set; }
+    /// <summary>The share of a plane gun's rate a zeppelin's gun turret fires at, 0 for its own (<see cref="Utils.ZeppelinGunsSetting"/>).</summary>
+    public float ZeppelinGunShare { get; private set; } = Utils.ZeppelinGunsSetting.ShareOf(null);
+
+    /// <summary>This world with its zeppelin guns firing at <paramref name="share"/> of a plane gun's rate.</summary>
+    public WorldSpec WithZeppelinGunShare(float share) => this with { ZeppelinGunShare = share };
     /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;[,&lt;wear&gt;]]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
     /// under the zeppelin lab (Shift+F7, docs/cli.md).</summary>
     public bool ZeppelinLab { get; private set; }

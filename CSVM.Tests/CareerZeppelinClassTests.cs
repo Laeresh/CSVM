@@ -56,7 +56,9 @@ public class CareerZeppelinClassTests
         Assert.Equal(name, state.Zeppelin.Class);
         Assert.Equal(200_000 - state.Zeppelin.ClassPrice(name), state.Ledger.Cash);
         Assert.Equal("Not enough cash", state.Zeppelin.ClassRefusal("imperial"));
-        Assert.Equal(new[] { "echo", "ridgerunner", "san_jacinto", "sealth", "chicago", "kyritz", "paladin", "stonewall", "imperial", "legacy" }, Zeppelin.ClassesForSale);
+        // Legacy's own price puts it under the Large Stonewall, though it is Extra Large.
+        Assert.Equal(120_000, state.Zeppelin.ClassPrice("legacy"));
+        Assert.Equal(new[] { "echo", "ridgerunner", "san_jacinto", "sealth", "legacy", "chicago", "kyritz", "paladin", "stonewall", "imperial" }, Zeppelin.ClassesForSale);
     }
 
     [Fact]
@@ -189,6 +191,11 @@ public class CareerZeppelinClassTests
         }
 
         Assert.Equal(((0, 1), (1, 2), (2, 3)), (Worn("imperial", "british"), Worn("chicago", "hughes-aviation"), Worn("chicago", "black-hat")));
+        // A wired class strings its wires on most military and pirate hulls and few freighters.
+        int Wired(string id) => Enumerable.Range(0, 100).Count(i => CargoHull.Strung(ZeppelinCatalogue.Shipped.Classes["kyritz"], Factions.Shipped.Of(id), $"hull{i}"));
+        Assert.InRange(Wired("black-hat"), 55, 85);
+        Assert.InRange(Wired("hughes-aviation"), 8, 32);
+        Assert.True(CargoHull.Strung(ZeppelinCatalogue.Shipped.Classes["kyritz"], null, "hull"));
         Assert.Equal(("echo_mask_security", (string?)null), CargoHull.PaintJob(ZeppelinCatalogue.Shipped.Classes["echo"], Factions.Shipped.Of("sacred-trust")!, "hull"));
     }
 

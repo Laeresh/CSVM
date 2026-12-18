@@ -744,11 +744,12 @@ def propeller(at, size="large"):
 def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
     m = A.charred(nacelle(H, at, side, seat, size), rng, 0.8)
     x, y, z = at
+    # The blades sheared off at the root: three charred stubs on the hub, so nothing juts from the wreck.
     blades = Mesh()
     b = Mesh()
-    box(b, -0.5, 0.5, 0.9, 5.0, -0.12, 0.12, CH, top=True, bottom=True)
-    put(blades, b, rot(rz=200.0) @ rot(rx=35.0), (x, y, z + ENG_HALF + 0.4))
-    put(blades, b, rot(rz=75.0) @ rot(rx=-20.0), (x, y, z + ENG_HALF + 0.4))
+    box(b, -0.5, 0.5, 0.9, 1.9, -0.12, 0.12, CH, top=True, bottom=True)
+    for i in range(3):
+        put(blades, b, rot(rz=120.0 * i + 25.0), (x, y, z + ENG_HALF + 0.6))
     return put(m, blades, np.eye(3) * ENGINE_SIZES[size][2], hub(at, size) - V(hub(at)), hub(at))
 
 

@@ -239,12 +239,10 @@ public sealed partial class ZeppelinLab : Node
         var parts = new List<HullPart>();
         if (_zeppelins?.LiveCount > 0)
             _zeppelins.CollectHullParts(0, parts);
-        foreach (var turret in parts.Select(p => p.Source).OfType<TurretController>())
+        if (_plane.Stats is { } stats)
         {
-            if (turret.Weapon.Caliber is not { } calibre || _plane.Stats?.GunRefireSeconds.TryGetValue($"wep_{calibre}", out float seconds) != true)
-                continue;
-            turret.Pace(share > 0f ? seconds / share : null);
-            Log.Info("ui", $"zeppelin lab: a .{calibre} turret fires every {turret.RefireWindow.Min:0.###} s");
+            int paced = TurretController.PaceAsPlaneGuns(parts.Select(p => p.Source).OfType<TurretController>(), share, stats.GunRefireSeconds);
+            Log.Info("ui", $"zeppelin lab: {paced} gun turret(s) at {(share > 0f ? $"{share:0.##} of a plane's rate" : "their own rate")}");
         }
     }
 

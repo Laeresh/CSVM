@@ -544,10 +544,11 @@ has none, and the three nearest parts.
 | `sentinel` | 1/3, 2/3 | the first slid 19 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.8 m; `leng3_prop`, 7.3 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
 
-A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth), or where the caller asks for them, as the
-career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
-the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. Asked
-for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
+A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth) and its owner strings them, or where
+the caller asks for them, as the career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
+the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. The owner's draw is per owner and hull, on the career dice
+(`CargoHull.Strung`): a pirate's, nation's or security company's hull strings them seven times in ten, a corporation's
+or any liner's two in ten, and a hull with no owner always. Asked for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
 as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they sink with the hull.
 
 The original's only wired hull is the Pandora (`piratezep`), whose nodes `battlement1`, `battlement2`, `battlement3`
@@ -599,14 +600,16 @@ class's own replace them. Any other value is refused.
 
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
-`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
-`keel_m`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
+`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, `keel_m`
+and `price`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
 hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
 journal classes only Imperial sets one: its `gas_bags` 9, the original hull's count, where its 420 tons
 derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
 five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
 under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
-ground. A class without it rests with its node on the ground.
+ground. A class without it rests with its node on the ground. `price` has no derivation either: the shipyard's price
+in dollars, before the career's cost scale, where it is not the size class's. Legacy sets 120000, under the Large
+Stonewall's 150000, since an Extra Large hull at 250000 would cost more than the stronger Stonewall.
 
 ### `rules.json`
 

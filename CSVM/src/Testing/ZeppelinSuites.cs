@@ -1619,14 +1619,16 @@ internal static class ZeppelinSuites
                 lab.Look(false);
                 ctx.Check(plane.Damage != null, $"the view given back, the plane can be hurt again");
                 // The plane's .70 gun fires every 0.166 s, and half that rate is every 0.332 s.
+                float start = turrets[0].RefireWindow.Max;
+                lab.PaceGuns(0f);
                 float own = turrets[0].RefireWindow.Max;
                 lab.PaceGuns(0.5f);
                 float half = turrets[0].RefireWindow.Max;
                 lab.PaceGuns(1f);
                 float full = turrets[0].RefireWindow.Max;
                 lab.PaceGuns(0f);
-                ctx.Check(turrets[0].Weapon.Id == "wep_170" && Mathf.IsEqualApprox(full, 0.166f, 1e-3f) && Mathf.IsEqualApprox(half, 2f * full) && own == turrets[0].RefireWindow.Max && own == turrets[0].Def.FireRateMax,
-                    $"its .70 turrets fire every {own:0.###} s, {half:0.###} s at half a plane's rate and {full:0.###} s at a plane's, and go back ({turrets[0].RefireWindow.Max:0.###} s)");
+                ctx.Check(turrets[0].Weapon.Id == "wep_170" && Mathf.IsEqualApprox(full, 0.166f, 1e-3f) && Mathf.IsEqualApprox(half, 2f * full) && start == full && own == turrets[0].RefireWindow.Max && own == turrets[0].Def.FireRateMax,
+                    $"its .70 turrets start at a plane's rate ({start:0.###} s), fire every {own:0.###} s at their own, {half:0.###} s at half a plane's rate and {full:0.###} s at a plane's, and go back ({turrets[0].RefireWindow.Max:0.###} s)");
                 lab.Fight(false);
                 Hold(session, hull, Abeam, 2f);
                 int spent = Shots();
@@ -1747,8 +1749,9 @@ internal static class ZeppelinSuites
             int pooled = turrets.Count(t => session.WorldRuntime!.Destructibles.All.Any(d => d.Anchor == t.Site));
             ctx.Check(Live(HullPartKind.Gasbag) == 2 && Live(HullPartKind.Engine) == 4 && Live(HullPartKind.Turret) == 6 && pooled == 6 && turrets.All(t => t.Activated && t.Team == enemy),
                 $"2 gas bags, 4 engines and 6 turrets live ({Live(HullPartKind.Gasbag)}, {Live(HullPartKind.Engine)}, {Live(HullPartKind.Turret)}), the turrets pooled ({pooled}) and awake on the enemy team {enemy} (awake {turrets.Count(t => t.Activated)}, teams {string.Join(",", turrets.Select(t => t.Team).Distinct())})");
-            ctx.Check(turrets.All(t => t.Weapon.Id == "wep_150" && t.RefireWindow == (t.Def.FireRateMin / 2f, t.Def.FireRateMax / 2f)),
-                $"each double .50 turret fires wep_150 at half its entry's refire: {string.Join(", ", turrets.Select(t => Utils.Log.Format($"{t.Weapon.Id} {t.RefireWindow.Min:0.##}-{t.RefireWindow.Max:0.##} s")))}");
+            // The saved default fires a zeppelin's gun at a plane's .50 rate, every 0.125 s, split between its two barrels.
+            ctx.Check(turrets.All(t => t.Weapon.Id == "wep_150" && Mathf.IsEqualApprox(t.RefireWindow.Min, 0.0625f, 1e-3f) && t.RefireWindow.Min == t.RefireWindow.Max),
+                $"each double .50 turret fires wep_150 at a plane's rate over its two barrels: {string.Join(", ", turrets.Select(t => Utils.Log.Format($"{t.Weapon.Id} {t.RefireWindow.Min:0.##}-{t.RefireWindow.Max:0.##} s")))}");
 
             // The nose turret, turret4 after the four engine mounts, takes the player held ahead of the bow and above it.
             var nose = turrets.FirstOrDefault(t => t.Site?.GetMeta("part").AsString() == "turret4");

@@ -580,6 +580,7 @@ internal sealed class OppositionStage
         _in.WorldRoot.AddChild(turrets);
         // The rest of the zeppelin record's team fan: its guns, which do not exist until here.
         zeppelins?.FanTeamsOntoTurrets(turrets);
+        PaceZeppelinGuns(zeppelins, spec, state.Zrdr);
         // A --zeppelin= hull is there to be fought, so its guns are awake as a career's woken hull's are.
         if (_flaggedHull != null)
             turrets.SetActivatedUnder(_flaggedHull, true);
@@ -607,9 +608,24 @@ internal sealed class OppositionStage
         return turrets;
     }
 
+    // Every zeppelin's gun turrets at the saved share of a plane gun's rate. Every plane's catalogue gives a calibre the same
+    // refire, so the human's plane serves, and co-op peers agree.
+    private static void PaceZeppelinGuns(ZeppelinRuntime? zeppelins, SessionSpec spec, ZrdrSet zrdr)
+    {
+        float share = spec.World.ZeppelinGunShare;
+        if (zeppelins == null || zeppelins.LiveCount == 0 || share <= 0f)
+            return;
+        var parts = new List<HullPart>();
+        for (int i = 0; i < zeppelins.LiveCount; i++)
+            zeppelins.CollectHullParts(i, parts);
+        var refire = PlaneStats.Load(zrdr, AircraftSpec.DefaultPlane).GunRefireSeconds;
+        int paced = TurretController.PaceAsPlaneGuns(parts.Select(p => p.Source).OfType<TurretController>().Distinct(), share, refire);
+        Log.Info("flight", $"turrets: {paced} zeppelin gun turret(s) at {share:0.##} of a plane gun's rate");
+    }
+
     /// <summary>The hull the zeppelin lab stands: what its Respawn asked for, else <c>--zeppelin-lab=</c>'s.</summary>
     internal static UI.Labs.ZeppelinLab.Choice LabZeppelin(WorldSpec world) =>
-        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, Wear: world.ZeppelinWear);
+        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, GunRate: world.ZeppelinGunShare, Wear: world.ZeppelinWear);
 
     // One placement slot per side on a ring about the grid origin, each squadron facing the centre.
     // Two sides therefore start 2 * SquadronRingRadiusM apart, which is AiModeMachine's decoded

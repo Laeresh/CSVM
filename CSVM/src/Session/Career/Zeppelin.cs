@@ -66,7 +66,7 @@ public sealed class Zeppelin
     /// deck's cap scales by it.</summary>
     public static IReadOnlyList<string> ClassesForSale =>
         ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Reserve > 0)
-            .OrderBy(c => CareerTunes.Default.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
+            .OrderBy(c => c.Price ?? CareerTunes.Default.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
             .Select(c => c.Name).ToList();
 
     /// <summary>The liveries the gang's hull may wear: its own, then every faction of the table that has paint. A faction's
@@ -179,7 +179,8 @@ public sealed class Zeppelin
     public double EngineDaysFactorAt(int level) => CareerTunes.AtLevel(Tunes.EngineDaysFactors, level) * (Base.MaxSpeed / (double)Figures.MaxSpeed);
 
     /// <summary>The shipyard's price of class <paramref name="name"/>, by its size class.</summary>
-    public int ClassPrice(string name) => Tunes.ZeppelinClassPrices[ZeppelinCatalogue.Shipped.Classes[name].SizeClass];
+    public int ClassPrice(string name) => ZeppelinCatalogue.Shipped.Classes[name] is var cls && cls.Price is { } price
+        ? (int)Math.Round(price * Tunes.CostScale, MidpointRounding.AwayFromZero) : Tunes.ZeppelinClassPrices[cls.SizeClass];
 
     /// <summary>Why <see cref="BuyClass"/> refuses <paramref name="name"/>, or null when it takes it.</summary>
     public string? ClassRefusal(string name) => name == Class ? Lines.Text("career_zeppelin.owned") : YardRefusal(ClassPrice(name));
