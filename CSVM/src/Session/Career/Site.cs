@@ -486,7 +486,7 @@ internal sealed class Site
         Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on every team hostile to its own, gunner skill {defence.GunnerSkill} scatter {Zeppelins.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
-    // The client's own broadside, where its record has one, on every hostile team at the record's scatter, and its guns.
+    // B16: the client's own broadside, where its record has one, on every hostile team at the record's scatter.
     internal void ArmClient(Node3D hull)
     {
         FindHulls(hull);
@@ -501,10 +501,7 @@ internal sealed class Site
         Zeppelins.BroadsideOnHostiles = true;
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
         bool engaged = Zeppelins.SetCannonsEngaged(_director.ClientHull.Node, true, "the " + job);
-
-        // Placement already gave the guns the client's team, so waking them needs no team change.
-        int guns = Zeppelins.WakeTurrets(_director.ClientHull.Node, "the " + job);
-        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? "its broadside engaged on every team hostile to its own" : "no broadside")}, {guns} gun(s) woken, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
+        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? "its broadside engaged on every team hostile to its own" : "no broadside")}, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
     }
 
     // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective
