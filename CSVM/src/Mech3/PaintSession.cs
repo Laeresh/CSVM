@@ -152,27 +152,34 @@ public sealed class PaintSession
         }
 
         Fold();
-        var part = Job.Planes[plane];
-        bool added = !part.Skins.ContainsKey(skin);
-        if (added)
+        var before = Job.Planes[plane];
+
+        // A copy that lists the skin, never the job's own plane: a snapshot shares that with the recovery copy and an export.
+        var part = before;
+        if (!part.Skins.ContainsKey(skin))
         {
+            part = new PaintJobPlane { Base = before.Base, Blank = before.Blank };
+            foreach (var (name, its) in before.Skins)
+            {
+                part.Skins.Add(name, its);
+            }
+
+            part.Items.AddRange(before.Items);
             var size = PaintSkinSize.Of(_sizes, skin);
             part.Skins[skin] = new PaintJobSkin(size.Width, size.Height) { Layout = size.Model?.LayoutOf(skin) };
         }
 
-        var before = Job.Planes[plane];
         Job.Planes[plane] = part.Rescaled(skin, from, scale, Job.Scale);
         try
         {
             Open(plane);
+            if (Document!.FinishedTexels > PaintJobFile.MaxPlaneTexels)
+            {
+                throw new InvalidDataException($"{skin} at {scale}x takes the plane past {PaintJobFile.MaxPlaneTexels} texels");
+            }
         }
         catch (InvalidDataException)
         {
-            if (added)
-            {
-                part.Skins.Remove(skin);
-            }
-
             Job.Planes[plane] = before;
             Open(plane);
             throw;

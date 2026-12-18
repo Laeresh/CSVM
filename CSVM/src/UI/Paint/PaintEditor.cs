@@ -458,9 +458,15 @@ public sealed partial class PaintEditor : Control
         _bench.Settle();
         bool done = Try(() => _session!.Rescale(skin, scale), "paint.not_opened");
         ShowSession();
-        if (done)
+        if (done && _session!.Document is { } document)
         {
+            // The redrawn items are the rescale's own result: an undo must not bring back the enlarged pieces.
             _bench.ItemHand.Redraw(skin);
+            document.Forget();
+            if (document.FinishedTexels > ReceivedPaint.MaxTexels)
+            {
+                _messages.Tell(Lines.Format("paint.not_shared", ReceivedPaint.MaxTexels >> 20));
+            }
         }
     }
 

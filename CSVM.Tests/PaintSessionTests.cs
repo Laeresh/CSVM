@@ -257,7 +257,9 @@ public class PaintSessionTests
     {
         var session = Started(out var store, out _);
         Assert.Throws<ArgumentException>(() => session.Rescale("tst_glass", 8));
+        var shared = session.Snapshot().Planes[Plane];
         session.Rescale(Wing, 2);
+        Assert.Empty(shared.Skins);
         Assert.True(session.Unsaved);
         session.Save();
         Assert.Equal(2, store.Load("Shark").Planes[Plane].Skins[Wing].Scale);

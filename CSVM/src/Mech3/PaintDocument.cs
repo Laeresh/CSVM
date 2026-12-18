@@ -85,7 +85,9 @@ public sealed class PaintDocument
 
     internal long HeldBytes => _undo.Concat(_redo).Sum(s => s.Bytes);
 
-    private long FinishedTexels => _skins.Values.Where(s => s.InJob).Sum(s => (long)s.Width * s.Height * (1 + s.Copies.Values.Count(c => c.Listed)));
+    /// <summary>Gets the texels of the finished skins a save lists, copies included, as the file's limit counts them.</summary>
+    internal long FinishedTexels => _skins.Where(s => s.Value.InJob || _ownScales.ContainsKey(s.Key))
+        .Sum(s => (long)s.Value.Width * s.Value.Height * (1 + s.Value.Copies.Values.Count(c => c.Listed)));
 
     // The texels of all pictures the job holds for the plane.
     private long Stored => _skins.Values.SelectMany(s => s.Copies.Values.Prepend(s)).Sum(s => s.Stored())
@@ -427,6 +429,13 @@ public sealed class PaintDocument
 
     /// <summary>Takes the last step back. Does nothing while a stroke is open.</summary>
     public IReadOnlyList<PaintChange> Undo() => Swap(_undo, _redo);
+
+    /// <summary>Ends the undo history, so no step before this point comes back.</summary>
+    public void Forget()
+    {
+        _undo.Clear();
+        _redo.Clear();
+    }
 
     public IReadOnlyList<PaintChange> Redo() => Swap(_redo, _undo);
 

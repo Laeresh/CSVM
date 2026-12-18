@@ -117,6 +117,7 @@
   "other_model": "Painted for another model: {0}",
   "original_art": "The files contain original game art.",
   "exporting": "Exporting",
+  "not_shared": "Over {0} million texels: other players see this plane in its base pattern",
   "exported": "Exported to {0} ({1:0.0} MB)",
   "not_exported": "Not exported: {0}",
   "outside": "Edit Outside",

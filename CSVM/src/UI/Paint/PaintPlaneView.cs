@@ -179,9 +179,9 @@ internal sealed partial class PaintPlaneView : PanelContainer
             return;
         }
 
+        _stage?.Hide(null);
         if (!same && session.Plane is { } plane)
         {
-            _stage?.Hide(null);
             _stage?.Show(new HangarPreviewPose(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null));
         }
 
