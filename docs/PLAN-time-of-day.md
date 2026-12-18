@@ -51,6 +51,7 @@ rain skies belong to the follow-up, which adds entries to the list this plan bui
 | 22 | The pilots' range at night | Stays at 60 % for now, knowing that career pilots notice at 10000 m by day, so 6000 m at night |
 | 23 | A scenario's night | Named on the board, with no night share and no skull: only a rolled night pays (the orchestrator's call, open to the user) |
 | 24 | Race gates on C1B and C5 | Keep their look: the floodlit floor applies over generated worlds only (the orchestrator's call, open to the user) |
+| 25 | The dome's painted clouds | Removed, they read too blurry: a biome's sky is clear where the volumetric clouds do not draw |
 
 Assumptions put to the user and not objected to: the skies, windows, lamps and gates draw in both
 graphics modes; unique contracts built on original presets stay as they are; `--stage` without `--sky`
@@ -191,8 +192,7 @@ sky also sets the rig's night from its time, since the follow-up needs it.
 
 **Landed.** `BiomeSky.Dome` reads the zone's night mark. A night dome draws a mottled moon disc 7.5 degrees across, the width of the original's moon card (decision 21),
 in a small halo at `SunDirection`, no sun glow, and stars: at most one to a cell of a cube's faces, kept off the cell
-edges, each drawn at least a pixel wide (`fwidth` of the view direction) with its light kept. Its painted clouds wear
-the haze's colour, darker on the far flank and silvered toward the moon, and hide the stars behind them. The dome marks
+edges, each drawn at least a pixel wide (`fwidth` of the view direction) with its light kept. The dome paints no clouds (decision 25). The dome marks
 the moon with `MoonCardMeta` and has no `sun` child, so Enhanced aims the light at the moon and Original lights from the
 same authored bearing. `SkyStage.BuildFlare` builds no flare over a night biome sky, so neither rig logs a gate
 disagreement.

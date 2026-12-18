@@ -39,7 +39,6 @@ public static class BiomeSky
     // The dome's shader. The horizon wears the fog's colour, so the far ground meets it unseen, under the state's blue
     // overhead. By day the sun is a glow and a disc; by night sun_dir is the moon's, a wide disc with a halo, under stars.
     // Unlit and unfogged, as a chapter's dome is.
-    // Without the volumetric pass it paints a few clouds of its own, so Original graphics has them too.
     private static readonly string DomeShader = $@"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 {SceneBuilder.AtmosphereInclude}
@@ -47,8 +46,6 @@ uniform vec3 zenith : source_color;
 uniform vec3 sun_colour : source_color;
 uniform vec3 sun_dir;
 uniform bool night;
-// Zero while the volumetric clouds do not draw, which is when the dome paints its own.
-global uniform vec4 csky_pc_ground;
 varying vec3 v_dir;
 
 float sky_hash(vec2 p) {{
@@ -63,12 +60,6 @@ float sky_noise(vec2 p, float period) {{
     f = f * f * (3.0 - 2.0 * f);
     float x0 = mod(i.x, period), x1 = mod(i.x + 1.0, period);
     return mix(mix(sky_hash(vec2(x0, i.y)), sky_hash(vec2(x1, i.y)), f.x), mix(sky_hash(vec2(x0, i.y + 1.0)), sky_hash(vec2(x1, i.y + 1.0)), f.x), f.y);
-}}
-
-// A few fair-weather heaps, 48 cells round the compass: a slow noise picks the places, a finer one shapes each heap.
-float sky_cloud(vec2 p) {{
-    float shape = 0.5 * sky_noise(p, 48.0) + 0.25 * sky_noise(p * 2.0 + vec2(0.0, 7.1), 96.0) + 0.125 * sky_noise(p * 4.0 + vec2(0.0, 3.3), 192.0) + 0.0625 * sky_noise(p * 8.0, 384.0);
-    return smoothstep(0.46, 0.56, shape) * smoothstep(0.5, 0.66, sky_noise(p / 3.0 + vec2(0.0, 11.0), 16.0));
 }}
 
 // Stars fixed to directions on a cube's faces, at most one to a cell, kept off the cell's edges. Each is drawn at least
@@ -118,23 +109,6 @@ void fragment() {{
     }} else {{
         // The glow is widest low in the haze. The disc is about a degree across.
         col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * disc);
-    }}
-    if (dot(abs(csky_pc_ground), vec4(1.0)) == 0.0) {{
-        // Placed by bearing and elevation, so no cloud slides with the eye. None stands high enough to read as a deck.
-        float bearing = atan(d.x, d.z);
-        vec2 p = vec2(bearing + PI, asin(clamp(d.y, -1.0, 1.0)) * 1.7) * (48.0 / TAU);
-        float cover = sky_cloud(p) * smoothstep(0.07, 0.12, d.y) * (1.0 - smoothstep(0.36, 0.5, d.y));
-        // Lit from above and from the sun's side: a heap is bright where it thins that way, grey on its far flank.
-        vec2 sunward = vec2(0.6 * sin(atan(sun_dir.x, sun_dir.z) - bearing), 0.4);
-        float lit = clamp(0.6 + 1.6 * (sky_cloud(p) - sky_cloud(p + sunward)), 0.0, 1.0);
-        vec3 cloud = mix(vec3(0.6, 0.65, 0.74), mix(vec3(1.0), sun_colour, 0.4), lit);
-        // By night a heap is the haze's colour, darker on its far flank, and silvered on the moon's side near it.
-        if (night) {{
-            cloud = haze * (0.7 + 0.6 * lit) + sun_colour * 0.3 * lit * pow(toward, 6.0);
-        }}
-        cloud = mix(haze, cloud, smoothstep(0.04, 0.3, d.y));
-        col = mix(col, cloud, cover * 0.9);
-        stars *= 1.0 - cover;
     }}
     col += stars;
     // From inside the valley mist the sky whitens by the mist along the ray, as the ground does. The top stays level here:

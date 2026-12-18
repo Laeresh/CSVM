@@ -58,7 +58,7 @@ author's time. A biome whose `sky.states` is empty would draw the borrowed chapt
 
 A state is night by its time, whatever its fog colour, and stays night with the volumetric clouds on. A night state's
 dome draws a moon where the sun would stand, a mottled disc 7.5 degrees across (as wide as the original's moon card),
-stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. A dusk or dawn state
+and stars; the light falls from the moon, and no lens flare draws. A dusk or dawn state
 draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's colours show; a day state and every
 chapter draw it whole. Night keeps the fog range its file authors in Enhanced graphics, where a day state's is doubled,
 and its fog colour must stay under the night key (a luminance of 0.25), every other time's over it.
@@ -96,8 +96,7 @@ weather file:
 
 A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The cloud tune is the
 biome's, the same for every state. Where the volumetric clouds do not draw (Original
-graphics, or Volumetric Clouds off), the dome paints a few scattered clouds of its own, fixed to the compass and
-kept below the zenith.
+graphics, or Volumetric Clouds off), the sky is clear: the dome draws no clouds of its own.
 
 ### A second sky in a time
 
