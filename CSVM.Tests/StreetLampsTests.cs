@@ -28,6 +28,19 @@ public class StreetLampsTests
         Check(ParallelRidgesTests.SeedOne.Value, () => ParallelRidgesTests.SeedOne.Value, "pole_lamp");
     }
 
+    /// <summary>The ground is cut to a grid about every lamp, with a corner under each. The faithful point light is read
+    /// at vertices alone, so without one a lamp lights no pool in Original graphics.</summary>
+    [Fact]
+    public void TheGroundHasACornerUnderEveryLamp()
+    {
+        var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(gz, 1, Plains);
+        var corners = gz.Meshes.SelectMany(m => m.Vertices).ToList();
+        var lamps = GeneratedSettlements.Lamps(gz.Generated!);
+        Assert.NotEmpty(lamps);
+        Assert.All(lamps, l => Assert.Contains(corners, v => MathF.Abs(v.X - l.Position.X) < 0.01f && MathF.Abs(v.Z - l.Position.Z) < 0.01f));
+    }
+
     private void Check(GeneratedWorld.Grid g, Func<GeneratedWorld.Grid> again, string model)
     {
         var objects = g.Objects.ToList();

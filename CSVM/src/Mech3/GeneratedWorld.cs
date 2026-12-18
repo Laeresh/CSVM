@@ -59,6 +59,10 @@ public static class GeneratedWorld
     // How far the gravel outline's box reads round a point: half a quad, so it reads the quads next door alone.
     internal const float YardReach = 32f;
 
+    // The grid a street lamp's ground is cut to, and how far from the lamp: past WorldLights.LampRangeMax, on the grid.
+    internal const float LampCell = 8f;
+    internal const float LampCutReach = 24f;
+
     // TUNE. Metres a coal town's waste outline draws in from a yard's, so it lies close round its works.
     internal const float WasteShrink = 8f;
 
@@ -386,11 +390,13 @@ public static class GeneratedWorld
         bool farTwins = profile.GroundEdges.FarMetres.Any(m => m > 0f);
         int firstNode = gamez.Nodes.Count, chunks = ChunksPerSide * ChunksPerSide;
         var built = new (GameZMesh Near, GameZMesh? Far, List<ClutterBuilder.TemplateTriangle> Palms)[chunks];
+        var lamps = GeneratedSettlements.Lamps(terrain);
+        var lampSpots = lamps.Select(l => new Vector2(l.Position.X, l.Position.Z)).ToArray();
         System.Threading.Tasks.Parallel.For(0, chunks, k =>
         {
             int col = k % ChunksPerSide, row = k / ChunksPerSide;
             var own = new List<ClutterBuilder.TemplateTriangle>();
-            var near = BuildChunk(terrain, col, row, palette, own, firstNode + k);
+            var near = BuildChunk(terrain, col, row, palette, own, firstNode + k, lamps: lampSpots);
             var far = farTwins ? BuildChunk(terrain, col, row, palette, new List<ClutterBuilder.TemplateTriangle>(), firstNode + k, far: true) : null;
             built[k] = (near, far, own);
         });
@@ -429,7 +435,7 @@ public static class GeneratedWorld
         var debugRow = debugModels is { Count: > 0 } names
             ? GeneratedModels.Row(names, at, 4f, terrain.HeightAt) : new List<PlacedObject>();
         // The street lamps come last, so no other object's index moves.
-        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(GeneratedSettlements.Lamps(terrain)), lit);
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(lamps), lit);
         terrain.Borrowed = donors.Textures;
         // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
         for (int k = shipped; k < gamez.Nodes.Count; k++)
@@ -1095,7 +1101,8 @@ public static class GeneratedWorld
         tiles is { Profile: not null } && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
     // A far chunk keeps the ground's kinds, fields and outlines but cuts no ledges or fine pieces and lays no edge strip.
-    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner, bool far = false)
+    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner, bool far = false,
+        Vector2[]? lamps = null)
     {
         var strip = t.Profile.BeachPalms;
         string palmTexture = strip.Texture + ".tif";
@@ -1239,6 +1246,22 @@ public static class GeneratedWorld
                     // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).SelectMany(p => Stepped(mesh, t, p)).Select(p => Steep(mesh, p)
                         ? (Piece: p, Material: palette.Rock, Ground: Ground.Rock) : (Piece: p, Material: material, Ground: ground)).ToList();
+                }
+                // A street lamp's ground is cut to a fine grid about it. The faithful point light is read at vertices alone, so
+                // a lamp lights a pool only where corners stand inside its reach. Cut before the outline and the lot's field are
+                // told apart, so each piece takes its own ground.
+                foreach (var lamp in lamps?.Where(l => l.X > origin.X - LampCutReach && l.X < origin.X + MeshMetres + LampCutReach
+                    && l.Y > origin.Z - LampCutReach && l.Y < origin.Z + MeshMetres + LampCutReach) ?? Enumerable.Empty<Vector2>())
+                {
+                    bool Lit(int[] q) => q.Max(c => mesh.Vertices[c].X) > lamp.X - LampCutReach && q.Min(c => mesh.Vertices[c].X) < lamp.X + LampCutReach
+                        && q.Max(c => mesh.Vertices[c].Z) > lamp.Y - LampCutReach && q.Min(c => mesh.Vertices[c].Z) < lamp.Y + LampCutReach;
+                    var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                    int span = (int)(LampCutReach / LampCell);
+                    foreach (var line in Enumerable.Range(-span, (2 * span) + 1).SelectMany(k => new Func<Vector3, float>[] { v => v.X - lamp.X - (k * LampCell), v => v.Z - lamp.Y - (k * LampCell) }))
+                    {
+                        cut = cut.SelectMany(p => Lit(p.Piece) ? CutBy(mesh, p.Piece, line).Select(q => (Piece: q, p.Material, p.Ground)) : new[] { p }).ToList();
+                    }
+                    pieces = cut;
                 }
                 // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
                 bool runIn = palette.Fields != null && t.RunIn(qx, qz) != null;

@@ -346,7 +346,9 @@ and in a coal town a `pole_lamp` 3 m before the company store and the church and
 pair of houses in a row (`GeneratedCoalTowns.Lamps`). A lamp keeps off models, water, pads, paving, tracks,
 the rail's middle by 8 m, lanes and a camp strip's approach. `GeneratedWorld.Apply` builds the lamps after
 every other object and never adds them to `Grid.Objects`, so no seeded draw, model index, career site or
-map entry moves. The posts stand by day too.
+map entry moves. The posts stand by day too. The ground within 24 m of a lamp is cut to an 8 m grid with a corner
+under the lamp (`GeneratedWorld.LampCell`, `LampCutReach`), before the outline and the lot's field are told apart:
+Original graphics reads a point light at the ground's corners alone, and on the Plains' wide pieces no lamp lit a pool.
 
 At dusk and night (`Builder.Lit`, renamed from `LitWindows`) each lamp gets `pm_lamp` under `pm_healthy`: a
 self-lit prism over its lantern or bulb and a glow point at its middle. The plan's glow sprite alone does not
