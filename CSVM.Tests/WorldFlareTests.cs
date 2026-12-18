@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using CSVM.Display;
 using CSVM.Launch;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -157,6 +158,19 @@ public class WorldFlareTests
             {
                 Assert.True(WorldFlareRig.LookGain(i, enhanced: true) > 1f);
             }
+        }
+    }
+
+    [Fact]
+    public void TheCoreDrawsUnderTheCloudSlabAndEachRingOverTheRainUnderTheWhiteout()
+    {
+        Assert.True(WorldFlareRig.PriorityOf(0) < HeadLockedQuads.CloudSlabPriority);
+        int whiteout = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.Whiteout);
+        for (int i = 1; i < WorldFlareRig.Elements.Count; i++)
+        {
+            Assert.True(WorldFlareRig.PriorityOf(i) > HeadLockedQuads.RainOverSlabPriority);
+            Assert.True(WorldFlareRig.PriorityOf(i) > WorldFlareRig.PriorityOf(i - 1));
+            Assert.True(WorldFlareRig.PriorityOf(i) < whiteout);
         }
     }
 }

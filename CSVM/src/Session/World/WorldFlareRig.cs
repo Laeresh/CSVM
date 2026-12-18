@@ -14,8 +14,9 @@ namespace CSVM.Session.World;
 /// quads at sky distance, on the great circle from the sun to the view's forward direction.
 /// The law is <see cref="LensFlareRig"/>'s carried into angles, so in a flat pane each element
 /// lands on the screen rig's pixel at its size. The core is depth-tested, so a ridge
-/// or an aircraft covers it gradually; the rings ignore everything past the seat. Every stereo and
-/// every flat Enhanced session draws this rig; flat Original keeps the screen rig.
+/// or an aircraft covers it gradually; the rings ignore all past the seat, clouds included
+/// (<see cref="PriorityOf"/>). Every stereo and every flat Enhanced session draws this rig; flat
+/// Original keeps the screen rig.
 /// Entry: docs/architecture/Session.md.</summary>
 public sealed class WorldFlareRig
 {
@@ -110,6 +111,11 @@ public sealed class WorldFlareRig
     /// <see cref="RefHeight"/> frame whose half height is <paramref name="tanHalfV"/>.</summary>
     public static float HalfSize(float diaPx, float tanHalfV) => diaPx / RefHeight * tanHalfV;
 
+    /// <summary>Element <paramref name="index"/>'s draw order: the core under the cloud slab, the
+    /// rings past it and the rain.</summary>
+    public static int PriorityOf(int index)
+        => index == 0 ? HeadLockedQuads.WorldFlarePriority : HeadLockedQuads.FlareRingPriority + index - 1;
+
     /// <summary>The visual layer <paramref name="rig"/>'s flare quads are drawn on, which that pane's
     /// camera alone draws and no picture camera does (<see cref="SplitScreen.WorldFlareLayer"/>).</summary>
     public static uint LayerOf(PlayerRig rig) => SplitScreen.WorldFlareLayer(rig.Index);
@@ -185,7 +191,7 @@ public sealed class WorldFlareRig
                 var material = new ShaderMaterial
                 {
                     Shader = i == 0 ? core : ring,
-                    RenderPriority = HeadLockedQuads.WorldFlarePriority + i,
+                    RenderPriority = PriorityOf(i),
                 };
                 material.SetShaderParameter("flare_tex", tex);
                 material.SetShaderParameter("frac", Elements[i].Frac);
@@ -331,14 +337,20 @@ public sealed class WorldFlareRig
     // One element quad, in view space at depth_m. The canvas adds the texture's bytes to the
     // picture's. So the add is made in gamma space over the opaque picture, and the linear blend
     // takes the difference it makes. Rings skip pixels nearer than the seat clearance, and in stereo
-    // the interior's stencil mark too, which covers its wings past that clearance.
+    // the interior's stencil mark too, which covers its wings past that clearance. A ring dims by
+    // the cloud slab toward the sun, not at its own pixel: it is in the lens, not the sky.
     private static string ElementShader(bool ring, bool stereo)
     {
         var inv = CultureInfo.InvariantCulture;
         string seatUniforms = ring ? $$"""
             uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
             const float SEAT_CLEAR_M = {{HeadLockedQuads.SeatClearanceM.ToString("0.0###", inv)}};
+            {{Effects.MultiMeshEmitterRenderer.VeilDecl}}
+            // The slab's live tune; z is far_m, how far its march reaches.
+            global uniform vec4 csky_pc_trace_look;
             """ : "";
+        // The rings draw over the slab, so they take its transmittance toward the sun as far as it marches, one value per quad.
+        string veilSet = ring ? "v_veil = csky_pc_veil_at(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + sun_dir * csky_pc_trace_look.z);" : "";
         string seatDiscard = ring ? """
                 float raw = texture(depth_texture, SCREEN_UV).r;
                 vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
@@ -365,13 +377,14 @@ public sealed class WorldFlareRig
                 vec2 t = s.xy / max(-s.z, 1e-4);
                 vec2 c = t * (1.0 - frac) + VERTEX.xy * half_size;
                 POSITION = PROJECTION_MATRIX * vec4(c * depth_m, -depth_m, 1.0);
+                {{veilSet}}
             }
 
             void fragment() {
             {{seatDiscard}}
                 vec4 tex = texture(flare_tex, UV);
                 vec3 dst_l = clamp(texture(screen_texture, SCREEN_UV).rgb, 0.0, 1.0);
-                vec3 out_l = csky_srgb_to_linear(csky_linear_to_srgb(dst_l) + tex.rgb * tex.a * gain);
+                vec3 out_l = csky_srgb_to_linear(csky_linear_to_srgb(dst_l) + tex.rgb * tex.a * gain{{(ring ? " * v_veil" : "")}});
                 ALBEDO = max(out_l - dst_l, vec3(0.0));
                 ALPHA = 1.0;
             }

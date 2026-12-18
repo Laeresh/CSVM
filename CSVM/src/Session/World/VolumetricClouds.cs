@@ -1474,6 +1474,9 @@ internal sealed partial class VolumetricClouds : Node3D
         _material.SetShaderParameter("frame_offset", frameOffset);
         _march.SetShaderParameter("frame_offset", frameOffset);
         _material.SetShaderParameter(PointLightsParam, CloudGlowSetting.Drawn ? WorldLights.RankedHead : 0);
+        // Published with the march off too: the flare's rings read the slab's reach from it in a headset.
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
+            new Vector4(SlabFloat("amb_gain"), SlabFloat("haze_near_m"), SlabFloat("far_m"), SlabFloat("cloud_fog")));
         if (!on)
         {
             RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, Vector4.Zero);
@@ -1500,8 +1503,6 @@ internal sealed partial class VolumetricClouds : Node3D
         var sun = SlabColour("sun_rgb");
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAmbParam, new Vector4(ambTop.X, ambTop.Y, ambTop.Z, SlabFloat("amb_fog_mix")));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceSunParam, new Vector4(sun.X, sun.Y, sun.Z, SlabFloat("sun_gain")));
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
-            new Vector4(SlabFloat("amb_gain"), SlabFloat("haze_near_m"), SlabFloat("far_m"), SlabFloat("cloud_fog")));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceShaftParam,
             new Vector4(SlabFloat("shaft_gain"), SlabFloat("shaft_far_m"), SlabFloat("shaft_scale"), 0f));
     }
