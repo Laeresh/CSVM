@@ -111,8 +111,8 @@ split (`CREATE_STANDALONE` present and zero means carried, looked up by `TITLE` 
 `NAME` is a BALLISTICS id, the arcs, the attack and bored duty-cycle windows, and `SOUNDS.CANNON`. It
 tolerates the eight engine-accepted keys nothing authors, and `FindByTitle` mirrors the engine's
 lookup, where a titleless entry matches unconditionally. `TeamId` carries the decoded loader default.
-Schema: [../formats/turrets.md](../formats/turrets.md); the team space:
-[../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
+`ScaleDetection` shortens a session copy's `DetectionRange`s on a career night (`CareerDirector.SightOf`).
+Schema: [../formats/turrets.md](../formats/turrets.md); teams: [../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
 
 ## src/Flight/Weapons/TurretController.cs
 One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehicle def's

@@ -67,7 +67,7 @@ The patrol pick sets what the flight flies before it engages: **ring** (a plane 
 entry, or a later wave with no entry flies in and circles the centre, at its **Ring** radius, 800 m unless
 changed), **no patrol** (it flies at the
 action), or a world net by its chart label (**N1**, **N2**, ...). With the pick open, the net under the pointer is drawn on the chart in yellow, whether or not **Show nets** is on. A flight with a patrol shows **engage**
-(how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed) and **leash**
+(how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed, 1200 m on a career night) and **leash**
 (how far from its patrol it chases before it turns back, 3000 m unless changed).
 **+ Flight** adds a flight and **X** beside its line removes it.
 

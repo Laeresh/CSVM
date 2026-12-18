@@ -389,7 +389,7 @@ internal sealed class GangFlight
 
             // Instant Action's wingmen and every career enemy fly these. On the airframe's 1200 m return
             // range a freed wingman broke off a live chase.
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null)
             {
                 pilot.Gunner.PrimaryTargetName = "player";
@@ -464,7 +464,7 @@ internal sealed class GangFlight
         if (ai.Pilot is { } pilot)
         {
             pilot.Escort = null;
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null && Rigs.Count > 0 && Rigs[0].Controller is { } captain)
             {
                 pilot.Gunner.PrimaryTargetName = "player";
