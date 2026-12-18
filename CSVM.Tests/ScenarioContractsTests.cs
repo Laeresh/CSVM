@@ -312,7 +312,7 @@ public class ScenarioContractsTests
             Folder(root, "night", night);
             Open(root);
             var board = new ContractBoard(CareerPorts.Of("bluefield")!);
-            board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
             var offer = board.Offers.Single(c => c.Unique);
             var m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
             Assert.Equal(BiomeProfile.SkyTime.Night, m.Time);
@@ -334,7 +334,7 @@ public class ScenarioContractsTests
             Folder(root, "night", night.Replace(", \"time\": \"night\"", string.Empty, StringComparison.Ordinal));
             Open(root);
             board = new ContractBoard(CareerPorts.Of("bluefield")!);
-            board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
             Assert.Equal(BiomeProfile.SkyTime.Day, ContractModifiers.Roll(board.Offers.Single(c => c.Unique), CareerWeather.None, Tunes).Time);
         }
         finally
