@@ -327,10 +327,10 @@ public sealed class GltfExporter
         }
     }
 
-    /// <summary>Convert one mesh instance for export: every surface skinned with one of the
-    /// world/plane <c>ShaderMaterial</c>s is re-emitted with reversed triangle winding and takes a
-    /// <see cref="StandardMaterial3D"/> glTF can serialize. A surface skinned with a plain
-    /// <see cref="BaseMaterial3D"/> was built to Godot's own convention and is left alone.
+    /// <summary>Convert one mesh instance for export. A surface skinned with a world/plane
+    /// <c>ShaderMaterial</c> is re-emitted with reversed winding and a glTF-ready
+    /// <see cref="StandardMaterial3D"/>. A surface skinned with a plain
+    /// <see cref="BaseMaterial3D"/> was built to Godot's own convention and keeps both.
     /// ⚠ Never trade the reversal for two-sided materials: glTF has no winding switch, and
     /// disabling culling hides an inside-out export behind z-fighting (docs/formats/gotchas.md).</summary>
     private static void ConvertMesh(MeshInstance3D instance)
@@ -344,10 +344,7 @@ public sealed class GltfExporter
             skins[i] = instance.GetActiveMaterial(i) as ShaderMaterial;
             reversed[i] = skins[i] != null;
         }
-        if (Array.IndexOf(reversed, true) >= 0)
-        {
-            instance.Mesh = Reversed(source, reversed);
-        }
+        instance.Mesh = Reversed(source, reversed);
         for (int i = 0; i < surfaces; i++)
         {
             if (skins[i] is not { } shader)
@@ -382,8 +379,8 @@ public sealed class GltfExporter
 
     // Re-emit `source` as a fresh mesh with the triangle winding of every surface flagged in
     // `reverse` flipped, carrying each surface's own material across. A surface that cannot be
-    // flipped (not a triangle list, or unindexed) is emitted untouched and its flag cleared, so the
-    // caller can fall back to a two-sided skin for it.
+    // flipped (not a triangle list, or unindexed) is emitted unflipped with its flag cleared. The
+    // caller falls back to a two-sided skin for it. Every triangle surface leaves welded.
     private static ArrayMesh Reversed(Mesh source, bool[] reverse)
     {
         var result = new ArrayMesh();
@@ -417,10 +414,25 @@ public sealed class GltfExporter
             {
                 reverse[i] = false;
             }
+            if (primitive == Mesh.PrimitiveType.Triangles)
+            {
+                arrays = Welded(arrays);
+            }
             result.AddSurfaceFromArrays(primitive, arrays);
             result.SurfaceSetMaterial(i, source.SurfaceGetMaterial(i));
         }
         return result;
+    }
+
+    // Merges the vertices whose every attribute matches. Index() skips a surface that already has
+    // an index list, so the surface is expanded first.
+    private static Godot.Collections.Array Welded(Godot.Collections.Array arrays)
+    {
+        var st = new SurfaceTool();
+        st.CreateFromArrays(arrays);
+        st.Deindex();
+        st.Index();
+        return st.CommitToArrays();
     }
 
     // Force the path to a glTF extension the writer recognizes: keep an explicit

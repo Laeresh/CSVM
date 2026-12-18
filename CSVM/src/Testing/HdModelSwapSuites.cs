@@ -236,7 +236,7 @@ internal static class HdModelSwapSuites
         + "belts and zones as without the pack, and a pack holding only an exterior node replaces no interior node. "
         + "A bare file named like the interior node replaces nothing in the interior while a bare exterior file still reaches the airframe. "
         + "The aircraft export writes cockpit1.glb beside the airframe file, root cockpit1 at identity, and leaves the interior "
-        + "out of the airframe file; put unedited into a pack it replaces every meshed interior node with the original's vertex "
+        + "out of the airframe file; put unedited into a pack it replaces every meshed interior node with the original's triangle "
         + "count, bounds in the node's frame, texture names, unlit surfaces and each textured surface's draw priority")]
     internal static void CockpitInteriorSwap(TestContext ctx)
     {
@@ -456,17 +456,17 @@ internal static class HdModelSwapSuites
                 }
 
                 replaced++;
-                if (VertexCount(a) != VertexCount(b) || !a.GetAabb().IsEqualApprox(b.GetAabb())
+                if (TriangleCount(a) != TriangleCount(b) || !a.GetAabb().IsEqualApprox(b.GetAabb())
                     || !TextureNames(a).SetEquals(TextureNames(b)) || Biases(a) != Biases(b))
                 {
-                    wrong.Add($"{AnimRuntime.NameOf(original)}#{index} verts={VertexCount(a)}/{VertexCount(b)} aabb={a.GetAabb()}/{b.GetAabb()} textures={string.Join(",", TextureNames(a))}/{string.Join(",", TextureNames(b))} bias={Biases(a)}/{Biases(b)}");
+                    wrong.Add($"{AnimRuntime.NameOf(original)}#{index} triangles={TriangleCount(a)}/{TriangleCount(b)} aabb={a.GetAabb()}/{b.GetAabb()} textures={string.Join(",", TextureNames(a))}/{string.Join(",", TextureNames(b))} bias={Biases(a)}/{Biases(b)}");
                 }
             }
 
             ctx.Check(meshed.Count > 0 && replaced == meshed.Count,
                 $"the round trip replaces every meshed interior node replaced={replaced}/{meshed.Count}");
             ctx.Check(wrong.Count == 0,
-                $"each replaced interior node keeps its vertex count, bounds in its frame, texture names, unlit surfaces and surface draw priorities; differing:{string.Join("; ", wrong.Take(8))}");
+                $"each replaced interior node keeps its triangle count, bounds in its frame, texture names, unlit surfaces and surface draw priorities; differing:{string.Join("; ", wrong.Take(8))}");
         }
         finally
         {
@@ -712,8 +712,8 @@ internal static class HdModelSwapSuites
             .Select(mesh.SurfaceGetMaterial).OfType<ShaderMaterial>().Where(m => !string.IsNullOrEmpty(m.ResourceName))
             .Select(m => m.GetShaderParameter("depth_bias").AsSingle().ToString("0.#####", CultureInfo.InvariantCulture)));
 
-    private static int VertexCount(ArrayMesh mesh) =>
-        Enumerable.Range(0, mesh.GetSurfaceCount()).Sum(i => mesh.SurfaceGetArrayLen(i));
+    // Triangles, not vertices: the export welds shared corners.
+    private static int TriangleCount(ArrayMesh mesh) => mesh.GetFaces().Length / 3;
 
     // Each surface's texture, as an export names its material and a pack maps it back, and whether it
     // draws unlit.

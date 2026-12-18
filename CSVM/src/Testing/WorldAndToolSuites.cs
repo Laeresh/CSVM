@@ -140,6 +140,20 @@ internal static class WorldAndToolSuites
                 ctx.Check(exported * box > 0, $"re-imported plane is wound outward ({exported:0.###e+0})");
                 int culled = scene == null ? 0 : CountMeshesWithCullMode(scene, BaseMaterial3D.CullModeEnum.Back);
                 ctx.Check(culled >= 1, $"re-imported single-sided meshes count={culled}");
+
+                // The builder writes three vertices per triangle; the export welds them, so a
+                // plane's shared corners leave fewer vertices than triangle corners.
+                long vertices = 0, corners = 0;
+                foreach (var node in scene?.FindChildren("*", nameof(MeshInstance3D), true, false) ?? new())
+                {
+                    var mesh = ((MeshInstance3D)node).Mesh;
+                    for (int s = 0; s < (mesh?.GetSurfaceCount() ?? 0); s++)
+                    {
+                        vertices += mesh!.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+                    }
+                    corners += mesh?.GetFaces().Length ?? 0;
+                }
+                ctx.Check(corners > 0 && vertices < corners, $"re-imported vertices are welded vertices={vertices} corners={corners}");
                 scene?.Free();
             }
         }
