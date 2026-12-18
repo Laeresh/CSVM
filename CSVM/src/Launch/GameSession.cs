@@ -3012,7 +3012,7 @@ public partial class GameSession : Node3D
             {
                 // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
                 // cuts and the run cues wait for the roster, which seats every run.
-                courseVisuals = CourseVisuals.Build(course);
+                courseVisuals = CourseVisuals.Build(course, litFloor: CourseVisuals.LitFloor(_spec.World.SkyTime));
                 _worldRoot!.AddChild(courseVisuals);
             }
 

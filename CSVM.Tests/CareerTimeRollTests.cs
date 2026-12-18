@@ -153,8 +153,52 @@ public class CareerTimeRollTests
         Assert.All(unique, c => Assert.Equal(BiomeProfile.SkyTime.Day, SessionSpec.FromCareer(cli, c.Chapter, CareerSorties.SortieOf(c, 0), new[] { "player_bhawk" }).World.SkyTime));
     }
 
-    private static IEnumerable<Contract> Contracts(string chapter, string? biome) =>
-        Enumerable.Range(1, Seeds).Select(s => new Contract(1, JobType.Patrol, EmployerKind.Broker, 3, 2000, 1, 5, (ulong)s, chapter,
+    [Fact]
+    public void AnAirRace_RollsTheContractsTime_AndPaysNothingForIt()
+    {
+        var races = Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia", JobType.AirRace).ToList();
+        var rolls = races.Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).ToList();
+        foreach (var (time, chance) in Tunes.TimeChances)
+        {
+            Assert.InRange(rolls.Count(r => r.m.Time == time) / (double)Seeds, chance - 0.03, chance + 0.03);
+        }
+
+        // The one roll contracts use, so a sky added to a time moves no race's time either.
+        Assert.All(rolls, r => Assert.Equal(ContractModifiers.SkyOf(r.c, Tunes), r.m.Sky));
+        Assert.All(rolls, r => Assert.Equal((r.c.Fee, r.c.Threat, false), (r.m.Fee(r.c.Fee, Tunes), r.m.Threat(r.c.Threat, CareerTunes.RevealAll, Tunes), r.m.RolledNight)));
+        Assert.All(rolls, r => Assert.True(r.m.Weather == null && !r.m.Ambush && r.m.Bonuses.Count == 0));
+    }
+
+    [Fact]
+    public void TheBoardsSky_IsTheSkyARaceFlies_ByTheSoloPlayerAndACoopGuest()
+    {
+        var cli = SessionSpec.Parse(Array.Empty<string>());
+        var build = new CustomPlaneDef { Name = "Guest Plane", Airframe = 5, Engine = 1 };
+        var times = new HashSet<BiomeProfile.SkyTime?>();
+        using var courses = GeneratedRaceCourses.With(new[] { ("appalachia-1", "Ridge_Run") });
+        foreach (var race in Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia", JobType.AirRace).Take(200))
+        {
+            var board = ContractModifiers.Roll(race, Committed, Tunes).Sky;
+            var wing = CareerSorties.SortieOf(race, 1) with
+            {
+                Seats = new[] { new CareerSeatSpec(0, build, new int[9], 0, null), new CareerSeatSpec(1, build, new int[9], 0, null, Guest: 1) },
+            };
+            var solo = CareerSorties.RaceSpec(cli, race, "player_bhawk", null, null, Tunes, wing.Seats).WithCareerRace(true, wing.Sky);
+            var word = CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(CareerSorties.ChapterOf(race), null, wing)))!;
+            var guest = CareerCoop.GuestSpec(cli, word, 1)!;
+            Assert.Equal(board, solo.World.SkyState);
+            Assert.Equal(board, guest.World.SkyState);
+            times.Add(solo.World.SkyTime);
+        }
+
+        Assert.Equal(4, times.Count);
+
+        // A race outside the career rolls nothing and flies by day.
+        Assert.Equal(BiomeProfile.SkyTime.Day, SessionSpec.Parse(new[] { "--stunt", "--stage=generated:appalachia,1" }).World.SkyTime);
+    }
+
+    private static IEnumerable<Contract> Contracts(string chapter, string? biome, JobType job = JobType.Patrol) =>
+        Enumerable.Range(1, Seeds).Select(s => new Contract(1, job, EmployerKind.Broker, 3, 2000, 1, 5, (ulong)s, chapter,
             Generated: biome == null ? null : new GeneratedStage(biome, 1, false)));
 
     private static BiomeProfile.SkyTune Sky(params (string Name, BiomeProfile.SkyTime Time)[] states) =>
