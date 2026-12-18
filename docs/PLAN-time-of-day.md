@@ -57,6 +57,8 @@ flies by day.
 | 1 | Career contracts already carry a time of day (#493's text) | `ContractModifiers.Roll` copies a fixed flag per chapter from `career_weather.json`, true for C1B and C5 alone. Nothing is rolled |
 | 2 | The weather line on a generated port's board is what the sortie flies | At Bluefield the sortie flies the biome's own state (`SkyStage.BuildWeather`), while the board and the fee use C2's rolled weather |
 | 3 | Smuggling runs have watchers that see by distance | `Site.StepCeiling` raises an alert from height over the ground alone. Decision 16 does not touch it |
+| 4 | A career pilot attacks inside 2000 m (C14) | `InstantActionRuntime.ApplyActorVolumes` sets every career enemy's, rebel's, third party's and wingman's volumes to 10000 m over the airframe's 2000 m, so a career night gives them 6000 m. The 2000 m holds for an allied third party, a camera escort and a scenario flight's default engage |
+| 5 | A recon's enemies notice the player by attack range (C14) | A recon net wakes on `CareerTunes.ReconNetWake` from its centre (`Opposition.StepNets`), independent of sight |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy.
@@ -107,7 +109,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ The time roll, the board line and the night pay
 12. ☐ Air races at any time, with floodlit gates
 13. ☐ A time choice in the scenario editor
-14. ☐ Shorter AI, turret and flak ranges on a career night
+14. ☑ Shorter AI, turret and flak ranges on a career night
 15. ☐ Documentation and closing #493
 
 ## Dependency and parallelism notes
@@ -607,7 +609,32 @@ time is refused with a reason. One flight from the editor at night.
 **⚠ Traps.** A scenario offer is withdrawn when its file's hash changes, so an old file must not be
 rewritten on load. Add no sentence explaining the control.
 
-## C14 ☐ Shorter AI, turret and flak ranges on a career night
+## C14 ☑ Shorter AI, turret and flak ranges on a career night
+
+**Landed.** `CareerDirector.SightOf(spec)` is the one source of the factor: `CareerTunes.NightSight` (0.6) for a
+career sortie whose generated world flies a `SkyTime.Night` sky or whose chapter is a night world in
+`career_weather.json` (C1B, C5), and 1 for a day, dawn or dusk career sortie, a career air race and every other mode.
+A co-op guest computes it from the same spec fields, so it matches its host. Scaled on a career night: the career's
+pilots' attack range (`InstantActionRuntime.ApplyActorVolumes`, 10000 m to 6000 m) for enemies, rebels, third parties
+and wingmen (`Opposition`, `GangFlight`); an airframe's 2000 m attack range from `AiFlightAssembler.ApplyRanges` to
+1200 m (`FlightRosterInputs.Sight`), which an allied third party or camera escort keeps; a scenario flight's default
+engage range, 2000 m to 1200 m (`Opposition.EngageOf`), while an engage the author wrote stands; and the session's one
+`TurretDefs` copy (`TurretDefs.ScaleDetection`), read by every carried, emplaced, zeppelin-mounted and flak gun of both
+sides. Unscaled, as distances that are not noticing a target: activation and return ranges, the escort and cover
+leashes, a scenario's leash, a recon net's wake distance and tether, the zeppelin broadside's firing range, the
+smuggling watchers (height only) and the career's staging distances.
+
+Every career job at night still meets its enemies. `CareerNightSightTests` generates each job Appalachia flies over
+twelve seeds: every non-raid job's enemies wait within 6000 m of the gang's start, waypoints, centre, targets, hulls or
+pickup (patrol 3946 m, strike 3600 m, bounty 4674 m, duel 1000 m, zeppelin assault and cargo raid 3600 m, smuggling
+3494 m, train attack 3600 m), and a raid's raiders (defence, client defence, escort, ground defence, rescue, train
+defence) fly in on the centre the gang defends. A recon net wakes on its own 1000 m (500 m low) from its centre, so
+the recon trap does not apply. A scenario and an event sortie take the factor from the spec as any sortie does.
+
+**Verified.** The agent's runs: the career, AI, turret, scenario, roster and flak unit classes (2065 tests), 28 career,
+Instant Action, turret and AI suites with the new `career-night-sight`, and `-Quick` (2175 units, 14 engine suites).
+
+**Original approach (kept for reference).**
 
 **Goal.** In a career sortie at night, both sides notice targets at 60 % of their range.
 

@@ -150,6 +150,10 @@ internal sealed class Opposition
         Edges = route.Edges,
     };
 
+    /// <summary>A leashed plane's engage range: the one its scenario's author wrote, else <see cref="Scenario.DefaultEngage"/> times the
+    /// sortie's <paramref name="sight"/>.</summary>
+    internal static float EngageOf(EnemyFlight flight, float sight) => flight.Engage > 0f ? flight.Engage : Scenario.DefaultEngage * sight;
+
     /// <summary>How far <paramref name="at"/> stands from <paramref name="net"/>'s nearest node or edge, measured flat.</summary>
     internal static float OffNet(AiNet net, Vector3 at)
     {
@@ -667,10 +671,10 @@ internal sealed class Opposition
 
         if (leashed)
         {
-            _leashes[ai] = new Leash(patrol!, flight.Engage, flight.Leash);
+            _leashes[ai] = new Leash(patrol!, EngageOf(flight, _director.Sight), flight.Leash);
         }
 
-        InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+        InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
         // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
         int? accent = ace == null ? null
             : InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
@@ -719,7 +723,7 @@ internal sealed class Opposition
             pilot.Gunner.PrimaryTargetName = "player";
         }
 
-        InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+        InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
         inputs.RegisterVoice(ai, null, skills?.Talker, skills?.Constitution);
         ai.Downed += (_, _) =>
         {
@@ -759,7 +763,7 @@ internal sealed class Opposition
         }
         else
         {
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
         }
 
         inputs.RegisterVoice(ai, null, rating, rating);

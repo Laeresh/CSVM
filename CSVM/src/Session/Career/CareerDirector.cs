@@ -151,6 +151,8 @@ public sealed class CareerDirector
     // The gang hull's lowest collision point, which every guest's slot stands below.
     private float _hullFloor = float.PositiveInfinity;
 
+    private float? _sight;
+
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
     internal CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
@@ -315,6 +317,9 @@ public sealed class CareerDirector
 
     /// <summary>The career's tunes as far as the flight reads them (<see cref="TunesOf"/>).</summary>
     internal CareerTunes Tunes { get; }
+
+    /// <summary>The sortie's <see cref="SightOf"/>, read once its actors spawn; the unit tests' directors never read it.</summary>
+    internal float Sight => _sight ??= SightOf(_session);
 
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
@@ -613,6 +618,22 @@ public sealed class CareerDirector
         PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true,
         Ironman = spec.World.CareerSortie?.Ironman ?? false,
     });
+
+    /// <summary>The share of their ranges every pilot, turret and flak gun of <paramref name="spec"/>'s sortie notices a target at:
+    /// <see cref="CareerTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
+    /// chapter the world's own night (<see cref="CareerWeather.Night"/>). An air race and every other mode keep 1.</summary>
+    internal static float SightOf(SessionSpec spec, CareerWeather? weather = null)
+    {
+        if (!spec.World.Career || spec.World.CareerRace != null)
+        {
+            return 1f;
+        }
+
+        bool night = spec.World.GeneratedSeed != null
+            ? spec.World.SkyTime == BiomeProfile.SkyTime.Night
+            : (weather ?? CareerWeather.Load()).Night(spec.World.Chapter);
+        return night ? TunesOf(spec).NightSight : 1f;
+    }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.

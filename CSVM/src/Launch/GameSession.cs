@@ -488,6 +488,9 @@ public partial class GameSession : Node3D
     /// <summary>The mission's zeppelins, null in a flight that runs none.</summary>
     internal ZeppelinRuntime? ZeppelinHulls => _zeppelins;
 
+    /// <summary>The world's standalone guns, flak and hull guns among them, empty in a flight that builds none.</summary>
+    internal IReadOnlyList<TurretController> Emplacements => _turretEmplacements?.Emplacements ?? Array.Empty<TurretController>();
+
     /// <summary>The session's shared round pool. Read by the suites.</summary>
     internal ProjectilePool? Projectiles => _projectiles;
 
@@ -2396,6 +2399,13 @@ public partial class GameSession : Node3D
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);
+            // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
+            float sight = CareerDirector.SightOf(_spec);
+            turretDefs.ScaleDetection(sight);
+            if (sight != 1f)
+            {
+                Log.Info("core", $"career: a night sortie, every pilot, turret and flak gun notices a target at {sight * 100f:0} % of its range");
+            }
         }
         catch (Exception e)
         {
