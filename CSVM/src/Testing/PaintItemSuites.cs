@@ -22,7 +22,7 @@ internal static class PaintItemSuites
         "images, texts and shapes placed in the paint editor stay items: the mouse moves, turns, resizes and mirrors one by its handles "
         + "across fuselage and wing, with Shift in its proportions, the list mirrors, reorders, duplicates, deletes and "
         + "flattens, and each is one undo step whose undo and redo give the same texels. Flattening changes none. A save, the recovery copy and the flown job keep the drawing "
-        + "without the font. A dropped or pasted picture comes in, and a damaged or huge one is refused")]
+        + "without the font. A text's texture picked at 8x is drawn again on the finer grid. A dropped or pasted picture comes in, and a damaged or huge one is refused")]
     internal static void Items(TestContext ctx) => PaintToolSuites.Open(ctx, Suite, 2, flat =>
     {
         var hand = new PaintPlaneSuites.PlaneHand(flat);
@@ -31,6 +31,7 @@ internal static class PaintItemSuites
         CheckImage(ctx, hand, file);
         CheckMirrored(ctx, hand);
         CheckText(ctx, hand);
+        CheckFiner(ctx, hand);
         CheckList(ctx, hand);
         CheckKept(ctx, hand, root);
         CheckRefused(ctx, hand, root, file);
@@ -263,6 +264,31 @@ internal static class PaintItemSuites
         hand.Flat.Key(Key.Enter);
         hand.Flat.Key(Key.Enter);
         ctx.Check(bench.ItemHand.Picked == null && hand.Flat.Editor.Dialog == null, $"Enter leaves the words and lets the item go");
+    }
+
+    // The text's texture picked at 8x: the skin doubles, its paint stays, and the text is drawn again on the finer grid.
+    private static void CheckFiner(TestContext ctx, PaintPlaneSuites.PlaneHand hand)
+    {
+        var bench = hand.Bench;
+        bench.Settle();
+        if (hand.Document.Items.LastOrDefault(i => PaintPlacing.Read(i) is { Kind: PaintItemKind.Text }) is not { } text)
+        {
+            ctx.Check(false, $"a text to paint finer");
+            return;
+        }
+
+        string skin = text.Drawn[0].Skin;
+        int was = hand.Document.ScaleOf(skin), wide = hand.Document.Finished(new PaintTarget(skin)).Width;
+        var piece = text.Drawn[0].Image;
+        bench.Skins.Pick(skin);
+        bench.Skins.Size.Selected = 3;
+        bench.Skins.Size.EmitSignal(OptionButton.SignalName.ItemSelected, 3);
+        bench.Settle();
+        hand.Step();
+        var now = hand.Document.Items.LastOrDefault(i => PaintPlacing.Read(i) is { Kind: PaintItemKind.Text })?.Drawn.FirstOrDefault(d => d.Skin == skin)?.Image;
+        ctx.Check(hand.Document.ScaleOf(skin) == 8 && hand.Document.Finished(new PaintTarget(skin)).Width == wide * 8 / was, $"{skin} is painted at 8x ({hand.Document.ScaleOf(skin)}x, {hand.Document.Finished(new PaintTarget(skin)).Width} wide)");
+        ctx.Check(now != null && Math.Abs(now.Width - (piece.Width * 8 / was)) < piece.Width * 8 / was / 10 && !now.Rgba()!.SequenceEqual(piece.Rescaled(was, 8).Rgba()!),
+            $"and the text is drawn again at that size, not enlarged ({piece.Width} to {now?.Width} texels wide)");
     }
 
     private static void CheckList(TestContext ctx, PaintPlaneSuites.PlaneHand hand)

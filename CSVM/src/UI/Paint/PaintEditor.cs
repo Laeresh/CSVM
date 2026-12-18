@@ -263,6 +263,7 @@ public sealed partial class PaintEditor : Control
 
         column.AddChild(_messages);
         _plane.ItemSelected += i => OpenPlane(_plane.GetItemMetadata((int)i).AsString());
+        _bench.Skins.Rescaled += Rescale;
         _bench.Layers.ColourPicked += (slot, rgb) =>
         {
             _session?.SetColour(slot, rgb);
@@ -452,6 +453,23 @@ public sealed partial class PaintEditor : Control
         ShowSession();
     }
 
+    private void Rescale(string skin, int scale)
+    {
+        _bench.Settle();
+        bool done = Try(() => _session!.Rescale(skin, scale), "paint.not_opened");
+        ShowSession();
+        if (done && _session!.Document is { } document)
+        {
+            // The redrawn items are the rescale's own result: an undo must not bring back the enlarged pieces.
+            _bench.ItemHand.Redraw(skin);
+            document.Forget();
+            if (document.FinishedTexels > ReceivedPaint.MaxTexels)
+            {
+                _messages.Tell(Lines.Format("paint.not_shared", ReceivedPaint.MaxTexels >> 20));
+            }
+        }
+    }
+
     private void AddPlane()
     {
         _bench.Settle();
@@ -498,7 +516,8 @@ public sealed partial class PaintEditor : Control
         string made = string.Empty;
         if (Try(() => made = done.GetAwaiter().GetResult(), "paint.not_exported"))
         {
-            _messages.Tell(Lines.Format("paint.exported", made));
+            long bytes = new DirectoryInfo(made).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+            _messages.Tell(Lines.Format("paint.exported", made, bytes / 1048576.0));
         }
     }
 
