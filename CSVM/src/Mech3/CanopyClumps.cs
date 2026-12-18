@@ -79,10 +79,6 @@ public static class CanopyClumps
     /// The models' hue is bluer and greyer than the original's forest texture.</summary>
     public const float CrownSaturation = 1.3f;
 
-    /// <summary>The fragment line that scales ALBEDO's saturation by <see cref="CrownSaturation"/>.</summary>
-    internal static string SaturationLine => FormattableString.Invariant(
-        $"    ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, {CrownSaturation:0.###}), vec3(0.0));\n");
-
     /// <summary>The fixed seed of the placement and layout hash, so every launch draws the same clumps.</summary>
     public const int Seed = 0x5EED_C1;
 
@@ -100,6 +96,10 @@ public static class CanopyClumps
     /// <summary>The crown model and its sibling shapes, a tall emergent and a broad low crown. A hash per crown
     /// mixes them, so neighbours differ in silhouette. A shape that does not resolve is left out.</summary>
     public static readonly string[] CrownModelNames = { CrownModel, "canopytree2", "canopytree3" };
+
+    /// <summary>The fragment line that scales ALBEDO's saturation by <see cref="CrownSaturation"/>.</summary>
+    public static readonly string SaturationLine = FormattableString.Invariant(
+        $"    ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, {CrownSaturation:0.###}), vec3(0.0));\n");
 
     // How far a tree at the back of a tile stands above the front row, in metres. That is a row 16 m
     // deeper, seen from about 30 degrees above. The back rows are drawn first.

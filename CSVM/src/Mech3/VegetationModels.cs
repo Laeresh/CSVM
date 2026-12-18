@@ -83,7 +83,7 @@ public static class VegetationModels
         + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
 
     // A crown takes only part of the sun term: under a strong sun and weak ambient its shaded faces read near-black.
-    private static string CanopySunLitLines => FormattableString.Invariant(
+    private static readonly string CanopySunLitLines = FormattableString.Invariant(
         $"    vec2 sun_pair = csky_vegetation_sun;\n    ALBEDO *= mix(1.0, csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3), {CanopyClumps.CrownSunShare:0.###});\n")
         + CanopyClumps.SaturationLine;
 
