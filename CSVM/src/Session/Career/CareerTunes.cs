@@ -1427,6 +1427,10 @@ public sealed record CareerTunes
     /// <summary>A unique contract's fee over the middle of its threat's band, after the job's own factor. Provisional, the user to confirm.</summary>
     public double UniqueFeeFactor { get; init; } = 1.5;
 
+    /// <summary>The chance a board refresh with no unique offer standing and no preset left draws a scenario into the slot
+    /// (<see cref="UniqueContracts.ScenarioAt"/>). Provisional, the user to confirm.</summary>
+    public double ScenarioOfferChance { get; init; } = 0.25;
+
     /// <summary>The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional, the user to confirm.</summary>
     public int ExhibitionFame { get; init; } = 3;
 

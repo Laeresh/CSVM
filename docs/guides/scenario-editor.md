@@ -145,9 +145,9 @@ as you left it.
 A port's board offers a scenario once that world's own Instant Action contracts are taken, if the
 career's fame is high enough. A chapter scenario goes to that chapter's port. A generated-world
 scenario goes to the port of its biome: Barstow for the desert, Waimea for the islands, Amarillo
-for the plains. Scenarios are not rolled: a board holds one unique contract at a time, and offers
-the next scenario in list order (shipped first, then yours) until it is flown. Each scenario is flown
-once per career. Changing a scenario's file withdraws an
+for the plains. A board holds one unique contract at a time. While its place is empty, each day
+there is a chance the board rolls one of the port's scenarios not yet flown (shipped and yours alike),
+so the order differs from career to career. Each scenario is flown once per career. Changing a scenario's file withdraws an
 offer not yet taken.
 
 In a co-op career the scenario's seats stay as you authored them. Each guest flies an extra wingman
