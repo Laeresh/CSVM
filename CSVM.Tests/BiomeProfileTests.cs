@@ -341,7 +341,11 @@ public class BiomeProfileTests
         Assert.Equal(("haze", BiomeProfile.SkyTime.Day), (SessionSpec.Parse(new[] { "--stage=generated:desert,1" }).World.Sky, SessionSpec.Parse(new[] { "--stage=generated:desert,1" }).World.SkyTime));
         Assert.Equal(new[] { ("day", BiomeProfile.SkyTime.Day), ("dawn", BiomeProfile.SkyTime.Dawn), ("dusk", BiomeProfile.SkyTime.Dusk), ("night", BiomeProfile.SkyTime.Night) },
             BiomeProfile.Named("plains")!.Sky.States.Select(s => (s.Name, s.Time)));
-        foreach (var (biome, state, time) in new[] { "appalachia", "desert", "plains" }.SelectMany(b => BiomeProfile.Named(b)!.Sky.States.Select(s => (b, s.Name, s.Time))))
+        Assert.Equal(new[] { ("day", BiomeProfile.SkyTime.Day), ("dawn", BiomeProfile.SkyTime.Dawn), ("dusk", BiomeProfile.SkyTime.Dusk), ("night", BiomeProfile.SkyTime.Night) },
+            BiomeProfile.Named("islands")!.Sky.States.Select(s => (s.Name, s.Time)));
+        var isles = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
+        Assert.Equal(("C3", "day", "DAY"), (isles.Chapter, isles.Sky, isles.SkyMission));
+        foreach (var (biome, state, time) in new[] { "appalachia", "desert", "islands", "plains" }.SelectMany(b => BiomeProfile.Named(b)!.Sky.States.Select(s => (b, s.Name, s.Time))))
         {
             var weather = WeatherState.Load(BiomeSky.Weather(biome, state))!;
             Assert.Equal(new[] { "zone1" }, weather.ZoneNames);
@@ -407,8 +411,8 @@ public class BiomeProfileTests
         var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
         Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));
 
-        // A plain stage over a biome whose dawn is listed first flies the default day. Islands lists no sky of its own,
-        // so no other test reads the one put in here.
+        // A plain stage over a biome whose dawn is listed first flies the default day. The islands' own sky comes back
+        // in the finally, so no other test reads the one put in here.
         var islands = BiomeProfile.Named("islands")!;
         try
         {
