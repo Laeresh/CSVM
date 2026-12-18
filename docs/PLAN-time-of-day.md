@@ -692,7 +692,7 @@ Race with no `CareerSortieSpec`, so `SessionSpec.WithCareerRace(secondChances, s
 `Sky` (`Launcher.StartCareerFromMenu`), and a co-op guest the word's `sky` (`CareerCoop.GuestSpec`). An Instant Action,
 multiplayer or `--stunt` race sets neither and flies the biome's default day unless `--sky=` asks. The gates: the course
 shader gains a `lit_floor` uniform, and `CourseVisuals.Build(litFloor:)` sets it on every gate and cue material when
-`CourseVisuals.LitFloor(WorldSpec.SkyTime)` is over 0, that is, under a generated world's dusk or night (0.85, TUNE).
+`CourseVisuals.LitFloor(WorldSpec.SkyTime)` is over 0, that is, under a generated world's dusk (0.64) or night (0.43), both TUNE.
 The sun term is held at the floor, so the gates, the start cone, the wrong-side cross and the next-gate fill keep near their
 day colours. By day, at dawn and over every original chapter no material is touched. **Decided:** the floor applies over
 generated worlds only; races on C1B and C5 keep their gates exactly as drawn, so no frame of an original chapter moves.

@@ -164,8 +164,8 @@ public class CourseHudTests
         Assert.Equal(0f, CourseVisuals.LitFloor(null));
         Assert.Equal(0f, CourseVisuals.LitFloor(BiomeProfile.SkyTime.Day));
         Assert.Equal(0f, CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dawn));
-        Assert.True(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dusk) > 0f);
-        Assert.Equal(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dusk), CourseVisuals.LitFloor(BiomeProfile.SkyTime.Night));
+        Assert.True(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Night) > 0f);
+        Assert.True(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dusk) > CourseVisuals.LitFloor(BiomeProfile.SkyTime.Night));
     }
 
     [Fact]

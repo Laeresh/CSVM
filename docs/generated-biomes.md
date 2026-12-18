@@ -71,7 +71,7 @@ lamps along a Plains town's and a coal town's main street, and in a coal town's 
 by day too, and under a `dusk` or `night` state their glass glows a pale electric yellow and each lights a pool of
 ground about it, a pool that fades out between 350 and 650 m from the nearest viewer while the glow carries on. The
 desert and the islands lay no towns, so nothing on their ground lights. A race course over a generated world holds
-its gates near their day brightness at dusk and night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
+its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
 by day.
 
 To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced

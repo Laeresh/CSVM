@@ -51,8 +51,9 @@ public sealed partial class CourseVisuals : Node3D
     private const float CrossShowRangeM = 800f;
     private const float CrossHideRangeM = 1000f;
 
-    // The floodlit gates' sun term, near a day zone's lit face, TUNE.
-    private const float FloodlitTerm = 0.85f;
+    // The floodlit gates' sun term, TUNE: under a day zone's lit face, lower by night, where a bright gate glares on dark ground.
+    private const float FloodlitDusk = 0.64f;
+    private const float FloodlitNight = 0.43f;
 
     // A mesh is centred on its own origin, so a column runs from minus half its height to plus half.
     // The ripple function is the one place a vertex moves: wave, a cut stump's sag, a falling top's
@@ -208,7 +209,12 @@ public sealed partial class CourseVisuals : Node3D
     /// <summary>The floor <see cref="Build"/> holds the gates' sun term at, under a generated world's dusk or night sky, else 0.
     /// Floodlit gates read from one gate away. An original chapter's night keeps its own gates.</summary>
     public static float LitFloor(Mech3.BiomeProfile.SkyTime? time) =>
-        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Night ? FloodlitTerm : 0f;
+        time switch
+        {
+            Mech3.BiomeProfile.SkyTime.Dusk => FloodlitDusk,
+            Mech3.BiomeProfile.SkyTime.Night => FloodlitNight,
+            _ => 0f,
+        };
 
     /// <summary>The course's gates, posed at sim time 0, plus a cone at the start point along its
     /// heading when <paramref name="withStart"/>. With <paramref name="solid"/> the towers and
