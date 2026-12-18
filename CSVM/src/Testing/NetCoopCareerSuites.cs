@@ -35,6 +35,9 @@ internal static class NetCoopCareerSuites
 
     // The pinned C3 duel (CareerSuites' duel seed).
     private const ulong DuelSeed = 129;
+
+    // The pinned C3 patrol against the British (CareerSuites' rival nation seed).
+    private const ulong RivalNationSeed = 360;
     private const string Hawaii = "C3";
     private const ulong HostSeed = 0xC0DE0C25UL;
 
@@ -111,6 +114,21 @@ internal static class NetCoopCareerSuites
             ZonesFollowed(ctx, host, guest, ends, doors);
             GuestFights(ctx, seated, host, guest, hostEnd, guestEnd, ends, doors);
         });
+
+    /// <summary>Builds career-rival-nation's sortie on a host and a guest for <see cref="PaintAssignSuites"/>, which changes what the
+    /// machine has installed between the two.</summary>
+    internal static void FlyRivalNation(TestContext ctx, Action beforeGuest, Action<CareerDirector, CareerDirector> leg) =>
+        FlyPair(
+            ctx,
+            RivalNationSeed,
+            2420,
+            spare: false,
+            (_, host, guest, hostEnd, guestEnd, _, _) =>
+            {
+                SameSortie(ctx, host, guest, hostEnd, guestEnd);
+                leg(host, guest);
+            },
+            beforeGuest: beforeGuest);
 
     [Suite("net-coop-career-strike",
         "the --career-seed=70 C3 strike built as a co-op career by a host and one guest over a lossy loopback: the guest "
@@ -726,7 +744,7 @@ internal static class NetCoopCareerSuites
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
-        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false)
+        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -789,6 +807,7 @@ internal static class NetCoopCareerSuites
             }
 
             var word = exit.Word.Sortie;
+            beforeGuest?.Invoke();
             guestEnd = Ends.Open(ctx, guestSpec, exit.Net.Transport, isHost: false, HostSeed + 1, null, null,
                 seat => SeatFields.CareerSeatFor(word, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(word, seat)?.Build);
             if (!hostEnd.Built || !guestEnd.Built || hostEnd.Session.Career is not { } hostCareer || guestEnd.Session.Career is not { } guestCareer)

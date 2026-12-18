@@ -70,6 +70,8 @@ internal static class ZeppelinLibraryCopyHitchSuites
             runtime.FindNodes(name);
         }
 
+        // The suites before this one leave garbage whose collection, up to 57 ms, would fall on one of the copies.
+        GC.Collect();
         double worstCopy = 0.0, worstLookup = 0.0;
         foreach (string callee in Callees)
         {

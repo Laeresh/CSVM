@@ -213,7 +213,7 @@ internal sealed class InspectionLabs
         // wears rather than a second roll of --paint=random.
         long mark = StartupProfile.Mark();
         var staticPatterns = livery.PatternsForPlane(state.Gamez, spec.Aircraft.PlaneName);
-        var staticScheme = livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), staticPatterns);
+        var staticScheme = livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), staticPatterns, plane: spec.Aircraft.PlaneName);
         // In --viewer the LIVERY LAB owns the livery and applies it itself. The model is built
         // bare, so paint has one write path, its Repaint. cockpitInterior rides the same gate as
         // damagePanels, with pcdp4/pcdp6 hidden.
@@ -274,7 +274,7 @@ internal sealed class InspectionLabs
         if (spec.Kind.Viewer && builder.SkinPrefix != null)
         {
             var lab = new LiveryLab(builder, livery.PaintCatalog(state.Zrdr), state.Textures, staticScheme,
-                livery.Patterns.PatternsFor(builder.SkinPrefix))
+                livery.Patterns.PatternsFor(builder.SkinPrefix), spec.Aircraft.PlaneName)
             {
                 DebugShow = spec.Labs.DebugLivery.HasValue,
                 DebugPatternSteps = spec.Labs.DebugLivery ?? 0,
@@ -774,7 +774,7 @@ internal sealed class InspectionLabs
         StartupProfile.Record("gamez", mark);
         mark = StartupProfile.Mark();
         var builder = new PlaneBuilder(planesGamez, state.Textures,
-            scheme: livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), livery.PatternsForPlane(planesGamez, plane)),
+            scheme: livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), livery.PatternsForPlane(planesGamez, plane), plane: plane),
             patterns: livery.Patterns, dockingHook: true);
         var model = builder.Build(plane);
         StartupProfile.Record("plane", mark);

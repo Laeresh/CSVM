@@ -43,6 +43,9 @@ internal static class ShaderTwins
     private static readonly Dictionary<ShaderMaterial, (ModeShader Twins, bool Fade, object? World)> Tracked =
         new(ReferenceEqualityComparer.Instance);
 
+    // The one-faced keys FaceCopy made, by the two-sided key and whether it is the back.
+    private static readonly Dictionary<(ModeShader Twins, bool Back), ModeShader> Faces = new();
+
     // Each shader RetextInPlace rewrote, worn by a material of its own until two frames have drawn.
     // ⚠ Keep a rewritten shader pinned until then. Godot recompiles new text only on a wearer's
     // material update, and the first TAA frame's advanced-variant build (ShaderRD::enable_group)
@@ -115,6 +118,28 @@ internal static class ShaderTwins
         if (Tracked.TryGetValue(source, out var follow))
             Tracked[copy] = follow;
         return copy;
+    }
+
+    /// <summary>Whether <paramref name="material"/> follows a key and draws both faces of its surface.</summary>
+    public static bool IsTwoSided(ShaderMaterial material) =>
+        Tracked.TryGetValue(material, out var follow) && follow.Twins.Current.Code.Contains("cull_disabled", StringComparison.Ordinal);
+
+    /// <summary>A copy of a two-sided <paramref name="source"/> that draws one face alone, its
+    /// <paramref name="back"/> or its front, shaded as the pair shades it. It follows a key of its own.</summary>
+    public static ShaderMaterial FaceCopy(ShaderMaterial source, bool back)
+    {
+        var copy = Copy(source);
+        var follow = Tracked[source];
+        if (!Faces.TryGetValue((follow.Twins, back), out var face))
+        {
+            // The models show the side Godot culls as a back face (docs/formats/gotchas.md).
+            string cull = back ? "cull_back" : "cull_front";
+            Faces[(follow.Twins, back)] = face = Make(
+                () => follow.Twins.TextFor(GraphicsMode.Enhanced).Replace("cull_disabled", cull, StringComparison.Ordinal),
+                follow.Twins.Family, $"{follow.Twins.Label} {cull}");
+        }
+
+        return Follow(copy, face, fade: false, follow.World);
     }
 
     /// <summary>A translucent copy of <paramref name="source"/> for one instance's fade, its shader

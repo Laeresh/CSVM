@@ -113,6 +113,8 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
   writes: folder and keys, materials, the UV-compatible livery rule, and what is never replaced.
 - [mod-planes.md](mod-planes.md), the plane mod a modder writes to add an airframe: the
   `Mods/Planes` folder or zip, `plane.json`, the checks that skip a mod, and the content hash.
+- [paint-jobs.md](paint-jobs.md), the paint job the plane painter writes: `job.json`, its layer pictures
+  and placed items, how a finished skin is rebuilt from them, and the limits a shared file has to meet.
 - [scenarios.md](scenarios.md), the career scenario file (`format: 1`): its world, job, markers,
   flights, zeppelins and seats, and the reader's refusals.
 

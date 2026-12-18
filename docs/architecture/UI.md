@@ -69,10 +69,266 @@ hardpoint counts and the paint, as a value record the hub composes off its scrat
 the camera to, a wing for a hardpoint count and the decal's area for a decal. The stage that draws
 it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
+## The rules the plane painter keeps
+The players' guide is [../guides/plane-painter.md](../guides/plane-painter.md). These are the exact rules behind it. What a job stores is in
+[../formats/paint-jobs.md](../formats/paint-jobs.md).
+
+**Views.** A small compass in the corner of the 3D view names the plane's six sides and turns with the camera. A click on a
+label looks straight at that side, with the whole plane in view.
+
+| | Rule |
+|---|---|
+| Perspective | Next to none on a side, so a circle stays round and text keeps its proportions. Turning the plane away brings the usual perspective back at the same size. |
+| Up | From above and from below the nose is up, so text across the wings is upright, its top at the leading edge. Text along the fuselage is placed from the left or the right, or turned a quarter. |
+| Keys | Number pad 1 front, 3 right, 7 top. With Ctrl the opposite side: back, left, bottom. |
+| While the mouse holds the plane | A stroke or a drag of an item goes on in the view it began in. |
+
+**Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
+resize it. A press outside its frame, Enter or Escape lets it go, and the press then does what the tool does. While an item
+is picked, the tool bar's values, the colours and Linked Places change that item. The list under the tools picks it again
+later. An image comes from the Image button, a file dropped on the window or Ctrl+V, a text from the Text button.
+
+| | Rule |
+|---|---|
+| View | An item on the plane keeps the view it was placed through, and its handles work from other views too. One on the flat view keeps its place on that texture. |
+| Resize | A corner changes width and height on their own. With Shift held the item keeps the proportions it had when the drag began, and Shift can be pressed or let go at any moment of the drag. A line's ends move freely. A stretched text keeps its stretch when its words or font change. |
+| Mirror | A corner dragged past the opposite side turns the item over that way, and back again. Flip Horizontal and Flip Vertical (⇄ and ⇅) do it about the item's middle. What a polygon cut off stays where it is on the plane. |
+| One part | An image or a text on the plane covers only the part under its middle: the body, one wing, one fin. It is drawn there as if the other parts were not in the way, so a name on the body is whole from another side too. With the middle beside the plane it takes the nearest part inside its frame. |
+| All Parts | The switch lets a picked image or text cover everything in view. Lines, rectangles and ellipses always do. |
+| Image | Its own colours on Free Paint. On a colour zone, light or dark, its opacity alone, as a stencil. |
+| Text | In the picked colour, zone, light or dark. The job keeps the drawn letters, so a machine without the font shows and moves them. |
+| Fonts | Libre Baskerville and Open Sans, both shipped with the game. A letter that neither has, as in Japanese, is drawn in a font of the player's system. |
+| Flatten | Changes no texel. Items of the same layer that it lies on are flattened with it. |
+| Limits | 50 items a plane. A picture file up to 64 MB and 64 million pixels, kept at 2048 pixels on its longest side. |
+
+**Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
+The outline covers every surface visible inside it, across textures, so one stripe can run from the
+fuselage onto the wing. White and dark stripes show that area on both views. It follows the view at every moment, so a turn of
+the plane changes what lies inside.
+
+| | Rule |
+|---|---|
+| Close | Enter, or a click on the first point, which is the larger one. The points can still be dragged. |
+| Take back | Backspace or Ctrl+Z removes the last point while the outline is open. Once it is closed, Backspace opens it again and Ctrl+Z is the paint's undo. Points are no undo step of the paint. |
+| Clear | Escape, with any tool. A picked item is let go first. |
+| Paint | Every tool stays inside the closed outline, on the flat view too. Enter, with any tool, and Fill fill all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
+| Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
+| Flat view | Shows the area and sets no points. |
+
+**Hiding parts.** Hide Part (H) takes the part under a click out of the 3D view: the body, one wing, one fin, with its control
+surfaces, decals, guns and lights, and a propeller with its engine or body. Only This Part (K) leaves the clicked one alone. Stripes mark the
+part under the mouse. Show All brings everything back. The three buttons stand in the 3D view's corner, and are grey on a plane mod that is
+all one part.
+
+| | Rule |
+|---|---|
+| Paint | Nothing on the 3D view meets a hidden part, and what lies behind it can be seen and painted. The last part cannot be hidden. |
+| Shared texels | With Linked Places on, paint also reaches hidden places. With it off, a hidden part takes paint only where one surface shows the same texels on a visible part too, since those are one texel. |
+| How long | Until Show All, another plane or the editor's end. It is no undo step and is not in the job. Undo and redo of paint reach hidden parts. |
+| Flat view, Edit Outside | Always have every part. |
+| Items | An item keeps to what was hidden when it was placed, so no later hiding, showing or change cuts it or lets it onto another part. An image or a text of one part that is dragged goes to the part that shows under it. |
+
+**Detail brushes.** Rivets (N), panel lines (J) and smoothing (S) change brightness only and go into the surface layer, whatever ink is
+picked. The colour zones tint them, so they take the colours of whoever flies the plane, and on dark paint they show less. Wear (W) puts
+grey bare metal into the free paint, so it looks the same on every colour and stays grey in anyone's colours.
+
+| Brush | What it paints |
+|---|---|
+| Rivets | Light heads with a dark rim: one by a click, or a row at even spacing. A row keeps its spacing from one texture onto the next. |
+| Panel Line | A dark line with a faint light edge on its upper side. A click alone draws nothing. |
+| Wear | Bare metal with fine scratches along the plane, ragged edges and a thin dark rim where the paint breaks off. A trace of what lies below shows through, more of it at a lower Strength. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
+| Smooth | One even brightness, the average around the place where the stroke began. A new stroke takes a new one. |
+
+| | Rule |
+|---|---|
+| Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
+| Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
+| Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
+| Wear's detail | Flakes, scratches and rim have one size in centimetres on the whole plane, and its finest detail follows the plane's textures as a whole. So a wing's edge looks like the wing, and wear is softer at 1x than at 4x, and on the Balmoral than on the Devastator. |
+| Free paint | Lies above the surface layer, so it hides rivets, panel lines and smoothing. Worn metal does too: they show on it only faintly, whichever came first. Wear covers free paint and the original's artwork. |
+| Erasing | The eraser (E) picked right after one of these brushes takes the marks of that brush off, since the ink changes to its layer: Free Paint for Wear, Light for the others. ⚠ On Free Paint it also takes the free paint and the original's artwork under the metal, as it always does. |
+
+Light and Dark are inks for the brush, the fill, shapes, texts and images, and lay down an even tone. The detail brushes make the
+marks an even tone cannot.
+
+**Shared areas.** The original planes use most texture areas in several places: left and right, both faces
+of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,
+which gets its own copy of the texture once it is painted differently. The Linked Places switch paints every
+place together, as the original does, and outlines those places under the mouse first. A `.BM` export cannot hold
+separate surfaces.
+
+**One rule for both views.** The Area list and the switch are one setting. The list names a surface in plain words
+("Left Wing, Top"), or All Places, which is the switch turned on. A press on the plane picks the surface under it.
+
+| | A stroke on the plane | The flat view shows and paints |
+|---|---|---|
+| Switch off | Each surface it meets, on its own copy | The surface in the list, only where the plane shows it |
+| Switch on | The shared skin, in every place | The shared skin |
+
+Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
+Shared drops a surface's copy as one undo step, with what placed items draw on it. An item that lies nowhere else goes too.
+
+## src/UI/Paint/PaintEditor.cs
+The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
+`PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
+`PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
+An export runs on another thread (`PaintExport`), and so does shipping a job to a faction (`ShippedPaint`); Close waits for both.
+The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
+recovery copy. No painting tool belongs in here. Suite `paint-editor`.
+
+## src/UI/Paint/PaintWorkbench.cs
+The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
+not know each other. Each change of the document goes to `Painting`, whose areas both views take on the next `Step`.
+⚠ Call `Settle` before reading the document: a 3D stroke's last masks may still be on their way. `Open` picks the surface
+under a press on the plane, and `Wanted` is what the flat view shows and paints, from `PaintSurfacePicker.cs`. `Point` works
+out the outlines of the linked places once a frame, where the mouse moved. `ShowsTexture` is the player's switch for the
+flat view, off until turned on, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`, `paint-linked`.
+
+## src/UI/Paint/PaintSurfacePicker.cs
+The surface list, the linked-places switch, the reset and Edit Outside, in the right column so they work without the flat view. List and
+switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat view shows `Surface`: a control that paints
+by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
+
+## src/UI/Paint/PaintJobList.cs
+The list page, each job with the factions that wear it, then each that did not load with its reason. It raises an event per button and changes no file; `PaintEditor` acts on them.
+
+## src/UI/Paint/PaintHand.cs
+Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
+closes, and a release outside the view counts. It says in `PaintMessageBar` when the plane has no room for more paint.
+It also takes the keys for tools, undo, redo, brush size, zoom and the picked item, and files dropped on the window. A text
+field with the focus keeps its own keys. It holds the 3D view's `PaintPlaneHand` and the `PaintItemHand`, whose work it ends
+before anything else touches the document.
+
+## src/UI/Paint/PaintOutsideHand.cs
+The Edit Outside button and what comes back. `Step` looks at the open plane's copies (`PaintOutside.cs`) four times a second on
+another thread, and takes each save between two strokes through `PaintWorkbench.Turn`. `Collect` takes all of them at once, before a
+save and at the end of the job, for other planes too. `Left` is a copy with a save the job does not hold, which `PaintEditor.LetGo`
+asks about, and `Close` deletes the files. ⚠ A test sets `Opener` and `Root`, so no folder window opens. Suite `paint-outside`.
+
+## src/UI/Paint/PaintItemHand.cs
+Places, picks, moves and changes the items of both views. A shape tool hands it a drawn item (`Place`), `Import` and `Paste`
+a picture. Each change is a `PaintStamp.Draw` in the `PaintQueue` it shares with the 3D view's strokes, then one
+`PaintDocument.Place`. A drag hides the item from the skins and draws a flat ghost, so it costs no projection until the
+release. Sliders and typing wait for a short rest. ⚠ `Settle` before reading the document, as for a stroke. Suite `paint-items`.
+
+## src/UI/Paint/PaintItemFrame.cs
+A picked item's handles in one view's pixels, what a point meets and what a drag makes of the `PaintPlacing`, with its
+proportions kept (`locked`, Shift in `PaintItemHand.Locks`) or free. Another view
+than the item's own shows it as a flat card at its place on the plane, so the handles work there too. Tests:
+`CSVM.Tests/PaintItemTests.cs`.
+
+## src/UI/Paint/PaintItemPanel.cs
+The item list with its buttons for order, mirroring and copies, the All Parts switch, and a text's words and font. It raises events and changes nothing.
+Suite `paint-part`.
+
+## src/UI/Paint/PaintArt.cs
+The pictures of items. ⚠ `Import` is the only way in for a picture file, and checks its sizes before it decodes. `Letters`
+draws a text on the CPU from the engine's glyph pictures, in a font the game ships.
+
+## src/UI/Paint/PaintPlaneHand.cs
+`PaintHand`'s counterpart on the 3D view. A tool hands it projections, which `PaintQueue` runs, and `Step` paints what came
+back. The stroke's start and end wait in the same queue, so a late mask still falls inside its undo step. The plane stands
+still from press to release (`PaintPlaneView.Held`). A `PaintPartTool` gets its press alone, with no stroke and without
+opening the area under it. Suites `paint-plane`, `paint-plane-flown`.
+
+## src/UI/Paint/PaintQueue.cs
+Projections one at a time on another thread, and the document's own steps between them, taken in order by the thread that
+owns the document. `Finish` waits. It gives up a projection that does not end, so the window cannot hang on one. Tests:
+`CSVM.Tests/PaintPlaneToolTests.cs`, with the tools over a plane of two textures.
+
+## src/UI/Paint/PaintTool.cs
+`PaintTool` and the tools. On the flat view a tool gets texel points and changes the document. On the 3D view it gets
+points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
+`Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
+`PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
+`PaintAim.Stroke` gathers the moves that come while a projection runs into the next one, so a wide brush keeps up with the mouse.
+
+## src/UI/Paint/PaintPartTool.cs
+Hide Part and Only This Part, two of one class. A click hands its point to the view, and the part under the mouse shows in stripes.
+Their buttons and Show All stand in `PaintPlaneView.Corner`, where `PaintWorkbench` puts them and greys them out. Suite `paint-hide`.
+
+## src/UI/Paint/PaintDetailTool.cs
+The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
+straight one is held until the release. Wear paints the free paint and the others the surface layer, at a size of their own,
+through `PaintTool.Brush` and `Cursor`. `PaintToolBar.Pick` hands that layer to an eraser picked next. Suite `paint-detail`.
+
+## src/UI/Paint/PaintSelection.cs
+The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
+one as it stands in a view. `PaintPlaneHand` cuts every projection to it, `PaintHand` every flat stroke, and
+`PaintItemHand.Place` every new item. Enter fills a closed one (`PaintPlaneHand.Fill`). The hatching on the plane asks for a point every 3 pixels on another thread, the flat
+view's takes the exact masks once the outline rests. Suite `paint-polygon`.
+
+## src/UI/Paint/PaintPen.cs
+What every tool paints with, engine-free. `Brush` makes the document's brush of it, and `On` and `Take` carry the values to
+and from a picked item. Tests:
+`CSVM.Tests/PaintFlatViewTests.cs`, for `PaintFraming.cs` and `PaintViews.cs` too.
+
+## src/UI/Paint/PaintToolBar.cs
+Undo, redo, a button per tool in the order of `Add`, which can also put one elsewhere, and the controls of the picked tool's `Options`, or the picked item's (`Item`).
+
+## src/UI/Paint/PaintSkinList.cs
+The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.
+
+## src/UI/Paint/PaintTextureView.cs
+The flat view over a `PaintPicture`: the wheel zooms about the mouse, the middle or right button pans. It raises the left
+button as texel points and paints nothing. `Drawing` lets a tool draw over the picture. `Refresh` takes a changed area.
+`Shade` darkens what the shown surface does not hold, and `Mark` rings the place the mouse on the plane points at.
+
+## src/UI/Paint/PaintFraming.cs
+Zoom and place of the flat view's picture, engine-free. The texel under the mouse stays there through a zoom.
+
+## src/UI/Paint/PaintViews.cs
+The four views. Each is a `PaintBitmap` that shares the skin's texels, so `PlanePainter` tints them all by its one formula.
+
+## src/UI/Paint/PaintPlaneView.cs
+The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
+The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
+events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame, during a stroke up to a limit of texels. `Ring` is the brush's edge on
+the surface. `HidePart`, `ShowPart` and `ShowParts` say which parts stand there: `Faces` is the plane without the hidden ones, for every tool, and `Whole` the one for the flat view. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
+and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
+another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
+
+## src/UI/Paint/PaintGizmo.cs
+The labels of the plane's six sides in the 3D view's corner, over everything else there. They follow
+`HangarPreviewCamera.Axes`, and one that would lie over a nearer one steps aside. The control keeps every press on its
+disc, so nothing is painted under it. `SideOf` is the number pad's key for a side, which `PaintHand` asks. Suite `paint-sides`.
+
+## src/UI/Paint/PaintLayerPanel.cs
+The right column: a colour picker per default colour, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
+the switch for the flat view (`Texture`) and what only that view needs, which goes with it.
+A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
+
+## src/UI/Paint/PaintMessageBar.cs
+The refusal at the window's foot, or where an export or the files of Edit Outside went. The next step that works clears it.
+
+## src/UI/Paint/PaintDialogs.cs
+One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
+`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job, in
+the first of its `PaintAssignTo` places or, where there are several, the one picked.
+
+## src/UI/Paint/PaintPagePictures.cs
+Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for
+`scripts/livery-editor.html`. ⚠ The pictures hold original art and stay in a folder git ignores. Suite `paint-assign`.
+
+## src/UI/Paint/PaintPlates.cs
+Four pictures of a plane, in black and with each colour white, as the paint screen's own art is built: a mask for each colour and
+a plate. The page then puts any colours on. Tests: `CSVM.Tests/ShippedPaintTests.cs`.
+
+## src/UI/Paint/PaintExportForm.cs
+The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the
+patterns every picked plane has in the hangar. The folder comes from the system's own window (`Picker`). `PaintEditor` writes.
+Suite `paint-export`.
+
+## src/UI/Paint/PaintLook.cs
+The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840x2160.
+
 ## src/UI/Hangar/HangarPreviewCamera.cs
 The live picture's orbit, engine-free: the turntable, a focus swing that holds and then eases back
 into the turn, and a drag or stick orbit that does the same after an idle. `Aim` is where each
-`HangarPreviewFocus` looks from. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
+`HangarPreviewFocus` looks from. A `Still` one, the paint editor's, stands where `Fit` shows every vertex from its
+angle, and `ZoomAt` brings it nearer to a place that stays put. Its `Look` swings to a `HangarPreviewSide` and narrows
+the `Lens` to a twentieth from twenty times as far, so a side shows next to no perspective. `Orbit` eases the lens back.
+⚠ Its zoom is kept in the normal lens's metres, so a change of lens keeps the size. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
 ## src/UI/Hangar/HangarPreviewStage.cs
 The Godot half of the live picture: a transparent `SubViewport` with its own world, the plane built
@@ -81,8 +337,8 @@ through `PlaneBuilder` (so the HD model pack applies), the HE rockets hung throu
 `PlaneBuilder.Repaint`, and two white lights riding the camera over the flight materials as built.
 From the hangar's name screen on it warms each unwarmed stock airframe, one a step, too small to
 see, under a blank board with the load screen's propeller, so no pick compiles a shader (#407).
-`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced and
-hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
+`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced, or in either mode for a
+plane in a paint job, which has no 2D art (the paint editor's own one follows strokes through `Follow`), and hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
 
 ## src/UI/Hangar/HangarBlueprint.cs
 The refit blueprint's top view, in either graphics mode. A page asks `For` a `HangarPreviewPose` while it composes, and
@@ -657,7 +913,7 @@ frame a golden hashes. The launcher builds it, drops it once `Finished`, and han
 own first-frame answer; `Tick` is public because a suite never yields a frame.
 
 ## src/UI/Labs/LiveryLab.cs
-The `--viewer` livery editor (key L): a squadron stepper that loads the whole squadron livery,
+The `--viewer` livery editor (key L): a stepper over the plane's patterns, then its paint jobs, that loads the whole livery,
 per-slot RGB sliders, decal steppers, a random livery and copy-CLI-args.
 
 ## src/UI/Overlays/NodeLabels.cs
@@ -1055,6 +1311,11 @@ The host-owned registry of shared features, fetched by concrete type (`Get<T>`/`
 instance outliving every presentation switch. `DiscardTransient()` calls every feature's
 `Discard` and is the whole of what a switch discards, so anything a feature keeps past it is by
 definition persisted data.
+
+## src/UI/Menu/PaintVisit.cs
+What the hangar's paint tab and the career's refit page hand the paint editor: the plane, its pattern, colours, decals
+and paint job, and `Done`, which picks the job the editor was left on. `HangarFeature.PaintEditor` and
+`CareerFeature.PaintEditor` open it. Both are null in a headset and without a paint folder, and no button then shows.
 
 ## src/UI/Menu/MenuNoticeFeature.cs
 One notice the launcher posts for the player to read at the menu's next show: VR mode posts one
@@ -1517,10 +1778,14 @@ The geometry and strings, and how the page departs from the original: [../org/me
 
 ## src/UI/Menu/Original/OriginalLobbyScreen.cs
 The original's Multiplayer Lobby, one `IOriginalScreenModule` over the door's `DogfightLobby`, with its four tabs (Mission Options, Select Plane, Select Ammo, Game Scores) in the scripts' own placements and art.
-The host's option controls are live until it is Ready, a guest's are drawn greyed with the host's values, and all four types fly; Capture the Flag greys the two environments with no flags and the team count, and adds the own-flag-home box, Zeppelin vs Zeppelin greys the team count, and Stunt Race, the remake's fourth (no string table id for its name or its line under the box), greys a chapter with neither Danger Zones nor a course (Above the Clouds, unless it has one) and every Mission Option but the Time box. In a chapter with courses a Stunt Race shows the remake's Course box in the race description's place: the Danger Zones (greyed where the chapter ships none), then `NetPlayFeature.Courses` by title, a pick through `DogfightLobby.SetCourse`; a guest's box stands for the same races and reads its host's course, or the Danger Zones, greyed, and a guest whose lobby refused the host's course may not stand Ready (`DogfightLobby.RefusesCourse`), the refusal dialog naming why. A host picks a guest's row in the player list, and Boot removes that guest. The player list draws each team's row over its members; the team button creates (standing `OriginalTeamBox`), joins the picked team row or leaves, while its pilot is not Ready. Restrict Number of Teams and its count boxes are live on the host, the victory radios arm Time, Score or both, and a refused LAUNCH! raises the original's 10518 to 10520 or the remake's own line. The Lives box is live only while Limited Lives is ticked. Select... (View... on a guest) is live while Outlaw Components is ticked and stands `OriginalOutlawList` over the tab page with the tabs greyed. A toggle of Outlaw Components empties the list.
+The host's option controls are live until it is Ready, a guest's are drawn greyed with the host's values, and all four types fly; Capture the Flag greys the two environments with no flags and the team count, and adds the own-flag-home box, Zeppelin vs Zeppelin greys the team count, and Stunt Race, the remake's fourth (no string table id for its name or its line under the box), greys a chapter with neither Danger Zones nor a course (Above the Clouds, unless it has one) and every Mission Option but the Time box. In a chapter with courses a Stunt Race shows the remake's Course box in the race description's place: the Danger Zones (greyed where the chapter ships none), then `NetPlayFeature.Courses` by title, a pick through `DogfightLobby.SetCourse`; a guest's box stands for the same races and reads its host's course, or the Danger Zones, greyed, and a guest whose lobby refused the host's course may not stand Ready (`DogfightLobby.RefusesCourse`), the refusal dialog naming why. A host picks a guest's row in the player list, and Boot removes that guest. The player list draws each team's row over its members; the team button creates (standing `OriginalTeamBox`), joins the picked team row or leaves, while its pilot is not Ready. Restrict Number of Teams and its count boxes are live on the host, the victory radios arm Time, Score or both, and a refused LAUNCH! raises the original's 10518 to 10520 or the remake's own line. The Lives box is live only while Limited Lives is ticked. Plane Settings stands `OriginalPlaneSettings` over the tab page with the tabs greyed, on every end, and that page's Select... stands `OriginalOutlawList` over it. Closing either returns to the one under it.
 The bot controls are the remake's own, with no original layout: Add Bot, Fill to and its count box (2 to 16 pilots) stand on Mission Options under the type's description, greyed on a guest; every mission type takes bots. A host's press on a bot's row opens Select Plane on that bot in place of its own picker (callsign, plane with Random first, skill with its langui words capitalised, team, Remove and Accept) in the Mission Options dropdowns' face, and any tab press lets it go; a guest sees bot rows in the list only. A bot row carries `BotTag` in the Ready column in place of a mark, Game Scores tags a bot's line, and the list's header counts the people against the cap with the bots after it. Each row names its pilot's plane (`PlaneText`) in a column of the remake's own between the name and the Ready column. A row's name and plane, and a Game Scores line's name, scroll inside their column when wider (`Boards/BoardMarquee.cs`).
 Every player picks a stock plane or one of the host's plane mods (a row of `DogfightLobby.Mods`, named by its `name` over its parent's icon and ratings), or one of its saved custom planes while the host allows them (one on a mod only where the session holds it), and its ammunition, live at all times. Ready is live once the options have been heard and, in a team match, once its pilot is on a team; until then the box greys and its "Ready?" label reads `DogfightLobby.TeamFirstHint`. A refused Ready raises the original's langui 10517 dialog with each reason. `Land` stands a completed match's peers back here on Game Scores, which is greyed until then, a match's figures centred in `OriginalRaceTable`'s cells, an ended stunt race's with its table in `OriginalRaceTable`'s columns and grey rows. The page lists ten lines, and a longer match or race scrolls under `OriginalRaceTable.ScrollBar`: its arrows are rows in the cursor's walk, and the wheel and the thumb drag reach it through `Lists`. LAUNCH! is live on the host once every row is Ready, and hands the shell a `LaunchExit` in the type's mode (`DogfightLobby.LaunchMode`, a stunt launch for a Stunt Race) on the environment's chapter with the lobby's rules, its course (`DogfightLobby.LaunchCourse`, a guest's from its host's word) and the door's wire; `GuestLaunch` is a guest's same exit once its host has launched.
 Leave Game closes the door and lands on the games list. The chat pane shows the lines that fit under its pinned rows, and a longer chat scrolls under the pane's own control (`ChatBar`, `MULTIPLAYERLOBBY_CHAT.SCRIPT`'s `KG` at (757, 368), 175 tall, track 0xff202418) by the same arrow rows, wheel and thumb drag, following new lines at the bottom and holding once scrolled up. A host's chat carries `NetworkRows` pinned at its top, above the scrolled window (`CoopDoorText.HostLobbyLines`): the join code alone, the wait alone while the master server is still answering, else the address with why there is no code. Its first row is the COPY control's row, absent during the wait, so a click, a tap or a pad's Accept copies through the door. A guest that joined while its host flies a match reads `MatchInProgress` there under langui 10090's In Progress (`WaitsOnMatch`). The shell follows a Dogfight guest into this screen and out of it when the link ends. Geometry and strings: [../org/menu-inventory.md](../org/menu-inventory.md).
+
+## src/UI/Menu/Original/OriginalPlaneSettings.cs
+The lobby's Plane Settings page, the remake's own in the outlaw list's pane, which `OriginalLobbyScreen` builds, draws and answers while it is open: Allow Custom Planes, Outlaw Components with the outlaw list's Select... (View... on a guest) beside it, Allow Custom Decals and Allow Custom Paint.
+Each tick goes straight to `DogfightLobby`'s rules and a toggle of Outlaw Components empties the list, so the page keeps no state but whether it is open, and Back is its one way out. The boxes are live only on a host that is not Ready, and a Stunt Race greys the two original ones and Select.... Select... is live while Outlaw Components is ticked, on every end. Placement: [../org/menu-inventory.md](../org/menu-inventory.md).
 
 ## src/UI/Menu/Original/OriginalOutlawList.cs
 The lobby's outlaw list pane, which `OriginalLobbyScreen` builds, draws and answers while it is open, and `OutlawRows`, the pure map from each of its five sub-tabs' rows to a `NetPlaneRules` flag and the string naming it.

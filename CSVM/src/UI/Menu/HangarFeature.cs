@@ -52,6 +52,9 @@ public interface IHangarWallet
     bool Sell(string planeName);
 }
 
+/// <summary>One row of a paint list: an original pattern's index, or a paint job's id over the stock pattern.</summary>
+public readonly record struct PaintChoice(int Pattern, string? Job = null);
+
 /// <summary>
 /// The hangar as a shared feature: one scratch <see cref="CustomPlaneDef"/> with its lifecycle,
 /// started bare, from the default configuration or as a copy, then committed or discarded. It holds
@@ -98,6 +101,7 @@ public sealed class HangarFeature : IMenuFeature
     // What AirframeChosen goes back to when the pending ask is cancelled: an unchosen build can be
     // edited on another tab first, and Cancel must not leave a row ticked nobody picked.
     private bool _askPreviousChosen;
+    private string? _askPreviousJob;
 
     /// <summary>A feature labelling from <paramref name="strings"/>. It resolves an airframe id to
     /// its planes.zbd node through <paramref name="nodeOfAirframe"/>, since the stock-fit and vehicle
@@ -124,6 +128,10 @@ public sealed class HangarFeature : IMenuFeature
     /// each import: one group per install, as <c>CustomPlaneRecord.FindSaves</c> answers.
     /// Null reads none.</summary>
     public Func<IReadOnlyList<IReadOnlyList<string>>>? OriginalSaves { get; init; }
+
+    /// <summary>Opens the paint editor over the menu for a build's paint. Null where it has no place: no paint folder, or a
+    /// headset. The paint tab then offers no button.</summary>
+    public Action<PaintVisit>? PaintEditor { get; set; }
 
     /// <summary>The airframe list's rows. Row 0-10 is the stock airframe id; row 11 + i is
     /// <see cref="Mods"/>' plane i, built on its parent. Every int airframe this feature takes is a row.</summary>
@@ -281,17 +289,51 @@ public sealed class HangarFeature : IMenuFeature
     }
 
     /// <summary><see cref="SetPattern(int)"/> on <paramref name="plane"/>, the paint tab's rule for any build.</summary>
-    public static bool SetPattern(CustomPlaneDef plane, int pattern)
+    public static bool SetPattern(CustomPlaneDef plane, int pattern) => SetPaint(plane, new PaintChoice(pattern));
+
+    /// <summary>The paint list a build is offered: the original patterns its airframe may wear, then the
+    /// <paramref name="jobs"/> that cover the plane it flies as.</summary>
+    public static IReadOnlyList<PaintChoice> PaintPicks(CustomPlaneDef plane, PaintJobs jobs)
     {
         ArgumentNullException.ThrowIfNull(plane);
-        if (plane.PaintPattern == pattern)
+        ArgumentNullException.ThrowIfNull(jobs);
+        return WearablePatterns(plane.Airframe).Select(p => new PaintChoice(p))
+            .Concat(jobs.For(plane.FlownNode(ModPlanes.Current)).Select(id => new PaintChoice(CustomPlaneDef.StockPattern, id))).ToList();
+    }
+
+    /// <summary>The paint a build wears. One that names a missing job wears Fortune and stands on it here.</summary>
+    public static PaintChoice PaintOf(CustomPlaneDef plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        return plane.PaintJob != null && PaintJobs.Current.Covering(plane.PaintJob, plane.FlownNode(ModPlanes.Current)) is { } id
+            ? new PaintChoice(CustomPlaneDef.StockPattern, id)
+            : new PaintChoice(plane.PaintPattern);
+    }
+
+    /// <summary>Puts <paramref name="pick"/> on a build with its default colours and decals. The paint it wears already
+    /// changes nothing, so a build keeps naming a missing job until another paint is picked.</summary>
+    public static bool SetPaint(CustomPlaneDef plane, PaintChoice pick)
+    {
+        if (PaintOf(plane) == pick)
         {
             return false;
         }
 
-        plane.LoadPatternDefaults(pattern);
+        if (pick.Job == null)
+        {
+            plane.LoadPatternDefaults(pick.Pattern);
+        }
+        else if (PaintJobs.Current.Jobs.TryGetValue(pick.Job, out var job))
+        {
+            plane.WearJob(pick.Job, job);
+        }
+
         return true;
     }
+
+    /// <summary>A paint's name in the list: the job's own, or the pattern's (<see cref="PatternLabel(int)"/>).</summary>
+    public static string PaintLabel(UiStrings strings, PaintChoice pick) =>
+        pick.Job != null && PaintJobs.Current.Jobs.TryGetValue(pick.Job, out var job) ? job.Name : PatternLabel(strings, pick.Pattern);
 
     /// <summary><see cref="SetColour(int, int)"/> on <paramref name="plane"/>.</summary>
     public static bool SetColour(CustomPlaneDef plane, int slot, int colour)
@@ -456,6 +498,7 @@ public sealed class HangarFeature : IMenuFeature
         bool edited = EditedSinceOpened;
         bool wasChosen = AirframeChosen;
         int was = AirframeRowOf(Scratch);
+        string? job = Scratch.PaintJob;
         PutOnRow(Scratch, airframe);
         AirframeChosen = true;
         NormalisePattern(airframe);
@@ -470,6 +513,7 @@ public sealed class HangarFeature : IMenuFeature
         if (edited)
         {
             RaiseDefaultsAsk(airframe, was, wasChosen);
+            _askPreviousJob = job;
         }
         else
         {
@@ -520,6 +564,7 @@ public sealed class HangarFeature : IMenuFeature
         }
 
         bool chosen = _askPreviousChosen;
+        Scratch.PaintJob ??= _askPreviousJob;
         ClearDefaultsAsk();
         PutOnRow(Scratch, was);
         AirframeChosen = chosen;
@@ -1076,6 +1121,7 @@ public sealed class HangarFeature : IMenuFeature
             plane.Engine, plane.LeftHardpoints, plane.RightHardpoints, plane.PaintPattern,
             plane.ArmourNose, plane.ArmourTail, plane.ArmourLeftWing, plane.ArmourRightWing,
             plane.NoseDecal, plane.TailDecal, plane.WingDecal,
+            plane.PaintJob == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(plane.PaintJob),
         };
         foreach (var pixels in plane.CustomDecals)
         {
@@ -1174,18 +1220,24 @@ public sealed class HangarFeature : IMenuFeature
         DefaultsAskPrevious = null;
         DefaultsAskText = string.Empty;
         _askPreviousChosen = false;
+        _askPreviousJob = null;
     }
 
     private void RememberAsOpened() => _asOpened = EditableFields(Scratch);
 
-    // A pattern the picked airframe may not wear snaps to its first available one, carrying that
-    // pattern's own colour/shade defaults: a fresh scratch holds pattern 0 (blackhat), which most
-    // airframes' availability masks exclude, and a paint screen must never open on a paint job the
-    // plane cannot wear.
+    // A pattern the picked airframe may not wear snaps to its first available one, with that pattern's
+    // own colour/shade defaults. A fresh scratch holds pattern 0 (blackhat), which most airframes'
+    // availability masks exclude. A paint screen must never open on a paint the plane cannot wear.
+    // A paint job that lacks the airframe comes off and leaves its colours.
     private void NormalisePattern(int row) => NormalisePattern(Scratch, row);
 
     private void NormalisePattern(CustomPlaneDef build, int row)
     {
+        if (build.PaintJob is { } id && PaintJobs.Current.Jobs.TryGetValue(id, out var job) && !job.Planes.ContainsKey(build.FlownNode(ModSet)))
+        {
+            build.PaintJob = null;
+        }
+
         int airframe = StockIdOfRow(row);
         var tables = HangarPaintTables.Default;
         if (tables.Available(build.PaintPattern, airframe))

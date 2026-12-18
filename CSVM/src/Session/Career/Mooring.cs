@@ -187,6 +187,9 @@ internal sealed class Mooring
         return world.Play(extend ? HookExtend : HookRetract).Count;
     }
 
+    /// <summary>Whether <paramref name="plane"/> is the one hanging on the trapeze, a guest's copy included.</summary>
+    internal bool Hangs(FlightController plane) => _hanging.Any(h => h.Plane == plane);
+
     /// <summary>The world the launch's and the hookup's definitions play in, null with none. The director's <c>Begin</c> hands it over.</summary>
     internal void Begin(AnimRuntime? world) => _world = world;
 

@@ -22,6 +22,9 @@
     "mod-plane-art": "renders a plane mod into a viewport and reads its pixels back; headless renders none",
     "moon-world-up": "reads the moon's rendered pixels back from a viewport; headless renders none",
     "muzzle-flash-rides-muzzle": "reads the flash quads' drawn instance transforms back, which the headless renderer does not keep",
+    "paint-outside": "reads the plane's texture back after a second picture went up, and the headless renderer keeps only the first",
+    "paint-plane-flown": "reads textures back after a second picture went up, and the headless renderer keeps only the first",
+    "paint-upload": "reads a texture back after a second picture went up, and the headless renderer keeps only the first",
     "pause-exit-pointer": "reads the OS pointer's visibility from the display server, which headless does not provide",
     "puffer-buffer-publish": "reads each particle's MultiMesh instance slots and bounds back, which the headless renderer does not keep",
     "puffer-fire-glow": "reads each emitter column's MultiMesh instance custom data back, which the headless renderer does not keep",
@@ -40,6 +43,7 @@
     "build-stamp-icons": "lays the logs icon out against the window, which headless sizes at 64 px, so it asserts a layout no player sees",
     "load-progress": "reads each milestone's lamp strip back off the window, which headless never draws, so those checks drop out and the rest pass",
     "hd-model-cockpit1-stereo": "reads the stereo interior's collimated reticle, which needs the glass texture's pixels that headless keeps none of, so its reticle checks fail there",
+    "paint-assign": "draws the faction page's pictures and reads them back, which headless renders nothing of, so the pictures' checks drop out and the rest pass",
     "perf-hud-layout":"lays the readout out against the window, which headless sizes at 64 px, so it asserts a layout no player sees",
     "plane-rig-cockpit-stereo": "reads the glass's collimated reticle, which needs the glass texture's pixels that headless keeps none of, so its reticle checks drop out; it also makes the stereo airframe shader texts no other windowed suite makes"
   },

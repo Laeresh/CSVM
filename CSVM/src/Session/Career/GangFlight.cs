@@ -365,7 +365,7 @@ internal sealed class GangFlight
             var slot = InstantActionRuntime.WingmanSlotFor(i);
             var pos = slot.Off(lead.WorldPosition, fwd);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
-            var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
+            var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
             // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
             // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
             // built only when one resolves.

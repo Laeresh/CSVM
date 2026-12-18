@@ -69,6 +69,9 @@ public sealed class CareerFeature : IMenuFeature
     /// is refused, or sent to the host as a request (<see cref="Relay"/>).</summary>
     public bool Following { get; private set; }
 
+    /// <summary>Opens the paint editor for a gang plane's paint, as <see cref="HangarFeature.PaintEditor"/>; null for no button.</summary>
+    public Action<PaintVisit>? PaintEditor { get; set; }
+
     /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
     public int Saves { get; private set; }
 
@@ -193,6 +196,13 @@ public sealed class CareerFeature : IMenuFeature
         if (CareerStore.Deserialize(snapshot) is not { } state)
         {
             return false;
+        }
+
+        // The host's job ids say nothing about what this machine holds under the same names, so its planes show
+        // their pattern here.
+        foreach (var plane in state.Planes)
+        {
+            plane.Build.PaintJob = null;
         }
 
         _hostSave = snapshot;
@@ -622,7 +632,12 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
-        build.PaintPattern = a[at];
+        // A guest sees a job's plane in its pattern, so only another pattern takes the job off.
+        if (build.PaintPattern != a[at])
+        {
+            (build.PaintPattern, build.PaintJob) = (a[at], null);
+        }
+
         for (int slot = 0; slot < slots; slot++)
         {
             build.SetPaintColour(slot, a[at + 1 + slot]);

@@ -206,7 +206,8 @@ New-Item -ItemType Directory -Force $LogDir | Out-Null
 # SHELL-19: -ArgumentList quotes nothing itself and this repo path contains a space. #312: the
 # engine log gets its own file, since Godot's default one is shared by every worktree.
 $LaunchArgs = @("--path", ('"' + $ProjectDir + '"'), "res://scenes/Main.tscn",
-    "--log-file", ('"' + (Join-Path $LogDir "game-$Stamp.godot.log") + '"'), "--") + $UserArgs
+    "--log-file", ('"' + (Join-Path $LogDir "game-$Stamp.godot.log") + '"'), "--") +
+    @($UserArgs | ForEach-Object { if ($_ -match '\s') { '"' + ($_ -replace '(\\+)$', '$1$1') + '"' } else { $_ } })
 # The window is created WITHOUT focus (display/window/size/no_focus) so a scripted run never takes
 # the desktop from whoever is using the machine. An interactive launch does want it, and the engine
 # cannot take it for itself: Windows' foreground lock no-ops SetForegroundWindow from a process the

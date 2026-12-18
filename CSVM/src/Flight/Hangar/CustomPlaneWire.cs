@@ -1,4 +1,5 @@
 using System.Linq;
+using CSVM.Mech3;
 using CSVM.Net;
 
 namespace CSVM.Flight.Hangar;
@@ -49,6 +50,11 @@ public static class CustomPlaneWire
         build.Decals[1] = Decal(def.TailDecal);
         build.Decals[2] = Decal(def.WingDecal);
         def.CustomDecals.CopyTo(build.CustomDecals, 0);
+
+        // A job's id means nothing on another machine, so the build names its look.
+        string node = def.FlownNode(ModPlanes.Current);
+        build.PaintJob = def.PaintHash ?? (PaintJobs.Current.Covering(def.PaintJob, node) is { } job
+            ? ReceivedPaint.Current.Own(PaintJobs.Current.Jobs[job], node) : null);
         return build;
     }
 
@@ -73,6 +79,7 @@ public static class CustomPlaneWire
             LeftHardpoints = build.LeftHardpoints,
             RightHardpoints = build.RightHardpoints,
             PaintPattern = build.PaintPattern,
+            PaintHash = build.PaintJob,
             NoseDecal = build.Decals[0],
             TailDecal = build.Decals[1],
             WingDecal = build.Decals[2],

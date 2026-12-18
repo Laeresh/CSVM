@@ -104,7 +104,7 @@ public static class OutlawRows
 }
 
 /// <summary>
-/// The Multiplayer Lobby's outlaw list, the pane Select... opens over the tab page while the player
+/// The Multiplayer Lobby's outlaw list, the pane Plane Settings' Select... opens over the tab page while the player
 /// list, Ready and the chat stay live. Every tick goes through
 /// <see cref="DogfightLobby.SetOutlawed"/>, which starts a new round and sends the list to every
 /// guest. Cancel puts back the list the host opened with; Accept keeps it. A guest's View... and a
@@ -324,7 +324,7 @@ internal sealed class OriginalOutlawList
             int page = OriginalWidgets.Indexed(row.Key, TabPrefix) ?? 0;
             bool picked = page == (int)Page;
             layers.Pictures.Add(new BoardPicture(row.Art!, row.X, row.Y, picked ? 3 : frame));
-            Label(row, 10130 + page, TabNames[page], picked ? Picked : Black, layers);
+            layers.Lines.Add(_text.Label(row, 10130 + page, TabNames[page], picked ? Picked : Black));
             return;
         }
 
@@ -335,7 +335,7 @@ internal sealed class OriginalOutlawList
                 : pressed ? MultiplayerBoardText.LabelPressed
                 : focused ? Rollover
                 : MultiplayerBoardText.LabelNormal;
-            Label(row, row.Key == AcceptKey ? 10540 : 10541, row.Key == AcceptKey ? "Accept" : "Cancel", tint, layers);
+            layers.Lines.Add(_text.Label(row, row.Key == AcceptKey ? 10540 : 10541, row.Key == AcceptKey ? "Accept" : "Cancel", tint));
         }
     }
 
@@ -382,13 +382,5 @@ internal sealed class OriginalOutlawList
         bool ticked = OutlawRows.Ticked(rules, Page, index);
         layers.Pictures.Add(new BoardPicture(row.Art!, row.X, row.Y, (ticked ? 4 : 0) + state));
         layers.Lines.Add(_text.Line(OutlawRows.NameId(Page, index), OutlawRows.Fallback(Page, index), row.X + 60f, row.Y + 4f, 0f, Black));
-    }
-
-    private void Label(OriginalRow row, int id, string word, BoardTint tint, BoardLayers layers)
-    {
-        var face = _text.Regular(id);
-        float size = face?.Pixels ?? MultiplayerBoardText.TextFallback;
-        layers.Lines.Add(new BoardLine(_text.Word(id, word), row.X, row.Y + ((row.Height - size) / 2f) - 1f, row.Width, size,
-            BoardInk.Row, -1, Justify: BoardJustify.Center, Face: face, Colour: tint));
     }
 }
