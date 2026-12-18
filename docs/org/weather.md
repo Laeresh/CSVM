@@ -369,6 +369,11 @@ so a flagged world's day-grey fog leaves its clutter undarkened. `--dump-moonlit
 candidates: every flown world whose dome draws a moon card, with its authored pair, its verdict
 under the fog rule and whether its dome draws a sun card too.
 
+**A generated biome's own sky is decided by its time.** `WeatherRig` marks every zone of such a sky
+night or day by the state's time (`WeatherState.SetNight`), and `IsNightZone` reads that mark before
+the fog colour, the moonlit flag and `NightOff`. Every chapter's mark is unset, so the rules above
+hold for them ([`../generated-biomes.md`](../generated-biomes.md), "A biome's sky").
+
 **The lighting tune adjusts the night path; it does not replace it.** A zone block's energy
 multipliers in `lighting.json` scale the capped pair, so a multiplier of 1.0 is the night look above,
 and its bearing offset turns the dome-aimed light. The night rule reads the authored `FOG_COLOR`, never

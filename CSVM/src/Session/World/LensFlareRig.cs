@@ -71,6 +71,10 @@ public sealed class LensFlareRig
     /// chapter but C2 and C3.</summary>
     public int InstanceCount => _instances.Count;
 
+    /// <summary>The share of the decoded flare and wash this rig draws. One but over a biome's low sun
+    /// (<c>SkyStage.GlareOf</c>).</summary>
+    public float Glare { get; init; } = 1f;
+
     /// <summary>Reads the chapter's <c>LensFlareTexture</c> slot registrations out of the boot
     /// scripts, returning the texture name per slot in slot order. Empty when the chapter
     /// registers none, which is the gate, not an error. Mirrors
@@ -236,7 +240,7 @@ public sealed class LensFlareRig
                 rect.Visible = true;
                 rect.Size = new Vector2(dia, dia);
                 rect.Position = pos - (rect.Size * 0.5f);
-                float a = e.Intensity * inst.SpriteFade;
+                float a = e.Intensity * inst.SpriteFade * Glare;
                 rect.Modulate = new Color(a, a, a, 1f);
             }
 
@@ -247,7 +251,7 @@ public sealed class LensFlareRig
                 float distPx = toCentre.Length() / scale;
                 float alpha = Mathf.Clamp(
                     WashMax - ((distPx - WashFullPx) * WashSlopePerPx), 0f, WashMax);
-                inst.Wash.Color = new Color(1f, 1f, 1f, alpha * inst.WashFade);
+                inst.Wash.Color = new Color(1f, 1f, 1f, alpha * inst.WashFade * Glare);
             }
         }
     }

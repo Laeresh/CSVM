@@ -849,6 +849,14 @@ MODELS = [
     ("flak_battery", lambda der: flak_battery(), "Flak battery", False),
 ]
 
+# The intact models whose windows light at dusk and night, and each glass texture's panes in its own UV span
+# (u0, v0, u1, v1), v up from the texture's first row: farm_town_textures.window's 2 x 2 and shopwindow's two.
+LIT = ("house", "store_a", "store_b", "store_c", "town_house_a", "town_house_b")
+PANES = {
+    M["window"]: [(x0 / 64, y0 / 96, x1 / 64, y1 / 96) for x0, x1 in ((6, 31), (34, 58)) for y0, y1 in ((6, 46), (51, 90))],
+    M["shopwindow"]: [(x0 / 128, 27 / 96, x1 / 128, 91 / 96) for x0, x1 in ((5, 62), (67, 123))],
+}
+
 
 # ---- Blender: materials, export, renders
 
@@ -885,11 +893,17 @@ def parse_args():
     p.add_argument("--render", help="folder for the montage cells (a farm_town/ folder is made in it)")
     p.add_argument("--data-root")
     p.add_argument("--chapter")
+    p.add_argument("--panes", action="store_true", help="write only the lit models' <model>.panes.json")
     return p.parse_args(argv)
 
 
 def main():
     args = parse_args()
+    if args.panes:
+        for name, build, _, _ in MODELS:
+            if name in LIT and (not args.only or name in args.only):
+                print("FARM_TOWN %s: %d window(s)" % (name, K.write_panes(os.path.join(args.out, name + ".panes.json"), build(False).near, PANES)))
+        return
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = materials(args.out)

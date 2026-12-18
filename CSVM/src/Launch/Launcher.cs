@@ -2454,7 +2454,7 @@ public partial class Launcher : Node3D
             wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats, sortie.Spares) : wing;
             _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
             _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
-                .WithCareerRace(secondChances);
+                .WithCareerRace(secondChances, wing.Sky);
             _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
             _net.TellCareer(_spec);
             StepSortieSeed();

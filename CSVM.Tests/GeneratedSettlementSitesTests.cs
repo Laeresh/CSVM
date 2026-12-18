@@ -135,6 +135,7 @@ public class GeneratedSettlementSitesTests
                         Assert.All(adopted, o => Assert.True(own.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z)), $"seed {seed}: {o.Name} at {o.Position} is not the base's"));
                         Assert.Equal(models.Count(o => own.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z))), adopted.Count);
                         Assert.False(Site.InCamp(site, "crate", site.Position));
+                        Assert.False(Site.InCamp(site, "pm_pole_lamp_0", site.Position));
                     }
                     else
                     {

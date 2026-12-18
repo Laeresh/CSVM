@@ -269,6 +269,20 @@ public class SunlightEnergyTests
         Assert.True(lit.X < lit.Z && lit.Z < 1f);
     }
 
+    // The tune's vegetation_light scales the gain before the clamp, so a dim zone's trees darken in step. A bright zone's
+    // trees, white at the gain alone, keep the light's cast.
+    [Fact]
+    public void TheVegetationLightScalesTheGainBeforeTheClamp()
+    {
+        var dim = Zone(diffuse: 0.1f, ambient: 0.05f);
+        var half = ZoneLighting.Default with { VegetationLight = 0.5f };
+        Assert.Equal(WeatherRig.VegetationLightOf(dim, ZoneLighting.Default) * 0.5f, WeatherRig.VegetationLightOf(dim, half));
+        var warm = Zone(diffuse: 1f, ambient: 0.2f) with { SunColorDiffuse = new Color(1f, 0.7f, 0.45f) };
+        Assert.Equal(Vector3.One, WeatherRig.VegetationLightOf(warm, ZoneLighting.Default));
+        var cast = WeatherRig.VegetationLightOf(warm, ZoneLighting.Default with { VegetationLight = 0.35f });
+        Assert.True(cast.X > cast.Y && cast.Y > cast.Z && cast.Z < 1f);
+    }
+
     // The vegetation's shadow split follows the tune, not the authored pair. A zero ambient leaves a shaded tree
     // nothing. Under SDFGI the ambient is the fill.
     [Fact]

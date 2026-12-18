@@ -12,6 +12,7 @@ A generator calls configure() once with its material table's tile sizes and its 
 building anything.
 """
 
+import json
 import math
 import os
 import sys
@@ -317,6 +318,37 @@ def disc(m, k, c, r, n=12):
     pts = [V((cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n), cz)) for i in range(n)]
     uvs = [(0.5 + 0.5 * math.cos(2 * math.pi * i / n), 0.5 + 0.5 * math.sin(2 * math.pi * i / n)) for i in range(n)]
     m.face(pts, uvs, k, V((0, 0, 1)))
+
+
+def write_panes(path, m, cells, lift=0.006):
+    """Writes the lit windows a dusk or night draws over the model (GeneratedModels.WindowsOf) to path as
+    {"windows": [[[x0, y0, z0, ... x3, y3, z3], ...], ...]}: a window per face of m whose material index
+    cells names, a quad per cell (u0, v0, u1, v1) of the face's own UV span (u along it, v up it), lifted
+    lift off the glass and wound outward like the face, in the gamez frame. Returns the window count."""
+    out = []
+    for pts, uvs, k in m.faces:
+        if k not in cells:
+            continue
+        p0, a0 = V(pts[0]), V(uvs[0])
+        basis = np.column_stack((V(uvs[1]) - a0, V(uvs[2]) - a0))
+        n = np.cross(V(pts[1]) - p0, V(pts[2]) - p0)
+        lifted = n / np.linalg.norm(n) * lift
+        lo, hi = np.min(uvs, axis=0), np.max(uvs, axis=0)
+
+        def at(u, v):
+            s, t = np.linalg.solve(basis, lo + (hi - lo) * V((u, v)) - a0)
+            return p0 + s * (V(pts[1]) - p0) + t * (V(pts[2]) - p0) + lifted
+
+        quads = []
+        for u0, v0, u1, v1 in cells[k]:
+            quad = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
+            if np.dot(np.cross(quad[1] - quad[0], quad[2] - quad[0]), n) < 0:
+                quad = quad[::-1]
+            quads.append([round(float(c), 4) for p in quad for c in p])
+        out.append(quads)
+    with open(path, "w") as f:
+        json.dump({"windows": out}, f, separators=(",", ":"))
+    return len(out)
 
 
 def objects(md, mats, col_mat, wreck=True):

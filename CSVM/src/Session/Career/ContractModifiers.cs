@@ -143,14 +143,15 @@ public sealed class CareerWeather
 }
 
 /// <summary>
-/// What a contract carries beside its job: its weather (null for the world's own), its night, a
-/// hidden ambush or double-cross, hidden bonuses. Pure in the seed and world on
-/// a dice stream of its own, so every page and the session compute the same value unsaved. The
-/// board always shows the weather and night. Of the hidden items it shows the count
+/// What a contract carries beside its job: its weather (null for the world's own), its world's night, a
+/// hidden ambush or double-cross, hidden bonuses. Over a generated world it carries the biome's sky it flies (<see cref="Sky"/>).
+/// Pure in the seed and world on a dice stream of its own, so every page and the session compute the same value unsaved.
+/// The board always shows the weather, night and time. Of the hidden items it shows the count
 /// <see cref="Jobs.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
 /// Revealing reads the roll and never changes it.
 /// </summary>
-public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false)
+public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
+    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
@@ -167,26 +168,71 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     private const int FirstBonusDraw = 3;
     private const int DrawsPerBonus = 3;
 
+    // Past every bonus slot a tune could add. The sky draws apart from the time, so a second sky in a time moves no time.
+    private const int TimeDraw = 1000;
+    private const int SkyDraw = 1001;
+
     /// <summary>The hidden items: the ambush or double-cross, then each bonus.</summary>
     public int Hidden => (Ambush || DoubleCross ? 1 : 0) + Bonuses.Count;
+
+    /// <summary>The time of the sky flown, null over a chapter or a biome with no sky of its own.</summary>
+    public Mech3.BiomeProfile.SkyTime? Time => Sky?.Time;
+
+    /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not, nor an
+    /// <see cref="Unpaid"/> one. A scenario's author set the fee with the night, and an air race pays its purse alone.</summary>
+    public bool RolledNight => !Unpaid && Time == Mech3.BiomeProfile.SkyTime.Night;
+
+    /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="CareerTunes.TimeChances"/>,
+    /// then one of that time's skies on a draw of its own. A biome with no sky of the rolled time flies its default day, one with
+    /// none at all null. Null over a chapter.</summary>
+    public static Mech3.BiomeProfile.SkyState? SkyOf(Contract contract, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        return contract.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+            ? SkyOf(contract.Seed, sky, tunes)
+            : null;
+    }
+
+    /// <summary><see cref="SkyOf(Contract, CareerTunes)"/> on contract seed <paramref name="seed"/> over <paramref name="sky"/>,
+    /// which lists at least one state.</summary>
+    public static Mech3.BiomeProfile.SkyState? SkyOf(ulong seed, Mech3.BiomeProfile.SkyTune sky, CareerTunes tunes)
+    {
+        var dice = CareerDice.For(seed, Stream);
+        double u = dice.Unit(TimeDraw);
+        var time = Mech3.BiomeProfile.SkyTime.Day;
+        foreach (var (each, chance) in tunes.TimeChances)
+        {
+            time = each;
+            if ((u -= chance) < 0)
+            {
+                break;
+            }
+        }
+
+        var states = sky.States.Where(s => s.Time == time).ToList();
+        return states.Count > 0 ? states[dice.Range(SkyDraw, 0, states.Count - 1)] : sky.Default(Mech3.BiomeProfile.SkyTime.Day);
+    }
 
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
-        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus.
+        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus. A scenario flies its author's time.
         if (contract.Unique)
         {
-            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>());
+            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: UniqueContracts.ScenarioOf(contract)?.Sky, Unpaid: true);
         }
 
-        // A fight within the gang carries nothing beside it, nor does an air race.
+        // A fight within the gang carries nothing beside it. An air race carries only its time, which pays nothing.
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny || contract.Job == JobType.AirRace)
         {
-            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>());
+            bool race = contract.Job == JobType.AirRace;
+            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>(), Sky: race ? SkyOf(contract, tunes) : null, Unpaid: race);
         }
 
         var dice = CareerDice.For(contract.Seed, Stream);
-        var variants = weather.Variants(contract.Chapter);
+        // A generated world flies its biome's sky, never its borrowed chapter's weather.
+        var variants = contract.Generated == null ? weather.Variants(contract.Chapter) : Array.Empty<WeatherVariant>();
         WeatherVariant? rolled = variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
             ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
             : null;
@@ -210,7 +256,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }
 
-        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross);
+        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes));
     }
 
     /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (living-sky B13 and decision 9), from its employer's
@@ -238,15 +284,15 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     public IReadOnlyList<BonusObjective> BonusesShown(int shown) =>
         Bonuses.Take(Math.Max(0, shown - (Ambush || DoubleCross ? 1 : 0))).ToList();
 
-    /// <summary>The fee with the weather's share added, what the board shows and a won sortie pays.</summary>
+    /// <summary>The fee with the weather's or rolled night's share added, what the board shows and a won sortie pays.</summary>
     public int Fee(int baseFee, CareerTunes tunes) =>
-        Weather == null ? baseFee : baseFee + (int)Math.Round(baseFee * tunes.WeatherFeeShare, MidpointRounding.AwayFromZero);
+        Weather == null && !RolledNight ? baseFee : baseFee + (int)Math.Round(baseFee * tunes.WeatherFeeShare, MidpointRounding.AwayFromZero);
 
     /// <summary>The threat shown with <paramref name="shown"/> items revealed, capped at the top fee
-    /// band. The weather's shift counts always, the ambush's only once shown.
+    /// band. The weather's or rolled night's shift counts always, the ambush's only once shown.
     /// <see cref="CareerTunes.RevealAll"/> gives the threat the sortie flies.</summary>
     public int Threat(int baseThreat, int shown, CareerTunes tunes) => Math.Clamp(
-        baseThreat + (Weather == null ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
+        baseThreat + (Weather == null && !RolledNight ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
         1,
         tunes.FeeBands.Count);
 }

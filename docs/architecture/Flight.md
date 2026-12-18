@@ -111,8 +111,8 @@ split (`CREATE_STANDALONE` present and zero means carried, looked up by `TITLE` 
 `NAME` is a BALLISTICS id, the arcs, the attack and bored duty-cycle windows, and `SOUNDS.CANNON`. It
 tolerates the eight engine-accepted keys nothing authors, and `FindByTitle` mirrors the engine's
 lookup, where a titleless entry matches unconditionally. `TeamId` carries the decoded loader default.
-Schema: [../formats/turrets.md](../formats/turrets.md); the team space:
-[../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
+`ScaleDetection` shortens a session copy's `DetectionRange`s on a career night (`CareerDirector.SightOf`).
+Schema: [../formats/turrets.md](../formats/turrets.md); teams: [../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
 
 ## src/Flight/Weapons/TurretController.cs
 One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehicle def's
@@ -1100,9 +1100,8 @@ and rims reads the same numbers. Read `CourseVisuals`.
 Course gates to `CourseGateShape`'s sizes: banded course pylons, the zep ring model (`data/race_gate_models/zep_ring.py`),
 chequered towers (`TowerMesh`). Towers and zeppelin are world-layer `StaticBody3D`s a plane crashes on; the lab's `Build(solid: false)` omits them.
 `Build` makes one node per pool gate, in pool order, plus an optional start cone; `Pose(seconds)` stands each at `CourseMotion.Pose`, which `_Process` does on the session clock. One
-shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. A course
-pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in
-`ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
+shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. Under a generated world's dusk or night sky (`LitFloor` of `WorldSpec.SkyTime`) `Build` holds every gate and cue's sun term at a floor, so the gates read floodlit; by day and on an original chapter no material is touched.
+A course pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in `ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
 `ElementTouched` (course pylons only) and restores on `RunReset`; `FollowSeats` follows every local seat's run once the roster is built and sets `RegrowSeconds` from the racer count, and a remote seat's touch reaches `Cut` through `NetRaceLink`. Read `CoursePylonCut`.
 `ShowCues` adds one pane's run cues (`RunCues`), the wrong-side `Cross` and the next-after `Highlight`, on the course shader; `WrongSide` is the cross's banded test. `ShowPaneCues` adds one set per `PlayerRig` pane, on its `VisualLayer`, following that pane's pilot's run.
 

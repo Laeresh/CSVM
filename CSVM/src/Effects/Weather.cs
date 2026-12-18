@@ -273,6 +273,14 @@ public sealed class WeatherState
             _zones[zone] = _zones[zone] with { Moonlit = moonlit };
     }
 
+    /// <summary>Marks every zone night or day by the time of a generated biome's own sky.
+    /// <c>WeatherRig.IsNightZone</c> reads the mark in place of the fog colour, so a dark day sky stays day.</summary>
+    public void SetNight(bool night)
+    {
+        foreach (var zone in new List<string>(_zones.Keys))
+            _zones[zone] = _zones[zone] with { Night = night };
+    }
+
     /// <summary>One zone's weather ("zone1"/"zone2"/"zone3"), fog, world light and sun bearing;
     /// <see cref="NoFog"/> if the zone is absent. Callers should pass a <see cref="ResolveZone"/>
     /// result rather than a raw request.</summary>
@@ -503,8 +511,9 @@ public sealed class WeatherState
     /// original's zone-apply writes together (docs/formats/weather.md). <see cref="SunOrientation"/> is
     /// a <see cref="DirectionalLight3D"/> <c>Rotation</c> in radians. ⚠ It is the shading direction,
     /// not the <c>sun</c> billboard's position. <see cref="SunBicolored"/> is <c>SUNLIGHT_BICOLORED</c>
-    /// (docs/org/vertexLighting.md). <see cref="Moonlit"/> is not authored (<see cref="SetMoonlit"/>).</summary>
-    public readonly record struct ZoneWeather(Color FogColor, float FogNear, float FogFar, float FogLow, float FogHigh, float ClipFar, float WorldLight, Vector3 SunOrientation, float SunDiffuse, float SunAmbient, Color SunColorDiffuse, Color SunColorAmbient, bool SunBicolored = false, bool Moonlit = false);
+    /// (docs/org/vertexLighting.md). <see cref="Moonlit"/> is not authored (<see cref="SetMoonlit"/>), nor is
+    /// <see cref="Night"/> (<see cref="SetNight"/>).</summary>
+    public readonly record struct ZoneWeather(Color FogColor, float FogNear, float FogFar, float FogLow, float FogHigh, float ClipFar, float WorldLight, Vector3 SunOrientation, float SunDiffuse, float SunAmbient, Color SunColorDiffuse, Color SunColorAmbient, bool SunBicolored = false, bool Moonlit = false, bool? Night = null);
 
     /// <summary>The mission's precipitation, from the bare-scalar block at the end of
     /// weather.json. Only some missions carry one; C1/C5 IA1 have none. Consumed by

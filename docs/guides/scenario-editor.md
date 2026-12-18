@@ -50,7 +50,9 @@ The chart is on the left, the order sheet on the right.
 **1. Name, world and job.** The name is what players see on the board. **World** is a chapter's
 ground or a generated biome. A chapter with more than one chart has a **Chart** button that steps
 through them. A generated world has a seed field and **Reroll**, and its map draws a moment after
-the seed changes. **Job** is what the gang is hired to do.
+the seed changes. A generated world also has **Time**: dawn, day, dusk or night. The scenario
+flies at that time in a test flight, on a career board and for a co-op guest. A chapter flies its own sky and has no Time. **Job** is what the
+gang is hired to do.
 
 **2. Briefing.** The text the captain reads before the sortie, as you write it.
 
@@ -64,7 +66,7 @@ The patrol pick sets what the flight flies before it engages: **ring** (a plane 
 entry, or a later wave with no entry flies in and circles the centre, at its **Ring** radius, 800 m unless
 changed), **no patrol** (it flies at the
 action), or a world net by its chart label (**N1**, **N2**, ...). With the pick open, the net under the pointer is drawn on the chart in yellow, whether or not **Show nets** is on. A flight with a patrol shows **engage**
-(how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed) and **leash**
+(how close the gang must come to a plane, or to its patrol, before it attacks, 2000 m unless changed, 1200 m when the scenario flies at night) and **leash**
 (how far from its patrol it chases before it turns back, 3000 m unless changed).
 **+ Flight** adds a flight and **X** beside its line removes it.
 
@@ -145,10 +147,11 @@ as you left it.
 A port's board offers a scenario once that world's own Instant Action contracts are taken, if the
 career's fame is high enough. A chapter scenario goes to that chapter's port. A generated-world
 scenario goes to the port of its biome: Barstow for the desert, Waimea for the islands, Amarillo
-for the plains. Scenarios are not rolled: a board holds one unique contract at a time, and offers
+for the plains, Bluefield for Appalachia. Scenarios are not rolled: a board holds one unique contract at a time, and offers
 the next scenario in list order (shipped first, then yours) until it is flown. Each scenario is flown
 once per career. Changing a scenario's file withdraws an
-offer not yet taken.
+offer not yet taken. The board and the briefing name a dawn, dusk or night scenario's time. Unlike a
+rolled night, a scenario's night pays nothing extra and adds no skull.
 
 In a co-op career the scenario's seats stay as you authored them. Each guest flies an extra wingman
 seat beside them, in a spare gang plane or, with none left, a loaned stock Devastator, so a one-seat
