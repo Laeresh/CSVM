@@ -298,8 +298,9 @@ the fastest worker count that stayed bit-identical on the one machine measured, 
 **`-GoldenWorkers 1`** is the serial reference path.
 
 **A moved Enhanced shot is re-rendered once before it counts.** An Enhanced shot is one whose
-manifest args carry `--graphics=enhanced`. Those shots occasionally move by a pixel or one level
-under conditions no probe has reproduced (`analysis/goldens/README.md`), so the stage re-renders
+manifest args carry `--graphics=enhanced`. Those shots occasionally move by a pixel or one level,
+some of them under a GPU held near full load by another program, where Godot's screen-space
+reflections are one such cause (`analysis/goldens/README.md`), so the stage re-renders
 each moved one, serially, after the batch. Back on the baseline, or with both frames at most one
 level off it, it prints a `FLAKE` line and the stage row reads `FLAKE`, which leaves the exit code
 at 0. Otherwise it is `MOVED` and the stage fails. Either way `.scratch/goldens-failures/<stamp>/` keeps the baseline's PNG beside both attempts' PNGs and logs, and its
@@ -307,8 +308,7 @@ at 0. Otherwise it is `MOVED` and the stage fails. Either way `.scratch/goldens-
 read after the batch: gaming mode, the memory ledger's live reservations, the scripted CSVM
 Godots running and, when `nvidia-smi` is on PATH, its process table. A move whose re-render a
 deferral stopped is named in the stage row and in `report.txt`. A Faithful shot's move, and a
-declared one, is never re-rendered. The cause of these moves is unknown; #210 owns
-finding it from the kept frames.
+declared one, is never re-rendered.
 
 **Every goldens run and every golden move is also appended to the goldens ledger**, because the
 `goldens-failures` folder goes with its run tree's `.scratch`. The ledger is
@@ -1625,8 +1625,8 @@ budget, leaving the rest of the machine to the game.
   busy machine against 69 s unthrottled.
 - **Not covered:** `RunGame.ps1` and `RunDev.ps1` (the user plays through them), and `ExportRelease.ps1`.
   `-WaitQuiet` is separate: it waits for scripted Godots whatever the mode.
-- **Goldens that move under the game's GPU load are a determinism defect**, owned by #210; gaming
-  mode reduces contention between test runs and is not a fix for one. How the goldens stage reports
+- **Goldens that move under the game's GPU load are a determinism defect**, chased with a load
+  generator of one's own (`docs/verification.md` GOLD-22); gaming mode reduces contention between test runs and is not a fix for one. How the goldens stage reports
   such a move is in the goldens stage's own paragraph above.
 - **Off Windows** it is a no-op and says so once.
 - `.\GamingMode.ps1 -SelfTest` checks expiry, tunable parsing and the lock across processes

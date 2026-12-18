@@ -229,6 +229,13 @@ covers it.
   cause was a sort tie the renderer broke differently with one more transparent in the frame
   (`docs/org/cameraViews.md`, "Draw order"), which the reticle's own sorting offset now settles.
 
+- **GOLD-22**, **An Enhanced shot that moves only while another program loads the GPU is reproduced
+  under a load generator of its own and bisected by turning one screen-space pass off at a time.**
+  Two 4K Enhanced probes holding the RTX 5080 at 98 % moved `c1-lake-enhanced` by one level on a
+  few water pixels in most renders, to the hashes the ledger had recorded beside a running game;
+  with `--no-ssr` twelve renders under the same load drew one hash. Idle, every render was on its
+  pin, so an idle repeat proves nothing.
+
 ## DET, determinism and randomness
 
 - **DET-2**, **Disable live input during scripted runs.**
