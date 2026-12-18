@@ -13,7 +13,7 @@ internal static class ScenarioEditorSuites
 {
     [Suite("scenario-editor-world-row",
         "the scenario editor's order sheet over a generated map lays its World row out as one line: the row, which also holds "
-        + "the seed and REROLL, stands as tall as the Job row, and its heading stands on one line")]
+        + "the seed and REROLL, stands as tall as the Job row, its heading stands on one line, and it fits the sheet's width")]
     internal static void WorldRow(TestContext ctx)
     {
         var library = ScenarioLibrary.Current;
@@ -49,6 +49,13 @@ internal static class ScenarioEditorSuites
                 $"the World row stands as tall as the Job row (World {world.Size.Y:0.#} px, Job {job.Size.Y:0.#} px)");
             ctx.Check(heading.GetLineCount() == 1,
                 $"the World heading stands on one line ({heading.GetLineCount()} lines, {heading.Size.X:0.#} x {heading.Size.Y:0.#} px)");
+
+            // A row wider than its room grows the scroll area past the paper. The offsets keep the placed width.
+            var scroll = world.GetParent().GetParent<ScrollContainer>();
+            var bar = scroll.GetVScrollBar();
+            float room = scroll.OffsetRight - scroll.OffsetLeft - (bar.Visible ? bar.Size.X : 0f);
+            ctx.Check(world.GetCombinedMinimumSize().X <= room,
+                $"the World row fits the sheet's width (needs {world.GetCombinedMinimumSize().X:0.#} of {room:0.#} px)");
         }
         finally
         {
