@@ -6,8 +6,13 @@
     "size": "Extra Large",
     "length_ft": 1840,
     "engines": 18,
+    "mph": 72,
     "lift_tons": 420,
     "armor": "NA",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ],
     "gondolas": 2,
     "squadrons": 4,
     "comfort": "High"
@@ -15,6 +20,7 @@
   "shape": {
     "tapes": 8,
     "seams": true,
+    "dorsal": [0.11, 0.38, 0.66, 0.89],
     "beam": 58.5,
     "height": 58.5,
     "bow": 0.13,
@@ -99,5 +105,5 @@
       }
     }
   },
-  "overrides": { "max_speed": 27, "gas_bags": 9 }
+  "overrides": { "gas_bags": 9 }
 }

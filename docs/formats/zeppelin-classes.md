@@ -111,12 +111,12 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 
 | Place | On the model |
 |---|---|
-| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod, in the rigger's pod order: `leng1` to `leng<m>`, then `reng1` to `reng<m>`; more than the pods is refused |
+| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
 | `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod in the same order, at 0.6 of the other mounts' size, after the Pandora's; more than the pods is refused (Liberty) |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
 | `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point |
-| `dorsal` | on the spine, spread evenly from 25% to 65% of the length |
+| `dorsal` | on the spine, spread evenly from 25% to 65% of the length, or at `shape.dorsal`'s stations |
 | `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
 
 A turret rests at the middle of its arcs: outboard on a flank, ahead elsewhere, astern at the tail. A gun turret's cupola is a glazed
@@ -196,7 +196,7 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks`, the count of `hangars`, `wires` and each mask's `name` and `owners` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, an engine row's `size`, `nose`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, an engine row's `size`, `dorsal`, `nose`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -216,6 +216,7 @@ except an area's `above`, `below` and `clean`, a mask's `gallery` and `owners` (
 | `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
+| `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
 | `tapes` | 4, 6, 8, 12, 18, 24 or 36 | how many lines run along the canvas from bow to stern, spaced evenly round it from the waist, as the journal's side views draw them; default 18 |
 | `seams` | `true` or `false` | a line also runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
 
@@ -309,7 +310,8 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_arc` | a flat top over a rounded leading edge |
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
-| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (San Jacinto, Liberty) |
+| `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (Liberty) |
+| `fins_vane` | a level top at the envelope's radius from the stern's shoulder on, the trailing edge raked out to a tip past the stern (San Jacinto) |
 | `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
 | `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain, Cleveland, Scimitar) |
 | `fins_round` | an upright leading edge and a flat top, the trailing edge one round curve past the stern (Sentinel) |
@@ -337,11 +339,14 @@ form never joins its roll.
 owner kind holds one mask, or a list of masks with names of their own, each a paint job of the class. The generator bakes
 a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<class>_mask_<kind>_<name>.jpg.bin`.
 
-**A hull's paint files.** The hull's atlas holds bare canvas with its weathering and shadows. The game lays two pictures on the
-same UV over it as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`, `seams`) as a brightness from black
-to white, and the paint job's mask, whose red, green and blue are how much of each texel takes the owner's colours 1 to 3.
-`<class>_canvas.jpg.bin` marks in white which texels are canvas; the generator reads it, the game does not. `-PaintOnly`
-([tooling.md](../tooling.md), "Zeppelin classes") draws the lines and the masks again off the written model in seconds, so a
+**A hull's paint files.** A hull has three atlases: its skin `<class>` (envelope, fins and stand-ins), its fixed parts
+`<class>_near` (gondolas, turret seats, door leaves) and its frames `<class>_frame`. The frames are thousands of small pieces seen
+only through a burnt section, so on the skin's sheet they would crowd it out. The skin and the fixed parts hold clean new canvas with its
+shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`,
+`seams`) and the cloth panels' slight tones as a brightness from black to white, on the skin alone; the paint job's mask, whose
+red, green and blue are how much of each texel takes the owner's colours 1 to 3; and the wear map, below. The fixed parts' mask is
+`<class>_near_mask_<kind>`. `<class>_canvas.jpg.bin` and `<class>_near_canvas.jpg.bin` mark in white which texels are canvas; the generator reads them, the game does not. `-PaintOnly`
+([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, the masks and the wear maps again off the written model, so a
 change to `tapes`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
 fit the next.
 
@@ -353,19 +358,23 @@ fit the next.
 | `fins` | 0 to 3 | the fins' colour, over every area |
 | `fin_edge` | 0 to 3 | the colour of a band 3.5 m deep along each fin's leading edge; without it the edge takes `fins` |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
-| `areas` | list of `{colour, stations, above, below, clean}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine; `clean` `true` keeps its edges straight |
+| `areas` | list of `{colour, stations, above, below}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
 
 A sloped edge draws a sweep or a diagonal; equal pairs draw a stripe along the hull; an area without edges is
-a band round it. An area's edges wander by up to 2 m along the hull and 1.5° round it, so they read as brushed
-paint. An area narrower than 60 m along the hull or 45° round it (`EDGE` in `zeppelin.py`) takes that wander in
-proportion to its width, so a narrow band keeps its width, and an area with `clean` takes none, as Sealth's
-`tacoma` boundary does after its picture's straight line. An area with `blocks` in place of `colour` is a block camouflage: `{colours, count, length, height}`
+a band round it. Every edge is straight, as masked paint on a hull is. An area with `blocks` in place of `colour` is a block camouflage: `{colours, count, length, height}`
 draws `count` rectangles inside the area's stations and between its edges' first values, each `length` long in
 stations and `height` tall in degrees, both drawn from their `[least, most]` range, in the two `colours` in turn, each
 over the ones before. The draws are seeded by the class, the mask and the area's place in the list, so a rebake paints
 the same blocks. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
 the owning faction's colours. A turret seat's canvas plinth takes the colour of the canvas under it, and a tail
 housing, though it stands past the stern's point and clear of its radius, takes the stern's colours and never the fins'.
+
+**Wear.** `<class>_wear.jpg.bin` and `<class>_near_wear.jpg.bin` hold how a hull ages (`wear()` in the kit): red the dirt, as soot
+trailing aft of each engine, rain streaks down the flanks and a grimy belly; green how soon the paint goes, in flakes or a whole patched panel; blue how far the sun
+bleaches it, most on the back. A hull has one of four states, 0 factory new, 1 in service, 2 worn and 3 run down, and
+`CargoHull.Wears` gives the share of each that shows. Factory new reads no wear map. `CargoHull.Wear` draws the state from the owner's id and the
+hull's node, the same on every peer and after a load: 0 or 1 for a nation, a security company or a corporation's passenger
+class, 1 or 2 for a corporation's other classes, 2 or 3 for a pirate gang. The player's own zeppelin is always 1. The engines, turrets and other fittings look the same in every state.
 
 **Which paint job a hull wears.** `CargoHull.PaintJob` picks among the jobs of the owner's kind: the one the caller
 names, else the first that lists the owner among its `owners`, else one drawn from the owner's id and the hull's node
@@ -517,8 +526,8 @@ has none, and the three nearest parts.
 | `echo` | 0.5 | 0.5 | the logos, 4.1 m |
 | `chicago` | 0.25, 0.5, 0.75 | 0.25 at the seam; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 4 m aft, clear of an engine pod | `leng2_prop`, 12.6 m; the logos, 2.1 m; `leng7_prop`, 2.9 m |
 | `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 at the seam (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 7.2 m; `leng8_prop`, 10.7 m |
-| `imperial` | eight | the first at the seam; the third, fourth, fifth and seventh slid 3 to 19 m forward and the sixth 10 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `leng1`, 7.1 m; `leng3`, 2.4 m; `leng4`, 2.5 m; `leng5`, 2.6 m; `leng6_prop`, 2.9 m; `leng7`, 2.8 m |
-| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.8 at the seam; 0.2 slid 11 m aft and 0.6 slid 11 m forward, each clear of an engine pod | `leng1_prop`, 2.4 m; the first siege guns' line of fire, 13.3 m; `leng3`, 2.8 m; the aft gondola, 27.7 m |
+| `imperial` | eight | the first slid 1 m aft, clear of a turret; the third, fourth, fifth and seventh slid 3 to 19 m forward and the sixth 10 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.9 m; `leng3`, 2.4 m; `leng4`, 2.5 m; `leng5`, 2.6 m; `leng6_prop`, 2.9 m; `leng7`, 2.8 m |
+| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 3 m and 0.6 slid 8 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2`, 2.6 m; the first siege guns' line of fire, 13.3 m; `leng4`, 2.2 m |
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 22 m aft and 0.6 slid 1 m aft, between its engine pods; 0.8 slid 16 m forward, clear of the fins | `leng1_prop`, 2.7 m; `leng5`, 9.0 m; `leng8_prop`, 2.7 m; the fins, 2.6 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 15.2 m; `leng5_prop`, 13.8 m |
 | `legacy` | six | the first three slid 1 to 14 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1`, 2.1 m; `leng3_prop`, 2.8 m; `leng5_prop`, 2.2 m; `leng7_prop`, 8.3 m; `leng9_prop`, 15.5 m |
@@ -593,7 +602,7 @@ Any resolved number, keyed by the record's field name in snake case: `length_m`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, and
 `keel_m`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
 hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
-journal classes only Imperial sets any: its `max_speed`, and `gas_bags` 9, the original hull's count, where its 420 tons
+journal classes only Imperial sets one: its `gas_bags` 9, the original hull's count, where its 420 tons
 derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
 five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
 under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
@@ -731,7 +740,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   and the hooks it lists, each hook point at its station. A `shape` is read from the journal's picture of the
   class for its silhouette and where the paint bands sit; its colours, lettering and logo are not copied.
   San Jacinto's and Kyritz's are measured off their journal side views: the length to diameter, the bow and the stern's
-  taper, the cars' stations, the engines' rows and San Jacinto's six gun ports a flank. Kyritz's picture draws its fins
+  taper, the cars' stations, the engines' rows and San Jacinto's six gun ports a flank. San Jacinto's ten engines, its fins and
+  Imperial's eight light turrets are read off the journal's drawings too. Kyritz's picture draws its fins
   out to the envelope's radius from where the stern starts to taper, longer than `fins_long`'s; its engines stand in two
   groups, not the picture's even rows, so its rings clear them. Sealth's and Legacy's are measured off their side
   views the same way, with Sealth's guns placed between its engines and Legacy's at three of its four drawn ports.

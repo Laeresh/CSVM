@@ -33,17 +33,17 @@
         "fins": 2,
         "areas": [
           { "colour": 2, "stations": [0.0, 0.1] },
-          { "colour": 3, "stations": [0.1, 0.115], "clean": true },
-          { "colour": 2, "stations": [0.21, 0.23], "clean": true },
-          { "colour": 2, "stations": [0.27, 0.29], "clean": true }
+          { "colour": 3, "stations": [0.1, 0.115] },
+          { "colour": 2, "stations": [0.21, 0.23] },
+          { "colour": 2, "stations": [0.27, 0.29] }
         ]
       },
       "corporation": {
         "base": 1,
         "fins": 2,
         "areas": [
-          { "colour": 2, "stations": [0.04, 0.9], "above": [6, 6], "below": [22, 22], "clean": true },
-          { "colour": 3, "stations": [0.04, 0.9], "above": [0, 0], "below": [4, 4], "clean": true }
+          { "colour": 2, "stations": [0.04, 0.9], "above": [6, 6], "below": [22, 22] },
+          { "colour": 3, "stations": [0.04, 0.9], "above": [0, 0], "below": [4, 4] }
         ]
       },
       "security": {
@@ -51,8 +51,8 @@
         "fins": 1,
         "areas": [
           { "colour": 1, "stations": [0, 0.12] },
-          { "colour": 2, "stations": [0.12, 0.15], "clean": true },
-          { "colour": 1, "stations": [0.88, 1], "clean": true }
+          { "colour": 2, "stations": [0.12, 0.15] },
+          { "colour": 1, "stations": [0.88, 1] }
         ]
       },
       "pirate": [
@@ -61,8 +61,8 @@
           "base": 1,
           "fins": 3,
           "areas": [
-            { "colour": 2, "stations": [0.215, 0.235], "clean": true },
-            { "colour": 2, "stations": [0.265, 0.285], "clean": true }
+            { "colour": 2, "stations": [0.215, 0.235] },
+            { "colour": 2, "stations": [0.265, 0.285] }
           ]
         },
         {

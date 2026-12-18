@@ -629,7 +629,7 @@ def wire_fouls(hull_set, fit, logos):
 def main():
     args = Z.arg_parser().parse_args(Z.argv())
     if args.paint_only:
-        Z.paint(H, NAME, args.out, LAYOUTS, is_fin)
+        Z.paint(H, NAME, args.out, LAYOUTS, is_fin, [engine_at(side, n) for side in (-1, 1) for n in range(len(ENG_Z))])
         print("CARGO_HULL %s: lines and masks drawn" % NAME)
         return
     B, mats, col_mat, logo_mat = Z.scene(args)
@@ -644,11 +644,8 @@ def main():
     Z.weld(obj["near0"])
     frames = [obj["frame%d" % i] for i in range(5)]
     stand = [obj["mid"], obj["far"]]
-    solid = [obj["near0"], obj["fins"], obj[SIDE_LEAF]] + envelopes
-    # The frame shows only through a burnt section, so it takes a stand-in's share of the atlas and leaves the canvas the rest.
-    B.bake(NAME, [solid, [obj["fins_h"]]] + [[t] for t in tails] + [frames, [obj["mid"]], [obj["far"]]], args.hull_size, args.out, everything, Z.look, shrink=stand + frames)
     canvas_faces = {n: [k in (CV, TP) for _, _, k in hull_set[n].faces] for n in hull_set}
-    Z.bake_canvas(B, solid + [obj["fins_h"]] + tails + stand, canvas_faces, args.out, everything, NAME)
+    Z.bake_hull(B, NAME, [envelopes + [obj["fins"]], [obj["fins_h"]]] + [[t] for t in tails], stand, [obj["near0"], obj[SIDE_LEAF]], frames, canvas_faces, args, everything)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris") and n != "mid_deck"]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
@@ -659,7 +656,7 @@ def main():
         Z.swing(obj, name, name[len("crane_"):], arm, pivot, hoist=hoist)
     Z.door_motion(obj[SIDE_LEAF], "crane_side", door[1], door[2], Z.stow_seconds("side", CRANES["crane_side"][4]))
     path = Z.export(obj, marks, args.out, NAME)
-    Z.paint(H, NAME, args.out, LAYOUTS, is_fin)
+    Z.paint(H, NAME, args.out, LAYOUTS, is_fin, [engine_at(side, n) for side in (-1, 1) for n in range(len(ENG_Z))])
     count = {n: m.triangles() for n, m in list(hull_set.items()) + list(fit.items())}
     group = lambda pre: sum(v for k, v in count.items() if k.startswith(pre))
     engines = sum(v for k, v in count.items() if k[1:4] == "eng" and not k.endswith("_wreck"))

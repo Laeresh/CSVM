@@ -352,8 +352,8 @@ internal sealed class OppositionStage
         };
         // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
         _flaggedHull = _in.World is not { } world ? null
-            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, paint: lab?.Paint)
-            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), wires: lab?.Wires == true, paint: lab?.Paint);
+            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, paint: lab?.Paint, wear: lab?.Wear)
+            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), wires: lab?.Wires == true, paint: lab?.Paint, wear: lab?.Wear);
         if (_flaggedHull == null)
             return null;
         if (lab != null)
@@ -609,7 +609,7 @@ internal sealed class OppositionStage
 
     /// <summary>The hull the zeppelin lab stands: what its Respawn asked for, else <c>--zeppelin-lab=</c>'s.</summary>
     internal static UI.Labs.ZeppelinLab.Choice LabZeppelin(WorldSpec world) =>
-        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner);
+        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, Wear: world.ZeppelinWear);
 
     // One placement slot per side on a ring about the grid origin, each squadron facing the centre.
     // Two sides therefore start 2 * SquadronRingRadiusM apart, which is AiModeMachine's decoded

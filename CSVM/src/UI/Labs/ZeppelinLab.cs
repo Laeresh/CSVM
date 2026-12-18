@@ -46,6 +46,7 @@ public sealed partial class ZeppelinLab : Node
     // How far along a hook's approach the plane is put, as a share of its length. TUNE.
     private const float ApproachShare = 0.98f;
 
+    private static readonly (string Text, string? Value)[] WearStates = { ("Owner's", null), ("Factory new", "0"), ("In service", "1"), ("Worn", "2"), ("Run down", "3") };
     private static readonly (string Text, string? Value)[] GunRates = { ("Original", null), ("Half a plane's", "0.5"), ("A plane's", "1") };
     private static readonly Color Amber = new(1f, 0.93f, 0.35f);
 
@@ -459,6 +460,7 @@ public sealed partial class ZeppelinLab : Node
         Picker(rows, "Class", ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).Select(c => (c, (string?)c)).ToList(), _pick.Class, v => Repick(_pick with { Class = v! }));
         Picker(rows, "Owner", Factions.Shipped.All.Select(f => (f.Name, (string?)f.Id)).ToList(), _pick.Owner, v => Repick(_pick with { Owner = v! }));
         _paint = Picker(rows, "Paint job", PaintJobs(), _pick.Paint, v => _pick = _pick with { Paint = v });
+        Picker(rows, "Wear", WearStates, _pick.Wear?.ToString(), v => _pick = _pick with { Wear = int.TryParse(v, out int wear) ? wear : null });
         Check(rows, "Strafe wires", _pick.Wires, on => _pick = _pick with { Wires = on });
         Btn(rows, "Respawn", () => Respawn(_pick));
         _freeCamera = Check(rows, "Free camera", Looking, on => Look(on));
@@ -552,7 +554,7 @@ public sealed partial class ZeppelinLab : Node
     }
 
     /// <summary>A hull to stand on the stage: its class, its owner's faction id, its paint job and whether strafe wires are
-    /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick. The gun rate is
-    /// <see cref="PaceGuns"/>'s.</summary>
-    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f);
+    /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick. Its wear is 0 factory new to
+    /// 3 run down, null for the owner's own. The gun rate is <see cref="PaceGuns"/>'s.</summary>
+    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f, int? Wear = null);
 }

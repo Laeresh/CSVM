@@ -42,7 +42,7 @@ public sealed class ZeppelinModelTests
                 Assert.Contains(node, nodes);
             }
 
-            foreach (string stem in new[] { cls.Name, cls.Name + "_fit", cls.Name + "_lines", cls.Name + "_canvas" }.Concat(new[] { "nation", "corporation", "security", "pirate" }.Select(k => $"{cls.Name}_mask_{k}")))
+            foreach (string stem in new[] { string.Empty, "_near", "_frame", "_fit", "_lines", "_canvas", "_wear", "_near_canvas", "_near_wear" }.Select(s => cls.Name + s))
             {
                 Assert.True(File.Exists(Path.Combine(Models, stem + ".jpg.bin")), stem);
             }
@@ -76,7 +76,7 @@ public sealed class ZeppelinModelTests
             foreach (string kind in new[] { "nation", "corporation", "security", "pirate" })
             {
                 var jobs = cls.PaintJobs.GetValueOrDefault(kind) ?? new[] { new ZeppelinPaintJob(null, Array.Empty<string>()) };
-                foreach (string stem in jobs.Select((j, i) => i == 0 ? $"{cls.Name}_mask_{kind}" : $"{cls.Name}_mask_{kind}_{j.Name}"))
+                foreach (string stem in jobs.Select((j, i) => i == 0 ? $"mask_{kind}" : $"mask_{kind}_{j.Name}").SelectMany(m => new[] { $"{cls.Name}_{m}", $"{cls.Name}_near_{m}" }))
                 {
                     Assert.True(File.Exists(Path.Combine(Models, stem + ".jpg.bin")), stem);
                 }
@@ -112,9 +112,10 @@ public sealed class ZeppelinModelTests
             }
 
             var engine = cls.Turrets.Select((t, i) => (t, Number: cls.Turrets.Take(i).Count(o => o.Kind == t.Kind))).Where(m => m.t.Place == "engine").ToList();
+            int port = (engine.Count + 1) / 2;
             for (int k = 0; k < engine.Count; k++)
             {
-                string pod = k < cls.Engines / 2 ? $"leng{k + 1}" : $"reng{k - (cls.Engines / 2) + 1}";
+                string pod = k < port ? $"leng{k + 1}" : $"reng{k - port + 1}";
                 var turret = at[$"{(engine[k].t.Kind == "flak" ? "flak_" : string.Empty)}turret{engine[k].Number}_at"];
                 var hub = at[pod + "_hub"];
                 Assert.True(Math.Abs(turret[0] - hub[0]) < 1f && Math.Abs(turret[2] - hub[2]) < 10f && turret[1] > hub[1], $"{cls.Name} engine mount {k} stands on {pod}");
@@ -224,7 +225,7 @@ public sealed class ZeppelinModelTests
         var cls = Class("imperial");
         string path = Path.Combine(Models, "imperial.glb.bin");
         string[] nodes = Nodes(path);
-        Assert.Equal((9, 9, 9, 0, 0, 0), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng")), nodes.Count(n => Numbered(n, "reng")),
+        Assert.Equal((9, 9, 9, 8, 0, 0), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng")), nodes.Count(n => Numbered(n, "reng")),
             nodes.Count(n => Numbered(n, "turret") || Numbered(n, "flak_turret")), nodes.Count(n => Numbered(n, "lbattery") || Numbered(n, "rbattery")), cls.Reserve - 72));
         Assert.Equal(new[] { "crane_trapeze" }, nodes.Where(n => n.StartsWith("crane_", StringComparison.Ordinal) && !n.EndsWith("_arm", StringComparison.Ordinal) && !n.Contains("_door_", StringComparison.Ordinal)));
         Assert.All(new[] { "crane_trapeze", "hangar0", "hangar1" }, door => Assert.Equal(2, nodes.Count(n => n == door + "_door_l" || n == door + "_door_r")));

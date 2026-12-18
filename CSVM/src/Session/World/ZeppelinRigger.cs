@@ -239,7 +239,7 @@ public static class ZeppelinRigger
 
     // A gun or flak turret i fires the weapon of the class's i-th turret of its kind, two barrels' worth on a double turret.
     // The site carries both for the gunner's build (TurretController.WeaponMeta); without them it fires the chapter's AA gun.
-    // An engine turret's site names the nacelle it stands on: the j-th of them stands on the record's j-th engine.
+    // An engine turret's site names the nacelle it stands on: the first half of them stand on the port side's first engines.
     private static void Arm(ZeppelinClass cls, Node3D hull, bool chapterGuns)
     {
         foreach (var site in hull.GetChildren().OfType<Node3D>().Where(n => n.HasMeta("part")))
@@ -254,7 +254,7 @@ public static class ZeppelinRigger
             site.SetMeta(TurretController.BarrelsMeta, mount.Barrels);
             if (mount.Place == "engine")
             {
-                int seat = cls.Turrets.Take(listed).Count(t => t.Place == "engine"), side = cls.Engines / 2;
+                int seat = cls.Turrets.Take(listed).Count(t => t.Place == "engine"), side = (cls.Turrets.Count(t => t.Place == "engine") + 1) / 2;
                 site.SetMeta(ZeppelinRuntime.EngineMeta, $"{(seat < side ? "l" : "r")}eng{(seat % side) + 1}");
             }
         }

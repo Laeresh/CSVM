@@ -30,8 +30,8 @@
         "base": 1,
         "fins": 1,
         "areas": [
-          { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290], "clean": true },
-          { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590], "clean": true }
+          { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290] },
+          { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590] }
         ]
       },
       "corporation": [
@@ -40,8 +40,8 @@
           "base": 1,
           "fins": 1,
           "areas": [
-            { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290], "clean": true },
-            { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590], "clean": true }
+            { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290] },
+            { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590] }
           ]
         },
         {
@@ -49,9 +49,9 @@
           "base": 1,
           "fins": 2,
           "areas": [
-            { "colour": 2, "stations": [0, 1], "below": [-30, -30], "clean": true },
-            { "colour": 3, "stations": [0, 1], "above": [-30, -30], "below": [-25, -25], "clean": true },
-            { "colour": 2, "stations": [0, 0.06], "clean": true }
+            { "colour": 2, "stations": [0, 1], "below": [-30, -30] },
+            { "colour": 3, "stations": [0, 1], "above": [-30, -30], "below": [-25, -25] },
+            { "colour": 2, "stations": [0, 0.06] }
           ]
         }
       ],
@@ -60,8 +60,8 @@
         "fins": 1,
         "areas": [
           { "colour": 1, "stations": [0, 0.1] },
-          { "colour": 2, "stations": [0.1, 0.13], "clean": true },
-          { "colour": 1, "stations": [0.88, 1], "clean": true }
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.88, 1] }
         ]
       },
       "pirate": {

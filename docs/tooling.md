@@ -1103,7 +1103,7 @@ them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the material
 The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
 store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/generated_models/coal_town.py` on `model_kit`, with the farm town's node
 contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
-`--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
+`--photos`, by default `<data-root>/build-inputs/polyhaven` (git-ignored), which `scripts/FetchPhotos.ps1` fills; `model_bake.py` unwraps each model's near and far meshes into
 one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
 grime band and the photo normals' relief into `<model>.jpg.bin` and `<model>_wreck.jpg.bin`,
 and writes the tangent normal map at half size as `<model>_n.jpg.bin`, scaled for the ground
@@ -1174,11 +1174,10 @@ contract. Every node is drawn in the model's frame:
   own hulls `col_<part>` (a tail's are `col_fins0` to `col_fins3` and `col_fins_h0` to `col_fins_h3`),
   and `debris0..n`.
 
-Two atlases are baked: `cargo_hull` (4K: envelope, fins, frame, `near0` and the stand-ins) and `cargo_hull_fit`
-(2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
-(`MATS`), about as many metres as its 1K holds atlas texels, and the envelope's photo is mapped round the hull
-and along it so it crosses the facets unbroken. The bake's ground plane is moved out from under the hull, its
-occlusion reaches 30 m, and its grime ramp is soot that deepens from the waist to the keel.
+Four atlases are baked: `cargo_hull` (4K: envelope, fins and the stand-ins), `cargo_hull_near` (2K: `near0` and the side crane's
+door), `cargo_hull_frame` (2K) and `cargo_hull_fit` (2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
+(`MATS`), about as many metres as its 1K holds atlas texels. Canvas is one clean colour with no photo. The bake's ground plane is moved out from under the hull, its
+occlusion reaches 30 m, and the fittings' and frames' grime ramp is soot that deepens from the waist to the keel.
 
 The hull is painted at run time. `cargo_hull_mask_<layout>.jpg.bin` (2K, on the `cargo_hull` atlas's UV) holds
 how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue); black is bare canvas or
@@ -1217,10 +1216,10 @@ and the generator's `mounts()` places them by the class's turret places, in the 
 guns and doors into the one action `deploy_<side>battery<i>` (see "Moving parts"). Each hangar bay of `shape.hangars` is
 `hangar<i>` with `col_hangar<i>`, `hangar<i>_wreck`, the leaves `hangar<i>_door_l` and `hangar<i>_door_r` (origins on
 their hinges) and the empty `hangar<i>_origin`; the kit's `hangar()` draws one and `hangar_motion()` keys each leaf into
-the action `open_hangar<i>`. Beside it go the atlases `<class>` (4K) and `<class>_fit` (2K) with their normal
+the action `open_hangar<i>`. Beside it go the atlases `<class>` (4K), `<class>_near`, `<class>_frame` and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
-which the class file's `shape.masks` draws on the hull atlas's UV, and `<class>_lines` and `<class>_canvas`
-([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines and the masks
+which the class file's `shape.masks` draws on the hull atlas's UV, and `<class>_lines`, `<class>_wear` and `<class>_canvas`, with `<class>_near`'s own masks, wear and canvas
+([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines, the masks and the wear maps
 again off the written model, with no bake; the cargo hull takes it too.
 
 `-Fins <form>` builds the class with another fin form into

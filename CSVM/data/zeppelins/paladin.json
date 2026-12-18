@@ -47,7 +47,7 @@
         "fins": 3,
         "areas": [
           { "colour": 2, "stations": [0.0, 0.1] },
-          { "colour": 3, "stations": [0.1, 0.12], "clean": true },
+          { "colour": 3, "stations": [0.1, 0.12] },
           { "colour": 2, "stations": [0.12, 1.0], "above": [-60, -60], "below": [-25, -25] }
         ]
       },
@@ -65,7 +65,7 @@
           "fins": 1,
           "areas": [
             { "colour": 1, "stations": [0.2, 0.4] },
-            { "colour": 3, "stations": [0.4, 0.43], "clean": true },
+            { "colour": 3, "stations": [0.4, 0.43] },
             { "colour": 1, "stations": [0.62, 0.8] }
           ]
         }

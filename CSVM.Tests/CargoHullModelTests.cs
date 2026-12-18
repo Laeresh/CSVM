@@ -128,23 +128,22 @@ public class CargoHullModelTests
         }
     }
 
-    /// <summary>The hull wears two atlases, each with its normal map beside it, and every layout's mask lies there too.</summary>
+    /// <summary>The hull wears four atlases, each with its normal map beside it, and every layout's mask lies there too.</summary>
     [Fact]
     public void TheAtlasesAndMasksLieBesideTheFile()
     {
         var (_, materials) = Gltf(Path.Combine(GeneratedModels.Folder, Name + ".glb.bin"));
-        foreach (string stem in new[] { Name, Name + "_fit" })
+        foreach (string stem in new[] { Name, Name + "_near", Name + "_frame", Name + "_fit" })
         {
             Assert.Contains(stem, materials);
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, stem + ".jpg.bin")), stem);
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, stem + "_n.jpg.bin")), stem);
         }
         Assert.Contains("logo", materials);
-        Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + "_lines.jpg.bin")));
-        Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + "_canvas.jpg.bin")));
-        foreach (string layout in Layouts)
+        var painted = Layouts.Select(l => "_mask_" + l).Concat(new[] { "_canvas", "_wear" }).SelectMany(s => new[] { s, "_near" + s });
+        foreach (string stem in painted.Append("_lines"))
         {
-            Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, $"{Name}_mask_{layout}.jpg.bin")), layout);
+            Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + stem + ".jpg.bin")), stem);
         }
     }
 

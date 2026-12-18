@@ -146,9 +146,9 @@ def _select(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
-def _unwrap(objs, size, shrink=(), factor=0.3):
+def _unwrap(objs, size, shrink=(), factor=0.3, gap=6.0):
     """Lays every object's faces into one atlas at one texel density, the shrink objects' (a far
-    stand-in, seen only past the LOD distance) at factor of it."""
+    stand-in, seen only past the LOD distance) at factor of it, gap texels between two islands."""
     # A background Blender enters edit mode on the active object only, so the objects' faces are
     # unwrapped as one temporary mesh, loop for loop, and the atlas copied back.
     verts, faces, spans = [], [], []
@@ -165,7 +165,7 @@ def _unwrap(objs, size, shrink=(), factor=0.3):
     tmp = bpy.data.objects.new("unwrap", me)
     bpy.context.scene.collection.objects.link(tmp)
     _select([tmp])
-    margin = 6.0 / size
+    margin = gap / size
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0,
@@ -204,11 +204,11 @@ def _target(objs, img):
             nt.nodes.active = node
 
 
-def _bake(groups, everything, img, kind, **kw):
-    """Bakes kind into img from each group in turn, each seen alone (with the ground)."""
+def _bake(groups, everything, img, kind, seen=(), **kw):
+    """Bakes kind into img from each group in turn, each seen alone (with the ground and the seen objects)."""
     for i, group in enumerate(groups):
         for o in everything:
-            o.hide_render = o not in group and o.name != "bake_ground"
+            o.hide_render = o not in group and o not in seen and o.name != "bake_ground"
         _target(group, img)
         _select(group)
         bpy.ops.object.bake(type=kind, use_clear=(i == 0), margin=2, target="IMAGE_TEXTURES", **kw)
@@ -286,12 +286,12 @@ def _write_jpeg(path, srgb, quality):
         f.write(out)
 
 
-def bake(stem, groups, size, out_dir, everything, look, normal=True, quality=88, shrink=()):
+def bake(stem, groups, size, out_dir, everything, look, normal=True, quality=88, shrink=(), seen=(), gap=6.0):
     """Bakes the objects of groups (lists seen together) into one atlas of size texels and writes
     <stem>.jpg.bin (and <stem>_n.jpg.bin when normal). look(albedo, ao, grime, relief) composes the
-    linear colour. Returns the atlas material, which every face of the groups now wears."""
+    linear colour. The seen objects only cast occlusion. Returns the atlas material, which every face of the groups now wears."""
     objs = [o for g in groups for o in g]
-    _unwrap(objs, size, shrink)
+    _unwrap(objs, size, shrink, gap=gap)
     imgs = {k: bpy.data.images.new("%s_%s" % (stem, k), size, size, alpha=True, float_buffer=True)
             for k in ("albedo", "ao", "grime", "tangent", "object", "flat")}
     for img in imgs.values():
@@ -309,7 +309,7 @@ def bake(stem, groups, size, out_dir, everything, look, normal=True, quality=88,
     _bake(groups, everything, imgs["flat"], "NORMAL", normal_space="OBJECT")
     _set(objs, "normal", 1.0)
     scene.cycles.samples = keep
-    _bake(groups, everything, imgs["ao"], "AO")
+    _bake(groups, everything, imgs["ao"], "AO", seen=seen)
     for o in everything:
         o.hide_render = False
 

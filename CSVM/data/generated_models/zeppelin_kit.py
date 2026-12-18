@@ -7,6 +7,7 @@ envelope's middle. A script calls nothing here before importing it; the material
 """
 
 import argparse
+import itertools
 import json
 import math
 import os
@@ -47,7 +48,7 @@ MATS = F.MATS + [
     ("fit_girder", "rusty_metal_02", 14.0, (1.0, 1.0, 1.0), (0.40, 0.41, 0.42), 0.7),
     ("hull_bag", "dirty_concrete", 60.0, (1.0, 1.0, 1.0), (0.62, 0.55, 0.40), 0.85),
 ]
-CALM = {"hull_canvas": 0.6, "hull_tape": 0.6, "hull_bag": 0.7}
+CLEAN = ("hull_canvas", "hull_tape")
 M = {name: i for i, (name, *_) in enumerate(MATS)}
 CH = M["char"]
 K.configure([t for _, _, t, *_ in MATS], CH)
@@ -429,6 +430,7 @@ TAILS = {
     "fins_star": lambda f, e: (float(np.interp(f, (0.0, 0.5, 1.0), (190.0, 190.0, 352.0))), 362.0),  # long raked vanes past the stern
     "fins_notch": lambda f, e: (195.0 + 82.0 * f, 342.0 + 84.0 * abs(f - 0.5)),    # each trailing edge notched to two points past the stern
     "fins_box": lambda f, e: (264.0 + 100.0 * max(0.0, f - 0.72), 378.0),          # square slabs far past the stern, the outer corner cut
+    "fins_vane": lambda f, e: (176.0 - 56.0 * f, 296.0 + 48.0 * f),       # a level top from the stern's shoulder, the trailing edge raked out past the stern
     "fins_round": lambda f, e: (232.0, 306.0 + 24.0 * e),                 # an upright leading edge, the trailing edge one round curve
     "fins_flare": lambda f, e: tuple(float(np.interp(f, *zip(*edge))) for edge in FLARE),   # a round shoulder, then nearly level to a sharp tip past the stern
 }
@@ -2214,6 +2216,7 @@ def places(path, stem, size, wanted):
 
 LINE_HALF = 0.6     # half a canvas line's width, metres
 LINE_SHADE = 0.68   # a line's brightness over the canvas's
+CLOTH = 0.04        # how far one canvas panel's brightness falls under another's, at most
 
 
 def line_shade(H, at, side, coarse):
@@ -2233,16 +2236,67 @@ def line_shade(H, at, side, coarse):
         cover = np.maximum(cover, np.clip((LINE_HALF - np.abs(z - seam)) / texel + 0.5, 0.0, 1.0))
     # Only the envelope's own skin: a gas bag's dome lies inside it, and a stand-in is a coarser polygon round it.
     skin = (side > 0) & (k > 0.03) & (np.hypot(x / H.RX, y / H.RY) / safe > np.where(coarse, 0.95, 0.985))
-    return 1.0 - (1.0 - LINE_SHADE) * cover * skin
+    # The cloth is hung in panels, each a shade off the next.
+    tone = np.random.default_rng(7).random((64, 64))[np.floor(z / PANEL[0]).astype(int) % 64, np.floor(np.degrees(th) / PANEL[1]).astype(int) % 64]
+    return (1.0 - (1.0 - LINE_SHADE) * cover * skin) * (1.0 - CLOTH * tone * skin)
 
 
-def paint(H, name, out_dir, layouts, is_fin, is_car=None, raw=False, size=2048, line_size=4096):
-    """Draws the hull's paint files off its model file and canvas map, with no bake: the canvas lines (line_shade) into
-    <name>_lines.jpg.bin, and <name>_mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the owner colour
-    1 to 3 (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin marks the
-    texels is_fin(x, y, z) finds on a fin, by whatever value it gives them. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels
-    is_car(x, y, z) finds on a gallery. z and a wander with the position; with raw, a layout also takes raw=(z, a)
-    before the wander."""
+# The wear map's pattern, TUNE by eye, in metres unless named: how far soot trails off an engine, and a canvas panel's
+# length and width round the hull in degrees.
+SOOT_TRAIL, PANEL = 55.0, (14.0, 20.0)
+PATCHED = 0.1       # the share of panels a run-down hull shows patched
+
+
+def wear(H, at, engines):
+    """How a hull wears at each texel's place (zeppelin-classes.md, "Wear"): red the dirt, soot behind engines and rain
+    streaks; green how soon the paint goes, a flake or a patched panel; blue how far the sun bleaches it."""
+    x, y, z = (at[:, :, i] for i in range(3))
+    dice = np.random.default_rng(5).random((64, 64, 64)).astype(np.float32)
+
+    def noise(*p):
+        i = [np.floor(v).astype(int) for v in p]
+        f = [v - k for v, k in zip(p, i)]
+        f = [(v * v * (3 - 2 * v)).astype(np.float32) for v in f]
+        out = 0.0
+        for c in itertools.product((0, 1), repeat=3):
+            w = 1.0
+            for d, v in zip(c, f):
+                w = w * (v if d else 1 - v)
+            out = out + w * dice[tuple((k + d) % 64 for k, d in zip(i, c))]
+        return out
+
+    def rough(m):
+        return 0.5 * noise(x / m, y / m, z / m) + 0.3 * noise(x / m * 2.1, y / m * 2.1, z / m * 2.1) + 0.2 * noise(x / m * 4.3, y / m * 4.3, z / m * 4.3)
+
+    def step(a, b, v):
+        t = np.clip((v - a) / (b - a), 0.0, 1.0)
+        return t * t * (3 - 2 * t)
+
+    up, zero = np.clip(y / H.RY, -1.0, 1.0), np.zeros_like(x)
+    big, mid, fine = rough(45.0), rough(14.0), rough(4.0)
+    rain = 0.6 * noise(zero + 3.0, y / 38.0 + 7.0, z / 1.6) + 0.4 * noise(zero + 9.0, y / 22.0 + 1.0, z / 0.8)
+    soot = zero
+    for p in engines:
+        aft = np.maximum(z - p[2], 0.0)
+        off = np.maximum(0.0, np.hypot(x - 0.8 * p[0], y - p[1] - 0.04 * aft) - 5.0) / (2.2 + 0.07 * aft)
+        soot = np.maximum(soot, np.exp(-off * off) * np.clip((z - p[2] + 2.0) / 6.0, 0.0, 1.0) * np.exp(-aft / SOOT_TRAIL))
+    clean = (1 - 0.42 * step(0.45, 0.8, rain) * step(0.75, -0.35, up) * (0.4 + big)) * (1 - 0.25 * step(0.45, 0.8, mid))
+    clean = clean * (1 - 0.2 * step(0.3, -0.8, up) * (0.4 + big)) * (1 - np.clip(0.75 * soot * (0.5 + fine), 0.0, 0.9))
+    around = np.degrees(np.arctan2(y, x))
+    panel = tuple(np.floor(v / m).astype(int) % 64 for v, m in ((z, PANEL[0]), (around, PANEL[1])))
+    inset = np.minimum(*(np.minimum((v / m) % 1.0, 1 - (v / m) % 1.0) * m for v, m in ((z, PANEL[0]), (around, PANEL[1]))))
+    patch = np.clip(1 - dice[panel[0], panel[1], 11] / PATCHED, 0.0, 1.0) * step(0.0, 0.35, inset)
+    flake = np.clip(2 * (0.45 * mid + 0.35 * fine + 0.12 * step(-0.75 * H.L, -H.L, z)) - 0.96, 0.0, 1.0)
+    return np.stack([1 - clean, np.maximum(patch, flake), step(-0.1, 0.9, up) * (0.17 + 0.34 * big)], axis=2).astype(np.float32)
+
+
+def paint(H, name, out_dir, layouts, is_fin, engines, is_car=None, size=2048, line_size=4096, near_size=1024):
+    """Draws the hull's paint files off its model file and canvas maps, with no bake: the canvas lines (line_shade) into
+    <name>_lines.jpg.bin, and for the skin's atlas <name> and the fixed parts' <name>_near each one's _wear.jpg.bin (wear,
+    sooted behind engines, their middles) and _mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the
+    owner colour 1 to 3 (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin
+    marks the texels is_fin(x, y, z) finds on a fin, by whatever value it gives them. With is_car, a layout is
+    fn(z, a, th, fin, car) and car marks the texels is_car(x, y, z) finds on a gallery."""
     import model_bake as B
     path = os.path.join(out_dir, name + ".glb.bin")
     at, side, coarse = places(path, name, line_size, lambda n: n.startswith("envelope") or n in ("mid", "far"))
@@ -2252,27 +2306,37 @@ def paint(H, name, out_dir, layouts, is_fin, is_car=None, raw=False, size=2048, 
         raise SystemExit("%s: the canvas lines cover %.1f%% of the envelope" % (name, 100 * drawn))
     B._write_jpeg(os.path.join(out_dir, name + "_lines.jpg.bin"), B._dilate(np.repeat(shade[:, :, None], 3, axis=2), side > 0, steps=6), 90)
 
-    at, side, _ = places(path, name, size, lambda n: not n.startswith("frame"))
-    covered = side > 0
-    img = bpy.data.images.load(os.path.join(out_dir, name + "_canvas.jpg.bin"))
-    img.colorspace_settings.name = "Non-Color"
-    if tuple(img.size) != (size, size):
-        raise SystemExit("%s_canvas.jpg.bin is %d by %d, %d expected" % (name, img.size[0], img.size[1], size))
-    painted = covered & (B._pixels(img)[:, :, 0] > 0.5)
-    bpy.data.images.remove(img)
-    x, y, z = (at[:, :, i].astype(float) for i in range(3))
-    fin = np.where(painted, is_fin(x, y, z), False)
-    a = np.degrees(np.arctan2(y, np.abs(x)))
-    th = np.arctan2(y, x)
-    # A ragged edge: the boundaries wander a metre or so with the position.
-    zz = z + 1.2 * np.sin(x * 0.37 + y * 0.53) + 0.8 * np.sin(y * 0.91 + z * 0.11)
-    aa = a + 0.9 * np.sin(z * 0.23) + 0.6 * np.sin(z * 0.71 + x * 0.3)
-    car = None if is_car is None else painted & is_car(x, y, z)
-    extra = {"raw": (z, a)} if raw else {}
-    for layout, fn in layouts.items():
-        slot = np.where(painted, fn(zz, aa, th, fin, **extra) if car is None else fn(zz, aa, th, fin, car, **extra), 0)
-        rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
-        B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (name, layout)), B._dilate(rgb, covered, steps=6), 90)
+    for stem, wear_size, mask_size in ((name, line_size, size), (name + "_near", near_size, near_size)):
+        at, side, _ = places(path, stem, wear_size, lambda n: True)
+        B._write_jpeg(os.path.join(out_dir, stem + "_wear.jpg.bin"), B._dilate(wear(H, at, engines), side > 0, steps=6), 85)
+        at, side, _ = places(path, stem, mask_size, lambda n: True)
+        covered = side > 0
+        img = bpy.data.images.load(os.path.join(out_dir, stem + "_canvas.jpg.bin"))
+        img.colorspace_settings.name = "Non-Color"
+        if tuple(img.size) != (mask_size, mask_size):
+            raise SystemExit("%s_canvas.jpg.bin is %d by %d, %d expected" % (stem, img.size[0], img.size[1], mask_size))
+        painted = covered & (B._pixels(img)[:, :, 0] > 0.5)
+        bpy.data.images.remove(img)
+        x, y, z = (at[:, :, i].astype(float) for i in range(3))
+        fin = np.where(painted, is_fin(x, y, z), False)
+        a = np.degrees(np.arctan2(y, np.abs(x)))
+        th = np.arctan2(y, x)
+        car = None if is_car is None else painted & is_car(x, y, z)
+        for layout, fn in layouts.items():
+            slot = np.where(painted, fn(z, a, th, fin) if car is None else fn(z, a, th, fin, car), 0)
+            rgb = np.stack([(slot == k).astype(np.float32) for k in (1, 2, 3)], axis=2)
+            B._write_jpeg(os.path.join(out_dir, "%s_mask_%s.jpg.bin" % (stem, layout)), B._dilate(rgb, covered, steps=6), 90)
+
+
+def bake_hull(B, name, skin, stand, near, frames, canvas_faces, args, everything):
+    """Bakes a hull's three atlases: its skin <name> (skin, groups seen together, and the stand-ins), its fixed parts
+    <name>_near, and its frames <name>_frame, whose thousands of small pieces would crowd the skin off one sheet."""
+    solid = [o for group in skin for o in group]
+    B.bake(name, skin + [[o] for o in stand], args.hull_size, args.out, everything, look_clean, shrink=stand, seen=near)
+    bake_canvas(B, solid + stand, canvas_faces, args.out, everything, name)
+    B.bake(name + "_near", [near], 2048, args.out, everything, look_clean, seen=skin[0])
+    bake_canvas(B, near, canvas_faces, args.out, everything, name + "_near", size=1024)
+    B.bake(name + "_frame", [frames], 2048, args.out, everything, look, gap=2.0)
 
 
 def bake_plate_mask(B, objs, plate_faces, out_path, everything, size=2048):
@@ -2318,6 +2382,11 @@ def look(albedo, ao, grime, relief):
     return col * (1 - dust[:, :, None]) + np.array((0.03, 0.03, 0.028)) * dust[:, :, None]
 
 
+def look_clean(albedo, ao, grime, relief):
+    """look() without the soot, which the wear map lays on a hull as the game builds it."""
+    return look(albedo, ao, 0.0 * grime, relief)
+
+
 def photos(folder):
     import model_bake as B
     out, by = [], {}
@@ -2336,9 +2405,13 @@ def photos(folder):
         else:
             base = os.path.join(folder, asset)
             colour = B.repaint(B.load_photo(os.path.join(base, "diff_1k.jpg")), tint, paint, cover)
-            if stem in CALM:
-                # Doped canvas is even: the photo's stains are drawn most of the way back to its mean.
-                colour = colour + (colour.mean(axis=(0, 1)) - colour) * CALM[stem]
+            if stem in CLEAN:
+                # New canvas is one even colour: its dirt is the wear map's.
+                out.append(B.Photo(stem, np.ones((8, 8, 3)) * colour.mean(axis=(0, 1)), None, tile))
+                by[stem] = out[-1]
+                continue
+            if stem == "hull_bag":
+                colour = colour + (colour.mean(axis=(0, 1)) - colour) * 0.7
             out.append(B.Photo(stem, colour, B.load_photo(os.path.join(base, "nor_gl_1k.jpg")), tile))
         by[stem] = out[-1]
     return out
@@ -2370,7 +2443,7 @@ def arg_parser():
     p.add_argument("--out", default=os.path.join(HERE, "models"))
     p.add_argument("--render", help="folder for the review cells (a folder named for the model is made in it)")
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/build-inputs/polyhaven, fetched by scripts/FetchPhotos.ps1")
     p.add_argument("--paint-only", action="store_true", help="draw the canvas lines and the paint masks again off the model file, with no bake")
     p.add_argument("--hull-size", type=int, default=4096, help="the hull atlas's side in texels")
     p.add_argument("--fit-size", type=int, default=2048, help="the fittings atlas's side in texels")
@@ -2386,9 +2459,9 @@ def scene(args):
     """A fresh scene with the photo materials and the bake set up for a ship. Returns (B, photo materials,
     collision material, logo material)."""
     import model_bake as B
-    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
-        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+        raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = [B.material(p) for p in photos(folder)]
@@ -2483,6 +2556,7 @@ def action(o, name, path, keys):
 def review(obj, out):
     """A sunlit scene and a camera for review cells under out. Returns show(names), aim(target, direction,
     distance) in the gamez frame and shot(file stem)."""
+    out = os.path.abspath(out)   # Blender takes a relative picture path from the drive's root
     os.makedirs(out, exist_ok=True)
     scene = bpy.context.scene
     try:

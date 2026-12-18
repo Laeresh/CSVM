@@ -71,12 +71,10 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on")}
+         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
-MASK = {"name": str, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below", "clean")}
-# An area narrower than this along the hull (metres) or round it (degrees) takes its share of the edges' wander.
-EDGE = (60.0, 45.0)
+MASK = {"name": str, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
 FIN_EDGE = 3.5        # how far in from a fin's leading edge a mask's fin_edge colour reaches, m
 # A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
 BLOCKS = ("colours", "count", "length", "height")
@@ -84,7 +82,7 @@ BLOCKS = ("colours", "count", "length", "height")
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
-OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts"}
+OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts", "dorsal"}
 MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.
@@ -176,6 +174,10 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape.hangars[%d].at" % i, "a station from 0 to 1 expected")
     if hangars and not resolved["reserve"]:
         refuse(file, "shape.hangars", "a hangar bay on a class with no aircraft to launch")
+    if "dorsal" in shape:
+        spine = sum(1 for t in resolved["turrets"] if t["place"] == "dorsal")
+        if not isinstance(shape["dorsal"], list) or len(shape["dorsal"]) != spine or not all(0.0 <= number(file, "shape.dorsal", s, float) <= 1.0 for s in shape["dorsal"]):
+            refuse(file, "shape.dorsal", "a station from 0 to 1 for each of the %d dorsal turrets expected" % spine)
     for k in ("beam", "height", "bow", "stern", "stern_power", "stern_tip"):
         number(file, "shape." + k, shape[k], float)
     if shape.get("nose", "round") not in NOSES:
@@ -230,11 +232,9 @@ def check_shape(file, shape, resolved, rules):
                 colour("%s.%s" % (at, f), spec[f])
             for i, area in enumerate(spec["areas"]):
                 a = "%s.areas[%d]" % (at, i)
-                keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks", "clean"})
+                keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks"})
                 if ("colour" in area) == ("blocks" in area):
                     refuse(file, a, "a colour or blocks expected, not both")
-                if not isinstance(area.get("clean", False), bool):
-                    refuse(file, a + ".clean", "true or false expected")
                 if "colour" in area:
                     colour(a + ".colour", area["colour"])
                 else:
@@ -607,9 +607,10 @@ COLLAR_SHOW = 0.2   # how much of a seat's collar stands over the envelope where
 
 
 def seated(ship):
-    """The engine pods, as (side, n), whose nacelles carry a turret: the first of the rigger's pod order, one a turret."""
-    pods = [(side, n) for side in (-1, 1) for n in range(len(ship.pods()))]
-    return pods[:sum(1 for t in ship.turrets if t["place"] == "engine")]
+    """The engine pods, as (side, n), whose nacelles carry a turret, one a turret: the first half of them on the port
+    side's first pods, the rest on the starboard side's. ZeppelinRigger.Arm reads them back the same way."""
+    count = sum(1 for t in ship.turrets if t["place"] == "engine")
+    return [(-1, n) for n in range((count + 1) // 2)] + [(1, n) for n in range(count // 2)]
 
 
 def gun_pods(ship):
@@ -659,8 +660,8 @@ def mounts(ship):
         ventral, aft, foot = False, False, None
         if place == "engine":
             # On the nacelle as drawn; build() brings the turret down with its engine (on_engine).
-            at = ship.engine_at(*pods[j]) + V(Z.ENGINE_SEAT)
-            foot = Z.nacelle_body(ship.engine_at(*pods[j])).top
+            at = ship.engine_at(*seated(ship)[j]) + V(Z.ENGINE_SEAT)
+            foot = Z.nacelle_body(ship.engine_at(*seated(ship)[j])).top
         elif place == "outrigger":
             at = Z.outrigger_at(ship.engine_at(*pods[j]), pods[j][0])
         elif place == "pod":
@@ -669,7 +670,7 @@ def mounts(ship):
             body, zt = ship.tail()
             at, aft, foot = V((0.0, Z.TAIL_SEAT, zt)), True, body.top
         elif place in ("nose", "dorsal"):
-            z = ship.nose_seat() if place == "nose" else ship.z(0.25 + 0.4 * (j + 0.5) / total["dorsal"])
+            z = ship.nose_seat() if place == "nose" else ship.z(ship.shape["dorsal"][j] if "dorsal" in ship.shape else 0.25 + 0.4 * (j + 0.5) / total["dorsal"])
             # Raised only as far as keeps COLLAR_SHOW of the level collar over the envelope at its back, as on a steep bow.
             rim = max(envelope(Z.SEAT[1] * math.cos(a), z + Z.SEAT[1] * math.sin(a)) for a in np.linspace(0.0, 2 * math.pi, 29))
             at, foot = V((0.0, max(envelope(0.0, z), rim + COLLAR_SHOW - Z.COLLAR[1]), z)), envelope
@@ -945,11 +946,10 @@ def layout(spec, L, seed, end=None):
     body where the spec names one, then fins on the fins and fin_edge, where named, on their leading edges. An area
     spans stations along the hull and, between its above and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
     value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station.
-    z and a wander with the position (Z.paint); raw holds them before it. An area narrower than EDGE takes that
-    much of the wander, a clean one none. end caps z, where a tail housing past the stern takes the stern's colours."""
+    end caps z, where a tail housing past the stern takes the stern's colours."""
     cap = (lambda v: v) if end is None else (lambda v: np.minimum(v, end))
 
-    def fn(z, a, th, fin, car=None, raw=None):
+    def fn(z, a, th, fin, car=None):
         s = (cap(z) + L) / (2 * L)
         out = np.full(z.shape, spec["base"])
         for i, area in enumerate(spec["areas"]):
@@ -959,13 +959,8 @@ def layout(spec, L, seed, end=None):
                 continue
             s0, s1 = area["stations"]
             (a0, a1), (b0, b1) = area.get("above", (-90.0, -90.0)), area.get("below", (90.0, 90.0))
-            kz = 0.0 if area.get("clean") else min(1.0, (s1 - s0) * 2 * L / EDGE[0])
-            ka = 0.0 if area.get("clean") else min(1.0, min(b0 - a0, b1 - a1) / EDGE[1])
-            # A wide area reads the wandering z and a as they come; a narrow band's edge wanders in proportion to its width.
-            sa = s if kz == 1.0 else (cap(raw[0] + kz * (z - raw[0])) + L) / (2 * L)
-            aa = a if ka == 1.0 else raw[1] + ka * (a - raw[1])
-            u = np.clip((sa - s0) / (s1 - s0), 0.0, 1.0)
-            inside = (sa >= s0) & (sa < s1) & (aa >= a0 + (a1 - a0) * u) & (aa < b0 + (b1 - b0) * u)
+            u = np.clip((s - s0) / (s1 - s0), 0.0, 1.0)
+            inside = (s >= s0) & (s < s1) & (a >= a0 + (a1 - a0) * u) & (a < b0 + (b1 - b0) * u)
             out = np.where(inside, area["colour"], out)
         if car is not None and "gallery" in spec:
             out = np.where(car, spec["gallery"], out)
@@ -1011,7 +1006,7 @@ def paint(ship, out):
     # Past the stern's point a tail housing takes the stern's own colours.
     end = H.L - 1e-3 if tail else None
     layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix), end) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
-    Z.paint(H, name, out, layouts, is_fin, is_car=is_car if spans else None, raw=True)
+    Z.paint(H, name, out, layouts, is_fin, [ship.engine_at(s, n) for s in (-1, 1) for n in range(len(ship.pods()))], is_car=is_car if spans else None)
 
 
 def main():
@@ -1050,11 +1045,8 @@ def main():
     Z.weld(obj["near0"])
     frames = [obj["frame%d" % i] for i in range(sections)]
     stand = [obj["mid"], obj["far"]]
-    solid = [obj["near0"], obj["fins"]] + envelopes + [obj[n] for n in hull_set if "_door_" in n]
-    # The frame shows only through a burnt section, so it takes a stand-in's share of the atlas and leaves the canvas the rest.
-    B.bake(name, [solid, frames, [obj["mid"]], [obj["far"]]], args.hull_size, args.out, everything, Z.look, shrink=stand + frames)
     canvas_faces = {n: [k in (CV, TP) for _, _, k in hull_set[n].faces] for n in hull_set}
-    Z.bake_canvas(B, solid + stand, canvas_faces, args.out, everything, name)
+    Z.bake_hull(B, name, [envelopes + [obj["fins"]]], stand, [obj["near0"]] + [obj[n] for n in hull_set if "_door_" in n], frames, canvas_faces, args, everything)
     live = [obj[n] for n in fit if not n.endswith("_wreck") and not n.startswith("debris")]
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]

@@ -181,6 +181,14 @@ public class CareerZeppelinClassTests
         var drawn = Enumerable.Range(0, 60).Select(i => CargoHull.PaintJob(imperial, british, $"hull{i}").Mask).ToList();
         Assert.Equal(drawn, Enumerable.Range(0, 60).Select(i => CargoHull.PaintJob(imperial, british, $"hull{i}").Mask));
         Assert.Equal(3, drawn.Distinct().Count());
+        // Wear is drawn the same way, within its owner's kind and the class's role.
+        (int Least, int Most) Worn(string cls, string id)
+        {
+            var each = Enumerable.Range(0, 60).Select(i => CargoHull.Wear(ZeppelinCatalogue.Shipped.Classes[cls], Factions.Shipped.Of(id), $"hull{i}")).ToList();
+            return (each.Min(), each.Max());
+        }
+
+        Assert.Equal(((0, 1), (1, 2), (2, 3)), (Worn("imperial", "british"), Worn("chicago", "hughes-aviation"), Worn("chicago", "black-hat")));
         Assert.Equal(("echo_mask_security", (string?)null), CargoHull.PaintJob(ZeppelinCatalogue.Shipped.Classes["echo"], Factions.Shipped.Of("sacred-trust")!, "hull"));
     }
 

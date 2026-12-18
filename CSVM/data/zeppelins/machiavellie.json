@@ -39,8 +39,8 @@
           "base": 1,
           "fins": 1,
           "areas": [
-            { "colour": 2, "stations": [0, 1], "below": [0, 0], "clean": true },
-            { "colour": 3, "stations": [0.385, 0.425], "clean": true }
+            { "colour": 2, "stations": [0, 1], "below": [0, 0] },
+            { "colour": 3, "stations": [0.385, 0.425] }
           ]
         },
         {
@@ -48,10 +48,10 @@
           "base": 1,
           "fins": 2,
           "areas": [
-            { "colour": 2, "stations": [0, 0.07], "clean": true },
-            { "colour": 2, "stations": [0.385, 0.425], "clean": true },
-            { "colour": 3, "stations": [0.375, 0.385], "clean": true },
-            { "colour": 3, "stations": [0.425, 0.435], "clean": true }
+            { "colour": 2, "stations": [0, 0.07] },
+            { "colour": 2, "stations": [0.385, 0.425] },
+            { "colour": 3, "stations": [0.375, 0.385] },
+            { "colour": 3, "stations": [0.425, 0.435] }
           ]
         }
       ],
@@ -59,8 +59,8 @@
         "base": 1,
         "fins": 2,
         "areas": [
-          { "colour": 2, "stations": [0.08, 0.85], "above": [6, 6], "below": [20, 20], "clean": true },
-          { "colour": 3, "stations": [0.08, 0.85], "above": [1, 1], "below": [4, 4], "clean": true }
+          { "colour": 2, "stations": [0.08, 0.85], "above": [6, 6], "below": [20, 20] },
+          { "colour": 3, "stations": [0.08, 0.85], "above": [1, 1], "below": [4, 4] }
         ]
       },
       "security": {
@@ -68,8 +68,8 @@
         "fins": 1,
         "areas": [
           { "colour": 1, "stations": [0, 0.08] },
-          { "colour": 2, "stations": [0.08, 0.11], "clean": true },
-          { "colour": 1, "stations": [0.88, 1], "clean": true }
+          { "colour": 2, "stations": [0.08, 0.11] },
+          { "colour": 1, "stations": [0.88, 1] }
         ]
       },
       "pirate": [
@@ -78,8 +78,8 @@
           "base": 1,
           "fins": 3,
           "areas": [
-            { "colour": 2, "stations": [0.383, 0.398], "clean": true },
-            { "colour": 2, "stations": [0.412, 0.427], "clean": true }
+            { "colour": 2, "stations": [0.383, 0.398] },
+            { "colour": 2, "stations": [0.412, 0.427] }
           ]
         },
         {

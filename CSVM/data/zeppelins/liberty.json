@@ -49,7 +49,7 @@
         {
           "name": "liberty", "owners": ["Empire State"], "base": 0, "fins": 0,
           "areas": [
-            { "colour": 1, "stations": [0.0, 1.0], "above": [-16, -16], "below": [16, 16], "clean": true }
+            { "colour": 1, "stations": [0.0, 1.0], "above": [-16, -16], "below": [16, 16] }
           ]
         },
         {

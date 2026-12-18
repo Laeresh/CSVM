@@ -23,6 +23,9 @@ internal static class CargoHull
     /// <summary>The meta on a built hull naming the mask its paint job asks for (<see cref="PaintJob"/>), empty unpainted.</summary>
     public const string PaintMeta = "csvm_hull_paint";
 
+    /// <summary>The player's own zeppelin is in service: its crew keeps it better than a pirate's.</summary>
+    public const int GangWear = 1;
+
     // cargo_hull.py's logo material, whose texture is the owner's decal.
     private const string LogoStem = "logo";
 
@@ -47,13 +50,20 @@ internal static class CargoHull
         [GangLivery] = "fortune",
     };
 
+    // TUNE by eye. How a hull looks at each state of wear, factory new first. Dirt and Fade are the shares of its wear map
+    // it shows. Loss is how much of the paint that can go has gone.
+    private static readonly (float Dirt, float Fade, float Loss)[] Wears = { (0f, 0f, 0f), (0.3f, 0.3f, 0.12f), (0.7f, 0.65f, 0.6f), (1f, 1f, 1f) };
+
+    // The colour the sun bleaches paint toward.
+    private static readonly float[] Bleached = { 0.8f, 0.78f, 0.72f };
+
     private static readonly string[] Cranes = { "side", "trapeze", "stern" };
 
     // cargo_hull.py's cross tails (TAILS).
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
 
     private static SupplyDump.Kit? _kit;
-    private static (string Class, string? Owner, string? Mask)? _owner;
+    private static (string Class, string? Owner, string? Mask, int Wear)? _owner;
 
     /// <summary>The gang's own livery: a pirate gang in the Fortune Hunters' hangar pattern, the Pandora's gang. A save
     /// that names no other livery wears it.</summary>
@@ -84,12 +94,12 @@ internal static class CargoHull
     /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
     /// It shows <paramref name="seed"/>'s fittings in <paramref name="owner"/>'s colours. The hull's node is <paramref name="node"/>, the
     /// class's name by default. Null where the model's file is missing or does not fit <see cref="Class"/>.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null)
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null, int? wear = null)
     {
         var logo = LogoOf(owner, decals);
         var (fitting, decked, tail) = Fittings(seed);
         // Its turrets fire the chapter's AA gun, as before it had a class; the class file's calibre is recorded only.
-        var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), chapterGuns: true, node: node, paint: paint);
+        var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), chapterGuns: true, node: node, paint: paint, wear: wear);
         if (hull != null)
             Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
@@ -106,13 +116,14 @@ internal static class CargoHull
     /// job <see cref="PaintJob"/> picks. Null where the model's file is missing or does not fit the class.</summary>
     public static Node3D? Build(ZeppelinClass cls, Node3D parent, AnimRuntime world, Faction? owner,
         Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false,
-        string? node = null, bool wires = false, string? paint = null, bool seeded = true)
+        string? node = null, bool wires = false, string? paint = null, bool seeded = true, int? wear = null)
     {
+        int worn = wear ?? Wear(cls, owner, node ?? cls.Name);
         var job = owner == null ? ((string Mask, string? Name)?)null : PaintJob(cls, owner, node ?? cls.Name, paint, seeded);
 
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
-        if (_kit == null || _owner != (cls.Name, owner?.Id, job?.Mask))
-            (_kit, _owner) = (Own(cls.Name, owner, job, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, owner?.Id, job?.Mask));
+        if (_kit == null || _owner != (cls.Name, owner?.Id, job?.Mask, worn))
+            (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, owner?.Id, job?.Mask, worn));
         if (_kit?.Template(cls.Name) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {
@@ -185,6 +196,14 @@ internal static class CargoHull
         return (pick == 0 ? $"{cls.Name}_mask_{kind}" : $"{cls.Name}_mask_{kind}_{jobs[pick].Name}", jobs.Count > 0 ? jobs[pick].Name : null);
     }
 
+    /// <summary>How worn <paramref name="owner"/>'s hull <paramref name="node"/> is, 0 factory new to 3 run down, drawn the same on
+    /// every peer. Navies, security companies and liners keep theirs near new, freighters show service, and pirates neglect theirs.</summary>
+    internal static int Wear(ZeppelinClass cls, Faction? owner, string node)
+    {
+        int least = owner == null ? 0 : KindOf(owner) switch { "pirate" => 2, "corporation" when !cls.Role.Contains("Passenger", StringComparison.Ordinal) => 1, _ => 0 };
+        return CareerDice.For(0, $"wear {owner?.Id} {node}").Range(0, least, least + 1);
+    }
+
     // The mask kind an owner wears: a gang the pirate's, a nation or militia the nation's.
     internal static string KindOf(Faction owner) => owner.Kind switch
     {
@@ -236,49 +255,70 @@ internal static class CargoHull
     // The deck's island has a hull of its own beside the deck's.
     private static string? HullOf(string part) => part == "deck" ? "col_deck_island" : ZeppelinRigger.HullOf(part);
 
-    // The hull's atlas under owner's colours. Each channel of its paint job's mask takes one colour.
-    // It is tinted on the CPU as the texture loads, a row to a thread.
-    private static Image Painted(string model, Image atlas, Faction owner, string mask, string? paint = null)
+    // One of the hull's atlases under its owner's colours and its wear, tinted on the CPU as the texture loads, a row to a
+    // thread. Each channel of its paint job's mask takes one colour; the wear map's are dirt, lost paint and fading.
+    private static Image Painted(string stem, Image atlas, Faction? owner, string? mask, int wear = 0, string? paint = null)
     {
-        string first = $"{model}_mask_{KindOf(owner)}";
-        var picture = GeneratedModels.Picture(mask);
-        if (picture == null && mask.StartsWith(first + "_", StringComparison.Ordinal))
+        Image? weightsImage = null;
+        var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
+        if (owner != null && mask != null)
         {
-            Log.Warn("core", $"zeppelin: no mask {mask}, {model} wears {first}");
-            (picture, mask) = (GeneratedModels.Picture(first), first);
+            string first = $"{stem}_mask_{KindOf(owner)}";
+            weightsImage = GeneratedModels.Picture(mask);
+            if (weightsImage == null && mask.StartsWith(first + "_", StringComparison.Ordinal))
+            {
+                Log.Warn("core", $"zeppelin: no mask {mask}, {stem} wears {first}");
+                (weightsImage, mask) = (GeneratedModels.Picture(first), first);
+            }
+
+            if (livery == null || weightsImage == null)
+                Log.Warn("core", $"zeppelin: no livery for {owner.Id}'s {stem}, it flies unpainted");
         }
 
-        if (Livery(owner, HangarPaintTables.Default) is not { } livery || picture is not { } weightsImage)
-        {
-            Log.Warn("core", $"zeppelin: no livery for {owner.Id}'s {model}, it flies unpainted");
+        var (dirt, fade, loss) = Wears[wear];
+        var wearImage = wear > 0 ? GeneratedModels.Picture(stem + "_wear") : null;
+        if (wear > 0 && wearImage == null)
+            Log.Warn("core", $"zeppelin: no wear map for {stem}, it flies as new");
+        byte[]? weights = livery != null && weightsImage != null ? Pixels(weightsImage, atlas) : null, worn = wearImage != null ? Pixels(wearImage, atlas) : null;
+        if (weights == null && worn == null)
             return atlas;
-        }
-
         atlas.Convert(Image.Format.Rgb8);
-        weightsImage.Convert(Image.Format.Rgb8);
-        if (weightsImage.GetSize() != atlas.GetSize())
-            weightsImage.Resize(atlas.GetWidth(), atlas.GetHeight());
-        byte[] pixels = atlas.GetData(), weights = weightsImage.GetData();
-        var colours = livery.Colours.Select(c => new[] { c.R, c.G, c.B }).ToArray();
+        byte[] pixels = atlas.GetData();
+        var colours = livery?.Colours.Select(c => new[] { c.R / 255f, c.G / 255f, c.B / 255f }).ToArray() ?? Array.Empty<float[]>();
         int row = atlas.GetWidth() * 3;
         System.Threading.Tasks.Parallel.For(0, atlas.GetHeight(), y =>
         {
             for (int i = y * row; i < (y + 1) * row; i += 3)
             {
+                float kept = 1f, pale = 0f, clean = 1f;
+                if (worn != null)
+                {
+                    kept = 1f - (0.8f * Math.Clamp(((worn[i + 1] / 255f) - (1f - loss)) / 0.06f, 0f, 1f));
+                    (clean, pale) = (1f - (dirt * worn[i] / 255f), fade * worn[i + 2] / 255f);
+                }
+
                 for (int c = 0; c < 3; c++)
                 {
-                    // Each mask channel pulls the texel from white toward its colour; the canvas photo multiplies through.
-                    int value = pixels[i + c];
-                    for (int k = 0; k < 3; k++)
-                        value = value * (255 + ((colours[k][c] - 255) * weights[i + k] / 255)) / 255;
-                    pixels[i + c] = (byte)value;
+                    // Each mask channel pulls the texel from white toward its colour; the canvas multiplies through.
+                    float value = pixels[i + c] * clean;
+                    for (int k = 0; weights != null && k < 3; k++)
+                        value *= 1f + ((colours[k][c] + ((Bleached[c] - colours[k][c]) * pale) - 1f) * kept * weights[i + k] / 255f);
+                    pixels[i + c] = (byte)(value + 0.5f);
                 }
             }
         });
 
         if (paint != null)
-            Log.Info("core", $"zeppelin: {model} painted as {owner.Id}, layout {mask[(model.Length + 6)..]}, paint {paint}, colours {string.Join(" ", livery.Colours.Select(c => $"{c.R},{c.G},{c.B}"))}, logo {livery.Logo}");
+            Log.Info("core", $"zeppelin: {stem} painted as {owner!.Id}, layout {mask![(stem.Length + 6)..]}, paint {paint}, wear {wear}, colours {string.Join(" ", livery?.Colours.Select(c => $"{c.R},{c.G},{c.B}") ?? Array.Empty<string>())}, logo {livery?.Logo}");
         return Image.CreateFromData(atlas.GetWidth(), atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
+    }
+
+    private static byte[] Pixels(Image picture, Image atlas)
+    {
+        picture.Convert(Image.Format.Rgb8);
+        if (picture.GetSize() != atlas.GetSize())
+            picture.Resize(atlas.GetWidth(), atlas.GetHeight());
+        return picture.GetData();
     }
 
     // The hull's atlas under its canvas lines, a brightness over each texel in a file of its own.
@@ -307,7 +347,7 @@ internal static class CargoHull
         return Image.CreateFromData(width, atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
     }
 
-    private static SupplyDump.Kit? Own(string model, Faction? owner, (string Mask, string? Name)? job, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
+    private static SupplyDump.Kit? Own(string model, Faction? owner, (string Mask, string? Name)? job, int wear, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
@@ -318,7 +358,9 @@ internal static class CargoHull
         {
             if (stem == model)
                 image = Lined(model, image);
-            return owner == null || job is not { } paint ? image : stem == model ? Painted(model, image, owner, paint.Mask, paint.Name ?? KindOf(owner)) : stem == model + "_fit" ? Painted(model, image, owner, model + "_fit_mask") : image;
+            if (stem == model || stem == model + "_near")
+                return Painted(stem, image, owner, stem + job?.Mask[model.Length..], wear, stem == model && owner != null ? job?.Name ?? KindOf(owner) : null);
+            return stem == model + "_fit" && owner != null ? Painted(stem, image, owner, model + "_fit_mask") : image;
         });
         if (logo != null)
         {

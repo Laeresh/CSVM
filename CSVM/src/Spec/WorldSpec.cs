@@ -180,7 +180,9 @@ public sealed record WorldSpec
     public string? ZeppelinClass { get; private set; }
     /// <summary>The faction id <c>--zeppelin=</c> paints its hull in; null for the default.</summary>
     public string? ZeppelinOwner { get; private set; }
-    /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
+    /// <summary>How worn the zeppelin lab's hull is, 0 factory new to 3 run down; null for its owner's own.</summary>
+    public int? ZeppelinWear { get; private set; }
+    /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;[,&lt;wear&gt;]]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
     /// under the zeppelin lab (Shift+F7, docs/cli.md).</summary>
     public bool ZeppelinLab { get; private set; }
     /// <summary><c>--traffic</c>, or the menu's Free Flight: free flight carries neutral zeppelin traffic, and a career sortie
@@ -342,8 +344,9 @@ public sealed record WorldSpec
         }
         else if (arg == "--zeppelin-lab" || arg.StartsWith("--zeppelin-lab="))
         {
-            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 2) : new[] { LabZeppelin };
+            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 3) : new[] { LabZeppelin };
             (ZeppelinLab, ZeppelinClass, ZeppelinOwner, Stage) = (true, parts[0], parts.Length > 1 ? parts[1] : null, "empty");
+            ZeppelinWear = parts.Length > 2 && int.TryParse(parts[2], out int wear) ? Math.Clamp(wear, 0, 3) : null;
 
             // An empty node of C1, so the stage builds a world runtime for the hull's pools and effects and nothing to see.
             Zep = new ZepStageSpec("C1", "IA1", "pt11");

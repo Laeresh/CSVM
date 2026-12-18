@@ -76,10 +76,10 @@ public sealed class ZeppelinClassTests
 
     /// <summary>Imperial's role prints "Low - Med", whose lower end is Slow; its override sets the Average band.</summary>
     [Fact]
-    public void ImperialFliesTheAverageBandAndOneTrapeze()
+    public void ImperialResolvesItsJournalFiguresAndOneTrapeze()
     {
         var imperial = Shipped("imperial");
-        Assert.Equal((27f, 740, 18, ArmorGrade.None, 0, 0), (imperial.MaxSpeed, (int)Math.Round(imperial.LengthM), imperial.Engines, imperial.ArmorGrade, imperial.Turrets.Count, imperial.BatteriesPerFlank));
+        Assert.Equal((32.2f, 740, 18, ArmorGrade.None, 8, 0), (MathF.Round(imperial.MaxSpeed, 1), (int)Math.Round(imperial.LengthM), imperial.Engines, imperial.ArmorGrade, imperial.Turrets.Count, imperial.BatteriesPerFlank));
         Assert.Equal(new[] { ("trapeze", 0.54f) }, imperial.Hooks.Select(h => (h.Kind, h.At)));
     }
 
@@ -109,14 +109,14 @@ public sealed class ZeppelinClassTests
         Assert.Equal((1, 3, 1f), (stonewall.BatteriesPerFlank, stonewall.BatteryGuns, stonewall.BatteryDamageFactor));
     }
 
-    /// <summary>San Jacinto prints 45 mph, two sets of 5 inch guns and 18 aircraft. Kyritz prints no speed, so its
+    /// <summary>San Jacinto prints 68 mph, two sets of 5 inch guns and 18 aircraft. Kyritz prints no speed, so its
     /// Destroyer role's band sets it.</summary>
     [Fact]
     public void TheFrigateAndTheDestroyerResolveTheirJournalFigures()
     {
         var frigate = Shipped("san_jacinto");
-        Assert.Equal((604, 5, 6, ArmorGrade.Average, 8, 2, 3, 1.25f, 18), ((int)Math.Round(frigate.LengthM), frigate.GasBags, frigate.Engines, frigate.ArmorGrade, frigate.Turrets.Count, frigate.BatteriesPerFlank, frigate.BatteryGuns, frigate.BatteryDamageFactor, frigate.Reserve));
-        Assert.Equal(45 * 0.44704, frigate.MaxSpeed, 3);
+        Assert.Equal((604, 5, 10, ArmorGrade.Average, 14, 2, 3, 1.25f, 18), ((int)Math.Round(frigate.LengthM), frigate.GasBags, frigate.Engines, frigate.ArmorGrade, frigate.Turrets.Count, frigate.BatteriesPerFlank, frigate.BatteryGuns, frigate.BatteryDamageFactor, frigate.Reserve));
+        Assert.Equal(68 * 0.44704, frigate.MaxSpeed, 3);
         var destroyer = Shipped("kyritz");
         Assert.Equal((612, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
         Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal(("engine", ".40", 2), (t.Place, t.Calibre, t.Barrels)));
@@ -279,14 +279,15 @@ public sealed class ZeppelinClassTests
     }
 
     [Theory]
-    [InlineData("--zeppelin-lab", "imperial", null)]
-    [InlineData("--zeppelin-lab=chicago", "chicago", null)]
-    [InlineData("--zeppelin-lab=legacy,medusa", "legacy", "medusa")]
-    public void TheLabFlagFliesItsHullOnTheEmptyStage(string flag, string cls, string? owner)
+    [InlineData("--zeppelin-lab", "imperial", null, null)]
+    [InlineData("--zeppelin-lab=chicago", "chicago", null, null)]
+    [InlineData("--zeppelin-lab=legacy,medusa", "legacy", "medusa", null)]
+    [InlineData("--zeppelin-lab=legacy,medusa,3", "legacy", "medusa", 3)]
+    public void TheLabFlagFliesItsHullOnTheEmptyStage(string flag, string cls, string? owner, int? wear)
     {
         var spec = CSVM.Spec.SessionSpec.Parse(new[] { flag });
         Assert.True(spec.Kind.Fly && spec.World.EmptyStage && spec.World.ZeppelinLab);
-        Assert.Equal((cls, owner), (spec.World.ZeppelinClass, spec.World.ZeppelinOwner));
+        Assert.Equal((cls, owner, wear), (spec.World.ZeppelinClass, spec.World.ZeppelinOwner, spec.World.ZeppelinWear));
         Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin=echo" }).World.ZeppelinLab);
     }
 
