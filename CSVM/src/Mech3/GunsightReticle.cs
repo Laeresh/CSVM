@@ -594,6 +594,9 @@ public static class GunsightReticle
             var e1 = corners[best.B] - corners[best.A];
             var e2 = corners[best.C] - corners[best.A];
             var n = e1.Cross(e2).Normalized();
+            // The sign is fixed by the plane, not the corner order a welded or flipped mesh reads in.
+            // The shader and the two-sided pane draw the same under either sign.
+            n = n.Dot(corners[best.A]) < 0f ? -n : n;
             float det = e1.Dot(e2.Cross(n));
             float h = n.Dot(corners[best.A]);
             if (Mathf.Abs(det) < 1e-9f || Mathf.Abs(h) < 1e-6f)
