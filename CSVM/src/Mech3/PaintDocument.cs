@@ -26,6 +26,7 @@ public sealed class PaintDocument
     private static readonly PaintLayer[] Order = Enum.GetValues<PaintLayer>();
 
     private readonly int _scale;
+    private readonly Dictionary<string, int> _ownScales = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _base;
     private readonly bool _blank;
     private readonly Func<string, string, PaintBitmap?> _patterns;
@@ -50,6 +51,11 @@ public sealed class PaintDocument
         _items = part.Items.ToList();
         foreach (var (name, skin) in part.Skins)
         {
+            if (skin.Scale is { } own)
+            {
+                _ownScales[name] = own;
+            }
+
             AddSkin(name, skin.Width, skin.Height);
             Load(_skins[name], skin.Layers);
             foreach (var (surface, layers) in skin.Surfaces)
@@ -79,7 +85,9 @@ public sealed class PaintDocument
 
     internal long HeldBytes => _undo.Concat(_redo).Sum(s => s.Bytes);
 
-    private long FinishedTexels => _skins.Values.Where(s => s.InJob).Sum(s => (long)s.Width * s.Height * (1 + s.Copies.Values.Count(c => c.Listed)));
+    /// <summary>Gets the texels of the finished skins a save lists, copies included, as the file's limit counts them.</summary>
+    internal long FinishedTexels => _skins.Where(s => s.Value.InJob || _ownScales.ContainsKey(s.Key))
+        .Sum(s => (long)s.Value.Width * s.Value.Height * (1 + s.Value.Copies.Values.Count(c => c.Listed)));
 
     // The texels of all pictures the job holds for the plane.
     private long Stored => _skins.Values.SelectMany(s => s.Copies.Values.Prepend(s)).Sum(s => s.Stored())
@@ -91,7 +99,7 @@ public sealed class PaintDocument
     /// <c>.BM</c>'s. The skin joins the job with its first stroke. Nothing happens when it is open at that size.</summary>
     public void AddSkin(string skin, int width, int height)
     {
-        int w = width * _scale, h = height * _scale;
+        int w = width * ScaleOf(skin), h = height * ScaleOf(skin);
         if (_skins.TryGetValue(skin, out var open))
         {
             if ((open.Width, open.Height) != (w, h))
@@ -113,6 +121,9 @@ public sealed class PaintDocument
     /// <summary>The finished skin, up to date and never to be changed. Ask again after each change: a copy
     /// nobody painted answers with the skin's own bitmap. ⚠ Its rows run bottom-up, an area's top-down.</summary>
     public PaintBitmap Finished(PaintTarget target) => Find(target).Finished;
+
+    /// <summary>The painted texels along each side of one original texel on <paramref name="skin"/>.</summary>
+    public int ScaleOf(string skin) => _ownScales.TryGetValue(skin, out int own) ? own : _scale;
 
     /// <summary>False where a new copy would take the plane past <see cref="PaintJobFile.MaxPlaneTexels"/>, so the
     /// job could not be saved. A stroke there paints nothing.</summary>
@@ -147,7 +158,7 @@ public sealed class PaintDocument
     public void Tone(PaintTarget target, int x, int y, double radius, PaintMask? within = null)
     {
         var sheet = Find(target);
-        int side = 2 * (int)Math.Max(Math.Min(radius, PaintJobFile.MaxSide), LeastTone * _scale / 2.0);
+        int side = 2 * (int)Math.Max(Math.Min(radius, PaintJobFile.MaxSide), LeastTone * ScaleOf(target.Skin) / 2.0);
         int wide = Math.Min(side, sheet.Width), high = Math.Min(side, sheet.Height);
         var whole = new PaintArea(Math.Clamp(x - (side / 2), 0, sheet.Width - wide), Math.Clamp(y - (side / 2), 0, sheet.Height - high), wide, high);
         var area = whole.And(within?.Area ?? whole);
@@ -419,6 +430,13 @@ public sealed class PaintDocument
     /// <summary>Takes the last step back. Does nothing while a stroke is open.</summary>
     public IReadOnlyList<PaintChange> Undo() => Swap(_undo, _redo);
 
+    /// <summary>Ends the undo history, so no step before this point comes back.</summary>
+    public void Forget()
+    {
+        _undo.Clear();
+        _redo.Clear();
+    }
+
     public IReadOnlyList<PaintChange> Redo() => Swap(_redo, _undo);
 
     /// <summary>One touch of the brush, centred on a point of the grid. A texel's centre lies at its half.</summary>
@@ -535,9 +553,9 @@ public sealed class PaintDocument
     public PaintJobPlane ToPlane()
     {
         var plane = new PaintJobPlane { Base = _base, Blank = _blank };
-        foreach (var (name, sheet) in _skins.Where(s => s.Value.InJob))
+        foreach (var (name, sheet) in _skins.Where(s => s.Value.InJob || _ownScales.ContainsKey(s.Key)))
         {
-            var skin = new PaintJobSkin(sheet.Width / _scale, sheet.Height / _scale);
+            var skin = new PaintJobSkin(sheet.Width / ScaleOf(name), sheet.Height / ScaleOf(name)) { Scale = _ownScales.TryGetValue(name, out int own) ? own : null };
             Save(sheet, skin.Layers);
             foreach (var (surface, copy) in sheet.Copies.Where(c => c.Value.Listed))
             {

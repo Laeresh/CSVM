@@ -251,6 +251,29 @@ public class PaintSessionTests
         Assert.True(saved.Planes[Other].Blank);
     }
 
+    /// <summary>A skin painted finer keeps its paint at the new grid and saves its own scale, also before its first stroke.</summary>
+    [Fact]
+    public void ASkinPaintedFinerKeepsItsPaintAndSavesItsScale()
+    {
+        var session = Started(out var store, out _);
+        Assert.Throws<ArgumentException>(() => session.Rescale("tst_glass", 8));
+        var shared = session.Snapshot().Planes[Plane];
+        session.Rescale(Wing, 2);
+        Assert.Empty(shared.Skins);
+        Assert.True(session.Unsaved);
+        session.Save();
+        Assert.Equal(2, store.Load("Shark").Planes[Plane].Skins[Wing].Scale);
+
+        Stroke(session, x: 10);
+        var red = session.Document!.Pick(new PaintTarget(Wing), 10, 20)!.Value.Paint;
+        session.Rescale(Wing, 8);
+
+        Assert.Equal((8, 128), (session.Document!.ScaleOf(Wing), session.Document.Finished(new PaintTarget(Wing)).Width));
+        Assert.Equal(red, session.Document.Pick(new PaintTarget(Wing), 40, 80)!.Value.Paint);
+        session.Save();
+        Assert.Equal(8, store.Load("Shark").Planes[Plane].Skins[Wing].Scale);
+    }
+
     // A junction on Windows, where a symbolic link needs rights that a test run lacks.
     internal static void Link(string link, string target)
     {
