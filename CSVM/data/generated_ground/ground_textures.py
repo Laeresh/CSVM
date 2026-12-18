@@ -23,7 +23,8 @@ A recipe module provides:
            SEED plus the group's index: each kind's picture in order, then the edge overlays of the
            kinds whose profile names an `edge`. A kind added to a biome goes in a new group, so the
            grounds already drawn keep their bytes.
-  OVERLAYS optional {file name: function(rng) -> RGBA strip, SIZE x SIZE/4} for overlays no ground owns.
+  OVERLAYS optional {file name: function(rng) -> RGBA picture at the HD size, each side a multiple of 4} for overlays
+           no ground owns.
   OVERLAY_SEED optional: the first overlay's seed, SEED plus the group count by default. A recipe that adds a
            group pins the old value so its overlays keep their bytes.
   ROWS     optional {kind: row period in metres}: kinds whose rows fade_rows takes out of the far levels.

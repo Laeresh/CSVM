@@ -49,6 +49,16 @@ public static class GeneratedWorld
 
     internal const float MetresPerRepeat = 256f;
 
+    // The dirt track picture's metres across, centred on the line, and along per repeat (track() in plains_ground.py draws it
+    // to these). A track draws only over the pieces within half its width of the line, so its texels are not spread over a quad.
+    internal const float TrackMetresAcross = 10f, TrackMetresPerRepeat = 64f;
+
+    // The worn junction picture's metres each way, centred on the crossing (junction() in plains_ground.py).
+    internal const float JunctionMetres = 24f;
+
+    // Metres a cut piece's corner may lie past its cut line by float rounding and still count as on it.
+    internal const float CutSlack = 0.01f;
+
     // How far a gravel yard's edge overlay reaches onto the ground beside. Its strip is a quarter as tall as wide, laid 64 m
     // along the edge, so 16 m keeps its patches round.
     internal const float YardEdgeMetres = 16f;
@@ -1372,6 +1382,18 @@ public static class GeneratedWorld
                         : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
                         .Where(p => p.Piece.Length >= 3).ToList();
                 }
+                if (t.Fielded && Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray() is { Length: > 0 } tracked)
+                {
+                    // Cut where each tracked side's picture ends, and where a junction's picture ends beside its two sides. The cut
+                    // keeps a map of its own, since a corner's metres from a side are this quad's.
+                    var cuts = tracked.Select(s => (Side: s, Reach: TrackMetresAcross / 2f))
+                        .Concat(tracked.Where(s => Junctions(t, qx, qz).Any(j => s == (j.Sx ? 1 : -1, 0) || s == (0, j.Sz ? 1 : -1))).Select(s => (Side: s, Reach: JunctionMetres / 2f)))
+                        .ToArray();
+                    var from = new Dictionary<int, float[]>();
+                    pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).ToArray(), from,
+                        c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz)).ToArray())
+                        .Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                }
                 pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, Fades(p.Material, p.Ground), ramps, c => new[]
                 {
                     FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
@@ -2247,7 +2269,32 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
-    // A farm plot's overlays. A lane takes a track strip, laid as a survey track's (AddStrip) from its centreline. A
+    // Metres from the quad's side toward (dx, dz), the quad whose low corner is `origin`.
+    private static float FromSide(Vector3 v, Vector3 origin, int dx, int dz) =>
+        dx > 0 ? origin.X + MeshMetres - v.X : dx < 0 ? v.X - origin.X : dz > 0 ? origin.Z + MeshMetres - v.Z : v.Z - origin.Z;
+
+    // The track picture's v at signed metres across its line, its middle at 0.5.
+    private static float TrackV(float across) => Math.Clamp(0.5f + (across / TrackMetresAcross), 0f, 1f);
+
+    // The corners of a quad where two tracked sides meet, each a worn junction, by the far side it lies on in x and z.
+    private static IEnumerable<(bool Sx, bool Sz)> Junctions(Grid t, int qx, int qz) =>
+        new[] { (false, false), (true, false), (false, true), (true, true) }.Where(j => t.TrackAt(qx, qz, j.Item1 ? 1 : -1, 0) && t.TrackAt(qx, qz, 0, j.Item2 ? 1 : -1));
+
+    // A dirt track along side (dx, dz), its picture's middle on the side's line. Its v rises with x or z, so the quads either side
+    // continue one picture across the line rather than mirror it. A piece past its half width (the quad is cut there) takes none.
+    private static void AddTrack(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, int dx, int dz)
+    {
+        var from = poly.VertexIndices.Select(c => FromSide(mesh.Vertices[c], origin, dx, dz)).ToList();
+        if (from.Min() >= (TrackMetresAcross / 2f) - CutSlack)
+        {
+            return;
+        }
+        float sign = dx + dz > 0 ? -1f : 1f;
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k]))).ToList();
+        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // A farm plot's overlays. A lane takes the dirt track's picture across its centreline as a survey track does (AddTrack). A
     // field's rim takes the meadow's soft edge on its sides open to the meadow. A verge piece takes its nearest yard's
     // edge. Each fades by the one side nearest the piece's middle, so its ramp is linear across the piece.
     private static void AddPlotEdges(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot? plot, GeneratedFarms.Plot[]? verge, Palette palette, float fringe)
@@ -2259,12 +2306,14 @@ public static class GeneratedWorld
             Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
         if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
         {
-            AddFade(poly, mesh, palette.PlotTrack, c => -MathF.Abs(lane.Lane(At(c)).Across), MeshMetres, c => lane.Lane(At(c)).Along / MetresPerRepeat);
+            var uv = poly.VertexIndices.Select(c => lane.Lane(At(c))).Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across))).ToList();
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.PlotTrack, UvCoords = uv });
         }
-        else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && field.Depth(middle.X, middle.Y) < fringe)
+        // Within the fringe of an open side, not of any side: a piece by a tracked side would take a far side's fringe opaque.
+        else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && Nearest(field, open) is var o
+            && field.Inside(o, middle.X, middle.Y) < fringe)
         {
-            int k = Nearest(field, open);
-            AddFade(poly, mesh, palette.PlotFringe, c => -field.Inside(k, At(c).X, At(c).Y), fringe);
+            AddFade(poly, mesh, palette.PlotFringe, c => -field.Inside(o, At(c).X, At(c).Y), fringe);
         }
         else if (plot is { Crop: GeneratedFarms.Crop.Dirt } dirt && fringe > 0f && dirt.Depth(middle.X, middle.Y) < fringe)
         {
@@ -2302,20 +2351,21 @@ public static class GeneratedWorld
         {
             if (t.TrackAt(qx, qz, dx, dz))
             {
-                AddStrip(poly, mesh, origin, palette.TrackEdge, dx, dz);
+                AddTrack(poly, mesh, origin, palette.TrackEdge, dx, dz);
             }
         }
-        foreach (var (sx, sz) in new[] { (false, false), (true, false), (false, true), (true, true) })
+        // The junction's picture is centred on the corner, in world x and z, so the quads round it continue it unmirrored. Only
+        // the pieces within its half width of both sides (the quad is cut there) take it.
+        foreach (var (sx, sz) in Junctions(t, qx, qz))
         {
-            if (!t.TrackAt(qx, qz, sx ? 1 : -1, 0) || !t.TrackAt(qx, qz, 0, sz ? 1 : -1))
+            var corner = new Vector2(origin.X + (sx ? MeshMetres : 0f), origin.Z + (sz ? MeshMetres : 0f));
+            if (poly.VertexIndices.Any(c => MathF.Max(MathF.Abs(mesh.Vertices[c].X - corner.X), MathF.Abs(mesh.Vertices[c].Z - corner.Y)) > (JunctionMetres / 2f) + CutSlack))
             {
                 continue;
             }
-            var uv = poly.VertexIndices.Select(c =>
-            {
-                float fx = (mesh.Vertices[c].X - origin.X) / MeshMetres, fz = (mesh.Vertices[c].Z - origin.Z) / MeshMetres;
-                return new Vector2(sx ? 1f - fx : fx, sz ? 1f - fz : fz);
-            }).ToList();
+            var uv = poly.VertexIndices.Select(c => new Vector2(
+                Math.Clamp(0.5f + ((mesh.Vertices[c].X - corner.X) / JunctionMetres), 0f, 1f),
+                Math.Clamp(0.5f + ((mesh.Vertices[c].Z - corner.Y) / JunctionMetres), 0f, 1f))).ToList();
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
         }
     }

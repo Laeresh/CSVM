@@ -13,6 +13,9 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedWorldTests
 {
+    // Square metres under which a cut piece is a sliver along a cut line, whose middle rounding may put a hair past its outline.
+    private const float SliverArea = 0.01f;
+
     // Islands seed 1, built once for the edge overlay tests.
     private static readonly Lazy<GameZ> IslandSeedOne = new(() => IslandWorld(TileSolverTests.Islands, 1));
 
@@ -1120,6 +1123,54 @@ public class GeneratedWorldTests
         Assert.Empty(desert.Generated!.TemplateGround);
     }
 
+    /// <summary>A Plains survey track and its junctions draw their pictures at their own scale on every piece they cover. A
+    /// track's v moves one picture per <see cref="GeneratedWorld.TrackMetresAcross"/> metres across, a junction's u and v one per
+    /// <see cref="GeneratedWorld.JunctionMetres"/>, each inside its picture. A clamped corner would squeeze one. Release tier:
+    /// it builds a world of its own.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void APlainsTrackKeepsItsPicturesScale()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        var gz = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(gz, 1, plains);
+        int track = gz.Materials.FindIndex(m => m.TextureName == "dirt_track_edge.tif"), junction = gz.Materials.FindIndex(m => m.TextureName == "dirt_track_junction.tif");
+        int tracks = 0, junctions = 0;
+        // Triangles under a square metre (det is twice the area): a cut sliver's rate is all rounding.
+        const float SquareMetre = 1f;
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons.Where(p => p.VertexIndices.Count >= 3))
+            {
+                var w = p.VertexIndices.Take(3).Select(i => mesh.Vertices[i]).ToArray();
+                float ax = w[1].X - w[0].X, az = w[1].Z - w[0].Z, bx = w[2].X - w[0].X, bz = w[2].Z - w[0].Z, det = (ax * bz) - (az * bx);
+                // Metres in x and z per picture along one uv axis, from the first triangle.
+                float Rate(Func<Vector2, float> axis, List<Vector2> uv)
+                {
+                    float d1 = axis(uv[1]) - axis(uv[0]), d2 = axis(uv[2]) - axis(uv[0]);
+                    return new Vector2(((d1 * bz) - (d2 * az)) / det, ((d2 * ax) - (d1 * bx)) / det).Length();
+                }
+                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == track || o.MaterialIndex == junction) ?? Enumerable.Empty<GameZPolygonPass>())
+                {
+                    bool isTrack = pass.MaterialIndex == track;
+                    Assert.All(pass.UvCoords!, uv => Assert.InRange(uv.Y, 0f, 1f));
+                    if (MathF.Abs(det) < 2f * SquareMetre)
+                    {
+                        continue;
+                    }
+                    (tracks, junctions) = isTrack ? (tracks + 1, junctions) : (tracks, junctions + 1);
+                    float metres = isTrack ? GeneratedWorld.TrackMetresAcross : GeneratedWorld.JunctionMetres;
+                    foreach (var axis in isTrack ? new Func<Vector2, float>[] { q => q.Y } : new Func<Vector2, float>[] { q => q.X, q => q.Y })
+                    {
+                        float pictures = Rate(axis, pass.UvCoords!) * metres;
+                        Assert.True(MathF.Abs(pictures - 1f) < 0.02f, $"a {(isTrack ? "track" : "junction")} piece at {w[0]} maps {pictures:F3} pictures per its width");
+                    }
+                }
+            }
+        }
+        Assert.True(tracks > 100 && junctions > 10, $"{tracks} track and {junctions} junction pieces");
+    }
+
     // The share, by length, of one ground's outline lying along a 64 m quad line of C3's grid. Its `textures` are the
     // ground's and its bare name's.
     internal static float OnQuadLines(GameZ gz, params string[] textures)
@@ -1276,6 +1327,14 @@ public class GeneratedWorldTests
         Assert.True(stretched < 60000f, $"{name}: {stretched:F0} square metres of steep ground stretched past 2.5 times");
     }
 
+    // A piece's area seen from above, measured from its first corner, as float products of world coordinates give a millimetre
+    // sliver metres of area.
+    private static float Area(IList<Vector3> w)
+    {
+        var v = w.Select(q => q - w[0]).ToList();
+        return MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
+    }
+
     private static void GravelEdgeFades(params int[] seeds)
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
@@ -1285,13 +1344,7 @@ public class GeneratedWorldTests
             GeneratedWorld.Apply(gz, seed, plains);
             int edge = gz.Materials.FindIndex(m => m.TextureName == "farm_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "farm_yard.tif");
             int passes = 0;
-            // Pieces of a square metre and more: a cut leaves slivers no texel shows on. Measured from the first corner, as
-            // float products of world coordinates give a millimetre sliver metres of area.
-            static float Area(IList<Vector3> w)
-            {
-                var v = w.Select(q => q - w[0]).ToList();
-                return MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
-            }
+            // Pieces of a square metre and more: a cut leaves slivers no texel shows on.
             foreach (var p in gz.Meshes.SelectMany(m => m.Polygons.Where(p => Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) >= 1f)))
             {
                 foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == edge) ?? Enumerable.Empty<GameZPolygonPass>())
@@ -1323,7 +1376,7 @@ public class GeneratedWorldTests
                 {
                     var c = p.VertexIndices.Aggregate(Vector3.Zero, (a, i) => a + m.Vertices[i]) / p.VertexIndices.Count;
                     var at = (new Vector2(c.X, c.Z) - low) / GeneratedWorld.MeshMetres;
-                    if (!g.YardAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)))
+                    if (!g.YardAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)) || Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) < SliverArea)
                         continue;
                     lot++;
                     var under = g.FieldUnder(c.X, c.Z);

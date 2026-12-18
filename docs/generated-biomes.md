@@ -227,7 +227,9 @@ set of inputs, and a profile may lay either or both:
 - **Yards.** `grounds.yard` is the farmyard of both, and `grounds.waste` a coal town's ground beside it. A biome whose
   coal towns take `grounds.yard` names the valley farms' own in `farms.yard_texture`, with its edge under the same stem
   and `_edge`.
-- **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road.
+- **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a
+  whole track, 10 m across and 64 m along a repeat, its middle on the line, its paint within 3.5 m of it;
+  `plains_ground.py` draws the one there is. `fields.track_junction` is a crossing 24 m each way, centred on it.
 - **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
 - **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.
 - **Fringe.** `farms.fringe` and `fringe_texture` edge a valley field and a camp's dirt. A survey field draws none.

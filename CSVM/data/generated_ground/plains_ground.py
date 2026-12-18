@@ -1,7 +1,7 @@
 """The generated Plains' ground recipe for ground_textures.py: short-grass
 prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
-and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track edge overlay that
-section roads and farm lanes draw along quad sides. No chapter shows the
+and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track overlay that
+section roads and farm lanes draw along quad sides, and every generated world's roads along their centrelines. No chapter shows the
 Plains, so the palettes were read off the look brief's pictures (k-means, k=5, outside the repo) where they are
 in colour, and coloured to the brief's black-and-white ones' brightness where they are not; each PALETTES entry
 names its picture.
@@ -240,64 +240,90 @@ def smooth(lo, hi, x):
 # Dusty brown-grey at farmstead-02's and derelict-02's track brightness (black and white). TUNE.
 TRACK = {"crown": (0.460, 0.440, 0.310), "rut": (0.430, 0.390, 0.320), "dust": (0.600, 0.550, 0.460),
          "verge": (0.380, 0.370, 0.260)}
-# The track's brightness grain along the line, each noise's share: set so a pixel row along the road varies as much as
-# the meadow beside it does, at both picture sizes. TUNE.
-GRAIN = {"patch": 0.06, "grit": 0.05, "mottle": 0.10, "gravel": 0.10, "tuft": 0.5}
+# The track's brightness grain, each noise's share. TUNE.
+GRAIN = {"patch": 0.06, "grit": 0.05, "mottle": 0.10, "gravel": 0.10, "sand": 0.08, "tuft": 0.5}
+# The track's picture: metres across (its middle on the line) and along per repeat, as GeneratedWorld.TrackMetresAcross and
+# TrackMetresPerRepeat map it, and its pixels at the HD size, about 25 a metre across and 32 along.
+TRACK_METRES = (10.0, 64.0)
+TRACK_PIXELS = (256, 2048)
+# How far from its line the track's paint reaches: a lane is cut there (GeneratedWorld's TrackHalf and a road's half width).
+TRACK_HALF = 3.5
+# The junction's picture, centred on the crossing, as GeneratedWorld.JunctionMetres maps it, at the track's 32 px a metre.
+JUNCTION_METRES = (24.0, 24.0)
+JUNCTION_PIXELS = (768, 768)
+
+
+def track_band(rng, wavelength, width=0.5, pixels=TRACK_PIXELS, metres=TRACK_METRES):
+    """band() on a track picture: tileable noise with its energy around `wavelength` metres, zero mean, unit spread."""
+    fy, fx = (np.fft.fftfreq(n, m / n) for n, m in zip(pixels, metres))
+    r = np.hypot(fy[:, None], fx[None, :]) * wavelength
+    spectrum = np.exp(-(np.log(np.maximum(r, 1e-6)) ** 2) / (2 * width ** 2))
+    spectrum[0, 0] = 0
+    n = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal(pixels)) * spectrum))
+    return (n - n.mean()) / n.std()
+
+
+def track_grain(rng, patch, pixels, metres):
+    """The track's shade over its colours: wheel-churned patches, grit, clods a few metres long, gravel and a fine sand grain."""
+    noise = {k: track_band(rng, w, s, pixels, metres) for k, w, s in (("grit", 1.5, 0.7), ("gravel", 0.9, 0.7), ("sand", 0.25, 0.7))}
+    mottle = track_band(rng, 4, 0.5, pixels, metres) + 0.6 * track_band(rng, 1.8, 0.6, pixels, metres)
+    return (1 + GRAIN["patch"] * patch + GRAIN["mottle"] * mottle + sum(GRAIN[k] * n for k, n in noise.items()))[..., None]
 
 
 def track(rng):
-    # Half a 7 m section-line track in an edge strip: the line at v = 1, the strip 64 m (one quad) across, so the quad
-    # beyond the line draws the other half mirrored. The ruts wander a little along the line; the verge's far side frays.
-    rows_n = SIZE // 4
-    d = (1 - np.linspace(0.0, 1.0, rows_n)[:, None]) * 64.0
-    wander = 0.15 * band(rng, 24)[:1]
-    patch = band(rng, 16)[:rows_n]
-    grit = band(rng, 1.5, 0.7)[:rows_n]
-    rut = smooth(0.35, 0.55, d + wander) * (1 - smooth(1.15, 1.35, d + wander))
-    dust = smooth(1.15, 1.35, d + wander) * (1 - smooth(2.6, 3.0, d + 0.3 * patch))
-    verge = smooth(2.6, 3.0, d + 0.3 * patch)
+    # A whole 7 m section-line track, its middle on the line, so the two halves are not mirror images. The track wanders a
+    # little along the line and each verge frays on its own, clear by TRACK_HALF, where a lane's piece ends. Its ruts,
+    # about 0.2 m across, keep their lines at this density.
+    rows, cols = TRACK_PIXELS
+    s = (np.arange(rows)[:, None] + 0.5) / rows * TRACK_METRES[0] - TRACK_METRES[0] / 2
+    wander = 0.15 * np.clip(track_band(rng, 24)[:1], -1.3, 1.3)
+    patch = np.clip(track_band(rng, 16), -1.6, 1.6)
+    ragged = 0.1 * np.clip(track_band(rng, 1.2, 0.6), -2, 2)
+    d = np.abs(s - wander)
+    rut = smooth(0.35, 0.55, d) * (1 - smooth(1.05, 1.25, d))
+    verge = smooth(2.0, 2.3, d + 0.2 * patch + ragged)
+    dust = smooth(1.05, 1.25, d) * (1 - verge)
     crown = np.clip(1 - rut - dust - verge, 0, 1)
     rgb = sum(w[..., None] * np.array(TRACK[k]) for k, w in (("crown", crown), ("rut", rut), ("dust", dust), ("verge", verge)))
-    # The half track is four pixel rows at the original's size, so the ruts' and the dust's lines blur together; the
-    # grain lies along it instead: clods and wheel-churned patches a few metres long, gravel, and grass tufts on the
-    # crown and verge, at the meadow's strength. Each band of the track reads its grain off another quarter of the noise,
-    # so the bands' blotches do not line up into bars across the road. Drawn after the alpha's noise, so the strip's
-    # shape keeps its bytes.
-    zones = (crown, rut, dust, verge)
-    coarse, fine = band(rng, 4) + 0.6 * band(rng, 1.8, 0.6), band(rng, 0.9, 0.7)
-    mottle = sum(w * coarse[k * rows_n:(k + 1) * rows_n] for k, w in enumerate(zones))
-    gravel = sum(w * fine[k * rows_n:(k + 1) * rows_n] for k, w in enumerate(zones))
-    tuft = np.maximum(band(rng, 2.5, 0.6)[:rows_n], 0) ** 2 * (crown + verge)
-    shade = 1 + GRAIN["patch"] * patch + GRAIN["grit"] * grit + GRAIN["mottle"] * mottle + GRAIN["gravel"] * gravel
-    rgb = rgb * shade[..., None]
-    rgb = rgb + np.clip(GRAIN["tuft"] * tuft, 0, 1)[..., None] * (np.array(TRACK["verge"]) * 0.75 - rgb)
-    rgb = np.clip(rgb, 0, 1)
-    alpha = 1 - smooth(3.2, 3.8, d + 0.25 * patch)
-    return np.dstack([np.broadcast_to(rgb, (rows_n, SIZE, 3)), np.broadcast_to(alpha, (rows_n, SIZE))])
+    tuft = np.maximum(track_band(rng, 2.5, 0.6), 0) ** 2 * (crown + verge)
+    # The tufts keep the grain, or at this density they read as flat cut-out blobs.
+    rgb = (rgb + np.clip(GRAIN["tuft"] * tuft, 0, 0.6)[..., None] * (np.array(TRACK["verge"]) * 0.8 - rgb))
+    rgb = rgb * track_grain(rng, patch, TRACK_PIXELS, TRACK_METRES)
+    alpha = 1 - smooth(2.6, 3.0, np.abs(s) + 0.15 * patch + ragged)
+    assert alpha[np.abs(s[:, 0]) >= TRACK_HALF].max() == 0, "the track's paint reaches past a lane's edge"
+    return np.dstack([np.clip(rgb, 0, 1), alpha])
 
 
 def junction(rng):
-    # A quarter of a worn junction, for a quad whose two track sides meet at a corner: that corner at (0, 0), the strip
-    # 64 m (one quad) each way, mirrored by the other quads round the corner. Packed dust over both tracks' near halves
-    # out to about 6 m, fading by 12 m so their ruts come back; the inside corner rounded where wheels cut it, with one
-    # faint rut curving across. It draws over the two side passes.
-    n = SIZE // 4
-    x = (np.arange(n)[None, :] + 0.5) / n * 64.0
-    z = (np.arange(n)[:, None] + 0.5) / n * 64.0
-    patch = band(rng, 16)[:n, :n]
-    grit = band(rng, 1.5, 0.7)[:n, :n]
-    rf = 5.0
-    near = 2.8 + 0.3 * patch
-    fillet = (x < near + rf) & (z < near + rf) & (np.hypot(x - near - rf, z - near - rf) > rf)
-    arm = np.minimum(x, z)
-    body = np.where(fillet | (x < near) | (z < near), 1.0, 0.0)
-    alpha = body * (1 - smooth(6.0, 12.0, np.maximum(x, z) - 0.5 * arm + 0.6 * patch))
+    # A worn crossing, its middle on the corner where two tracks meet, drawn over the two tracks' pictures in world x and z, so
+    # the quads round the corner continue it unmirrored. Packed dust over the middle and out along the four arms, fading by
+    # 9 m so their ruts come back; each inside corner rounded where wheels cut it, some crossed by a faint rut curving
+    # across. The track's colours and grain, clear by the picture's edges, which the world clamps.
+    rows, cols = JUNCTION_PIXELS
+    x = np.abs((np.arange(cols)[None, :] + 0.5) / cols * JUNCTION_METRES[1] - JUNCTION_METRES[1] / 2)
+    z = np.abs((np.arange(rows)[:, None] + 0.5) / rows * JUNCTION_METRES[0] - JUNCTION_METRES[0] / 2)
+    band_here = lambda w, s=0.5: track_band(rng, w, s, JUNCTION_PIXELS, JUNCTION_METRES)  # noqa: E731
+    patch = np.clip(band_here(16), -1.6, 1.6)
+    ragged = 0.1 * np.clip(band_here(1.2, 0.6), -2, 2)
+    rf, near = 5.0, 2.6
+    # Metres outside the dust: past the arms' sides, or inside an inside corner's rounding.
+    inner = (x < near + rf) & (z < near + rf)
+    out = np.where(inner, rf - np.hypot(x - near - rf, z - near - rf), np.minimum(x, z) - near)
+    body = 1 - smooth(-0.3, 0.3, out + 0.2 * patch + ragged)
+    alpha = body * (1 - smooth(5.0, 9.0, np.maximum(x, z) - 0.5 * np.minimum(x, z) + 0.6 * patch))
+    # A faint rut curving across some inside corners, each its own strength, and the tracks' own ruts faint under the dust.
     r = 0.85 + rf + 1.0
-    curve = (1 - smooth(0.25, 0.55, np.abs(np.hypot(x - r, z - r) - (r - 0.85)))) * (x < r) * (z < r)
-    dust = np.array(TRACK["dust"]) * (1 + 0.06 * patch + 0.05 * grit)[..., None]
-    rgb = dust + 0.5 * curve[..., None] * (np.array(TRACK["rut"]) - dust)
-    return np.dstack([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)])
-
+    sx = (np.arange(cols)[None, :] >= cols // 2).astype(int)
+    sz = (np.arange(rows)[:, None] >= rows // 2).astype(int)
+    strength = np.array([[0.9, 0.0], [0.4, 0.7]])[sz, sx]
+    curve = strength * (1 - smooth(0.1, 0.25, np.abs(np.hypot(x - r, z - r) - (r - 0.85)))) * (x < r) * (z < r)
+    straight = 0.3 * np.maximum(smooth(0.35, 0.55, z) * (1 - smooth(1.05, 1.25, z)), smooth(0.35, 0.55, x) * (1 - smooth(1.05, 1.25, x)))
+    dust = np.array(TRACK["dust"])
+    rgb = dust + np.clip(curve + straight, 0, 1)[..., None] * (np.array(TRACK["rut"]) - dust)
+    rgb = rgb * track_grain(rng, patch, JUNCTION_PIXELS, JUNCTION_METRES)
+    alpha = np.clip(alpha, 0, 1)
+    assert max(alpha[[0, -1]].max(), alpha[:, [0, -1]].max()) == 0, "the junction reaches its picture's edge, which the world clamps"
+    return np.dstack([np.clip(rgb, 0, 1), alpha])
 
 OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction}
 
