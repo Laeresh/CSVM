@@ -69,6 +69,9 @@ internal static class CargoHull
     // cargo_hull.py's cross tails (TAILS).
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
 
+    // Every tail a hull may wear: the cross tails and the H tail.
+    private static readonly string[] AllTails = Tails.Append("fins_h").ToArray();
+
     private static SupplyDump.Kit? _kit;
     private static string? _owner;
     private static ShaderMaterial? _weave;
@@ -134,7 +137,7 @@ internal static class CargoHull
 
         // The seed's fittings: one crane, and the deck with the H tail that leaves its approach clear.
         var (fitting, decked, tail) = Fittings(seed);
-        foreach (string other in Tails.Append("fins_h"))
+        foreach (string other in AllTails)
             Show(other, other == tail);
         foreach (string part in new[] { "deck", "mid_deck" })
             Show(part, decked);
@@ -291,9 +294,14 @@ internal static class CargoHull
         {
             mesh.CustomAabb = Within(mesh, hull).AffineInverse() * whole;
             string top = hull.GetPathTo(mesh).GetName(0);
-            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange) : (0f, MidRange);
+            (mesh.VisibilityRangeBegin, mesh.VisibilityRangeEnd) = top == "far" ? (FarRange, 0f) : top is "mid" or "mid_deck" ? (MidRange, FarRange)
+                : Tailed(top) ? (0f, 0f) : (0f, MidRange);
         }
     }
+
+    /// <summary>Whether a part of the hull is a tail or a fin's logo. The stand-ins carry no tail, since a hull rolls its
+    /// own, so the rolled tail and its logos draw at every distance.</summary>
+    private static bool Tailed(string part) => AllTails.Contains(part) || part.StartsWith("logo_fin", StringComparison.Ordinal);
 
     // A woven canvas drawn over the envelope and the tails near the camera, where the atlas alone is about 6 texels a metre.
     private static void Woven(Node3D hull)
@@ -321,7 +329,7 @@ internal static class CargoHull
                     """.Replace("BURN", BurnAt.Replace("P", "at", StringComparison.Ordinal), StringComparison.Ordinal),
             },
         };
-        foreach (string part in Tails.Concat(new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4", "fins_h" }))
+        foreach (string part in AllTails.Concat(new[] { "envelope0", "envelope1", "envelope2", "envelope3", "envelope4" }))
         {
             var canvas = hull.FindChild(part, recursive: false, owned: false);
             if (canvas?.FindChild("body", recursive: false, owned: false) is { } body)

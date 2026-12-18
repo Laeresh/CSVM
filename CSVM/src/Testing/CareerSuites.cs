@@ -1473,7 +1473,7 @@ internal static class CareerSuites
         "our cargo hull on a generated world's raid, for the user's eye: the flight career-cargo-raid checks, then the killed hull "
         + "sinks until its keel rests on the ground along its length and stays shown, and one hull per livery layout is built in a "
         + "faction's colours with its logo on four panels, each on a seed that flies another crane or the deck under the H tail, "
-        + "photographed from both sides and close on the flank")]
+        + "its rolled tail and fin logos drawn past the mid and the far switch, photographed from both sides and close on the flank")]
     internal static void CareerCargoHullLooks(TestContext ctx)
     {
         var generated = LowHullSorties[^1];
@@ -6145,9 +6145,27 @@ internal static class CareerSuites
             ctx.Check(logos == 4 && hooked && new[] { "side", "trapeze", "stern" }.All(c => Up("crane_" + c) == (c == want.Crane))
                     && Up("deck") == want.Deck && new[] { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h" }.All(t => Up(t) == (t == want.Tail)),
                 $"seed {fitted}'s cargo hull builds in {owner}'s colours with its logo on {logos} panel(s), its {want.Crane} crane alone carrying the hookpoint ({hooked}), {(want.Deck ? "decked" : "no deck")}, its tail {want.Tail} alone shown");
+            // The stand-ins carry no tail, so the rolled tail and its fin logos draw past the mid and the far switch.
+            string fin = want.Deck ? "logo_finh_" : "logo_fin_";
+            var tail = new[] { want.Tail, fin + "r", fin + "l" }.Select(p => painted?.FindChild(p, recursive: false, owned: false)).OfType<Node>()
+                .SelectMany(n => n.FindChildren("*", nameof(MeshInstance3D), true, false).Append(n)).OfType<MeshInstance3D>().ToList();
+            var cut = tail.Where(m => m.VisibilityRangeBegin > 0f || m.VisibilityRangeEnd > 0f).Select(m => painted!.GetPathTo(m).ToString()).ToList();
+            ctx.Check(tail.Count >= 3 && cut.Count == 0, $"seed {fitted}'s tail {want.Tail} and its fin logos ({tail.Count} mesh(es)) draw at every distance [{string.Join(", ", cut.Take(6))}]");
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(-420f, -60f, 260f)).LookingAt(stand.Position + new Vector3(0f, -20f, 80f), Vector3.Up), "port-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(470f, 90f, 150f)).LookingAt(stand.Position + new Vector3(0f, 0f, 60f), Vector3.Up), "livery-" + owner.Replace(' ', '-'));
             Shot(Transform3D.Identity.Translated(stand.Position + new Vector3(160f, 60f, 0f)).LookingAt(stand.Position + new Vector3(0f, 25f, 0f), Vector3.Up), "logo-" + owner.Replace(' ', '-'));
+
+            // The tail on the mid and the far stand-in, from past each switch, zoomed to the hull's length.
+            foreach (float range in new[] { 5000f, 10000f })
+            {
+                var far = Transform3D.Identity.Translated(stand.Position + (new Vector3(0.8f, 0.1f, 0.6f).Normalized() * range)).LookingAt(stand.Position, Vector3.Up);
+                if (Photograph(ctx, session, far, Mathf.RadToDeg(2f * MathF.Atan(500f / range))) is { } image)
+                {
+                    string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid/cargo-hull", $"range{range:0}-{want.Tail}.png");
+                    image.SavePng(png);
+                    ctx.Note($"{want.Tail} at {range:0} m: {png}");
+                }
+            }
             stand.Visible = false;
         }
     }
