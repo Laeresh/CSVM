@@ -813,6 +813,18 @@ off a recon's checkpoints (`ReconNetOffset`), so at 1200 m a recon's enemy may n
 
 ## C15 ☐ Documentation and closing #493
 
+**Documentation done, closing owed.** Read against the code: `docs/generated-biomes.md` "A biome's sky" lists each
+biome's four states, the default rule, the moon's 7.5 degrees, the dusk and dawn glare, the window colours and
+distances, the lamps and the floodlit gates, and gains "A second sky in a time" (the #639 recipe: append after the
+time's default, keep the order, the career's split, no pay, the dark-day-state shader hazard). `docs/career-mode.md`
+gains "Time of day" (the roll and odds, board and briefing, the night share and skull, races, scenarios, event
+sorties, C1B and C5, the night sight and what it does not scale), and its air race row, roadmap and generated-worlds
+sky step are corrected. Also corrected: `docs/cli.md`'s `--stage=generated` sky, the scenario guide and format's
+night engage wording, the BiomeProfile (`sky` key), Spec (`RaceSky`), Launch (`GlareOf`), Session (chapter weather)
+and UI (briefing dawn and dusk) architecture entries, `docs/org/weather.md`'s night rule, and PROJECT_CONTEXT.md's
+status line. Remaining: A6's and B10's verdicts, then the closing commit closes #493, deletes this file and clears
+the "Current status" pointer, and the complete `.\scripts\RunTests.ps1` gates the landing.
+
 **Goal.** The docs say what is, and #493 is closed.
 
 **Evidence (confidence: traced).** `docs/generated-biomes.md` "A biome's sky" describes a list of names

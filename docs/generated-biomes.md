@@ -22,7 +22,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), the shared features, plants, stones, map, the names of its sky states | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), the shared features, plants, stones, map, its sky states (a name and a time each) | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
@@ -39,30 +39,46 @@ never changes an older biome.
 ### A biome's sky
 
 No generated biome reads the shared `lighting.json` or `cloud_shadows.json`: its two tune files are its own, and
-the shared tables hold chapters only. A biome whose `sky.states` is empty still draws the borrowed chapter's weather
-(the install's `weather.json` of the borrowed mission) and its dome. A biome naming a state draws that state's
-weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics. Each entry of
-`sky.states` is a `name` and a `time`, one of `dawn`, `day`, `dusk` and `night`. Several states may share a time, the
-first listed being that time's default, and a profile listing any state lists a day one. A stage flies the default
-day, or the state `--sky=<state>` names. A career contract over the biome rolls its time and then one of that time's
-states (`ContractModifiers.SkyOf`), and rolls no chapter weather; a time the biome lists no state of flies its default
-day. A state is night by its time, whatever its
-fog colour, and stays night with the volumetric clouds on. A night state's dome draws a moon where the sun would stand,
+the shared tables hold chapters only. Each entry of `sky.states` is a `name` and a `time`, one of `dawn`, `day`, `dusk`
+and `night`. A state draws its own weather file and a dome built from it (`BiomeSky`) in place of the borrowed
+chapter's weather and dome, in Original and Enhanced graphics. Every biome lists four states, one per time:
+
+| Biome | `sky.states`, in order |
+|---|---|
+| `appalachia` | `afternoon` (day), `mist` (dawn), `dusk`, `night` |
+| `desert` | `haze` (day), `dawn`, `dusk`, `night` |
+| `islands`, `plains` | `day`, `dawn`, `dusk`, `night` |
+
+Several states may share a time, the first listed being that time's default (`SkyTune.Default`). `Parse` refuses an
+empty or repeated name and a list with no day state, and `BiomeProfileTests` fails a biome that lists any state but
+not all four times. A stage flies the default day, or the state `--sky=<state>` names. A career contract rolls a time
+and then one of that time's states ([`career-mode.md`](career-mode.md), "Time of day"), and a scenario flies its
+author's time. A biome whose `sky.states` is empty would draw the borrowed chapter's weather (the install's
+`weather.json` of the borrowed mission) and its dome; no shipped biome does.
+
+A state is night by its time, whatever its fog colour, and stays night with the volumetric clouds on. A night state's
+dome draws a moon where the sun would stand, a mottled disc 7.5 degrees across (as wide as the original's moon card),
 stars, and clouds in the haze's colour; the light falls from the moon, and no lens flare draws. A dusk or dawn state
-draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's colours show. Night keeps the fog range
-its file authors in Enhanced graphics, where a day state's is doubled, and its fog colour must stay under the night key
-(a luminance of 0.25), every other time's over it.
+draws a third of the decoded sun glare (`SkyStage.GlareOf`), so the low sun's colours show; a day state and every
+chapter draw it whole. Night keeps the fog range its file authors in Enhanced graphics, where a day state's is doubled,
+and its fog colour must stay under the night key (a luminance of 0.25), every other time's over it.
 
 Under a `dusk` or `night` state the houses that have window panes (the Plains town's and farms', the farmhouses and camp houses,
-the coal towns' houses, store, church and depot) light some of their windows, seeded by where they stand. A derelict
+the coal towns' houses, store, church and depot) light some of their windows in C5's yellow and orange, seeded by where
+they stand. The panes draw to 500 m, and a glow point per lit window carries the house out to 5 km. A derelict
 house has no panes and stays dark. The Plains' farm fences darken with the trees. The street
 lamps along a Plains town's and a coal town's main street, and in a coal town's store line and other house rows, stand
-by day too, and under a
-`dusk` or `night` state their glass glows and each lights a pool of ground about it.
+by day too, and under a `dusk` or `night` state their glass glows a pale electric yellow and each lights a pool of
+ground about it, a pool that fades out between 350 and 650 m from the nearest viewer while the glow carries on. The
+desert and the islands lay no towns, so nothing on their ground lights. A race course over a generated world holds
+its gates near their day brightness at dusk and night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
+by day.
 
 To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced
-light under the state's name in capitals in the lighting tune. Night and dusk need the tune's `vegetation_light` under
-1: at the unshaded trees' gain alone a forest clamps near white, brighter than the ground. A night state also wants a
+light in the lighting tune as `"<STATE>": { "ZONE1": { ... } }`, the state's name in capitals. It sits over the biome's
+own top-level `ZONE1` block and holds only the fields that differ; a state with no block flies that base. Night and
+dusk need the tune's `vegetation_light` under 1: at the unshaded trees' gain alone a forest clamps near white,
+brighter than the ground. A night state also wants a
 dark `cloud_r`, `cloud_g`, `cloud_b` in its `clouds` layer, since the volumetric clouds are lit by daylight presets. In a
 weather file:
 
@@ -78,11 +94,32 @@ weather file:
 | `VALLEY_MIST` | Mist lying in the valleys, four numbers in metres: its top over the river's median water level, the depth below the top over which it thins to nothing, the sight distance inside it, and how far the top wanders up and down. Two optional numbers add a floor layer: its top over the same median level, and how many times the mist's own density it adds at the river, thickening from that top down. It whitens the valley floor's ground kinds, strips and water from above while the sight across the valley at flying height stays the mist's own. A grazing line's mist changes steeply with its end's height, so the mist reads a surface near the ground at the ground smoothed over 96 m, handing over to its true height between 4 and 16 m above it, and the top's wander fades out below the mist's full-density level. Read at their own height, the ground's facets, graded flats, river bed and water would each take their own share, and the wander's noise cells would show on the floor. It wears the haze colour, covers every fogged surface in both graphics tiers, and whitens the dome seen from inside. The forest's litter sheet multiplies the ground after its fog, so it fades out by the same mist share. The canopy surface fogs as the ground under it, so its straight cell edges, lifted to the crowns, take no share of their own. It stands a few metres off the coarse ground, so it frays away crown by crown, in world space, where the mist at its foot begins. The wander's noise hashes its cells as integers, so a cell's corner reads the same from either side. A depth-biased surface reads the mist where it really lies. A world with no river draws none |
 | `WIND` | As every shipped weather writes it |
 
-A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The lighting tune files a
-state's own values under its name in capitals as the mission key. The cloud tune is the biome's, the same for every
-state. Where the volumetric clouds do not draw (Original
+A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The cloud tune is the
+biome's, the same for every state. Where the volumetric clouds do not draw (Original
 graphics, or Volumetric Clouds off), the dome paints a few scattered clouds of its own, fixed to the compass and
 kept below the zenith.
+
+### A second sky in a time
+
+Weather joins a biome as further states of a time (#639), an overcast day or a stormy dusk beside the clear one.
+
+1. Append `{ "name": "<state>", "time": "<time>" }` to `sky.states`, after the time's present state. The first state
+   of a time stays its default: a stage flies the day's default and a scenario its time's, so a state listed ahead of
+   the default changes what every stage or scenario of that time flies. Keep the order of the entries already
+   listed, since the career picks a state within a time by its place among that time's states.
+2. Write `<biome>_<state>_weather.zrd.json` and the state's block in the lighting tune, as above.
+3. Add the state to the sky lists `BiomeProfileTests` pins.
+
+The career rolls the time on its own draw and then picks evenly among that time's states on a second
+(`ContractModifiers.SkyOf`), so a new state moves no contract's time. Offers of that time split between its states,
+an open offer included. The board and the briefing name the time and never the state, and the fee and skull read only
+a rolled night and a chapter's weather, so a weather state pays nothing until `ContractModifiers.Fee` and `Threat`
+learn it.
+
+A dark day state breaks two rules. Its fog colour would fall under the night key, and the shaders' own night test
+(`csky_night_fog` in `shaders/csky_atmosphere.gdshaderinc`) reads the fog colour alone: under Enhanced it darkens the
+fog volume cards, the C5 city models and the chapter clutter's night fog. The rig decides night by the time mark, so
+such a state needs that mark fed to the shaders (a global parameter) before it can ship.
 
 ## Shared features
 
@@ -398,7 +435,8 @@ at its own distance.
 1. **Agree the reference** (below) with the user before any landform work.
 2. **Ground pictures and palette first.** Write `<biome>_ground.py` and show its contact sheet. A wrong palette is
    cheap to fix here and costly once every later shot carries it.
-3. **Profile and tiles.** Copy the nearest profile, set its chapter and ground kinds, write `<biome>_tiles.py`, and
+3. **Profile and tiles.** Copy the nearest profile, set its chapter, ground kinds and four sky states
+   ([A biome's sky](#a-biomes-sky)), write `<biome>_tiles.py`, and
    launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
    multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
    rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
@@ -440,7 +478,7 @@ at its own distance.
      on purpose to that biome. The repo keeps no tool for this. A throwaway test that hashes the solved worlds, run on
      both trees, does it. The trees, the fences and the forest are drawn outside the world, so hash them too.
    - Measure frame time at named poses (a valley, a crest, a meadow, a town, the set pieces, a top-down and a banked
-     view, a flown leg) under both sky states. The forest's tour rig (`CSVM_DEBUG_FOREST_TOUR`, `GeneratedForest` in
+     view, a flown leg) under each sky state. The forest's tour rig (`CSVM_DEBUG_FOREST_TOUR`, `GeneratedForest` in
      [`architecture/Mech3.md`](architecture/Mech3.md)) holds each pose under `--freecam --det --perf --no-vsync` and logs
      its GPU time median and 90th percentile, draws and primitives. A fly run (`--fly`) measures the worst frames on a
      route, and only it builds the in-flight `WorldMerge`, so a freecam tour does not show what the merge costs or saves.
@@ -628,8 +666,9 @@ earthworks take the most, models and mission sites the fewest.
   seen model: trees, buildings, the flak battery, the sortie's dump and the effects are generated.
 - **Land and lines.** Parallel ridges over a one-class valley floor, a river and creeks as world-space lines with
   their own water, and a rail beside the river with a viaduct at a gap and a tunnel on about half the worlds.
-- **Forest and sky.** A closed early-autumn forest in tiers over a canopy surface, and two sky states, a hazy
-  afternoon and a morning with valley mist, each its own weather file and lighting entry.
+- **Forest and sky.** A closed early-autumn forest in tiers over a canopy surface, and four sky states, a hazy
+  afternoon, a dawn with valley mist, a dusk and a moonlit night, each its own weather file and lighting entry. Only
+  Appalachia's dawn is misty.
 - **Settlement and missions.** Coal towns at the rail's sidings, valley farms on curved roads, lumber camps and
   hideouts with a landing strip; valley lanes, set-piece circuits and per-sortie loops; Bluefield's port.
 - **Cost.** On the desktop at 5120x1440 with the user's options the poses cost 6 to 8.3 ms of GPU time. On the Deck
