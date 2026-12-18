@@ -35,7 +35,23 @@ public static class GeneratedCoalTowns
 
     // TUNE. The house rows' first front edge up from the siding, their pitch up the slope and along it, the most a row holds.
     private const float RowFront = 76f, RowPitch = 28f, HousePitch = 15f;
+
     private const int RowMost = 16;
+
+    // TUNE. Metres past the siding's far end a row may run, so rows the mine shortens keep their houses.
+    private const float RowReach = 240f;
+
+    // TUNE. Metres of open ground along the siding between the mine's innermost part and the first house.
+    private const float WorksKeep = 40f;
+
+    // TUNE. The main street: metres of slack past the road's keep either side, and its most rise or fall a metre along.
+    // Then the metres past a house's sides its middle is read over.
+    private const float StreetSlack = 1f, StreetSlope = 0.25f, StreetReach = 4f;
+
+    // TUNE. A pole lamp's metres down the slope off a front, then off the main street's road edge. Then the houses of a
+    // row between two lamps.
+    private const float LampFront = 3f, LampEdge = 1.5f;
+    private const int LampEvery = 4;
 
     // TUNE. Metres a tipple's foot may stand over the ground off the formation's crest, its concrete pad's height.
     private const float FootDrop = 0.5f;
@@ -77,6 +93,51 @@ public static class GeneratedCoalTowns
         return towns;
     }
 
+    /// <summary>Where <paramref name="town"/>'s pole lamps would stand, in world (x, z): before the store and the church.
+    /// Along the main street where <paramref name="paved"/> finds it laid, every two house pitches between the houses. They
+    /// stand LampEdge off its upper edge, the road <paramref name="half"/> wide either side. Then, in each other row, between
+    /// a house and the next, from its second house and every <see cref="LampEvery"/>th after. The placer keeps those on
+    /// clear ground (<see cref="GeneratedSettlements.Lamps"/>).</summary>
+    internal static IEnumerable<Vector2> Lamps(Town town, float half, Func<Vector2, bool> paved)
+    {
+        Vector2 World(float u, float v) => town.Origin + (town.Along * u) + (town.Up * v);
+        foreach (var m in town.Models.Where(m => GeneratedModels.BaseOf(m.Name) is "company_store" or "church"))
+        {
+            var q = new Vector2(m.Position.X, m.Position.Z) - town.Origin;
+            yield return World(q.Dot(town.Along), q.Dot(town.Up) - Foot(m.Name).Z1 - LampFront);
+        }
+        var street = new List<Vector2>();
+        if (town.Street.Count >= 2)
+        {
+            // The rows' houses stand on one grid a pitch apart, so a lamp midway between two slots stands between houses.
+            float first = town.Rows[0][0].GetCenter().X + (0.5f * HousePitch);
+            foreach (float u in Enumerable.Range(-RowMost, 2 * RowMost).Select(k => first + (2f * HousePitch * k)).Where(u => u > town.Street[0].X && u < town.Street[^1].X))
+            {
+                float v = Middle(town.Street, u);
+                if (paved(World(u, v)))
+                    street.Add(World(u, v + half + LampEdge));
+            }
+        }
+        for (int r = 0; r < town.Rows.Count; r++)
+        {
+            var row = town.Rows[r];
+            for (int k = 1; k < row.Count && !(r == 1 && street.Count > 0); k += LampEvery)
+            {
+                var (a, b) = (row[k], row[Math.Min(k + 1, row.Count - 1)]);
+                yield return World(0.5f * (a.GetCenter().X + b.GetCenter().X), Math.Min(a.Position.Y, b.Position.Y) - LampFront);
+            }
+        }
+        foreach (var p in street)
+            yield return p;
+    }
+
+    // The main street's middle at u along, between its stations.
+    private static float Middle(IReadOnlyList<Vector2> street, float u)
+    {
+        int i = Math.Clamp(street.Count(s => s.X <= u) - 1, 0, street.Count - 2);
+        return Mathf.Lerp(street[i].Y, street[i + 1].Y, Math.Clamp((u - street[i].X) / (street[i + 1].X - street[i].X), 0f, 1f));
+    }
+
     // The heap cut's corner nearest a world point. The map's low corner lies on that lattice.
     private static Vector2 Corner(Vector2 p) => (p / HeapCutMetres).Round() * HeapCutMetres;
 
@@ -106,10 +167,13 @@ public static class GeneratedCoalTowns
         float? found = new[] { 0f, -GeneratedRail.SidingOffset }.Cast<float?>().FirstOrDefault(v => plan.Tipple(mine[0].Model, ut, v!.Value));
         if (found is not { } vt)
             return null;
-        if (!mine.Skip(1).All(p => plan.Building(p.Model, ut + (o * p.Offset.X), vt - p.Offset.Y, t.WorksRise, apart: false, works: true)))
+        // The headframe, where the coal comes up, takes the waste ground beside the tipple's.
+        if (!mine.Skip(1).All(p => plan.Building(p.Model, ut + (o * p.Offset.X), vt - p.Offset.Y, t.WorksRise, apart: false, works: p == mine[1])))
             return null;
-        _ = new[] { 100f, 130f }.Any(v => plan.Building(kit.Vent, ut - (o * 60f), vt + v, t.WorksRise, works: true));
+        _ = new[] { 100f, 130f }.Any(v => plan.Building(kit.Vent, ut - (o * 60f), vt + v, t.WorksRise));
         _ = new[] { 150f, 180f, 210f }.Any(v => plan.Building(kit.Portal, ut - (o * 20f), vt + v, t.WorksRise));
+        // The rows begin WorksKeep inward of the mine's innermost part, so no house stands among the works.
+        float inward = plan.Footprints.Max(f => MathF.Max(-o * f.Position.X, -o * f.End.X)) + WorksKeep;
 
         // Hoppers: loaded under the tipple, a string of empties waiting inward of it, on some sidings an engine at their head.
         // The cars stand coupled; the engine's tender meets the last car and its pilot faces on down the siding.
@@ -132,7 +196,9 @@ public static class GeneratedCoalTowns
         _ = new[] { 60f, 95f, 130f, -40f }.Any(u => plan.Building(kit.Church, -o * u, 36f + Foot(kit.Church).Z1, t.Rise));
 
         // Rows of one house apiece, each bending up or down the slope to keep its first house's height, along the contour.
+        // The second row stands clear of the main street along the first's backs.
         int rows = rng.Next(t.RowsMin, Math.Max(t.RowsMin, t.RowsMax) + 1), houses = 0;
+        float edge = (0.5f * g.Profile.Roads.Width) + GeneratedCamps.StreetKeep + StreetSlack;
         var laid = new List<IReadOnlyList<Rect2>>();
         for (int r = 0; r < rows; r++)
         {
@@ -141,9 +207,13 @@ public static class GeneratedCoalTowns
             float vr = RowFront + (r * RowPitch) + Foot(model).Z1;
             float? level = null;
             int placed = 0;
-            for (float tu = 10f - half; tu <= half + 120f && placed < RowMost; tu += HousePitch)
+            for (float tu = 10f - half; tu <= half + RowReach && placed < RowMost; tu += HousePitch)
             {
-                var tries = new[] { 0f, -4f, 4f, -8f, 8f, -12f, 12f }.Select(dv => vr + dv);
+                var slot = plan.Box(model, -o * tu, vr);
+                if (MathF.Min(-o * slot.Position.X, -o * slot.End.X) < inward)
+                    continue;
+                float lowest = r == 1 && laid[0].Count > 0 ? Street(laid[0], slot.Position.X - StreetReach, slot.End.X + StreetReach, edge) + edge + Foot(model).Z1 : float.MinValue;
+                var tries = new[] { 0f, -4f, 4f, -8f, 8f, -12f, 12f }.Select(dv => Math.Max(vr + dv, lowest)).Distinct();
                 if (level is { } h)
                     tries = tries.OrderBy(v => MathF.Abs(plan.Ground(-o * tu, v) - h));
                 foreach (float v in tries)
@@ -162,6 +232,16 @@ public static class GeneratedCoalTowns
         }
         if (houses < 4)
             return null;
+
+        // The main street's stations every half a house pitch along the first two rows, from end to end.
+        var street = new List<Vector2>();
+        if (laid.Count > 1 && laid[0].Count > 0)
+        {
+            float u0 = laid[0].Concat(laid[1]).Min(f => f.Position.X), u1 = laid[0].Concat(laid[1]).Max(f => f.End.X);
+            int n = Math.Max(1, (int)MathF.Round(2f * (u1 - u0) / HousePitch));
+            for (int i = 0; i <= n; i++)
+                street.Add(new Vector2(u0 + ((u1 - u0) * i / n), Street(laid[0], u0 + ((u1 - u0) * i / n), u0 + ((u1 - u0) * i / n), edge)));
+        }
 
         // The heaps past the works, the first nearest the conveyor's dump tower, which smokes.
         var tower = new Vector2(ut + (o * 56f), vt + 22f);
@@ -204,7 +284,16 @@ public static class GeneratedCoalTowns
         var top = 0.5f * (heaps[0].A + heaps[0].B);
         return new Town(k, plan.Origin, d, plan.Up, plan.Models, heaps, new Vector3(top.X, g.HeightAt(top.X, top.Y) + heaps[0].Height, top.Y),
             plan.Footprints, g.Profile.CoalTowns.ForestClear)
-        { Rows = laid };
+        { Rows = laid, Street = street };
+    }
+
+    // The highest the main street's middle runs from u0 to u1 along. It keeps edge metres over every back of the row
+    // below, falling StreetSlope a metre along off each. Past the row's ends it runs on level.
+    private static float Street(IReadOnlyList<Rect2> below, float u0, float u1, float edge)
+    {
+        float lo = below.Min(f => f.Position.X), hi = below.Max(f => f.End.X);
+        (u0, u1) = (Math.Clamp(u0, lo, hi), Math.Clamp(u1, lo, hi));
+        return below.Max(f => f.End.Y - (StreetSlope * Math.Max(0f, Math.Max(f.Position.X - u1, u0 - f.End.X)))) + edge;
     }
 
     // Whether two heaps' feet keep apart.
@@ -261,6 +350,9 @@ public static class GeneratedCoalTowns
 
         /// <summary>Each row of company houses up from the siding, nearest first: its houses' footprints in the frame, along it.</summary>
         public IReadOnlyList<IReadOnlyList<Rect2>> Rows { get; init; } = Array.Empty<IReadOnlyList<Rect2>>();
+
+        /// <summary>The main street's middle along the first row's backs, its stations in the frame by u; empty in a town of one row.</summary>
+        public IReadOnlyList<Vector2> Street { get; init; } = Array.Empty<Vector2>();
 
         /// <summary>The siding's heading, degrees from world x toward z.</summary>
         public float Heading => Mathf.RadToDeg(MathF.Atan2(Along.Y, Along.X));
@@ -452,7 +544,7 @@ public static class GeneratedCoalTowns
         }
 
         // Yards the quads a heap cuts, so no tree or stone stands on them. They stay ungravelled: the cut draws
-        // the waste to the heap's foot. Under a works building only its middle's quad is gravelled, so the waste stays off the houses.
+        // the waste to the heap's foot. Under the tipple and headframe only the middle's quad is gravelled, so the waste stays off the houses.
         public void Culm(List<Heap> heaps)
         {
             foreach (var (qx, qz) in heaps.SelectMany(h => h.Quads(_g)).Distinct().OrderBy(m => m))
@@ -466,6 +558,14 @@ public static class GeneratedCoalTowns
                 if (!Enumerable.Range(0, 25).Any(k => _g.GravelAt(qx + (k % 5) - 2, qz + (k / 5) - 2) && !_g.WasteAt(qx + (k % 5) - 2, qz + (k / 5) - 2)))
                     _g.Yard(qx, qz, waste: true);
             }
+        }
+
+        // A model's footprint in the frame, facing the track from (u, v).
+        public Rect2 Box(string model, float u, float v)
+        {
+            var b = Foot(model);
+            float u0 = O > 0 ? u + b.X0 : u - b.X1;
+            return new Rect2(u0, v - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0);
         }
 
         // Whether a world point is inside the map's inner square, off water, rock, pads, the places taken and the survey's fields
@@ -490,14 +590,6 @@ public static class GeneratedCoalTowns
         {
             World(f.Position.X, f.Position.Y), World(f.End.X, f.Position.Y), World(f.Position.X, f.End.Y), World(f.End.X, f.End.Y),
         };
-
-        // A model's footprint in the frame, facing the track from (u, v).
-        private Rect2 Box(string model, float u, float v)
-        {
-            var b = Foot(model);
-            float u0 = O > 0 ? u + b.X0 : u - b.X1;
-            return new Rect2(u0, v - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0);
-        }
 
         private void Add(string model, float u, float v, float y, float heading, Rect2 box)
         {

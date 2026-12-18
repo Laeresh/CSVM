@@ -257,6 +257,8 @@
   "secondary_order": "Secondary: {0}",
   "weather": "Weather: {0}",
   "night": "Night",
+  "dawn": "Dawn",
+  "dusk": "Dusk",
   "known_threats": "KNOWN THREATS",
   "the_flight": "THE FLIGHT",
   "the_bill": "THE BILL",

@@ -245,19 +245,18 @@ public sealed class InstantActionRuntime
     }
 
     /// <summary>Puts <see cref="ActorVolumeRadiusM"/> on all three of a spawned Instant Action
-    /// pilot's range gates. ⚠ Call after the spawn, and set all three: the spawner's own
-    /// airframe-def fallback (docs/formats/ai-rosters.md "The three unnamed slots") must not
-    /// survive an Instant Action block, which authors them.
-    /// ⚠ Stays the last word even once a patrol net is assigned, the original applies the
-    /// roster block after the net too (docs/org/aiPilot.md "Net assignment").</summary>
-    public static void ApplyActorVolumes(AiModeMachine? machine)
+    /// pilot's range gates, the attack radius times a career night's <paramref name="sight"/>.
+    /// ⚠ Call after the spawn and set all three. An Instant Action block authors them, so the
+    /// airframe-def fallback must not survive it (docs/formats/ai-rosters.md "The three unnamed slots").
+    /// ⚠ The last word even after a net is assigned, as in the original (docs/org/aiPilot.md "Net assignment").</summary>
+    public static void ApplyActorVolumes(AiModeMachine? machine, float sight = 1f)
     {
         if (machine == null)
         {
             return;
         }
         machine.ActivationRange = ActorVolumeRadiusM;
-        machine.AttackRange = ActorVolumeRadiusM;
+        machine.AttackRange = ActorVolumeRadiusM * sight;
         machine.ReturnRange = ActorVolumeRadiusM;
     }
 

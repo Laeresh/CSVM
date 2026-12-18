@@ -3581,7 +3581,8 @@ internal static class WorldAndToolSuites
         "Under Enhanced the omni pool reaches past the data texture's 16 rows to the effects level's "
         + "budget from one rank, the faithful path commits at most 16 and spawns no omni, a burning "
         + "emitter submits one light at its fire centroid and drops it with its last fire frame while "
-        + "its smoke lives on, and a beacon keeps its slot against a crowd of equally near fires")]
+        + "its smoke lives on, a beacon keeps its slot against a crowd of equally near fires, a fire and a burst keep "
+        + "theirs against a nearer street of lamps, and a lamp past its own fade submits nothing")]
     internal static void WorldLightsEnhancedBudget(TestContext ctx)
     {
         var viewer = new[] { Vector3.Zero };
@@ -3639,6 +3640,7 @@ internal static class WorldAndToolSuites
             ctx.Check(!enhanced.CommittedPositions.Contains(beacon),
                 $"ABLE-TO-FAIL CONTROL: 80 brighter authored lights at the same spot do take the beacon's row");
             enhanced.Dispose();
+            WorldLightsLamps(ctx, parent, viewer);
 
             WorldLightsFireSource(ctx, parent, viewer);
         }
@@ -3648,6 +3650,44 @@ internal static class WorldAndToolSuites
             ctx.Host.RemoveChild(parent);
             parent.Free();
         }
+    }
+
+    // A street of 40 lamps 20 m off, a fire at 60 m and a burst at 80 m: the two take the texture's head. The control
+    // submits the same lamps as authored lights, which then outrank the fire. A lamp past its own fade submits nothing.
+    internal static void WorldLightsLamps(TestContext ctx, Node3D parent, Vector3[] viewer)
+    {
+        var lamps = Enumerable.Range(0, 40).Select(i => new Vector3(i - 20f, 4f, -20f)).ToList();
+        var lights = new WorldLights(parent, omniBudget: 32);
+        bool authored = false;
+        lights.AddSource(l =>
+        {
+            foreach (var p in lamps)
+            {
+                if (authored)
+                    l.Add(p, WorldLights.LampColor, 6f, 22f);
+                else
+                    l.AddLamp(p);
+            }
+        });
+        var fire = new Vector3(0f, 0f, -60f);
+        lights.AddBurst(new Vector3(0f, 0f, -80f), new WorldLights.BurstShape(Colors.White, 1f, 30f, 1f), () => true);
+        lights.Begin(0.01f);
+        lights.AddFire(fire, 8f, 10, 0f);
+        lights.Commit(viewer);
+        bool HeadIsFireAndBurst() => lights.CommittedPositions.Count == WorldLights.MaxActive
+            && lights.CommittedPositions.Take(2).All(p => !lamps.Contains(p)) && lights.CommittedPositions.Count(p => !lamps.Contains(p)) == 2;
+        ctx.Check(HeadIsFireAndBurst(), $"a fire and a burst rank over 40 nearer lamps [{string.Join(" ", lights.CommittedPositions.Take(3))}]");
+        authored = true;
+        lights.Begin(0.01f);
+        lights.AddFire(fire, 8f, 10, 0f);
+        lights.Commit(viewer);
+        ctx.Check(!HeadIsFireAndBurst(), $"ABLE-TO-FAIL CONTROL: the same lamps at an authored light's rank take the fire's row");
+        authored = false;
+        lamps = new List<Vector3> { new(0f, 4f, -700f) };
+        lights.Begin(0.01f);
+        lights.Commit(viewer);
+        ctx.Check(lights.LiveCount == 1, $"a lamp 700 m off has faded out and submits nothing ({lights.LiveCount} live: the burst)");
+        lights.Dispose();
     }
 
     // A flipbook that burns for the first half of each particle's life and smokes for the second.

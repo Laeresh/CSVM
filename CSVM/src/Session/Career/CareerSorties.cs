@@ -309,11 +309,12 @@ public static class CareerSorties
     }
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
-    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from.</summary>
-    public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
+    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky the board names.</summary>
+    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
-            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash);
+            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
+            Sky: ContractModifiers.Roll(contract, CareerWeather.None, tunes ?? CareerTunes.Default).Sky?.Name);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -327,7 +328,7 @@ public static class CareerSorties
         // B11: the rival of the moored port's region bearing the deepest grudge, from the line up.
         var rival = career.Rivals.All.Where(r => r.Home == career.Voyage.Moored.Region && r.Grudge >= career.Tunes.RivalGrudgeLine)
             .OrderByDescending(r => r.Grudge).FirstOrDefault();
-        var sortie = SortieOf(contract, order.Wingmen);
+        var sortie = SortieOf(contract, order.Wingmen, career.Tunes);
         var kind = contract.Job == JobType.Defence ? career.Jobs.PendingDefenceKind : DefenceKind.Ambush;
         // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
         if (DefenceFaction(kind, career.Jobs.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, contract.Seed) is { } party)

@@ -78,7 +78,8 @@ public sealed record Scenario(
     IReadOnlyList<ScenarioFlight> Allies,
     ScenarioZeppelin? AllyZeppelin,
     ScenarioZeppelin? GangZeppelin,
-    IReadOnlyList<ScenarioWave>? Waves = null)
+    IReadOnlyList<ScenarioWave>? Waves = null,
+    BiomeProfile.SkyTime Time = BiomeProfile.SkyTime.Day)
 {
     /// <summary>The file format this build reads and writes.</summary>
     public const int Format = 1;
@@ -128,6 +129,10 @@ public sealed record Scenario(
 
     /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
+
+    /// <summary>The sky a generated map flies: its biome's default sky of <see cref="Time"/>, else its day. Null over a chapter and a
+    /// biome with no sky of its own. The file stores the time, so a sky added to a time later moves no file.</summary>
+    public BiomeProfile.SkyState? Sky => BiomeProfile.Named(Map)?.Sky is { } sky ? sky.Default(Time) ?? sky.Default(BiomeProfile.SkyTime.Day) : null;
 
     /// <summary>Whether <paramref name="map"/> can fly <paramref name="job"/>: an exhibition needs a world with danger zones.</summary>
     public static bool CanHost(string map, JobType job) => job != JobType.Exhibition || ZoneMaps.Contains(map);
@@ -222,6 +227,12 @@ public sealed record Scenario(
             ["allies"] = new JsonObject { ["flights"] = Flights(Allies), ["zeppelin"] = Zeppelin(AllyZeppelin) },
             ["gangZeppelin"] = Zeppelin(GangZeppelin),
         };
+        // Written only off day, so a file without a time round-trips unchanged.
+        if (Time != BiomeProfile.SkyTime.Day)
+        {
+            o["world"]!["time"] = Lower(Time);
+        }
+
         if (DelaySeconds is { } delay)
         {
             o["enemies"]!["delaySeconds"] = delay;
@@ -356,9 +367,10 @@ public sealed record Scenario(
             var world = Obj(root, "world", string.Empty, required: true);
             string map = string.Empty;
             int? seed = null;
+            var time = BiomeProfile.SkyTime.Day;
             if (world is { } w)
             {
-                Keys(w, "world", "map", "seed");
+                Keys(w, "world", "map", "seed", "time");
                 map = Text(w, "map", "world", 40, required: true, line: true) ?? string.Empty;
                 bool biome = BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
                 if (map.Length > 0 && !biome && !ZbdManifest.Chapters.Any(c => c.Chapter == map))
@@ -374,6 +386,12 @@ public sealed record Scenario(
                 else if (!biome && seed != null)
                 {
                     Fault("world.seed", "a chapter's world takes no seed");
+                }
+
+                time = EnumOf(w, "time", "world", Enum.GetValues<BiomeProfile.SkyTime>(), Lower, required: false, BiomeProfile.SkyTime.Day);
+                if (!biome && w.TryGetProperty("time", out var given) && given.ValueKind != JsonValueKind.Null)
+                {
+                    Fault("world.time", "a chapter's world takes no time");
                 }
             }
 
@@ -474,7 +492,7 @@ public sealed record Scenario(
             }
 
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
-                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null);
+                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null, time);
         }
 
         private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";

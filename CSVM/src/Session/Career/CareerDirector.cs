@@ -152,6 +152,8 @@ public sealed class CareerDirector
     // The gang hull's lowest collision point, which every guest's slot stands below.
     private float _hullFloor = float.PositiveInfinity;
 
+    private float? _sight;
+
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
     internal CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
@@ -316,6 +318,9 @@ public sealed class CareerDirector
 
     /// <summary>The career's tunes as far as the flight reads them (<see cref="TunesOf"/>).</summary>
     internal CareerTunes Tunes { get; }
+
+    /// <summary>The sortie's <see cref="SightOf"/>, read once its actors spawn; the unit tests' directors never read it.</summary>
+    internal float Sight => _sight ??= SightOf(_session);
 
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
@@ -488,12 +493,12 @@ public sealed class CareerDirector
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
-        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
+        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario.Sky, Unpaid: true)
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
-        // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
+        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
         if (spec.World.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", rolled on contract seed {contract.Seed}")}");
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")}");
         }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
@@ -502,6 +507,8 @@ public sealed class CareerDirector
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
+            // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
+            RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
@@ -612,6 +619,22 @@ public sealed class CareerDirector
         PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true,
         Ironman = spec.World.CareerSortie?.Ironman ?? false,
     });
+
+    /// <summary>The share of their ranges every pilot, turret and flak gun of <paramref name="spec"/>'s sortie notices a target at:
+    /// <see cref="CareerTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
+    /// chapter the world's own night (<see cref="CareerWeather.Night"/>). An air race and every other mode keep 1.</summary>
+    internal static float SightOf(SessionSpec spec, CareerWeather? weather = null)
+    {
+        if (!spec.World.Career || spec.World.CareerRace != null)
+        {
+            return 1f;
+        }
+
+        bool night = spec.World.GeneratedSeed != null
+            ? spec.World.SkyTime == BiomeProfile.SkyTime.Night
+            : (weather ?? CareerWeather.Load()).Night(spec.World.Chapter);
+        return night ? TunesOf(spec).NightSight : 1f;
+    }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
@@ -1382,6 +1405,7 @@ public sealed class CareerDirector
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
+            NightFlown = Mission.RolledNight,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
             ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),
