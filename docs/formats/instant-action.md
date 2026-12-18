@@ -282,8 +282,7 @@ runs, so its accent stays at the record reset's -1.
 
 `ITSTAXI` is a fourteenth pattern folder and covers the Autogyro, but no militia string names it,
 so it is not an Instant Action militia. `BROADWAY` and `ITSTAXI` ship no `paint_pattern` in
-`vehicle.json` and therefore have no canonical colours; `PatternLibrary` already offers them with
-whatever colours are current, which is the behaviour a Broadway Bomber wave inherits.
+`vehicle.json`. A Broadway Bomber wave's colours are in the militia switch (below).
 
 **⚠ This reading, not `vehicle.json`'s `paint_pattern` coverage, is the one to build against.**
 Under the def reading the largest militia has three aircraft and Sacred Trust has Hellhound alone;
@@ -518,8 +517,8 @@ selectable in the original and wears the Sacred Trust colours (user, at the cont
 `vehicle.json` ships no def for one, because the paint never came from a def.
 
 The pattern is read off whichever def of that militia names one, so it agrees with the def's own
-paint wherever both exist. Two militias name none: Fortune Hunter (the player militia flies the
-`p*` family, and the livery picker's own default covers it) and Broadway Bomber.
+paint wherever both exist. Two militias name none there: Fortune Hunter (the player militia flies the
+`p*` family, and the livery picker's own default covers it) and Broadway Bomber (next paragraph but one).
 
 ⚠ **A `_N`-suffixed def is a second flight, not a duplicate.** `bhatbrigand`, `bhatbrigand_2` and
 `bhatbrigand_5` all carry the title "Black Hat Brigand", and they are different aeroplanes: the
@@ -529,11 +528,10 @@ pilot vectors differ (6 against 4 against 7 on most slots) and so does the armam
 instances in the mission rosters, so the suffix is not an instance index either. This matters to the
 campaign, which names these defs; Instant Action reaches none of them.
 
-⚠ **Broadway Bomber is the one pair that stays unpainted.** Its `BROADWAY` folder ships six masks,
-all `PEA_*`, so the aircraft is paintable, but no vehicle def anywhere authors `paint_pattern`
-`broadway`, so the install carries the masks and no colours to put in them. That member keeps its
-shipped skins until the colours are read off the original the way `player_fortune`'s were
-(`formats/paint.md`).
+**Broadway Bomber's paint is in the executable alone.** No vehicle def authors `paint_pattern` `broadway`, though its folder
+ships six masks, all `PEA_*`. `FUN_00410420`'s militia switch writes the wave's paint at `0x00418c14`: decals 21, 1 and 0 (nose,
+tail, wing) and the colours (74, 40, 132), (0, 0, 0) and (237, 221, 0). `MilitiaPaint.cs` carries them for Instant Action, the
+career and bots.
 
 ⚠ **A wave enemy's nine pilot stats are drawn at random from a table of five, not from its skill.**
 `FUN_0045a280(row, k)` reads `0x00607a3c + row·36 + k·4`, and the caller picks `row = rand() % 5`

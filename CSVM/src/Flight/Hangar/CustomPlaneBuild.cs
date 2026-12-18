@@ -44,6 +44,9 @@ public static class CustomPlaneBuild
         "medusas", "cccp", "sactrust", "german", "studio", "broadway", "itstaxi",
     };
 
+    /// <summary>Gets the names of the original's fourteen patterns, by index.</summary>
+    public static IReadOnlyList<string> Patterns => PatternNames;
+
     /// <summary>The archive folder / table name for a pattern index, or "" outside 0-13.</summary>
     public static string PatternName(int pattern) =>
         pattern >= 0 && pattern < PatternNames.Length ? PatternNames[pattern] : string.Empty;
@@ -111,6 +114,15 @@ public static class CustomPlaneBuild
     {
         ArgumentNullException.ThrowIfNull(def);
         return PaintFor(patternName, def.Colour1, def.Colour2, def.Colour3, def.NoseDecal, def.TailDecal, def.WingDecal, def.CustomDecals);
+    }
+
+    /// <summary>The livery <paramref name="def"/> flies in as model node <paramref name="node"/>: its paint job. Its
+    /// pattern stands in where it names none, or one that is missing or lacks the plane.</summary>
+    public static PaintScheme PaintOn(CustomPlaneDef def, string node)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        var scheme = PaintFor(def, PatternName(def.PaintPattern));
+        return def.PaintHash is { } hash ? ReceivedPaint.Current.Wear(scheme, hash, node) : PaintJobs.Current.Wear(scheme, def.PaintJob, node);
     }
 
     /// <summary>The <see cref="PaintFor(CustomPlaneDef, string)"/> livery from the record's resolved

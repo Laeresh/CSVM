@@ -348,7 +348,8 @@ public class GeneratedSitesTests
         Assert.Equal(route.Net, flown.Route?.Name);
         Assert.Equal(points, flown.Route!.Nodes.Select(n => n.Position));
         var chapter = CareerDirector.Placed(def, 2, null, site with { Route = null });
-        Assert.Same(def, chapter.Def);
+        Assert.Equal(def, chapter.Def);
+        Assert.Equal(CareerTunes.Default.HullTurnRate, CareerDirector.Placed(def with { MaxRateYawDeg = 15f }, 2, null, null).Def.MaxRateYawDeg);
         Assert.Null(chapter.Route);
     }
 

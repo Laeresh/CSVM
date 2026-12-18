@@ -174,6 +174,7 @@ public sealed class GltfExporter
     // Bakes and writes a detached copy, then frees it. The copy is never in the scene tree.
     private static Error Write(Node3D copy, string path, bool allStates = false)
     {
+        Mech3.CockpitInstruments.TakeOut(copy);
         BakeAndConvert(copy, allStates);
         path = ResolvePath(NormalizeExtension(path));
         // Optional, so an importer without KHR_node_visibility still reads the file, all states shown.

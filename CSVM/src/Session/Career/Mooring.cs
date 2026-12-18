@@ -151,6 +151,27 @@ internal sealed class Mooring
     internal static IReadOnlyCollection<string> HookupAnimsOf(ZeppelinDef hull) =>
         HookupAnims.Concat(hull.LeftCannons.Concat(hull.RightCannons).SelectMany(c => new[] { c.DeployAnim, c.RetractAnim })).ToList();
 
+    /// <summary>The racetrack the gang's zeppelin flies from <paramref name="start"/>, the middle of its first straight. It leads ahead on
+    /// <paramref name="heading"/>, then round a half circle to the <paramref name="side"/> it lies on. Level, its first point the start.</summary>
+    internal static RouteSite Track(string name, Vector3 start, Vector3 heading, Vector3 side, CareerTunes tunes)
+    {
+        const int arc = 6;
+        float radius = tunes.MooringTrackRadius;
+        var half = heading * (tunes.MooringTrackStraight / 2f);
+        var points = new List<Vector3> { start };
+        for (int end = 1; end >= -1; end -= 2)
+        {
+            for (int i = 0; i <= arc; i++)
+            {
+                float turned = MathF.PI * i / arc;
+                points.Add(start + (side * radius) + (half * end) + (((side * -MathF.Cos(turned)) + (heading * MathF.Sin(turned))) * (radius * end)));
+            }
+        }
+
+        var edges = Enumerable.Range(0, points.Count).Select(i => (A: i, B: (i + 1) % points.Count)).ToList();
+        return new RouteSite(name, 0, points, edges, edges.Sum(e => points[e.A].DistanceTo(points[e.B])));
+    }
+
     /// <summary>Swings the plane's hook out (<see cref="HookExtend"/>) or in (<see cref="HookRetract"/>). Both closures
     /// stop first: a retract still playing collapses the arms, and an extend still playing does not restart. Answers the definitions started.</summary>
     internal static int SwingHook(AnimRuntime world, bool extend)
@@ -165,6 +186,9 @@ internal sealed class Mooring
 
         return world.Play(extend ? HookExtend : HookRetract).Count;
     }
+
+    /// <summary>Whether <paramref name="plane"/> is the one hanging on the trapeze, a guest's copy included.</summary>
+    internal bool Hangs(FlightController plane) => _hanging.Any(h => h.Plane == plane);
 
     /// <summary>The world the launch's and the hookup's definitions play in, null with none. The director's <c>Begin</c> hands it over.</summary>
     internal void Begin(AnimRuntime? world) => _world = world;
@@ -283,7 +307,7 @@ internal sealed class Mooring
     }
 
     /// <summary>The fighters' hangar launch, the generator's: each of <paramref name="wingmen"/> drops out of the bay at
-    /// the drop attitude with the launch's downward speed. The hull holds its mooring, so it adds no velocity.</summary>
+    /// the drop attitude with the launch's downward speed. The hull has no way on yet, so it adds no velocity.</summary>
     internal void LaunchFromCargoBay(IReadOnlyList<FlightController> wingmen)
     {
         if (CargoBay == null)
@@ -344,9 +368,10 @@ internal sealed class Mooring
         }
 
         var hook = Trapeze.GlobalPosition;
-        if (drop != null && own)
+        if (own)
         {
-            plane.PlaceHeld(hook, hook - Trapeze.GlobalBasis.Z);
+            // Without the scripts too: the hull can drift on under the hang.
+            plane.PlaceHeld(hook, drop == null ? hook + leave : hook - Trapeze.GlobalBasis.Z);
         }
 
         if (t < hang)

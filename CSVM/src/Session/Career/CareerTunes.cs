@@ -1042,6 +1042,9 @@ public sealed record CareerTunes
 
     public float SmuggleGrace { get; init; } = 3f;
 
+    /// <summary>TUNE. Seconds after a plane's launch in which a smuggling run's ceiling is not watched, the time to get down under it.</summary>
+    public float SmuggleLaunchGrace { get; init; } = 15f;
+
     /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
     /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
     public float SmuggleCruise { get; init; } = 60f;
@@ -1241,6 +1244,20 @@ public sealed record CareerTunes
     /// <summary>The lowest altitude, in metres, the gang's zeppelin holds at its mooring, so the
     /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
     public float MooringMinAltitude { get; init; } = 400f;
+
+    /// <summary>TUNE: the crawl, in m/s, of a surrendered prize and of the gang's zeppelin on its racetrack. A
+    /// plane docks or boards at 22 m/s or more, so it still catches the hull up. Provisional, the user to confirm.</summary>
+    public float HullDriftSpeed { get; init; } = 5f;
+
+    /// <summary>TUNE: the fastest a career's hull turns, in degrees a second. Every shipped record but IA1's says 5. IA1's 15
+    /// swings a bow into a plane alongside faster than it can fly clear. Provisional, the user to confirm.</summary>
+    public float HullTurnRate { get; init; } = 5f;
+
+    /// <summary>TUNE: the straights, in metres, of the racetrack the gang's zeppelin flies on a generated world.</summary>
+    public float MooringTrackStraight { get; init; } = 1500f;
+
+    /// <summary>TUNE: the radius, in metres, of that racetrack's half circles.</summary>
+    public float MooringTrackRadius { get; init; } = 400f;
 
     /// <summary>The least air, in metres, a flown hull's keel keeps over the tallest ground, water or building under its
     /// route, on every world (<see cref="KeelClearance.Rise"/>). A route is raised to it, never lowered. It leaves room

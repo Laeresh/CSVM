@@ -279,8 +279,8 @@ public sealed class NetMessageFuzzTests
     {
         long used = Allocated(subject, bytes, out bool read);
 
-        // A decal part's value is a copy of its bytes, so it may allocate them, and no more past the bound.
-        long bound = AllocationBound + (subject.Name == nameof(PlaneDecalMessage) ? bytes.Length : 0);
+        // A decal or paint part's value is a copy of its bytes, so it may allocate them, and no more past the bound.
+        long bound = AllocationBound + (subject.Name is nameof(PlaneDecalMessage) or nameof(PaintPartMessage) ? bytes.Length : 0);
 
         // A retired allocation context charges this window its unused remainder (docs/verification.md
         // PERF-29). A collection per read is too slow here, so only a window over the bound is

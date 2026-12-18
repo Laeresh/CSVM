@@ -159,7 +159,7 @@ internal sealed class AiFlightAssembler
                 scheme = _liveries.SchemeFor(
                     _humanCount + index, _aircraft.Zrdr,
                     _aircraft.PaintRng, _liveries.PatternsForPlane(_aircraft.PlanesGamez, spawn.PlaneName),
-                    useDefaultPattern: !spawn.ShippedSkins);
+                    useDefaultPattern: !spawn.ShippedSkins, plane: spawn.PlaneName);
             }
 
             prepared ??= BuildAirframe(spawn.PlaneName, scheme);
@@ -332,7 +332,8 @@ internal sealed class AiFlightAssembler
         // bot's team reads to the hostility gate.
         var spawn = new AiSpawn(planeName, Vector3.Zero, Vector3.Zero, pilot, Team: team,
             AttackRating: _policy.AiAttackSkill ?? SeatRating,
-            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard);
+            RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard,
+            Bait: tier != Net.NetBotSkill.Ace);
         PreparePilot(spawn, stats, Rng.Bots);
         if (arms == SeatArms.Race)
         {
@@ -449,7 +450,7 @@ internal sealed class AiFlightAssembler
             return null;
         }
 
-        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName));
+        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModel.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
         _painters[key] = made;
         Log.Info("world", $"[paint] {planeName} ({prefix}): {scheme}{(made.PatternMissesAircraft ? $": pattern '{scheme.FolderName}' ships no {prefix} skins, decals only" : "")}");
         return made;
@@ -557,6 +558,8 @@ internal sealed class AiFlightAssembler
                     : 0f,
                 Library = _maneuvers,
                 AssistEnabled = !_policy.NoAssist,
+                Baits = spawn.Bait ?? !spawn.Ace,
+                HeadOnBreakTimeS = AiPilot.HeadOnBreakTimeFor(SkillFor(defSkills.DareDevil, rating, roster.DareDevil)),
             };
             if (_policy.NoAssist && !_noAssistLogged)
             {
@@ -585,8 +588,6 @@ internal sealed class AiFlightAssembler
         if (_liveryDefsLogged.Add(def))
         {
             // Once per def, not per spawn: a mission fields fourteen of one militia variant.
-            // A def authoring none is the Balmoral and the Broadway Bomber's masks, which ship
-            // under no def at all, so there are no colours to fill them with and none are invented.
             if (scheme != null)
             {
                 Log.Info("world", $"[paint] ai def '{def}' wears its authored '{scheme.Pattern}'");

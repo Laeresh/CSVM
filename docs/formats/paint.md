@@ -259,6 +259,18 @@ door never carries it. **The absence of the field means exported**, which is wha
 written before the field existed in the pickers. It is a **version 2** file for the same reason the
 `loadout` block is.
 
+A plane in a [paint job](paint-jobs.md) names it inside its `paint` block, beside the pattern:
+
+```json
+"paint": { "pattern": 4, "job": "black-tulip" }
+```
+
+`pattern` is then 4, Fortune Hunters, so a build that does not know the field, has no such job or has one that
+lacks the plane paints that pattern in the saved colours. The file keeps naming a job that is not installed until
+another paint is picked. The id is untrusted text, matched without case against the jobs found at the start and
+never used as a path. One that is empty, longer than 255 characters or holds a control character is dropped.
+A career's planes carry the same field.
+
 ### The paint screen's preview art
 
 The paint screen's aircraft preview is not the flying model's `.BM` composition. Each
@@ -355,8 +367,12 @@ matter: the shading map is the `.BM`'s own base plane, **not** the ZBD skin of t
 name; and `.BM` rows are stored **bottom-up**, so each source row is read from `h-1-y` (see
 [rof.md](rof.md), without the flip every livery is mirrored along V, which is how the bug first
 surfaced in-game). Parts a pattern ships no `.BM`
-for keep their shipped ZBD texture; the ZBD skin's alpha channel is carried onto the composite
-where the two agree on dimensions, so `SceneBuilder`'s blend-vs-scissor choice stays valid.
+for keep their shipped ZBD texture. The ZBD skin's alpha channel is carried onto a composite of its
+own size or a whole multiple of it, so `SceneBuilder`'s blend-vs-scissor choice stays valid. Each
+original texel's alpha fills its block of painted texels unfiltered, which adds no half-transparent
+rim to a cut-out and no value between a four-bit alpha's steps. Any other size comes out opaque. No
+skin the original's patterns paint has transparency ([rof.md](rof.md), "Known limits"), so this
+reaches only a `.BM` a model pack or plane mod ships, such as one for `dev_cock` or `war_canopy`.
 
 Decals are unchanged: `<prefix>_noselogo`/`_taillogo`/`_winglogo` swap for the numbered decal
 via `TextureArchive.FindByDecalIndex`.
@@ -364,7 +380,8 @@ via `TextureArchive.FindByDecalIndex`.
 A model pack's replacement airframe takes the same paint only where its surfaces keep the original
 skin and decal texture names and UVs laid out like the original's; any other surface keeps its own
 fixed paint ([model-packs.md](model-packs.md), Liveries). A plane mod's own surfaces take the three
-colours through a region mask the mod ships in its own UVs ([mod-planes.md](mod-planes.md), Paint).
+colours through a region mask the mod ships in its own UVs ([mod-planes.md](mod-planes.md), Paint). A new paint
+job stores changes to these skins, and to a pack's or a mod's own textures ([paint-jobs.md](paint-jobs.md)).
 
 ### Which `.BM` a model texture is painted from
 
@@ -382,6 +399,98 @@ every pattern folder really ships `DEV_FUSALAGE1.BM`, so renaming either side br
 consumer. `dev_fusalagetop` appears in no pair and no pattern ships a `.BM` for it, so the
 fuselage spine keeping its shipped ZBD skin is the original's behaviour; it is also a separate
 64x64 texture whose UVs tile to about U = 4.45, so the side atlas would not fit it.
+
+### Surfaces
+
+One texel of a skin shows in up to 16 places, so the remake divides each plane's triangles into
+**surfaces**: pieces a player sees as one, such as the top of the left wing. A paint of CSVM's own
+(`PaintScheme.SurfacePaint`) can give a surface its own copy of the skin, and only its triangles draw that
+copy. Every other surface, and a plane whose paint has no copy, draws the shared skin as the original does.
+A copy is a whole skin, and the surface shows its own part of it.
+
+The division comes from the stock model in `planes.zbd`, at rest and undamaged, with the shipped
+`polygon_patches.json` applied. Triangles join where they share an edge in space and in the texture. These
+patches then merge where they carry the same name and no texel would show twice. A two-sided triangle has a
+surface on each face.
+
+A name is lower case ASCII, built as `side-part-facing`, with each word left out where it does not apply:
+
+- **Side** is `left` or `right` by position, or by the direction it faces for a plate on the centre line.
+  A piece that spans both sides has no side word.
+- **Part** is `wing`, `tail`, `nose`, `body`, `fin`, `pod`, `aileron`, `elevator`, `rudder`, `spinner` or
+  `turret`. It follows the model's node names, so the Devastator's forward elevators count as elevators.
+- **Facing** is `top`, `bottom`, `front`, `rear`, `outer` or `inner`, or `left` or `right` on the centre
+  line. It is left out where the side and part have one surface.
+- A further surface of the same name takes `-2`, `-3` and so on, in the model's own polygon order.
+- `trim` collects pieces below 0.5 m² that fit no surface without a repeat.
+- A surface whose own triangles tile the texture is divided where its parts do not share an edge in space. Each
+  part takes the name with `_1`, `_2` and so on. The Devastator's two wings on one side have
+  an edge each that way. No surface has the plain name then.
+
+Two kinds of surface do repeat texels, and paint on them repeats too. One is `trim`. The other is a connected
+piece whose own triangles tile the texture, such as the Kestrel's flaps. A stroke on one wing's edge of the
+Devastator shows again further along that edge.
+
+| Plane | Surfaces | Plane | Surfaces |
+|---|---|---|---|
+| Hoplite | 18 | Firebrand | 20 |
+| Hellhound | 24 | Fury | 42 |
+| Balmoral | 56 | Kestrel | 39 |
+| Bloodhawk | 14 | Peacemaker | 33 |
+| Brigand | 50 | Warhawk | 38 |
+| Devastator | 44 | | |
+
+`CSVM.Tests/PlaneSurfacesTests.cs` holds every name per skin. ⚠ Saved and shared paints store these names,
+so a change to the rules loses the paint of each surface it renames. A copy under a plain name whose surface is in
+pieces is worn by every piece without a copy of its own.
+
+Everything drawn in the body's place takes the name of the stock surface it matches by texture position,
+place and facing: torn panels, wreck pieces, and a model pack's mesh. The cockpit's copy of the body is
+drawn in other units, so it matches by texture position, side and facing. The limits:
+
+- A texture a pack lays out anew, and every texture with a name of its own in a pack or a mod, is divided by the same rules over
+  that model's triangles. Its names say nothing about the stock plane's
+  ([paint-jobs.md](paint-jobs.md#planes-drawn-by-a-pack-or-a-mod)).
+- The aircraft a cutscene stages (`AircraftStage.cs`) wear the shared skin alone.
+- The ground shadow reads no texture.
+
+### Parts
+
+For the paint editor the remake also divides a whole plane into **parts**, across its textures: what a player calls the body, a
+wing or a fin. An image or a text covers one part. Nothing saves a part, so better rules only move what a later change of an
+item covers. The rules, over the stock model at rest:
+
+- Faces that share an edge are one part, unless they meet in a hollow corner of 30 degrees or more. Where a face of a wing's
+  texture meets another texture on the body, 1 degree parts them.
+- The left and the right wing's nodes are never one part.
+- An aileron, elevator or rudder goes with what it hangs on along at least half its length. One that turns whole, as a canard
+  does, is a part.
+- A panel goes with what it lies on, and a piece under 0.3 m², or under 2 m² with a gun on it, with the nearest part.
+- Pieces of the body that lie end to end and no wider are one part.
+
+A model pack's face takes the part of the stock face nearest to it. A plane mod has no stock model, so the rules run over its own
+faces up to 4000 of them, the backs of two-sided ones counted. A denser mod is one part, because the rules compare faces in
+pairs: 19,000 faces took 31 s.
+
+| Plane | Parts |
+|---|---|
+| Hoplite | Body, two stub wings with their fins, rotor |
+| Hellhound | Body, two wings, two engine pods, two tailplanes, two fins |
+| Balmoral | Body, two wings, two engine pods, two tailplanes, fin |
+| Bloodhawk | Body with the canards, two wings, fin |
+| Brigand | Body, two wings, the wing's middle under the body, tailplane, two fins |
+| Devastator | Body, two upper and two lower wings, the lower wing's middle under the body, two canards, two fins |
+| Firebrand | Body, two wings with their engines, two rear spinners, two fins |
+| Fury | Body, two wings, tailplane, two fins |
+| Kestrel | Two bodies, two wings, the wing between the bodies, tailplane |
+| Peacemaker | Two tail booms, the middle body, two wings, the wing between the booms, tailplane, two fins |
+| Warhawk | Body, two wings, two engine pods, two tailplanes, two fins above the pods and two below |
+
+Propeller blades and wing lights are parts of their own on most planes. Where the editor hides a part, they go with the nearest one
+they stand on, as does every part with under 1.3 m² of skin, textures with holes not counted. The smallest part that hides
+alone is the Brigand's of 1.49 m², the largest that does not a Balmoral spinner with its blades, 1.18 m². A player may expect three of these otherwise: the
+Bloodhawk's canards go with the body, the middle of a wing under the body is neither wing nor body, and the Warhawk's outer fins
+are two parts each. `CSVM.Tests/PaintPartsTests.cs` holds the main surfaces of every part.
 
 ### Patterns are per aircraft
 
@@ -471,8 +580,8 @@ colour, and all of them are gone:
   that the three-way render test singled out. Two unrelated routes, same answer.
 - **`player_fortune`'s colours** are inferred from artwork (above), not located in a file.
 - **`BROADWAY` and `ITSTAXI`** ship masks (Peacemaker and Autogyro) but no `paint_pattern`
-  names them, so they have no canonical colours; the remake offers them with whatever colours
-  are current.
+  names them. The Broadway Bombers' colours are in the executable ([instant-action.md](instant-action.md)). Picked by
+  hand, both patterns come with whatever colours are current.
 
 ## Evidence & limits
 

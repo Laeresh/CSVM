@@ -134,6 +134,15 @@ public sealed class FlightHud
     /// texture archive lacks the compass textures.</summary>
     public CompassTape? Compass;
 
+    /// <summary>CSVM's own heading tape, drawn in <see cref="Compass"/>'s place while
+    /// <see cref="InstrumentsSetting"/> is New. Null if its art is missing from the build, which
+    /// leaves the original's tape up.</summary>
+    public HeadingTape? Tape;
+
+    /// <summary>The artificial horizon at the bottom centre, with or without its heading ring
+    /// (<see cref="HorizonGaugeSetting"/>). Null if its art is missing from the build.</summary>
+    public HorizonGauge? Horizon;
+
     /// <summary>The original's cockpit dials (altimeter / speedometer / damage display) rebuilt
     /// from the plane's own gauges subtree. Optional.</summary>
     public GaugeCluster? Gauges;
@@ -235,6 +244,7 @@ public sealed class FlightHud
     private bool _instrumentsShown = true;       // SetInstrumentsVisible: off under --debug-spectate
     private bool _spectatorView;                 // SetSpectatorView: on while a race pane spectates
     private bool _cockpitView;                   // the cockpit interior is on the screen this frame
+    private (bool OwnTape, bool Gauge, bool Ring) _instruments; // FollowInstruments: the two instrument options
     private bool _throttlePlateShown;            // SetThrottlePlateShown: the Game Options box, off by default
     private float _textScale = -1f;              // last applied HudMetrics scale (window and pane)
     private float _textLeft = -1f;               // last applied reading-box left edge (0 at 16:9)
@@ -467,10 +477,14 @@ public sealed class FlightHud
         }
         if (Compass != null)
             canvas.AddChild(Compass);
+        if (Tape != null)
+            canvas.AddChild(Tape);
         if (Gauges != null)
             canvas.AddChild(Gauges);
         if (ThrottlePlate != null)
             canvas.AddChild(ThrottlePlate);
+        if (Horizon != null)
+            canvas.AddChild(Horizon);
         if (Reticle != null)
             canvas.AddChild(Reticle); // gun aiming pipper, over the dials, under the text/marker
         if (StuntRun != null)
@@ -501,6 +515,7 @@ public sealed class FlightHud
             canvas.AddChild(scoreboard); // end-of-run results, drawn over everything
         if (FontTest != null)
             canvas.AddChild(FontTest); // --hud-font-test: the bitmap-font proof overlay
+        FollowInstruments();
     }
 
     /// <summary>The order d-pad, built onto the HUD layer the first time it is asked for. Null on a pane
@@ -545,6 +560,8 @@ public sealed class FlightHud
     public void DiscardUnattached(bool freeNow)
     {
         Compass = Loose(Compass, freeNow);
+        Tape = Loose(Tape, freeNow);
+        Horizon = Loose(Horizon, freeNow);
         Gauges = Loose(Gauges, freeNow);
         ThrottlePlate = Loose(ThrottlePlate, freeNow);
         Reticle = Loose(Reticle, freeNow);
@@ -578,6 +595,19 @@ public sealed class FlightHud
     {
         if (Compass != null)
             Compass.HeadingDeg = state.HeadingDeg;
+        var attitude = GaugeCluster.HorizonAngles(state.Attitude);
+        var bearing = TargetBearing(state.Position);
+        if (Tape != null)
+        {
+            Tape.HeadingDeg = state.HeadingDeg;
+            Tape.Target = bearing;
+        }
+        if (Horizon != null)
+        {
+            Horizon.Attitude = attitude;
+            Horizon.HeadingDeg = state.HeadingDeg;
+            Horizon.Target = bearing;
+        }
         if (TargetHud != null)
         {
             TargetHud.PlanePos = state.Position;
@@ -596,7 +626,7 @@ public sealed class FlightHud
             Gauges.NitroBoosting = state.NitroBoosting;
             Gauges.NitroChargeFrac = state.NitroChargeFrac;
             Gauges.HeadingDeg = state.HeadingDeg;
-            (Gauges.HorizonPitchRad, Gauges.HorizonRollRad) = GaugeCluster.HorizonAngles(state.Attitude);
+            (Gauges.HorizonPitchRad, Gauges.HorizonRollRad) = attitude;
         }
         if (ThrottlePlate != null)
             ThrottlePlate.Lever = state.ThrottleCommand;
@@ -654,6 +684,22 @@ public sealed class FlightHud
         ApplyVisibility();
     }
 
+    /// <summary>Follows the Instruments and Horizon Gauge options (<see cref="InstrumentsSetting"/>,
+    /// <see cref="HorizonGaugeSetting"/>), every frame. They choose the heading tape and the gauge. No tape
+    /// draws while the gauge carries its ring.</summary>
+    public void FollowInstruments()
+    {
+        var now = (InstrumentsSetting.OwnDrawn && Tape != null, HorizonGaugeSetting.Drawn && Horizon != null,
+            HorizonGaugeSetting.Ring && Horizon != null);
+        if (_instruments == now)
+        {
+            return;
+        }
+
+        _instruments = now;
+        ApplyVisibility();
+    }
+
     /// <summary>The outside views' HUD mode (<see cref="HudModeSetting"/>), followed every frame.
     /// Full draws every part. Minimal takes the dials, tape and
     /// plate off and shows the text block, built here the first time. None leaves the pipper, the
@@ -688,6 +734,10 @@ public sealed class FlightHud
             Gauges.Layout = layout;
         if (Compass != null)
             Compass.Layout = layout;
+        if (Tape != null)
+            Tape.Layout = layout;
+        if (Horizon != null)
+            Horizon.Layout = layout;
         if (ThrottlePlate != null)
         {
             ThrottlePlate.Layout = layout;
@@ -855,6 +905,13 @@ public sealed class FlightHud
         return Ballistics.March(weapon, origin, forward, inheritVel, distance, dt);
     }
 
+    // The selected target's direction from the aircraft on the heading tape's scale, and the colour its
+    // brackets wear. Null with nothing selected.
+    private (float Deg, Color Ink)? TargetBearing(Vector3 from) =>
+        TargetHud is { Blinded: false, Selected: { } target }
+            ? (CompassTape.ReadingDeg(target.Position - from), TargetHud.MarkerColor(target, TargetHud.OwnTeam))
+            : null;
+
     // ⚠ Keep the text block at the slot Attach gave it, also when a Minimal step builds it late. It
     // draws under every readout Attach parented after it.
     private void BuildTextBlock()
@@ -876,8 +933,9 @@ public sealed class FlightHud
     {
         bool readouts = _shown && !_spectatorView;
         bool overlay = readouts && !_cockpitView;
-        // The layout editor shows the three it places in any mode and view; false, it changes nothing.
+        // The layout editor shows what it places in any mode and view; false, it changes nothing.
         bool dials = (overlay && _hudMode == HudMode.Full) || (readouts && _layoutEditing);
+        bool tape = dials && (!_instruments.Ring || _layoutEditing);
         if (Gauges != null)
             Gauges.Visible = dials && _instrumentsShown;
         if (ThrottlePlate != null)
@@ -885,7 +943,11 @@ public sealed class FlightHud
         if (Reticle != null)
             Reticle.Visible = readouts && _instrumentsShown;
         if (Compass != null)
-            Compass.Visible = dials;
+            Compass.Visible = tape && !_instruments.OwnTape;
+        if (Tape != null)
+            Tape.Visible = tape && _instruments.OwnTape;
+        if (Horizon != null)
+            Horizon.Visible = dials && _instrumentsShown && (_instruments.Gauge || _layoutEditing);
         if (_text != null)
             _text.Visible = overlay && TextBlockInMode;
         if (StuntRun != null)

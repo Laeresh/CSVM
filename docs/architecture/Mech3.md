@@ -180,6 +180,15 @@ glass, one polygon of a larger mesh, is copied out per surface into a `glass` no
 inside `cockpit1` its source instances also take a mesh without it, as the cached mesh is shared.
 `Carried` is how the glass moved, for the stereo reticle. The `cockpit` prefix keeps the panel out of interior-blind walks. Format: [../formats/model-packs.md](../formats/model-packs.md).
 
+## src/Mech3/CockpitInstruments.cs
+CSVM's own cockpit compass and artificial horizon, one model of each for every plane
+(`CSVM/data/cockpit_models/instruments.py`). `Mount` stands them hidden in a built `cockpit1`, under the
+original's outer `comp` node and its dial face node, so a transplanted or re-posed assembly carries ours
+along. The compass takes the original drum's radius as its scale and the `g730` window's centre; the horizon
+takes the half-width of the nearest mesh above `pfhorizon`, whose node is named differently by airframe. An
+instrument a model pack draws, or one the interior lacks, is left as it is. Both draw nearer by a share of
+their distance, ahead of the Fury's and Firebrand's panels. `Flight/Hud/CockpitGauges.cs` shows and turns them.
+
 ## src/Mech3/CockpitPlate.cs
 The flat head-and-shoulders plate every `cockpit1` carries behind the eye, as the polygons that draw
 it: one z plane 0 to 8 units aft (0.16-1.80 on ten interiors, 6.80 on the Warhawk), face normal aft,
@@ -219,7 +228,182 @@ next. Authored side: [../formats/paint.md](../formats/paint.md); decode: [../org
 Decodes the original's `.BM` paint patterns from the UI archive's `ASSETS/GRAPHICS/<PATTERN>/`
 (`Extraction/RofFiles.cs`), its folders in name order. `PatternsFor(prefix)` lists the patterns shipping skins for one
 aircraft, a pattern being per plane; `Skin()` caches per (pattern, skin) so several aircraft in one
-session share a decode. `.BM` layout: [../formats/rof.md](../formats/rof.md).
+session share a decode. `PaintBitmap.Load` reads a `.BM` and `ToBytes` writes one. Layout: [../formats/rof.md](../formats/rof.md).
+
+## src/Mech3/PaintJob.cs
+A new paint job in memory: `PaintJob` over `PaintJobPlane`, `PaintJobSkin` with its surface copies, `PaintItem`
+and `PaintImage`. `PaintJobSkin.CopyOf` is the copy a surface wears, and `PaintJobPlane.Divided` hands a copy from before its
+surface was in pieces to each of them. It holds the painter's own texels and no original ones. A `PaintImage` is a PNG named by its
+SHA-256, read from disk again each time it is asked for. `Edited` cuts a whole layer down to its touched part.
+Read `PaintJobFile.cs` next. Format: [../formats/paint-jobs.md](../formats/paint-jobs.md).
+
+## src/Mech3/PaintJobFile.cs
+Reads and writes a `PaintJob.cs` as a folder or zip, engine-free. All checks on an untrusted job live here, and
+run before a pixel is decoded. `FromZip` and `ToZip` work in memory, so a received job passes the same checks.
+`HashOf` covers one plane's part. Read `PaintJobSkins.cs` next.
+Format: [../formats/paint-jobs.md](../formats/paint-jobs.md). Tests: `CSVM.Tests/PaintJobTests.cs`.
+
+## src/Mech3/PaintJobSkins.cs
+The finished skin of a paint job as a `PaintBitmap`, for one plane, skin and, where it has its own copy, surface.
+`Skin` rebuilds it, `Scaled` is the upscaling the file format fixes, and `Lay` puts a picture over part of a
+bitmap, for `Skin` and for the editor's `PaintDocument.cs` alike.
+It caches nothing; a caller that draws several planes in one job keeps the result. `PlanePainter.cs` tints it like
+an original one. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md), "Rebuilding a skin".
+
+## src/Mech3/PaintDocument.cs
+One plane of a `PaintJob.cs` while it is painted, engine-free: the model under the paint editor's views and tools.
+`Begin` to `End` is one undo step over any number of skins and surface copies; `Line`, `Cover` and `Fill` all end
+in one routine. Each answers with the areas whose finished texels changed, and `Finished` holds those texels.
+A stroke on the shared skin recolours the own paint of the copies over it too, so none hides it. `Reset` drops a copy as a step.
+`ToPlane` gives the plane back for `PaintJobFile.cs` to save. `Place` takes a new list of items as one step, `Hide` shows the
+skins without one, and `Flatten` turns one into brushed texels that give the same finished bytes. ⚠ A `PaintItem` is never changed.
+`Bring` takes a layer another program changed as one step, as the coat `PaintCoat.cs` works out, and `Brushed` is a skin without its items.
+Its values are in `PaintTools.cs`. Tests: `CSVM.Tests/PaintDocumentTests.cs`.
+
+## src/Mech3/PaintPlacing.cs
+How an editor's item lies on the plane: a box in a `PaintView` or in a skin's texels, and what fills it. `Write` and `Read`
+are its fields in the file. `OnePart` keeps an image or a text on the part under its middle, and `Clip` cuts any item. `Behind` names the parts that were hidden when it was placed, which it lies past for good. A mirrored image or text has a `Size` under zero (`Flipped`), so take `Abs` for lengths. ⚠ `Read` takes an untrusted file's and answers null for any that make no sense. Fields:
+[../formats/paint-jobs.md](../formats/paint-jobs.md#the-editors-items). Tests: `CSVM.Tests/PaintItemTests.cs`.
+
+## src/Mech3/PaintClip.cs
+An outline in a `PaintView` that paint stays inside of. `Cover` is the texels it holds, worked out once per plane and kept, and
+`Cut` lowers masks to it. The editor's selection and an item's cut are both one. Tests: `CSVM.Tests/PaintClipTests.cs`.
+
+## src/Mech3/PaintParts.cs
+Which faces a player calls one part, across a plane's textures. `PaintedPlane.cs` stores it per face. `Hosts` is the part each hides with. Rules and the parts of
+each plane: [../formats/paint.md](../formats/paint.md#parts). Tests: `CSVM.Tests/PaintPartsTests.cs`.
+
+## src/Mech3/PaintStamp.cs
+The texels a `PaintPlacing` covers, for `PaintDocument.Made`, on any thread. `PaintRaster` is a picture with its smaller
+levels, sampled at any size.
+
+## src/Mech3/PaintTools.cs
+The small types of `PaintDocument.cs`: `PaintTarget` (a skin or a surface's copy), `PaintArea`, `PaintMask` (an
+amount per texel, for selections, UV islands and projected areas), `PaintBrush`, `PaintChange` and `PaintPick`.
+Areas count rows top-down, a `PaintBitmap` bottom-up; `PaintBitmap.At` is the bridge.
+
+## src/Mech3/PaintedPlane.cs
+A plane made ready for painting on it in 3D, engine-free and unchanging once made, so any thread may ask it. It takes the
+`DrawnTriangle`s that `PlaneBuilder.DrawnTriangles` collects on the main thread (`SurfaceCopies.Drawn`), so an HD mesh
+counts as it is drawn. `PaintView` is the camera. `Pick` answers the surface and texel under a point, looking through holes
+and past propellers. `Texel` is the one size a texel counts as on the whole plane, and `Grain` the finest detail much of it can show. `Island` is a UV island as a mask, `Fill` fills inside one with its margin, and `Places` finds every other place that
+shows some texels. `Shown` is all a surface shows, and `SurfacesOf` a skin's surfaces that stand on the plane. `Hiding`, `Without` and `Only` answer the same plane without some `Parts`, which then nothing sees, meets or paints, and `For` the one an item was placed on (`CSVM.Tests/PaintHideTests.cs`).
+⚠ Collect before anything animates, and from a build without a cockpit interior. Read `PaintProjection.cs` next.
+
+## src/Mech3/PaintProjection.cs
+`Stroke`, `Dab` and `Polygon` turn a shape on a `PaintView` into one `PaintMask` per surface copy, or per shared skin with
+`linked`, for `PaintDocument.Cover`. `Picture` does so for an image, with its colours, and on one part looks past the others. An outline can have a hole. A brush's radius is in metres on the plane. A texel counts where its own centre is
+seen, so nothing hidden takes paint. It tests blocks of 16 texels whole and runs them in parallel; callers run it
+off the main thread and can cancel it. ⚠ A ray to a place goes through `Way`, which starts it at most 40 m off: from a far eye a
+float loses the seams between faces. Tests: `CSVM.Tests/PaintProjectionTests.cs`. Measurements:
+`analysis/plane-painter/FINDINGS.md`.
+
+## src/Mech3/PaintPast.cs
+What the pieces of one stroke have settled, by face and block, so `PaintProjection.Stroke` works out and hands over only what the
+next piece adds. `PaintAim` (`src/UI/Paint/PaintTool.cs`) holds one per stroke. Tests: `CSVM.Tests/PaintProjectionTests.cs`.
+
+## src/Mech3/PaintDetail.cs
+One stroke of a detail brush: the share of a place it covers and its grey there, in metres from the stroke.
+`PaintProjection.Stroke` takes one, from either view, and puts the grey into `PaintMask.Colours`. A row's rhythm goes
+on from piece to piece. Wear is fixed noise over the plane's frame, whose grey and cover rise together, so a stroke in pieces
+has no seams. Its sizes are metres and end at `PaintedPlane.Grain`, so textures of any density wear alike. Smoothing has no value here: `PaintDocument.Tone` sets one for the stroke. ⚠ Keep that one mean of many texels, or original art reaches a job file. Tests: `CSVM.Tests/PaintDetailTests.cs`.
+
+## src/Mech3/PaintPicture.cs
+A painted skin on screen. `Update` tints one area through `PlanePainter.TintArea`, works out the mip levels under it and
+hands the chain to the texture, so it equals a whole tint with Godot's mipmaps. It makes a texture, or keeps one a built
+plane wears (`PlanePainter.Follow`), whose alpha it leaves alone. Suites `paint-upload`, `paint-tools`.
+
+## src/Mech3/PaintShapes.cs
+`Rectangle`, `Ellipse` and `Line` as soft-edged masks on a skin. The first two are filled or outlined, and may be turned.
+Tests: `CSVM.Tests/PaintFlatViewTests.cs`, `CSVM.Tests/PaintItemTests.cs`.
+
+## src/Mech3/PaintOutline.cs
+The edges where a surface's faces end in the texture of one skin, as point pairs in texels, from a `PaintedPlane.cs`.
+Edges inside a piece are left out, and a texture that repeats comes back inside the skin. `On` and `Around` are the same on the
+plane, for a surface and for the pieces of a `PaintPlace`, as points in its frame.
+
+## src/Mech3/FaceTree.cs
+The one-sided faces of a `PaintedPlane.cs` (`PaintFace`) in a tree of boxes. `Hit` is a ray, `Near` a box, and `Between`
+lists the few faces that could hide a whole patch, which is what makes a dab cheap. It counts in `System.Numerics`
+vectors: Godot's run as calls in the editor's build.
+
+## src/Mech3/PaintSheet.cs
+The texels of one `PaintTarget`, worked out on first use: the UV island each belongs to, and the margin of 8 texels that
+repeats the nearest one. `Bleed` fills the margin of a mask. The margin never enters a texel another face shows.
+`Sample` finds the texels of a face that is flat in the texture, which no texel centre lies on.
+
+## src/Mech3/PaintJobStore.cs
+Writes what `PaintJobs.cs` reads. `SafeName` turns a job's name into a folder name on every system, and `Add` numbers it
+while any entry holds it in any case. An id is looked up among the folder's entries and never joined to a path.
+`Save` replaces the job of that id, or adds a new one where the job is gone. `Rename` changes the name alone, since
+saved planes name the id. `Remove` deletes `job.json` and the pictures a save names, and refuses an entry that is
+no paint job or that is a link. `Repaint` gives a faction to one job and takes it from the others.
+Tests: `CSVM.Tests/PaintSessionTests.cs`, `CSVM.Tests/FactionRepaintTests.cs`.
+
+## src/Mech3/PaintRecovery.cs
+One zip per paint job with unsaved work, in `PaintRecovery` under user data. `Write` runs its file work on another
+thread, `Drop` waits for it. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
+## src/Mech3/PaintSession.cs
+One open job for the paint editor, engine-free: `Document` is the plane being painted, `Open` changes it, `Changed`
+notes a finished stroke. The recovery copy is written after `RestSeconds` without a change, because packing the
+layers holds the calling thread. A failed `Save` leaves the work unsaved and its copy in place. The job is read into
+memory, so its folder may change under it. `Snapshot` is the job with its unsaved work, for another thread. Tests: `CSVM.Tests/PaintSessionTests.cs`.
+
+Skins painted for another model's layout stay out of the document (`Aside`) and go back into each save as they were.
+
+## src/Mech3/PaintLayout.cs
+64 points of a skin, each a place in the texture and the place on the plane that shows it. `Of` takes them from a model's
+triangles, `Fits` asks another model's. Engine-free, any thread. ⚠ Saved jobs hold the numbers. Bounds and measurements:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "The layout of a skin". Tests: `CSVM.Tests/PaintLayoutTests.cs`.
+
+## src/Mech3/PaintModel.cs
+What paint needs of a plane that a model pack or a mod draws. `For` builds the plane bare once per archive and pack, on the
+main thread, and is null for a stock plane. The painter, the editor and the export then ask it per skin: `Fits`, `LayoutOf`,
+`Base` and `Surfaces`. `PaintScheme.Fits` and `OnModel` carry it to a build, and `Instead` is the scheme a misfit skin wears. ⚠ `Base`
+may be the pack's own picture, which never goes into a job. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md),
+"Planes drawn by a pack or a mod". Tests: `CSVM.Tests/PaintLayoutTests.cs`, the `paint-own-layout` suite.
+
+## src/Mech3/PaintExport.cs
+Writes a `PaintJob.cs` as files for use elsewhere: a model pack of `.BM`s, finished PNGs, or a PNG per layer. Each skin comes
+from `PaintJobSkins.Skin`, as in the game. An export is a new folder, written under another name and renamed once whole.
+It refuses a git working tree, since the files hold original texels. `LeftOut` names the surfaces a pack cannot hold.
+`LayerPng` is one layer of a finished skin, rows top-down. Files: [../formats/paint-jobs.md](../formats/paint-jobs.md),
+"Exported files". Tests: `CSVM.Tests/PaintExportTests.cs`, the `paint-export` suite.
+
+## src/Mech3/PaintOutside.cs
+One copy of a skin's layers in a folder, for another paint program. `Write` makes it, `Look` finds and compares what was saved since,
+and `Answer` says whether the job took it. It polls times and sizes, since a watcher misses a save that replaces the file. A
+file that does not read yet is tried again for `Patience`. ⚠ It never writes a file again: the other program would not see that, and
+its next save would undo it. `Delete` and `Sweep` remove the files. Rules:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "Layers edited in another program". Tests: `CSVM.Tests/PaintOutsideTests.cs`.
+
+## src/Mech3/PaintCoat.cs
+The least paint that turns the texel below into the wanted one, for `PaintDocument.Bring`. ⚠ Storing the wanted texel itself would put
+original art into the job. `Apart` and `Tolerance` say which texels changed at all. Arithmetic:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "Layers edited in another program".
+
+## src/Mech3/ShippedPaintCheck.cs
+Keeps original art out of the paint jobs under `CSVM/data/paint_jobs`. `Faults` needs the job's folder alone and runs over the
+committed jobs in the unit tests. `OriginalPicture` compares a job with the player's `crimson.rof`, for `ShippedPaint.cs`. ⚠ It
+finds no resized or recoloured copy. `scripts/CheckPaintJobs.ps1` is the commit's part. Rules:
+[../formats/paint-jobs.md](../formats/paint-jobs.md), "Shipped jobs". Tests: `CSVM.Tests/ShippedPaintTests.cs`.
+
+## src/Mech3/PaintJobs.cs
+The paint jobs in `<dataRoot>/Mods/Paint`, by id, and the ones left out with their reasons. One bad job never
+stops the others. `Current` is the game's list, which the launcher opens and the paint editor replaces with `Reopen`
+after each change on disk. `Shipped` holds the jobs of `CSVM/data/paint_jobs`, which factions alone wear; `Named` tells them apart.
+`Repaint` is what the player's jobs give a faction, for `Factions.PaintOf`.
+`Wear` puts a job on a `PaintScheme` for one plane, or leaves the scheme alone, so a missing job shows the pattern under
+it. It keeps the rebuilt skins up to `KeptBytes`, made on worker threads; `Prepare` starts them ahead of a build.
+Tests: `CSVM.Tests/PaintJobWearTests.cs`, the `paint-job-worn` suite.
+
+## src/Mech3/ReceivedPaint.cs
+The paint jobs a lobby game shows, by content hash, the player's own (`Own`) among them. `Find` looks in memory, then in
+`PaintCache` under user data; `Take` checks a received zip whole, writes it anew and keeps it. Both work on another
+thread, one job at a time. ⚠ Every byte is a stranger's, and only a hash names a file. Received jobs never enter
+`PaintJobs.Current`, so no list, editor or export shows them. Limits:
+[../formats/paint-jobs.md](../formats/paint-jobs.md#evidence--limits). Tests: `CSVM.Tests/NetPaintShareTests.cs`.
 
 ## src/Mech3/DecalPixels.cs
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
@@ -233,10 +417,32 @@ Applies a `PaintScheme` to one aircraft: composites its skins from the pattern's
 swaps the three decal placeholders. `SkinNameFor` decides which `.BM` a model texture is painted
 from, the original pairing the two by table rather than by name. Given a plane mod's `ModTint.cs`, it
 tints the materials that names, and on a mod's own surfaces any `*_noselogo`/`_taillogo`/`_winglogo` takes the decal. `FollowAlphaDepth` paints every live
-painter's alpha-plane skins and decals again in place at a live switch's depth. The composite formula, the
-shading-plane choice and the bottom-up `.BM` rows are decode, and belong to
-[../formats/paint.md](../formats/paint.md),
-[../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md). Read those before changing a composite step.
+painter's alpha-plane skins and decals again in place at a live switch's depth. A skin painted at a whole
+multiple of the original's size keeps the original's alpha (suite `paint-skin-alpha`). `Follow` takes one changed area of the
+scheme's paint into the texture that is worn, as the paint editor does each frame. `CopyFor` composites the copy one surface wears, off the scheme's
+`SurfacePaint`, which also answers for the shared skin ahead of every pattern (`SurfaceCopies.cs`). Read [../formats/paint.md](../formats/paint.md), [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md) before changing a composite step.
+
+## src/Mech3/PlaneSurfaces.cs
+The surfaces of one stock plane by texture: it collects the undamaged outside's triangles (`PaintTriangle`) off
+the gamez model, in the model root's rest frame, and has `SkinSurfaces.cs` divide each texture on first use.
+Engine-free and cached per archive. ⚠ Its names are stored in saved paints.
+Rules and counts: [../formats/paint.md](../formats/paint.md), "Surfaces". Coverage: `CSVM.Tests/PlaneSurfacesTests.cs`.
+
+## src/Mech3/SkinSurfaces.cs
+Divides one texture's triangles, from any mesh, into named surfaces that show each texel once (`Divide`), and
+names the surface a drawn triangle stands for (`Match`). Engine-free. Pairs of triangles are found through a grid, so an HD
+wing takes up to two seconds, once. A tiled surface is cut into its connected pieces last, and `WholeOf` names the one a piece comes
+from. Rules: [../formats/paint.md](../formats/paint.md), "Surfaces". Read `PlaneSurfaces.cs` next.
+
+## src/Mech3/SurfaceCopies.cs
+Splits a built plane's meshes where the paint has a copy for a surface, after `SceneBuilder.cs` has built
+them, so a paint without copies costs nothing. `PlaneBuilder.cs` hands it the body, the wreck, the interior and the
+stereo twins. A copied surface takes a copy of the skin's material (`SceneBuilder.SurfaceCopy`), and a two-sided plate whose faces
+differ takes one per face (`ShaderTwins.FaceCopy`). `Repaint` swaps textures, and divides anew only where another set of surfaces
+has copies. `PaintScheme.DividesSurfaces` divides every surface at the build, so a copy can come and go in the editor
+without new meshes, and `PlaneBuilder.ReserveCopies` does it for a job that arrives once the plane is fitted out. A divided mesh keeps the whole one
+under `SceneBuilder.GamezMeshMeta`, so hulls ignore the paint.
+`Drawn` collects the body's triangles for `PaintedPlane.cs`, and `Hide` gives the body meshes without some of them, in the same materials. ⚠ For the paint editor's still plane alone. Suites: `plane-surface-copies`, `plane-paint-view`.
 
 ## src/Mech3/MilitiaFits.cs
 The militia table read once against `vehicle.json`, both halves off one parse: `PatternFor` is a
@@ -324,7 +530,7 @@ MultiMesh per kind, turned toward the camera as that kind's own `FacadeMode` say
 data under `EffectsLevel`. The vector's w is a solid stamp's building seed (`CityModels.Seed` of its stamped point), which no solid shader reads and the city's shaders expand, and a card stamp's row of the armed fog volume it stands in (`FogVolumeRow`, 0 outside them), which an Enhanced blended card reads to grey over its stretch inside that volume (`csky_fog_volume.gdshaderinc`), and samples through `SceneBuilder.SampleAlbedo` for the chapter's mip bias. `TemplateNames` reads `AddClutterTemplates` unfiltered, the per-polygon `no_clutter` gate deciding
 which patch a district dresses; `OverrideTemplateNames` is `--clutter-templates=`'s replacement.
 A decoration is a node chain, and `FirstWithMesh` hands back the translation down to the node carrying the mesh, so a stamp lands where the chain puts the drawn card: C5's lamp glow rides 4.75 m up its post. A solid decoration's chain carries SEVERAL meshes, which `ExtraMeshes` collects (nearest LOD only, each in the drawn mesh's frame) so `Kind.ExtraParts` draws and collides the whole building: 12 of C5's city blocks hold two street walls and a roof cap on further nodes, and drawing the first mesh alone leaves them open on two sides.
-`Recut` draws every kind again after a live graphics-mode switch or View Distance change, and the sprite shaders follow the mode as `SceneBuilder.RegenerableShader` twins. Given a vegetation entry (`WorldSession` passes the sidecar's for C1, C1B, C2, C3 and C4, whatever the Vegetation Quality), the walk records every kept card stamp, and `BakeRich` replays them in walk order on a stream of its own (`VegetationVariation`), giving each kind the entry lists a Rich variant index-aligned with its Original stamps (`KindExport.Rich`): a jittered transform clamped into the source triangle, a negative X axis for a mirrored card, and an instance colour. The Original transforms, fades and streams are untouched, and a solid kind is never listed. The Rich card shader is the Original one plus the Rich lines (`RichVertexLines`, `RichFragmentLines`): the mirror read off the instance basis, a lean in a fixed breeze off `csky_time`, and a warm gain on the half facing the sun's bearing; it is a separate twin key. The chapter's brush mask (`VegetationMask`, which `WorldSession` loads beside the sidecar) is sampled at each listed stamp's Rich position against its keep draw (`VegetationMask.Keeps`); a stamp it drops keeps its index in the Rich list with a zero basis at its origin, as a cratered stamp does, so the activation, the crater cull and the map edge's copies bind unchanged. A neutral or absent mask drops none, so the bake is the same as without one. `ApplyVegetation` and `ApplyVegetationMask` bake again from a new entry or mask and recut, the vegetation lab's live edits; `Canopy` is the canopy mask over the last bake (`CanopyMask`). A texture a pick gives a set takes the remake's added stamps (`BuildAdded`, `VegetationScatter`): the same world walk as the original's (`ForEachTriangle`, both polygon gates) and the same per-triangle guards (`Lattice`), then the set's scatter on every integer repeat under the strict edge test and a quarter-metre dedup of their own. Each listed card of a set draws as an added kind (`Kind.AddedTwin`: its own model's fade and mesh lift, no substitution, no scale), exported after the original's kinds with `KindExport.Added`, under one `clutter_added` node that `Recut` shows only while Rich is on. Its Original placements are the unvaried points, which nothing draws, and its Rich ones carry the variation and the mask's drop on a stream of their own, so no original stamp moves. `KindExport.Mass` is the set's forest flag: only a forest set's stamps feed `Canopy`, the clump rate and the handover. A lab edit drops and rebuilds the added kinds, and `ClutterActivation.RebindAdded` and `MapEdgeExtender.FollowVegetation` follow. `AddedCandidates`/`AddedKept` count them. `Along` sets stamp beside them on every ground their weight function reaches, on a stream of their own, each candidate kept by its weight at the stamp instead of the mask and stored only when kept (a generated world lines its plateau channels with them, `GeneratedWorld.BedPlants`). `TemplateGround` (`TemplateTriangle`) lists triangles no polygon draws that the original's templates stamp after the world's own, as a polygon of their texture would be stamped, so their stamps stand under Original and Rich alike (a generated world's beach palm strip, `GeneratedWorld.Grid.TemplateGround`). Given a model chapter (`WorldSession` passes every chapter's), a solid kind whose model has a hull takes `KindExport.City` (`CityModels`), and a listed card kind whose species has a model (`VegetationModels.For`, read once a species) takes it as `KindExport.Near`, its Rich material and its model's take the word's band on every `Recut` (`VegetationModels.BandParam`, the `ModelShare` lines in `RichVertexLines`, zero at `off`), and `ModelRoot`, which the caller parents beside the clutter root, holds the models' cells; an added kind's stand under a child rebuilt with the added kinds. Placement runtime: [../org/clutter.md](../org/clutter.md); authored side: [../formats/clutter.md](../formats/clutter.md), [../formats/templates.md](../formats/templates.md).
+`Recut` draws every kind again after a live graphics-mode switch or View Distance change, and the sprite shaders follow the mode as `SceneBuilder.RegenerableShader` twins. Given a vegetation entry (`WorldSession` passes the sidecar's for C1, C1B, C2, C3 and C4, whatever the Vegetation Quality), the walk records every kept card stamp, and `BakeRich` replays them in walk order on a stream of its own (`VegetationVariation`), giving each kind the entry lists a Rich variant index-aligned with its Original stamps (`KindExport.Rich`): a jittered transform clamped into the source triangle, a negative X axis for a mirrored card, and an instance colour. The Original transforms, fades and streams are untouched, and a solid kind is never listed. The Rich card shader is the Original one plus the Rich lines (`RichVertexLines`, `RichFragmentLines`): the mirror read off the instance basis, a lean in a fixed breeze off `csky_time`, and a warm gain on the half facing the sun's bearing; it is a separate twin key. The chapter's brush mask (`VegetationMask`, which `WorldSession` loads beside the sidecar) is sampled at each listed stamp's Rich position against its keep draw (`VegetationMask.Keeps`); a stamp it drops keeps its index in the Rich list with a zero basis at its origin, as a cratered stamp does, so the activation, the crater cull and the map edge's copies bind unchanged. A neutral or absent mask drops none, so the bake is the same as without one. `ApplyVegetation` and `ApplyVegetationMask` bake again from a new entry or mask and recut, the vegetation lab's live edits; `Canopy` is the canopy mask over the last bake (`CanopyMask`). A texture a pick gives a set takes the remake's added stamps (`BuildAdded`, `VegetationScatter`): the same world walk as the original's (`ForEachTriangle`, both polygon gates) and the same per-triangle guards (`Lattice`), then the set's scatter on every integer repeat under the strict edge test and a quarter-metre dedup of their own. Each listed card of a set draws as an added kind (`Kind.AddedTwin`: its own model's fade and mesh lift, no substitution, no scale), exported after the original's kinds with `KindExport.Added`, under one `clutter_added` node that `Recut` shows only while Rich is on. Its Original placements are the unvaried points, which nothing draws, and its Rich ones carry the variation and the mask's drop on a stream of their own, so no original stamp moves. `KindExport.Mass` is the set's forest flag: only a forest set's stamps feed `Canopy`, the clump rate and the handover. A lab edit drops and rebuilds the added kinds, and `ClutterActivation.RebindAdded` and `MapEdgeExtender.FollowVegetation` follow. `AddedCandidates`/`AddedKept` count them. `Along` sets stamp beside them on every ground their weight function reaches, on a stream of their own, each candidate kept by its weight at the stamp instead of the mask and stored only when kept (a generated world lines its plateau channels with them, `GeneratedWorld.BedPlants`). `TemplateGround` (`TemplateTriangle`) lists triangles no polygon draws that the original's templates stamp after the world's own, as a polygon of their texture would be stamped, so their stamps stand under Original and Rich alike (a generated world's beach palm strip, `GeneratedWorld.Grid.TemplateGround`). Given a model chapter (`WorldSession` passes every chapter's), a solid kind whose model has a hull takes `KindExport.City` (`CityModels`), and a listed card kind whose species has a model (`VegetationModels.For`, read once a species) takes it as `KindExport.Near`, its Rich material and its model's take the word's band on every `Recut` (`VegetationModels.BandParam`, the `ModelShare` lines in `RichVertexLines`, zero at `off`), and `ModelRoot`, which the caller parents beside the clutter root, holds the models' cells; an added kind's stand under a child rebuilt with the added kinds. Where `CityGround` floors the paint, `Restamp` lays the lots of squeezed ground (`CityGround.Squeezed`) again in the square frame as `KindExport.Restamped` kinds under `clutter_restamped`, colliders included, which stand only while `CityModels.On`. Placement runtime: [../org/clutter.md](../org/clutter.md); authored side: [../formats/clutter.md](../formats/clutter.md), [../formats/templates.md](../formats/templates.md).
 
 ## src/Mech3/ClutterActivation.cs
 Keeps every clutter stamp drawn exactly while the world node it was stamped from is visible in the
@@ -332,7 +538,7 @@ tree. Each `KindExport` carries its stamps' owner indices; `Bind` finds the buil
 syncs on its `VisibilityChanged` and `TreeEntered`, so a mission script's area verb, a
 `NodeSetActive` or a record born inactive hides the trees with the ground. A hidden stamp collapses
 its basis and switches off its shared shape as a crater's victim does, and a show restores only
-what this hid. `Version` lets `MapEdgeExtender`'s copies follow their source stamps. The exports from the builder's added stamps on are bound apart, and `RebindAdded` drops their handlers and binds the rebuilt ones after a lab edit. Read `ClutterCull.cs`.
+what this hid. `Version` lets `MapEdgeExtender`'s copies follow their source stamps. The exports from the builder's added stamps on are bound apart, and `RebindAdded` drops their handlers and binds the rebuilt ones after a lab edit. Stamps of one look only (`KindExport.Stands`: C5's squeezed band and the lots the city restamps in its place) hide the same way, and `FollowCity` swaps them on a `Recut`. Read `ClutterCull.cs`.
 
 ## src/Mech3/ClutterInstances.cs
 One clutter kind's drawn instances behind the kind's own placement index. The faithful path keeps the kind's single MultiMesh (`Whole`). Under Enhanced Graphics `Cells` cuts it into square map cells about twice the kind's farthest fade across, each its own node with a visibility range at that fade, so a pane draws only the cells in reach instead of every stamp in the chapter.
@@ -609,7 +815,8 @@ not take a screen down. `FromRgba` wraps an already-decoded buffer as one of the
 The engine-free PNG decoder behind menu art, returning a `TgaImage` so both decoders feed one seam:
 8 bits per channel, non-interlaced, truecolour with (colour type 6) or without (type 2) alpha, all
 five row filters, and the `gAMA` transfer curve normalized to the UI baseline. A palette,
-16-bit channel, Adam7 file or malformed input decodes as null rather than throwing. Read `ArtImage.cs` next.
+16-bit channel, Adam7 file or malformed input decodes as null rather than throwing. `DecodeAny` is for files of other
+programs: every colour type and depth by its raw numbers, with each checksum read, so a half-written file is null. Read `ArtImage.cs` next.
 
 ## src/Mech3/HdArt.cs
 The engine half of `Extraction/HdTextures.cs`. `Decode` reads a replacement and blackens every

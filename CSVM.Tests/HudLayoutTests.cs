@@ -69,8 +69,17 @@ public class HudLayoutTests
         Assert.True(HudLayout.TryParse(reversed, out var shuffled));
         Assert.Equal(Custom(), shuffled);
         Assert.Equal(
-            "leftDials:start,end,24,-56;rightDials:end,end,-24,-56;compassTape:centre,start,0,35;throttlePlate:end,end,-219,-246.5",
+            "leftDials:start,end,24,-56;rightDials:end,end,-24,-56;compassTape:centre,start,0,6;throttlePlate:end,end,-219,-246.5;horizonGauge:centre,end,0,-8",
             HudLayoutPlacement.Sides.Format());
+    }
+
+    // A layout saved before the horizon gauge existed keeps the player's placement.
+    [Fact]
+    public void ALayoutWithoutAGaugeReadsWithTheGaugeAtItsOwnPlace()
+    {
+        string old = string.Join(";", Custom().Format().Split(';').Where(c => !c.StartsWith("horizonGauge", System.StringComparison.Ordinal)));
+        Assert.True(HudLayout.TryParse(old, out var back));
+        Assert.Equal(Custom().With(HudElement.HorizonGauge, HudLayout.GaugePlace), back);
     }
 
     [Theory]
@@ -159,8 +168,8 @@ public class HudLayoutTests
     }
 
     // Sides on every pane: each element whole inside the pane and apart from the rest. The columns
-    // stand at the pane's edges at the original's height, the tape where the original puts it, and
-    // the bottom centre stays clear.
+    // stand at the pane's edges at the original's height, the tape where the original puts it.
+    // The bottom centre holds the horizon gauge alone.
     [Theory]
     [MemberData(nameof(Shapes))]
     public void SidesPutsTheColumnsAtThePanesEdgesAtTheOriginalsHeight(string shape, float paneW, float paneH, float windowW, float windowH)
@@ -187,7 +196,7 @@ public class HudLayoutTests
 
         Assert.Equal(HudLayoutPlacement.OriginalRect(HudElement.CompassTape, box, pane, scale), rects[HudElement.CompassTape]);
         var bottomCentre = new Rect2(pane.X / 3f, pane.Y / 2f, pane.X / 3f, pane.Y / 2f);
-        Assert.DoesNotContain(rects.Values, r => r.Intersects(bottomCentre));
+        Assert.DoesNotContain(rects, r => r.Key != HudElement.HorizonGauge && r.Value.Intersects(bottomCentre));
         Assert.True(HudLayoutPlacement.Shift(HudElement.LeftDials, HudLayoutPlacement.Sides, box, pane, scale) != Vector2.Zero);
     }
 

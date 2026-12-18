@@ -25,20 +25,14 @@ public sealed partial class ThrottlePlate : Control
     internal const float GapRef = 25f;
     private const float HeightRef = 2f * GaugeCluster.SpdRadius;
 
-    private const string PlatePath = "res://data/hud/throttle_plate.svg.bin";
-    private const string KnobPath = "res://data/hud/throttle_knob.svg.bin";
-
-    private readonly string _plateSvg;
-    private readonly string _knobSvg;
-    private ImageTexture? _plate;
-    private ImageTexture? _knob;
-    private float _rasterUnit = -1f;      // px per SVG unit the two textures hold
+    private readonly HudSvg _plate;
+    private readonly HudSvg _knob;
     private float _drawnLever = -1f;
 
-    private ThrottlePlate(string plateSvg, string knobSvg)
+    private ThrottlePlate(HudSvg plate, HudSvg knob)
     {
-        _plateSvg = plateSvg;
-        _knobSvg = knobSvg;
+        _plate = plate;
+        _knob = knob;
     }
 
     /// <summary>The commanded lever, 0 idle to 1 full, fed by <see cref="FlightHud.Draw"/>.</summary>
@@ -51,13 +45,12 @@ public sealed partial class ThrottlePlate : Control
     /// <summary>The plate, or null when either SVG is missing from the build.</summary>
     public static ThrottlePlate? Build()
     {
-        if (!FileAccess.FileExists(PlatePath) || !FileAccess.FileExists(KnobPath))
+        if (HudSvg.Load("throttle_plate") is not { } art || HudSvg.Load("throttle_knob") is not { } knob)
         {
-            Log.Warn("flight", $"throttle plate: {PlatePath} or {KnobPath} missing, no throttle readout");
             return null;
         }
 
-        var plate = new ThrottlePlate(FileAccess.GetFileAsString(PlatePath), FileAccess.GetFileAsString(KnobPath))
+        var plate = new ThrottlePlate(art, knob)
         {
             MouseFilter = MouseFilterEnum.Ignore,
             FocusMode = FocusModeEnum.None,
@@ -103,34 +96,12 @@ public sealed partial class ThrottlePlate : Control
             return;
         // A null layout shifts by exactly zero, which keeps the original's place.
         origin += HudLayoutPlacement.Shift(HudElement.ThrottlePlate, Layout, box, GetViewportRect().Size, scale);
-        Rasterise(unit);
-        if (_plate == null || _knob == null)
+        if (_plate.At(unit) is not { } plate || _knob.At(unit) is not { } knob)
             return;
 
-        DrawTexture(_plate, origin - (new Vector2(SvgPad, SvgPad) * unit));
+        DrawTexture(plate, origin - (new Vector2(SvgPad, SvgPad) * unit));
         var knobCentre = origin + (new Vector2(SlotX, KnobY(Lever)) * unit);
-        DrawTexture(_knob, knobCentre - (_knob.GetSize() / 2f));
+        DrawTexture(knob, knobCentre - (knob.GetSize() / 2f));
         _drawnLever = Lever;
-    }
-
-    private static ImageTexture? Raster(string svg, float unit)
-    {
-        var image = new Image();
-        if (image.LoadSvgFromString(svg, unit) != Error.Ok)
-        {
-            Log.Warn("flight", $"throttle plate: an SVG did not rasterise at {unit:0.000} px per unit");
-            return null;
-        }
-        return TextureUpload.Create(image);
-    }
-
-    // Re-rasterises both SVGs when the drawn size moves, which is what keeps them sharp.
-    private void Rasterise(float unit)
-    {
-        if (Mathf.Abs(unit - _rasterUnit) < 0.001f)
-            return;
-        _rasterUnit = unit;
-        _plate = Raster(_plateSvg, unit);
-        _knob = Raster(_knobSvg, unit);
     }
 }

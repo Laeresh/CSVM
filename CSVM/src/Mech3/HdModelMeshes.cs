@@ -123,6 +123,29 @@ public sealed class HdModelMeshes
     /// first. Other primitives pass through unflipped, and blend shapes and LODs are dropped.</summary>
     internal static ArrayMesh Reversed(ImporterMesh source) => Build(ReversedSurfaces(source, Transform3D.Identity).ToArray());
 
+    /// <summary>A mip-mapped copy of an imported texture, or null for an empty one.</summary>
+    internal static ImageTexture? Mipmapped(Texture2D source)
+    {
+        // ⚠ A copy: headless hands back the texture's own Image.
+        if (source.GetImage() is not { } image || image.IsEmpty())
+        {
+            return null;
+        }
+
+        var copy = (Image)image.Duplicate();
+        if (copy.IsCompressed())
+        {
+            copy.Decompress();
+        }
+
+        if (!copy.HasMipmaps())
+        {
+            copy.GenerateMipmaps();
+        }
+
+        return TextureUpload.Create(copy);
+    }
+
     /// <summary>Every mesh at or below <paramref name="index"/>, placed by <paramref name="at"/>,
     /// leaving out subtrees named in <paramref name="owned"/>. Each node is visited once.</summary>
     internal static void Collect(Godot.Collections.Array<GltfNode> nodes, Godot.Collections.Array<GltfMesh> meshes, int index,
@@ -281,28 +304,6 @@ public sealed class HdModelMeshes
         }
 
         return result;
-    }
-
-    private static ImageTexture? Mipmapped(Texture2D source)
-    {
-        // ⚠ A copy: headless hands back the texture's own Image.
-        if (source.GetImage() is not { } image || image.IsEmpty())
-        {
-            return null;
-        }
-
-        var copy = (Image)image.Duplicate();
-        if (copy.IsCompressed())
-        {
-            copy.Decompress();
-        }
-
-        if (!copy.HasMipmaps())
-        {
-            copy.GenerateMipmaps();
-        }
-
-        return TextureUpload.Create(copy);
     }
 
     private static int[] ReversedIndices(Godot.Collections.Array arrays)

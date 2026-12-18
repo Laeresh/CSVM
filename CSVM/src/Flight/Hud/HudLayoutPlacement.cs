@@ -16,20 +16,14 @@ public static class HudLayoutPlacement
     /// <summary>The Sides preset's border from the pane's edge, in reference pixels.</summary>
     public const float SidesMargin = 24f;
 
+    private static readonly HudLayout SidesNew = SidesWith(HeadingTape.RefTopMargin);
+    private static readonly HudLayout SidesOriginal = SidesWith(CompassTape.RefTopMargin);
+
     /// <summary>The ready-made Sides preset: the original's heights, with both dial columns moved out
     /// to the pane's real edges. On a wide screen that is past the reading box. The plate keeps its place
-    /// beside the speedometer and the tape stays centred at the top.</summary>
-    public static readonly HudLayout Sides = new(
-        new[]
-        {
-            new HudPlacement(HudAnchor.Start, HudAnchor.End, SidesMargin, GaugeCluster.ColumnBottomY - HudMetrics.ReferenceHeight),
-            new HudPlacement(HudAnchor.End, HudAnchor.End, -SidesMargin, GaugeCluster.ColumnBottomY - HudMetrics.ReferenceHeight),
-            new HudPlacement(HudAnchor.Centre, HudAnchor.Start, 0f, CompassTape.RefTopMargin),
-            new HudPlacement(HudAnchor.End, HudAnchor.End,
-                -(SidesMargin + GaugeCluster.RightColumnWidth + ThrottlePlate.GapRef),
-                GaugeCluster.SpdCenterY + GaugeCluster.SpdRadius - HudMetrics.ReferenceHeight),
-        },
-        paneRelative: true);
+    /// beside the speedometer and the tape stays centred at the top, at the height of the one
+    /// <see cref="InstrumentsSetting"/> draws. ⚠ One object per word: the panes compare it by reference.</summary>
+    public static HudLayout Sides => InstrumentsSetting.OwnDrawn ? SidesNew : SidesOriginal;
 
     /// <summary>The placement a layout kind names. Original is null, drawn by the original's own
     /// formulas. Custom is the saved placement, or null until one is saved. A fixed layout cannot stand
@@ -52,7 +46,9 @@ public static class HudLayoutPlacement
 
     /// <summary>Where the original draws <paramref name="element"/>, by the formula its control draws
     /// with. The columns stand on <see cref="GaugeCluster.ColumnAnchors"/> and the plate on
-    /// <see cref="ThrottlePlate.Placement"/>. The tape is centred at the pane's top.</summary>
+    /// <see cref="ThrottlePlate.Placement"/>. The tape, whichever of the two
+    /// <see cref="InstrumentsSetting"/> draws, is centred at the pane's top,
+    /// and the remake-only horizon gauge at its bottom.</summary>
     public static Rect2 OriginalRect(HudElement element, Rect2 box, Vector2 paneSize, float scale)
     {
         float top = GaugeCluster.FromBottom(GaugeCluster.ColumnTopY, scale, box.End.Y);
@@ -79,10 +75,19 @@ public static class HudLayoutPlacement
                     return new Rect2(origin, new Vector2(ThrottlePlate.SvgWidth, ThrottlePlate.SvgHeight) * unit);
                 }
 
+            case HudElement.HorizonGauge:
+                {
+                    var size = new Vector2(2f, 2f) * HorizonGauge.RefRadius * scale;
+                    return new Rect2((paneSize.X - size.X) / 2f, paneSize.Y + (HudLayout.GaugePlace.Dy * scale) - size.Y, size);
+                }
+
             default:
                 {
-                    var size = new Vector2(CompassTape.RefBarWidth, CompassTape.RefBarHeight) * scale;
-                    return new Rect2(new Vector2((paneSize.X - size.X) / 2f, CompassTape.RefTopMargin * scale), size);
+                    bool own = InstrumentsSetting.OwnDrawn;
+                    var size = scale * (own ? new Vector2(HeadingTape.RefWidth, HeadingTape.RefHeight)
+                        : new Vector2(CompassTape.RefBarWidth, CompassTape.RefBarHeight));
+                    float margin = own ? HeadingTape.RefTopMargin : CompassTape.RefTopMargin;
+                    return new Rect2(new Vector2((paneSize.X - size.X) / 2f, margin * scale), size);
                 }
         }
     }
@@ -158,6 +163,19 @@ public static class HudLayoutPlacement
         float y = Mathf.Clamp(rect.Position.Y, 0f, Mathf.Max(0f, paneSize.Y - rect.Size.Y));
         return new Rect2(new Vector2(x, y), rect.Size);
     }
+
+    private static HudLayout SidesWith(float tapeTop) => new(
+        new[]
+        {
+            new HudPlacement(HudAnchor.Start, HudAnchor.End, SidesMargin, GaugeCluster.ColumnBottomY - HudMetrics.ReferenceHeight),
+            new HudPlacement(HudAnchor.End, HudAnchor.End, -SidesMargin, GaugeCluster.ColumnBottomY - HudMetrics.ReferenceHeight),
+            new HudPlacement(HudAnchor.Centre, HudAnchor.Start, 0f, tapeTop),
+            new HudPlacement(HudAnchor.End, HudAnchor.End,
+                -(SidesMargin + GaugeCluster.RightColumnWidth + ThrottlePlate.GapRef),
+                GaugeCluster.SpdCenterY + GaugeCluster.SpdRadius - HudMetrics.ReferenceHeight),
+            HudLayout.GaugePlace,
+        },
+        paneRelative: true);
 
     private static HudAnchor AnchorOf(float along, float span) =>
         along < span / 3f ? HudAnchor.Start : along > span * 2f / 3f ? HudAnchor.End : HudAnchor.Centre;

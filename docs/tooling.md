@@ -1106,6 +1106,14 @@ its material tiles and its `char` index. `model_bake.py` beside it bakes photo m
 `wing_r` and `wing_l`, each wing's node origin on the pivot pin, held open in the file; the game folds
 them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the materials are plain colours.
 
+## Cockpit instruments (`MakeVegetationModel.ps1 -Folder cockpit_models -Species instruments`)
+
+`CSVM/data/cockpit_models/instruments.py` builds CSVM's own cockpit compass and artificial horizon and writes
+`compass.glb.bin` and `horizon.glb.bin` beside itself (`COCKPIT` lines). The housing and the bezel are rendered
+once in Cycles from straight ahead and wear that picture. The compass card and the ball are drawn by the
+script, their letters as strokes, so no typeface ships. Nodes and axes are in the script's header;
+`Mech3/CockpitInstruments.cs` mounts the files.
+
 ## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
 
 The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company

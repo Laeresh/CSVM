@@ -108,6 +108,10 @@ public sealed class AiModeMachine
     /// 0.2 at <c>0x004b03c2</c>), carried by a pilot whose spawn resolved no rating.</summary>
     public const float DefaultDaredevilChance = 0.2f;
 
+    /// <summary>Invented: the head-on break time of a pilot whose spawn resolved no rating, seconds.
+    /// </summary>
+    public const float DefaultHeadOnBreakTimeS = AiPilot.HeadOnBreakTimidS;
+
     /// <summary>The avoid-crash climb-out altitude gain, metres, decoded: the original's climb-out
     /// aim is the aeroplane's own position with Y + 1000 (<c>FUN_0041d1f0</c> case 3), which is the
     /// same 1000 m <see cref="AiPilot.ClimbOutAim"/> flies. Was an invented 250.</summary>
@@ -269,6 +273,15 @@ public sealed class AiModeMachine
     /// is not a <c>jet</c> is given zero. That is the original's own <c>+0x67c</c> test on the
     /// arm that rolls (<c>FUN_0041d9f0</c>, <c>0x0041da07</c>).</summary>
     public float DaredevilChance = DefaultDaredevilChance;
+
+    /// <summary>The roster's <c>bait</c> (slot 42, <c>+0x989</c>, constructor default 1): whether this
+    /// pilot takes the decoded break-off in front of a human (<see cref="AiPilot.OrderFor"/>). Most
+    /// shipped aces author 0 and hold the line (docs/org/aiPilot.md "The break-off").</summary>
+    public bool Baits = true;
+
+    /// <summary>How long before a predicted head-on pass this pilot turns away, seconds, off its
+    /// <c>dare_devil</c> rating (<see cref="AiPilot.HeadOnBreakTimeFor"/>). Remake-only rule.</summary>
+    public float HeadOnBreakTimeS = DefaultHeadOnBreakTimeS;
 
     /// <summary>The maneuver library, or null for a maneuver-less pilot (a failed
     /// steady-hand test then evades plainly instead).</summary>

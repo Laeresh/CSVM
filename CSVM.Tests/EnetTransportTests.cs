@@ -36,7 +36,8 @@ public sealed class EnetTransportTests
         }
 
         Assert.All(used, channel => Assert.InRange(channel, 0, EnetTransport.ChannelCount - 1));
-        Assert.Equal(EnetTransport.ChannelCount - 1, NetChannels.ForFire(NetSeats.MaxPlayers - 1));
+        Assert.True(used.Add(NetChannels.Paint), "the paint channel is taken");
+        Assert.Equal(EnetTransport.ChannelCount - 1, NetChannels.Paint);
         Assert.Equal(NetChannels.Events, NetChannels.ForFire(NetSeats.MaxPlayers));
     }
 

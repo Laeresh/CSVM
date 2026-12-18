@@ -14,6 +14,18 @@ public static class MilitiaPaint
 {
     private static readonly char[] Space = { ' ' };
 
+    // The one militia no def names a pattern for. The original's setup screen writes these values (docs/formats/instant-action.md).
+    private static readonly PaintScheme Broadway = new()
+    {
+        Pattern = "broadway",
+        Color1 = PaintScheme.FromBytes(74, 40, 132),
+        Color2 = PaintScheme.FromBytes(0, 0, 0),
+        Color3 = PaintScheme.FromBytes(237, 221, 0),
+        NoseDecal = 21,
+        TailDecal = 1,
+        WingDecal = 0,
+    };
+
     /// <summary>Each militia's pattern, keyed by the militia half of a vehicle's display name
     /// ("Sacred Trust Hellhound" keys "Sacred Trust" to <c>sactrust</c>). A militia/aircraft pair the
     /// install ships no def for is reached all the same, which is what paints a Sacred Trust
@@ -40,12 +52,13 @@ public static class MilitiaPaint
                 continue; // a bare aircraft name: a base or player def, no militia to key on
             byMilitia.TryAdd(Key(display[..cut]), pattern);
         }
+
+        byMilitia.TryAdd(Key("Broadway Bomber"), Broadway.Pattern);
         return byMilitia;
     }
 
     /// <summary>The pattern a wave's <c>enemy_name</c> is painted in, or null when its militia names
-    /// none: a shipped <c>ia.json</c>'s <c>MSG_*</c> key, or Broadway Bomber, whose masks ship under
-    /// no def at all and so carry no colours.</summary>
+    /// none, as for a shipped <c>ia.json</c>'s <c>MSG_*</c> key.</summary>
     public static string? PatternForWave(IReadOnlyDictionary<string, string> patternByMilitia,
         string enemyName)
     {
@@ -53,8 +66,13 @@ public static class MilitiaPaint
         return cut > 0 ? PatternFor(patternByMilitia, enemyName[..cut]) : null;
     }
 
-    /// <summary>The pattern a militia of the militia table is painted in. Null for the two that
-    /// name none, Fortune Hunter (the player's own) and Broadway Bomber.</summary>
+    /// <summary>The colours and decals a militia's pattern is worn in, or null for a pattern without any.</summary>
+    /// <param name="catalog">The install's own, <see cref="PaintScheme.LoadCatalog(ZrdrSet)"/>.</param>
+    public static PaintScheme? SchemeOf(List<PaintScheme> catalog, string pattern) =>
+        catalog.Find(s => string.Equals(s.Pattern, pattern, StringComparison.OrdinalIgnoreCase))
+        ?? (string.Equals(pattern, Broadway.Pattern, StringComparison.OrdinalIgnoreCase) ? Broadway.Copy() : null);
+
+    /// <summary>The pattern a militia of the militia table is painted in. Null for Fortune Hunter, the player's own.</summary>
     public static string? PatternFor(IReadOnlyDictionary<string, string> patternByMilitia, string militia) =>
         patternByMilitia.TryGetValue(Key(militia), out var pattern) ? pattern : null;
 

@@ -1144,7 +1144,7 @@ public sealed partial class GeneratedModels : Node
             int site = Group(SiteName, true);
             string name = $"pm_{o.Name}_{index}";
             var local = o.Origin ? o.OriginTransform : GeneratedWorld.Stand(box, o, ground);
-            var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Local = local };
+            var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Appended = true, Local = local };
             root.Children.AddRange(new[] { healthy, destroyed, site });
             _gamez.Nodes.Add(root);
             Placed.Add(new Placed(o.Name, name, index));
@@ -1212,9 +1212,11 @@ public sealed partial class GeneratedModels : Node
             return Group(name, true, children.ToArray());
         }
 
+        // ⚠ Every node here is Appended. A kit's own gamez counts from 0, world1's compiled index, so an unmarked part
+        // takes the chapter's pointers once its copy is indexed.
         private int Group(string name, bool active, params int?[] children)
         {
-            var node = new GameZNode { Kind = "Object3d", Name = name, Active = active, Index = _gamez.Nodes.Count, Local = Transform3D.Identity };
+            var node = new GameZNode { Kind = "Object3d", Name = name, Active = active, Index = _gamez.Nodes.Count, Appended = true, Local = Transform3D.Identity };
             node.Children.AddRange(children.Where(c => c != null).Select(c => c!.Value));
             _gamez.Nodes.Add(node);
             return node.Index;
@@ -1292,6 +1294,7 @@ public sealed partial class GeneratedModels : Node
                 MeshIndex = built.Mesh,
                 IntersectSurface = solid,
                 Index = _gamez.Nodes.Count,
+                Appended = true,
                 Local = new Transform3D(Basis.Identity, built.Centre),
             };
             _gamez.Nodes.Add(node);
