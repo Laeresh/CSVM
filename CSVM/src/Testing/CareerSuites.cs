@@ -1381,13 +1381,15 @@ internal static class CareerSuites
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
         + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. A third flight puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas "
-        + "bag. The client's hull is photographed for the user")]
+        + "bag. The client's hull is photographed for the user. Over the plains world 1 the client is the career's own cargo hull, "
+        + "its four turrets awake on the player's team, and a raider brought over the top one is taken as a target")]
     internal static void CareerClientDefence(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, ClientSeed, DefendTheClient);
         FlySortie(ctx, FarClientSeed, LoseTheClient);
         FlySortie(ctx, FarClientSeed, PressPastThePursuer);
+        FlyOurClient(ctx, JobType.ClientDefence);
     }
 
     [Suite("career-weather-flown",
@@ -1582,7 +1584,8 @@ internal static class CareerSuites
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
         + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
         + "which loses it unpaid. A fourth puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas bag. "
-        + "The escorted hull is photographed for the user")]
+        + "The escorted hull is photographed for the user. Over the plains world 1 the client is the career's own cargo hull, "
+        + "its four turrets awake on the player's team, and a raider brought over the top one is taken as a target")]
     internal static void CareerEscort(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -1590,6 +1593,7 @@ internal static class CareerSuites
         FlySortie(ctx, EscortSeed, EscortPastEveryRaider);
         FlySortie(ctx, EscortSeed, LoseTheClient);
         FlySortie(ctx, EscortSeed, PressPastThePursuer);
+        FlyOurClient(ctx, JobType.Escort);
     }
 
     [Suite("career-train",
@@ -5641,8 +5645,8 @@ internal static class CareerSuites
         hulls.CollectHullParts(index, parts);
         var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
-        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
-            $"the client's {pools.Count} damage pools and {guns.Count} guns are on the player's team {AimAssist.PlayerTeam}");
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam && g.Activated),
+            $"the client's {pools.Count} damage pools and {guns.Count} guns ({guns.Count(g => g.Activated)} awake) are on the player's team {AimAssist.PlayerTeam}");
         FriendlyFire(ctx, session, captain, def.Node, index);
         ctx.Check(hulls.BroadsideOnHostiles && (hulls.BroadsideOf(def.Node) is not { } broadside || broadside.CannonsEngaged),
             $"the client's broadside: {(hulls.BroadsideOf(def.Node) is { } b ? $"{b.Cannons.Count} cannons, engaged {b.CannonsEngaged}" : "none on its record")}, on every hostile team {hulls.BroadsideOnHostiles}");
@@ -5668,6 +5672,46 @@ internal static class CareerSuites
         ctx.Check(wave.Count > 0 && wave.All(r => r.Pilot?.Gunner?.Target is { } t && bags.Contains(t)),
             $"three seconds in, every first-wave raider is on a gas bag of the client's ({string.Join(", ", wave.Select(r => $"{r.Name}: {TargetPool.TargetLabel(r.Pilot?.Gunner?.Target)}"))})");
         return index;
+    }
+
+    // The job over the plains world 1, whose client is the career's own hull.
+    private static void FlyOurClient(TestContext ctx, JobType job)
+    {
+        string plains = BiomeProfile.Named("plains")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
+        var contract = Job(job, WorldSeed, plains) with { Generated = new GeneratedStage("plains", 1, false) };
+        FlySortie(ctx, contract.Seed, OurClientFights, Flying(contract), plains);
+    }
+
+    // A generated world's client is the career's own hull. Its four turrets are awake on the player's team and take a
+    // raider brought over the top one.
+    private static void OurClientFights(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var hulls = session.ZeppelinHulls;
+        int index = hulls == null ? -1 : Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == CargoHull.Node, -1);
+        ctx.Check((career.Escort || career.ClientDefence) && career.ClientHull?.Node == CargoHull.Node && index >= 0,
+            $"a generated world's {career.Contract.Job} flies the career's own hull as its client (record {career.ClientHull?.Node ?? "none"}, hull {index})");
+        if (index < 0)
+        {
+            return;
+        }
+
+        var parts = new List<HullPart>();
+        hulls!.CollectHullParts(index, parts);
+        var turrets = parts.Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(turrets.Count == 4 && turrets.All(t => t.Alive && t.Activated && t.Team == AimAssist.PlayerTeam),
+            $"the client's {turrets.Count} turret(s) are awake and alive on the player's team {AimAssist.PlayerTeam}: {string.Join(", ", turrets.Select(t => $"{t.Label} {(t.Activated ? "awake" : "asleep")} team {t.Team}"))}");
+        if (turrets.Count == 0)
+        {
+            return;
+        }
+
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var top = turrets.MaxBy(t => t.WorldPosition.Y)!;
+        raider.WarpTo(top.WorldPosition + (Vector3.Up * 150f), 0f, 40f);
+        FlyLive(session, 2f);
+        ctx.Check(turrets.Any(t => t.TargetSource == raider),
+            $"a raider 150 m over the client's top turret is taken as a target: {string.Join(", ", turrets.Select(t => $"{t.Label} {t.Gate} on {TargetPool.TargetLabel(t.TargetSource)}"))}");
     }
 
     // B16 near the mooring: both hulls, the waves as a base defence's, every raider down wins it.
