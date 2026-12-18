@@ -488,6 +488,9 @@ public partial class GameSession : Node3D
     /// <summary>The mission's zeppelins, null in a flight that runs none.</summary>
     internal ZeppelinRuntime? ZeppelinHulls => _zeppelins;
 
+    /// <summary>The world's standalone guns, flak and hull guns among them, empty in a flight that builds none.</summary>
+    internal IReadOnlyList<TurretController> Emplacements => _turretEmplacements?.Emplacements ?? Array.Empty<TurretController>();
+
     /// <summary>The session's shared round pool. Read by the suites.</summary>
     internal ProjectilePool? Projectiles => _projectiles;
 
@@ -1695,7 +1698,8 @@ public partial class GameSession : Node3D
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
             var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
-                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node));
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node),
+                lit: _spec.World.SkyTime is BiomeProfile.SkyTime.Dusk or BiomeProfile.SkyTime.Night);
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
             if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
             {
@@ -2036,6 +2040,9 @@ public partial class GameSession : Node3D
         // Under Enhanced every burning emitter lights its surroundings; on the faithful path no
         // emitter registers, so the source submits nothing.
         _worldLights?.AddSource(_ambience.SubmitFires);
+        // A generated town's street lamps light the ground at dusk and night; by day none was built lit.
+        if (session.Models is { } models)
+            _worldLights?.AddSource(models.SubmitLamps);
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
@@ -2392,6 +2399,13 @@ public partial class GameSession : Node3D
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);
+            // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
+            float sight = CareerDirector.SightOf(_spec);
+            turretDefs.ScaleDetection(sight);
+            if (sight != 1f)
+            {
+                Log.Info("core", $"career: a night sortie, every pilot, turret and flak gun notices a target at {sight * 100f:0} % of its range");
+            }
         }
         catch (Exception e)
         {
@@ -2999,7 +3013,7 @@ public partial class GameSession : Node3D
             {
                 // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
                 // cuts and the run cues wait for the roster, which seats every run.
-                courseVisuals = CourseVisuals.Build(course);
+                courseVisuals = CourseVisuals.Build(course, litFloor: CourseVisuals.LitFloor(_spec.World.SkyTime));
                 _worldRoot!.AddChild(courseVisuals);
             }
 

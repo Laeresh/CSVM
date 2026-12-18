@@ -34,11 +34,13 @@ public sealed record BiomeProfile
 
     private const string FileSuffix = "_profile.json";
 
-    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
+    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load. An
+    // enum is its lower-case name, never a number.
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
     };
 
     // The sea layouts the code lays; a profile listing another fails its load.
@@ -46,6 +48,15 @@ public sealed record BiomeProfile
 
     // Each profile read once, by path.
     private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
+
+    /// <summary>The time of day a sky state (<see cref="SkyState"/>) stands for.</summary>
+    public enum SkyTime
+    {
+        Dawn,
+        Day,
+        Dusk,
+        Night,
+    }
 
     /// <summary>Where the profiles sit, beside their tile sets, read through Godot so an exported build finds them in the pck.
     /// The test assembly binds the repository's folder, since <c>res://</c> needs the engine.</summary>
@@ -250,9 +261,11 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a ground's cover is grass or crop");
         }
-        if (p.Sky.States.Any(s => s.Length == 0) || p.Sky.States.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Sky.States.Count)
+        var names = p.Sky.States.Select(s => s.Name).ToList();
+        if (names.Any(n => n.Length == 0) || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count
+            || (names.Count > 0 && p.Sky.Default(SkyTime.Day) == null))
         {
-            throw new JsonException("a sky state has a name of its own");
+            throw new JsonException("a sky state has a name of its own, and a biome with any lists a day sky");
         }
         if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.RigOf(battery) == null))
             || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
@@ -1551,22 +1564,24 @@ public sealed record BiomeProfile
         public required float CutPale { get; init; }
     }
 
-    /// <summary>The biome's own weather states by name, each a weather file beside the profile (<see cref="SkyFile"/>).
-    /// A state stands in for the borrowed chapter's sky, fog, sun and clouds. The first is the one a stage flies. No
-    /// state keeps the chapter's weather. The files are read in docs/generated-biomes.md.</summary>
+    /// <summary>One of the biome's own weather states: its name, which names its weather file (<see cref="SkyFile"/>), and
+    /// the time of day it stands for.</summary>
+    public sealed record SkyState
+    {
+        public required string Name { get; init; }
+        public required SkyTime Time { get; init; }
+    }
+
+    /// <summary>The biome's own weather states, each a weather file beside the profile (<see cref="SkyFile"/>). A state
+    /// stands in for the borrowed chapter's sky, fog, sun and clouds. Several may share a time, the first listed being
+    /// that time's default, and a stage flies the default day. No state keeps the chapter's weather. The files are read
+    /// in docs/generated-biomes.md.</summary>
     public sealed record SkyTune
     {
-        public required IReadOnlyList<string> States { get; init; }
+        public required IReadOnlyList<SkyState> States { get; init; }
 
-        /// <summary>The state a career sortie on contract seed <paramref name="seed"/> flies, every state as likely. Its own
-        /// salt keeps it apart from the contract's other draws on that seed.</summary>
-        public string Roll(ulong seed)
-        {
-            ulong z = seed ^ 0x736B795F7374617EUL;
-            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-            return States[(int)((z ^ (z >> 31)) % (ulong)States.Count)];
-        }
+        /// <summary>The first state listed for <paramref name="time"/>, null for a time the biome has none of.</summary>
+        public SkyState? Default(SkyTime time) => States.FirstOrDefault(s => s.Time == time);
     }
 
     /// <summary>The models a career sortie over the biome places in place of the shared ones (#470). The battery is a

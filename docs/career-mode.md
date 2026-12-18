@@ -593,7 +593,7 @@ offer expires.
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else our own cargo hull at `multiplayer1zep`'s position, in the employer's colours, with four light turrets and no broadside. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
 | **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
-| **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5 (never a generated biome's) become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
+| **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5, or of a biome some course was laid over, become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two), and a biome port's from the courses over its biome's worlds (`GeneratedRaceCourses`), flown at a rolled time ([Time of day](#time-of-day)). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 | **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in any order, all of them one primary, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. A zone counts once one person has flown through both its gates; the gang's people share the zones flown, an AI wingman flies none, and a down drops a half-flown zone but no flown one. Offered only as a unique contract, a stunt preset's or a scenario's | Instant Action's `stunt_flying` zones, the camera plane's escort |
 
@@ -639,7 +639,7 @@ gas bag. An escort rolls no finish time, since its primary is one. A ground defe
 gasbag lost nor capture instead of destroy. A
 revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
 still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
-A contract flown in a rolled weather adds that weather's share to the fee it pays.
+A contract flown in a rolled weather or a rolled night ([Time of day](#time-of-day)) adds that share to the fee it pays.
 
 ## Procedural mission generation
 
@@ -676,14 +676,43 @@ Action from an `InstantActionDef`. The generator works in five steps.
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
-   mission's fog, cloud band, wind and precipitation over the world's `IA1`. Time of day is not
-   rolled: a world keeps its own day or night (C1B and C5 are night). An ambush is one skull's worth
+   mission's fog, cloud band, wind and precipitation over the world's `IA1`. A chapter world keeps
+   its own day or night (C1B and C5 are night). A contract over a generated world rolls no chapter
+   weather and rolls its time of day instead ([Time of day](#time-of-day)). An ambush is one skull's worth
    of planes on top of the budget, waiting above where the flight started; it comes in once half the
    first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
    called on the radio at the start. A duel, an escort and a base, client or ground defence never carry one.
 5. **Write the objectives.** The template's objectives become entries the existing objective and
    HUD message systems already show: primary (must be done for payment), secondary (paid extra),
    and the hidden bonus objectives.
+
+### Time of day
+
+A contract over a generated world flies at dawn, day, dusk or night, under one of its biome's own skies
+([`generated-biomes.md`](generated-biomes.md), "A biome's sky"). `ContractModifiers.SkyOf` rolls the time from the
+contract's seed on the modifiers stream at `CareerTunes.TimeChances` (day 40 %, dawn, dusk and night 20 % each), then
+one of the biome's skies of that time on a draw of its own. Nothing is saved: every page, the session and a co-op guest
+compute the same time from the seed. The board's terms line names a dawn, dusk or night, and the briefing lists it
+among the known threats. A rolled night pays the weather's fee share (15 %, `WeatherFeeShare`) and adds its skull
+(`WeatherThreatShift`); dawn and dusk pay as day. A night the sortie does not fly, under a `--sky=` override, pays
+nothing extra.
+
+- **Air races** over a generated world roll their time the same way, named on the board, and pay their purse alone, with
+  no share or skull at night.
+- **Scenarios** fly the time their author set (`world.time`), which the board and briefing name; an authored night pays
+  no share and adds no skull, since the author set the fee with it.
+- **Event sorties** (a pilot duel, a mutiny) roll no time and fly the biome's day.
+- **La Push (C1B) and Manhattan (C5)** are night worlds and stay so; their night line, fee and threat are the
+  world's own, with no share or skull.
+
+On a career night, a generated world's night sky or C1B or C5, every pilot, turret and flak gun of either side notices a
+target at 60 % of its range (`CareerTunes.NightSight`, `CareerDirector.SightOf`); dawn and dusk keep the full ranges.
+The career's pilots (enemies, rebels, third parties and wingmen) notice at 6000 m of their 10000 m, a pilot on its
+airframe's own 2000 m (an allied third party, the camera escort) at 1200 m, a scenario flight with no written engage
+range at 1200 m of 2000 m, and every turret and flak gun at 60 % of its detection range. Distances that are not
+noticing a target stay as they are: activation and return ranges, the escort, cover and scenario leashes, a recon
+net's wake distance and leash, the zeppelin broadside's firing range, a smuggling run's ceiling and the career's
+staging distances. A career air race, the campaign, Instant Action and multiplayer keep the original's ranges.
 
 ### Added ground targets
 
@@ -1097,7 +1126,7 @@ America. Generated worlds would let the strategic map grow past them: each new r
 of read from a chapter. Generated areas also mix into the five original regions as **separate
 worlds** reached from the region's ports, beside its chapter worlds and never joined onto them,
 so a familiar region offers new ground as well. This section is a direction to prototype, not a commitment; the career
-works without it. The desert and island biomes are built; [`generated-biomes.md`](generated-biomes.md) is how to add
+works without it. The desert, island, Plains and ridge-and-valley biomes are built; [`generated-biomes.md`](generated-biomes.md) is how to add
 another.
 
 ### Biomes
@@ -1152,8 +1181,8 @@ and the Disputed Western Territories.
    strike. Over the ridge-and-valley biome the patrol nets run
    down the valleys and through the water gaps, below the crests
    ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
-6. **Sky.** Weather odds, fog, cloud deck and light per biome through the existing weather and
-   zone lighting.
+6. **Sky.** Each biome has a sky of its own for each time of day, through the existing weather and
+   zone lighting ([`generated-biomes.md`](generated-biomes.md), "A biome's sky").
 
 A world is a function of its seed and biome, so it is never saved, only regenerated, and a cache
 keeps the built meshes between sorties in the same region.
@@ -1327,13 +1356,13 @@ phase builds on it.
    flight data and site catalogue, then new regions on the strategic map, one biome at a time.
 8. **Polish.** The sortie ideas are built (PLAN-career-sorties): missions with several waypoints, the recon
    job (#471), the smuggling run (#472) and the rescue (#473) on those routes, ambushes over the region's own ground,
-   a crate pickup hook with our own crate models (#464), a bomb weapon type, and nation against
-   nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:
+   a crate pickup hook with our own crate models (#464), a bomb weapon type, nation against
+   nation contracts (#477) and time of day on generated worlds (#493). The other ideas are backlog
+   issues, each planned when it is picked:
    - portraits and biographies (#485);
    - retirement and its endings (#487);
    - liveries for the map nations (#489);
    - a 3D planning room (#490);
-   - time of day on generated worlds (#493);
    - an economy retune, salvage value first, after the plan's jobs are in (#494).
 
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.

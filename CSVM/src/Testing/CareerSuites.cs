@@ -105,6 +105,12 @@ internal static class CareerSuites
     // A C3 patrol whose contract rolls an ambush (B17), pinned in CareerAmbushTests.
     private const ulong AmbushSeed = 46;
 
+    // Manhattan, an original night world (career_weather.json).
+    private const string NightWorld = "C5";
+
+    // How long the night strike flies for its wingmen and enemies to find each other.
+    private const float NightFightSeconds = 60f;
+
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
 
@@ -462,7 +468,8 @@ internal static class CareerSuites
                 career.Step(1f / 60f);
             }
 
-            ctx.Check(flight is { Ring: 800f, Engage: 2000f, Leash: 3000f }, $"the flight rings at 800 m with the default ranges ({flight.Ring:0}, {flight.Engage:0}, {flight.Leash:0})");
+            float engage = Opposition.EngageOf(flight, career.Sight);
+            ctx.Check(flight is { Ring: 800f, Leash: 3000f } && engage == 2000f, $"the flight rings at 800 m with the default ranges ({flight.Ring:0}, {engage:0}, {flight.Leash:0})");
             Hold(Off(2500f, -1f));
             ctx.Check(pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true, $"the gang 2500 m off its ring leaves it asleep (tether {pilot.Tether?.Radius:0})");
             Hold(Off(1500f, -1f));
@@ -499,7 +506,7 @@ internal static class CareerSuites
 
             float now = Opposition.OffNet(ring, plane.WorldPosition);
             ctx.Note($"scenario leash: the flight flies back from {left:0} m to {now:0} m off its ring in 30 s");
-            ctx.Check(slept && nearest < flight.Engage, $"flying home it stays asleep for 15 s with the gang {nearest:0} m off it at the nearest");
+            ctx.Check(slept && nearest < engage, $"flying home it stays asleep for 15 s with the gang {nearest:0} m off it at the nearest");
             ctx.Check(now < flight.Leash - 1000f && pilot.Tether is { Radius: 0f },
                 $"30 s on it flies back from {left:0} m to {now:0} m off its ring, asleep, the gang 3000 m farther out");
 
@@ -1448,6 +1455,45 @@ internal static class CareerSuites
         FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, AmbushSeed, FlyIntoTheAmbush, spec => RevealAll(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load())));
+    }
+
+    [Suite("career-night-sight",
+        "a career night shortens every notice range to CareerTunes.NightSight, and nothing else does: an AI off a career night's roster "
+        + "(a strike on generated Appalachia whose contract rolls night, a patrol on C5) takes 1200 m of its airframe's 2000 m attack "
+        + "range, and one off a day career (C3), a campaign launch and an Instant Action flight on C5 the 2000 m. On the night strike "
+        + "every enemy and wingman flies 6000 m of Instant Action's 10000 m and every world gun and flak gun 60 % of its decoded "
+        + "DETECTION_RANGE; on the C5 patrol every world gun the same, where an Instant Action flight of C5 keeps the decoded range. "
+        + "Over the night strike the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
+    internal static void CareerNightSight(TestContext ctx)
+    {
+        string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
+        ctx.RequireData(ctx.ChapterGamez(NightWorld), $"{NightWorld}'s world");
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
+        var night = Enumerable.Range(1, 400).Select(s => Job(JobType.Strike, (ulong)s, appalachia) with { Generated = new GeneratedStage("appalachia", 1, false) })
+            .First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night);
+        var c5 = Job(JobType.Patrol, WorldSeed, NightWorld);
+        foreach (var (label, spec, sight) in new[]
+        {
+            ("a career night on generated Appalachia", Flying(night)(cli), 0.6f),
+            ($"a career on {NightWorld}", Flying(c5)(cli), 0.6f),
+            ($"a career day on {Hawaii}", Flying(Job(JobType.Patrol, PatrolSeed, Hawaii))(cli), 1f),
+            ($"a campaign launch on {NightWorld}", SessionSpec.Parse(new[] { "--campaign=night-sight:20", $"--chapter={NightWorld}" }), 1f),
+            ($"Instant Action on {NightWorld}", SessionSpec.Parse(new[] { $"--chapter={NightWorld}", "--mission=IA1" }), 1f),
+        })
+        {
+            RosterAttack(ctx, label, spec, sight);
+        }
+
+        FlySortie(ctx, night.Seed, (c, session, career, captain) =>
+        {
+            NightRanges(c, session, career, 0.6f);
+            FindEachOther(c, session, career);
+        }, Flying(night), appalachia);
+        FlySortie(ctx, c5.Seed, (c, session, career, captain) => NightRanges(c, session, career, 0.6f), Flying(c5), NightWorld);
+        WithSession(ctx, SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads", $"--chapter={NightWorld}", "--mission=IA1" }),
+            session => GunsSee(ctx, session, 1f, $"an Instant Action flight of {NightWorld}"));
     }
 
     [Suite("career-zeppelin-assault",
@@ -5354,7 +5400,24 @@ internal static class CareerSuites
 
     // C21: a test flight launched as the flight check's LAUNCH does, in its own pane. `check` reads the built sortie
     // before 30 steps fly it.
-    private static void FlyTestFlight(TestContext ctx, SessionSpec spec, Action<GameSession, CareerDirector> check)
+    private static void FlyTestFlight(TestContext ctx, SessionSpec spec, Action<GameSession, CareerDirector> check) => WithSession(ctx, spec, session =>
+    {
+        if (session.Career is not { } career)
+        {
+            ctx.Check(false, $"the test flight builds a career sortie (no director)");
+            return;
+        }
+
+        check(session, career);
+        PastTheLaunch(session);
+        for (int i = 0; i < 30; i++)
+        {
+            session._PhysicsProcess(GameClock.FixedDt);
+        }
+    });
+
+    // A headless session of spec, started and handed to fly, then freed.
+    private static void WithSession(TestContext ctx, SessionSpec spec, Action<GameSession> fly)
     {
         var ambient = NetCombatSuites.Ambient.Save();
         var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
@@ -5383,18 +5446,13 @@ internal static class CareerSuites
         pane.AddChild(session);
         try
         {
-            if (!session.StartSession() || session.Career is not { } career)
+            if (!session.StartSession())
             {
-                ctx.Check(false, $"the test flight builds a career sortie (director={session.Career != null})");
+                ctx.Check(false, $"the session on {spec.World.Chapter} builds");
                 return;
             }
 
-            check(session, career);
-            PastTheLaunch(session);
-            for (int i = 0; i < 30; i++)
-            {
-                session._PhysicsProcess(GameClock.FixedDt);
-            }
+            fly(session);
         }
         finally
         {
@@ -5402,6 +5460,108 @@ internal static class CareerSuites
             pane.Free();
             ambient.Restore();
         }
+    }
+
+    // An AI spawned off spec's roster takes its airframe's attack range times sight, the decoded 2000 m at 1.
+    private static void RosterAttack(TestContext ctx, string label, SessionSpec spec, float sight)
+    {
+        string plane = ctx.SyntheticData ? ctx.PlaneName : InstantAction.PlaneNodeFor("Fury")!;
+        var textures = new TextureArchive(ctx.ChapterTextures(Hawaii));
+        var live = new ProjectilePool(textures, null, null);
+        ctx.Host.AddChild(live);
+        FlightController? ai = null;
+        try
+        {
+            var inputs = new Session.Roster.AircraftAssemblyResources
+            {
+                PlanesGamez = ctx.Planes,
+                StatsFor = p => PlaneStats.Load(ctx.Zrdr, p),
+                AiStatsFor = (p, def) => PlaneStats.LoadForAi(ctx.Zrdr, p, def),
+                PaintRng = new RandomNumberGenerator(),
+                Zrdr = ctx.Zrdr,
+                StockLoadouts = StockLoadouts.Load(),
+                WeaponDefs = WeaponDefs.Load(ctx.Zrdr, null),
+                Textures = textures,
+                Shakes = Flight.Camera.ShakeDefs.Load(ctx.Zrdr),
+            };
+            var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
+                null!, ctx.Host, inputs, new Session.Roster.FlightWorldBindings { Projectiles = live, Gamez = ctx.Planes }, new Session.Roster.HumanRosterBindings());
+            var at = new Vector3(0f, 500f, 0f);
+            var pilot = AiPilot.HoldingCourse(at, at + Vector3.Forward);
+            pilot.Machine = new AiModeMachine(new Random(7));
+            ai = roster.SpawnAi(new Session.Roster.AiSpawn(plane, at, at + Vector3.Forward, pilot, Team: InstantActionRuntime.EnemyTeam));
+            float airframe = PlaneStats.LoadForAi(ctx.Zrdr, plane, null).AiAttackRange;
+            ctx.Note($"{label}: roster AI attack {pilot.Machine.AttackRange:0} m");
+            ctx.Check(pilot.Machine.AttackRange == airframe * sight && (ctx.SyntheticData || airframe == 2000f),
+                $"{label}: an AI off its roster takes {pilot.Machine.AttackRange:0} m of its airframe's {airframe:0} m attack range ({sight:0.0#} wanted)");
+        }
+        finally
+        {
+            ai?.Free();
+            live.Free();
+        }
+    }
+
+    // Every enemy and wingman flies Instant Action's attack radius times sight, and every world gun its decoded range times sight.
+    private static void NightRanges(TestContext ctx, GameSession session, CareerDirector career, float sight)
+    {
+        var flown = career.Opposition.Enemies.Select(e => e.Aircraft).Concat(career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft))
+            .Select(a => a.Pilot?.Machine?.AttackRange ?? -1f).ToList();
+        string world = session.Spec.World.GeneratedBiome ?? session.Spec.World.Chapter;
+        string time = session.Spec.World.SkyTime?.ToString() ?? "its own night";
+        string ranges = string.Join(", ", flown.Distinct().Select(r => $"{r:0}"));
+        ctx.Note($"{world} at {time}: {flown.Count} AI pilots at {ranges} m");
+        ctx.Check(career.Sight == sight && flown.Count > career.Opposition.Enemies.Count && flown.All(r => r == InstantActionRuntime.ActorVolumeRadiusM * sight),
+            $"{world} at {time}: sight {career.Sight:0.0#}, {career.Opposition.Enemies.Count} enemies and {career.GangFlight.Gang.Count - 1} wingmen at {ranges} m");
+        GunsSee(ctx, session, sight, $"the career sortie on {world}");
+    }
+
+    // Every standalone gun of the session takes its own ai.zrd entry's DETECTION_RANGE times sight.
+    private static void GunsSee(TestContext ctx, GameSession session, float sight, string label)
+    {
+        var decoded = TurretDefs.Load(ctx.Zrdr).All;
+        var guns = session.Emplacements;
+        var off = guns.Where(g => !decoded.Any(d => d.Title == g.Def.Title && d.WeaponName == g.Def.WeaponName && d.DetectionRange * sight == g.Def.DetectionRange)).ToList();
+        string seen = string.Join(", ", guns.Select(g => $"{g.Def.Title} {g.Def.DetectionRange:0} m").Distinct());
+        string wrong = string.Join(", ", off.Select(g => g.Def.Title));
+        ctx.Note($"{label}: {guns.Count} world guns at {seen}");
+        ctx.Check(guns.Count > 0 && off.Count == 0, $"{label}: {guns.Count} world guns, each at {sight * 100f:0} % of its decoded range ({seen}; off: {wrong})");
+    }
+
+    // The freed wingmen and the enemies take one another as targets and fire, and a quit ends the night cleanly.
+    private static void FindEachOther(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        PastTheLaunch(session);
+        career.GangFlight.Order(FlightOrder.EngageAtWill, null);
+        var wingmen = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).ToHashSet();
+        var gang = career.GangFlight.Gang.Select(g => (object)g.Aircraft).ToHashSet();
+        var enemies = career.Opposition.Enemies.Select(e => (object)e.Aircraft).ToHashSet();
+        int Ammo(IEnumerable<FlightController> planes) => planes.Sum(p => p.Weapons.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
+        int wingAmmo = Ammo(wingmen), enemyAmmo = Ammo(career.Opposition.Enemies.Select(e => e.Aircraft));
+        float wingFound = -1f, enemyFound = -1f, nearest = float.MaxValue;
+        for (float t = 0f; t < NightFightSeconds && career.Ending == null; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+            nearest = Math.Min(nearest, career.Opposition.Enemies.Where(e => e.Aircraft.InPlay)
+                .SelectMany(e => career.GangFlight.Gang.Select(g => e.Aircraft.WorldPosition.DistanceTo(g.Aircraft.WorldPosition))).DefaultIfEmpty(float.MaxValue).Min());
+            if (wingFound < 0f && wingmen.Any(w => w.Pilot?.Gunner?.Target is { } target && enemies.Contains(target)))
+            {
+                wingFound = t;
+            }
+
+            if (enemyFound < 0f && career.Opposition.Enemies.Any(e => e.Aircraft.Pilot?.Gunner?.Target is { } target && gang.Contains(target)))
+            {
+                enemyFound = t;
+            }
+        }
+
+        int wingFired = wingAmmo - Ammo(wingmen), enemyFired = enemyAmmo - Ammo(career.Opposition.Enemies.Select(e => e.Aircraft));
+        int down = career.Opposition.Enemies.Count(e => !e.Aircraft.InPlay);
+        ctx.Note($"night fight: wingmen on an enemy at {wingFound:0.0} s, enemies on the gang at {enemyFound:0.0} s, {wingFired}/{enemyFired} rounds, nearest {nearest:0} m, {down} down");
+        ctx.Check(wingFound >= 0f && enemyFound >= 0f && wingFired > 0 && enemyFired > 0,
+            $"in {NightFightSeconds:0} s of the night the wingmen take an enemy at {wingFound:0.0} s and the enemies a gang plane at {enemyFound:0.0} s, firing {wingFired} and {enemyFired} rounds, the nearest pair {nearest:0} m apart, {down} enemies down");
+        session.LeaveFlight();
+        ctx.Check(career.Ending != null, $"a quit ends the night sortie ({career.Ending?.Result.PrimaryMet})");
     }
 
     // A flight that tests what follows the launch skips its film, as a player's key press does. On the

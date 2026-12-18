@@ -403,10 +403,11 @@ internal sealed class AiFlightAssembler
         return built;
     }
 
-    // The airframe def's engagement volumes and dwell timers onto a mode machine.
-    private static void ApplyRanges(AiModeMachine machine, PlaneStats stats)
+    // The airframe def's engagement volumes and dwell timers onto a mode machine, the attack range
+    // shortened on a career night.
+    private void ApplyRanges(AiModeMachine machine, PlaneStats stats)
     {
-        machine.AttackRange = stats.AiAttackRange;
+        machine.AttackRange = stats.AiAttackRange * _policy.Sight;
         machine.ReturnRange = stats.AiReturnRange;
         machine.AttackDwellS = stats.AiAttackDwell;
         machine.NotPursuitDwellS = stats.AiNotPursuitDwell;

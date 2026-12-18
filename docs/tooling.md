@@ -1090,6 +1090,11 @@ contract for the destructible path:
   swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/generated_models/models` checks
   the rule; `analysis/plains-models/montage.py` lays out the review montage.
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+- A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
+  its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
+  models in `farm_town.py`, `farms.py` and `coal_town.py`, and `model_kit.write_panes` cuts them from
+  the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
+  writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
   the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
   `coop_sign`, `ladder.cutout`, then `coop_sign_2` to `_4`) are the last; each name board reads a made-up

@@ -12,6 +12,8 @@
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
 # models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie or cargo_hull, whose lines start
 # with that name in capitals. All but farm_town read the Poly Haven photos named in its MATERIALS.md.
+# -Panes runs farm_town, coal_town or farms for the lit windows alone: each lit model's
+# <model>.panes.json, with no texture, bake or model file written and no photos read.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 # -Folder cockpit_models -Species instruments writes the cockpit compass and horizon (COCKPIT lines).
 #
@@ -26,6 +28,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Species,
     [string]$Chapter,
     [switch]$NoRender,
+    [switch]$Panes,
     [ValidateSet('vegetation_models', 'city_models', 'generated_models', 'ordnance_models', 'cockpit_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
@@ -48,7 +51,8 @@ $scratch = Join-Path $root '.scratch\vegetation'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 $pyArgs = @('--data-root', $dataRoot)
 if ($Chapter) { $pyArgs += @('--chapter', $Chapter) }
-if (-not $NoRender) { $pyArgs += @('--render', $scratch) }
+if ($Panes) { $pyArgs += '--panes' }
+elseif (-not $NoRender) { $pyArgs += @('--render', $scratch) }
 $log = Join-Path $scratch "$Species.log"
 
 # Blender writes to stderr; under Stop, PowerShell 5.1 turns a redirected stderr line into a throw.

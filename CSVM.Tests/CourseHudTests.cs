@@ -3,6 +3,7 @@ using System.Linq;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
+using CSVM.Mech3;
 using Godot;
 using Xunit;
 
@@ -154,6 +155,17 @@ public class CourseHudTests
         Assert.True(CourseVisuals.WrongSide(false, 100f, 700f));
         Assert.True(CourseVisuals.WrongSide(true, 100f, 950f));   // shown, it holds a little further
         Assert.False(CourseVisuals.WrongSide(true, 100f, 1100f));
+    }
+
+    [Fact]
+    public void TheGatesAreFloodlitOnlyUnderAGeneratedDuskOrNight()
+    {
+        // Null is a chapter's sky, its own night included: its gates stay as drawn.
+        Assert.Equal(0f, CourseVisuals.LitFloor(null));
+        Assert.Equal(0f, CourseVisuals.LitFloor(BiomeProfile.SkyTime.Day));
+        Assert.Equal(0f, CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dawn));
+        Assert.True(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Night) > 0f);
+        Assert.True(CourseVisuals.LitFloor(BiomeProfile.SkyTime.Dusk) > CourseVisuals.LitFloor(BiomeProfile.SkyTime.Night));
     }
 
     [Fact]

@@ -57,6 +57,9 @@ public sealed class WorldFlareRig
     /// <summary>How many panes got a flare, 0 when the chapter authors none.</summary>
     public int InstanceCount => _instances.Count;
 
+    /// <summary><see cref="LensFlareRig.Glare"/>, for this rig.</summary>
+    public float Glare { get; init; } = 1f;
+
     /// <summary>Whether this rig places its elements for the stereo head rather than a flat camera.</summary>
     public bool Stereo => _xrHead != null;
 
@@ -284,7 +287,7 @@ public sealed class WorldFlareRig
             inst.CoreFade = Step(inst.CoreFade, at.InFrame, delta);
             inst.RingFade = Step(inst.RingFade, at.InFrame && losClear, delta);
             inst.WashFade = Step(inst.WashFade, at.InFrame, delta);
-            inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade);
+            inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade * Glare);
             Vector3 sunDir = (sunGlobal - view.Origin).Normalized();
             inst.SunDir = sunDir;
             if (inst.WashRect != null)
@@ -310,7 +313,7 @@ public sealed class WorldFlareRig
                 e.Material.SetShaderParameter("sun_dir", sunDir);
                 e.Material.SetShaderParameter("depth_m", depth);
                 e.Material.SetShaderParameter("half_size", HalfSize(Elements[e.Index].DiaPx, tanHalfV));
-                e.Material.SetShaderParameter("gain", Elements[e.Index].Intensity * fade * LookGain(e.Index, enhanced));
+                e.Material.SetShaderParameter("gain", Elements[e.Index].Intensity * fade * Glare * LookGain(e.Index, enhanced));
             }
         }
     }

@@ -32,6 +32,86 @@ public class GeneratedCoalTownsTests
         Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.CoalTowns);
     }
 
+    /// <summary>Each of seed 1's towns has a main street between its first two rows, joined to its road out and lined with lamps.
+    /// No house stands among the works.</summary>
+    [Fact]
+    public void EveryTownHasAMainStreet() => Assert.Equal(One.Value.CoalTowns.Count, MainStreets(One.Value, _out));
+
+    /// <summary>Seeds 1 to 20 hold the main street's rules, and most streets meet a road out.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void MainStreetsHoldOverTwentySeeds()
+    {
+        var counts = new (int Towns, int Joined)[21];
+        System.Threading.Tasks.Parallel.ForEach(Enumerable.Range(1, 20), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
+        {
+            var g = ParallelRidgesTests.Solve(seed);
+            counts[seed] = (g.CoalTowns.Count, MainStreets(g, _out));
+        });
+        _out.WriteLine($"{counts.Sum(c => c.Joined)} of {counts.Sum(c => c.Towns)} main streets meet a road out");
+        Assert.True(counts.Sum(c => c.Joined) * 2 > counts.Sum(c => c.Towns));
+    }
+
+    // Each town's main street is laid as a road with no building on it. Lamps line its upper edge, at most LampGap apart.
+    // The houses keep WorksKeep along from the works. Returns how many streets meet a road out's flared mouth.
+    internal static int MainStreets(GeneratedWorld.Grid g, ITestOutputHelper output)
+    {
+        const float LampGap = 100f, WorksKeep = 40f;
+        float w = 0.5f * g.Profile.Roads.Width;
+        var lamps = GeneratedSettlements.Lamps(g);
+        int joined = 0;
+        foreach (var town in g.CoalTowns)
+        {
+            string at = $"seed {g.Seed} coal town at ({town.Origin.X:0},{town.Origin.Y:0})";
+            Vector2 World(Vector2 f) => town.Origin + (town.Along * f.X) + (town.Up * f.Y);
+            Vector2 Frame(Vector2 p) => new((p - town.Origin).Dot(town.Along), (p - town.Origin).Dot(town.Up));
+            float Off(Vector2 f) => Enumerable.Range(0, town.Street.Count - 1).Min(i => GeneratedCoalTowns.Heap.ToSegment(f, town.Street[i], town.Street[i + 1]));
+
+            var works = town.Models.Where(m => GeneratedModels.BaseOf(m.Name) is "tipple" or "headframe" or "powerhouse" or "vent_house" or "mine_portal").Select(m => Box(town, m)).ToList();
+            var houses = town.Rows.SelectMany(r => r).ToList();
+            Assert.All(houses, h => Assert.All(works, f => Assert.True(MathF.Max(f.Position.X - h.End.X, h.Position.X - f.End.X) >= WorksKeep - 0.5f, $"{at}: a house at u {h.Position.X:0} stands among the works")));
+            Assert.True(town.Street.Count >= 2, $"{at} has no main street");
+            var road = g.Farms.FirstOrDefault(f => f.Origin == town.Origin && f.Yard == null);
+            Assert.True(road != null, $"{at}: its main street is not laid");
+            Assert.All(town.Street.Skip(1).SkipLast(1), s => Assert.True(road.Plots.Any(q => q.Holds(World(s).X, World(s).Y)), $"{at}: its main street is not laid at u {s.X:0}"));
+
+            // The road's middle and edges every 2 m along the street stand on no building.
+            for (int i = 0; i + 1 < town.Street.Count; i++)
+            {
+                for (float s = 0f; s < 1f; s += 2f / MathF.Max(town.Street[i].DistanceTo(town.Street[i + 1]), 2f))
+                {
+                    var c = town.Street[i].Lerp(town.Street[i + 1], s);
+                    foreach (var p in new[] { c, c + new Vector2(0f, w), c - new Vector2(0f, w) })
+                        Assert.DoesNotContain(town.Footprints, f => f.HasPoint(p));
+                }
+            }
+
+            // Lamps along the upper edge, off the road.
+            var lit = lamps.Select(l => Frame(new Vector2(l.Position.X, l.Position.Z))).Where(f => f.X >= town.Street[0].X && f.X <= town.Street[^1].X && Off(f) < w + 3f).OrderBy(f => f.X).ToList();
+            Assert.All(lit, f => Assert.True(Off(f) > w + 0.5f, $"{at}: a lamp at u {f.X:0} stands in the street"));
+            Assert.True(lit.Count >= 2, $"{at}: {lit.Count} lamps line its main street");
+            Assert.All(lit.Zip(lit.Skip(1)), p => Assert.True(p.Second.X - p.First.X <= LampGap, $"{at}: no lamp from u {p.First.X:0} to {p.Second.X:0}"));
+
+            // Joined: the pieces touching end to end reach from the flared mouth to the street.
+            var mouth = road.Plots.Select(q => q.Road!).Where(r => MathF.Max(r.HalfA, r.HalfB) > w + 1f).ToList();
+            var reached = new HashSet<GeneratedRoads.Piece>(mouth);
+            var edge = new Queue<GeneratedRoads.Piece>(mouth);
+            while (edge.Count > 0)
+            {
+                var r = edge.Dequeue();
+                foreach (var n in road.Plots.Select(q => q.Road!).Where(n => !reached.Contains(n) && new[] { n.A, n.B }.Any(e => e.DistanceTo(r.A) < 0.5f || e.DistanceTo(r.B) < 0.5f)))
+                {
+                    reached.Add(n);
+                    edge.Enqueue(n);
+                }
+            }
+            bool meets = reached.Any(r => Off(Frame(r.A.Lerp(r.B, 0.5f))) < 1f);
+            joined += meets ? 1 : 0;
+            output.WriteLine($"{at}: {houses.Count} houses, main street of {town.Street.Count} stations, {lit.Count} lamps along it, {(meets ? "meets a road out" : mouth.Count > 0 ? "beside a road out" : "no road out")}");
+        }
+        return joined;
+    }
+
     internal static void Check(GeneratedWorld.Grid g, ITestOutputHelper output)
     {
         var t = g.Profile.CoalTowns;

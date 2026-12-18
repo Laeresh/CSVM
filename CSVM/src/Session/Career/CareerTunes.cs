@@ -356,6 +356,21 @@ public sealed record CareerTunes
 
     public double WeatherFeeShare { get; init; } = 0.15;
 
+    /// <summary>The odds of each time a contract over a generated world rolls, summing to 1 (#493 decision 7). The list's
+    /// order fixes which slice of the draw each time takes, so reordering it moves every contract's time.
+    /// A rolled night adds <see cref="WeatherThreatShift"/> and <see cref="WeatherFeeShare"/>.</summary>
+    public IReadOnlyList<(Mech3.BiomeProfile.SkyTime Time, double Chance)> TimeChances { get; init; } = new[]
+    {
+        (Mech3.BiomeProfile.SkyTime.Day, 0.4),
+        (Mech3.BiomeProfile.SkyTime.Dawn, 0.2),
+        (Mech3.BiomeProfile.SkyTime.Dusk, 0.2),
+        (Mech3.BiomeProfile.SkyTime.Night, 0.2),
+    };
+
+    /// <summary>TUNE. The share of its range a pilot, turret or flak gun of either side notices a target at on a career night
+    /// (<see cref="CareerDirector.SightOf"/>). The decoded ranges themselves never change.</summary>
+    public float NightSight { get; init; } = 0.6f;
+
     /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
     /// Provisional, the user to confirm.</summary>
     public double ContractAmbushChance { get; init; } = 0.20;

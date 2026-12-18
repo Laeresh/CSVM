@@ -85,13 +85,17 @@ public class GeneratedCampsTests
     }
 
     /// <summary>Every coal town on seed 1 has a road joining the lane network in a flared T. One runs on as its main street
-    /// between its house rows. One crosses the rail at a level crossing. Every lumber camp's track joins it, the one whose
-    /// track ended just short of a lane included.</summary>
+    /// between its house rows. One crosses the rail at a level crossing.</summary>
     [Fact]
-    public void SeedOneLinksEveryTownAndCamp()
+    public void SeedOneLinksEveryTown() => Assert.True(TownRoads(One.Value, _out) > 0, "seed 1 lays no level crossing");
+
+    /// <summary>Seed 94's three lumber camps all join the lanes. The camp at (-3081,-9081) has a track that ends just short
+    /// of a lane, which joins it there. Seed 1 has a camp no lane reaches: its nearest lies 138 m past a line too wide to ford.</summary>
+    [Fact]
+    public void SeedNinetyFourLinksEveryCamp()
     {
-        var g = One.Value;
-        Assert.True(TownRoads(g, _out) > 0, "seed 1 lays no level crossing");
+        var g = ParallelRidgesTests.Solve(94);
+        Assert.Contains(g.Camps, c => c.Strip == null && c.Origin.DistanceTo(new Vector2(-3081.4f, -9081.4f)) < 1f);
         Assert.All(g.Camps.Where(c => c.Strip == null), c => Assert.True(c.Plots.Count > 2, $"the lumber camp at ({c.Origin.X:0},{c.Origin.Y:0}) keeps its unjoined track"));
     }
 
