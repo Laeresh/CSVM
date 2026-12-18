@@ -166,7 +166,7 @@ public static class PaintExport
     {
         var part = job.Planes[plane.Node];
         var sizes = plane.Sizes ?? Array.Empty<PaintSkinSize>();
-        patterns = PaintSkinSize.Bases(sizes, part, job.Scale, patterns);
+        patterns = PaintSkinSize.Bases(sizes, part, skin => job.ScaleOf(part.Skins.GetValueOrDefault(skin)), patterns);
         foreach (string skin in plane.Skins.Concat(part.Skins.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(s => !part.Skins.TryGetValue(s, out var its) || PaintSkinSize.Fits(sizes, s, its)))
         {

@@ -14,11 +14,12 @@ public readonly record struct PaintSkinSize(string Skin, int Width, int Height, 
 {
     /// <summary>What lies under the paint of <paramref name="part"/>, as <see cref="PaintJobSkins.Skin"/> asks for it, on a plane
     /// with these <paramref name="skins"/>.</summary>
-    internal static Func<string, string, PaintBitmap?> Bases(IReadOnlyList<PaintSkinSize> skins, PaintJobPlane part, int scale, Func<string, string, PaintBitmap?> patterns) =>
+    internal static Func<string, string, PaintBitmap?> Bases(IReadOnlyList<PaintSkinSize> skins, PaintJobPlane part, Func<string, int> scaleOf, Func<string, string, PaintBitmap?> patterns) =>
         (pattern, skin) =>
         {
             var size = Of(skins, skin);
             var its = part.Skins.GetValueOrDefault(skin);
+            int scale = scaleOf(skin);
             return size.Model is { } model ? model.Base(pattern, skin, patterns, (its?.Width ?? size.Width) * scale, (its?.Height ?? size.Height) * scale) : patterns(pattern, skin);
         };
 
@@ -92,7 +93,7 @@ public sealed class PaintSession
         var (shown, cut) = Without(part, aside);
         var painted = new PaintJob { Name = Job.Name, Colors = Job.Colors, Scale = Job.Scale };
         painted.Planes[plane] = shown;
-        var document = new PaintDocument(painted, plane, PaintSkinSize.Bases(skins, part, Job.Scale, _patterns));
+        var document = new PaintDocument(painted, plane, PaintSkinSize.Bases(skins, part, name => Job.ScaleOf(part.Skins.GetValueOrDefault(name)), _patterns));
         foreach (var skin in skins.Where(s => !aside.Contains(s.Skin)))
         {
             try
@@ -129,6 +130,58 @@ public sealed class PaintSession
         catch (InvalidDataException)
         {
             Job.Planes.Remove(plane);
+            throw;
+        }
+
+        Owe();
+    }
+
+    /// <summary>Paints <paramref name="skin"/> of the open plane at <paramref name="scale"/> (<see cref="PaintJob.IsSkinScale"/>)
+    /// from here on, its paint resampled (<see cref="PaintJobPlane.Rescaled"/>). The plane opens again, so its undo history ends.</summary>
+    public void Rescale(string skin, int scale)
+    {
+        if (!PaintJob.IsSkinScale(scale) || Plane is not { } plane || Document is not { } document || !document.Targets.Contains(new PaintTarget(skin)))
+        {
+            throw new ArgumentException($"{skin} cannot be painted at {scale}x");
+        }
+
+        int from = document.ScaleOf(skin);
+        if (from == scale)
+        {
+            return;
+        }
+
+        Fold();
+        var before = Job.Planes[plane];
+
+        // A copy that lists the skin, never the job's own plane: a snapshot shares that with the recovery copy and an export.
+        var part = before;
+        if (!part.Skins.ContainsKey(skin))
+        {
+            part = new PaintJobPlane { Base = before.Base, Blank = before.Blank };
+            foreach (var (name, its) in before.Skins)
+            {
+                part.Skins.Add(name, its);
+            }
+
+            part.Items.AddRange(before.Items);
+            var size = PaintSkinSize.Of(_sizes, skin);
+            part.Skins[skin] = new PaintJobSkin(size.Width, size.Height) { Layout = size.Model?.LayoutOf(skin) };
+        }
+
+        Job.Planes[plane] = part.Rescaled(skin, from, scale, Job.Scale);
+        try
+        {
+            Open(plane);
+            if (Document!.FinishedTexels > PaintJobFile.MaxPlaneTexels)
+            {
+                throw new InvalidDataException($"{skin} at {scale}x takes the plane past {PaintJobFile.MaxPlaneTexels} texels");
+            }
+        }
+        catch (InvalidDataException)
+        {
+            Job.Planes[plane] = before;
+            Open(plane);
             throw;
         }
 

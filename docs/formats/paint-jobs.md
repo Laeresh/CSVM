@@ -98,7 +98,7 @@ UTF-8 JSON, at most 1 MiB. Keys are spelt with case as below.
 | `name` | Required. The name a player sees, 1 to 64 characters, not blank, no control character. |
 | `colors` | Required. The default colours of paint slots 1 to 3, each `[red, green, blue]` from 0 to 255. |
 | `decals` | The suggested nose, tail and wing decal, each 0 to 49 or -1 for none ([paint.md](paint.md#the-decal-set)). Absent, no suggestion. |
-| `scale` | Required: 1, 2 or 4. The painted texels along each side of one texel of the game texture, for the whole job. |
+| `scale` | Required: 1, 2 or 4. The painted texels along each side of one texel of the game texture, for each skin without a `scale` of its own. |
 | `factions` | The career factions the job repaints on this machine, at most 64, each [a faction](#a-faction) by its `id` in `CSVM/data/career_factions.json`. Absent, none. A CSVM from before this key refuses the job by the key's name. |
 | `planes` | Required. One entry per plane, by its model node (`player_pfighter`), or a plane mod's id. |
 
@@ -154,9 +154,10 @@ A plane with no skins is covered by the job and wears `base` unchanged.
 | `size` | Required. Width and height of the **game texture** the skin replaces, not of the `.BM`. |
 | `layers` | The layers every place shows, by [name](#the-layers). |
 | `surfaces` | The surfaces with their own copy, each with its own layers. An entry with no layers is a copy that still looks like the skin. |
+| `scale` | The skin's own scale: 1, 2, 4 or 8. Absent, the job's. 8 is for small text, which blurs at 4. A CSVM from before this key refuses the job by the key's name. |
 | `layout` | The [layout](#the-layout-of-a-skin) the skin was painted for. Absent, the original's. A CSVM from before this key refuses the job by the key's name: its own job is left out with that reason, a received one shows as the sender's pattern. |
 
-The painted grid is `size` times `scale`. The size is the texture's because three `FORTUNE` skins ship a
+The painted grid is `size` times the skin's `scale`, else the job's. The size is the texture's because three `FORTUNE` skins ship a
 smaller `.BM` than the other patterns do for the same skin ([rof.md](rof.md#known-limits)). Taken from the
 `.BM`, one skin would have a different grid under each base pattern, and the Fury's fuselage would be
 twice as fine across as down. It is also the size the skin keeps the game texture's transparency at.

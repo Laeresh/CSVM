@@ -103,7 +103,7 @@ public static class ShippedPaintCheck
                 var images = skin.Surfaces.Values.Prepend(skin.Layers).SelectMany(l => l.Values)
                     .Concat(plane.Items.SelectMany(i => i.Drawn).Where(d => string.Equals(d.Skin, name, StringComparison.OrdinalIgnoreCase)).Select(d => d.Image))
                     .Select(i => (At: i, Rgba: i.Rgba())).Where(i => i.Rgba != null).ToList();
-                int width = skin.Width * job.Scale, height = skin.Height * job.Scale;
+                int width = skin.Width * job.ScaleOf(skin), height = skin.Height * job.ScaleOf(skin);
                 foreach (string pattern in images.Count == 0 ? Array.Empty<string>() : names)
                 {
                     if (patterns(pattern, name) is not { } source || width % source.Width != 0 || height % source.Height != 0)

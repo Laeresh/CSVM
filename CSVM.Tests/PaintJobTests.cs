@@ -395,6 +395,63 @@ public class PaintJobTests
     }
 
     // A job with every part of the format in use.
+    [Fact]
+    public void ASkinOfItsOwnScaleComesBackAndRebuildsAtIt()
+    {
+        var job = Empty(4);
+        var skin = job.Planes[Plane].Skins[Wing];
+        skin.Scale = 8;
+        skin.Layers[PaintLayer.Paint] = Noise(8, 3);
+        string before = PaintJobFile.HashOf(job, Plane);
+
+        var read = PaintJobFile.FromZip(Zip(Files(job)));
+
+        Assert.Equal((4, 8), (read.Scale, read.Planes[Plane].Skins[Wing].Scale));
+        Assert.Equal(before, PaintJobFile.HashOf(read, Plane));
+        Assert.Equal((64, 32), (Rebuilt(read, null)!.Width, Rebuilt(read, null)!.Height));
+        skin.Scale = null;
+        Assert.NotEqual(before, PaintJobFile.HashOf(job, Plane));
+    }
+
+    [Fact]
+    public void ASkinScaleOtherThanOneTwoFourOrEightIsRefused()
+    {
+        var files = Files(Job(4));
+        string text = Encoding.UTF8.GetString(files["job.json"]);
+        files["job.json"] = Encoding.UTF8.GetBytes(text.Replace("\"size\":", "\"scale\": 3, \"size\":"));
+
+        var e = Assert.Throws<InvalidDataException>(() => PaintJobFile.FromZip(Zip(files)));
+
+        Assert.Contains("scale is not 1, 2, 4 or 8", e.Message);
+    }
+
+    [Fact]
+    public void ASkinRescaledUpAndBackDownKeepsItsPaintAndItsPlacedItems()
+    {
+        var job = Job(4);
+        var plane = job.Planes[Plane];
+        var flat = new PaintPlacing(PaintItemKind.Rectangle) { On = new PaintTarget(Wing), At = new(10f, 6f), Size = new(4f, 2f), Width = 3 };
+        plane.Items.Add(flat.Write(new[] { new PaintPiece(Wing, null, Dot(5, 1, 1, 2, 3, 255, 4)) }));
+
+        var up = plane.Rescaled(Wing, 4, 8, jobScale: 4);
+        var back = up.Rescaled(Wing, 8, 4, jobScale: 4);
+
+        Assert.Equal(8, up.Skins[Wing].Scale);
+        Assert.Null(back.Skins[Wing].Scale);
+        var paint = up.Skins[Wing].Layers[PaintLayer.Paint];
+        Assert.Equal((64, 32), (paint.Width, paint.Height));
+        var placed = PaintPlacing.Read(up.Items[^1])!;
+        Assert.Equal((new Godot.Vector2(20f, 12f), new Godot.Vector2(8f, 4f), 6), (placed.At, placed.Size, placed.Width));
+        foreach (var (layer, image) in plane.Skins[Wing].Layers)
+        {
+            Assert.Equal(image.Rgba(), back.Skins[Wing].Layers[layer].Rgba());
+        }
+
+        Assert.Equal(plane.Skins[Wing].Surfaces[Copy][PaintLayer.Paint].Rgba(), back.Skins[Wing].Surfaces[Copy][PaintLayer.Paint].Rgba());
+        Assert.Equal(plane.Items[0].Drawn[0].Image.Rgba(), back.Items[0].Drawn[0].Image.Rgba());
+        Assert.Equal(PaintPlacing.Read(plane.Items[^1]), PaintPlacing.Read(back.Items[^1]));
+    }
+
     private static PaintJob Job(int scale)
     {
         var job = Empty(scale);
