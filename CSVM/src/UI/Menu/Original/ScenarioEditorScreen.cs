@@ -1062,6 +1062,9 @@ public sealed partial class ScenarioEditorScreen : Control
             Set(_s with { Map = maps[i], Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null, Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol }, true);
         });
         world.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+        // A biome's long name beside the seed and REROLL would otherwise widen the whole sheet past the paper.
+        world.ClipText = true;
         var line = Row(Heading("World"), world);
         if (IsBiome(_s.Map))
         {
