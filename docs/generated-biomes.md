@@ -78,6 +78,7 @@ Copy the values from the biome in the last column.
 | Settlements: farmsteads, grain towns, pirate bases, fly-through barns | `settlements.farms_per_section`, `towns_max`, `bases_max`, `barns_max` | The survey grid, a kit for each kind laid, `grounds.yard` | Plains |
 | Tree belts and yard trees | `trees.belt_share`, `farm_belt_share`, `yard_trees_max`, `dead_max` | The survey grid for `belt_share`, a farmstead of either layout for the rest, a model for each role the counts need | Plains |
 | Fences | `settlements.fences`, `farms.fences` | Farmsteads of that layout | Plains |
+| Tumbleweeds rolling downwind about the camera | `tumbleweeds.count` above 0 | A model in `tumbleweeds.folder` and `model` | Plains, desert |
 | Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
 | Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |

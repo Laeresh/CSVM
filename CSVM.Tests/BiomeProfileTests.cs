@@ -273,7 +273,7 @@ public class BiomeProfileTests
     {
         var desert = BiomeProfile.Load(DesertPath);
         Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "parallel_ridges.saddles_max", "lines.gaps_min", "lines.gaps_max", "lines.hollow_creeks", "lines.sidings_min", "lines.sidings_max", "lines.rail_bends",
-            "volcanoes.cones",
+            "volcanoes.cones", "tumbleweeds.count",
             "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max", "fields.split",
             "settlements.towns_min", "settlements.towns_max", "settlements.bases_min", "settlements.bases_max", "settlements.barns_min", "settlements.barns_max",
             "coal_towns.towns_min", "coal_towns.towns_max", "coal_towns.rows_min", "coal_towns.rows_max", "coal_towns.heaps_min", "coal_towns.heaps_max",

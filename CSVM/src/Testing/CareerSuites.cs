@@ -733,7 +733,8 @@ internal static class CareerSuites
         + "(--stage=generated:appalachia,1) hold the pickup inert until the "
         + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
         + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On three "
-        + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path")]
+        + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path. "
+        + "The plains world rolls its profile's tumbleweeds, one MultiMesh with no collider under it, moved by frame time")]
     internal static void CareerRescue(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -743,7 +744,11 @@ internal static class CareerSuites
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.NoPath));
         string plains = BiomeProfile.Named("plains")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
-        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: plains, stage: RescueStage);
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) =>
+        {
+            TumbleweedsRoll(c, session);
+            FlyRescue(c, session, career, captain, Lose.None);
+        }, chapter: plains, stage: RescueStage);
         string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: appalachia, stage: AppalachiaRescueStage);
@@ -4933,6 +4938,26 @@ internal static class CareerSuites
     // A rescue with every raider downed as it comes into play, so the pickup is measured alone. The captain is held over the site. The
     // landing and the wait run on the director's step, which drives the puppet; the fly-off runs live. A loss shoots down the
     // pickup or the captain once the pickup is coming in.
+    // A generated plains world's tumbleweeds: the profile's count of instances, no collider, and half a second of frame time moving each.
+    private static void TumbleweedsRoll(TestContext ctx, GameSession session)
+    {
+        int want = BiomeProfile.Named("plains")!.Tumbleweeds.Count;
+        var weeds = session.FindChild(GeneratedTumbleweeds.NodeName, true, false) as GeneratedTumbleweeds;
+        ctx.Check(weeds != null && weeds.Multimesh.InstanceCount == want,
+            $"the plains world rolls the profile's {want} tumbleweeds ({(weeds == null ? "no node" : $"{weeds.Multimesh.InstanceCount}")})");
+        if (weeds == null)
+        {
+            return;
+        }
+
+        ctx.Check(weeds.FindChildren("*", nameof(CollisionObject3D), true, false).Count == 0, $"no collider stands under the tumbleweeds");
+        weeds.Roll(0.5, Vector2.Zero);
+        var before = weeds.Poses.Select(p => p.Origin).ToArray();
+        weeds.Roll(0.5, Vector2.Zero);
+        int moved = Enumerable.Range(0, want).Count(i => weeds.Poses[i].Origin.DistanceTo(before[i]) > 0.5f);
+        ctx.Check(moved == want, $"half a second of frame time moves every tumbleweed ({moved} of {want})");
+    }
+
     private static void FlyRescue(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Lose lose)
     {
         PastTheLaunch(session);

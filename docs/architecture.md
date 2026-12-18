@@ -137,6 +137,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
 - `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
 - `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
+- `src/Mech3/GeneratedTumbleweeds.cs`, a generated world's tumbleweeds rolling downwind about the camera by frame time, render-side.
 - `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
 - `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.

@@ -130,6 +130,8 @@ public sealed record BiomeProfile
 
     public required StoneTune Stones { get; init; }
 
+    public required TumbleweedTune Tumbleweeds { get; init; }
+
     public required MapTune Map { get; init; }
 
     public required PadTune Pads { get; init; }
@@ -239,6 +241,10 @@ public sealed record BiomeProfile
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         CheckTownsAndBelts(p);
         CheckForest(p);
+        if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
+        {
+            throw new JsonException("a biome profile that rolls tumbleweeds names their model's folder and file");
+        }
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard, g.Waste }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
@@ -1106,6 +1112,15 @@ public sealed record BiomeProfile
         public required float OpenMaxM { get; init; }
         public required float ScreeMinM { get; init; }
         public required float ScreeMaxM { get; init; }
+    }
+
+    /// <summary>How many tumbleweeds roll about the camera at once (<see cref="GeneratedTumbleweeds"/>), 0 none. Their model is
+    /// a file stem in a <see cref="Folder"/> of <c>data/vegetation_models</c>; a count of 0 may leave both empty.</summary>
+    public sealed record TumbleweedTune
+    {
+        public required int Count { get; init; }
+        public required string Folder { get; init; }
+        public required string Model { get; init; }
     }
 
     /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map. The road

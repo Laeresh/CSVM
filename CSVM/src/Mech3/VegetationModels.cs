@@ -73,14 +73,14 @@ public static class VegetationModels
     /// two switch bands in metres (hero to middle in x, y), the draw end band, and the untinted atlas rectangle.</summary>
     public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin", CardMarkParam = "forest_card_mark", HandoffParam = "forest_handoff";
 
-    // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
-    private const float MinGrade = 0.25f, MaxGrade = 4f;
-
     // The sun on a model: the view's vertex term on its normal over the term's value at a half-lit
     // normal. Both read the view drawing it. A model keeps its graded brightness and gains a lit and a
     // shaded side.
-    private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
+    internal const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
         + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
+
+    // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
+    private const float MinGrade = 0.25f, MaxGrade = 4f;
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
 
