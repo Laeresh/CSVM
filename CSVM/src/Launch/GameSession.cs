@@ -4122,10 +4122,14 @@ public partial class GameSession : Node3D
 
             // A win with no zeppelin to dock on: the same button leaves through the way out.
             var career = session._career is { FlyOutOffered: true } c ? c : null;
-            if (session._landings == null && session._career == null)
+            // A career race's finished pilot ends its final run the same way, instead of waiting out the bots.
+            var race = session._spec.World.CareerRace != null ? session._raceDirector?.Race : null;
+            if (session._landings == null && session._career == null && race == null)
             {
                 return;
             }
+
+            bool IsPerson(int index) => session._seatRigs.Exists(s => s.Controller is { IsBotSeat: false } p && p.PlayerIndex == index);
 
             // Per pane: only the human inside the sphere is shown the prompt, and only their own
             // button starts the row.
@@ -4133,11 +4137,16 @@ public partial class GameSession : Node3D
             {
                 if (rig.Controller is { } flown)
                 {
-                    flown.AutoLandOffered = career != null || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
-                    flown.AutoLandLeaves = career != null;
+                    bool ends = race?.MayEndEarly(flown.PlayerIndex, IsPerson) == true;
+                    flown.AutoLandOffered = career != null || ends || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
+                    flown.AutoLandLeaves = career != null || ends;
                     if (career != null && flown.AutoLandPressed())
                     {
                         career.FlyOut();
+                    }
+                    else if (ends && flown.AutoLandPressed(throughSpectatorHold: true))
+                    {
+                        race!.EndEarly(flown.PlayerIndex, IsPerson);
                     }
                 }
             }

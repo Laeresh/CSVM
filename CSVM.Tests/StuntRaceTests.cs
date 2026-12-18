@@ -259,6 +259,54 @@ public class StuntRaceTests
         Assert.True(race.Ended);
     }
 
+    // Players 0 and 1 are people, 2 and 3 bots. Only a finished person may end the final run, and only while no person is
+    // in a run. The places stand as they were, so a bot's unfinished run counts nothing.
+    [Fact]
+    public void AFinishedPersonEndsTheFinalRunOnlyWhileNoPersonIsInARun()
+    {
+        var race = new StuntRace(60f, 3);
+        for (int i = 0; i < 4; i++)
+            race.Add(i, "Bloodhawk");
+        race.BeginOpening(0f);
+        static bool IsPerson(int index) => index < 2;
+
+        FlyRun(race, 0, new[] { 1f, 2f, 3f });
+        PartialRun(race, 1, new[] { (0, 1f) });
+        PartialRun(race, 2, new[] { (0, 0.5f), (1, 0.8f) });
+        Assert.False(race.MayEndEarly(0, IsPerson)); // the window is open: the offer is the final run's alone
+        Assert.True(race.RunStarted(0)); // a finished person may fly another run in the window
+        race.RunAbandoned(0);
+
+        Advance(race, 60f);
+        Assert.Equal(StuntRacePhase.FinalRun, race.Phase);
+        Assert.False(race.EndEarly(0, IsPerson)); // person 1 is still in a run
+        Assert.False(race.MayEndEarly(1, IsPerson)); // and has no finished run
+        race.RunAbandoned(1);
+        Assert.False(race.MayEndEarly(1, IsPerson)); // out of a run, still unfinished
+        Assert.False(race.MayEndEarly(3, IsPerson)); // a bot with no run
+        var before = race.Standings().Select(r => r.Index).ToList();
+
+        int completed = 0;
+        race.RaceCompleted += () => completed++;
+        Assert.True(race.EndEarly(0, IsPerson)); // bot 2 still in a run
+        Assert.True(race.Ended);
+        Assert.Equal(1, completed);
+        Assert.Equal(before, race.Standings().Select(r => r.Index).ToList());
+        race.RunFinished(2, 1f);
+        Assert.Null(race.Of(2)!.BestTime);
+        Assert.Equal(1, race.PlaceOf(0));
+        Assert.False(race.EndEarly(0, IsPerson));
+
+        var replica = new StuntRace(1f, 3);
+        replica.Add(0, "Bloodhawk");
+        replica.Replicate();
+        replica.BeginOpening(0f);
+        replica.TakeLine(0, new RacerLine(false, 1, 1, 1f, 3, 1f, 0, Array.Empty<float?>(), false, 1));
+        replica.TakeHostClock(StuntRacePhase.FinalRun, 1.0, Dt);
+        Assert.Equal(StuntRacePhase.FinalRun, replica.Phase);
+        Assert.False(replica.MayEndEarly(0, IsPerson)); // a guest's replica is the host's to end
+    }
+
     [Fact]
     public void ARerunRaceClearsEveryRunAndWaitsForItsOpening()
     {

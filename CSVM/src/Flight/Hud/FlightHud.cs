@@ -243,6 +243,7 @@ public sealed class FlightHud
     private bool _shown = true;                  // SetVisible: off in a cutscene and in photo mode
     private bool _instrumentsShown = true;       // SetInstrumentsVisible: off under --debug-spectate
     private bool _spectatorView;                 // SetSpectatorView: on while a race pane spectates
+    private bool _leaveOffered;                  // DrawAutoDock: a leave offer stands, which a spectator's view keeps up
     private bool _cockpitView;                   // the cockpit interior is on the screen this frame
     private (bool OwnTape, bool Gauge, bool Ring) _instruments; // FollowInstruments: the two instrument options
     private bool _throttlePlateShown;            // SetThrottlePlateShown: the Game Options box, off by default
@@ -635,10 +636,7 @@ public sealed class FlightHud
         UpdateWeaponGauges(in state);
         // Points the gun pipper at 0.5 s of the selected group's flight, on the nose axis.
         UpdateReticle(in state);
-        if (AutoDock != null)
-        {
-            AutoDock.Prompt = !ShowsAutoLandPrompt(in state) ? ControlLine.Empty : state.AutoLandLeaves ? LeavePrompt : AutoLandPrompt;
-        }
+        DrawAutoDock(ShowsAutoLandPrompt(in state), state.AutoLandLeaves);
         if (CrashPrompt != null)
         {
             CrashPrompt.Prompt = ShowsRespawnPrompt(in state) ? RespawnPrompt : ControlLine.Empty;
@@ -668,12 +666,26 @@ public sealed class FlightHud
     }
 
     /// <summary>A spectator's view: every readout and the message stack off, the stunt run HUD
-    /// alone left up. A race pane spectating keeps its race clock that way. <see cref="SetVisible"/>
+    /// and a leave offer's auto-dock line alone left up. A race pane spectating keeps its race clock that way. <see cref="SetVisible"/>
     /// still hides the run HUD too.</summary>
     public void SetSpectatorView(bool on)
     {
         _spectatorView = on;
         ApplyVisibility();
+    }
+
+    /// <summary>The auto-dock line alone: <see cref="Draw"/>'s, and a race spectator's whose full draw stops with its
+    /// aeroplane gone. <paramref name="leaves"/> words it as leaving.</summary>
+    public void DrawAutoDock(bool offered, bool leaves)
+    {
+        if (AutoDock == null)
+            return;
+        AutoDock.Prompt = !offered ? ControlLine.Empty : leaves ? LeavePrompt : AutoLandPrompt;
+        if (_leaveOffered != (offered && leaves))
+        {
+            _leaveOffered = offered && leaves;
+            ApplyVisibility();
+        }
     }
 
     /// <summary>The Game Options throttle plate switch, live mid-flight. The plate is built for every
@@ -927,7 +939,7 @@ public sealed class FlightHud
     }
 
     // The switches composed onto each node. The cockpit view takes the overlay off and the spectate
-    // switch the instruments. The spectator's view takes all but the run HUD, and the session-level
+    // switch the instruments. The spectator's view takes all but the run HUD and a leave offer's auto-dock line, and the session-level
     // hide takes everything. The HUD mode thins the overlay and the markers outside the cockpit only.
     private void ApplyVisibility()
     {
@@ -962,7 +974,7 @@ public sealed class FlightHud
         if (OrderPadHud != null)
             OrderPadHud.Visible = readouts; // a control prompt, which no cockpit panel carries
         if (AutoDock != null)
-            AutoDock.Visible = readouts;   // a message, not an instrument: the panel carries no twin
+            AutoDock.Visible = readouts || (_shown && _leaveOffered);   // a message, not an instrument; a spectator may still leave
         if (CrashPrompt != null)
             CrashPrompt.Visible = readouts; // a cutscene and photo mode take it; the crash cut cannot
         if (RelaunchHud != null)

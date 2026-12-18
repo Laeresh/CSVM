@@ -1096,7 +1096,9 @@ internal static class CareerSuites
         + "world's chart with the course's start in the window, and its launch carries that chart and orders to the load and pause "
         + "screens, where a lobby race takes none. The wingman's posted run beats the captain's, and a quit "
         + "while that first is provisional loses the stake. At time up the finished captain, handed to spectating on the final run's first step with no crash "
-        + "camera's wait, leaves the world unharmed and settles nothing while a rival's run goes on. At the race's end the first is final and pays four times the stake; put "
+        + "camera's wait, leaves the world unharmed and settles nothing while a rival's run goes on. The docking button does nothing to the race before "
+        + "the captain has finished, nor while a seat posed as a person is in a run; with only bots in a run the spectating captain is shown it worded "
+        + "as leaving, and its press ends the race with the rival's run unfinished. The board's first is then final and pays four times the stake; put "
         + "back by the restart's snapshot, the captain's crash and then its quit each keep that paying first. "
         + "ABLE-TO-FAIL CONTROL: a race still running settles nothing, and a lobby race keeps its bests")]
     internal static void AnAirRaceSettlesItsStakeByPlace(TestContext ctx)
@@ -1178,7 +1180,14 @@ internal static class CareerSuites
             ctx.Check(session.RestartOffered, $"[{cell}] a career race under second chances offers Restart");
 
             // Runs are posted rather than flown: the course's own gate tests are stunt-race-bot's. The captain finishes first.
+            // The docking button through the seat's own read, as a held key reaches it.
+            void Dock(bool held) => captain.HoldActionForTest(InputAction.AutoLand, held);
             race.RunStarted(0);
+            Dock(true);
+            session._PhysicsProcess(GameClock.FixedDt);
+            Dock(false);
+            ctx.Check(!race.Ended && !captain.AutoLandOffered,
+                $"[{cell}] the docking button does nothing to the race before the captain has finished (offered {captain.AutoLandOffered}, {race.Phase})");
             race.RunFinished(0, 2f);
             ctx.Check(Launcher.CareerRaceEnding(session, quit: false, tunes, wingmen: 1) == null,
                 $"ABLE-TO-FAIL CONTROL: [{cell}] a race still running settles nothing ({race.Phase})");
@@ -1220,12 +1229,31 @@ internal static class CareerSuites
             ctx.Check(despawned && handoffSteps <= 1 && race.Phase == Flight.Modes.StuntRacePhase.FinalRun && watching == null,
                 $"[{cell}] on the final run's first step the captain, its run finished, spectates ({handoffSteps} step(s), crash camera {captain.CrashCameraSeconds:0.0} s unwaited) and its aeroplane leaves the world, still and never crashed, settling nothing while the race runs (spectating {captain.Spectating}, inert {captain.Inert}, crashed {captain.Crashed}, moved {captain.WorldPosition.DistanceTo(handedAt):0.0} m, {race.Phase})");
 
-            race.Advance(float.MaxValue / 4f);
+            // A rival seat posed as a person still in a run withholds the offer, and the button then ends nothing.
+            var rival = session.SeatRigs[2].Controller!;
+            rival.IsBotSeat = false;
+            Dock(true);
+            session._PhysicsProcess(GameClock.FixedDt);
+            Dock(false);
+            rival.IsBotSeat = true;
+            ctx.Check(!race.Ended && !captain.AutoLandOffered && race.Of(2) is { InRun: true },
+                $"[{cell}] while another person is in a run the finished captain is offered nothing and the button ends nothing (offered {captain.AutoLandOffered}, {race.Phase})");
+
+            // With only bots in a run the spectating captain is offered the button, worded as leaving, and its press ends the race.
+            session._PhysicsProcess(GameClock.FixedDt);
+            captain._Process(GameClock.FixedDt);
+            string prompt = captain.PilotHud.AutoDock is { Visible: true } dock ? dock.Line : "";
+            ctx.Check(captain is { AutoLandOffered: true, Spectating: true, Inert: true } && prompt.StartsWith("Press ", StringComparison.Ordinal) && prompt.EndsWith(" to leave", StringComparison.Ordinal),
+                $"[{cell}] the finished captain, spectating with its aeroplane gone, is shown the button to end the race ('{prompt}')");
+            int boardPlace = race.PlaceOf(1);
+            Dock(true);
+            session._PhysicsProcess(GameClock.FixedDt);
+            Dock(false);
             var (won, outcome) = Settle(quit: false);
             int wager = Wager();
-            ctx.Check(race.PlaceOf(1) == 1 && won is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake
+            ctx.Check(race.Ended && race.Of(2) is { InRun: false, Finished: false } && boardPlace == 1 && won is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake
                       && career.Current!.Jobs.ActiveContract == null,
-                $"[{cell}] the wingman's first place at the race's end pays four times the stake, ${3 * stake} up on the wager (place {won?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
+                $"[{cell}] the button ends the race with a rival's run unfinished, and the wingman's first on the board pays four times the stake, ${3 * stake} up on the wager (ended {race.Ended}, board place {boardPlace}, place {won?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
 
             // After the end, a crash and a quit by the captain each leave the wingman's final first standing.
             career.Restore(snapshot);
