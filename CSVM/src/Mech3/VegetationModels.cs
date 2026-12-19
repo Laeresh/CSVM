@@ -81,6 +81,10 @@ public static class VegetationModels
 
     // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
     private const float MinGrade = 0.25f, MaxGrade = 4f;
+    // A crown takes only part of the sun term: under a strong sun and weak ambient its shaded faces read near-black.
+    private static readonly string CanopySunLitLines = FormattableString.Invariant(
+        $"    vec2 sun_pair = csky_vegetation_sun;\n    ALBEDO *= mix(1.0, csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3), {CanopyClumps.CrownSunShare:0.###});\n")
+        + CanopyClumps.SaturationLine;
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
 
@@ -544,7 +548,7 @@ public static class VegetationModels
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{SunLitLines}}{{ClutterBuilder.RichFragmentLines}}{{(fogged ? ClutterBuilder.FogLines : "")}}
+        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;
             ALPHA_SCISSOR_THRESHOLD = 0.5;
         {{SceneBuilder.CoverageLines}}
