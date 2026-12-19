@@ -79,6 +79,10 @@ public static class CanopyClumps
     /// The models' hue is bluer and greyer than the original's forest texture.</summary>
     public const float CrownSaturation = 1.3f;
 
+    /// <summary>TUNE. The light the painted canopy keeps under full terrain and cloud shadow, 1 none lost. Under C3's
+    /// weak ambient the shaded share alone left a slope out of the sun near-black.</summary>
+    public const float CrownShadeFloor = 0.7f;
+
     /// <summary>The fixed seed of the placement and layout hash, so every launch draws the same clumps.</summary>
     public const int Seed = 0x5EED_C1;
 
@@ -393,6 +397,7 @@ public static class CanopyClumps
         material.SetShaderParameter(HandoverParam, band);
         material.SetShaderParameter("grow", painted ? 1f : 0f);
         material.SetShaderParameter("saturation", painted ? CrownSaturation : 1f);
+        material.SetShaderParameter("shade_floor", painted ? CrownShadeFloor : 0f);
         var field = new Field(clumps, material, clumps.Count > 0 ? clumps.Max(c => c.Width) : 0f)
         {
             Tiles = tiles,
@@ -685,6 +690,7 @@ public static class CanopyClumps
         uniform vec3 grade = vec3(1.0);
         uniform float grow = 0.0;
         uniform float saturation = 1.0;
+        uniform float shade_floor = 0.0;
         uniform float {{HeldParam}} = 0.0;
         uniform vec2 {{HandoverParam}};
         uniform vec2 {{VegetationModels.BandParam}};
@@ -726,7 +732,7 @@ public static class CanopyClumps
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
             float v_side = (v_sun >= 0.0 ? halves.x : -halves.y) / 3.0;
             ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, saturation), vec3(0.0));
-        {{ClutterBuilder.RichFragmentLines}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
+        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
             ALPHA = col.a * v_alpha;
         }
         """;
