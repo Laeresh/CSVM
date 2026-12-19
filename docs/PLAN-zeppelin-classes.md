@@ -2369,5 +2369,6 @@ on (one struck the Hercules' bay doors). Fortune Hunters joins the lab's owners.
 
 ## J54 ☐ A duel table of every class against every other
 
-**Decision.** A headless run per pair of classes at a fixed range and seed writes the time to kill, the winner and the parts that
-went first. It is a scratch report for tuning, not a gate.
+**Decision.** A headless run per pair of hulls at a fixed range and seed writes the time to kill, the winner and the parts that
+went first. Each class also meets itself, and the original game's zeppelins, read from the user's data, take part beside the
+new classes. It is a scratch report for tuning, not a gate.
