@@ -1278,6 +1278,16 @@ def render(obj, ship, out, model_dir, sections):
         for t in tracks:
             t.mute = True
         scene.frame_set(0)
+    # The first engine whole and then as its wreck, from outboard below.
+    wreck = next((n for n in obj if n[1:4] == "eng" and n.endswith("_wreck")), None)
+    if wreck:
+        whole = wreck[:-len("_wreck")]
+        side = 1 if whole[0] == "r" else -1
+        aim(tuple(ship.engine_at(side, int(whole[4:]) - 1)), (side * 1.0, -0.3, -0.5), 34)
+        shot("engine__whole")
+        show([n for n in body if n not in (whole, whole + "_prop")] + [wreck])
+        shot("engine__wreck")
+        show(body)
     show([n for n in body if n != "envelope1"] + ["frame1"])
     aim((0, 0, 0), (1, 0.2, 0.35), 0.6 * D)
     shot("hull__section_burnt")
