@@ -246,6 +246,8 @@ public sealed partial class ZeppelinRuntime : Node
             moved += changed;
             Log.Info("flight", $"zep: '{zep.Def.Node}' team {team} onto {changed} turret(s)");
         }
+
+        MarkArmor(turrets);
         return moved;
     }
 
@@ -1176,6 +1178,28 @@ public sealed partial class ZeppelinRuntime : Node
             }
         }
         return null;
+    }
+
+    // Stamps each hull's armor on its part pools and guns and marks its engines. A gun that cannot pierce a hull's
+    // gas bags aims at those parts instead (TurretController.ArmoredPartTerm). Once, after every pool and gun exists.
+    private void MarkArmor(TurretEmplacementRuntime turrets)
+    {
+        if (_runtime == null)
+            return;
+        foreach (var zep in _live)
+        {
+            foreach (var inst in _runtime.Destructibles.All)
+            {
+                if (zep.Host.IsAncestorOf(inst.DamageNode))
+                    (inst.HullArmor, inst.HullEngine) = (zep.Def.ArmorGrade, zep.EngineZones.ContainsValue(inst));
+            }
+
+            foreach (var gun in turrets.Emplacements)
+            {
+                if (zep.Host.IsAncestorOf(gun.PitchNode))
+                    gun.HullArmor = zep.Def.ArmorGrade;
+            }
+        }
     }
 
     // Builds one zeppelin's zone pools: gasbags (record hp where authored), engines (def

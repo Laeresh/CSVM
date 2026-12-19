@@ -1583,7 +1583,8 @@ internal static class ZeppelinSuites
         + "out for a plane put on its approach, takes it in the hook-on volume and reels it in, and lets it fall clear before it flies on "
         + "without taking it straight back, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
         + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
-        + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight")]
+        + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight. "
+        + "In a Ridgerunner duel a .30 turret, which cannot pierce the other hull's gas bags, fires at its engines")]
     internal static void ZeppelinLabFlag(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
@@ -1724,6 +1725,29 @@ internal static class ZeppelinSuites
         {
             UI.Labs.ZeppelinLab.Asked = null;
         }
+
+        // Ridgerunner's .30 guns cannot pierce an armored hull's gas bags, so they fire at its engines instead.
+        FlyFlag(ctx, "--zeppelin-duel=ridgerunner,ridgerunner,400,900", session =>
+        {
+            var zeps = session.ZeppelinHulls;
+            var hull = zeps?.NodeAt(0) is { } node ? session.WorldRuntime?.FindNodes(node).FirstOrDefault() : null;
+            ctx.Check(zeps?.LiveCount == 2 && hull != null && session.FindChild("zeppelin_duel", recursive: true, owned: false) is Launch.ZeppelinDuel,
+                $"the duel flies two Ridgerunners ({zeps?.LiveCount ?? 0})");
+            if (zeps == null || hull == null || session.FindChild("zeppelin_duel", recursive: true, owned: false) is not Launch.ZeppelinDuel duel)
+                return;
+            var guns = Turrets(zeps);
+            bool AtEngine() => guns.Any(t => t.ShotsFired > 0 && t.TargetSource is DestructibleRegistry.Instance { HullEngine: true });
+            // The duel runs under --det, whose session steps from its frame rather than its physics tick.
+            for (int i = 0; i < (int)(240f / Utils.GameClock.FixedDt) && !AtEngine(); i++)
+            {
+                if (i % 30 == 0)
+                    session.Rigs[0].Controller!.PlaceHeld(hull.GlobalPosition + new Vector3(2000f, 2000f, 0f), hull.GlobalPosition);
+                session._Process(Utils.GameClock.FixedDt);
+                duel._PhysicsProcess(Utils.GameClock.FixedDt);
+            }
+            ctx.Check(AtEngine() && guns.All(t => t.HullArmor != null && t.TargetSource is not DestructibleRegistry.Instance { Gasbag: true }),
+                $"an armored hull's .30 turret fires at the other hull's engine ({guns.Count(t => t.TargetSource is DestructibleRegistry.Instance { HullEngine: true })} of {guns.Count} on one)");
+        });
     }
 
     [Suite("zeppelin-class-flag",

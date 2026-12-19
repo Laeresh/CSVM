@@ -99,8 +99,16 @@ public sealed class TurretController
     /// place of its entry's (<see cref="TurretDef.WithArc"/>).</summary>
     public const string ArcMeta = "arc";
 
+    /// <summary>What a hull's turret or cannon adds to its distance for a gun that cannot pierce the hull's gas bags.
+    /// Every engine in reach and arc ranks first. A remake-only rule: the original's guns never meet an armored hull.</summary>
+    public const float ArmoredPartTerm = 10000f;
+
+    /// <summary>How long a gun keeps its verdict on whether a gas bag hides a hull's part, in seconds of sim time.</summary>
+    public const float PartSightRecheckS = 1.5f;
+
     // WorldBlocksEmplacementLine's ray and its empty exclusion, shared by every emplacement.
     private static PhysicsRayQueryParameters3D? _emplacementRay;
+    private static PhysicsRayQueryParameters3D? _partRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
 
     private readonly FlightController? _host;
@@ -113,6 +121,7 @@ public sealed class TurretController
     private readonly Node3D? _healthyNode; // emplacement kill switch; null on a carried turret
     private readonly Node3D? _site;        // emplacement placement node; null on a carried turret
     private readonly Node3D? _platform;    // the hull section the emplacement is mounted on
+    private readonly Dictionary<object, (double Until, bool Blocked)> _partSight = new(); // per armored hull part, see PartBlocked
 
     private int _team;           // team id: the authored TEAM or the host's, until a record fans one
     private float _windowLeft;   // s left in the current attack/bored window
@@ -212,6 +221,9 @@ public sealed class TurretController
     /// rather than 1.0, 480 m of slack. Only a zeppelin's walk over its own guns sets it
     /// (docs/org/targeting.md "The picker's cost").</summary>
     public bool PrefersOrdnance { get; set; }
+
+    /// <summary>The armor of the zeppelin hull this gun stands on, null off a hull (<see cref="DestructibleRegistry.Instance.HullArmor"/>).</summary>
+    public ArmorGrade? HullArmor { get; set; }
 
     /// <summary>True in a firing spell, false in the bored pause between spells (a duty cycle, not
     /// two moods: bored suppresses firing only, the aim solution keeps running). The windows are
@@ -816,6 +828,13 @@ public sealed class TurretController
         return rids;
     }
 
+    private static ArmorGrade? ArmorOf(object? source) => source switch
+    {
+        DestructibleRegistry.Instance inst => inst.HullArmor,
+        TurretController gun => gun.HullArmor,
+        _ => null,
+    };
+
     private static float AngularDistance(float a, float b) =>
         Mathf.Abs(Mathf.Wrap(a - b, -180f, 180f));
 
@@ -898,9 +917,9 @@ public sealed class TurretController
             // this pass (docs/org/targeting.md "What a turret's candidate set holds").
             float weight = preferAircraft && humanHost ? HumanGunnerStructureClassWeight : 1f;
             _pool.CollectTurretEmplacements(_scan, _team);
-            OfferPass(_scan.Turrets, here, weight, TurretDistanceTerm, ref pick);
+            OfferPass(_scan.Turrets, here, weight, TurretDistanceTerm, ref pick, hullParts: true);
             _pool.CollectTurretStructures(_scan, _team);
-            OfferPass(_scan.Structures, here, weight, 0f, ref pick);
+            OfferPass(_scan.Structures, here, weight, 0f, ref pick, hullParts: true);
         }
 
         // A TARGETABLE round, last. It is no structure, so the aircraft-first preference leaves it in.
@@ -918,16 +937,60 @@ public sealed class TurretController
     // One later pass against the running best. The range gate reads the true distance and the
     // term adds after it, as the cost function orders them.
     private void OfferPass(List<AimCandidate> candidates, Vector3 here, float weight, float distanceTerm,
-        ref Pick pick)
+        ref Pick pick, bool hullParts = false)
     {
+        Basis? toBase = null;
         foreach (var c in candidates)
         {
             float d = here.DistanceTo(c.Position);
-            if (Admits(c) && d <= Def.DetectionRange)
+            if (!Admits(c) || d > Def.DetectionRange)
             {
-                pick.Offer(c, Cost(d + distanceTerm, weight));
+                continue;
             }
+
+            // A hull's gun against a hull whose gas bags it cannot pierce: an engine first, then a turret or cannon, each in arc and sight.
+            float term = distanceTerm;
+            if (hullParts && HullArmor != null && ArmorOf(c.Source) is { } armor && !ZeppelinDamage.MayDamageGasbag(Weapon, armor))
+            {
+                toBase ??= BaseBasis().Transposed();
+                if (!InArc(toBase.Value * (c.Position - here)) || PartBlocked(c.Source!, c.Position))
+                    continue;
+                term += c.Source is DestructibleRegistry.Instance { HullEngine: true } ? 0f : ArmoredPartTerm;
+            }
+
+            pick.Offer(c, Cost(d + term, weight));
         }
+    }
+
+    // Whether a gas bag stands between this gun and a hull's part. Each verdict is kept for PartSightRecheckS, so a part costs one ray a spell.
+    private bool PartBlocked(object part, Vector3 at)
+    {
+        double now = Utils.GameClock.Current?.Time ?? 0.0;
+        if (_partSight.TryGetValue(part, out var seen) && now < seen.Until)
+            return seen.Blocked;
+        bool blocked = false;
+        var from = WorldPosition;
+        float len = from.DistanceTo(at);
+        if (len > MountSkirtM && _pool.Structures is { } registry && (YawNode ?? PitchNode).GetWorld3D()?.DirectSpaceState is { } space)
+        {
+            var query = _partRay ??= new() { CollisionMask = CollisionLayers.World };
+            query.From = from + ((at - from) * (MountSkirtM / len));
+            query.To = at;
+            query.Exclude = PlatformColliderRids(); // the bodies its own rounds pass through
+            using var hit = space.IntersectRay(query);
+            blocked = hit.Count > 0 && registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true };
+        }
+        _partSight[part] = (now + PartSightRecheckS, blocked);
+        return blocked;
+    }
+
+    // Whether the barrel, clamped to its arc, comes within the fire cone of a base-local direction.
+    private bool InArc(Vector3 local)
+    {
+        if (local.LengthSquared() < 1e-6f)
+            return true;
+        var (yaw, pitch) = AnglesOfLocal(local);
+        return LocalDir(ClampYawDeg(yaw, Def), ClampPitchDeg(pitch, Def)).Dot(local.Normalized()) >= FireGateCos;
     }
 
     // The WA-Turret dispatch site (docs/formats/combat-voice.md): one report per acquisition
