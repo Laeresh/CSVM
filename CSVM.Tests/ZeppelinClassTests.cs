@@ -155,7 +155,7 @@ public sealed class ZeppelinClassTests
 
     /// <summary>Liberty prints 84 mph, faster than any band. It prints no armor or aircraft. Its class file
     /// arms it as a warship, and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak and six a
-    /// flank. A ball turret hangs under each engine and one at the stern. Its trapeze lowers through its bay doors.</summary>
+    /// flank. A ball turret hangs under each outrigger's platform and one at the stern. Its trapeze lowers through its bay doors.</summary>
     [Fact]
     public void LibertyResolvesItsJournalFigures()
     {
@@ -163,8 +163,8 @@ public sealed class ZeppelinClassTests
         Assert.Equal((559, 3, 12, ArmorGrade.Average, 18, 2, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
         Assert.Equal(84 * 0.44704, liberty.MaxSpeed, 3);
         Assert.Equal(new[] { ("trapeze", 0.38f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
-        Assert.Equal(13, liberty.Turrets.Count(t => t.Ball));
-        Assert.All(liberty.Turrets.Where(t => t.Ball), t => Assert.Contains(t.Place, new[] { "engine", "tail" }));
+        Assert.Equal((12, 13), (liberty.Turrets.Count(t => t.Place == "outrigger"), liberty.Turrets.Count(t => t.Ball)));
+        Assert.All(liberty.Turrets.Where(t => t.Ball), t => Assert.Contains(t.Place, new[] { "outrigger", "tail" }));
     }
 
     /// <summary>A warship hangs its engine turrets as ball turrets; a cargo hull or a liner keeps them on top. A ball

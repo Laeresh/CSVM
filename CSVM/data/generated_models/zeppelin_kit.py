@@ -621,6 +621,7 @@ def nacelle_body(at):
 OUTRIGGER = 11.5         # the platform's middle out from the nacelle's, so a gun swung inboard clears the engine
 OUTRIGGER_TURRET = 0.6   # its turret's size, a share of the kit's
 OUTRIGGER_DECK = 2.7     # the platform's radius
+OUTRIGGER_FLOOR = 0.8    # the platform's underside under its deck, where a ball turret hangs
 
 
 def outrigger_at(at, side):
@@ -649,8 +650,8 @@ def outrigger_walk(m, at, side, w):
     # The doorway in the nacelle's side the gangway starts at.
     K.obox(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.65, 0.65, 0, 1.9, -2.0 * w, 0.35, PL)
     K.face_on(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.45, 0.45, 0.0, 1.7, DK, lift=0.37)
-    A.frustum(m, px, z, 1.5, OUTRIGGER_DECK, y - 0.8, y, 12, FS, top=DE)
-    poly(m, [(px + 1.5 * math.cos(math.pi * i / 6), y - 0.8, z + 1.5 * math.sin(math.pi * i / 6)) for i in range(12)], FS, -UP)
+    A.frustum(m, px, z, 1.5, OUTRIGGER_DECK, y - OUTRIGGER_FLOOR, y, 12, FS, top=DE)
+    poly(m, [(px + 1.5 * math.cos(math.pi * i / 6), y - OUTRIGGER_FLOOR, z + 1.5 * math.sin(math.pi * i / 6)) for i in range(12)], FS, -UP)
 
 
 # ---- the gun pod: a nacelle's body with no engine, on the same outrigger, its back a deck for a turret
@@ -741,7 +742,8 @@ def propeller(at, size="large"):
         box(b, -0.55, 0.55, 0.9, 7.4, -0.12, 0.12, FS, top=True, bottom=True)
         put(m, b, rot(rz=120.0 * i) @ rot(ry=18.0), (x, y, zh + 0.6))
     _, l, r = ENGINE_SIZES[size]
-    return K.moved(m, np.eye(3) * r, hub(at, size) - V(hub(at)), hub(at))
+    drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))  # the hub as drawn, before its size
+    return K.moved(m, np.eye(3) * r, V(hub(at, size)) - drawn, drawn)
 
 
 def scorched(src, rng, share=0.3):
@@ -758,7 +760,8 @@ def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
     box(b, -0.5, 0.5, 0.9, 1.9, -0.12, 0.12, CH, top=True, bottom=True)
     for i in range(3):
         put(blades, b, rot(rz=120.0 * i + 25.0), (x, y, z + ENG_HALF + 0.6))
-    return put(m, blades, np.eye(3) * ENGINE_SIZES[size][2], hub(at, size) - V(hub(at)), hub(at))
+    drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))
+    return put(m, blades, np.eye(3) * ENGINE_SIZES[size][2], V(hub(at, size)) - drawn, drawn)
 
 
 def hub(at, size="large"):
@@ -925,6 +928,43 @@ def dome(m):
         poly(m, [da * r0 + UP * lo, db * r0 + UP * lo, db * r1 + UP * yb, da * r1 + UP * yb], FS, (da + db) / 2)
 
 
+# A ball turret's armoured ball: its radius about the trunnions, its rows and columns, and the vision port's half-width
+# and its band above the guns, in degrees up from straight ahead.
+GUNNER_BALL = (1.85, 9, 12)
+GUNNER_PORT = (0.75, 30.0, 70.0)
+
+
+def gunner_ball(yoke, ball, g, barrels, mz):
+    """A ball turret about its foot, its axis up: a ring in the collar with two cheeks holding the ball's trunnions (yoke,
+    which traverses), and an armoured ball with a mantlet, a glazed port over it and the guns through it (ball, which
+    elevates whole about the trunnions, so the guns never leave their mantlet)."""
+    R, rows, cols = GUNNER_BALL
+    A.frustum(yoke, 0.0, 0.0, 2.55, 2.35, TURRET_AT, TURRET_AT + 0.35, 16, FS, top=FS)
+    for s in (-1, 1):
+        box(yoke, *sorted((s * (R + 0.15), s * (R + 0.5))), TURRET_AT + 0.35, g + 0.55, -0.7, 0.7, FS, top=True)
+        box(yoke, *sorted((s * (R + 0.5), s * (R + 0.75))), g - 0.4, g + 0.4, -0.4, 0.4, ST, top=True, bottom=True)
+    c = V((0.0, g, 0.0))
+    xs = [R * math.sin(f) for f in np.linspace(-math.pi / 2, math.pi / 2, rows)]
+    ring = lambda x: [c + V((x, math.sqrt(max(R * R - x * x, 0.0)) * math.sin(t), -math.sqrt(max(R * R - x * x, 0.0)) * math.cos(t)))
+                      for t in np.linspace(0.0, 2 * math.pi, cols + 1)]
+    pts = [ring(x) for x in xs]
+    for a in range(rows - 1):
+        xm = (xs[a] + xs[a + 1]) / 2
+        for i in range(cols):
+            q = [pts[a][i], pts[a][i + 1], pts[a + 1][i + 1], pts[a + 1][i]]
+            up = 360.0 * (i + 0.5) / cols
+            k = GL if abs(xm) < GUNNER_PORT[0] and GUNNER_PORT[1] < up < GUNNER_PORT[2] else FS
+            poly(ball, q, k, sum(q) / 4 - c)
+    # Two bolted bands round the ball either side of the port, standing proud of the plates.
+    for a in (2, rows - 3):
+        for i in range(cols):
+            rib(ball, pts[a][i], pts[a][i + 1], c, ST, w=0.18, h=0.08)
+    box(ball, -0.95, 0.95, g - 0.55, g + 0.45, -(R + 0.35), -(R - 0.6), ST, top=True, bottom=True)
+    for x in ((-0.5, 0.5) if barrels == 2 else (0.0,)):
+        tube(ball, x, g, -(R + 0.35), -4.6, 0.22, 0.2, FS, 8)
+        tube(ball, x, g, -4.6, -mz, 0.13, 0.11, CA, 6, cap1=DK)
+
+
 def turret_hull(flak, top):
     """A turret's hull about its foot, the same from every side since the turret turns in it: the collar, and the ball on it,
     or the drum and its rocket rack."""
@@ -945,9 +985,10 @@ def turret_hull(flak, top):
     return m
 
 
-def turret_parts(at, flak, barrels, ventral, aft, rng):
+def turret_parts(at, flak, barrels, ventral, aft, rng, ball=False):
     """A turret on the seat at at: its cupola, its guns (a flak turret's rocket rack), the burnt cupola a dead one
-    leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points."""
+    leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points. A ball gun turret's cupola is its yoke
+    and its guns its whole ball (gunner_ball)."""
     cupola, guns, R = Mesh(), Mesh(), turret_frame(ventral, aft)
     g, mz = GUN_AT[flak], MUZZLE[flak]
     if flak:
@@ -962,6 +1003,9 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
                 tube(guns, x, y, -2.6, -mz, 0.3, 0.04, WH, 8)
         box(guns, -1.55, 1.55, g - 0.95, g + 0.95, -2.3, -1.9, FS, bottom=True)
         top = g + 1.0
+    elif ball:
+        gunner_ball(cupola, guns, g, barrels, mz)
+        top = TURRET_AT + 2.8
     else:
         dome(cupola)
         for x in ((-0.6, 0.6) if barrels == 2 else (0.0,)):
@@ -969,7 +1013,8 @@ def turret_parts(at, flak, barrels, ventral, aft, rng):
             tube(guns, x, g, -4.4, -mz, 0.13, 0.11, CA, 6, cap1=DK)
         box(guns, -1.0, 1.0, g - 0.35, g + 0.35, -2.6, -1.2, FS, bottom=True)
         top = TURRET_AT + 2.8
-    wreck = A.charred(cupola, rng, 0.8)
+    # A ball's wreck is the whole ball burnt, since its guns' node goes with the cupola's.
+    wreck = A.charred(put(K.moved(cupola), guns) if ball and not flak else cupola, rng, 0.8)
     col = K.moved(turret_hull(flak, top), R, at)
     marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
     return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
@@ -1338,8 +1383,9 @@ GALLERY_STERN = (0.19, ((0.0, 0.03, 0.24), (0.03, 0.1, 0.28), (0.1, 0.22, 0.35),
 # chamfer where the original's bay doors are.
 GALLERY_FLOOR = ((4, 6, 4, 1), (6, 8, 8, -1))
 GALLERY_HINGE = GALLERY[4]
-# The bow's chin: its lower chamfers glazed over this stretch of the bow (shares from its tip), facing down and ahead.
-GALLERY_CHIN = ((3, 4, 7, 8), (0.2, 0.8))
+# The bow's bridge glazed down from its wall round its chamfers almost to the keel, after the Macon's, over this stretch of
+# the bow (shares from its tip), facing down and ahead.
+GALLERY_CHIN = ((1, 2, 3, 4, 7, 8, 9, 10), (0.15, 0.85))
 GALLERY_RIB = (12.0, 0.35, 0.06)   # the body's frames: their pitch along it, their width and how far they stand proud
 
 
@@ -1400,35 +1446,48 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
             for i in (0, n - 1):
                 beam(m, a[1 if i == 0 else n - 2], a[i], ST, 0.3)
             if chin or (GALLERY_CHIN[1][0] < (za - z0) / bow < GALLERY_CHIN[1][1]):
-                for i in (GALLERY_CHIN[0][0], GALLERY_CHIN[0][2]):
-                    beam(m, a[i], a[i + 2], ST, 0.25)
+                for i in GALLERY_CHIN[0]:
+                    beam(m, a[i], a[i + 1], ST, 0.25)
+            if chin:
+                for i in sorted({e for i in GALLERY_CHIN[0] for e in (i, i + 1)}):
+                    beam(m, a[i], b[i], ST, 0.2)
     # Each end face starts at the keel: a face is wound by its first corner, and the wall's foot is a reflex one.
     k = n // 2
     poly(m, rings[0][k:] + rings[0][:k], CV, (0, 0, -1))
     poly(m, rings[-1][k:] + rings[-1][:k], CV, (0, 0, 1))
     # Frames across the body under the wall and a stringer along each chamfer, in the canvas a tone darker, so a new
     # hull's one colour still shows its girders and the eye can judge its distance.
+    # They run on round the ends, each following the skin as it narrows, but not across the bridge's glass.
     pitch, rw, proud = GALLERY_RIB
     lo, hi = 1, n - 2
-    for z in np.arange(z0 + bow + pitch / 2, z1 - stern, pitch):
-        r = ring(z)
+    glazed = lambda z: z < z0 + bow and on_deck(z)
+    mid_of = lambda z: V((centre[0], y1 - 0.4 * h * form(z)[1], 0.0))
+    first = z0 + bow + pitch / 2 - pitch * math.ceil(bow / pitch)
+    for z in np.arange(first, z1 - 1.0, pitch):
+        if z < z0 + 1.0 or glazed(z):
+            continue
+        ra, rb, c = ring(z - rw), ring(z + rw), mid_of(z)
         for i in range(lo, hi):
             if i in shut and any(d0 - rw <= z <= d1 + rw for d0, d1 in doors):
                 continue
-            p, q = r[i], r[i + 1]
-            o = V(((p[0] + q[0]) / 2 - centre[0], (p[1] + q[1]) / 2 - centre[1], 0.0))
+            o = V(((ra[i][0] + ra[i + 1][0]) / 2 - c[0], (ra[i][1] + ra[i + 1][1]) / 2 - c[1], 0.0))
             o = o / np.linalg.norm(o) * proud
-            poly(m, [p + o + V((0, 0, -rw)), q + o + V((0, 0, -rw)), q + o + V((0, 0, rw)), p + o + V((0, 0, rw))], TP, o)
+            poly(m, [ra[i] + o, ra[i + 1] + o, rb[i + 1] + o, rb[i] + o], TP, o)
     for i in (2, 3, n - 4, n - 3):
-        runs = [(z0 + bow, z1 - stern)]
+        runs = [(zs[1], zs[-2])]
         for d0, d1 in doors if i in shut or i - 1 in shut else ():
             runs = [(a, b) for p_, q_ in runs for a, b in ((p_, min(q_, d0)), (max(p_, d1), q_)) if b > a]
         for a, b in runs:
-            pa, pb = ring(a)[i], ring(b)[i]
-            o = V((pa[0] - centre[0], pa[1] - centre[1], 0.0))
-            o = o / np.linalg.norm(o)
-            side = np.cross(o, V((0, 0, 1))) * rw
-            poly(m, [pa + o * proud - side, pb + o * proud - side, pb + o * proud + side, pa + o * proud + side], TP, o)
+            # Segment by segment through the rings, so the stringer follows each end's taper.
+            cuts = [a] + [z for z in zs if a < z < b] + [b]
+            for za, zb in zip(cuts, cuts[1:]):
+                if glazed((za + zb) / 2):
+                    continue
+                pa, pb, c = ring(za)[i], ring(zb)[i], mid_of((za + zb) / 2)
+                o = V((pa[0] - c[0], pa[1] - c[1], 0.0))
+                o = o / np.linalg.norm(o)
+                side = np.cross(o, V((0, 0, 1))) * rw
+                poly(m, [pa + o * proud - side, pb + o * proud - side, pb + o * proud + side, pa + o * proud + side], TP, o)
     yb = y1 - GALLERY[1][1] * h
     for d0, d1 in decks:
         for s in (-1, 1):
@@ -1505,7 +1564,8 @@ def door_well(ring, za, zb, first, last, top, axis=1):
 
     for z, o in ((za, 1), (zb, -1)):
         r = ring(z)[first:last + 1]
-        poly(m, r + [to(r[-1], z), to(r[0], z)], DK, (0, 0, o))
+        # Started at a top corner: a flat floor's ring points lie in a line, and from them poly() cannot wind the face.
+        poly(m, [to(r[0], z)] + r + [to(r[-1], z)], DK, (0, 0, o))
     p0, p1 = ring(za)[first], ring(za)[last]
     for p in (p0, p1):
         n = [0.0, 0.0, 0.0]
@@ -1599,25 +1659,45 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
         K.face_on(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb, GL, lift=0.04)
 
 
-CHIN = (0.47, 0.7)   # a chin's top over the car's floor as a share of its height, and how far it leans out per metre it rises
+# A front car's nose glazed after the Macon's control car: its panes' foot over the floor as a share of the car's height,
+# and the share of the taper's underside glazed back from the end, so the bridge sees down without a box under it.
+MACON = (0.1, 0.6)
 
 
-def chin(m, w, y_top, y_bot, z, pane=2.2):
-    """A glazed chin on a flat nose face at z, w either side of the middle: a row of panes leaning out ahead as they rise from
-    y_bot to y_top, so the bridge looks down and ahead at a plane on the hook, under a plated top and plated sides."""
-    run = CHIN[1] * (y_top - y_bot)
-    zt = z - run
-    n = V((0.0, -run, -(y_top - y_bot)))
-    n = n / np.linalg.norm(n)
-    corner = lambda u, t: V((u, y_bot + (y_top - y_bot) * t, z - run * t))
-    poly(m, [corner(-w, 0), corner(w, 0), corner(w, 1), corner(-w, 1)], ST, n)
-    count = max(1, int(round(2 * w / pane)))
-    for c in range(count):
-        u0, u1 = -w + 2 * w * (c + 0.06) / count, -w + 2 * w * (c + 0.94) / count
-        poly(m, [corner(u, t) + n * 0.03 for u, t in ((u0, 0.08), (u1, 0.08), (u1, 0.92), (u0, 0.92))], GL, n)
-    poly(m, [(-w, y_top, z), (w, y_top, z), (w, y_top, zt), (-w, y_top, zt)], PL, (0, 1, 0))
+def glazing(m, P, n, ta, tb, va, vb, cols, rows):
+    """Panes in a cols by rows grid over the face P(t, v) from (ta, va) to (tb, vb), facing n, on one steel backing whose
+    strips between them are the mullions and the rails."""
+    q = lambda t, v, lift: P(t, v) + n * lift
+    poly(m, [q(ta, va, 0.02), q(tb, va, 0.02), q(tb, vb, 0.02), q(ta, vb, 0.02)], ST, n)
+    for c in range(cols):
+        for r in range(rows):
+            t0, t1 = ta + (tb - ta) * (c + 0.07) / cols, ta + (tb - ta) * (c + 0.93) / cols
+            v0, v1 = va + (vb - va) * (r + 0.08) / rows, va + (vb - va) * (r + 0.92) / rows
+            poly(m, [q(t0, v0, 0.04), q(t1, v0, 0.04), q(t1, v1, 0.04), q(t0, v1, 0.04)], GL, n)
+
+
+def macon_nose(m, x, y0, y1, za, z0, f, pane=2.2):
+    """A front car's glazed nose over the taper taper_box draws from za to the end at z0, drawn in to f: tall panes round
+    both slanted walls and across the end from MACON[0] of the height to the band's head, split by a rail at the band's
+    foot, and the taper's underside glazed over its forward MACON[1], leaning down and ahead."""
+    h, cy = y1 - y0, (y0 + y1) / 2
+
+    def at(s, t, v):
+        return V((s * x * (1 + (f[0] - 1) * t), cy + (y0 + v * h - cy) * (1 + (f[1] - 1) * t), za + (z0 - za) * t))
+
+    va, vb, rows = MACON[0], CAR_BAND[1], 2
     for s in (-1, 1):
-        poly(m, [(s * w, y_bot, z), (s * w, y_top, z), (s * w, y_top, zt)], PL, (s, 0, 0))
+        n = np.cross(at(s, 1, 0) - at(s, 0, 0), at(s, 0, 1) - at(s, 0, 0))
+        n = n / np.linalg.norm(n) * (1 if n[0] * s > 0 else -1)
+        cols = max(1, int(round(np.linalg.norm(at(s, 1, 0.5) - at(s, 0, 0.5)) / pane)))
+        glazing(m, lambda t, v, s=s: at(s, t, v), n, 0.02, 0.98, va, vb, cols, rows)
+    half = x * f[0]
+    end = lambda u, v: V((u * half, at(1, 1, v)[1], z0))
+    glazing(m, end, V((0.0, 0.0, -1.0)), -0.97, 0.97, va, vb, max(1, int(round(2 * half / pane))), rows)
+    under = lambda u, t: V((u * at(1, t, 0)[0], at(1, t, 0)[1], at(1, t, 0)[2]))
+    n = np.cross(under(1, 1) - under(-1, 1), under(0, 1) - under(0, 0))
+    n = n / np.linalg.norm(n) * (1 if n[1] < 0 else -1)
+    glazing(m, under, n, -0.9, 0.9, 1.0 - MACON[1], 0.97, max(1, int(round(2 * x * (1 + f[0]) / 2 / pane))), 2)
 
 
 # A streamlined car's section: flat on top, its walls straight down to a knuckle KNUCKLE of its depth under the top, and
@@ -1639,15 +1719,15 @@ def car_section(a, yb, yk, yt, z, w, walls):
     return [V((px, py, z)) for px, py in side + [(0.0, yb)] + [(-px, py) for px, py in side[::-1]]]
 
 
-STREAM_CHIN = (2, 7, 2)   # the nose's rings its chin spans, and how many faces either side of the keel it glazes
+STREAM_CHIN = (3, 9, 1)   # the nose's rings a bridge's glazing spans down its curve, and the faces either side of the keel left plated
 
 
 def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
     """A streamlined car's ends either side of its straight stretch za to zb, x either side of the middle and from y0 to
     y1, into m: a rounded nose to z0, glazed round its front in the walls' window band, and a faired tail to z1 whose keel
     sweeps up to its flat top. The tail's top rises to roof(z), the envelope's underside, where that is over y1, so the
-    tail closes on a rising envelope; the nose's top stays level, as the straight stretch's does. With chin, the nose's
-    keel is glazed where it rises to the stem, so the bridge looks down and ahead."""
+    tail closes on a rising envelope; the nose's top stays level, as the straight stretch's does. With chin, the nose is
+    glazed from the band down round its curve almost to the keel, after the Macon's, so the bridge looks down and ahead."""
     h = y1 - y0
     yk = y1 - KNUCKLE * h
     band = [y0 + v * h for v in CAR_BAND[::-1]]
@@ -1667,7 +1747,7 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
     n = len(nose[0])
     band = {1, n - 3}   # the faces from each wall's band head to its foot, starboard and port
     r0, r1, wide = STREAM_CHIN
-    keel = set(range(n // 2 - wide, n // 2 + wide)) if chin else set()
+    keel = set(range(2, n - 3)) - set(range(n // 2 - wide, n // 2 + wide)) if chin else set()
     for rings, dz, glazed in ((nose, -1.0, True), (tail, 1.0, False)):
         for r, (a, b) in enumerate(zip(rings, rings[1:])):
             for i in range(n):
@@ -1678,11 +1758,11 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
                 lit = glazed and (i in band or (i in keel and r0 <= r < r1))
                 poly(m, q, GL if lit else PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
         poly(m, rings[-1], PL, (0, 0, dz))
-    # The chin's frame: a mullion at each of its rings and along its edges.
+    # The glazing's frame: a rail at each of its rings and a mullion along each of its faces' edges.
     for r in range(r0, r1 + 1) if chin else ():
-        for i in range(min(keel), max(keel) + 1):
+        for i in keel:
             beam(m, nose[r][i], nose[r][i + 1], ST, 0.12)
-    for i in (min(keel), max(keel) + 1) if chin else ():
+    for i in sorted({e for i in keel for e in (i, i + 1)}):
         for a, b in zip(nose[r0:r1], nose[r0 + 1:r1 + 1]):
             beam(m, a[i], b[i], ST, 0.12)
     # The band's frame: its head and foot along each wall, and a mullion at every ring of the nose.
@@ -1736,8 +1816,7 @@ def freight_car_shell(m, x, y0, z0):
     yb, yt, za, zb = freight_car(y0, z0)
     w, nose, h = 0.62 * x, 5.0, yt - yb
     freight_cab(m, w, yb, yt, za, zb, nose)
-    taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
-    chin(m, 0.6 * w - 0.2, yb + CHIN[0] * h, (yb + yt) / 2 - 0.75 * h / 2, za)
+    macon_nose(m, w, yb, yt, za + nose, za, (0.6, 0.75))
     for s in (-1, 1):
         for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
             K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
@@ -1859,15 +1938,14 @@ def tier_hulls(x, y0, y1, z0, z1):
 def tiered(m, H, x, y0, y1, z0, z1, front=False):
     """The tiered gondola into m: each deck a plated body rounded at both ends, a row of windows all the way round it and
     a white sill standing proud round its floor. A canvas fairing closes the top deck to the envelope. On the front
-    gondola the lowest deck's nose carries a glazed chin."""
+    gondola the lowest deck's nose is glazed tall, down near its floor, so the bridge sees down."""
     decks = tiers(x, y0, y1, z0, z1)
     for i, (w, yb, yt, za, zb) in enumerate(decks):
         h, e = yt - yb, TIER_NOSE * (yt - yb)
-        if front and i == len(decks) - 1:
-            chin(m, 0.3 * w, yb + 0.4 * h, yb + 0.1, za + 0.6)
         a, b = za + e, zb - e
         n = max(1, round((b - a) / 3.4))
         ahead, astern = tier_plan(w, yb, yt, za, zb)
+        bridge = front and i == len(decks) - 1
         along = lambda s, p, q: [(s * w, p + (q - p) * j / n) for j in range(1, n)]
         plan = ahead + along(-1, a, b) + astern + along(1, b, a)
         for y, out in ((yb, -1), (yt, 1)):
@@ -1878,6 +1956,10 @@ def tiered(m, H, x, y0, y1, z0, z1, front=False):
             out = out / np.linalg.norm(out)
             half = np.linalg.norm(q - p) / 2
             poly(m, [p, q, q + UP * h, p + UP * h], PL, out)
+            if bridge and out[2] < -0.3:
+                # The bridge's nose: tall panes from near the floor, a rail across them at the band's foot.
+                glazing(m, lambda t, v, p=p, q=q: p + (q - p) * t + UP * v * h, out, 0.03, 0.97, MACON[0], 0.78, 1, 2)
+                continue
             K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half, half, -0.15, 0.36 * h + 0.15, ST, lift=0.02)
             K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half + 0.2, half - 0.2, 0.0, 0.36 * h, GL, lift=0.04)
             beam(m, p + out * 0.2 + UP * 0.25, q + out * 0.2 + UP * 0.25, WH, 0.6)

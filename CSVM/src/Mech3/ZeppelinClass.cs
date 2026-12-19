@@ -359,11 +359,11 @@ public sealed record ZeppelinClass
                 throw Fail($"{here}.kind", $"names no turret kind \"{kind}\"");
             }
 
-            // Only an engine's nacelle and the stern have room to hang a ball under them.
+            // Only an engine's nacelle, an outrigger's platform and the stern have room to hang a ball under them.
             string mount = t.TryGetProperty("mount", out var mv) ? Text(mv, $"{here}.mount") : "top";
-            if (mount is not ("top" or "ball") || (mount == "ball" && place is not ("engine" or "tail")))
+            if (mount is not ("top" or "ball") || (mount == "ball" && place is not ("engine" or "outrigger" or "tail")))
             {
-                throw Fail($"{here}.mount", $"is \"{mount}\", where top, or ball on an engine or tail turret, is expected");
+                throw Fail($"{here}.mount", $"is \"{mount}\", where top, or ball on an engine, outrigger or tail turret, is expected");
             }
 
             turrets.AddRange(Enumerable.Repeat(turret with { Ball = mount == "ball" }, count));
