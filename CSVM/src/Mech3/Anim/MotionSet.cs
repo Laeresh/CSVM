@@ -187,6 +187,10 @@ internal sealed class MotionSet
     public bool DrivesTransform(Node3D target) =>
         _motions.Any(m => m.Target == target && m.Channel == MotionChannel.Transform);
 
+    /// <summary>Drops every live motion driving <paramref name="target"/>'s transform, returning how many.</summary>
+    public int DiscardTransformOn(Node3D target) =>
+        _motions.RemoveAll(m => m.Target == target && m.Channel == MotionChannel.Transform);
+
     /// <summary>The target's own still-live <see cref="FromToMotion"/>, if any: the seam
     /// <see cref="PoseChannel"/> uses to carry a same-tick sibling event's channel into its
     /// replacement instead of losing it to <see cref="Add"/>'s eviction. Null for a ballistic

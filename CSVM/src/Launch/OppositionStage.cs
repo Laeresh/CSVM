@@ -62,6 +62,8 @@ internal sealed class OppositionStage
     private IReadOnlyList<EnemyGeneratorDef> _flaggedBays = Array.Empty<EnemyGeneratorDef>();
     private int _flaggedReserve;
     private IReadOnlyList<string> _flaggedPlanes = Array.Empty<string>();
+    // Originals the lab or a duel moved off their mission seat. Their mission's motions would fly them home.
+    private readonly HashSet<Node3D> _restaged = new();
 
     /// <summary>The steps over one flight's roster and world.</summary>
     public OppositionStage(Inputs inputs) => _in = inputs;
@@ -260,7 +262,7 @@ internal sealed class OppositionStage
             zepNets, _in.NetTrailers.For,
             // The bootstrap has already run the start anims. A hull an SI script owns from its
             // first frame must not be placed at the record seat on top of it.
-            host => world?.Motions.DrivesTransform(host) ?? false,
+            host => world is { } w && (_restaged.Contains(host) ? w.Motions.DiscardTransformOn(host) < 0 : w.Motions.DrivesTransform(host)),
             zepTeamOverride, zepSeat, seatOf, teamOf);
         _in.WorldRoot.AddChild(zeppelins);
         // F18: the multi-zone damage half, per-part pools over the world registry, the
@@ -350,6 +352,7 @@ internal sealed class OppositionStage
                 Targets = new[] { "player" },
             };
             _flaggedHull = host;
+            _restaged.Add(host);
             Log.Info("world", $"--zeppelin-lab={name}: the original at ({stood.Position.X:0},{stood.Position.Y:0},{stood.Position.Z:0}), neutral");
             return new[] { new CareerHull(stood, AimAssist.NeutralTeam, stood.Position) };
         }
@@ -454,6 +457,8 @@ internal sealed class OppositionStage
                 Deactivated = false,
                 Targets = new[] { nodes[1 - i] },
             };
+            if (own != null)
+                _restaged.Add(world.FindNodes(own.Node)[0]);
             if (original == null && (names[i] == CargoHull.Node
                     ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, node: nodes[i])
                     : CargoHull.Build(classes[names[i]], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), node: nodes[i])) == null)
