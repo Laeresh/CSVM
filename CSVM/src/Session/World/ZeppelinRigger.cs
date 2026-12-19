@@ -29,6 +29,29 @@ public static class ZeppelinRigger
 
     private const string Origin = "fx_origin";
 
+    // The canvas shader's sag uniforms (Burning): the dip's depth, and the section's axis and ends in the mesh's frame.
+    private const string SagParam = "csky_sag", SagAxisParam = "csky_sag_axis", SagShapeParam = "csky_sag_shape";
+
+    // The longitudinal girders round the hull and the main frames along a section, zeppelin_kit.Hull's SIDES and its sixths.
+    private const int Stringers = 36, FrameBays = 6;
+
+    // The canvas sinks toward the axis between two longitudinal girders and two main frames, and holds still on both. Each
+    // flat panel's normal leans toward the sunk middle by the slope the dip gives it, so the light shows the groove.
+    private const string SagUniforms = "uniform float csky_sag = 0.0;\nuniform vec4 csky_sag_axis = vec4(0.0, 0.0, 0.0, 1.0);\nuniform vec2 csky_sag_shape = vec2(1.0, 1.0);\n";
+    private const string SagVertex = """
+            if (csky_sag > 0.0) {
+                vec2 csky_off = VERTEX.xy - csky_sag_axis.xy;
+                float csky_round = 0.5 + 0.5 * cos(STRINGERS * atan(csky_off.y * csky_sag_shape.x, csky_off.x));
+                float csky_along = abs(sin(3.14159265 * BAYS * clamp((VERTEX.z - csky_sag_axis.z) / (csky_sag_axis.w - csky_sag_axis.z), 0.0, 1.0)));
+                VERTEX.xy -= csky_off * csky_sag * csky_round * csky_along;
+                float csky_face = atan(NORMAL.y, NORMAL.x);
+                vec2 csky_round_dir = vec2(-sin(csky_face), cos(csky_face));
+                float csky_lean = -sign(sin(STRINGERS * csky_face)) * csky_sag * csky_along * STRINGERS / 3.14159265;
+                NORMAL = normalize(NORMAL + vec3(csky_round_dir * csky_lean * length(NORMAL.xy), 0.0));
+            }
+
+        """;
+
     // A flak turret's nodes are a gun turret's under this prefix: flak_turret<n>, flak_gun<n>, flak_firepoint<n>.
     private const string FlakPrefix = "flak_";
 
@@ -58,8 +81,8 @@ public static class ZeppelinRigger
     private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
     private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
 
-    // A gas bag's canvas at each damage stage: the share of its width and height it keeps, and how dark it shows. TUNE.
-    private static readonly (float Wide, float High, float Dark)[] Sags = { (1f, 1f, 0f), (0.98f, 0.95f, 0.18f), (0.95f, 0.89f, 0.35f) };
+    // A gas bag's canvas at each damage stage: its dip between the girders, a share of its radius, and its shade. TUNE.
+    private static readonly (float Depth, float Dark)[] Sags = { (0f, 0f), (0.05f, 0.18f), (0.1f, 0.35f) };
 
     private static readonly Regex EngineNode = new(@"^[lr]eng\d+$", RegexOptions.CultureInvariant);
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
@@ -227,35 +250,70 @@ public static class ZeppelinRigger
         return true;
     }
 
-    /// <summary>Shows a class hull's gas bag <paramref name="bag"/> sagging as its hit points fall, where its section has a canvas
-    /// (<c>body</c>). Past 60 % and 30 % of its hit points lost its canvas sinks onto its belly and darkens; a sealed bag fills
-    /// again. Driven by the hit points alone, so every peer shows the same. <paramref name="shown"/> keeps each bag's stage and rest.</summary>
-    public static void Sag(DestructibleRegistry.Instance bag, Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)> shown)
+    /// <summary>Shows a class hull's gas bag <paramref name="bag"/> losing gas as its hit points fall, where its section has a
+    /// canvas (<c>body</c>). Past 60 % and 30 % of its hit points lost its canvas dips between the girders and darkens; a sealed bag
+    /// fills again. Driven by the hit points alone, so every peer shows the same. <paramref name="shown"/> keeps each bag's stage
+    /// and its own canvas materials.</summary>
+    public static void Sag(DestructibleRegistry.Instance bag, Dictionary<DestructibleRegistry.Instance, (int Stage, List<ShaderMaterial> Canvas)> shown)
     {
         int stage = bag.Health <= bag.MaxHealth * 0.3f ? 2 : bag.Health <= bag.MaxHealth * 0.6f ? 1 : 0;
         bool seen = shown.TryGetValue(bag, out var was);
         if (seen && was.Stage == stage)
             return;
-        if (bag.DamageNode.FindChild("body", recursive: false, owned: false) is not Node3D body)
+        if (bag.DamageNode.FindChild("body", recursive: false, owned: false) is not Node3D body || bag.DamageNode.GetParent() is not Node3D hull)
         {
-            shown[bag] = (stage, default, default);
+            shown[bag] = (stage, new List<ShaderMaterial>());
             return;
         }
 
         var meshes = body.FindChildren("*", nameof(MeshInstance3D), true, false).Append(body).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
-        if (!seen)
-        {
-            var box = meshes.Select(m => Within(m, bag.DamageNode) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
-            was = (stage, body.Transform, new Vector3(box.GetCenter().X, box.Position.Y, box.GetCenter().Z));
-        }
-
-        // Scaled about the belly in the section's frame, the length kept so the sections still meet.
-        var (wide, high, dark) = Sags[stage];
-        var scale = new Vector3(wide, high, 1f);
-        body.Transform = new Transform3D(was.Pose.Basis.Scaled(scale), was.Belly + (scale * (was.Pose.Origin - was.Belly)));
+        var canvas = seen ? was.Canvas : OwnCanvas(bag.DamageNode, body, hull, meshes);
+        var (depth, dark) = Sags[stage];
+        foreach (var material in canvas)
+            material.SetShaderParameter(SagParam, depth);
         foreach (var mesh in meshes)
             mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0f, 0f, 0f, dark));
-        shown[bag] = (stage, was.Pose, was.Belly);
+        shown[bag] = (stage, canvas);
+    }
+
+    // A bag's own copies of its canvas materials, so the dip shows on it alone: the built hulls of one class share their meshes.
+    // Each copy holds the section's axis and ends in its mesh's frame. The ends are where the sections' frames meet.
+    private static List<ShaderMaterial> OwnCanvas(Node3D section, Node3D body, Node3D hull, List<MeshInstance3D> meshes)
+    {
+        Aabb Box(Node3D part) => part.FindChildren("*", nameof(MeshInstance3D), true, false).Append(part).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
+            .Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
+        var frames = hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("envelope", StringComparison.Ordinal))
+            .Select(n => (Section: n, Frame: n.FindChild("frame" + n.Name.ToString()["envelope".Length..], recursive: false, owned: false) as Node3D))
+            .Where(f => f.Frame != null).Select(f => (f.Section, Box: Box(f.Frame!))).OrderBy(f => f.Box.Position.Z).ToList();
+        int at = frames.FindIndex(f => f.Section == section);
+        var own = new List<ShaderMaterial>();
+        if (at < 0)
+            return own;
+
+        // A frame's girders stand 0.7 m either side of its main frames; a bow or stern section lacks its thinnest frames.
+        var joints = frames.Zip(frames.Skip(1), (a, b) => (a.Box.End.Z + b.Box.Position.Z) / 2f).ToList();
+        float length = joints.Count > 1 ? joints[1] - joints[0] : frames.Max(f => f.Box.Size.Z) - 1.4f;
+        float z0 = at > 0 ? joints[at - 1] : joints.Count > 0 ? joints[0] - length : frames[at].Box.Position.Z + 0.7f;
+        float z1 = at < joints.Count ? joints[at] : z0 + length;
+        var canvas = Box(body);
+        var axis = canvas.GetCenter();
+        foreach (var mesh in meshes)
+        {
+            var local = Within(mesh, hull).AffineInverse();
+            Vector3 front = local * new Vector3(axis.X, axis.Y, z0), back = local * new Vector3(axis.X, axis.Y, z1);
+            for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
+            {
+                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } shared || !code.Contains(SagParam, StringComparison.Ordinal))
+                    continue;
+                var copy = (ShaderMaterial)shared.Duplicate();
+                copy.SetShaderParameter(SagAxisParam, new Vector4(front.X, front.Y, front.Z, back.Z));
+                copy.SetShaderParameter(SagShapeParam, new Vector2(canvas.Size.X / canvas.Size.Y, 1f));
+                mesh.SetSurfaceOverrideMaterial(surface, copy);
+                own.Add(copy);
+            }
+        }
+
+        return own;
     }
 
     private static Node3D? Part(Node3D hull, string name) => hull.FindChild(name, recursive: false, owned: false) as Node3D;
@@ -559,7 +617,9 @@ public static class ZeppelinRigger
                     if ((sheer ? shader.Code : ShaderTwins.FadeCode(shader.Code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
                         continue;
                     var burning = (ShaderMaterial)canvas.Duplicate();
-                    burning.Shader = new Shader { Code = fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal) };
+                    string sags = Regex.Replace(fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal), @"void vertex\(\) \{\r?\n",
+                        m => SagUniforms + m.Value + SagVertex.Replace("STRINGERS", $"{Stringers}.0", StringComparison.Ordinal).Replace("BAYS", $"{FrameBays}.0", StringComparison.Ordinal), RegexOptions.None, TimeSpan.FromSeconds(1));
+                    burning.Shader = new Shader { Code = sags };
                     mesh.Mesh.SurfaceSetMaterial(surface, burning);
                 }
             }

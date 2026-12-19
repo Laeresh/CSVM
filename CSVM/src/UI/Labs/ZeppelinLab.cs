@@ -446,8 +446,8 @@ public sealed partial class ZeppelinLab : Node
         return items;
     }
 
-    // look[:<metres>] | close | fight | rate:<share> | hook:<kind> | play:<animation> | destroy:<part> | damage:<part>. A part takes every part
-    // whose name starts so, and a damage spends 0.45 of its pool.
+    // look[:<metres>] | orbit:<degrees round>:<degrees up> | close | fight | rate:<share> | hook:<kind> | play:<animation> | destroy:<part> |
+    // damage:<part>. A part takes every part whose name starts so, and a damage spends 0.45 of its pool.
     private void Run(string script)
     {
         foreach (string token in script.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -456,6 +456,8 @@ public sealed partial class ZeppelinLab : Node
             var parts = verb is "destroy" or "damage" ? Parts.Where(p => _names[p].StartsWith(what, StringComparison.Ordinal)).ToList() : new();
             if (verb == "look")
                 Look(true, what.Length > 0 ? what.ToFloat() : LookFromM);
+            else if (verb == "orbit" && _spectator != null && _hull != null && what.Split(':') is [var round, var up])
+                Orbit(round.ToFloat(), up.ToFloat());
             else if (verb == "close")
                 Toggle();
             else if (verb == "fight")
@@ -473,6 +475,17 @@ public sealed partial class ZeppelinLab : Node
             else
                 Log.Warn("ui", $"--debug-zeppelin-lab: '{token}' does nothing here; hooks [{string.Join(", ", Hooks.Select(h => h.Kind))}], animations [{string.Join(", ", Animations)}], parts [{string.Join(", ", _names.Values)}]");
         }
+    }
+
+    // The free camera swung round the hull at its distance, from where it stands, and raised by the degrees given; it faces the hull.
+    private void Orbit(float round, float up)
+    {
+        var at = _hull!.GlobalPosition;
+        var off = _spectator!.Pose.Eye - at;
+        float yaw = Mathf.Atan2(off.X, off.Z) + Mathf.DegToRad(round), pitch = Mathf.DegToRad(up);
+        var eye = at + (new Vector3(Mathf.Cos(pitch) * Mathf.Sin(yaw), Mathf.Sin(pitch), Mathf.Cos(pitch) * Mathf.Cos(yaw)) * off.Length());
+        var ahead = (at - eye).Normalized();
+        _spectator.Pose = (eye, Mathf.Atan2(-ahead.X, -ahead.Z), Mathf.Asin(ahead.Y));
     }
 
     private void BuildUi()

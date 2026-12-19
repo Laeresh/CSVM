@@ -1594,8 +1594,8 @@ public sealed partial class ZeppelinRuntime : Node
 
         public float SealDelay { get; set; }
 
-        /// <summary>Each class gas bag's sag stage shown, its canvas's rest pose and the belly it sags onto (<see cref="ZeppelinRigger.Sag"/>).</summary>
-        public Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)> Sags { get; } = new();
+        /// <summary>Each class gas bag's sag stage shown and its own canvas materials (<see cref="ZeppelinRigger.Sag"/>).</summary>
+        public Dictionary<DestructibleRegistry.Instance, (int Stage, List<ShaderMaterial> Canvas)> Sags { get; } = new();
 
         /// <summary>Each sealing bag's hp at the last step and its seconds since the last hit.</summary>
         public Dictionary<DestructibleRegistry.Instance, (float Health, float Quiet)> Seals { get; } = new();

@@ -1689,21 +1689,23 @@ internal static class ZeppelinSuites
                 lab.Destroy(part);
                 ctx.Check(before == 0 && part.Status == DestructibleRegistry.State.Destroyed, $"{part.DamageNode.Name} of {lab.Parts.Count} part(s) is destroyed");
 
-                // A gas bag hit past 60 % of its hit points sags and darkens, and fills again once it seals back.
+                // A gas bag hit past 60 % of its hit points dips between its girders and darkens, and fills again once it seals back.
                 var bag = lab.Parts.First(p => p.DamageNode.FindChild("body", recursive: false, owned: false) != null);
                 var canvas = (Node3D)bag.DamageNode.FindChild("body", recursive: false, owned: false);
-                var sags = new Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)>();
+                var sags = new Dictionary<DestructibleRegistry.Instance, (int Stage, List<ShaderMaterial> Canvas)>();
                 ZeppelinRigger.Sag(bag, sags);
-                float full = canvas.Scale.Y;
+                var pose = canvas.Transform;
                 world!.DamageAt(bag.DamageNode, bag.MaxHealth * 0.5f, plane.PlayerIndex);
                 ZeppelinRigger.Sag(bag, sags);
-                float sagged = canvas.Scale.Y;
+                float Dip() => sags[bag].Canvas.Count == 0 ? -1f : sags[bag].Canvas.Max(m => m.GetShaderParameter("csky_sag").AsSingle());
+                float dipped = Dip();
+                var axis = sags[bag].Canvas.FirstOrDefault()?.GetShaderParameter("csky_sag_axis").AsVector4() ?? default;
                 var dark = canvas.FindChildren("*", nameof(MeshInstance3D), true, false).Append(canvas).OfType<MeshInstance3D>().First(m => m.Mesh != null)
                     .GetInstanceShaderParameter(SceneBuilder.TintParam).AsColor().A;
                 bag.Health = bag.MaxHealth;
                 ZeppelinRigger.Sag(bag, sags);
-                ctx.Check(Mathf.IsEqualApprox(full, 1f) && sagged < 0.97f && dark > 0.1f && Mathf.IsEqualApprox(canvas.Scale.Y, full),
-                    $"{bag.DamageNode.Name} at half its hit points sags to {sagged:0.00} of its height under a {dark:0.00} shade, and stands full again sealed ({canvas.Scale.Y:0.00})");
+                ctx.Check(dipped > 0f && axis.W - axis.Z > 10f && dark > 0.1f && Dip() == 0f && canvas.Transform.IsEqualApprox(pose),
+                    $"{bag.DamageNode.Name} at half its hit points dips {dipped:0.000} of its radius between its girders over {axis.W - axis.Z:0} m under a {dark:0.00} shade, its outline kept, and fills again sealed ({Dip():0.000})");
 
                 var effects = session.FindChild("world_effects", recursive: true, owned: false);
                 int Staged(string effect) => effects?.FindChildren($"*{effect}*", owned: false).Count ?? 0;
