@@ -764,6 +764,8 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
+            foreach (var bag in zep.GasbagInstances)
+                ZeppelinRigger.Sag(bag, zep.Sags);
             if (zep.Dormant || zep.Held)
             {
                 // Placed, not stepped: either waiting on the mission script's WAKEUP_ENEMIES (the
@@ -1591,6 +1593,9 @@ public sealed partial class ZeppelinRuntime : Node
         public float SealRate { get; set; }
 
         public float SealDelay { get; set; }
+
+        /// <summary>Each class gas bag's sag stage shown, its canvas's rest pose and the belly it sags onto (<see cref="ZeppelinRigger.Sag"/>).</summary>
+        public Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)> Sags { get; } = new();
 
         /// <summary>Each sealing bag's hp at the last step and its seconds since the last hit.</summary>
         public Dictionary<DestructibleRegistry.Instance, (float Health, float Quiet)> Seals { get; } = new();

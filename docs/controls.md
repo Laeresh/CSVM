@@ -189,7 +189,9 @@ which rebuilds the session and reads the class files and baked models from disk 
 camera's keys; a respawn keeps that view. Each hook has **Swing**, which keeps its crane
 out until pressed again, and **Plane to approach**, which puts the plane in flight on the
 hook's approach. With **Take the plane** on, a crane swings out for a plane on its
-approach and takes it in the hook-on volume; **Release plane** drops it. The buttons
+approach, takes it in the hook-on volume and reels it in to hang; **Release plane** lets it fall a few metres
+clear of the hull before it flies on, as every release from a hook does. **Owner** offers every faction and the
+Fortune Hunters. The buttons
 under **Animations** play each one to its end and back, and those under **Destroy**
 spend that part's hit points. **Colliders** draws every solid shape as a wireframe, as `F20` does. **Turret fire rate** paces
 the gun turrets at their own rate, or at half or all of the rate a plane's gun of the same calibre fires at, and a

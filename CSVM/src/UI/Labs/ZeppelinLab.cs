@@ -81,6 +81,10 @@ public sealed partial class ZeppelinLab : Node
     private Vector3 _heldVelocity;
     private float _heldThrottle;
     private PlaneDamage? _heldDamage;
+
+    // A hook-on reeling the plane in from where the hook took it, and a release's fall clear, each with its sim seconds.
+    private (Transform3D From, float T)? _reel;
+    private (Vector3 From, Vector3 Leave, float T)? _drop;
     private float _readoutTimer;
     private string _note = "";
 
@@ -95,7 +99,7 @@ public sealed partial class ZeppelinLab : Node
         _pick = built with
         {
             Class = ZeppelinCatalogue.Shipped.Classes.ContainsKey(built.Class) ? built.Class : ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).First(),
-            Owner = (Factions.Shipped.Of(built.Owner) ?? Factions.Shipped.All[0]).Id,
+            Owner = (Owners.FirstOrDefault(f => f.Id == built.Owner) ?? Owners[0]).Id,
         };
         if (hull != null)
         {
@@ -113,6 +117,9 @@ public sealed partial class ZeppelinLab : Node
 
         Name = "zeppelin_lab";
     }
+
+    /// <summary>The owners a hull can be built for: the factions of the table and the gang's own Fortune Hunters.</summary>
+    public static IReadOnlyList<Faction> Owners => Factions.Shipped.All.Append(CargoHull.Gang).ToList();
 
     /// <summary>The hull a respawn asked for, which outranks the flag's own. Null until one has.</summary>
     public static Choice? Asked { get; internal set; }
@@ -260,6 +267,7 @@ public sealed partial class ZeppelinLab : Node
             return;
         Look(false);
         Release();
+        _drop = null;
         var dock = _hooks.Frame(hook);
         dock.Origin += Vector3.Down * ApproachUnderM;
         var from = dock * (hook.Approach.From.Normalized() * (hook.Approach.StartM * ApproachShare));
@@ -268,17 +276,17 @@ public sealed partial class ZeppelinLab : Node
         Log.Info("ui", $"zeppelin lab: the plane is put on the {hook.Kind}'s approach, {from.DistanceTo(dock.Origin):0} m out");
     }
 
-    /// <summary>Drops the plane from its hook, flying ahead with the hull.</summary>
+    /// <summary>Lets the plane go off its hook. It falls clear of the hull, then flies ahead with it (<see cref="ZeppelinHooks.Drop"/>).</summary>
     public void Release()
     {
         if (HookedOn is not { } hook)
             return;
         Look(false);
-        (_left, HookedOn) = (hook, null);
+        (_left, HookedOn, _reel) = (hook, null, null);
         _hooks!.Hang(false);
         Mooring.SwingHook(_world, false);
-        _plane.ReleaseHeld(-_hooks.Frame(hook).Basis.Z.Normalized() * ApproachSpeedMps, ApproachThrottle);
-        Log.Info("ui", $"zeppelin lab: the plane leaves the {hook.Kind}");
+        _drop = (_plane.WorldPosition, -_hooks.Frame(hook).Basis.Z.Normalized() * ApproachSpeedMps, 0f);
+        Log.Info("ui", $"zeppelin lab: the plane drops off the {hook.Kind}");
     }
 
     /// <summary>Gives the view to a free camera at most <paramref name="from"/> metres off the hull and holds the plane where it is,
@@ -291,7 +299,8 @@ public sealed partial class ZeppelinLab : Node
         {
             if (HookedOn == null)
             {
-                (_heldVelocity, _heldThrottle) = (_plane.WorldVelocity, _plane.Throttle);
+                (_heldVelocity, _heldThrottle) = (_drop is { } d ? ZeppelinHooks.Drop(d.From, d.Leave, d.T).Velocity : _plane.WorldVelocity, _drop != null ? ApproachThrottle : _plane.Throttle);
+                _drop = null;
                 _plane.Held = true;
                 _plane.PlaceHeld(_plane.WorldPosition, _plane.WorldPosition - _plane.Attitude.Z);
             }
@@ -339,11 +348,33 @@ public sealed partial class ZeppelinLab : Node
     }
 
     /// <summary>One sim step of the hooks. A crane stands out while the plane is on its approach or a hand swung it. A
-    /// ready one takes a plane in its hook-on volume. The hook just left takes none until the plane is out of that volume.</summary>
-    internal void Step()
+    /// ready one takes a plane in its hook-on volume and reels it in. The hook just left takes none until the plane is out of
+    /// that volume. A released plane falls clear, then flies.</summary>
+    internal void Step(float dt = GameClock.FixedDt)
     {
-        if (_hooks == null || HookedOn != null)
+        if (_hooks == null)
             return;
+        if (HookedOn is { } on)
+        {
+            if (_reel is { } reel)
+            {
+                var (pose, hung) = ZeppelinHooks.Reel(reel.From, _hooks.Hung(on), reel.T + dt);
+                _reel = hung ? null : (reel.From, reel.T + dt);
+                _plane.PlaceHeld(pose.Origin, pose.Origin - pose.Basis.Z);
+            }
+
+            return;
+        }
+
+        if (_drop is { } drop)
+        {
+            var (at, velocity) = ZeppelinHooks.Drop(drop.From, drop.Leave, drop.T + dt);
+            _plane.PlaceHeld(at, at + drop.Leave);
+            _drop = drop.T + dt < ZeppelinHooks.DropSeconds ? (drop.From, drop.Leave, drop.T + dt) : null;
+            if (_drop == null)
+                _plane.ReleaseHeld(velocity, ApproachThrottle);
+            return;
+        }
         bool flying = _plane.InPlay && !Looking;
         foreach (var hook in _hooks.All)
         {
@@ -359,8 +390,8 @@ public sealed partial class ZeppelinLab : Node
             HookedOn = hook;
             _hooks.Hang(true);
             _plane.Held = true;
-            var hung = _hooks.Hung(hook);
-            _plane.PlaceHeld(hung.Origin, hung.Origin - hung.Basis.Z);
+            _reel = (new Transform3D(_plane.Attitude, _plane.WorldPosition), 0f);
+            _plane.PlaceHeld(_plane.WorldPosition, _plane.WorldPosition - _plane.Attitude.Z);
             Mooring.SwingHook(_world, true);
             Log.Info("ui", $"zeppelin lab: the plane hooks on the {hook.Kind}");
             return;
@@ -409,19 +440,20 @@ public sealed partial class ZeppelinLab : Node
     private List<(string Text, string? Value)> PaintJobs()
     {
         var items = new List<(string Text, string? Value)> { ("Owner's", null) };
-        if (Factions.Shipped.Of(_pick.Owner) is { } owner && ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(_pick.Class) is { } cls
+        if (Owners.FirstOrDefault(f => f.Id == _pick.Owner) is { } owner && ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(_pick.Class) is { } cls
             && cls.PaintJobs.GetValueOrDefault(CargoHull.KindOf(owner)) is { } jobs)
             items.AddRange(jobs.Where(j => j.Name != null).Select(j => (j.Label ?? j.Name!, j.Name)));
         return items;
     }
 
-    // look[:<metres>] | close | fight | rate:<share> | hook:<kind> | play:<animation> | destroy:<part>, which takes every part whose name starts so.
+    // look[:<metres>] | close | fight | rate:<share> | hook:<kind> | play:<animation> | destroy:<part> | damage:<part>. A part takes every part
+    // whose name starts so, and a damage spends 0.45 of its pool.
     private void Run(string script)
     {
         foreach (string token in script.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             var (verb, what) = token.Split(':', 2) is { Length: 2 } two ? (two[0], two[1]) : (token, string.Empty);
-            var parts = verb == "destroy" ? Parts.Where(p => _names[p].StartsWith(what, StringComparison.Ordinal)).ToList() : new();
+            var parts = verb is "destroy" or "damage" ? Parts.Where(p => _names[p].StartsWith(what, StringComparison.Ordinal)).ToList() : new();
             if (verb == "look")
                 Look(true, what.Length > 0 ? what.ToFloat() : LookFromM);
             else if (verb == "close")
@@ -434,6 +466,8 @@ public sealed partial class ZeppelinLab : Node
                 PutOnApproach(hook);
             else if (verb == "play" && Animations.Contains(what))
                 Play(what);
+            else if (verb == "damage" && parts.Count > 0)
+                parts.ForEach(p => _world.DamageAt(p.DamageNode, p.MaxHealth * 0.45f, _plane.PlayerIndex));
             else if (parts.Count > 0)
                 parts.ForEach(Destroy);
             else
@@ -456,7 +490,7 @@ public sealed partial class ZeppelinLab : Node
         rows.AddChild(_readout);
 
         Picker(rows, "Class", ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).Select(c => (c, (string?)c)).ToList(), _pick.Class, v => Repick(_pick with { Class = v! }));
-        Picker(rows, "Owner", Factions.Shipped.All.Select(f => (f.Name, (string?)f.Id)).ToList(), _pick.Owner, v => Repick(_pick with { Owner = v! }));
+        Picker(rows, "Owner", Owners.Select(f => (f.Name, (string?)f.Id)).ToList(), _pick.Owner, v => Repick(_pick with { Owner = v! }));
         _paint = Picker(rows, "Paint job", PaintJobs(), _pick.Paint, v => _pick = _pick with { Paint = v });
         Picker(rows, "Wear", WearStates, _pick.Wear?.ToString(), v => _pick = _pick with { Wear = int.TryParse(v, out int wear) ? wear : null });
         Check(rows, "Strafe wires", _pick.Wires, on => _pick = _pick with { Wires = on });

@@ -135,7 +135,7 @@ internal sealed class Mooring
     /// <summary>Whether a plane still hangs on the trapeze, until its drop.</summary>
     internal bool Hanging => _hanging.Count > 0;
 
-    /// <summary>The last hang's length in seconds, 0 before any. Read by the suites.</summary>
+    /// <summary>The last hang's length in seconds until the plane flies, its fall clear included, 0 before any. Read by the suites.</summary>
     internal float TrapezeHang { get; private set; }
 
     /// <summary>The first drop's speed, which a relaunch reuses: the swap builds the plane at the still wreck.</summary>
@@ -332,7 +332,8 @@ internal sealed class Mooring
                 SwingHook(_world!, true);
         }
 
-        TrapezeHang = hang;
+        // A plane hangs until it flies: with no drop film, that is after its fall too.
+        TrapezeHang = hang + (drop == null ? ZeppelinHooks.DropSeconds : 0f);
         _hanging.Add((plane, at, carry, drop, 0f, hang, leave));
         if (drop != null && _world != null && BeginLaunchFilm?.Invoke() == true)
         {
@@ -377,7 +378,8 @@ internal sealed class Mooring
     }
 
     /// <summary>The hanging plane rides the trapeze as its scripts pose it. When its launch is up it flies off
-    /// level, CM01's hand-back with the cut left out. One moved off it is let go. The drop closes the doors.</summary>
+    /// level, CM01's hand-back with the cut left out. A class hull's falls clear first (<see cref="ZeppelinHooks.Drop"/>).
+    /// One moved off it is let go. The drop closes the doors.</summary>
     internal void StepTrapeze(float dt)
     {
         if (_hanging.Count == 0 || Trapeze == null)
@@ -423,9 +425,14 @@ internal sealed class Mooring
             plane.PlaceHeld(hook, hook - Trapeze.GlobalBasis.Z);
         }
 
-        if (t < hang)
+        // A class hull's trapeze has no drop film, so its plane falls clear of the hull before it flies on.
+        float fall = drop == null ? ZeppelinHooks.DropSeconds : 0f;
+        var (fallen, velocity) = ZeppelinHooks.Drop(hook, leave, t - hang);
+        if (t < hang + fall)
         {
-            _hanging[0] = (plane, hook, carry, drop, t, hang, leave);
+            if (t >= hang && own)
+                plane.PlaceHeld(fallen, fallen + leave);
+            _hanging[0] = (plane, t >= hang ? fallen : hook, carry, drop, t, hang, leave);
             return;
         }
 
@@ -435,8 +442,10 @@ internal sealed class Mooring
         // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
         if (own)
         {
-            plane.PlaceHeld(hook, hook + leave);
-            plane.ReleaseHeld(leave);
+            var from = drop == null ? fallen : hook;
+            velocity = drop == null ? velocity : leave;
+            plane.PlaceHeld(from, from + leave);
+            plane.ReleaseHeld(velocity);
             if (_hooks != null)
                 SwingHook(_world!, false);
         }

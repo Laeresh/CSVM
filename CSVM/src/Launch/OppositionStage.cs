@@ -309,7 +309,7 @@ internal sealed class OppositionStage
             return null;
         string model = $"{GeneratedModels.Folder}/{name}.glb.bin";
         string ownerId = lab?.Owner ?? spec.World.ZeppelinOwner ?? FlaggedZeppelinOwner;
-        var owner = Factions.Shipped.Of(ownerId);
+        var owner = ownerId == CargoHull.Gang.Id ? CargoHull.Gang : Factions.Shipped.Of(ownerId);
         var classes = ZeppelinCatalogue.Shipped.Classes;
         List<ZeppelinDef> records;
         List<AiNet> nets;

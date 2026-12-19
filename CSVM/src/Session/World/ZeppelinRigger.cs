@@ -58,6 +58,9 @@ public static class ZeppelinRigger
     private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
     private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
 
+    // A gas bag's canvas at each damage stage: the share of its width and height it keeps, and how dark it shows. TUNE.
+    private static readonly (float Wide, float High, float Dark)[] Sags = { (1f, 1f, 0f), (0.98f, 0.95f, 0.18f), (0.95f, 0.89f, 0.35f) };
+
     private static readonly Regex EngineNode = new(@"^[lr]eng\d+$", RegexOptions.CultureInvariant);
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
 
@@ -222,6 +225,37 @@ public static class ZeppelinRigger
         foreach (var pools in register)
             pools(world);
         return true;
+    }
+
+    /// <summary>Shows a class hull's gas bag <paramref name="bag"/> sagging as its hit points fall, where its section has a canvas
+    /// (<c>body</c>). Past 60 % and 30 % of its hit points lost its canvas sinks onto its belly and darkens; a sealed bag fills
+    /// again. Driven by the hit points alone, so every peer shows the same. <paramref name="shown"/> keeps each bag's stage and rest.</summary>
+    public static void Sag(DestructibleRegistry.Instance bag, Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)> shown)
+    {
+        int stage = bag.Health <= bag.MaxHealth * 0.3f ? 2 : bag.Health <= bag.MaxHealth * 0.6f ? 1 : 0;
+        bool seen = shown.TryGetValue(bag, out var was);
+        if (seen && was.Stage == stage)
+            return;
+        if (bag.DamageNode.FindChild("body", recursive: false, owned: false) is not Node3D body)
+        {
+            shown[bag] = (stage, default, default);
+            return;
+        }
+
+        var meshes = body.FindChildren("*", nameof(MeshInstance3D), true, false).Append(body).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
+        if (!seen)
+        {
+            var box = meshes.Select(m => Within(m, bag.DamageNode) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
+            was = (stage, body.Transform, new Vector3(box.GetCenter().X, box.Position.Y, box.GetCenter().Z));
+        }
+
+        // Scaled about the belly in the section's frame, the length kept so the sections still meet.
+        var (wide, high, dark) = Sags[stage];
+        var scale = new Vector3(wide, high, 1f);
+        body.Transform = new Transform3D(was.Pose.Basis.Scaled(scale), was.Belly + (scale * (was.Pose.Origin - was.Belly)));
+        foreach (var mesh in meshes)
+            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0f, 0f, 0f, dark));
+        shown[bag] = (stage, was.Pose, was.Belly);
     }
 
     private static Node3D? Part(Node3D hull, string name) => hull.FindChild(name, recursive: false, owned: false) as Node3D;
@@ -409,7 +443,7 @@ public static class ZeppelinRigger
         {
             foreach (string bay in bays)
             {
-                world.Destructibles.Register(GeneratedModels.PartDefinition(bay, cls.EngineHp, new[] { Vector3.Zero }, new[] { bay + "_healthy" }, new[] { bay + "_wreck" }), Part(hull, bay)!, cls.EngineHp);
+                world.Destructibles.Register(GeneratedModels.PartDefinition(bay, cls.EngineHp, new[] { Vector3.Zero }, new[] { bay + "_healthy" }, new[] { bay + "_wreck" }, smokes: false), Part(hull, bay)!, cls.EngineHp);
             }
         };
     }
@@ -435,7 +469,7 @@ public static class ZeppelinRigger
                 if (section.FindChild(Origin, recursive: false, owned: false) is Node3D seat)
                     seat.Position = fires[0];
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(bag, cls.BagHp, fires.Select(f => f - fires[0]).ToArray(), new[] { "body" }, new[] { frame }, BurnSeconds, Origin, BagDeath, FireSound), section, cls.BagHp);
+                    GeneratedModels.PartDefinition(bag, cls.BagHp, fires.Select(f => f - fires[0]).ToArray(), new[] { "body" }, new[] { frame }, BurnSeconds, Origin, BagDeath, FireSound, smokes: false), section, cls.BagHp);
             }
         };
     }

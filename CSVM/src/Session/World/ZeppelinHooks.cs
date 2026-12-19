@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Mech3;
 using Godot;
 
@@ -15,7 +16,8 @@ public sealed record HullHook(string Kind, Node3D Point, HookApproach Approach, 
 
 /// <summary>
 /// A built zeppelin's shown hooks and the motion a boarding makes on them. A crane deploys while a plane is on its
-/// hook's approach and stows once none is. The hull's cargo bay doors stand open while a plane hangs on a hook.
+/// hook's approach and stows once none is. A hook reels a plane in (<see cref="Reel"/>), and one let go falls clear
+/// (<see cref="Drop"/>). The hull's cargo bay doors stand open while a plane hangs on a hook.
 /// The approach and the hook-on volume hang where the hook point stands deployed, so a stowed crane is found from its
 /// approach. Module entry: docs/architecture/Session.md on src/Session/World/ZeppelinHooks.cs.
 /// </summary>
@@ -30,6 +32,12 @@ public sealed class ZeppelinHooks
     // How far under a hook point a plane's origin hangs. The original's films end 1.23 m under the Pandora's trapeze
     // (pzhookup_player) and 1.34 m under the cargo zeppelin's crane (cghookup1), the airframe's own offset apart.
     private const float HangM = 1.3f;
+
+    // How far a plane let go off a hook falls before it flies on, under the open bay doors. TUNE.
+    private const float DropM = 6f;
+
+    // Sim seconds a hook takes to reel a plane from where it hooked on to where it hangs. TUNE.
+    private const float ReelSeconds = 1.2f;
 
     private readonly Node3D _hull;
     private readonly ZeppelinRuntime? _zeppelins;
@@ -56,6 +64,9 @@ public sealed class ZeppelinHooks
         }
     }
 
+    /// <summary>Sim seconds a plane let go off a hook falls before it flies on (<see cref="Drop"/>).</summary>
+    public static float DropSeconds { get; } = Mathf.Sqrt(2f * DropM / PhysicsConstants.NomGravity);
+
     /// <summary>The hull's shown hooks, in the model's order.</summary>
     public IReadOnlyList<HullHook> All { get; }
 
@@ -77,6 +88,27 @@ public sealed class ZeppelinHooks
             return;
         foreach (var hook in ZeppelinRigger.Hooks(hull))
             animations.Finish(hook.Animation!);
+    }
+
+    /// <summary>A plane's pose <paramref name="t"/> sim seconds after a hook took it at <paramref name="from"/>, eased
+    /// onto <paramref name="hung"/>. Also whether it hangs there yet.</summary>
+    public static (Transform3D Pose, bool Hung) Reel(Transform3D from, Transform3D hung, float t)
+    {
+        float s = Mathf.Clamp(t / ReelSeconds, 0f, 1f);
+        float eased = 1f - ((1f - s) * (1f - s) * (1f - s));
+        var basis = new Basis(from.Basis.Orthonormalized().GetRotationQuaternion().Slerp(hung.Basis.Orthonormalized().GetRotationQuaternion(), eased));
+        return (new Transform3D(basis, from.Origin.Lerp(hung.Origin, eased)), s >= 1f);
+    }
+
+    /// <summary>Where a plane let go at <paramref name="from"/> stands <paramref name="t"/> sim seconds into its drop, and its
+    /// velocity. It falls a few metres under the game's gravity, clear of the hull's open doors. It gathers
+    /// <paramref name="leave"/> as it falls and flies on at that plus its fall.</summary>
+    public static (Vector3 At, Vector3 Velocity) Drop(Vector3 from, Vector3 leave, float t)
+    {
+        t = Mathf.Clamp(t, 0f, DropSeconds);
+        float share = t / DropSeconds;
+        float g = PhysicsConstants.NomGravity;
+        return (from + (leave * (t * share * share / 3f)) + (Vector3.Down * (0.5f * g * t * t)), (leave * share * share) + (Vector3.Down * (g * t)));
     }
 
     /// <summary>The frame <paramref name="hook"/>'s hook-on volume (<see cref="CSVM.Session.Career.Boarding.Approach"/>) and

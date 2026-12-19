@@ -1210,6 +1210,10 @@ internal sealed class Site
         private Mech3.Anim.ScriptPlayback? _unhook;
         private float _t;
 
+        // Our own hull's let-go: where the plane fell from under the hook, and the velocity its fall has reached.
+        private Vector3? _dropFrom;
+        private Vector3 _dropVelocity;
+
         // The film's episode, and camera1 on cghookupcam1 for the ride and cgunhookcam1 for the release. Null unfilmed.
         private Action? _endFilm;
         private Node3D? _camera;
@@ -1228,7 +1232,7 @@ internal sealed class Site
         }
 
         // The film's length: the ride on the hook, then the release.
-        public float Seconds => _ride != null && _leave != null ? _ride.Duration + _leave.Duration : PanSeconds;
+        public float Seconds => _ride != null && _leave != null ? _ride.Duration + _leave.Duration : PanSeconds + ZeppelinHooks.DropSeconds;
 
         // The film started on plane, or null where the world or the install lacks it, so the boarding takes no time.
         public static DockingRun? Start(Site site, FlightController plane)
@@ -1324,6 +1328,20 @@ internal sealed class Site
         public bool Step(float dt)
         {
             _t += dt;
+            if (_pan != null && _t >= PanSeconds)
+            {
+                // Our own hull's crane lets go under its hook, and the plane falls clear before it flies on.
+                if (_dropFrom == null)
+                {
+                    Cut();
+                    _dropFrom = _carriage.GlobalPosition;
+                }
+
+                (_carriage.GlobalPosition, _dropVelocity) = ZeppelinHooks.Drop(_dropFrom.Value, -_carriage.GlobalBasis.Z * _speed, _t - PanSeconds);
+                Place();
+                return _t >= Seconds;
+            }
+
             if (_pan != null || _ride == null || _leave == null)
             {
                 foreach (var playback in _hookup)
@@ -1341,7 +1359,7 @@ internal sealed class Site
                     _camera.GlobalTransform = Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up);
                 }
 
-                return _t >= PanSeconds;
+                return false;
             }
 
             if (_t < _ride.Duration)
@@ -1372,24 +1390,30 @@ internal sealed class Site
         // host's restore hands the plane back the pose it held as the film began.
         public void Release()
         {
+            if (_pan != null && _dropFrom == null)
+                Cut();
             _endFilm?.Invoke();
             _endFilm = null;
-            if (_pan != null)
-            {
-                // The cut hands the plane back under the hook on the heading it hooked on with, as if the crane let go.
-                var back = _pan.GlobalTransform * _left;
-                _carriage.GlobalTransform = _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * HangDrop));
-                Mooring.SwingHook(_world, false);
-            }
 
             // The host's restore frees the plane at the film's first pose, so our own hull's cut places it again.
             if (_plane.Held || (_pan != null && !_plane.RemoteOwned))
             {
                 Place();
-                _plane.ReleaseHeld(-_carriage.GlobalBasis.Z * _speed);
+                _plane.ReleaseHeld(_dropFrom != null ? _dropVelocity : -_carriage.GlobalBasis.Z * _speed);
             }
 
             _carriage.QueueFree();
+        }
+
+        // Our own hull's cut: the episode ends and hands the plane back under the hook on the heading it hooked on with.
+        private void Cut()
+        {
+            _endFilm?.Invoke();
+            _endFilm = null;
+            _plane.Held = !_plane.RemoteOwned;
+            var back = _pan!.GlobalTransform * _left;
+            _carriage.GlobalTransform = _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * HangDrop));
+            Mooring.SwingHook(_world, false);
         }
 
         private void Place()

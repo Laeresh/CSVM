@@ -537,13 +537,13 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
-    /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
-    /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
-    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects. Each of
+    /// weakens, or none without <paramref name="smokes"/>. Its death hides the nodes <paramref name="off"/>, shows
+    /// <paramref name="on"/> and bursts with our own effects at each of <paramref name="at"/>, all children of the pool's
+    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a works' blasts. Each of
     /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
     /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
     internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
-        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null)
+        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
@@ -555,12 +555,13 @@ public sealed partial class GeneratedModels : Node
         {
             Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = 0f } }),
             Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.3f } }),
-            Call(Prop.Fire, anchor, mid),
+            smokes ? Call(Prop.Fire, anchor, mid) : null,
             Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.6f } }),
-            Call(Prop.Smoke, anchor, mid),
+            smokes ? Call(Prop.Smoke, anchor, mid) : null,
             Event("Else", new()),
             Event("Endif", new()),
         };
+        damage.RemoveAll(e => e == null);
         string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
         // Sounds due at the death come first and later ones last, timed from the sequence's start, so neither
         // delays the swap and the bursts.

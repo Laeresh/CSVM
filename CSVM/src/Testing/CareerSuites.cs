@@ -3153,7 +3153,7 @@ internal static class CareerSuites
             Transform3D.Identity.Translated(trapeze.GlobalPosition + (side * 35f) - (forward * 25f) - (Vector3.Up * 8f)).LookingAt(trapeze.GlobalPosition, Vector3.Up));
 
         float hang = career.Mooring.TrapezeHang;
-        ctx.Check(captain.Held && session.Cutscene is not { Playing: true } && Mathf.IsEqualApprox(hang, CareerTunes.Default.TrapezeHangSeconds),
+        ctx.Check(captain.Held && session.Cutscene is not { Playing: true } && Mathf.IsEqualApprox(hang - ZeppelinHooks.DropSeconds, CareerTunes.Default.TrapezeHangSeconds),
             $"the captain hangs on the deployed trapeze with no film (playing {session.Cutscene?.Playing}), for the tunes' {hang:0.#} s");
         FlyLive(session, hang + 1f);
         ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f,
@@ -7489,12 +7489,12 @@ internal static class CareerSuites
             $"boarded, the hull's {struck.Count} pools take the captain's {torpedo?.Id} again");
         if (ours)
         {
-            // The cut lets the plane go from under the hook, with nothing of the hull on the way it flies.
-            float under = captain.GlobalPosition.DistanceTo(hook.GlobalPosition);
+            // The cut lets the plane fall clear from under the hook, with nothing of the hull on the way it flies.
+            float off = captain.GlobalPosition.DistanceTo(hook.GlobalPosition), under = hook.GlobalPosition.Y - captain.GlobalPosition.Y;
             var ahead = captain.GlobalPosition + (captain.WorldVelocity.Normalized() * 150f);
             using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(captain.GlobalPosition, ahead, CollisionLayers.World));
-            ctx.Check(under < 8f && hit.Count == 0,
-                $"the cut lets the captain go {under:0.0} m from the hook with a clear way ahead ({(hit.Count == 0 ? "clear" : host.GetPathTo(hit["collider"].As<Node>()))}, plane at {host.ToLocal(captain.GlobalPosition)}, hook at {host.ToLocal(hook.GlobalPosition)}, flying {host.GlobalBasis.Inverse() * captain.WorldVelocity})");
+            ctx.Check(off < 40f && under > 6f && hit.Count == 0,
+                $"the cut lets the captain fall clear {under:0.0} m under the hook, {off:0.0} m from it, with a clear way ahead ({(hit.Count == 0 ? "clear" : host.GetPathTo(hit["collider"].As<Node>()))}, plane at {host.ToLocal(captain.GlobalPosition)}, hook at {host.ToLocal(hook.GlobalPosition)}, flying {host.GlobalBasis.Inverse() * captain.WorldVelocity})");
             FlyLive(session, 1f);
             ctx.Check(session.Cutscene is not { Playing: true }, $"after the cut the shot is over (playing {session.Cutscene?.Playing})");
             var logos = new[] { "logo_r", "logo_l" }.SelectMany(n => session.WorldRuntime.FindNodes(n, host)).ToList();

@@ -9,6 +9,7 @@ using CSVM.Mech3;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -1579,8 +1580,8 @@ internal static class ZeppelinSuites
 
     [Suite("zeppelin-lab",
         "--zeppelin-lab=chicago stands Chicago alone on the empty stage, neutral, with the lab's panel open over it: a hook's crane swings "
-        + "out for a plane put on its approach, takes it in the hook-on volume and lets it go without taking it straight back, an animation "
-        + "plays to its end and back, a destroyed part's pool is spent, the free camera holds the plane and hands it back its speed, and what a "
+        + "out for a plane put on its approach, takes it in the hook-on volume and reels it in, and lets it fall clear before it flies on "
+        + "without taking it straight back, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
         + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
         + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight")]
     internal static void ZeppelinLabFlag(TestContext ctx)
@@ -1652,11 +1653,22 @@ internal static class ZeppelinSuites
                 var dock = hooks.Frame(hook);
                 plane.Activate(dock.Origin + (dock.Basis.Z * 10f), dock.Origin, -dock.Basis.Z * 45f);
                 lab.Step();
+                float taken = plane.WorldPosition.DistanceTo(hook.Point.GlobalPosition);
+                for (int i = 0; i < 120; i++)
+                    lab.Step();
                 float under = hook.Point.GlobalPosition.Y - plane.WorldPosition.Y;
-                ctx.Check(lab.HookedOn == hook && plane.Held && under is > 1f and < 2f && plane.WorldPosition.DistanceTo(hook.Point.GlobalPosition) < 2f, $"in the hook-on volume the plane hangs on the hook, {under:0.0} m under its point");
+                ctx.Check(lab.HookedOn == hook && plane.Held && taken > 3f && under is > 1f and < 2f && plane.WorldPosition.DistanceTo(hook.Point.GlobalPosition) < 2f,
+                    $"in the hook-on volume the hook takes the plane {taken:0.0} m off and reels it in to hang {under:0.0} m under its point");
+                var hung = plane.WorldPosition;
                 lab.Release();
                 lab.Step();
-                ctx.Check(lab.HookedOn == null && !plane.Held && plane.WorldVelocity.Length() > 40f, $"released, it flies off at {plane.WorldVelocity.Length():0} m/s and is not taken straight back");
+                bool falling = plane.Held && lab.HookedOn == null;
+                int steps = 1;
+                for (; plane.Held && steps < 120; steps++)
+                    lab.Step();
+                float fell = hung.Y - plane.WorldPosition.Y;
+                ctx.Check(falling && !plane.Held && fell > 4f && plane.WorldVelocity.Y < -5f && plane.WorldVelocity.Length() > 40f && Mathf.Abs((steps * GameClock.FixedDt) - ZeppelinHooks.DropSeconds) < 0.05f,
+                    $"released, it falls {fell:0.0} m clear over {steps * GameClock.FixedDt:0.00} s, then flies off at {plane.WorldVelocity.Length():0} m/s, sinking {-plane.WorldVelocity.Y:0} m/s, and is not taken straight back");
 
                 float speed = plane.WorldVelocity.Length();
                 lab.Look(true);
@@ -1676,6 +1688,22 @@ internal static class ZeppelinSuites
                 var part = lab.Parts.First(p => p.DamageNode.Name.ToString().Contains("eng", System.StringComparison.OrdinalIgnoreCase));
                 lab.Destroy(part);
                 ctx.Check(before == 0 && part.Status == DestructibleRegistry.State.Destroyed, $"{part.DamageNode.Name} of {lab.Parts.Count} part(s) is destroyed");
+
+                // A gas bag hit past 60 % of its hit points sags and darkens, and fills again once it seals back.
+                var bag = lab.Parts.First(p => p.DamageNode.FindChild("body", recursive: false, owned: false) != null);
+                var canvas = (Node3D)bag.DamageNode.FindChild("body", recursive: false, owned: false);
+                var sags = new Dictionary<DestructibleRegistry.Instance, (int Stage, Transform3D Pose, Vector3 Belly)>();
+                ZeppelinRigger.Sag(bag, sags);
+                float full = canvas.Scale.Y;
+                world!.DamageAt(bag.DamageNode, bag.MaxHealth * 0.5f, plane.PlayerIndex);
+                ZeppelinRigger.Sag(bag, sags);
+                float sagged = canvas.Scale.Y;
+                var dark = canvas.FindChildren("*", nameof(MeshInstance3D), true, false).Append(canvas).OfType<MeshInstance3D>().First(m => m.Mesh != null)
+                    .GetInstanceShaderParameter(SceneBuilder.TintParam).AsColor().A;
+                bag.Health = bag.MaxHealth;
+                ZeppelinRigger.Sag(bag, sags);
+                ctx.Check(Mathf.IsEqualApprox(full, 1f) && sagged < 0.97f && dark > 0.1f && Mathf.IsEqualApprox(canvas.Scale.Y, full),
+                    $"{bag.DamageNode.Name} at half its hit points sags to {sagged:0.00} of its height under a {dark:0.00} shade, and stands full again sealed ({canvas.Scale.Y:0.00})");
 
                 var effects = session.FindChild("world_effects", recursive: true, owned: false);
                 int Staged(string effect) => effects?.FindChildren($"*{effect}*", owned: false).Count ?? 0;
