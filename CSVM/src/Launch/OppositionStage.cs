@@ -55,6 +55,8 @@ internal sealed class OppositionStage
     private const int FlaggedBayMaxActive = 2;
 
     private readonly Inputs _in;
+    // Originals the lab or a duel moved off their mission seat. Their mission's motions would fly them home.
+    private readonly HashSet<Node3D> _restaged = new();
     private AiGeneratorRuntime? _generators;
     private Node3D? _flaggedHull;
 
@@ -62,8 +64,6 @@ internal sealed class OppositionStage
     private IReadOnlyList<EnemyGeneratorDef> _flaggedBays = Array.Empty<EnemyGeneratorDef>();
     private int _flaggedReserve;
     private IReadOnlyList<string> _flaggedPlanes = Array.Empty<string>();
-    // Originals the lab or a duel moved off their mission seat. Their mission's motions would fly them home.
-    private readonly HashSet<Node3D> _restaged = new();
 
     /// <summary>The steps over one flight's roster and world.</summary>
     public OppositionStage(Inputs inputs) => _in = inputs;
