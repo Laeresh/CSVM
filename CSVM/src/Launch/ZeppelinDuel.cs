@@ -45,6 +45,8 @@ internal sealed partial class ZeppelinDuel : Node
     {
         (_duel, _zeppelins, _world, _plane) = (duel, zeppelins, world, plane);
         Name = "zeppelin_duel";
+        // Without a window Godot sleeps this long every frame, which halves a duel table's pace.
+        OS.LowProcessorUsageModeSleepUsec = 0;
     }
 
     public override void _PhysicsProcess(double delta)
