@@ -195,8 +195,8 @@ public sealed class ZeppelinModelTests
         Assert.Null(CSVM.Session.World.ZeppelinRigger.Mismatch(flak, nodes.Append("flak_turret0")));
     }
 
-    /// <summary>Stonewall holds four sections, sixteen pods and sixteen gun turrets, alternating .50 and .30 from the bow
-    /// along each flank. It has a flak turret on the nose and the tail. Each flank's battery holds three guns, each with its
+    /// <summary>Stonewall holds four sections, sixteen pods and sixteen gun turrets, alternating .50 and .30, eight
+    /// on its engines and eight in outrigger balls. It has a flak turret on the nose and the tail. Each flank's battery holds three guns, each with its
     /// door and hull. The rigger counts batteries against the class.</summary>
     [Fact]
     public void StonewallHoldsItsWholeArmament()
@@ -205,7 +205,7 @@ public sealed class ZeppelinModelTests
         string[] nodes = Nodes(Path.Combine(Models, "stonewall.glb.bin"));
         Assert.Equal((4, 16, 16, 2), (nodes.Count(n => Numbered(n, "envelope")), nodes.Count(n => Numbered(n, "leng") || Numbered(n, "reng")),
             nodes.Count(n => Numbered(n, "turret")), nodes.Count(n => Numbered(n, "flak_turret"))));
-        var calibres = cls.Turrets.Where(t => t.Place == "engine").Select(t => t.Calibre).ToList();
+        var calibres = cls.Turrets.Where(t => t.Place is "engine" or "outrigger").Select(t => t.Calibre).ToList();
         Assert.Equal(Enumerable.Range(0, 16).Select(i => i % 2 == 0 ? ".50" : ".30"), calibres);
         Assert.Equal(new[] { "nose", "tail" }, cls.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
         Assert.Equal(new[] { "lbattery1", "rbattery1" }, nodes.Where(n => Numbered(n, "lbattery") || Numbered(n, "rbattery")).Order(StringComparer.Ordinal));
