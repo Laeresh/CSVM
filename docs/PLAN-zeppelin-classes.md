@@ -2328,7 +2328,9 @@ The cargo hull fires flak from turrets modelled as gun turrets. Its turrets take
 
 ## J46 ☐ Damaged hangars and gas bags do not smoke
 
-A damaged hangar or gas bag smokes as an engine does. Fabric and hangar walls do not burn that way, so neither smokes. Hit feedback
+A damaged hangar or gas bag smokes as an engine does. Fabric and hangar walls do not burn that way, so neither smokes.
+**Decision.** A damaged gas bag's envelope sags a little and its canvas darkens as its damage rises; a damaged hangar shows
+nothing extra. Hit feedback
 on the envelope is #651.
 
 ## J47 ☐ Closed interiors and recessed bay doors
@@ -2340,6 +2342,7 @@ sides, and bay doors sit in the same recess as hangar doors.
 
 On the Hercules, Imperial, Liberty and San Jacinto a gun turret stands where the bay doors open; the turret moves clear of
 them. Every front gondola gets windows facing down, which a crew needs to see a plane dock.
+**Decision.** The windows are an angled row in the gondola's lower nose, sloping down and forward.
 
 ## J49 ☐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
 
@@ -2352,6 +2355,9 @@ Lorain's white stripe down the middle of its hull goes.
 **Decision.** A ball turret, hanging below its mount, joins the kit and an engine row may choose it. The Liberty takes it on its
 engines and at its stern in place of the tail point. The top turret stays the other choice, since it leaves an attack angle from
 below. Turrets and engines as parts placed at load time are #652.
+Every warship (Patrol, Destroyer, Frigate, Battleship and Carrier roles) takes ball turrets on its engines too; cargo hulls
+and liners keep top turrets. A ball turret fires from straight down to 30° above level, all round except through its own
+engine or the hull, and keeps the gun, calibre and hit points of the turret it replaces.
 
 ## J51 ☐ The Liberty and the Lorain dock under cover
 
@@ -2366,9 +2372,11 @@ An engine turret's downward limit lets it fire through its own nacelle. The limi
 
 The lab's take and release jump the plane between states. Both play in motion, and a released plane drops clear before it flies
 on (one struck the Hercules' bay doors). Fortune Hunters joins the lab's owners.
+**Decision.** The drop applies to every hook release, career launches included, and the lab shares that path.
 
 ## J54 ☐ A duel table of every class against every other
 
 **Decision.** A headless run per pair of hulls at a fixed range and seed writes the time to kill, the winner and the parts that
 went first. Each class also meets itself, and the original game's zeppelins, read from the user's data, take part beside the
-new classes. It is a scratch report for tuning, not a gate.
+new classes. It is a scratch report for tuning, not a gate. Each duel is a broadside pass: both hulls level, 1500 m apart, on
+opposite parallel courses at their own speeds, capped at 5 minutes. The original zeppelins also join the lab's class picker.
