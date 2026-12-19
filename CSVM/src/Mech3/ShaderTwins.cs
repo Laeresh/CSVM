@@ -52,6 +52,10 @@ internal static class ShaderTwins
     // clears that pending recompile. An unworn shader would keep its old code for good.
     private static readonly List<ShaderMaterial> Pins = new();
 
+    // Texts handed out since a load wrote the list, with their family. An explosion's fade twin is made
+    // mid-flight and worn by no material when the next load writes, so without this it is never listed.
+    private static readonly Dictionary<string, string> Late = new(StringComparer.Ordinal);
+
     // The mode the tracked materials last followed, null before the first.
     private static bool? _textEnhanced;
 
@@ -64,6 +68,8 @@ internal static class ShaderTwins
     private static List<WarmEntry> _warmList = new();
     private static Task? _warm;
     private static volatile bool _stopWarm;
+
+    private static bool _listWritten;
 
     /// <summary>Gets or sets a value indicating whether an Enhanced frame has drawn in this process.
     /// That is when Godot builds the advanced shader variants its passes need.</summary>
@@ -375,23 +381,39 @@ internal static class ShaderTwins
         _warm?.Wait();
     }
 
-    /// <summary>Writes the warm list back, as a load finishes. Every text a material wears comes first,
+    /// <summary>Writes the warm list back, as a load finishes. Every text a material wears, or that was
+    /// handed out since the last write, comes first,
     /// in the order made. The list's other entries follow one load older, and one unworn for
     /// <see cref="WarmListIdleLimit"/> loads drops out.</summary>
     public static void SaveWarmList()
     {
         if (_warmListPath == null)
             return;
-        _warmList = Aged(_warmList, ByText.Where(kv => !Unworn(kv.Value)).Select(kv => kv.Key).ToList());
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_warmListPath)!);
-            File.WriteAllText(_warmListPath, JsonSerializer.Serialize(_warmList));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Warn("world", $"shader warm list {_warmListPath} not written: {e.Message}");
-        }
+        _warmList = Aged(_warmList, ByText.Where(kv => !Unworn(kv.Value) || Late.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList());
+        Late.Clear();
+        _listWritten = true;
+        WriteWarmList();
+    }
+
+    /// <summary>Lists the texts handed out since the last load wrote the list, at quit, without aging
+    /// the rest: a load ages it.</summary>
+    public static void SaveLateWarmList()
+    {
+        if (_warmListPath == null || Late.Count == 0)
+            return;
+        _warmList = Touched(_warmList, Late);
+        Late.Clear();
+        WriteWarmList();
+    }
+
+    /// <summary>The warm list with <paramref name="touched"/>'s texts first at idle 0, keeping a listed
+    /// text's family, and the other entries as they were.</summary>
+    internal static List<WarmEntry> Touched(IReadOnlyList<WarmEntry> list, IReadOnlyDictionary<string, string> touched)
+    {
+        var known = list.ToDictionary(e => e.Text, e => e.Family, StringComparer.Ordinal);
+        return touched.Select(kv => new WarmEntry(known.TryGetValue(kv.Key, out var f) ? f : kv.Value, kv.Key, 0))
+            .Concat(list.Where(e => !touched.ContainsKey(e.Text)))
+            .ToList();
     }
 
     /// <summary>The warm list after a load that wore <paramref name="worn"/>, those first in the order
@@ -411,6 +433,8 @@ internal static class ShaderTwins
     internal static Shader Pooled(string text, string family)
     {
         ShaderCensus.Note(text);
+        if (_listWritten)
+            Late.TryAdd(text, family);
         if (ByText.TryGetValue(text, out var known))
         {
             Reused++;
@@ -512,6 +536,19 @@ internal static class ShaderTwins
     }
 
     // No material wears it: the cache's own wrapper holds its one reference.
+    private static void WriteWarmList()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_warmListPath)!);
+            File.WriteAllText(_warmListPath, JsonSerializer.Serialize(_warmList));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("world", $"shader warm list {_warmListPath} not written: {e.Message}");
+        }
+    }
+
     private static bool Unworn(Shader shader) => shader.GetReferenceCount() <= 1;
 
     private static ShaderMaterial Follow(ShaderMaterial material, ModeShader twins, bool fade, object? world)

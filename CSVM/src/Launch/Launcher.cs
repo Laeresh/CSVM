@@ -1060,6 +1060,7 @@ public partial class Launcher : Node3D
         }
 
         Mech3.ShaderTwins.StopWarm();
+        Mech3.ShaderTwins.SaveLateWarmList();
         SweepXrShaderCache();
         // ⚠ Do not move this below the teardown calls, nor out of here. The engine disposes the
         // peers a service thread may still poll, and a probe's quit closes no transport itself.
