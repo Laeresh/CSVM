@@ -1,0 +1,539 @@
+# Weather: cloud cover, rain, storm and sandstorm as an overlay on any sky
+
+**ACTIVE PLAN** (written 2026-12-19). It sits in `docs/`, which by this repo's convention makes it
+a live plan. PROJECT_CONTEXT.md's "Current status" names it once its first item starts. When every
+item lands, the closing commit deletes this file, records the completion in its message, and clears
+the "Current status" pointer; any live prose linking this file by path is unlinked in the same
+commit.
+
+This plan delivers #639 in a wider shape than the issue first described. Weather is a second axis
+beside the time of day: one of seven kinds (clear, light cloud, medium cloud, heavy cloud, rain,
+storm, sandstorm) is applied as an overlay to whatever sky the sortie already flies. A kind is one
+record of factors in a shared table, so no weather needs a sky file of its own and every kind works
+at dawn, day, dusk and night. The kind is rolled on a career contract's seed, picked in the scenario
+editor, or named with a `--weather=` flag. The four generated biomes and the original chapters
+outside the campaign take it.
+
+Out of scope: the campaign's skies, which stay as authored; snow; rain on the canopy glass;
+turbulence or any other force on aircraft; lightning bolts and lightning damage; a weather choice in
+the multiplayer or free-flight host menu; a weather lab. The sandstorm as a moving dust wall is #654
+and is not part of this plan.
+
+The plan's content comes from a grilling session on #639. That session read #639's body and the
+data and code cited in each item's Evidence. #639 was re-verified still open against the tracker
+(state open) and against the data: every biome profile lists exactly one sky per time and none
+names a weather. The session read no code for the items whose Evidence says so.
+
+## Milestone goal
+
+- A generated biome or a chapter flies any weather kind its map lists, at any time of day, under
+  both graphics modes.
+- A career contract rolls its weather on its seed, the board and the briefing name it, and the
+  sortie flies what the board says.
+- Rain, storm and sandstorm shorten AI sight inside the weather and pay a hazard share.
+- A scenario saves a weather, and `--weather=<kind>` flies one for a capture or a test.
+- Rain, wind and thunder are heard.
+
+**A sortie that names no weather looks exactly as it does today.** Unnamed means light cloud on a
+biome and "as authored" on a chapter, both of which apply no change, so saved scenarios, plain
+launches and every golden keep their sky.
+
+## Decisions (2026-12-19)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | How does weather relate to the time of day? | **An overlay on the time's sky.** One record per kind is applied on the biome's existing dawn, day, dusk or night file. No sky file per weather. |
+| 2 | Where is a weather chosen? | **Career roll, scenario editor, CLI flag.** Not the multiplayer or free-flight host menu. |
+| 3 | Which biomes get rain and storm? | **Appalachia and islands.** Plains and desert stay dry and get the sandstorm instead. The cloud covers go everywhere. |
+| 4 | What makes a storm more than rain? | **Lightning flashes and thunder**, on the darkest cloud tune with heavier rain and stronger wind. No bolt geometry, no strike damage. |
+| 5 | Does weather change play? | **Shorter AI sight only.** Rain, storm and sandstorm scale the notice range through the path night uses. Cloud covers are look only. No new flight physics. |
+| 6 | Does bad weather pay? | **A fee share per bad weather**, stacking with night's. No threat shift. A flag override pays none, as an overridden night pays none. |
+| 7 | How are the odds set? | **One weight per kind in each biome's profile**, and the same list says which kinds the biome has. Start: clear 35, light 20, medium 15, heavy 10, then rain 13 and storm 7 (appalachia, islands) or sandstorm 20 (plains, desert). |
+| 8 | What is a sandstorm made of? | **A low sand-coloured fog layer with blowing grit** and a dimmed orange sun, which a pilot climbs out of into clear air. The moving dust wall is #654. |
+| 9 | What is "clear"? | **A new, cloudless sky.** Today's scattered cumulus is "light cloud"; medium and heavy go up from it. |
+| 10 | What flies when no weather is named? | **Light cloud**, which is today's look, so nothing existing changes. |
+| 11 | Where do a kind's look values live? | **One shared table of factors for all biomes.** Only the sandstorm's dust colour is set per biome. |
+| 12 | Does weather make sound? | **A rain loop, a wind loop and thunder claps, CC0 only.** Candidates are searched for and the user picks by ear before anything ships. |
+| 13 | Start values for sight and pay? | **Rain 80 % sight and +5 % fee, storm 60 % and +10 %, sandstorm 50 % and +10 %.** Sight shares multiply with night's 60 %, fee shares add to night's 15 %. All are tunes. |
+| 14 | Where does the sight cut apply? | **Only when the watcher or the target is inside the weather.** Inside means below the dust layer's top for a sandstorm and below the cloud layer's top for rain and storm. |
+| 15 | Do chapters take weather? | **Yes, outside the campaign.** The campaign's skies stay as authored. |
+| 16 | What does a chapter offer? | **"As authored" by default, plus clear, medium, heavy, rain and storm.** No sandstorm on any chapter. An overlay multiplies the mission's authored fog and light. |
+| 17 | What does Original graphics show? | **Everything, cloud cover included.** The original's cloud puffs are reworked so their count and tint follow the cover. |
+| 18 | Do career jobs on chapter maps roll the overlay? | **Yes, on top of their mission sky.** The board names both. |
+| 19 | Chapter job odds? | **Islands' weights per chapter in `career_weather.json`**, with "as authored" in light's place. A mission sky that already authors fog or rain rolls no overlay. |
+| 20 | What happens to a career in progress? | **Its open contracts gain a weather after the update**, since the new draw reads the existing seeds. Accepted. |
+| 21 | How does a co-op guest get the weather? | **From the contract seed or scenario it already receives.** Nothing new is sent. |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the overlay and its looks
+
+1. ☐ The weather kinds table, the overlay on a base sky, and `--weather=`
+2. ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
+3. ☐ Rain
+4. ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
+5. ☐ Sandstorm: a low dust layer with blowing grit
+6. ☐ Original graphics: the cloud puffs follow the cover
+7. ☐ Chapters take the overlay on their authored weather
+
+### Wave B, sound
+
+8. ☐ CC0 rain, wind and thunder candidates, picked by ear
+9. ☐ The rain loop, the wind loop and thunder after each flash
+
+### Wave C, career
+
+10. ☐ Biome contracts roll a weather on their seed
+11. ☐ Chapter jobs roll the overlay on top of their mission sky
+12. ☐ The board and the briefing name the weather
+13. ☐ Hazard fee shares
+14. ☐ AI sight is cut inside the weather
+
+### Wave D, authoring and close
+
+15. ☐ The scenario editor's weather field
+16. ☐ A co-op guest flies the host's weather
+17. ☐ Look round and player documentation
+
+## Dependency and parallelism notes
+
+A1 blocks everything: every other item reads the kind off the spec and the shared table. A2 to A5
+each add one kind's look and can run in parallel after A1, except that A4 needs A3's rain and A2's
+cover path. A6 needs A2, since it mirrors the cover steps on the faithful path. A7 needs A1 and is
+independent of A2 to A6 in code, but its capture is only meaningful once they exist.
+
+B8 has no code dependency and can start at once; it ends on the user's pick. B9 needs B8's files and
+A4's flash timing.
+
+C10 needs A1. C11 needs C10 and A7. C12 and C13 need C10. C14 needs A1 and the layer heights that A3
+and A5 settle. D15 needs A1 and A7. D16 needs C10 and D15. D17 is last.
+
+File contention: A2, A4 and A6 all touch the cloud code (`VolumetricClouds.cs` and the faithful puff
+path), and A3, A4 and A5 all touch `WeatherRig.cs` and `Precipitation.cs`. Do not run two of those
+in parallel worktrees without a stated file boundary. C10 to C13 all edit `ContractModifiers.cs` and
+`CareerTunes.cs` and run in order.
+
+---
+
+# Wave A, the overlay and its looks
+
+## A1 ☐ The weather kinds table, the overlay on a base sky, and `--weather=`
+
+**Goal.** A generated stage launched with `--weather=<kind>` flies its time's sky with that kind's
+factors applied, and a launch without the flag is unchanged. A kind the map does not list is
+reported and the default flies.
+
+**Evidence (confidence: lead-only).** A biome's sky is one full weather file per time:
+`CSVM/data/generated_tiles/<biome>_profile.json` lists `sky.states` (plains line 170), and each
+state is a `<state>_weather.zrd.json` beside it holding `WIND`, `CLOUD_LAYER`, `SKY_ZENITH` and a
+zone's `FOG_COLOR`, `FOG_RANGES`, `FOG_ALTITUDE` and `SUNLIGHT_*` keys
+(`plains_day_weather.zrd.json`). `BiomeSky.Weather` loads it into a `WeatherState`
+(`CSVM/src/Session/World/BiomeSky.cs`), and the chosen state rides the spec as `World.SkyState` and
+`World.SkyTime` (`CSVM/src/Spec/WorldSpec.cs`). `--sky=<state>` is the existing flag of the same
+shape (`docs/cli.md` line 169). The session did not read how `WeatherState`'s values reach the fog
+and the light, so where the factors are applied is open.
+<TODO: read WeatherState and WeatherRig to name the one place the factors multiply in>
+
+**Approach.** Add the kind to the world spec beside the sky state. Add one shared data file of seven
+records, each a set of factors on the base sky: cloud cover, fog range scale, sun and ambient scale,
+rainfall, wind, and for the sandstorm a dust layer. Light cloud is the identity record. Each biome's
+profile lists the kinds it has (the weights of C10 are that list). Apply the record to the loaded
+`WeatherState` once, so `WeatherRig` runs unchanged. Add `--weather=<kind>`, parsed and reported the
+way `--sky=` is. This item lands the table, the spec field, the flag and the fog and light factors;
+A2 to A5 fill in each kind's cloud, rain and dust.
+<TODO: the data file's name and place>
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: the suite that pins "no weather named equals today's sky", and a targeted capture
+per kind>
+
+**⚠ Traps.** `WeatherRig.IsNightZone` reads a dark fog colour as night (#639), so a kind that
+darkens the fog by day would light as night. Night comes from the sky's time
+(`WeatherRig.cs` lines 1608 to 1609 set it from `World.SkyTime`); check every other reader of the
+fog colour. The factors are look values and every one is TUNE.
+
+## A2 ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
+
+**Goal.** Under Enhanced graphics, clear shows no cloud, light shows today's scattered cumulus,
+medium shows broken cloud and heavy shows a closed deck with a dimmed sun. The cloud shadows on the
+ground follow the same cover.
+
+**Evidence (confidence: lead-only).** Today's cover is authored per biome in
+`<biome>_cloud_shadows.json` (plains: `coverage` 0.26, `clouds.coverage` 0.1), and the layer's
+heights in each weather file's `CLOUD_LAYER` (plains 2000 to 2800 m). The volumetric tune is picked
+once per biome from three presets (`VolumetricClouds.cs` line 1238:
+`Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset`), which #639 names as a trap: a storm
+needs its own tune. The slab draws under Enhanced alone (`VolumetricClouds.cs` lines 14 and 294 to
+322). The session did not read how the cover value reaches the raymarch or the ground shadow.
+<TODO: trace the cover from the cloud-shadows file to the slab and the terrain shadow>
+
+**Approach.** Let the weather record set the cover and pick the tune, in place of the one tune per
+biome. Clear sets the cover to zero and draws no layer. Heavy uses the deck path. The ground shadow
+reads the same cover.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a capture per step on one biome at day, and the goldens of generated worlds
+unchanged under light>
+
+**⚠ Traps.** The four steps are a look judgement and are the user's to make: show a montage and ask
+before calling a step done. Light must stay byte-identical to today's sky.
+
+## A3 ☐ Rain
+
+**Goal.** Rain falls on appalachia and islands under heavy cloud with shorter visibility, at any
+time of day.
+
+**Evidence (confidence: lead-only).** The weather file format already reads rain and snow
+(`WeatherState.ParsePrecip`, per #639), and `CSVM/src/Effects/Precipitation.cs` draws the field. No
+generated biome's weather file authors precipitation today. The session did not read
+`Precipitation.cs` beyond confirming it plays no sound.
+<TODO: read ParsePrecip and Precipitation for the keys a rain record must supply>
+
+**Approach.** The rain record supplies the precipitation block a weather file would author, plus
+heavy's cloud cover and a shorter fog range. Reuse the existing precipitation field unchanged.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a capture below, inside and above the cloud layer>
+
+**⚠ Traps.** <TODO: whether rain falls above the cloud layer today, which a pilot who climbs out
+would see>
+
+## A4 ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
+
+**Goal.** A storm reads as a storm and not as more rain: the darkest cloud, heavier rain, stronger
+wind on smoke, and the sky and the cloud lit by flashes at irregular intervals.
+
+**Evidence (confidence: lead-only).** `VolumetricClouds.cs` line 61 already holds a `StormPreset`
+tune and line 1238 picks it from a `Storm` flag. No lightning or thunder exists anywhere in
+`CSVM/src` (a search for both words finds only a plane name table). The world wind is authored per
+weather file in the `WIND` block and moves smoke, not aircraft (`CSVM/src/Effects/WorldWind.cs`).
+<TODO: read who sets VolumetricClouds.Storm today>
+
+**Approach.** The storm record selects `StormPreset`, a heavier rain block and a stronger `WIND`.
+Add a flash: a short rise in the sky's and the cloud's light on a seeded timer. The flash publishes
+its time so B9 can delay the thunder after it. No bolt is drawn and nothing is damaged.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a `--det` run that pins the flash times, and a capture of a flash at day and at
+night>
+
+**⚠ Traps.** The flash timer needs its own seeded stream so `--det` reproduces it and goldens hold
+still. A storm by day is dark; see A1's night trap. The wind stays on smoke: a force on aircraft is
+out of scope.
+
+## A5 ☐ Sandstorm: a low dust layer with blowing grit
+
+**Goal.** On plains and desert a sandstorm fills the air near the ground with sand-coloured murk and
+sideways-streaking grit under a dimmed orange sun, and a pilot who climbs comes out into clear air.
+
+**Evidence (confidence: lead-only).** The existing parts are the distance fog's colour, range and
+`FOG_ALTITUDE` band (`plains_day_weather.zrd.json`: `FOG_ALTITUDE [700, 1400]`), the precipitation
+field with its wind drift (`Precipitation.cs`, `WIND_DIR` and `WIND_VEL` per
+`WorldWind.cs`'s header), and the sun's strength and colour. The session read none of the fog or
+particle code.
+<TODO: read how FOG_ALTITUDE thins the fog, and whether the precipitation field can draw near-level
+streaks>
+
+**Approach.** The sandstorm record sets a short fog range, a low fog altitude band, the biome's dust
+colour, a dimmed and warmed sun, a strong `WIND`, and a grit block for the precipitation field. The
+dust colour is the one value set per biome, in its profile. No new renderer.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a capture at ground level, at the layer's top and above it, on both biomes>
+
+**⚠ Traps.** The layer's top height is the "inside" ceiling C14 reads, so it must be one named
+value. The moving dust wall is #654; do not start it here.
+
+## A6 ☐ Original graphics: the cloud puffs follow the cover
+
+**Goal.** Under Original graphics the original's cloud puffs thin out to none at clear and thicken
+and darken through medium and heavy, so the four cover steps are visible in both graphics modes.
+
+**Evidence (confidence: lead-only).** Under Original graphics the slab is hidden and the faithful
+cloud path draws (`VolumetricClouds.cs` lines 308 to 322). The session read nothing of that path.
+<TODO: read the faithful puff path (cloud puffs and their count and tint) and name where a cover
+factor enters>
+
+**Approach.** Scale the puff count and tint by the weather record's cover. Light, and a chapter's
+"as authored", leave the puffs exactly as the original draws them.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: the cloud suites and goldens unchanged with no weather named; a capture per step>
+
+**⚠ Traps.** The faithful path reproduces the original. Any change must be the identity when no
+weather is named, or it is a fidelity regression on every chapter. A chapter's painted dome cannot
+change cover; say in the item's landing record what clear looks like there.
+
+## A7 ☐ Chapters take the overlay on their authored weather
+
+**Goal.** A chapter map outside the campaign flies clear, medium, heavy, rain or storm when one is
+named, on top of the mission's authored weather, and flies as authored when none is. The campaign
+ignores weather. A sandstorm named on a chapter is reported and not flown.
+
+**Evidence (confidence: lead-only).** A chapter's weather is authored per mission and per zone
+(`WeatherState` in `CSVM/src/Effects/Weather.cs`: zone names are per chapter), with a cloud band
+whiteout a biome's `CLOUD_LAYER` does not have. Chapter missions already author fog, rain and night
+(`CSVM/data/career_weather.json`: C4 "fog" and "rain, fog"; C1B and C5 are night). The session did
+not read how a chapter's weather is loaded for a scenario or a career job.
+<TODO: read the chapter weather load path and the whiteout band>
+
+**Approach.** Apply the same record to a chapter's `WeatherState`, on every zone it authors. The
+factors multiply the authored fog and light, so rain on a fog mission thickens it. "As authored" is
+the identity and is the default. The campaign's launch path never sets a kind.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** The ground rules' 8-chapter `--freecam` regression with no weather named, unchanged.
+<TODO: a capture of one overlay on a chapter with two zones>
+
+**⚠ Traps.** A mission that already rains must not get two precipitation fields. A night chapter
+stays night under every overlay.
+
+# Wave B, sound
+
+## B8 ☐ CC0 rain, wind and thunder candidates, picked by ear
+
+**Goal.** The user has picked one rain loop, one wind loop and a few thunder claps, all CC0, and the
+files and their sources are recorded.
+
+**Evidence (confidence: lead-only).** No rain or thunder sound exists in the game:
+`Precipitation.cs` references no audio and no file under `CSVM/src` mentions thunder. Shipped sounds
+are CC0 only, never CC BY (the user's standing rule for the explosion pack).
+
+**Approach.** Search for CC0 candidates, a few per sound. Hand them to the user to audition, and
+keep the picks. Record each pick's source and licence where the repo records shipped sound credits.
+<TODO: where shipped CC0 sounds and their credits live in the repo>
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** The user's pick by ear. Each file's licence page read and its CC0 statement confirmed.
+
+**⚠ Traps.** A sound whose page says CC BY or "free for personal use" is out, whatever it sounds
+like. The loops must loop without a seam.
+
+## B9 ☐ The rain loop, the wind loop and thunder after each flash
+
+**Goal.** Rain is heard while it falls, wind is heard in a storm and a sandstorm, and each lightning
+flash is followed by a thunder clap after a delay.
+
+**Evidence (confidence: lead-only).** A4 publishes the flash times. The session read none of the
+audio code.
+<TODO: read how a looping ambient sound is played and mixed against the engine>
+
+**Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
+Schedule a clap after each flash with a seeded delay. The thunder is not positional.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a `--write-movie` recording at `--volume=1.0` of a storm, checked for the loops
+and a clap after a flash>
+
+**⚠ Traps.** Whether the loops fade above the weather's ceiling was not decided.
+<TODO: ask the user whether rain and wind go quiet above the layer>
+
+# Wave C, career
+
+## C10 ☐ Biome contracts roll a weather on their seed
+
+**Goal.** A career contract on a generated biome rolls one of its biome's weather kinds by weight,
+on a draw of its own, and the sortie flies it. No contract's time of day changes.
+
+**Evidence (confidence: lead-only).** `ContractModifiers.SkyOf`
+(`CSVM/src/Session/Career/ContractModifiers.cs` lines 188 to 214) rolls the time from
+`CareerTunes.TimeChances` (`CareerTunes.cs` lines 362 to 367) and then picks among that time's
+states on a separate `SkyDraw`. `CareerDirector.cs` line 498 puts the rolled state on the spec. The
+rolled weather joins the same record.
+
+**Approach.** Add a `weather` weight list to each biome profile with decision 7's start values. Roll
+the kind in `ContractModifiers` on a new named draw, after the time and sky draws, and carry it on
+the modifiers record beside `Sky`. `CareerDirector` writes it to the spec. `--weather=` beats the
+roll, as `--sky=` beats the rolled sky.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a unit test that a fixed seed's time and sky are the same before and after, and
+that the weather share over many seeds matches the weights>
+
+**⚠ Traps.** The new draw must not shift any existing draw, or every contract's time changes. A
+career in progress sees its open contracts gain a weather (decision 20); that is accepted and needs
+no migration.
+
+## C11 ☐ Chapter jobs roll the overlay on top of their mission sky
+
+**Goal.** A career job on a chapter map rolls an overlay by its chapter's weights on top of the
+mission sky it already rolls. A mission sky that authors fog or rain rolls none.
+
+**Evidence (confidence: lead-only).** `CSVM/data/career_weather.json` lists each chapter's mission
+skies with a label ("clear", "bright", "fog", "rain, fog") and a night flag. The session did not
+read the code that rolls among them.
+<TODO: read the chapter weather roll (CareerWeatherSuites and its subject)>
+
+**Approach.** Add a weight list per chapter to `career_weather.json`, islands' values with "as
+authored" in light's place: clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7. Mark
+the mission skies that author fog or rain so they roll no overlay. Reuse C10's draw.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a unit test that C4's two wet skies never carry an overlay, and that a chapter
+job's mission sky is unchanged by the new roll>
+
+**⚠ Traps.** `career_weather.json` may be generated from the install.
+<TODO: confirm whether the file is hand-edited or written by a script before adding keys>
+
+## C12 ☐ The board and the briefing name the weather
+
+**Goal.** The contracts board and the sortie briefing name the rolled weather, and name both the
+mission sky and the overlay on a chapter job.
+
+**Evidence (confidence: lead-only).** The board already prints a chapter weather label and a time
+clause (`CSVM/src/Ui/Menu/Original/CareerContractsContent.cs` lines 251 to 253), and the briefing
+lists time among its threats (`CareerSortieBriefing.cs` lines 570 to 576). New lines go in
+`data/text`, and career lines are English only.
+
+**Approach.** Add one text line per kind and print it where the time clause is printed. Light cloud
+and "as authored" print nothing.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: the career board suite asserting the line for a fixed seed>
+
+**⚠ Traps.** No hint lines on career screens: the weather is a label, not a sentence explaining what
+it does.
+
+## C13 ☐ Hazard fee shares
+
+**Goal.** A contract that rolled rain pays 5 % more, and one that rolled a storm or a sandstorm pays
+10 % more, added to night's 15 %. A weather set by the flag pays no share.
+
+**Evidence (confidence: lead-only).** `CareerTunes.WeatherFeeShare` is 0.15 and
+`WeatherThreatShift` is 1 (`CareerTunes.cs` lines 376 to 378), and a rolled night adds both (line
+382). `ContractModifiers` carries an `Unpaid` flag and `RolledNight` reads it (lines 154 and 183),
+which is how an overridden night pays nothing.
+
+**Approach.** Add three fee-share tunes and add the rolled kind's share where night's is added. Add
+no threat shift. An overridden weather sets the modifiers unpaid for the weather share.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a unit test of the fee for rain, storm, sandstorm, a stormy night and an
+overridden storm>
+
+**⚠ Traps.** `WeatherFeeShare` is the existing night and chapter-weather share despite its name.
+<TODO: read what else adds WeatherFeeShare, so a chapter job's "rain, fog" sky and an overlay do not
+pay twice by accident>
+
+## C14 ☐ AI sight is cut inside the weather
+
+**Goal.** A pilot, turret or flak gun notices a target at 80 % of its range in rain, 60 % in a storm
+and 50 % in a sandstorm, when the watcher or the target is inside the weather. Above it both see at
+full range. The share multiplies with night's.
+
+**Evidence (confidence: lead-only).** `CareerTunes.NightSight` is 0.6, "the share of its range a
+pilot, turret or flak gun of either side notices a target at on a career night" (`CareerTunes.cs`
+lines 391 to 393). The session did not read where it is applied.
+<TODO: read every reader of NightSight and name the notice check the share enters>
+
+**Approach.** Add three sight tunes. At the notice check, multiply the range by the kind's share
+when the watcher's or the target's altitude is below the weather's ceiling: the dust layer's top for
+a sandstorm, the cloud layer's top for rain and storm.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a suite with a watcher and a target placed below and above the ceiling, asserting
+the notice range in each of the four cases>
+
+**⚠ Traps.** Night's share is sortie-wide and weather's is by altitude, so the two cannot share one
+precomputed factor. Whether the cut applies outside the career (a scenario or a flag launch) follows
+whatever night's does today.
+<TODO: confirm night's sight share outside the career and match it>
+
+# Wave D, authoring and close
+
+## D15 ☐ The scenario editor's weather field
+
+**Goal.** A scenario saves a weather, the editor offers the kinds its map lists, and a scenario
+saved before the field existed loads and flies as before.
+
+**Evidence (confidence: lead-only).** A scenario carries `Time` with `Day` as its default
+(`CSVM/src/Session/Career/Scenario.cs` lines 82, 135, 231 and 370 to 391: written only when not the
+default, read as optional). The editor offers the time on a biome and forces `Day` on a chapter
+(`ScenarioEditorScreen.cs` lines 1066 to 1067 and 1094 to 1096, `IsBiome` at line 304).
+
+**Approach.** Add a weather field beside `Time`, written only when not the map's default and read as
+optional. The editor lists the map's kinds: a biome's from its profile, a chapter's fixed set with
+"as authored" first. Unlike the time field, the weather field is live on a chapter.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: a scenario round-trip test with and without the field, and an old scenario file
+loading unchanged>
+
+**⚠ Traps.** Changing the map in the editor must reset a weather the new map does not list.
+
+## D16 ☐ A co-op guest flies the host's weather
+
+**Goal.** In a co-op career sortie or scenario the guest sees the host's weather, with nothing new
+sent.
+
+**Evidence (confidence: lead-only).** The decision rests on the guest deriving the weather from the
+contract seed or the scenario it already receives. The session did not read the co-op launch path.
+<TODO: read how a guest builds its spec, and whether a host's --weather= override reaches it>
+
+**Approach.** Confirm the derivation and add a test. If a host's flag override does not reach the
+guest, send the kind the way the overridden sky is sent, or report that it is not.
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** <TODO: the co-op suite asserting host and guest specs carry the same kind>
+
+**⚠ Traps.** The flash timer of A4 is per machine unless seeded from shared state; decide whether
+guests must see the same flashes.
+<TODO: ask the user whether co-op flashes must match>
+
+## D17 ☐ Look round and player documentation
+
+**Goal.** The user has judged every kind on every map that lists it, and the flag, the scenario
+field and the career's weather are documented for players.
+
+**Evidence (confidence: lead-only).** Look judgements are the user's. The flag belongs in
+`docs/cli.md` beside `--sky=`, and the scenario field in `docs/guides/scenario-editor.md`.
+
+**Approach.** Capture a montage per biome of its kinds at day, plus night for rain, storm and
+sandstorm, and one chapter under both graphics modes. Ask the user for a verdict per kind and tune
+the table. Update `docs/cli.md`, the scenario editor guide and `docs/generated-biomes.md` (a new
+biome's weather weights and dust colour).
+
+**Model recommendation.** <TODO: not settled in the session>
+
+**Verify.** The user's verdicts. `CheckDocEntries.ps1` passes on the `docs/cli.md` bullet.
+
+**⚠ Traps.** Do not park a kind on a metric; the montage and the user's answer close it. Collect any
+owed at-the-controls checks into one batch at the end.
