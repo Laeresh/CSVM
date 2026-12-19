@@ -204,6 +204,7 @@ public sealed class UpnpLeaseTests
     // The renewal runs on the door's own thread and outlives the board, since a launch stops the
     // board's steps. It stops before the unmap, so nothing renews after the port is given back.
     [Fact]
+    [Trait("Tier", "Release")]
     public void The_door_renews_a_finite_lease_on_its_own_thread_until_it_closes()
     {
         int asked = 0;
