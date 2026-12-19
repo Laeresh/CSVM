@@ -549,7 +549,7 @@ public static class VegetationModels
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{ClutterBuilder.RichFragmentLines}}{{(fogged ? ClutterBuilder.FogLines : "")}}
+        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;
             ALPHA_SCISSOR_THRESHOLD = 0.5;
         {{SceneBuilder.CoverageLines}}
