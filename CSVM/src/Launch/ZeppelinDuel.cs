@@ -73,7 +73,7 @@ internal sealed partial class ZeppelinDuel : Node
             string winner = deadA == deadB ? "draw" : deadA ? _duel.B : _duel.A;
             Finish(Invariant($"winner={winner} ttk={(deadA || deadB ? _time.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "-")} ")
                 + $"a_dead={deadA} b_dead={deadB} a_engines_dead={_zeppelins.EnginesDead(_nodes[0]!)} b_engines_dead={_zeppelins.EnginesDead(_nodes[1]!)} "
-                + Invariant($"a_health={HealthLeft(0):0.00} b_health={HealthLeft(1):0.00} a_gun_m={_reach[0]:0} b_gun_m={_reach[1]:0} ") + $"a_lost={_lost[0].Count} b_lost={_lost[1].Count} a_first={First(_lost[0])} b_first={First(_lost[1])}");
+                + Invariant($"a_health={HealthLeft(0):0.00} b_health={HealthLeft(1):0.00} a_gun_m={_reach[0]:0} b_gun_m={_reach[1]:0} a_bounced={_zeppelins.ArmorBlocked(_nodes[1]!)} b_bounced={_zeppelins.ArmorBlocked(_nodes[0]!)} ") + $"a_lost={_lost[0].Count} b_lost={_lost[1].Count} a_first={First(_lost[0])} b_first={First(_lost[1])}");
         }
     }
 

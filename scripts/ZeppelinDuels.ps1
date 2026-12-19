@@ -67,7 +67,7 @@ foreach ($pair in $Pairs) {
     Write-Host ("[{0}/{1}] {2}: winner {3}, ttk {4}, {5} s wall" -f $n, $Pairs.Count, $pair, $row["winner"], $row["ttk"], $wall)
 }
 
-$cols = "pair", "winner", "ttk", "t", "a_dead", "b_dead", "a_engines_dead", "b_engines_dead", "a_health", "b_health", "a_gun_m", "b_gun_m", "a_lost", "b_lost", "a_first", "b_first", "wall_s"
+$cols = "pair", "winner", "ttk", "t", "a_dead", "b_dead", "a_engines_dead", "b_engines_dead", "a_health", "b_health", "a_gun_m", "b_gun_m", "a_bounced", "b_bounced", "a_lost", "b_lost", "a_first", "b_first", "wall_s"
 $rows | Select-Object $cols | Export-Csv -Encoding utf8 (Join-Path $OutDir "duels.csv")
 $md = @("# Zeppelin duels, $RangeM m broadside pass, cap $CapS s", "", ("| " + ($cols -join " | ") + " |"), ("|" + ((1..$cols.Count | ForEach-Object { "---" }) -join "|") + "|"))
 foreach ($r in $rows) { $md += "| " + (($cols | ForEach-Object { "$($r.$_)" -replace '\|', '/' }) -join " | ") + " |" }

@@ -256,6 +256,9 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Whether this zeppelin's kill has fired (false for an unknown node).</summary>
     public bool IsDead(string node) => Find(node)?.Dead ?? false;
 
+    /// <summary>How many rounds the hull <paramref name="node"/>'s gas bag armor has stopped so far.</summary>
+    public int ArmorBlocked(string node) => Find(node)?.ArmorBlocked ?? 0;
+
     /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
     public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
 
@@ -709,6 +712,7 @@ public sealed partial class ZeppelinRuntime : Node
 
                 if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
                 {
+                    zep.ArmorBlocked++;
                     if (_gateLogged < 8)
                     {
                         _gateLogged++;
@@ -1580,6 +1584,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         // A surrendered hull refuses every hit until it is boarded (Unshield).
         public bool Shielded { get; set; }
+
+        /// <summary>Rounds its gas bags' armor grade stopped; the duel table reports it.</summary>
+        public int ArmorBlocked { get; set; }
 
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =
