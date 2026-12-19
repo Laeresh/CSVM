@@ -190,11 +190,12 @@ public class CareerSimulationTests
 
         // The sales by what was sold, read from the ledger's own notes.
         to.AppendLine("Of the sales");
-        foreach (var (name, prefix) in new[] { ("salvage", "salvage: "), ("zeppelins", "zeppelin "), ("treasure", "treasure") })
+        foreach (var (name, prefix) in new[] { ("salvage", "salvage: "), ("zeppelins", "zeppelin "), ("old hulls", "old zeppelin "), ("treasure", "treasure") })
         {
             Row("  " + name, r => r.Average(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith(prefix, StringComparison.Ordinal)).Sum(e => (double)e.Cash)));
         }
 
+        Row("Zeppelins kept", r => r.Average(c => c.Entries.Count(e => e.Note.StartsWith("old zeppelin ", StringComparison.Ordinal))), "N1");
         Row("  bill: fame", r => r.Average(c => c.Entries.Where(e => e.Note == CareerSimulation.BillNote + "fame").Sum(e => (double)e.Cash)));
 
         Row("Salvage / won", r => r.Sum(c => c.Entries.Where(e => e.Category == LedgerCategory.Sale && e.Note.StartsWith("salvage: ", StringComparison.Ordinal)).Sum(e => (double)e.Cash))

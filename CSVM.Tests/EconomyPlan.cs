@@ -24,6 +24,13 @@ public sealed record EconomyPlan
     /// <summary>Whether the gang starts as a Privateer, its letter signed.</summary>
     public bool Privateer { get; init; }
 
+    /// <summary>Whether the gang keeps a captured zeppelin of a dearer class than its own while its heat is under
+    /// <see cref="KeepUnderHeat"/>. It sells every other prize.</summary>
+    public bool KeepZeppelins { get; init; }
+
+    /// <summary>The heat a keeping gang stays under: the fee line leaves lawful ports open after the keep's heat.</summary>
+    public int KeepUnderHeat { get; init; } = Heat.FeeLine;
+
     /// <summary>What each point of fame adds to the weekly wages, as a share of them.</summary>
     public double FameWages { get; init; }
 

@@ -148,7 +148,7 @@ public static class CareerSimulation
             });
             signed ??= state.Marque.Patron != null ? state.Week : null;
             pools += state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe) ? 1 : 0;
-            taken += SettleSpoils(state, spending);
+            taken += SettleSpoils(state, spending, plan);
             // Raiders waiting bring the planes out of the shop, scratched as they are: a conceded fight costs a share of the cash.
             for (int i = 0; i < state.Planes.Count; i++)
             {
@@ -315,9 +315,12 @@ public static class CareerSimulation
             + (skill.Race.Third * state.Tunes.AirRacePurse(stake, 3)) - stake;
     }
 
-    // Takes the dearest salvage it may, keeping a plane the gang wants and selling the rest. It sells every prize, since
+    // Takes the dearest salvage it may, keeping a plane the gang wants and selling the rest. It settles every prize, since
     // a pending one refuses the next contract. Returns the planes taken, kept or sold.
-    private static int SettleSpoils(CareerState state, GangSpending spending)
+    // An original hull as big as the fight: the kept-class table turns it into a small, average, large or extra large class.
+    private static string SimHull(int threat) => threat switch { <= 2 => "piratezep", 3 => "multiplayer1zep", 4 => "cargozep1", _ => "dantezep" };
+
+    private static int SettleSpoils(CareerState state, GangSpending spending, EconomyPlan plan)
     {
         int planes = 0;
         for (int i = 0; i < state.Spoils.Salvage.Count;)
@@ -339,6 +342,19 @@ public static class CareerSimulation
         }
 
         state.Spoils.EndSalvage();
+
+        if (plan.KeepZeppelins && state.Spoils.ZeppelinPrizes.Count > 0 && state.Notoriety.Heat < plan.KeepUnderHeat
+            && state.Tunes.KeptZeppelinClasses.TryGetValue(state.Spoils.ZeppelinPrizes[0].Node, out var kept)
+            && state.Zeppelin.ClassPrice(kept) > state.Zeppelin.ClassPrice(state.Zeppelin.Class))
+        {
+            state.Spoils.KeepZeppelinPrize(0);
+        }
+
+        // Wrecked cells go to a shipyard moored at, else to the mechanic's queue.
+        if (state.Zeppelin.GasCellsWrecked && !state.Zeppelin.RepairGasCells())
+        {
+            state.Workshop.QueueGasCells();
+        }
 
         while (state.Spoils.SellFoundPlane(0) || state.Spoils.SettleZeppelinPrize(0, ransom: false) || state.Spoils.RansomCaptive(0))
         {
@@ -507,7 +523,7 @@ public static class CareerSimulation
         bool raid = contract.Job == JobType.CargoRaid;
         if (primary && (raid || (contract.Job == JobType.ZeppelinAssault && dice.Unit(draw++) < skill.CapturesZeppelin)))
         {
-            result.Prizes.Add(new CapturedPrize(raid ? PrizeKind.Transport : PrizeKind.Zeppelin, "sim", state.Tunes.PrizeZeppelinCaptives));
+            result.Prizes.Add(new CapturedPrize(raid ? PrizeKind.Transport : PrizeKind.Zeppelin, SimHull(contract.Threat), state.Tunes.PrizeZeppelinCaptives));
             foreach (var (goods, n) in raid ? Boarding.RaidCargo(contract.Seed, contract.Threat, state.Tunes) : Boarding.ZeppelinCargo(contract.Seed, state.Tunes))
             {
                 result.Crates[goods] = n;
