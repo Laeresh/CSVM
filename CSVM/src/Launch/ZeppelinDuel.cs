@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -32,6 +33,7 @@ internal sealed partial class ZeppelinDuel : Node
     private readonly Node3D?[] _hosts = new Node3D?[2];
     private readonly List<(float At, string Part)>[] _lost = { new(), new() };
     private readonly HashSet<DestructibleRegistry.Instance> _seen = new();
+    private readonly float[] _reach = new float[2];
     private float _time;
     private float _poll;
     private double _from;
@@ -71,7 +73,7 @@ internal sealed partial class ZeppelinDuel : Node
             string winner = deadA == deadB ? "draw" : deadA ? _duel.B : _duel.A;
             Finish(Invariant($"winner={winner} ttk={(deadA || deadB ? _time.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "-")} ")
                 + $"a_dead={deadA} b_dead={deadB} a_engines_dead={_zeppelins.EnginesDead(_nodes[0]!)} b_engines_dead={_zeppelins.EnginesDead(_nodes[1]!)} "
-                + Invariant($"a_health={HealthLeft(0):0.00} b_health={HealthLeft(1):0.00} ") + $"a_lost={_lost[0].Count} b_lost={_lost[1].Count} a_first={First(_lost[0])} b_first={First(_lost[1])}");
+                + Invariant($"a_health={HealthLeft(0):0.00} b_health={HealthLeft(1):0.00} a_gun_m={_reach[0]:0} b_gun_m={_reach[1]:0} ") + $"a_lost={_lost[0].Count} b_lost={_lost[1].Count} a_first={First(_lost[0])} b_first={First(_lost[1])}");
         }
     }
 
@@ -103,6 +105,13 @@ internal sealed partial class ZeppelinDuel : Node
             _zeppelins.SetTeam(_nodes[i]!, i == 0 ? AimAssist.PlayerTeam : Session.InstantAction.InstantActionRuntime.EnemyTeam);
             _zeppelins.SetCannonsEngaged(_nodes[i]!, true, "the duel");
             _zeppelins.WakeTurrets(_nodes[i]!, "the duel");
+
+            // How far the hull's guns see, since past it they never fire at the other hull.
+            var parts = new List<HullPart>();
+            _zeppelins.CollectHullParts(i, parts);
+            var reach = parts.Select(p => p.Source).OfType<TurretController>().Distinct().Select(t => t.Def.DetectionRange).ToList();
+            _reach[i] = reach.Count > 0 ? reach.Max() : 0f;
+            Log.Info("world", $"duel: {_nodes[i]} has {reach.Count} gun turret(s), detection range {(reach.Count > 0 ? $"{reach.Min():0}-{reach.Max():0}" : "-")} m");
         }
     }
 

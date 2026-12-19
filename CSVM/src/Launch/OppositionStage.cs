@@ -48,8 +48,8 @@ internal sealed class OppositionStage
     // AiModeMachine's decoded attack range, so an --ai= sortie engages without a dead approach.
     private const float SquadronRingRadiusM = 1000f;
 
-    // How far each duel hull's straight route runs, metres: farther than a capped duel flies.
-    private const float DuelRouteM = 20000f;
+    // How far a duel hull's loop steps aside to turn back, metres: about a hull's turning circle. TUNE.
+    private const float DuelTurnM = 800f;
 
     // How many of a --zeppelin= hull's planes fly at once from each hangar bay.
     private const int FlaggedBayMaxActive = 2;
@@ -401,7 +401,7 @@ internal sealed class OppositionStage
 
     /// <summary><c>--zeppelin-duel=</c>'s two hulls for <see cref="BuildZeppelins"/>, the first on the player's team, the second on the
     /// enemy's, each the other's broadside target. They fly level at P1's height on parallel courses in opposite directions,
-    /// the range apart, each starting the range short of abeam. Null where the launch asks for no duel or a hull cannot be built.</summary>
+    /// the range apart, each starting the range short of abeam. Each runs on the range past abeam, turns back and passes again. Null where the launch asks for no duel or a hull cannot be built.</summary>
     public IReadOnlyList<CareerHull>? DuelHulls(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals)
     {
         if (_in.Spec.World.ZeppelinDuel is not { } duel || _in.World is not { } world || rigs.Count == 0 || rigs[0].Controller is not { } lead)
@@ -461,8 +461,10 @@ internal sealed class OppositionStage
             {
                 Id = 1000 + i,
                 Name = def.Net,
-                Nodes = new[] { new AiNetNode(start, Array.Empty<float>()), new AiNetNode(start + (dir * DuelRouteM), Array.Empty<float>()) },
-                Edges = new[] { (0, 1) },
+                // A loop run past abeam by the range, both turning back to the same side, so every pass is the range apart.
+                Nodes = new[] { start, start + (dir * 2f * duel.RangeM), start + (dir * 2f * duel.RangeM) - (ahead * DuelTurnM), start - (ahead * DuelTurnM) }
+                    .Select(at => new AiNetNode(at, Array.Empty<float>())).ToArray(),
+                Edges = new[] { (0, 1), (1, 2), (2, 3), (3, 0) },
                 Volumes = AiVolumeSet.None,
             };
             hulls.Add(new CareerHull(def, i == 0 ? AimAssist.PlayerTeam : Session.InstantAction.InstantActionRuntime.EnemyTeam, null, route));
