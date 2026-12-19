@@ -886,6 +886,8 @@
   "node aagun3",
   "node aagun4",
   "node crane_trapeze",
+  "node crane_trapeze_door_l",
+  "node crane_trapeze_door_r",
   "node envelope0",
   "node envelope1",
   "node envelope2",
