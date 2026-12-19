@@ -631,6 +631,10 @@ OUTRIGGER = 11.5         # the platform's middle out from the nacelle's, so a gu
 OUTRIGGER_TURRET = 0.6   # its turret's size, a share of the kit's
 OUTRIGGER_DECK = 2.7     # the platform's radius
 OUTRIGGER_FLOOR = 0.8    # the platform's underside under its deck, where a ball turret hangs
+BRACKET_RAILS = 1.05     # how far short of a bracket gangway's end its rails stop, inboard of the socket's foot
+# A bracket gangway's last stretch about its ball's foot in the turret's frame: half its width, its top and its
+# underside over the axis, and its end out from the foot. The gangway runs 0.4 m over the ball's axis.
+BRACKET_DECK = (1.33, 0.67, 0.42, 1.4)
 
 
 def outrigger_at(at, side):
@@ -638,17 +642,20 @@ def outrigger_at(at, side):
     return V(at) + V((side * OUTRIGGER, 0.0, 0.0))
 
 
-def outrigger_walk(m, at, side, w):
-    """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side."""
+def outrigger_walk(m, at, side, w, reach=None):
+    """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side.
+    With reach the gangway runs on to reach out past the platform's middle and no platform stands; its rails stop
+    BRACKET_RAILS short of its end, out of the reach of a ball's guns."""
     x, y, z = at
     px = x + side * OUTRIGGER
-    a, b = x + side * 3.6 * w, px - side * (OUTRIGGER_DECK - 0.3)
+    a, b = x + side * 3.6 * w, px + side * reach if reach else px - side * (OUTRIGGER_DECK - 0.3)
+    r = b - side * BRACKET_RAILS if reach else b
     lo = lambda t: y - 0.3 - 1.9 * (1.0 - t)
     for q, k, o in (([(a, y, z - 0.8), (b, y, z - 0.8), (b, y, z + 0.8), (a, y, z + 0.8)], DE, UP), ([(a, y - 0.15, z - 0.8), (b, y - 0.15, z - 0.8), (b, y - 0.15, z + 0.8), (a, y - 0.15, z + 0.8)], FS, -UP)):
         poly(m, q, k, o)
     n = 7
     for s in (-0.8, 0.8):
-        rail(m, (a, y, z + s), (b, y, z + s), FS, step=1.2)
+        rail(m, (a, y, z + s), (r, y, z + s), FS, step=1.2)
         beam(m, (a, y - 0.1, z + s), (b, y - 0.1, z + s), FS, 0.16)
     # One deep keel truss under the deck's middle, shallow at the platform.
     beam(m, (a, lo(0.0), z), (b, lo(1.0), z), FS, 0.2)
@@ -659,6 +666,8 @@ def outrigger_walk(m, at, side, w):
     # The doorway in the nacelle's side the gangway starts at.
     K.obox(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.65, 0.65, 0, 1.9, -2.0 * w, 0.35, PL)
     K.face_on(m, (x + side * 4.0 * w, y, z), (side, 0, 0), -0.45, 0.45, 0.0, 1.7, DK, lift=0.37)
+    if reach:
+        return
     A.frustum(m, px, z, 1.5, OUTRIGGER_DECK, y - OUTRIGGER_FLOOR, y, 12, FS, top=DE)
     poly(m, [(px + 1.5 * math.cos(math.pi * i / 6), y - OUTRIGGER_FLOOR, z + 1.5 * math.sin(math.pi * i / 6)) for i in range(12)], FS, -UP)
 
@@ -1106,17 +1115,19 @@ def design_of(t, base):
 
 def socket_base(m, kind):
     """The fixed base an outrigger's ball socket stands in, about the socket's foot in the turret's frame: its axis up
-    out of the platform's rim, the platform's deck toward +Z. bracket: girder arms off the deck's rim and its underside
-    to a ring; drum: an armoured drum the platform runs out into; sponson: a round bay of the deck carrying a flush ring."""
+    out of the platform's rim, the platform's deck toward +Z. bracket: a ring held past the end of a gangway
+    (BRACKET_DECK) by girder arms off its edges and underside, the upper pair a handhold; drum: an armoured drum the platform runs out into; sponson: a round bay of the deck carrying a flush ring."""
     b = SOCKET[0]
     if kind == "bracket":
+        hw, top, under, _ = BRACKET_DECK
         A.frustum(m, 0.0, 0.0, 1.55, 1.45, b - 0.45, b, 16, ST, top=ST)
         for s in (-1, 1):
-            beam(m, (s * 1.7, -0.4, 0.55), (s * 1.0, b - 0.25, 1.05), FG, 0.32)
-            beam(m, (s * 1.3, -1.2, -0.6), (s * 1.0, b - 0.25, -1.05), FG, 0.32)
-            beam(m, (s * 1.7, -0.4, 0.55), (s * 1.0, b - 0.25, -1.05), CA, 0.14)
+            beam(m, (s * hw, -0.6, top), (s * 1.0, b - 0.25, 1.05), FG, 0.26)
+            beam(m, (s * hw, -2.2, under), (s * 1.0, b - 0.25, -1.05), FG, 0.32)
+            beam(m, (s * hw, -0.6, under), (s * 1.0, b - 0.25, -1.05), CA, 0.14)
+            beam(m, (s * hw, -2.2, under), (s * hw, -0.6, under), FG, 0.22)
             beam(m, (s * 1.0, b - 0.25, 1.05), (s * 1.0, b - 0.25, -1.05), FG, 0.22)
-        beam(m, (0.0, -1.0, 0.0), (0.0, b - 0.4, 0.0), FS, 0.7)
+        beam(m, (0.0, -2.2, under), (0.0, b - 0.4, -0.9), FS, 0.5)
     elif kind == "drum":
         A.frustum(m, 0.0, 0.0, 1.75, 1.75, -1.6, b - 0.2, 16, FP)
         A.frustum(m, 0.0, 0.0, 1.95, 1.85, b - 0.2, b, 16, ST, top=ST)
@@ -1140,7 +1151,7 @@ def keep_out(design):
         if base == "":
             cyls += [(-0.3, 0.3, 0.0, 1.9), (0.3, b, 0.0, 1.0)]
         elif base == "bracket":
-            cyls += [(-1.2, b, 0.0, 2.0)]
+            cyls += [(-2.2, b, 0.0, 2.0)]
         elif base == "drum":
             cyls += [(-1.6, b, 0.0, 1.95)]
         else:
@@ -1229,6 +1240,10 @@ def check_clear(design, pitch):
         gunner_ball(yoke, Mesh(), 1, MUZZLE[False], kind == "")
         if kind:
             socket_base(base, kind)
+        if kind == "bracket":
+            hw, top, under, end = BRACKET_DECK
+            for zz in (top, under):
+                poly(base, [(-hw, -4.0, zz), (hw, -4.0, zz), (hw, end, zz), (-hw, end, zz)], FS)
     else:
         turret_seat(base, V((0.0, 0.0, 0.0)), r=SEAT)
     tris, turning = ([[V(pts[0]), V(pts[k]), V(pts[k + 1])] for pts, _, _ in m.faces for k in range(1, len(pts) - 1)] for m in (base, yoke))

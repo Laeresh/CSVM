@@ -93,7 +93,7 @@ NOSES = {"round": 0.5, "fair": 0.75, "pointed": 1.0}
 MOUNTS = ("top", "ball")
 BALL_PLACES = ("engine", "outrigger", "tail")
 BALL_TAIL = 0.6                     # a stern ball's socket foot inside the stern's point
-OUTRIGGER_BASE = "drum"             # the base an outrigger's ball socket stands in (zeppelin_kit.socket_base)
+OUTRIGGER_BASE = "bracket"          # the base an outrigger's ball socket stands in (zeppelin_kit.socket_base)
 OUTRIGGER_SOCKET = (2.2, -0.4, 0.0)  # an outrigger ball's socket foot off the platform's middle, outboard, in its rim
 # A floor door's leaf names after its stem, in the order of the kit's GALLERY_FLOOR: starboard, then port.
 DOOR_LEAVES = ("_door_r", "_door_l")
@@ -900,9 +900,12 @@ def build(ship):
             walked += 1
             size = Z.OUTRIGGER_TURRET
             seat = Z.sized(seat, at, (size, size))
-            Z.outrigger_walk(near, ship.engine_at(side, n), side, Z.ENGINE_SIZES[ship.engine_size(n)][0])
-        K.put(near, seat)
         design = Z.design_of(t, OUTRIGGER_BASE)
+        if t["place"] == "outrigger":
+            # A bracket's gangway runs on under its ring in place of the platform (zeppelin_kit.BRACKET_DECK).
+            reach = OUTRIGGER_SOCKET[0] + Z.BRACKET_DECK[3] * size if design.endswith("_bracket") else None
+            Z.outrigger_walk(near, ship.engine_at(side, n), side, Z.ENGINE_SIZES[ship.engine_size(n)][0], reach)
+        K.put(near, seat)
         if design not in Z.DESIGNS:
             refuse(ship.name + ".json", "journal.turrets", "%s's part %r is no kit design (one of %s)" % (name, design, ", ".join(Z.DESIGNS)))
         placed.append((name, Z.part_id(design, size), frame, foot_at, design))

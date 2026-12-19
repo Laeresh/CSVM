@@ -123,7 +123,7 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | Place | On the model |
 |---|---|
 | `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
-| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret sits in a socket at the platform's outer tip instead, its axis outboard, the socket standing in a banded steel drum off the platform's rim |
+| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret takes no platform: the gangway runs on to within 0.1 m of its socket's ring, and girder arms off the gangway's edges and underside hold the ring and ball out past its end, the upper pair a handhold, its axis outboard 0.4 m under the gangway's deck (`socket_base`'s bracket, `BRACKET_DECK`). The kit's drum and sponson bases stand off a platform instead |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
 | `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point. A ball turret sits in a socket at the stern's point instead, its foot 0.6 m inside it and its axis astern, with no housing (Liberty) |
@@ -148,7 +148,7 @@ fork down to the cone it cannot fire into. A dead one leaves the whole ball burn
 (`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
 part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
 `gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
-stands in (`socket_base`), and `nacelle_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
+stands in (`socket_base`; bracket is the default), and `nacelle_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
 model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
 mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
 `GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
