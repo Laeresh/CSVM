@@ -100,7 +100,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, sound
 
-8. ☐ CC0 rain, wind and thunder candidates, picked by ear
+8. ◐ CC0 rain, wind and thunder candidates, picked by ear
 9. ☐ The rain loop, the wind loop and thunder after each flash
 
 ### Wave C, career
@@ -319,7 +319,16 @@ stays night under every overlay.
 
 # Wave B, sound
 
-## B8 ☐ CC0 rain, wind and thunder candidates, picked by ear
+## B8 ◐ CC0 rain, wind and thunder candidates, picked by ear
+
+**Gathered, pick owed.** Five rain, five wind and ten thunder candidates sit in
+`Z:\CSVM\tmp\weather-sounds\` (git-ignored) with `CANDIDATES.md` beside them. All are from
+freesound.org and each sound's own page states Creative Commons 0. The saved files are 128 kbps
+preview MP3s for audition only: a freesound original needs a login, so the user downloads the
+originals of the picks. Nobody has listened to any of them. A shipped sound is a `.bin`-suffixed
+file under `CSVM/data/sounds/` (the export presets include `data/*.bin`, and the suffix keeps
+Godot's importer off it) with its credit in `CSVM/data/sounds/credits.txt`, in the format the
+zeppelin crash sound's entry uses.
 
 **Goal.** The user has picked one rain loop, one wind loop and a few thunder claps, all CC0, and the
 files and their sources are recorded.
@@ -329,8 +338,7 @@ files and their sources are recorded.
 are CC0 only, never CC BY (the user's standing rule for the explosion pack).
 
 **Approach.** Search for CC0 candidates, a few per sound. Hand them to the user to audition, and
-keep the picks. Record each pick's source and licence where the repo records shipped sound credits.
-<TODO: where shipped CC0 sounds and their credits live in the repo>
+keep the picks. Record each pick's source and licence in `CSVM/data/sounds/credits.txt`.
 
 **Model recommendation.** <TODO: not settled in the session>
 
@@ -344,9 +352,13 @@ like. The loops must loop without a seam.
 **Goal.** Rain is heard while it falls, wind is heard in a storm and a sandstorm, and each lightning
 flash is followed by a thunder clap after a delay.
 
-**Evidence (confidence: lead-only).** A4 publishes the flash times. The session read none of the
-audio code.
-<TODO: read how a looping ambient sound is played and mixed against the engine>
+**Evidence (confidence: lead-only).** A4 publishes the flash times. The own-plane loops are
+non-positional `AudioStreamPlayer`s on the Effects bus, built by `FlightAudio.MakeLoop` and driven
+each frame by `UpdateLoop` (`CSVM/src/Flight/Audio/FlightAudio.cs`). The one shipped sound loads
+through `WorldSounds.AddShipped` (`CSVM/src/Mech3/WorldSounds.cs` line 186), which wraps the bytes
+in an `AudioStreamMP3` with no loop flag and takes MP3 only. The sound-pack path reads WAV and Ogg,
+and its WAV parser refuses more than two channels. So a shipped loop needs either the MP3's loop
+flag set or a shipped Ogg path, and a four-channel or FLAC original is converted before it ships.
 
 **Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
 Schedule a clap after each flash with a seeded delay. The thunder is not positional.
