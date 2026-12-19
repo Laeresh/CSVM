@@ -131,8 +131,9 @@ public sealed class Zeppelin
     /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
     public int CrewQuartersCap => AtLevel(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
 
-    /// <summary>The weekly upkeep: the tunes' base and their share per module level above 1.</summary>
-    public int WeeklyUpkeep => Tunes.WeeklyUpkeep + (Tunes.UpkeepPerModuleLevel * LevelsAboveFirst);
+    /// <summary>The weekly upkeep: the tunes' share of the class's price, and their amount per module level above 1.</summary>
+    public int WeeklyUpkeep => (int)Math.Round(ClassPrice(Class) * Tunes.ZeppelinUpkeepShare, MidpointRounding.AwayFromZero)
+        + (Tunes.UpkeepPerModuleLevel * LevelsAboveFirst);
 
     /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
     public double TravelDaysFactor =>

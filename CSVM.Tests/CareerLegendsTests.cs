@@ -228,7 +228,8 @@ public class CareerLegendsTests
     [Fact]
     public void DuringAnAct_ContractsAndTripsOutOfItsRegionAreRefused()
     {
-        var gang = Running(CareerTunes.Quiet);
+        // Enough cash that three weeks' bills leave the fuel for Waimea.
+        var gang = Running(CareerTunes.Quiet with { StartingCash = 20_000 });
         Assert.Null(gang.Jobs.Accept(gang.Voyage.Board.Offers[0].Id));
         Assert.Equal("The act keeps the zeppelin in Hawaii", gang.Voyage.TripQuote("neah-bay").Refusal);
         Assert.Null(gang.Voyage.TripQuote("waimea").Refusal);

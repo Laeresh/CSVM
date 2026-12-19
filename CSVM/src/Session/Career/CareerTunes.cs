@@ -293,8 +293,8 @@ public sealed record CareerTunes
     /// between salvos falls to 5 s.</summary>
     public float RocketOrderRefireShare { get; init; } = 0.25f;
 
-    /// <summary>The zeppelin's weekly upkeep with every module at level 1.</summary>
-    public int WeeklyUpkeep { get; init; } = 500;
+    /// <summary>TUNE. The zeppelin's weekly upkeep with every module at level 1, as a share of its class's shipyard price.</summary>
+    public double ZeppelinUpkeepShare { get; init; } = 0.02;
 
     /// <summary>The upkeep each module level above 1 adds a week (zeppelin-travel decision 11).</summary>
     public int UpkeepPerModuleLevel { get; init; } = 150;
@@ -1711,7 +1711,6 @@ public sealed record CareerTunes
             HeatDecayPerWeek = options.Position == StartingPosition.Privateer ? HeatDecayPerWeek * PrivateerHeatDecayFactor : HeatDecayPerWeek,
             FeeScale = fees,
             CostScale = costs,
-            WeeklyUpkeep = Cost(WeeklyUpkeep),
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
             ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),

@@ -22,7 +22,7 @@ public class CareerZeppelinTests
         var state = Gang();
 
         Assert.All(Enum.GetValues<ZeppelinModule>(), m => Assert.Equal(1, state.Zeppelin.Level(m)));
-        Assert.Equal(500, state.Zeppelin.WeeklyUpkeep);
+        Assert.Equal(800, state.Zeppelin.WeeklyUpkeep);
         Assert.Equal((3, 6), (state.Zeppelin.HangarDeckCap, state.Zeppelin.CrewQuartersCap));
         Assert.Equal((1.0, 1.0, 1.0, 1.0), (state.Zeppelin.TravelDaysFactor, state.Zeppelin.FuelPerDayFactor, state.Zeppelin.GunDeckFactor, state.Zeppelin.GasCellsHullFactor));
         Assert.False(state.Zeppelin.InYard);
@@ -73,16 +73,26 @@ public class CareerZeppelinTests
     }
 
     [Fact]
+    public void TheUpkeep_IsTwoPercentOfTheClassesPrice()
+    {
+        var state = Gang();
+        string big = Zeppelin.ClassesForSale[^1];
+        state.Zeppelin.Class = big;
+        Assert.Equal((int)Math.Round(state.Zeppelin.ClassPrice(big) * 0.02, MidpointRounding.AwayFromZero), state.Zeppelin.WeeklyUpkeep);
+        Assert.True(state.Zeppelin.WeeklyUpkeep > 800);
+    }
+
+    [Fact]
     public void TheUpkeep_AddsItsShare_PerLevelAboveOne_OnPayday()
     {
         var state = Gang(cash: 100_000);
         state.Zeppelin.SetLevel(ZeppelinModule.Engines, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
-        Assert.Equal(500 + (3 * 150), state.Zeppelin.WeeklyUpkeep);
+        Assert.Equal(800 + (3 * 150), state.Zeppelin.WeeklyUpkeep);
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Equal(-950, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Upkeep && e.Note.Length == 0).Cash);
+        Assert.Equal(-1250, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Upkeep && e.Note.Length == 0).Cash);
         int planes = state.Planes.Sum(p => (int)Math.Round(p.WholeValue * 0.01, MidpointRounding.AwayFromZero));
         Assert.Equal((planes, -planes), (state.PlaneUpkeep, state.Ledger.Entries.Single(e => e.Note == "2 planes").Cash));
         Assert.True(planes > 0);
@@ -199,7 +209,7 @@ public class CareerZeppelinTests
         json["version"] = 2;
         var two = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.All(Enum.GetValues<ZeppelinModule>(), m => Assert.Equal(1, two.Zeppelin.Level(m)));
-        Assert.Equal(500, two.Zeppelin.WeeklyUpkeep);
+        Assert.Equal(800, two.Zeppelin.WeeklyUpkeep);
     }
 
     [Fact]

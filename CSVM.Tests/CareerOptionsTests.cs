@@ -47,8 +47,8 @@ public class CareerOptionsTests
         var d = CareerTunes.Default;
         var t = d.For(CareerOptions.Default);
         Assert.Equal((d.StartingCash, d.StartingDebt, d.HeatDecayPerWeek, 1.0, 1.0), (t.StartingCash, t.StartingDebt, t.HeatDecayPerWeek, t.FeeScale, t.CostScale));
-        Assert.Equal((d.WeeklyUpkeep, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.LawFeePerHeat),
-            (t.WeeklyUpkeep, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.LawFeePerHeat));
+        Assert.Equal((d.ZeppelinUpkeepShare, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.LawFeePerHeat),
+            (t.ZeppelinUpkeepShare, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.LawFeePerHeat));
         Assert.Equal(d.UpgradeCosts, t.UpgradeCosts);
         Assert.Equal((d.BailedInjuryOdds, d.BailedHeavyInjuryOdds, d.RodeDownInjuryOdds, d.RodeDownHeavyInjuryOdds),
             (t.BailedInjuryOdds, t.BailedHeavyInjuryOdds, t.RodeDownInjuryOdds, t.RodeDownHeavyInjuryOdds));
@@ -122,7 +122,7 @@ public class CareerOptionsTests
         Assert.InRange(generous.Workshop.ShopQuote(0).Cost, (bill * 0.8) - fixes, (bill * 0.8) + fixes);
         Assert.InRange(harsh.Workshop.ShopQuote(0).Cost, (bill * 1.25) - fixes, (bill * 1.25) + fixes);
 
-        Assert.Equal((500, 400, 625), (standard.Zeppelin.WeeklyUpkeep, generous.Zeppelin.WeeklyUpkeep, harsh.Zeppelin.WeeklyUpkeep));
+        Assert.Equal((800, 640, 1000), (standard.Zeppelin.WeeklyUpkeep, generous.Zeppelin.WeeklyUpkeep, harsh.Zeppelin.WeeklyUpkeep));
         Assert.Equal((6000, 25000), (harsh.Ledger.Cash, harsh.Ledger.Debt));
     }
 

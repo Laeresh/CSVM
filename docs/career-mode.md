@@ -308,7 +308,7 @@ week:
 | Repairs | per day of work | per armour unit restored, per destroyed part replaced |
 | Fuel | per travel day | scales with the zeppelin's engines and hull size |
 | Wages | weekly | each crew member's wage |
-| Zeppelin upkeep | weekly | scales with the number and level of modules |
+| Zeppelin upkeep | weekly | by the class's price and the modules' levels |
 | Plane upkeep | weekly | each plane aboard, flown or not, by its price |
 | Provisions | weekly in port | the rations the hold lacks, at the port's grain price |
 | Mooring fee | weekly | per port, waived at an owned haven |
@@ -1498,7 +1498,7 @@ hundred weeks) and then at the controls.
 | Level | levels 1 to 8 cost 30, 40, 60, 80, 110, 150, 200, 260 experience, each later one 260; each gives 2 stat points, spent one at a time on the stats of the player's choice; 9 is a stat's cap |
 | Wingman stats | each tabletop stat sets its original stat; DareDevil, StunRecovery and Talker rolled once in 3 to 7; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
-| Zeppelin upkeep | $500 a week, plus $150 per module level |
+| Zeppelin upkeep | 2 % of the class's shipyard price a week ($800 for the starting Echo), plus $150 per module level |
 | Plane upkeep | 1 % of the plane's whole price a week, shown on the hangar and aircraft pages; the zeppelin page shows the total |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | at the yard's price $5 per armour unit restored, half the part price for a damaged part; three armour units a work hour, three hours a gun, eight an engine; a Careful last pilot pays 80 % |
