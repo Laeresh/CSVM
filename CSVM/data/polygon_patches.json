@@ -5,6 +5,9 @@
     { "node": "a8", "polygon": 0, "texture": "gantry_tracks2.tif", "priority": 1, "_why": "rail under terpat03 polys 37, 38" },
     { "node": "a8", "polygon": 62, "texture": "arcroad01.tif", "priority": 1, "_why": "ring road under grass1 polys 66, 67" }
   ],
+  "C3": [
+    { "node": "g28634", "polygon": 4, "texture": "gravelroad.tif", "priority": 1, "_why": "road from the rope bridge to the tunnel under cliff1_toptrans: g28874 poly 34, ter_poly poly 22 (#650)" }
+  ],
   "planes": [
     { "node": "g789", "polygon": 8, "texture": "dev_wing.tif", "uv": { "25": [0.48046875, 0.7109375], "26": [0.5078125, 0.265625] }, "_why": "Devastator lower left wing, top: the outer panel's root corners (vertices 73, 80) take the inner panel's UVs there (poly 4), as the right wing's do, so the white line runs on (#318)" }
   ]
