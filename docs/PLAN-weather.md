@@ -90,7 +90,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the overlay and its looks
 
-1. ☐ The weather kinds table, the overlay on a base sky, and `--weather=`
+1. ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
 2. ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
 3. ☐ Rain
 4. ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
@@ -139,7 +139,40 @@ in parallel worktrees without a stated file boundary. C10 to C13 all edit `Contr
 
 # Wave A, the overlay and its looks
 
-## A1 ☐ The weather kinds table, the overlay on a base sky, and `--weather=`
+## A1 ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
+
+**Landed.** The kinds are `BiomeProfile.WeatherKind` (`CSVM/src/Mech3/BiomeProfile.cs`): `Authored`, `Clear`,
+`Light`, `Medium`, `Heavy`, `Rain`, `Storm`, `Sandstorm`, spelled lower case in files and the flag (`KindNamed`,
+`NameOf`). `ChapterKinds` is a chapter's set, `authored` first. Each biome profile's `sky.weather` weighs its kinds
+with decision 7's start values, and `sky.dust_colour` is the sandstorm's dust (plains and desert; null on the wet
+biomes). `CSVM/data/weather_kinds.json` holds one flat record per kind but `authored`, parsed into
+`WeatherState.Overlay` (`CSVM/src/Effects/Weather.cs`): `cover`, `fog_range`, `fog_altitude`, `sun`, `ambient`,
+`wind` and `sun_tint` are factors on the flown sky, `rain`, `lightning` and `grit` are amounts (0 none), and `dust`
+says a day zone's fog takes the biome's dust colour. A key left out keeps the sky, so `light` is `{}`, and `Parse`
+refuses a table where it is not the identity. `WeatherState.ApplyOverlay` lays a record over every zone and the
+wind and records `Kind` and `Overlaid`. The one application point is `WeatherRig.LoadWeather`
+(`CSVM/src/Session/World/WeatherRig.cs`), right after `SetNight`: every zone apply, fog write, dome and the wind
+built after it read the overlaid state, and `WeatherRig` is otherwise unchanged. The spec carries
+`WorldSpec.WeatherAsked` (`--weather=`), `WorldSpec.WeatherKinds` (the map's offered set: the profile's on a
+biome, `ChapterKinds` on a chapter, none in the campaign, on `--stage=empty` or a biome with no own sky) and
+`WorldSpec.Weather`, the kind flown (`CSVM/src/Spec/WorldSpec.cs`). A kind the map lacks is a spec warning and the
+default flies. Because both paths of `SkyStage` go through `LoadWeather`, the overlay already applies to a chapter
+named with `--weather=`; A7 owns its zones, its whiteout band and `FOG_STATE`. Values are TUNE first guesses.
+The night trap is closed by construction: the overlay never touches `Night` or `Moonlit` and never darkens a fog
+colour, and the dust colour is laid only on a zone not marked night. The readers that decide night are
+`WeatherRig.IsNightZone`/`IsNightSky` (the `Night` mark, else `Moonlit`, else sRGB fog luminance under 0.25) and the
+shaders' `csky_night_fog` (linear fog luminance under 0.0508, in `csky_atmosphere.gdshaderinc`, read by
+`SceneBuilder`, `CityModels` and `FogVolumeClutter`); `WeatherOverlayTests.ADimmingKindNeverMovesNight` pins both
+for heavy, rain and storm by day and by night and for the sandstorm. Tests: `CSVM.Tests/WeatherOverlayTests.cs`.
+
+**Verified.** The complete battery on the merged plan tree is green: 11385 unit tests passed, 612 engine
+suites passed with engine errors clean, and all 13 goldens are hash-identical against baseline `ec5062557`, which
+is the proof that a launch naming no weather is unchanged. The release tier (17 further shots and its suites) did
+not run. Three captures of plains at day (none, heavy, sandstorm) show the fog, light and dust applied; they show
+neither cloud cover, which is A2's, nor the climb out of the dust layer. No in-engine test flies `--weather=` on a
+chapter; that is A7's.
+
+**Original approach (kept for reference).**
 
 **Goal.** A generated stage launched with `--weather=<kind>` flies its time's sky with that kind's
 factors applied, and a launch without the flag is unchanged. A kind the map does not list is
@@ -153,8 +186,8 @@ zone's `FOG_COLOR`, `FOG_RANGES`, `FOG_ALTITUDE` and `SUNLIGHT_*` keys
 (`CSVM/src/Session/World/BiomeSky.cs`), and the chosen state rides the spec as `World.SkyState` and
 `World.SkyTime` (`CSVM/src/Spec/WorldSpec.cs`). `--sky=<state>` is the existing flag of the same
 shape (`docs/cli.md` line 169). The session did not read how `WeatherState`'s values reach the fog
-and the light, so where the factors are applied is open.
-<TODO: read WeatherState and WeatherRig to name the one place the factors multiply in>
+and the light, so where the factors are applied is open. Settled: `WeatherRig.LoadWeather`, after `SetNight`
+(see Landed).
 
 **Approach.** Add the kind to the world spec beside the sky state. Add one shared data file of seven
 records, each a set of factors on the base sky: cloud cover, fog range scale, sun and ambient scale,
@@ -162,13 +195,13 @@ rainfall, wind, and for the sandstorm a dust layer. Light cloud is the identity 
 profile lists the kinds it has (the weights of C10 are that list). Apply the record to the loaded
 `WeatherState` once, so `WeatherRig` runs unchanged. Add `--weather=<kind>`, parsed and reported the
 way `--sky=` is. This item lands the table, the spec field, the flag and the fog and light factors;
-A2 to A5 fill in each kind's cloud, rain and dust.
-<TODO: the data file's name and place>
+A2 to A5 fill in each kind's cloud, rain and dust. Settled: `CSVM/data/weather_kinds.json`.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: the suite that pins "no weather named equals today's sky", and a targeted capture
-per kind>
+**Verify.** `WeatherOverlayTests.LightCloudChangesNothing` pins the identity on every biome sky; the goldens-only
+pass pins that no named weather moves no shot. The capture pair is plains day with and without `--weather=sandstorm`;
+a capture per kind is A2 to A5's.
 
 **⚠ Traps.** `WeatherRig.IsNightZone` reads a dark fog colour as night (#639), so a kind that
 darkens the fog by day would light as night. Night comes from the sky's time
@@ -189,6 +222,9 @@ once per biome from three presets (`VolumetricClouds.cs` line 1238:
 needs its own tune. The slab draws under Enhanced alone (`VolumetricClouds.cs` lines 14 and 294 to
 322). The session did not read how the cover value reaches the raymarch or the ground shadow.
 <TODO: trace the cover from the cloud-shadows file to the slab and the terrain shadow>
+Wiring contract (A1): the cover factor is `WeatherRig.Mission.Overlaid.Cover` (0 clear, 1 light, a TUNE above 1
+for medium and heavy), and the kind is `WeatherState.Kind`, both set in `WeatherRig.LoadWeather` before the domes
+build; `spec.World.Weather` holds the same kind before any rig exists.
 
 **Approach.** Let the weather record set the cover and pick the tune, in place of the one tune per
 biome. Clear sets the cover to zero and draws no layer. Heavy uses the deck path. The ground shadow
@@ -212,6 +248,10 @@ time of day.
 generated biome's weather file authors precipitation today. The session did not read
 `Precipitation.cs` beyond confirming it plays no sound.
 <TODO: read ParsePrecip and Precipitation for the keys a rain record must supply>
+Wiring contract (A1): rainfall is `WeatherState.Overlaid.Rain` (0 none, 1 a storm's), already on the state when
+`SetupWhiteoutAndPrecip` builds `Precipitation.Create(_weather.Precip, ...)`; the overlay leaves `Precip` null, so a
+rain record's precipitation block is A3's to synthesise there or in `ApplyOverlay`. The fog range and light factors
+are already applied.
 
 **Approach.** The rain record supplies the precipitation block a weather file would author, plus
 heavy's cloud cover and a shorter fog range. Reuse the existing precipitation field unchanged.
@@ -233,6 +273,9 @@ tune and line 1238 picks it from a `Storm` flag. No lightning or thunder exists 
 `CSVM/src` (a search for both words finds only a plane name table). The world wind is authored per
 weather file in the `WIND` block and moves smoke, not aircraft (`CSVM/src/Effects/WorldWind.cs`).
 <TODO: read who sets VolumetricClouds.Storm today>
+Wiring contract (A1): flashes a minute are `WeatherState.Overlaid.Lightning`; the wind factor is already in
+`WindStatic` and `WindRandomMaxSpeed` before `LoadWeather` builds the `WorldWind`. A darker storm must not darken a
+day zone's fog colour below the night tests (`ADimmingKindNeverMovesNight`).
 
 **Approach.** The storm record selects `StormPreset`, a heavier rain block and a stronger `WIND`.
 Add a flash: a short rise in the sky's and the cloud's light on a seeded timer. The flash publishes
@@ -259,6 +302,9 @@ field with its wind drift (`Precipitation.cs`, `WIND_DIR` and `WIND_VEL` per
 particle code.
 <TODO: read how FOG_ALTITUDE thins the fog, and whether the precipitation field can draw near-level
 streaks>
+Wiring contract (A1): the dust layer is already on every zone after `LoadWeather`: fog range x`fog_range`,
+`FogLow`/`FogHigh` x`fog_altitude` (the layer's top, C14's ceiling, is the zone's `FogHigh`), sun x`sun` tinted by
+`sun_tint`, and a day zone's fog colour the profile's `sky.dust_colour`. Grit is `WeatherState.Overlaid.Grit`.
 
 **Approach.** The sandstorm record sets a short fog range, a low fog altitude band, the biome's dust
 colour, a dimmed and warmed sun, a strong `WIND`, and a grit block for the precipitation field. The
@@ -304,6 +350,10 @@ whiteout a biome's `CLOUD_LAYER` does not have. Chapter missions already author 
 (`CSVM/data/career_weather.json`: C4 "fog" and "rain, fog"; C1B and C5 are night). The session did
 not read how a chapter's weather is loaded for a scenario or a career job.
 <TODO: read the chapter weather load path and the whiteout band>
+Wiring contract (A1): a chapter's weather.json (or a career job's rolled mission's) also loads through
+`WeatherRig.LoadWeather` (`SkyStage`'s else branch), so `--weather=` on a chapter already lays the overlay on every
+authored zone there; `WorldSpec.WeatherKinds` already refuses a sandstorm and the campaign. Still A7's: the whiteout
+band, `FOG_STATE` events writing fog over the overlay, and a mission that already rains.
 
 **Approach.** Apply the same record to a chapter's `WeatherState`, on every zone it authors. The
 factors multiply the authored fog and light, so rain on a fog mission thickens it. "As authored" is

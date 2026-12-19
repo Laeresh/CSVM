@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -121,6 +123,13 @@ public sealed class WeatherState
 
     /// <summary>The mission's precipitation, or null when the weather.json has no TYPE block.</summary>
     public PrecipData? Precip { get; private set; }
+
+    /// <summary>The weather kind laid over this sky by <see cref="ApplyOverlay"/>, <see cref="BiomeProfile.WeatherKind.Authored"/> until one is.</summary>
+    public BiomeProfile.WeatherKind Kind { get; private set; }
+
+    /// <summary>The record <see cref="ApplyOverlay"/> laid over this sky, the identity until one is. Its fog, light and wind
+    /// factors are already in the zones and the wind here; cover, rainfall, lightning and grit are read off it.</summary>
+    public Overlay Overlaid { get; private set; } = Overlay.Identity;
 
     /// <summary>The zones this mission's weather.json actually defines, lowercased and in file
     /// order ("zone1", "zone2", or "zone1", "zone3" in C5). The <c>SW_*</c> software-renderer
@@ -279,6 +288,41 @@ public sealed class WeatherState
     {
         foreach (var zone in new List<string>(_zones.Keys))
             _zones[zone] = _zones[zone] with { Night = night };
+    }
+
+    /// <summary>Lays <paramref name="overlay"/>, <paramref name="kind"/>'s record, over every zone and the wind: the fog
+    /// range and altitude band, the sun, the ambient and the wind multiply. A day zone under a dust record takes
+    /// <paramref name="dust"/> as its fog colour. ⚠ Do not darken a day zone's fog colour here; dark fog reads as night.</summary>
+    public void ApplyOverlay(BiomeProfile.WeatherKind kind, Overlay overlay, Color? dust)
+    {
+        ArgumentNullException.ThrowIfNull(overlay);
+        Kind = kind;
+        Overlaid = overlay;
+        if (overlay.IsIdentity)
+            return;
+        foreach (var name in new List<string>(_zones.Keys))
+        {
+            var z = _zones[name];
+            float sun = z.SunDiffuse * overlay.Sun, ambient = z.SunAmbient * overlay.Ambient;
+            // The original's world light follows the same pair, so the faithful path dims by the same share.
+            float before = z.SunAmbient + (z.SunDiffuse * SunIncidence);
+            float light = before > 0f ? z.WorldLight * (ambient + (sun * SunIncidence)) / before : z.WorldLight;
+            _zones[name] = z with
+            {
+                FogColor = overlay.Dust && dust is { } d && z.Night != true ? d : z.FogColor,
+                FogNear = z.FogNear * overlay.FogRange,
+                FogFar = z.FogFar * overlay.FogRange,
+                FogLow = z.FogLow * overlay.FogAltitude,
+                FogHigh = z.FogHigh * overlay.FogAltitude,
+                WorldLight = Mathf.Clamp(light, MinWorldLight, 1f),
+                SunDiffuse = sun,
+                SunAmbient = ambient,
+                SunColorDiffuse = z.SunColorDiffuse * overlay.Tint,
+            };
+        }
+        WindStatic *= overlay.Wind;
+        WindRandomMaxSpeed *= overlay.Wind;
+        Log.Info("world", $"weather: {BiomeProfile.NameOf(kind)} over the sky, fog range x{overlay.FogRange:0.###}, fog band x{overlay.FogAltitude:0.###}, sun x{overlay.Sun:0.###}, ambient x{overlay.Ambient:0.###}, wind x{overlay.Wind:0.###}, cover x{overlay.Cover:0.###}, rain {overlay.Rain:0.###}, lightning {overlay.Lightning:0.###}, grit {overlay.Grit:0.###}{(overlay.Dust && dust is { } c ? $", dust {c.ToHtml(false)}" : string.Empty)}");
     }
 
     /// <summary>One zone's weather ("zone1"/"zone2"/"zone3"), fog, world light and sun bearing;
@@ -524,4 +568,93 @@ public sealed class WeatherState
     public readonly record struct PrecipData(
         PrecipKind Kind, Color Color, float WindDir, float WindVel,
         float Gravity, int Particles, Vector2 AlphaGradient);
+
+    /// <summary>One weather kind's record in <c>data/weather_kinds.json</c>: factors on whatever sky it is laid over. So
+    /// one record works at every time of day and on every biome. A key left out keeps the sky as it is, which makes light cloud the
+    /// empty record. Every value is a TUNE. Read by <see cref="ApplyOverlay"/> and the cloud, rain and dust draws.</summary>
+    public sealed record Overlay
+    {
+        /// <summary>The committed table, read through Godot so it reaches the pck in an exported build.</summary>
+        public const string DefaultPath = "res://data/weather_kinds.json";
+
+        private static readonly JsonSerializerOptions Json = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+            UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        };
+
+        private static IReadOnlyDictionary<BiomeProfile.WeatherKind, Overlay>? _table;
+
+        /// <summary>The record that changes nothing: light cloud on a biome, as authored on a chapter.</summary>
+        public static Overlay Identity { get; } = new();
+
+        /// <summary>The cloud cover, a factor on the sky's own; 0 is cloudless.</summary>
+        public float Cover { get; init; } = 1f;
+
+        /// <summary>A factor on each zone's fog near and far.</summary>
+        public float FogRange { get; init; } = 1f;
+
+        /// <summary>A factor on each zone's fog altitude band. Its top is the ceiling a pilot climbs out of the dust through.</summary>
+        public float FogAltitude { get; init; } = 1f;
+
+        /// <summary>A factor on each zone's sun strength.</summary>
+        public float Sun { get; init; } = 1f;
+
+        /// <summary>A factor on each zone's ambient light.</summary>
+        public float Ambient { get; init; } = 1f;
+
+        /// <summary>A factor on the steady wind and its gusts' top speed.</summary>
+        public float Wind { get; init; } = 1f;
+
+        /// <summary>Rainfall, 0 for none, 1 for a storm's downpour.</summary>
+        public float Rain { get; init; }
+
+        /// <summary>Lightning flashes a minute, 0 for none.</summary>
+        public float Lightning { get; init; }
+
+        /// <summary>Blowing grit, 0 for none, 1 for a sandstorm's.</summary>
+        public float Grit { get; init; }
+
+        /// <summary>Whether a day zone's fog takes the biome's dust colour (<see cref="BiomeProfile.SkyTune.DustColour"/>).</summary>
+        public bool Dust { get; init; }
+
+        /// <summary>A factor on the sun's colour, three channels.</summary>
+        public IReadOnlyList<float> SunTint { get; init; } = new[] { 1f, 1f, 1f };
+
+        /// <summary><see cref="SunTint"/> as a colour.</summary>
+        public Color Tint => new(SunTint[0], SunTint[1], SunTint[2]);
+
+        /// <summary>Whether laying this record changes nothing.</summary>
+        public bool IsIdentity => Cover == 1f && FogRange == 1f && FogAltitude == 1f && Sun == 1f && Ambient == 1f && Wind == 1f
+            && Rain == 0f && Lightning == 0f && Grit == 0f && !Dust && SunTint.All(c => c == 1f);
+
+        /// <summary>The committed table's record of <paramref name="kind"/>, read once; <see cref="Identity"/> for as authored.</summary>
+        public static Overlay Of(BiomeProfile.WeatherKind kind)
+        {
+            if (kind == BiomeProfile.WeatherKind.Authored)
+                return Identity;
+            _table ??= Parse(Godot.FileAccess.GetFileAsString(DefaultPath));
+            return _table[kind];
+        }
+
+        /// <summary>The table in <paramref name="json"/>: one record per kind but as authored, keyed by its name. A kind left
+        /// out, an unknown key, a light cloud record that changes anything, or a tint not of three throws <see cref="JsonException"/>.</summary>
+        public static IReadOnlyDictionary<BiomeProfile.WeatherKind, Overlay> Parse(string json)
+        {
+            var doc = JsonSerializer.Deserialize<Dictionary<string, Overlay>>(json, Json) ?? throw new JsonException("no weather kinds");
+            var table = new Dictionary<BiomeProfile.WeatherKind, Overlay>();
+            foreach (var (name, record) in doc)
+            {
+                if (BiomeProfile.KindNamed(name) is not { } kind || kind == BiomeProfile.WeatherKind.Authored || record.SunTint.Count != 3)
+                    throw new JsonException($"weather kinds: '{name}' is not a kind of weather with a sun tint of three");
+                table[kind] = record;
+            }
+            if (Enum.GetValues<BiomeProfile.WeatherKind>().Any(k => k != BiomeProfile.WeatherKind.Authored && !table.ContainsKey(k))
+                || !table[BiomeProfile.WeatherKind.Light].IsIdentity)
+            {
+                throw new JsonException("weather kinds: every kind but authored has a record, and light cloud's changes nothing");
+            }
+            return table;
+        }
+    }
 }

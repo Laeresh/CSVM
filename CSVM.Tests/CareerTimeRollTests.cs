@@ -202,7 +202,7 @@ public class CareerTimeRollTests
             Generated: biome == null ? null : new GeneratedStage(biome, 1, false)));
 
     private static BiomeProfile.SkyTune Sky(params (string Name, BiomeProfile.SkyTime Time)[] states) =>
-        new() { States = states.Select(s => new BiomeProfile.SkyState { Name = s.Name, Time = s.Time }).ToList() };
+        new() { States = states.Select(s => new BiomeProfile.SkyState { Name = s.Name, Time = s.Time }).ToList(), Weather = new Dictionary<string, int>(), DustColour = null };
 
     // A two-plane gang on its first offer, accepted.
     private static CareerState Gang()

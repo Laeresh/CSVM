@@ -1607,6 +1607,15 @@ public sealed class WeatherRig
         }
         if (_spec.World.SkyTime is { } time)
             _weather?.SetNight(time == Mech3.BiomeProfile.SkyTime.Night);
+        // The one place a weather kind enters: every reader below and the rig's later zone applies see the overlaid
+        // zones and wind. After the night mark, which the overlay never moves.
+        if (_weather != null)
+        {
+            var kind = _spec.World.Weather;
+            var dust = _spec.World.GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky.DustColour is [var r, var g, var b]
+                ? new Color(r / 255f, g / 255f, b / 255f) : (Color?)null;
+            _weather.ApplyOverlay(kind, WeatherState.Overlay.Of(kind), dust);
+        }
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
             ApplySunTune(ZoneLighting.Default);
