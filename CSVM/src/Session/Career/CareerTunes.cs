@@ -520,9 +520,9 @@ public sealed record CareerTunes
     public double OldHullSaleShare { get; init; } = 0.5;
 
     /// <summary>TUNE. The standing a kept zeppelin's owner loses, and the heat it draws: a stolen hull is easy to know.</summary>
-    public int KeptZeppelinStanding { get; init; } = 15;
+    public int KeptZeppelinStanding { get; init; } = 20;
 
-    public int HeatKeptZeppelin { get; init; } = 3;
+    public int HeatKeptZeppelin { get; init; } = 50;
 
     /// <summary>The chance a captured transport's cargo is a fitted plane (full-board decision 3).</summary>
     public double FittedPlaneChance { get; init; } = 0.05;

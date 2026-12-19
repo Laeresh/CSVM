@@ -376,7 +376,7 @@ public class CareerCargoTests
         Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.Engines));
         Assert.True(state.Zeppelin.GasCellsWrecked);
         Assert.Equal(cash + sale, state.Ledger.Cash);
-        Assert.Equal((standing - 15, heat + 3), (state.Standing.Of(prize.Owner), state.Notoriety.Heat));
+        Assert.Equal((standing - 20, System.Math.Min(100, heat + 50)), (state.Standing.Of(prize.Owner), state.Notoriety.Heat));
         Assert.False(state.Spoils.PrizePending);
         Assert.False(state.Spoils.KeepZeppelinPrize(0));
     }
