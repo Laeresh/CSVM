@@ -40,6 +40,9 @@ public sealed partial class GeneratedModels : Node
     /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
     internal const float StandingRange = 3200f;
 
+    /// <summary>The zeppelin part kit (zeppelin.py --kit): each piece a node <c>part__piece</c>, each mark <c>part__mark</c>.</summary>
+    internal const string PartsKit = "zeppelin_parts";
+
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
 
@@ -70,13 +73,10 @@ public sealed partial class GeneratedModels : Node
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
 
     // A model file's meshless nodes (its marks) and where each stands, filled by Read.
-
-    // The zeppelin part kit (zeppelin.py --kit): each piece a node <part>__<piece>, each mark <part>__<mark>.
-    internal const string PartsKit = "zeppelin_parts";
+    private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
 
     // A model's placed turrets' clear elevations in degrees by mount node, filled by Read from its mounts file.
     private static readonly Dictionary<string, Dictionary<string, float>> Clears = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
 
     // A model file's animations, each track on the plain name of the file node it moves. Rests holds each moved node's
     // rest transform, its hinge. Filled by Read for a file that carries animations; ModelAnimations plays them.
@@ -631,6 +631,11 @@ public sealed partial class GeneratedModels : Node
     internal static AnimationLibrary? AnimationLibraryOf(string model) =>
         Read(model) != null && Animated.TryGetValue(FileOf(model), out var animated) ? animated.Library : null;
 
+    /// <summary>The lowest elevation in degrees the part on <paramref name="node"/> swings its guns clear of its own base.
+    /// Null where the model places no part there.</summary>
+    internal static float? ClearOf(string model, string node) =>
+        Read(model) != null && Clears.TryGetValue(FileOf(model), out var clears) && clears.TryGetValue(node, out float clear) ? clear : null;
+
     /// <summary>Drops every file read, so the next build reads the models as they stand on disk now.</summary>
     internal static void Forget()
     {
@@ -748,11 +753,6 @@ public sealed partial class GeneratedModels : Node
         Files[model] = parts;
         return parts;
     }
-
-    /// <summary>The lowest elevation in degrees the part on <paramref name="node"/> swings its guns clear of its own base.
-    /// Null where the model places no part there.</summary>
-    internal static float? ClearOf(string model, string node) =>
-        Read(model) != null && Clears.TryGetValue(FileOf(model), out var clears) && clears.TryGetValue(node, out float clear) ? clear : null;
 
     // Places the part kit's parts on a model's mounts (<model>_mounts.json.bin). Each piece joins the node of its name,
     // so a nacelle's shell joins the hull's struts. A model with no mounts file is as baked.

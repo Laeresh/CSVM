@@ -27,6 +27,9 @@ public static class ZeppelinRigger
     private const float MidRange = 4000f;
     private const float FarRange = 9000f;
 
+    // The half-angle of the cone back into its mount a ball turret cannot fire through, on a hull baked with no part kit. TUNE.
+    private const float BallCone = 40f;
+
     private const string Origin = "fx_origin";
 
     // The canvas shader's sag uniforms (Burning): the dip's depth, and the section's axis and ends in the mesh's frame.
@@ -384,9 +387,6 @@ public static class ZeppelinRigger
             }
         };
     }
-
-    // The half-angle of the cone back into its mount a ball turret cannot fire through, on a hull baked with no part kit. TUNE.
-    private const float BallCone = 40f;
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
     // turret > gun > firepoint. A site's up runs from its traverse pivot to its trunnions: a ventral turret's hangs
