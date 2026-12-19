@@ -36,6 +36,14 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
+    public void StratolinersRedLinesFixColourOneToRed()
+    {
+        var job = Shipped("stratoliner").PaintJobs["nation"].Single(j => j.Name == "redline");
+        Assert.Equal(new[] { 168 / 255f, 36 / 255f, 30 / 255f }, job.Colours![1]);
+        Assert.Null(Shipped("stratoliner").PaintJobs["nation"][0].Colours);
+    }
+
+    [Fact]
     public void RidgerunnersOneHundredTwentyTonsIsTwoGasBags() =>
         Assert.Equal(2, Resolve(Journal("\"lift_tons\": 120")).GasBags);
 

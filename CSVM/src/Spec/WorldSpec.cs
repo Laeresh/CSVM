@@ -182,6 +182,9 @@ public sealed record WorldSpec
     public string? ZeppelinOwner { get; private set; }
     /// <summary>How worn the zeppelin lab's hull is, 0 factory new to 3 run down; null for its owner's own.</summary>
     public int? ZeppelinWear { get; private set; }
+
+    /// <summary>The paint job the zeppelin lab's hull wears, by name; null for the owner's own.</summary>
+    public string? ZeppelinPaint { get; private set; }
     /// <summary>The share of a plane gun's rate a zeppelin's gun turret fires at, 0 for its own (<see cref="Utils.ZeppelinGunsSetting"/>).</summary>
     public float ZeppelinGunShare { get; private set; } = Utils.ZeppelinGunsSetting.ShareOf(null);
 
@@ -349,9 +352,10 @@ public sealed record WorldSpec
         }
         else if (arg == "--zeppelin-lab" || arg.StartsWith("--zeppelin-lab="))
         {
-            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 3) : new[] { LabZeppelin };
+            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 4) : new[] { LabZeppelin };
             (ZeppelinLab, ZeppelinClass, ZeppelinOwner, Stage) = (true, parts[0], parts.Length > 1 ? parts[1] : null, "empty");
             ZeppelinWear = parts.Length > 2 && int.TryParse(parts[2], out int wear) ? Math.Clamp(wear, 0, 3) : null;
+            ZeppelinPaint = parts.Length > 3 ? parts[3] : null;
 
             // An empty node of C1, so the stage builds a world runtime for the hull's pools and effects and nothing to see.
             Zep = new ZepStageSpec("C1", "IA1", "pt11");

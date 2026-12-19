@@ -353,6 +353,7 @@ fit the next.
 | Key | Form | Meaning |
 |---|---|---|
 | `name` | one lower case word | the paint job's name, after the ship or operator its pattern is read from; required in a list, unique in it; it names the mask file and is what a save stores |
+| `colours` | object of `"1"` to `"3"`, each three whole numbers 0 to 255 | owner colours the paint job fixes whoever wears it, sRGB; default none |
 | `label` | text | what the zeppelin lab and the career's livery row show for the paint job, named after its pattern; default the name |
 | `owners` | list of faction ids | the factions that always wear this paint job; default none |
 | `base` | 0 to 3 | the colour under every area |
@@ -417,7 +418,8 @@ band round the hull from 0.145 to 0.18 in colour 2 holding a stripe of colour 3 
 fins 1 (German); `tacoma`, colour 2 over colour 1 below 15° above the waist from 0.02 aft, so the nose stays colour 2,
 the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks under 50° below the waist in colour 3, the
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
-canvas with three pointed stripes, the keel over the decks and the fins in colour 1, their leading edges bare, and the nose in colour 2 (British).
+canvas with three pointed stripes, the keel over the decks and the fins in colour 1, their leading edges bare, and the nose in colour 2 (British). Its `redline` job, for nations and corporations, draws the same stripes with
+colour 1 fixed to red (168, 36, 30).
 Paladin's first corporation job, colour 1 with the fins 2, is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
 colour 2 over colour 1, by the Nation of Hollywood.
 

@@ -267,7 +267,7 @@ internal static class CargoHull
 
     // One of the hull's atlases under its owner's colours and its wear, tinted on the CPU as the texture loads, a row to a
     // thread. Each channel of its paint job's mask takes one colour; the wear map's are dirt, lost paint and fading.
-    private static Image Painted(string stem, Image atlas, Faction? owner, string? mask, int wear = 0, string? paint = null, float[]? hull = null)
+    private static Image Painted(string stem, Image atlas, Faction? owner, string? mask, int wear = 0, string? paint = null, IReadOnlyDictionary<int, float[]>? fixedColours = null)
     {
         Image? weightsImage = null;
         var livery = owner == null ? null : Livery(owner, HangarPaintTables.Default);
@@ -294,7 +294,7 @@ internal static class CargoHull
             return atlas;
         atlas.Convert(Image.Format.Rgb8);
         byte[] pixels = atlas.GetData();
-        var colours = livery?.Colours.Select(c => new[] { c.R / 255f, c.G / 255f, c.B / 255f }).ToArray() ?? Array.Empty<float[]>();
+        var colours = livery?.Colours.Select((c, k) => fixedColours?.GetValueOrDefault(k + 1) ?? new[] { c.R / 255f, c.G / 255f, c.B / 255f }).ToArray() ?? Array.Empty<float[]>();
         int row = atlas.GetWidth() * 3;
         System.Threading.Tasks.Parallel.For(0, atlas.GetHeight(), y =>
         {
@@ -313,9 +313,6 @@ internal static class CargoHull
                     float value = pixels[i + c] * clean;
                     for (int k = 0; weights != null && k < 3; k++)
                         value *= 1f + ((colours[k][c] + ((Bleached[c] - colours[k][c]) * pale) - 1f) * kept * weights[i + k] / 255f);
-                    // The class's own hull colour takes what the paint job's areas leave bare.
-                    if (hull != null && weights != null)
-                        value *= 1f + ((hull[c] + ((Bleached[c] - hull[c]) * pale) - 1f) * kept * Math.Max(0, 255 - weights[i] - weights[i + 1] - weights[i + 2]) / 255f);
                     pixels[i + c] = (byte)(value + 0.5f);
                 }
             }
@@ -373,7 +370,7 @@ internal static class CargoHull
                 image = Lined(model, image);
             if (stem == model || stem == model + "_near")
                 return Painted(stem, image, owner, stem + job?.Mask[model.Length..], wear, stem == model && owner != null ? job?.Name ?? KindOf(owner) : null,
-                    ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(model)?.Hull);
+                    owner == null ? null : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(model)?.PaintJobs.GetValueOrDefault(KindOf(owner))?.FirstOrDefault(j => j.Name == job?.Name)?.Colours);
             return stem == model + "_fit" && owner != null ? Painted(stem, image, owner, model + "_fit_mask") : image;
         });
         if (logo != null)

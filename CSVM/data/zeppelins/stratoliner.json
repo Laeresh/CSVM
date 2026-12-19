@@ -17,7 +17,6 @@
     "stern_power": 1.9,
     "stern_tip": 0.05,
     "fins": "fins_flare",
-    "hull": [168, 36, 30],
     "gondolas": [{ "from": 0.27, "to": 0.72, "width": 24, "height": 11, "form": "tiered" }],
     "engine_rows": [{ "from": 0.44, "to": 0.74, "count": 4, "height": 0.12, "size": "medium" }],
     "logo": { "at": 0.33, "half": 14, "above": 44 },
@@ -27,6 +26,19 @@
       "nation": [
         {
           "name": "stratoliner", "label": "Speed Lines", "base": 0, "fins": 1, "fin_edge": 0,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.025] },
+            { "colour": 1, "stations": [0.25, 0.75], "below": [-72, -72] },
+            { "colour": 1, "stations": [0.24, 0.29], "above": [25, 20], "below": [25, 30] },
+            { "colour": 1, "stations": [0.29, 1], "above": [20, 20], "below": [30, 30] },
+            { "colour": 1, "stations": [0.14, 0.19], "above": [7, 2], "below": [7, 12] },
+            { "colour": 1, "stations": [0.19, 1], "above": [2, 2], "below": [12, 12] },
+            { "colour": 1, "stations": [0.24, 0.29], "above": [-11, -16], "below": [-11, -6] },
+            { "colour": 1, "stations": [0.29, 1], "above": [-16, -16], "below": [-6, -6] }
+          ]
+        },
+        {
+          "name": "redline", "label": "Red Lines", "colours": { "1": [168, 36, 30] }, "base": 0, "fins": 1, "fin_edge": 0,
           "areas": [
             { "colour": 2, "stations": [0.0, 0.025] },
             { "colour": 1, "stations": [0.25, 0.75], "below": [-72, -72] },
@@ -51,6 +63,19 @@
             { "colour": 2, "stations": [0.19, 1], "above": [2, 2], "below": [12, 12] },
             { "colour": 2, "stations": [0.24, 0.29], "above": [-11, -16], "below": [-11, -6] },
             { "colour": 2, "stations": [0.29, 1], "above": [-16, -16], "below": [-6, -6] }
+          ]
+        },
+        {
+          "name": "redline", "label": "Red Lines", "colours": { "1": [168, 36, 30] }, "base": 0, "fins": 1, "fin_edge": 0,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.025] },
+            { "colour": 1, "stations": [0.25, 0.75], "below": [-72, -72] },
+            { "colour": 1, "stations": [0.24, 0.29], "above": [25, 20], "below": [25, 30] },
+            { "colour": 1, "stations": [0.29, 1], "above": [20, 20], "below": [30, 30] },
+            { "colour": 1, "stations": [0.14, 0.19], "above": [7, 2], "below": [7, 12] },
+            { "colour": 1, "stations": [0.19, 1], "above": [2, 2], "below": [12, 12] },
+            { "colour": 1, "stations": [0.24, 0.29], "above": [-11, -16], "below": [-11, -6] },
+            { "colour": 1, "stations": [0.29, 1], "above": [-16, -16], "below": [-6, -6] }
           ]
         }
       ],

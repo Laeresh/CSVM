@@ -625,7 +625,7 @@ internal sealed class OppositionStage
 
     /// <summary>The hull the zeppelin lab stands: what its Respawn asked for, else <c>--zeppelin-lab=</c>'s.</summary>
     internal static UI.Labs.ZeppelinLab.Choice LabZeppelin(WorldSpec world) =>
-        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, GunRate: world.ZeppelinGunShare, Wear: world.ZeppelinWear);
+        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, world.ZeppelinPaint, GunRate: world.ZeppelinGunShare, Wear: world.ZeppelinWear);
 
     // One placement slot per side on a ring about the grid origin, each squadron facing the centre.
     // Two sides therefore start 2 * SquadronRingRadiusM apart, which is AiModeMachine's decoded

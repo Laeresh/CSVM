@@ -17,8 +17,8 @@ public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, 
 public sealed record ZeppelinHookMount(string Kind, float At, string? Flank);
 
 /// <summary>One paint job of an owner kind's masks. It holds its name (null for a kind's lone mask), its label (null
-/// shows the name) and the faction ids that always wear it. Its mask is <c>&lt;class&gt;_mask_&lt;kind&gt;</c> for a kind's first, <c>&lt;class&gt;_mask_&lt;kind&gt;_&lt;name&gt;</c> after.</summary>
-public sealed record ZeppelinPaintJob(string? Name, IReadOnlyList<string> Owners, string? Label = null);
+/// shows the name) and the faction ids that always wear it. Its colours fix owner colours 1 to 3 for any owner, sRGB 0 to 1. Its mask is <c>&lt;class&gt;_mask_&lt;kind&gt;</c> for a kind's first, <c>&lt;class&gt;_mask_&lt;kind&gt;_&lt;name&gt;</c> after.</summary>
+public sealed record ZeppelinPaintJob(string? Name, IReadOnlyList<string> Owners, string? Label = null, IReadOnlyDictionary<int, float[]>? Colours = null);
 
 /// <summary>
 /// A zeppelin class resolved to final game numbers: one class file under <c>CSVM/data/zeppelins/</c> read through
@@ -104,9 +104,6 @@ public sealed record ZeppelinClass
     /// <summary>True where the shape asks for strafe wires: the model's <c>wires</c> node shown and its <c>col_wire</c> hulls solid.</summary>
     public bool Wires { get; init; }
 
-    /// <summary>The colour of the canvas no paint job's area covers, sRGB 0 to 1, where <c>shape.hull</c> sets one; else null for
-    /// the bare canvas.</summary>
-    public float[]? Hull { get; init; }
 
     /// <summary>The paint jobs the shape's masks list, by owner kind (<c>nation</c>, <c>corporation</c>, <c>security</c>,
     /// <c>pirate</c>), first the kind's own mask. A kind the shape does not list has none here and one mask of its own.</summary>
@@ -228,11 +225,6 @@ public sealed record ZeppelinClass
                 : 0,
             Wires = root.TryGetProperty("shape", out var strung) && strung.ValueKind == JsonValueKind.Object && strung.TryGetProperty("wires", out var wires)
                 && (wires.ValueKind is JsonValueKind.True or JsonValueKind.False ? wires.GetBoolean() : throw Fail($"{file} shape.wires", "is not true or false")),
-            Hull = root.TryGetProperty("shape", out var hulled) && hulled.ValueKind == JsonValueKind.Object && hulled.TryGetProperty("hull", out var hull)
-                ? hull.ValueKind == JsonValueKind.Array && hull.GetArrayLength() == 3 && hull.EnumerateArray().All(v => v.TryGetInt32(out int b) && b is >= 0 and <= 255)
-                    ? hull.EnumerateArray().Select(v => v.GetInt32() / 255f).ToArray()
-                    : throw Fail($"{file} shape.hull", "is not three whole numbers from 0 to 255")
-                : null,
             PaintJobs = root.TryGetProperty("shape", out var painted) && painted.ValueKind == JsonValueKind.Object && painted.TryGetProperty("masks", out var masks)
                 ? PaintJobList(masks, $"{file} shape.masks")
                 : new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>(),
@@ -250,8 +242,20 @@ public sealed record ZeppelinClass
                 ? o.ValueKind == JsonValueKind.Array ? o.EnumerateArray().Select((e, i) => Text(e, $"{here}.owners[{i}]")).ToArray() : throw Fail($"{here}.owners", "is not a list")
                 : Array.Empty<string>();
             string? label = mask.TryGetProperty("label", out var l) ? Text(l, $"{here}.label") : null;
-            return new ZeppelinPaintJob(name, owners, label);
+            var colours = mask.TryGetProperty("colours", out var cs)
+                ? cs.ValueKind == JsonValueKind.Object
+                    ? cs.EnumerateObject().ToDictionary(
+                        e => int.TryParse(e.Name, out int k) && k is >= 1 and <= 3 ? k : throw Fail($"{here}.colours", "names a colour other than 1, 2 or 3"),
+                        e => Rgb(e.Value, $"{here}.colours.{e.Name}"))
+                    : throw Fail($"{here}.colours", "is not an object")
+                : null;
+            return new ZeppelinPaintJob(name, owners, label, colours);
         }
+
+        static float[] Rgb(JsonElement v, string at) =>
+            v.ValueKind == JsonValueKind.Array && v.GetArrayLength() == 3 && v.EnumerateArray().All(b => b.TryGetInt32(out int n) && n is >= 0 and <= 255)
+                ? v.EnumerateArray().Select(b => b.GetInt32() / 255f).ToArray()
+                : throw Fail(at, "is not three whole numbers from 0 to 255");
 
         if (masks.ValueKind != JsonValueKind.Object)
         {
