@@ -1262,7 +1262,7 @@ def render(obj, ship, out, model_dir, sections, marks):
     if pods:
         mid, span = np.mean(pods, axis=0), max(p[2] for p in pods) - min(p[2] for p in pods)
         for stem, d in (("below", (1.0, -0.6, -0.7)), ("above", (1.0, 0.6, -0.7))):
-            aim(tuple(mid), d, 1.3 * span + 90.0)
+            aim(tuple(mid), d, 0.8 * span + 60.0)
             shot("engines__" + stem)
     # The first turret of each place, close, from outboard and ahead of where it looks.
     shown = set()
