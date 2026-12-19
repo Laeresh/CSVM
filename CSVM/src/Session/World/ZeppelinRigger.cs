@@ -339,7 +339,7 @@ public static class ZeppelinRigger
             string part = site.GetMeta("part").AsString();
             var (mount, listed) = cls.Turrets.Select((t, n) => (t, n)).Where(m => m.t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
                 .ElementAt(int.Parse(part[(part.LastIndexOf("turret", StringComparison.Ordinal) + "turret".Length)..], System.Globalization.CultureInfo.InvariantCulture));
-            site.SetMeta(TurretController.ArcMeta, Arc(mount.Place, site.Position.X));
+            site.SetMeta(TurretController.ArcMeta, Arc(mount, site.Position.X));
             if (chapterGuns)
                 continue;
             site.SetMeta(TurretController.WeaponMeta, mount.Weapon);
@@ -354,11 +354,15 @@ public static class ZeppelinRigger
 
     // The arcs the original's zeppelin turrets take at the same places (docs/formats/turrets.md), in the site's frame.
     // MSG_TUR_LEFT and RIGHT stand on a flank, MSG_TUR_NOSE at either end, MSG_TUR_TOP on the spine. A gondola's site hangs
-    // upside down, which turns the top's elevations into MSG_TUR_BELLY's.
-    private static Vector4 Arc(string place, float x) => place switch
+    // upside down, which turns the top's elevations into MSG_TUR_BELLY's. An engine's top turret stops short of its own
+    // nacelle below and its propeller astern. A ball turret's site hangs upside down too. It fires from straight down to
+    // 30 degrees up all round, and its sight line keeps it off its nacelle and the hull.
+    private static Vector4 Arc(ZeppelinTurret mount, float x) => mount switch
     {
-        "engine" or "outrigger" or "pod" => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
-        "nose" or "tail" => new(-22.5f, 85f, -90f, 90f),
+        { Ball: true } => new(-30f, 90f, 0f, 0f),
+        { Place: "engine" } => x > 0f ? new(-10f, 55f, -130f, 10f) : new(-10f, 55f, -10f, 130f),
+        { Place: "outrigger" or "pod" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
+        { Place: "nose" or "tail" } => new(-22.5f, 85f, -90f, 90f),
         _ => new(-30f, 60f, 0f, 0f),
     };
 
@@ -377,7 +381,8 @@ public static class ZeppelinRigger
     }
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
-    // turret > gun > firepoint. A ventral turret's site hangs upside down, so its gunner elevates downward.
+    // turret > gun > firepoint. A ventral turret's site, its trunnions under its traverse pivot, hangs upside down, so its
+    // gunner elevates downward.
     // A site faces where its barrels point at rest, so a tail turret rests looking aft.
     private static Node3D? GunSite(Node3D hull, string prefix, string i)
     {
@@ -386,7 +391,7 @@ public static class ZeppelinRigger
             return null;
 
         var aim = muzzle.Position - pitch.Position;
-        var facing = new Basis(Vector3.Up, Mathf.Atan2(-aim.X, -aim.Z)) * (yaw.Position.Y < 0f ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity);
+        var facing = new Basis(Vector3.Up, Mathf.Atan2(-aim.X, -aim.Z)) * (pitch.Position.Y < yaw.Position.Y ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity);
         Node3D Under(Node3D parent, string name, Vector3 at)
         {
             var node = new Node3D { Name = name, Position = facing.Inverse() * at };

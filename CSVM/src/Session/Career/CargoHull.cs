@@ -309,11 +309,12 @@ internal static class CargoHull
 
                 for (int c = 0; c < 3; c++)
                 {
-                    // Each mask channel pulls the texel from white toward its colour; the canvas multiplies through.
-                    float value = pixels[i + c] * clean;
+                    // Each mask channel pulls the texel from white toward its colour by its share, and the canvas multiplies
+                    // through. The shares add, so where a filtered edge splits a texel between two colours no white shows.
+                    float tint = 1f;
                     for (int k = 0; weights != null && k < 3; k++)
-                        value *= 1f + ((colours[k][c] + ((Bleached[c] - colours[k][c]) * pale) - 1f) * kept * weights[i + k] / 255f);
-                    pixels[i + c] = (byte)(value + 0.5f);
+                        tint += (colours[k][c] + ((Bleached[c] - colours[k][c]) * pale) - 1f) * kept * weights[i + k] / 255f;
+                    pixels[i + c] = (byte)((pixels[i + c] * clean * Math.Max(tint, 0f)) + 0.5f);
                 }
             }
         });

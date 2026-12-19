@@ -85,7 +85,7 @@ public sealed class ZeppelinModelTests
     }
 
     /// <summary>Every class model holds exactly the gun and flak turrets its class resolves to, each with its rig and hull.
-    /// An engine mount stands on top of its pod, in the rigger's pod order.</summary>
+    /// An engine mount stands on top of its pod, or a ball mount under it, in the rigger's pod order.</summary>
     [Fact]
     public void EachModelHoldsItsClassesTurrets()
     {
@@ -118,7 +118,7 @@ public sealed class ZeppelinModelTests
                 string pod = k < port ? $"leng{k + 1}" : $"reng{k - port + 1}";
                 var turret = at[$"{(engine[k].t.Kind == "flak" ? "flak_" : string.Empty)}turret{engine[k].Number}_at"];
                 var hub = at[pod + "_hub"];
-                Assert.True(Math.Abs(turret[0] - hub[0]) < 1f && Math.Abs(turret[2] - hub[2]) < 10f && turret[1] > hub[1], $"{cls.Name} engine mount {k} stands on {pod}");
+                Assert.True(Math.Abs(turret[0] - hub[0]) < 1f && Math.Abs(turret[2] - hub[2]) < 10f && turret[1] > hub[1] != engine[k].t.Ball, $"{cls.Name} engine mount {k} stands on {pod}");
             }
         }
     }

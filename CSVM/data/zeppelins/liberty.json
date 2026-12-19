@@ -11,10 +11,11 @@
     "lift_tons": 192.7,
     "armor": "Yes",
     "turrets": [
-      { "count": 12, "kind": "gun", "place": "outrigger", "calibre": ".30" },
+      { "count": 12, "kind": "gun", "place": "engine", "calibre": ".30", "mount": "ball" },
       { "count": 3, "kind": "gun", "place": "gondola", "calibre": ".30" },
       { "count": 1, "kind": "flak", "place": "nose" },
-      { "count": 1, "kind": "flak", "place": "dorsal" }
+      { "count": 1, "kind": "flak", "place": "dorsal" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".30", "mount": "ball" }
     ],
     "siege_guns": { "sets": 2, "calibre": "4in" }
   },
@@ -25,7 +26,7 @@
     "nose": "fair",
     "stern": 0.36,
     "stern_power": 1.5,
-    "stern_tip": 0,
+    "stern_tip": 0.08,
     "fins": "fins_fish",
     "gondolas": [
       { "from": 0.15, "to": 0.47, "width": 14, "height": 7, "form": "streamlined" }
@@ -35,7 +36,7 @@
       { "from": 0.27, "to": 0.6, "count": 3, "height": -0.55, "size": "medium" }
     ],
     "hooks": [
-      { "kind": "trapeze", "at": 0.11 },
+      { "kind": "trapeze", "at": 0.38 },
       { "kind": "side", "at": 0.22, "flank": "starboard" }
     ],
     "batteries": [

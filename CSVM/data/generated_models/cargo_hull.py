@@ -10,8 +10,8 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 - frame0..4: the rib frame under each section, which is what a burnt section leaves.
 - leng1..4 and reng1..4: the nacelles, port and starboard, bow first, each with <name>_prop (the propeller,
   which turns about Z through the empty <name>_hub) and <name>_wreck (the burnt nacelle that replaces both).
-- turret0..3 and gun0..3: each turret's traversing cupola and its elevating guns, barrels along -Z, with the
-  burnt cupola turret0_wreck a dead one leaves and the
+- turret0..3 and gun0..3: each turret's traversing flak drum and its elevating rocket rack, along -Z, with the
+  burnt drum turret0_wreck a dead one leaves and the
   empties turret0_at (traverse pivot), gun0_at (trunnions) and firepoint0. 0 and 1 are dorsal, 2 and 3 ventral.
 - crane_side, crane_trapeze, crane_stern, deck: the four fittings, with the empties hookpoint_side,
   hookpoint_trapeze, hookpoint_stern and deckpoint. A hull shows one crane, and the deck or not. Each crane is the
@@ -330,7 +330,7 @@ def nacelle_wreck(side, n):
     return Z.nacelle_wreck(H, engine_at(side, n), side, seeded("wreck%d%d" % (side, n)))
 
 
-# ---- the turrets: a seat in near0, a cupola that traverses about the vertical, twin guns that elevate
+# ---- the turrets: a seat in near0, a flak drum that traverses about the vertical, a rocket rack that elevates
 
 def turret_seats():
     """(traverse pivot, up or down) of each turret: two on the envelope's back, two under the freight deck."""
@@ -340,7 +340,8 @@ def turret_seats():
 
 def turret_rig(i):
     p, up = turret_seats()[i]
-    return {"turret%d_at" % i: tuple(p + UP * up * 1.6), "gun%d_at" % i: tuple(p + UP * up * 3.0), "firepoint%d" % i: tuple(p + UP * up * 3.0 + V((0.0, 0.0, -6.5)))}
+    marks = Z.turret_parts(p, True, 1, up < 0, False, seeded("turretwreck%d" % i))[4]
+    return dict(zip(("turret%d_at" % i, "gun%d_at" % i, "firepoint%d" % i), marks))
 
 
 def turret_seat(m, i):
@@ -351,9 +352,10 @@ def turret_seat(m, i):
 
 
 def turret_parts(i):
-    """The kit's gun turret on seat i: its cupola, its twin guns and the burnt cupola a dead one leaves."""
+    """The kit's flak turret on seat i, since the hull fires the chapter's flak: its drum, its rocket rack and the burnt
+    drum a dead one leaves."""
     p, up = turret_seats()[i]
-    return Z.turret_parts(p, False, 2, up < 0, False, seeded("turretwreck%d" % i))[:3]
+    return Z.turret_parts(p, True, 1, up < 0, False, seeded("turretwreck%d" % i))[:3]
 
 
 # ---- the fittings
@@ -486,7 +488,7 @@ def part_collisions():
         for n in range(4):
             c["col_" + engine_name(side, n)] = Z.nacelle_collision(engine_at(side, n))
     for i, (p, up) in enumerate(turret_seats()):
-        c["col_turret%d" % i] = K.moved(Z.turret_hull(False, 4.4), Z.turret_frame(up < 0, False), p)
+        c["col_turret%d" % i] = K.moved(Z.turret_hull(True, Z.GUN_AT[True] + 1.0), Z.turret_frame(up < 0, False), p)
     for name, (_, _, _, col, _) in CRANES.items():
         c["col_%s_arm" % name] = col
     c["col_deck"] = K.col_box(-DECK_X - 3.0, DECK_X + 3.0, DECK_Y - 1.5, DECK_Y, DECK_Z0, DECK_Z1)

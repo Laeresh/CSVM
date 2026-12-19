@@ -47,6 +47,8 @@ MATS = F.MATS + [
     ("fit_plate", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.52, 0.54, 0.56), 0.82),
     ("fit_girder", "rusty_metal_02", 14.0, (1.0, 1.0, 1.0), (0.40, 0.41, 0.42), 0.7),
     ("hull_bag", "dirty_concrete", 60.0, (1.0, 1.0, 1.0), (0.62, 0.55, 0.40), 0.85),
+    # Scorched metal: a burnt part keeps its plates' grain under the soot, so a wreck still reads as structure.
+    ("fit_burnt", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.17, 0.15, 0.14), 0.85),
 ]
 CLEAN = ("hull_canvas", "hull_tape")
 M = {name: i for i, (name, *_) in enumerate(MATS)}
@@ -55,6 +57,7 @@ K.configure([t for _, _, t, *_ in MATS], CH)
 CV, TP, PL, ST, GI, DK, GL = (M[k] for k in ("hull_canvas", "hull_tape", "hull_plate", "hull_steel", "hull_girder", "hull_dark", "hull_glass"))
 DE, WH, CA, FS, FP, FG = (M[k] for k in ("hull_deck", "hull_white", "hull_cable", "fit_steel", "fit_plate", "fit_girder"))
 BAG = M["hull_bag"]
+BURNT = M["fit_burnt"]
 
 
 def seeded(stem, name):
@@ -741,8 +744,13 @@ def propeller(at, size="large"):
     return K.moved(m, np.eye(3) * r, hub(at, size) - V(hub(at)), hub(at))
 
 
+def scorched(src, rng, share=0.3):
+    """src burnt but standing: its metal scorched, char at share odds, its glass and dark openings as they were."""
+    return A.recoloured(src, lambda k: k if k in (DK, GL) else CH if rng.uniform() < share else BURNT)
+
+
 def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
-    m = A.charred(nacelle(H, at, side, seat, size), rng, 0.8)
+    m = scorched(nacelle(H, at, side, seat, size), rng)
     x, y, z = at
     # The blades sheared off at the root: three charred stubs on the hub, so nothing juts from the wreck.
     blades = Mesh()
@@ -1285,12 +1293,15 @@ def stow(obj, name, kind, flank=1, stowed=True):
 # ---- cargo bay doors: two leaves under a floor, hinged at their outer edges, shut as drawn
 
 DOORS = "bay_doors"
+BAY_DOOR = (8.0, 6.0)   # a bay door's half-length, and the most its well rises over the floor, as a hangar bay's in a car
 
 
-def bay_doors(near, gx, fy, z, half=8.0):
-    """A bay in a floor at fy, gx either side of the middle and half along it: its dark opening goes into near, and
-    the two leaves that shut it come back as (left mesh, left hinge, right mesh, right hinge)."""
-    K.face_on(near, (0, fy, z), (0, -1, 0), -gx, gx, -half, half, DK, lift=0.05)
+def bay_doors(near, gx, fy, z, depth, half=BAY_DOOR[0]):
+    """A bay in a floor at fy, gx either side of the middle and half along it: its well, dark on all four sides and its
+    back, depth deep over the opening, goes into near, and the two leaves that shut it come back as (left mesh, left
+    hinge, right mesh, right hinge). The floor over the opening is the caller's to leave open."""
+    ring = lambda zz: [V((gx - 0.1, fy, zz)), V((0.0, fy, zz)), V((-gx + 0.1, fy, zz))]
+    K.put(near, door_well(ring, z - half, z + half, 0, 2, fy + depth))
     out = []
     for s in (-1, 1):
         leaf = Mesh()
@@ -1327,6 +1338,9 @@ GALLERY_STERN = (0.19, ((0.0, 0.03, 0.24), (0.03, 0.1, 0.28), (0.1, 0.22, 0.35),
 # chamfer where the original's bay doors are.
 GALLERY_FLOOR = ((4, 6, 4, 1), (6, 8, 8, -1))
 GALLERY_HINGE = GALLERY[4]
+# The bow's chin: its lower chamfers glazed over this stretch of the bow (shares from its tip), facing down and ahead.
+GALLERY_CHIN = ((3, 4, 7, 8), (0.2, 0.8))
+GALLERY_RIB = (12.0, 0.35, 0.06)   # the body's frames: their pitch along it, their width and how far they stand proud
 
 
 def gallery_ring(H, x, y1, h, z, fw=1.0, fd=1.0):
@@ -1369,6 +1383,7 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
     for za, zb, a, b in zip(zs, zs[1:], rings, rings[1:]):
         zm = (za + zb) / 2
         bridge = zm < z0 + bow and on_deck(zm)
+        chin = bridge and GALLERY_CHIN[1][0] < (zm - z0) / bow < GALLERY_CHIN[1][1]
         # A face is wound outward from its own section's middle, which rises as an end narrows, and forward or aft
         # along a taper: measured from the full section's middle, the narrowed keel would face in and be culled.
         cy = y1 - 0.4 * h * form(zm)[1]
@@ -1377,17 +1392,43 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
             if i in shut and any(d0 <= zm <= d1 for d0, d1 in doors):
                 continue
             q = [a[i], a[i + 1], b[i + 1], b[i]]
-            k = (GL if bridge else PL) if i in (0, n - 2) and on_deck(zm) else CV
+            k = (GL if bridge else PL) if i in (0, n - 2) and on_deck(zm) else GL if chin and i in GALLERY_CHIN[0] else CV
             mx, my = (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2
             poly(m, q, k, V((mx - centre[0], my - cy, dz)))
         if bridge and za > z0:
-            # The bridge's mullions, one at each ring across the glazed bow.
+            # The bridge's mullions, one at each ring across the glazed bow, and across the chin where it is glazed.
             for i in (0, n - 1):
                 beam(m, a[1 if i == 0 else n - 2], a[i], ST, 0.3)
+            if chin or (GALLERY_CHIN[1][0] < (za - z0) / bow < GALLERY_CHIN[1][1]):
+                for i in (GALLERY_CHIN[0][0], GALLERY_CHIN[0][2]):
+                    beam(m, a[i], a[i + 2], ST, 0.25)
     # Each end face starts at the keel: a face is wound by its first corner, and the wall's foot is a reflex one.
     k = n // 2
     poly(m, rings[0][k:] + rings[0][:k], CV, (0, 0, -1))
     poly(m, rings[-1][k:] + rings[-1][:k], CV, (0, 0, 1))
+    # Frames across the body under the wall and a stringer along each chamfer, in the canvas a tone darker, so a new
+    # hull's one colour still shows its girders and the eye can judge its distance.
+    pitch, rw, proud = GALLERY_RIB
+    lo, hi = 1, n - 2
+    for z in np.arange(z0 + bow + pitch / 2, z1 - stern, pitch):
+        r = ring(z)
+        for i in range(lo, hi):
+            if i in shut and any(d0 - rw <= z <= d1 + rw for d0, d1 in doors):
+                continue
+            p, q = r[i], r[i + 1]
+            o = V(((p[0] + q[0]) / 2 - centre[0], (p[1] + q[1]) / 2 - centre[1], 0.0))
+            o = o / np.linalg.norm(o) * proud
+            poly(m, [p + o + V((0, 0, -rw)), q + o + V((0, 0, -rw)), q + o + V((0, 0, rw)), p + o + V((0, 0, rw))], TP, o)
+    for i in (2, 3, n - 4, n - 3):
+        runs = [(z0 + bow, z1 - stern)]
+        for d0, d1 in doors if i in shut or i - 1 in shut else ():
+            runs = [(a, b) for p_, q_ in runs for a, b in ((p_, min(q_, d0)), (max(p_, d1), q_)) if b > a]
+        for a, b in runs:
+            pa, pb = ring(a)[i], ring(b)[i]
+            o = V((pa[0] - centre[0], pa[1] - centre[1], 0.0))
+            o = o / np.linalg.norm(o)
+            side = np.cross(o, V((0, 0, 1))) * rw
+            poly(m, [pa + o * proud - side, pb + o * proud - side, pb + o * proud + side, pa + o * proud + side], TP, o)
     yb = y1 - GALLERY[1][1] * h
     for d0, d1 in decks:
         for s in (-1, 1):
@@ -1558,6 +1599,27 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
         K.face_on(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb, GL, lift=0.04)
 
 
+CHIN = (0.47, 0.7)   # a chin's top over the car's floor as a share of its height, and how far it leans out per metre it rises
+
+
+def chin(m, w, y_top, y_bot, z, pane=2.2):
+    """A glazed chin on a flat nose face at z, w either side of the middle: a row of panes leaning out ahead as they rise from
+    y_bot to y_top, so the bridge looks down and ahead at a plane on the hook, under a plated top and plated sides."""
+    run = CHIN[1] * (y_top - y_bot)
+    zt = z - run
+    n = V((0.0, -run, -(y_top - y_bot)))
+    n = n / np.linalg.norm(n)
+    corner = lambda u, t: V((u, y_bot + (y_top - y_bot) * t, z - run * t))
+    poly(m, [corner(-w, 0), corner(w, 0), corner(w, 1), corner(-w, 1)], ST, n)
+    count = max(1, int(round(2 * w / pane)))
+    for c in range(count):
+        u0, u1 = -w + 2 * w * (c + 0.06) / count, -w + 2 * w * (c + 0.94) / count
+        poly(m, [corner(u, t) + n * 0.03 for u, t in ((u0, 0.08), (u1, 0.08), (u1, 0.92), (u0, 0.92))], GL, n)
+    poly(m, [(-w, y_top, z), (w, y_top, z), (w, y_top, zt), (-w, y_top, zt)], PL, (0, 1, 0))
+    for s in (-1, 1):
+        poly(m, [(s * w, y_bot, z), (s * w, y_top, z), (s * w, y_top, zt)], PL, (s, 0, 0))
+
+
 # A streamlined car's section: flat on top, its walls straight down to a knuckle KNUCKLE of its depth under the top, and
 # under that a bottom that is square where the end meets the car's straight stretch and rounds as the end closes, through
 # CURVE (degrees from the wall to the keel).
@@ -1577,11 +1639,15 @@ def car_section(a, yb, yk, yt, z, w, walls):
     return [V((px, py, z)) for px, py in side + [(0.0, yb)] + [(-px, py) for px, py in side[::-1]]]
 
 
-def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof):
+STREAM_CHIN = (2, 7, 2)   # the nose's rings its chin spans, and how many faces either side of the keel it glazes
+
+
+def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
     """A streamlined car's ends either side of its straight stretch za to zb, x either side of the middle and from y0 to
     y1, into m: a rounded nose to z0, glazed round its front in the walls' window band, and a faired tail to z1 whose keel
     sweeps up to its flat top. The tail's top rises to roof(z), the envelope's underside, where that is over y1, so the
-    tail closes on a rising envelope; the nose's top stays level, as the straight stretch's does."""
+    tail closes on a rising envelope; the nose's top stays level, as the straight stretch's does. With chin, the nose's
+    keel is glazed where it rises to the stem, so the bridge looks down and ahead."""
     h = y1 - y0
     yk = y1 - KNUCKLE * h
     band = [y0 + v * h for v in CAR_BAND[::-1]]
@@ -1600,15 +1666,25 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof):
         tail.append(car_section(x * max(0.05, 1 - u ** 1.5), yt - d, ykt, yt, z, min(1.0, u / 0.25), [ykt + (b - yk) * d / h for b in band]))
     n = len(nose[0])
     band = {1, n - 3}   # the faces from each wall's band head to its foot, starboard and port
+    r0, r1, wide = STREAM_CHIN
+    keel = set(range(n // 2 - wide, n // 2 + wide)) if chin else set()
     for rings, dz, glazed in ((nose, -1.0, True), (tail, 1.0, False)):
-        for a, b in zip(rings, rings[1:]):
+        for r, (a, b) in enumerate(zip(rings, rings[1:])):
             for i in range(n):
                 j = (i + 1) % n
                 q = [a[i], a[j], b[j], b[i]]
                 mid = sum(q) / 4
                 yc = (a[0][1] + a[n // 2][1]) / 2
-                poly(m, q, GL if glazed and i in band else PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
+                lit = glazed and (i in band or (i in keel and r0 <= r < r1))
+                poly(m, q, GL if lit else PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
         poly(m, rings[-1], PL, (0, 0, dz))
+    # The chin's frame: a mullion at each of its rings and along its edges.
+    for r in range(r0, r1 + 1) if chin else ():
+        for i in range(min(keel), max(keel) + 1):
+            beam(m, nose[r][i], nose[r][i + 1], ST, 0.12)
+    for i in (min(keel), max(keel) + 1) if chin else ():
+        for a, b in zip(nose[r0:r1], nose[r0 + 1:r1 + 1]):
+            beam(m, a[i], b[i], ST, 0.12)
     # The band's frame: its head and foot along each wall, and a mullion at every ring of the nose.
     for i in band:
         for a, b in zip(nose, nose[1:]):
@@ -1661,6 +1737,7 @@ def freight_car_shell(m, x, y0, z0):
     w, nose, h = 0.62 * x, 5.0, yt - yb
     freight_cab(m, w, yb, yt, za, zb, nose)
     taper_windows(m, w, yb, yt, za + nose, za, (0.6, 0.75))
+    chin(m, 0.6 * w - 0.2, yb + CHIN[0] * h, (yb + yt) / 2 - 0.75 * h / 2, za)
     for s in (-1, 1):
         for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
             K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
@@ -1681,13 +1758,18 @@ def tank(m, y, r, za, k, cap=ST):
     tube(m, 0.0, y, zb - cone, zb, r, 0.35 * r, k, 14, cap1=cap)
 
 
-def freight(m, H, x, y0, y1, z0, z1, loads, rng, cab=True):
+def freight(m, H, x, y0, y1, z0, z1, loads, rng, cab=True, doors=()):
     """The freight gondola into m: the deck x either side of the middle from z0 to z1, its underside y0, hung from the
     envelope (over y1), and each load, (kind, from, to) along it. "tanks" are cylinders lashed end to end, as many as fit
     the stretch; "shed" is one plated hold shut to the envelope, with a door in each wall and a dark mouth ahead; "room" and
-    "goods" are stretches left to the caller's own, the first without A-frames. Without cab, no control car hangs under the fore end."""
+    "goods" are stretches left to the caller's own, the first without A-frames. Without cab, no control car hangs under the fore end.
+    doors are (z0, z1) stretches of the deck left open for a hull door the caller hangs."""
     top = y0 + FREIGHT_DECK
-    box(m, -x, x, y0, top, z0, z1, PL, bottom=True)
+    open_box(m, x, y0, top, z0, z1, list(doors), ())
+    for a, b in doors:
+        # The hole's walls through the deck's thickness, so a shut door shows no gap round it.
+        for z, o in ((a, 1), (b, -1)):
+            poly(m, [(-x, y0, z), (x, y0, z), (x, top, z), (-x, top, z)], PL, (0, 0, o))
     for s in (-1, 1):
         K.obox(m, (s * x, y0, (z0 + z1) / 2), (s, 0, 0), -(z1 - z0) / 2, (z1 - z0) / 2, 0.1, FREIGHT_DECK + 0.5, 0, 0.35, ST)
     for legs in freight_legs(H, x, y0, z0, z1, loads):
@@ -1774,11 +1856,15 @@ def tier_hulls(x, y0, y1, z0, z1):
     return out
 
 
-def tiered(m, H, x, y0, y1, z0, z1):
+def tiered(m, H, x, y0, y1, z0, z1, front=False):
     """The tiered gondola into m: each deck a plated body rounded at both ends, a row of windows all the way round it and
-    a white sill standing proud round its floor. A canvas fairing closes the top deck to the envelope."""
-    for i, (w, yb, yt, za, zb) in enumerate(tiers(x, y0, y1, z0, z1)):
+    a white sill standing proud round its floor. A canvas fairing closes the top deck to the envelope. On the front
+    gondola the lowest deck's nose carries a glazed chin."""
+    decks = tiers(x, y0, y1, z0, z1)
+    for i, (w, yb, yt, za, zb) in enumerate(decks):
         h, e = yt - yb, TIER_NOSE * (yt - yb)
+        if front and i == len(decks) - 1:
+            chin(m, 0.3 * w, yb + 0.4 * h, yb + 0.1, za + 0.6)
         a, b = za + e, zb - e
         n = max(1, round((b - a) / 3.4))
         ahead, astern = tier_plan(w, yb, yt, za, zb)
@@ -1865,7 +1951,9 @@ def battery(H, side, z, y, guns):
         casemate = Mesh()
         za, zb = z0 if zg == zs[0] else zg - GUN_PITCH / 2, z1 if zg == zs[-1] else zg + GUN_PITCH / 2
         box(casemate, min(side * back, side * face), max(side * back, side * face), y - 4.2, y + 4.2, za, zb, PL, bottom=True)
-        K.face_on(casemate, (side * face, y, zg), (side, 0, 0), -PORT[0], PORT[0], -PORT[1], PORT[1], DK, lift=0.03)
+        # The port is lined in light girder steel inside a steel frame, so a dark gun run out of it reads against it.
+        K.face_on(casemate, (side * face, y, zg), (side, 0, 0), -PORT[0] - 0.2, PORT[0] + 0.2, -PORT[1] - 0.2, PORT[1] + 0.2, ST, lift=0.02)
+        K.face_on(casemate, (side * face, y, zg), (side, 0, 0), -PORT[0], PORT[0], -PORT[1], PORT[1], GI, lift=0.03)
         muzzle = V((side * (face - 0.4), y, zg))
         # Drawn along +Z from the breech to the muzzle at the origin, then turned so +Z points out of the flank.
         g = Mesh()
@@ -1876,6 +1964,8 @@ def battery(H, side, z, y, guns):
         door = Mesh()
         x0, x1 = side * face, side * (face + DOOR[2])
         box(door, min(x0, x1), max(x0, x1), y - DOOR[1], y + DOOR[1], zg - DOOR[0], zg + DOOR[0], FP, bottom=True)
+        # Its inside, which faces out once it swings open, is bare light plate under any livery.
+        K.face_on(door, (x0, y, zg), (-side, 0, 0), -DOOR[0], DOOR[0], -DOOR[1], DOOR[1], PL, lift=0.02)
         out.append((K.moved(g, R, muzzle), door, K.col_box(-0.9, 0.9, -1.0, 0.6, -8.0, 0.0, R, muzzle), tuple(muzzle),
                     (side * (face + DOOR[2] / 2), y + DOOR[1], zg), casemate))
     return out

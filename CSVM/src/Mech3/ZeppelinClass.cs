@@ -9,8 +9,8 @@ using static CSVM.Mech3.ZeppelinRules;
 namespace CSVM.Mech3;
 
 /// <summary>One turret on a mount: its kind (<c>gun</c> or <c>flak</c>), where the journal places it, and the weapon
-/// it fires. A flak turret has no calibre and one barrel.</summary>
-public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, int Barrels, string Weapon);
+/// it fires. A flak turret has no calibre and one barrel. A ball turret hangs below its mount, so it fires down.</summary>
+public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, int Barrels, string Weapon, bool Ball = false);
 
 /// <summary>One hook the class's shape lists: its kind (a key of <see cref="ZeppelinRules.Hooks"/>) and its hook point's
 /// station (0 the bow, 1 the stern). A side crane names its flank too.</summary>
@@ -328,7 +328,7 @@ public sealed record ZeppelinClass
         foreach (var entry in list.EnumerateArray())
         {
             string here = $"{at}[{i++}]";
-            var t = Fields(entry, here, "count", "kind", "place", "calibre", "barrels");
+            var t = Fields(entry, here, "count", "kind", "place", "calibre", "barrels", "mount");
             int count = Whole(Required(t, "count", here), $"{here}.count", 1, 99);
             string kind = Text(Required(t, "kind", here), $"{here}.kind");
             string place = Text(Required(t, "place", here), $"{here}.place");
@@ -359,7 +359,14 @@ public sealed record ZeppelinClass
                 throw Fail($"{here}.kind", $"names no turret kind \"{kind}\"");
             }
 
-            turrets.AddRange(Enumerable.Repeat(turret, count));
+            // Only an engine's nacelle and the stern have room to hang a ball under them.
+            string mount = t.TryGetProperty("mount", out var mv) ? Text(mv, $"{here}.mount") : "top";
+            if (mount is not ("top" or "ball") || (mount == "ball" && place is not ("engine" or "tail")))
+            {
+                throw Fail($"{here}.mount", $"is \"{mount}\", where top, or ball on an engine or tail turret, is expected");
+            }
+
+            turrets.AddRange(Enumerable.Repeat(turret with { Ball = mount == "ball" }, count));
         }
 
         return turrets.ToArray();

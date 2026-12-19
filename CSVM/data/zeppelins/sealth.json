@@ -9,7 +9,7 @@
     "lift_tons": 180,
     "armor": "Yes",
     "turrets": [
-      { "count": 12, "kind": "gun", "place": "engine", "calibre": ".40", "barrels": 2 },
+      { "count": 12, "kind": "gun", "place": "engine", "calibre": ".40", "barrels": 2, "mount": "ball" },
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
       { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" }
     ],

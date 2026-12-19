@@ -105,7 +105,7 @@ public sealed class ZeppelinClassTests
     {
         var echo = Shipped("echo");
         Assert.Equal(6, echo.Turrets.Count);
-        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"]), t));
+        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place == "engine"), t));
         var stonewall = Shipped("stonewall");
         Assert.Equal(16, stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"));
         Assert.Equal(new[] { "nose", "tail" }, stonewall.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
@@ -154,14 +154,28 @@ public sealed class ZeppelinClassTests
     }
 
     /// <summary>Liberty prints 84 mph, faster than any band. It prints no armor or aircraft. Its class file
-    /// arms it as a warship, and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak, six a flank.</summary>
+    /// arms it as a warship, and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak and six a
+    /// flank. A ball turret hangs under each engine and one at the stern. Its trapeze lowers through its bay doors.</summary>
     [Fact]
     public void LibertyResolvesItsJournalFigures()
     {
         var liberty = Shipped("liberty");
-        Assert.Equal((559, 3, 12, ArmorGrade.Average, 17, 2, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
+        Assert.Equal((559, 3, 12, ArmorGrade.Average, 18, 2, 0, "Empire State"), ((int)Math.Round(liberty.LengthM), liberty.GasBags, liberty.Engines, liberty.ArmorGrade, liberty.Turrets.Count, liberty.BatteriesPerFlank, liberty.Reserve, liberty.Nation));
         Assert.Equal(84 * 0.44704, liberty.MaxSpeed, 3);
-        Assert.Equal(new[] { ("trapeze", 0.11f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
+        Assert.Equal(new[] { ("trapeze", 0.38f), ("side", 0.22f) }, liberty.Hooks.Select(h => (h.Kind, h.At)));
+        Assert.Equal(13, liberty.Turrets.Count(t => t.Ball));
+        Assert.All(liberty.Turrets.Where(t => t.Ball), t => Assert.Contains(t.Place, new[] { "engine", "tail" }));
+    }
+
+    /// <summary>A warship hangs its engine turrets as ball turrets; a cargo hull or a liner keeps them on top. A ball
+    /// turret keeps its line's gun.</summary>
+    [Fact]
+    public void WarshipsHangBallTurretsUnderTheirEngines()
+    {
+        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "san_jacinto", "sealth", "stonewall" },
+            name => Assert.All(Shipped(name).Turrets.Where(t => t.Place == "engine"), t => Assert.True(t.Ball, name)));
+        Assert.DoesNotContain(CSVM.Session.World.ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Role is "Cargo" or "Luxury Passenger" && c.Name != "liberty"), c => c.Turrets.Any(t => t.Ball));
+        Assert.Equal(("engine", ".50", 2, true), Shipped("echo").Turrets.Select(t => (t.Place, t.Calibre, t.Barrels, t.Ball)).First());
     }
 
     /// <summary>The journal prints no lift for Lorain, Stratoliner and the five after them, so an override counts their gas bags. Altsoba's
@@ -212,6 +226,8 @@ public sealed class ZeppelinClassTests
     [InlineData("\"armor\": \"Plated\"", "journal.armor")]
     [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"nose\", \"calibre\": \".45\" }]", "journal.turrets[0].calibre")]
     [InlineData("\"siege_guns\": { \"sets\": 1, \"calibre\": \"8in\" }", "journal.siege_guns.calibre")]
+    [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"engine\", \"calibre\": \".30\", \"mount\": \"side\" }]", "journal.turrets[0].mount")]
+    [InlineData("\"turrets\": [{ \"count\": 1, \"kind\": \"gun\", \"place\": \"dorsal\", \"calibre\": \".30\", \"mount\": \"ball\" }]", "journal.turrets[0].mount")]
     public void AnUnknownKeyOrWordIsRefusedByName(string field, string key)
     {
         var e = Assert.Throws<InvalidDataException>(() => Resolve(Journal(field)));

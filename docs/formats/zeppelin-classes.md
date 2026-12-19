@@ -84,6 +84,7 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 | `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
+| `mount` | `top` or `ball` | how an `engine` or `tail` turret is hung: on top of its nacelle or the tail's housing, or as a ball turret below the nacelle or at the stern's end; default `top`, and any other place takes `top` alone |
 
 A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
 Each turret is a pool of the class's turret hit points and goes quiet when its pool is spent. A double
@@ -98,12 +99,16 @@ ahead, astern at the tail:
 
 | Place | Elevation | Traverse | The original's entry |
 |---|---|---|---|
-| `engine`, `outrigger`, `pod` | 30° down to 55° up | outboard, from 10° past dead ahead to 170° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT` |
+| `engine` | 10° down to 55° up | outboard, from 10° past dead ahead to 130° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT`, held off its own nacelle and propeller |
+| `outrigger`, `pod` | 30° down to 55° up | outboard, from 10° past dead ahead to 170° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT` |
+| a ball turret, `engine` or `tail` | straight down to 30° up | all round | none; the original has no ball turret |
 | `nose`, `tail` | 22.5° down to 85° up | 90° to either side | `MSG_TUR_NOSE` |
 | `dorsal` | 30° down to 60° up | all round | `MSG_TUR_TOP` |
 | `gondola` | 60° down to 30° up | all round | `MSG_TUR_BELLY` |
 
-A turret holds its fire at a target outside its arcs, where the original's still fires up to 15° past an end stop.
+A turret holds its fire at a target outside its arcs, where the original's still fires up to 15° past an end stop. A ball
+turret's arcs leave its own nacelle and the hull in its way; its gunner's sight line, which the hull blocks, keeps it from
+firing through them. A ball turret keeps its line's gun and its pool.
 
 **Where a mount lands.** The generator numbers gun turrets `turret<n>` and flak turrets `flak_turret<n>`,
 each kind from 0 in the class file's order, and the rigger reads them back in the same order, so turret
@@ -111,20 +116,21 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 
 | Place | On the model |
 |---|---|
-| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
+| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused. A ball turret hangs under the nacelle instead, its collar in the cowl's belly aft of the radiator, and its nacelle keeps its round cowl |
 | `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod in the same order, at 0.6 of the other mounts' size, after the Pandora's; more than the pods is refused (Liberty) |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
-| `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point |
+| `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point. A ball turret hangs at the stern's end instead, its collar inside the envelope 0.4 m under the axis, looking aft, with no housing (Liberty) |
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length, or at `shape.dorsal`'s stations |
-| `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along it; refused on a hull with none |
+| `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along the floor left once each bay door, hangar bay and trapeze door or folded boom is kept 5.8 m clear of; refused on a hull with none or a car with no floor left |
 
 A turret rests at the middle of its arcs: outboard on a flank, ahead elsewhere, astern at the tail. A gun turret's cupola is a glazed
 ball on a steel ring that turns in the seat's collar: the ball, 2 m in radius about a point 1 m over the traverse
 pivot, is lofted about the trunnion axis and framed in raised steel ribs round panes of glass, with a steel boss
 over each trunnion and a dark slot 2.2 m wide that runs from the ring up its front and 15° past its crown. The guns
 elevate in the slot. They stay in it from 17° down to straight up, and below 17° down they meet the seat's collar. The cupola's metal is bare steel under every livery, never the owner's painted
-plate. A flak turret is a low drum holding a rack of six rockets.
+plate. A flak turret is a low drum holding a rack of six rockets. A ball turret is the same cupola hung upside down, as a
+gondola's is, so its slot runs from its front down under it.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
 radius and 0.25 m over the traverse pivot, on a plinth that fairs from the surface under it in to the collar. The plinth
@@ -213,7 +219,7 @@ except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `
 | `masks` | `nation`, `corporation`, `security`, `pirate` | each owner kind's paint jobs: one mask, or a list of named masks, below |
 | `masts` | list of `{at, on}` | a raked mast of canvas in the hull's paint at each station, on the `spine` over a low deckhouse or on the `keel`; default none |
 | `hooks` | list of `{kind, at, flank}` | the hooks a plane boards on, below; default none |
-| `bay_doors` | list of stations | a cargo bay under the gondola at each station, its two leaves shut as built; default none |
+| `bay_doors` | list of stations | a cargo bay in the floor of the plain car at each station, its two leaves shut as built; default none |
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 | `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
@@ -227,8 +233,10 @@ gas bag, cut evenly along the hull, and one pod per engine, split evenly port an
 in a nacelle's deck with its nacelle (`ENGINE_SIZES` in the kit). The original's nacelles run from 13.0 m by 3.8 m, on
 most hulls, to 15.5 m by 7.4 m on the Pandora.
 
-**An engine's death.** A dead engine takes the turret in its nacelle's deck with it half a second later, as a dead gas bag
-takes its section. A turret on an outrigger platform beside the nacelle stays.
+**An engine's death.** A dead engine takes the turret in its nacelle's deck, or its ball turret, with it half a second
+later, as a dead gas bag takes its section. A turret on an outrigger platform beside the nacelle stays. The wreck
+`<engine>_wreck` is the nacelle scorched: its metal a dark burnt steel that keeps the plates' grain, three faces in ten
+char, its glass and openings as they were (`scorched` in the kit).
 
 **What is solid.** An engine, a gondola, a gun pod, a mast and the tail's housing are solid as they are drawn, struts up to
 the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its
@@ -242,10 +250,12 @@ crane's jib as a closed girder. A hangar bay's hull stands 0.5 m under its floor
 | `large` | 15.7 m by 6.9 m | 11.8 m | 11.2 m | the cargo zeppelin, Hercules, Scimitar |
 
 **A battery on the model.** Each battery is a mark `lbattery<i>` or `rbattery<i>` at its guns' middle. Each gun has its
-own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it, 9 m apart along the hull so they join
+own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it lined in light girder steel inside a
+steel frame, so a gun run out reads against it, 9 m apart along the hull so they join
 into one, or one at each of the battery's stations. A dead gas bag takes the guns standing on it, each with its casemate
 and door. Behind each port is a gun `lbroad<n>` with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
-its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out.
+its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out. A door's
+inside is bare light plate under any livery, so an open door shows apart from the flank.
 
 **A plain car.** A gondola without `decks` is a plated car: a straight stretch with a flat floor and straight walls,
 a row of windows down each wall from half to four fifths of its height, struts up to the envelope, and an end at
@@ -255,6 +265,13 @@ each side of the stretch. Its `form` chooses the ends:
 |---|---|
 | `box` (the default) | each end tapers over the lesser of 18% of the car's length and 2.5 times its height to a flat face, the nose to 45% of the width and 60% of the height, the tail to 55% and 65%; the window band carries on round the nose's slanted walls and across its face |
 | `streamlined` | a nose over the lesser of 20% of the length and 2.2 times the height, rounded in plan, its keel rising to a short stem under the window band, which is glazed all the way round it with a mullion at each ring; a tail over the lesser of 30% and 4 times the height, drawn in to a thin edge as its keel sweeps up, its top rising onto the envelope where that rises; after the control cars of period airships |
+
+**The bridge's chin.** The front gondola, the one nearest the bow, carries a glazed chin under its bridge, so its crew
+looks down and ahead at a plane on the hook. On a box car's nose face, a freight deck's control car and a tiered car's
+lowest deck it is a row of panes leaning out ahead as they rise, from the face's foot to just under the window band, under
+a plated top (`chin` in the kit, `CHIN`). On a streamlined nose the four faces either side of the keel are glazed where it
+rises to the stem, framed by a mullion at each ring (`STREAM_CHIN`), and on a gallery's bow the lower chamfers are glazed
+the same way (`GALLERY_CHIN`). The cargo zeppelin's control car keeps its own lower row of windows in its nose.
 
 The straight stretch is where a part mounts: a gondola turret, a bay door, a hangar bay and a side crane's wall door.
 The generator refuses a bay door or a hangar bay that runs past it, as it refuses a floor or wall door that does, so
@@ -272,14 +289,17 @@ car, each load and the frames' legs, so a plane can pass between the frames.
 3.6 m each. Each deck is rounded at both ends, shorter and narrower than the one over it, with a window row all the way
 round and a white sill at its floor. A canvas fairing in the hull's paint closes the top deck to the envelope.
 
-A trapeze stands under either form. Neither holds a hangar bay or a side crane, and the generator refuses one there.
+A trapeze stands under either form. Neither holds a hangar bay or a side crane, and the generator refuses one there. A
+trapeze at a station under a shed stows into the shed behind a floor door in the deck, as over a gallery.
 
 **A gallery.** A gondola with `decks`, a list of `[from, to]` stretches inside its own, is the kit's `gallery`: one
 long car shaped like a keel boat, widest half way down and closing through two chamfers to a flat floor about half its
 width. Its ends keep their top on the envelope: the bow narrows over its first eighth to an edge a quarter of its depth
 deep, and the stern over its last fifth through a long curve to a thin edge, so both close on the hull (`GALLERY_BOW`
 and `GALLERY_STERN`, the bow measured off the original's lower unit). Its body is canvas, so it takes the
-owner's paint through the masks' `gallery` colour. A wall stands along its upper flanks, from inside the envelope down a
+owner's paint through the masks' `gallery` colour. Frames every 12 m across its body under the wall and a stringer along
+each chamfer stand 0.06 m proud in the canvas a tone darker (`GALLERY_RIB`), so a new hull in one colour still shows its
+structure. A wall stands along its upper flanks, from inside the envelope down a
 fifth of its height and to that depth into the ends; over each deck the wall is plated and holds two rows of windows, a
 tall promenade row over a cabin row, with a painted sill under them, and elsewhere it is canvas. Where a deck holds the
 bow, the bow's wall is glazed with mullions as the bridge, its windows facing forward round the nose. A bay door at a
@@ -444,6 +464,8 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 |---|---|---|
 | `trapeze` | a girder boom after the Pandora's hookup crane: three square lattice stages, each slimmer than the one above, down to a triangular hoop, hinged under a base plate on a girder scissor mount; the mount stands on the envelope's skin, or on the floor of a plain car under its station, with the hinge 3.5 m under it, the hook point 13.5 m under the skin or floor; over a gallery, the hinge is 11 m over the floor, behind a floor door from 4 m ahead of the hook to 26 m aft of it; a ladder climbs the boom's forward face and goes on from its hinge to a hatch standing open in the skin, the floor or the well's ceiling | folded aft under the mount, 90 degrees about its hinge, over 3 s; over a gallery, folded aft up into the well, and the door then shuts over 1.5 s |
 | `trapeze` at a hangar bay's own station | the same boom, 13.5 m under the bay's opening, between two guide beams across it, its ladder leading into the hangar (Legacy, San Jacinto) | raised 14.3 m into the hull over 3 s, the bay's own leaves then shut over 1.5 s |
+| `trapeze` at a bay door's station | the same boom through the bay door's opening, between guide beams across the car (Liberty) | raised 14.3 m into the hull over 3 s, the bay door's leaves then shut over 1.5 s, in the crane's action as well as `bay_doors` |
+| `trapeze` under a freight deck's shed | as over a gallery, behind a door in the deck under the shed, its well rising into the shed (Lorain) | folded aft up into the shed, and the door then shuts over 1.5 s |
 | `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 72 m off the car's flank and 11 m under its floor; a rope ladder beside the cable leads up to a railed gangway in the jib, and that to a door in the well's back wall | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
 | `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root; a ladder beside the cable leads to a platform and a railed gangway along the boom, and that to a doorway in a plated housing where it meets the cone. A hull whose spine fin reaches within 2 m of that doorway is refused | drawn 75 m forward into the hull, over 5 s |
 
@@ -460,7 +482,9 @@ hold its jib, with its door inside the car's straight stretch. The C# reader ref
 file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).
 
 The leaves of each bay door are `bay_door<i>_l` and `bay_door<i>_r`, hinged at the bay's outer edges, and
-the one action `bay_doors` opens them all 80 degrees over 2 s. They stand open while a plane hangs on any of
+the one action `bay_doors` opens them all 80 degrees over 2 s. Behind them the car's floor is open over the bay, 16 m long
+and the car's width, into a dark well with walls on all four sides and a back up to 6 m over the floor, or 1 m under the
+car's roof in a lower car, as a hangar bay's in a car. They stand open while a plane hangs on any of
 the hull's hooks.
 
 ### Hangar bays
@@ -697,7 +721,8 @@ stand in the crane's doorway. Its role
 sets its armor, light. Its `overrides` set its length and `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
 on it (`LOTS`: crates, pipes, tarpaulins, lorries, goods vans, timber, drums) and a closed room aft, which holds the side crane behind its door. The control car hangs ahead of the deck, on a walkway. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
-their calibre and barrels are recorded only.
+their calibre and barrels are recorded only. Since they fire flak, the model draws them as flak turrets under their gun
+turret nodes `turret0` to `turret3`.
 
 ## Reader rules and edge cases
 
@@ -755,12 +780,19 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   picture's, 108 m. Its fins run into the hull over a long root, which `fins_long` draws shorter, and its engines are
   single pods, not the journal's doubled ones.
   Liberty's beam and height are the 182 ft its journal entry prints, the one class that prints its diameter; its bow, its
-  stern's taper, its fish tail, its car's place, its two engine rows and its trapeze under the bow are measured off its
-  side view. Its picture's car runs from 0.15 to 0.40; the model's runs to 0.47, since a side crane's jib stows along a
-  car's straight stretch. The picture shows no crane, cargo bay or gun and the entry lists none; the side
-  crane and the bay door follow Chicago. Its weapons are the Pandora's, read off the original's hull: a light gun on an outrigger
-  at each engine, three under the car, flak at the nose and on the spine, and six broadside guns a flank, two to a gas bag.
-  Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. The journal's length for Altsoba
+  stern's taper, its fish tail, its car's place and its two engine rows are measured off its side view. Its picture's car
+  runs from 0.15 to 0.40; the model's runs to 0.47, since a side crane's jib stows along a car's straight stretch. The
+  picture shows no crane, cargo bay or gun and the entry lists none; the side crane and the bay door follow Chicago, and
+  the trapeze lowers through the bay door, under cover, where the picture draws it under the bow. Its weapons are the
+  Pandora's, read off the original's hull, a light gun at each engine, three under the car, flak at the nose and on the
+  spine, and six broadside guns a flank, two to a gas bag, with the engines' guns hung as ball turrets, the user's choice
+  over the Pandora's outriggers. A light ball turret at the stern's end, which the Pandora lacks, replaces the picture's
+  pointed tail, so the stern ends 2.9 m round (`stern_tip` 0.08).
+  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) hangs its
+  engine turrets as ball turrets, the user's choice; the cargo classes and the liners keep theirs on top, where they leave an
+  attack angle from below.
+  Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. Lorain's trapeze hangs under its freight
+  house, under cover, where the picture shows none. The journal's length for Altsoba
   ("7 Hexes?") does not fit its lift, so its 620 ft is a guess; its double mounts are pods in stacked pairs.
   Paladin's speed is its entry's "Full", 64 mph, the user's choice over the 85 mph maximum, since the entry calls the hull
   too slow to escort transports. Its length, engines, lift, broadside and rocket turrets are its journal entry's. Its envelope is fuller than
