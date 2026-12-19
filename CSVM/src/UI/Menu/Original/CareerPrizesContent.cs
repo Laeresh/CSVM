@@ -99,7 +99,7 @@ internal static class CareerPrizesContent
         }
     }
 
-    /// <summary>Each captured zeppelin's two rows, SELL then RANSOM, with what a press does and its tag; the sale page's
+    /// <summary>Each captured zeppelin's three rows, SELL, RANSOM then KEEP, with what a press does and its tag; the sale page's
     /// and the logbook's Zeppelin tab's.</summary>
     public static List<(string Text, string? Why, Func<bool> Act, string[] Tag)> ZeppelinLines(CareerFeature career, CareerState state)
     {
@@ -114,18 +114,26 @@ internal static class CareerPrizesContent
             var tag = new[] { Utils.Lines.Format("career.captured_zeppelin", prize.Node), Utils.Lines.Format("career_market.sold_for_or_ransomed", Money(prize.Price), Money(ransom)) };
             lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_sell"), prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
             lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_ransom"), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
+            if (state.Tunes.KeptZeppelinClasses.TryGetValue(prize.Node, out var kept))
+            {
+                int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
+                var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
+                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", CareerZeppelinContent.Title(kept)), sale), state.Spoils.KeepRefusal(index),
+                    () => career.KeepZeppelinPrize(index), keepTag));
+            }
         }
 
         return lines;
     }
 
     /// <summary>The first captive row's index in <see cref="Lines"/> with no found plane asking: past two rows a found
-    /// plane, a zeppelin and a crate kind.</summary>
+    /// plane and a crate kind, and a zeppelin's rows.</summary>
     public static int CaptiveTop(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var spoils = state.Spoils;
-        return 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count + spoils.Crates.Count(c => c.Value > 0));
+        return (2 * (spoils.FoundPlanes.Count + spoils.Crates.Count(c => c.Value > 0)))
+            + spoils.ZeppelinPrizes.Sum(p => state.Tunes.KeptZeppelinClasses.ContainsKey(p.Node) ? 3 : 2);
     }
 
     /// <summary>Each captive's three rows, RANSOM, RECRUIT then RELEASE, with what a press does and its tag; the sale

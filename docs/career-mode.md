@@ -965,8 +965,10 @@ when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
 engines dead or its escort destroyed) can be boarded by ladder. A captured transport carries
-cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or, late
-in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
+cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or kept
+as the gang's hull. A kept hull becomes a class by a table of the original hulls, keeps the module
+levels and starts with wrecked gas cells. The old hull sells for half its class's price, and the
+owner loses 15 standing and the law adds 3 heat. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
 
 Phase 4 carries the prizes in the career's state. A crate holds one of ten goods (fuel, munitions,

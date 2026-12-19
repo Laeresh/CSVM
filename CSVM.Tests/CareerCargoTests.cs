@@ -358,6 +358,36 @@ public class CareerCargoTests
     }
 
     [Fact]
+    public void AKeptZeppelin_BecomesItsClass_SellsTheOldHull_AndCostsStandingAndHeat()
+    {
+        var state = Gang(2);
+        state.Zeppelin.SetLevel(ZeppelinModule.Engines, 2);
+        Fly(state, Prize(PrizeKind.Zeppelin));
+        var prize = state.Spoils.ZeppelinPrizes[0];
+        Assert.NotNull(prize.Owner);
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(prize, loaded.Spoils.ZeppelinPrizes[0]);
+        int cash = state.Ledger.Cash, standing = state.Standing.Of(prize.Owner), heat = state.Notoriety.Heat;
+        int sale = (int)System.Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * 0.5, System.MidpointRounding.AwayFromZero);
+
+        Assert.Null(state.Spoils.KeepRefusal(0));
+        Assert.True(state.Spoils.KeepZeppelinPrize(0));
+        Assert.Equal("sealth", state.Zeppelin.Class);
+        Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.GasCellsWrecked);
+        Assert.Equal(cash + sale, state.Ledger.Cash);
+        Assert.Equal((standing - 15, heat + 3), (state.Standing.Of(prize.Owner), state.Notoriety.Heat));
+        Assert.False(state.Spoils.PrizePending);
+        Assert.False(state.Spoils.KeepZeppelinPrize(0));
+    }
+
+    [Fact]
+    public void EveryKeptZeppelinClass_IsOneTheShipyardsSell()
+    {
+        Assert.All(CareerTunes.Default.KeptZeppelinClasses.Values, c => Assert.Contains(c, Zeppelin.ClassesForSale));
+    }
+
+    [Fact]
     public void TheStore_KeepsTheCratesAndEveryWaitingPrize()
     {
         var state = Gang(3, find: 1);

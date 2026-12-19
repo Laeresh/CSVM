@@ -435,6 +435,7 @@ public sealed class CareerStore
                     w.WriteStartObject();
                     w.WriteString("node", prize.Node);
                     w.WriteNumber("price", prize.Price);
+                    w.WriteString("owner", prize.Owner);
                     w.WriteEndObject();
                 }
 
@@ -747,7 +748,8 @@ public sealed class CareerStore
                     : new(),
                 found!,
                 root.TryGetProperty("zeppelinPrizes", out var z)
-                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
+                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32(),
+                        p.TryGetProperty("owner", out var owner) ? owner.GetString() : null)).ToList()
                     : new());
 
             // The treasures are optional: a file without them has none.

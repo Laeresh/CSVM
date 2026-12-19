@@ -95,6 +95,8 @@
   "sold_for_or_ransomed": "Sold for {0} or ransomed for {1}",
   "zeppelin_sell": "Zeppelin: SELL",
   "zeppelin_ransom": "Zeppelin: RANSOM",
+  "zeppelin_keep": "Zeppelin: KEEP as {0}",
+  "keep_old_hull": "Keeping it sells the old hull for {0}. Its owner will know it.",
   "recruit_the_rival_ace": "RECRUIT the rival ace",
   "recruit_the_pilot": "RECRUIT the pilot",
   "recruit_the_hand": "RECRUIT the hand",

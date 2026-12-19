@@ -6861,8 +6861,7 @@ public class OriginalLogbookTests
         Assert.Contains(state.Workshop.Shop, j => j.Plane == Workshop.GasCellsJob);
         Assert.Contains("REPAIR IN SHOP: " + CareerWords.QueuedCells, Lines(shell));
 
-        // The captured zeppelin's SELL and RANSOM in the sale page's words; RANSOM pays its ransom and the rows go.
-        Assert.Contains("CAPTURED ZEPPELINS", Lines(shell));
+        // The captured zeppelin's SELL, RANSOM and KEEP in the sale page's words; RANSOM pays its ransom and the rows go.
         var prizes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerPrizesContent.ZeppelinLines(career, state).Select(p => p.Text), prizes.Select(r => r.Label));
         Assert.All(prizes, r => Assert.True(OnPage(r, right: false), r.Key));

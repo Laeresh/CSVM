@@ -510,7 +510,7 @@ public sealed class CareerState
         CreditExpenses(contract, result, repairsBefore);
         var injuries = CreditFliers(result);
         Spoils.RollSalvage(result, Tunes.SalvagePoints(contract.Threat, contract.Terms.Salvage));
-        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit, courtShare);
+        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit, courtShare, contract.TargetFaction);
         var treasure = result.PrimaryMet ? contract.Treasure : null;
         Spoils.StowTreasure(treasure);
         var captives = Spoils.TakeCaptives(result, contract);

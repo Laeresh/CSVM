@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -167,6 +168,36 @@ public sealed class Spoils
 
         _foundPlanes.RemoveAt(found);
         _career.AddPlane(plane);
+        return true;
+    }
+
+    /// <summary>Why <see cref="KeepZeppelinPrize"/> refuses captured zeppelin <paramref name="index"/>, or null when it keeps it.</summary>
+    public string? KeepRefusal(int index) =>
+        index < 0 || index >= _zeppelinPrizes.Count || !Tunes.KeptZeppelinClasses.ContainsKey(_zeppelinPrizes[index].Node) ? Lines.Text("career_zeppelin.cannot_keep")
+        : _career.Zeppelin.InYard ? Lines.Text("career_zeppelin.keep_in_yard")
+        : null;
+
+    /// <summary>Makes captured zeppelin <paramref name="index"/> the gang's hull as its <see cref="CareerTunes.KeptZeppelinClasses"/> class.
+    /// Every module keeps its level, the gas cells start wrecked and the old hull sells for <see cref="CareerTunes.OldHullSaleShare"/>
+    /// of its class's price. The owner loses standing and the law hears of it. False, changing nothing, for any <see cref="KeepRefusal"/>.</summary>
+    public bool KeepZeppelinPrize(int index)
+    {
+        if (KeepRefusal(index) != null)
+        {
+            return false;
+        }
+
+        var prize = _zeppelinPrizes[index];
+        _zeppelinPrizes.RemoveAt(index);
+        var zeppelin = _career.Zeppelin;
+        string old = zeppelin.Class;
+        int sale = (int)Math.Round(zeppelin.ClassPrice(old) * Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, sale, "old zeppelin " + old);
+        zeppelin.Class = Tunes.KeptZeppelinClasses[prize.Node];
+        zeppelin.Paint = null;
+        zeppelin.WreckGasCells();
+        _career.Standing.Change(prize.Owner, -Tunes.KeptZeppelinStanding);
+        _career.Notoriety.Add(Tunes.HeatKeptZeppelin);
         return true;
     }
 
@@ -369,7 +400,7 @@ public sealed class Spoils
     /// zeppelin joins <see cref="ZeppelinPrizes"/> at <paramref name="threat"/> skulls' price less the prize court's <paramref name="courtShare"/>. A captured
     /// transport rolls <see cref="Cargo.FoundAirframe"/>, a <see cref="CareerState.Starter"/> build of <paramref name="stockFit"/>'s fit.
     /// It joins the planes unworn, or waits in <see cref="FoundPlanes"/>; no lookup leaves it gunless.</summary>
-    internal PrizeOutcome TakePrizes(SortieResult result, int threat, Func<int, LoadoutDef?>? stockFit, double courtShare = 0)
+    internal PrizeOutcome TakePrizes(SortieResult result, int threat, Func<int, LoadoutDef?>? stockFit, double courtShare = 0, string? owner = null)
     {
         var stowed = new Dictionary<GoodsKind, int>();
         var sold = new Dictionary<GoodsKind, int>();
@@ -400,7 +431,7 @@ public sealed class Spoils
             var prize = result.Prizes[i];
             if (prize.Kind == PrizeKind.Zeppelin)
             {
-                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero)));
+                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero), owner));
             }
             else if (Cargo.FoundAirframe(_career.Seed, _career.Day, i, Tunes) is { } airframe)
             {

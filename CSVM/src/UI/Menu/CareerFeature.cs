@@ -492,6 +492,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
 
+    /// <summary>Keeps captured zeppelin <paramref name="index"/> as the gang's hull, as <see cref="Spoils.KeepZeppelinPrize"/> rules.</summary>
+    public bool KeepZeppelinPrize(int index) => Change(c => c.Spoils.KeepZeppelinPrize(index));
+
     /// <summary>Sells found plane <paramref name="found"/>, as <see cref="Spoils.SellFoundPlane"/> rules.</summary>
     public bool SellFoundPlane(int found) => Change(c => c.Spoils.SellFoundPlane(found));
 

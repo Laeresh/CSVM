@@ -47,7 +47,6 @@
   "level": "Level",
   "system": "System",
   "days": "Days",
-  "captured_zeppelins": "CAPTURED ZEPPELINS",
   "upgrade": "UPGRADE",
   "repair_in_shop_caps": "REPAIR IN SHOP",
   "repair_at_yard_caps": "REPAIR AT YARD",
@@ -70,5 +69,7 @@
   "worn": "Worn",
   "worn_paint": "Worn, {0}",
   "livery_paint_row": "Livery: {0}, {1}",
-  "wires_row": "Strafe wires"
+  "wires_row": "Strafe wires",
+  "cannot_keep": "This hull cannot be kept",
+  "keep_in_yard": "Not while the shipyard works on the zeppelin"
 }

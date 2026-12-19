@@ -139,7 +139,7 @@ internal static class CareerZeppelinContent
 
     // A class's name as the shipyard writes it, its file's name capitalised.
     // A class file's name joins its words with underscores (san_jacinto).
-    private static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
+    internal static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
     // changes in numbers. The row beside it already shows the level, days, price and refusal.
