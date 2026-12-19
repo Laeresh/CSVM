@@ -188,25 +188,25 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave J, polish from the user's flights against every class
 
-45. ◐ The cargo hull's flak turrets look like flak turrets
+45. ☑ The cargo hull's flak turrets look like flak turrets
 46. ☑ Damaged hangars and gas bags do not smoke
-47. ◐ Closed interiors and recessed bay doors
-48. ◐ Guns clear of bay doors and windows facing down
-49. ◐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
-50. ◐ Ball turrets beside top turrets
-51. ◐ The Liberty and the Lorain dock under cover
-52. ◐ Engine turrets stop firing through their engines
+47. ☑ Closed interiors and recessed bay doors
+48. ☑ Guns clear of bay doors and windows facing down
+49. ☑ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
+50. ☑ Ball turrets beside top turrets
+51. ☑ The Liberty and the Lorain dock under cover
+52. ☑ Engine turrets stop firing through their engines
 53. ☑ The lab docks and releases in motion, and paints in Fortune Hunters' colours
 54. ☑ A duel table of every class against every other
 
 ### Wave K, turrets and engines as placed parts (#652)
 
-55. ☐ Mount points in the hull bake
-56. ☐ A part kit baked once and painted like the hull
-57. ☐ The rigger places parts on the mounts at load time
-58. ☐ The class file picks a part per mount
-59. ☐ A dead part shows its own wreck model
-60. ☐ Checks: mounts, kit, node-name baseline, load cost
+55. ☑ Mount points in the hull bake
+56. ☑ A part kit baked once and painted like the hull
+57. ☑ The rigger places parts on the mounts at load time
+58. ☑ The class file picks a part per mount
+59. ☑ A dead part shows its own wreck model
+60. ☑ Checks: mounts, kit, node-name baseline, load cost
 
 ## Dependency and parallelism notes
 
@@ -2331,61 +2331,81 @@ the five among them. A raid boards Hercules on its trapeze.
 
 **Evidence (confidence: lead-only).** The journal's entries and pictures of the five.
 
-## J45 ☐ The cargo hull's flak turrets look like flak turrets
+## J45 ☑ The cargo hull's flak turrets look like flak turrets
 
-The cargo hull fires flak from turrets modelled as gun turrets. Its turrets take the flak model, as the classes' flak turrets do.
+**Landed.** The cargo hull carries the flak turret model.
 
-## J46 ☐ Damaged hangars and gas bags do not smoke
+**Original approach (kept for reference).** The cargo hull fires flak from turrets modelled as gun turrets. Its turrets take the flak model, as the classes' flak turrets do.
 
-A damaged hangar or gas bag smokes as an engine does. Fabric and hangar walls do not burn that way, so neither smokes.
+## J46 ☑ Damaged hangars and gas bags do not smoke
+
+**Landed.** No smoke rises from hangars or gas bags. A damaged gas bag dips between its girders instead.
+
+**Original approach (kept for reference).** A damaged hangar or gas bag smokes as an engine does. Fabric and hangar walls do not burn that way, so neither smokes.
 **Decision.** A damaged gas bag's envelope sags a little and its canvas darkens as its damage rises; a damaged hangar shows
 nothing extra. Hit feedback
 on the envelope is #651.
 
-## J47 ☐ Closed interiors and recessed bay doors
+## J47 ☑ Closed interiors and recessed bay doors
 
-A hangar's or bay door's opening shows the gallery and the hull through its open sides. Each opening has dark walls on all four
+**Landed.** Bay interiors are closed, and the doors sit recessed in the hull.
+
+**Original approach (kept for reference).** A hangar's or bay door's opening shows the gallery and the hull through its open sides. Each opening has dark walls on all four
 sides, and bay doors sit in the same recess as hangar doors.
 
-## J48 ☐ Guns clear of bay doors and windows facing down
+## J48 ☑ Guns clear of bay doors and windows facing down
 
-On the Hercules, Imperial, Liberty and San Jacinto a gun turret stands where the bay doors open; the turret moves clear of
+**Landed.** Guns stand clear of the bay doors, and the chins carry Macon-style windows facing down.
+
+**Original approach (kept for reference).** On the Hercules, Imperial, Liberty and San Jacinto a gun turret stands where the bay doors open; the turret moves clear of
 them. Every front gondola gets windows facing down, which a crew needs to see a plane dock.
 **Decision.** The windows are an angled row in the gondola's lower nose, sloping down and forward.
 
-## J49 ☐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
+## J49 ☑ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
 
-The Imperial's gallery reads as one flat colour on a new hull, so its girders show. A deployed battery is hard to see against
+**Landed.** The Imperial's gallery pattern runs to both of its ends. The battery, the wrecked engine and the Lorain's hull pass the user's look.
+
+**Original approach (kept for reference).** The Imperial's gallery reads as one flat colour on a new hull, so its girders show. A deployed battery is hard to see against
 its black recess and door, so the recess is lighter. A destroyed engine is plain black, so it keeps its structure charred. The
 Lorain's white stripe down the middle of its hull goes.
 
-## J50 ☐ Ball turrets beside top turrets
+## J50 ☑ Ball turrets beside top turrets
 
-**Decision.** A ball turret, hanging below its mount, joins the kit and an engine row may choose it. The Liberty takes it on its
+**Landed.** Outriggers carry ball turrets on a bracket at the gangway's end, with no platform. Engine nacelles keep top turrets, and the stern carries a ball. Each part's lowest elevation comes from its own geometry, and the bake stops if a barrel would cross its base.
+
+**Original approach (kept for reference).** **Decision.** A ball turret, hanging below its mount, joins the kit and an engine row may choose it. The Liberty takes it on its
 engines and at its stern in place of the tail point. The top turret stays the other choice, since it leaves an attack angle from
 below. Turrets and engines as parts placed at load time are #652.
 Every warship (Patrol, Destroyer, Frigate, Battleship and Carrier roles) takes ball turrets on its engines too; cargo hulls
 and liners keep top turrets. A ball turret fires from straight down to 30° above level, all round except through its own
 engine or the hull, and keeps the gun, calibre and hit points of the turret it replaces.
 
-## J51 ☐ The Liberty and the Lorain dock under cover
+## J51 ☑ The Liberty and the Lorain dock under cover
 
-**Decision.** The Liberty's trapeze lowers through its bay doors. The Lorain's trapeze moves into the closed part of its gallery;
+**Landed.** The Liberty's trapeze lowers through its bay doors. The Lorain's trapeze sits in the closed part of its gallery.
+
+**Original approach (kept for reference).** **Decision.** The Liberty's trapeze lowers through its bay doors. The Lorain's trapeze moves into the closed part of its gallery;
 it gains no hangar and no reserve.
 
-## J52 ☐ Engine turrets stop firing through their engines
+## J52 ☑ Engine turrets stop firing through their engines
 
-An engine turret's downward limit lets it fire through its own nacelle. The limit is reduced until it clears.
+**Landed.** Engine turrets keep the original's firing limits, raised where the part's own clearance demands it.
 
-## J53 ☐ The lab docks and releases in motion, and paints in Fortune Hunters' colours
+**Original approach (kept for reference).** An engine turret's downward limit lets it fire through its own nacelle. The limit is reduced until it clears.
 
-The lab's take and release jump the plane between states. Both play in motion, and a released plane drops clear before it flies
+## J53 ☑ The lab docks and releases in motion, and paints in Fortune Hunters' colours
+
+**Landed.** The lab drops and reels in the hook in motion, and offers Fortune Hunters' colours as the `gang` owner.
+
+**Original approach (kept for reference).** The lab's take and release jump the plane between states. Both play in motion, and a released plane drops clear before it flies
 on (one struck the Hercules' bay doors). Fortune Hunters joins the lab's owners.
 **Decision.** The drop applies to every hook release, career launches included, and the lab shares that path.
 
-## J54 ☐ A duel table of every class against every other
+## J54 ☑ A duel table of every class against every other
 
-**Decision.** A headless run per pair of hulls at a fixed range and seed writes the time to kill, the winner and the parts that
+**Landed.** `--zeppelin-duel` and `scripts/ZeppelinDuels.ps1` run headless at 500 m. The table also reports the rounds armour stopped. Turrets that cannot pierce a hull's gas bags aim at its engines, then its turrets.
+
+**Original approach (kept for reference).** **Decision.** A headless run per pair of hulls at a fixed range and seed writes the time to kill, the winner and the parts that
 went first. Each class also meets itself, and the original game's zeppelins, read from the user's data, take part beside the
 new classes. It is a scratch report for tuning, not a gate. Each duel is a broadside pass: both hulls level, 1500 m apart, on
 opposite parallel courses at their own speeds, capped at 5 minutes. After the first sample runs drew (class gun turrets see
@@ -2400,31 +2420,43 @@ only mounting points, and the turret and engine models bake once and are shared.
 K builds only the mechanism; career upgrades (heavier turrets, bigger engines) stay out. #653 (hull-side sponson turrets) stays
 later and becomes one more mount kind once K lands. Original zeppelins are untouched.
 
-## K55 ☐ Mount points in the hull bake
+## K55 ☑ Mount points in the hull bake
 
-The generator writes a named empty per mount (`turret<i>`, `leng<i>`, `reng<i>`, outrigger, stern) carrying position, facing,
+**Landed.** Each class writes a `<class>_mounts.json.bin` beside its model, and the hull bake holds no turret or nacelle mesh.
+
+**Original approach (kept for reference).** The generator writes a named empty per mount (`turret<i>`, `leng<i>`, `reng<i>`, outrigger, stern) carrying position, facing,
 mount kind and arc. The hull bake holds no turret or nacelle mesh.
 
-## K56 ☐ A part kit baked once and painted like the hull
+## K56 ☑ A part kit baked once and painted like the hull
 
-A separate baked model per part: top turret, socket ball, flak turret, nacelle by size, outrigger platform. Each has its own
+**Landed.** `zeppelin.py --kit` bakes `zeppelin_parts` with 12 parts and its own atlas, painted in the owner's colours.
+
+**Original approach (kept for reference).** A separate baked model per part: top turret, socket ball, flak turret, nacelle by size. Each has its own
 atlas, painted by the hull's compositor so owner paint and wear reach it.
 
-## K57 ☐ The rigger places parts on the mounts at load time
+## K57 ☑ The rigger places parts on the mounts at load time
 
-The rigger instances parts on the mounts and keeps today's node names, so damage parts, colliders, smoke, wrecks and the lab's
+**Landed.** `GeneratedModels.Mount` places kit pieces under today's node names. A model with no mounts file reads as baked, so the cargo hull is unchanged.
+
+**Original approach (kept for reference).** The rigger instances parts on the mounts and keeps today's node names, so damage parts, colliders, smoke, wrecks and the lab's
 destroy and play tokens work unchanged.
 
-## K58 ☐ The class file picks a part per mount
+## K58 ☑ The class file picks a part per mount
 
-A class names the part for each mount, with the class default used when nothing else says. A save field may override it later
+**Landed.** A turret line's `part` key picks a kit design, and the default for each mount is baked into the mounts file.
+
+**Original approach (kept for reference).** A class names the part for each mount, with the class default used when nothing else says. A save field may override it later
 for upgrades. Co-op peers read the same class default, so they agree without new net data.
 
-## K59 ☐ A dead part shows its own wreck model
+## K59 ☑ A dead part shows its own wreck model
 
-A dead part swaps to its kit wreck (charred nacelle, burnt ball) instead of a baked twin in the hull.
+**Landed.** A dead part swaps to its kit wreck through the existing pool.
 
-## K60 ☐ Checks: mounts, kit, node-name baseline, load cost
+**Original approach (kept for reference).** A dead part swaps to its kit wreck (charred nacelle, burnt ball) instead of a baked twin in the hull.
 
-ZeppelinModelTests check the mounts and the kit. An engine suite compares node names and part counts against a pre-K baseline
+## K60 ☑ Checks: mounts, kit, node-name baseline, load cost
+
+**Landed.** `EachModelPlacesItsPartsFromTheKit` and `zeppelin_baseline.json` guard the mounts. Every class's live suite compares its nodes against the baseline. Liberty loads in about 1.5 s, against about 1.7 s before.
+
+**Original approach (kept for reference).** ZeppelinModelTests check the mounts and the kit. An engine suite compares node names and part counts against a pre-K baseline
 for every class. Load time is measured on the largest hull. Risk: a large rigger change; the baseline is its guard.
