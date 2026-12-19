@@ -124,6 +124,17 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
 
+/// <summary><c>--zeppelin-duel=</c>'s two hulls, each a class's name or an original's graft
+/// (<see cref="WorldSpec.OriginalZeppelins"/>). They pass broadside <c>RangeM</c> apart, and the sim stops after <c>CapS</c>.</summary>
+public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM, float CapS)
+{
+    /// <summary>The broadside distance between the two parallel courses, metres.</summary>
+    public const float DefaultRangeM = 1500f;
+
+    /// <summary>The sim seconds a duel runs before it is a draw.</summary>
+    public const float DefaultCapS = 300f;
+}
+
 /// <summary>The career sortie a launch flies, as plain values: the contract's job (a
 /// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
 /// Plain because this family ranks below the career's types;
@@ -339,6 +350,7 @@ public sealed record SessionSpec
         : Probes.WeaponTest ? "--weapon-test"
         : Probes.RunTests ? "--run-tests"
         : Host.ControlPort != null ? "--control"
+        : World.ZeppelinDuel != null ? "--zeppelin-duel"
         : "";
 
     /// <summary><c>--det</c> was passed outright, rather than implied.</summary>
@@ -683,6 +695,9 @@ public sealed record SessionSpec
     /// <c>--aim-assist=</c> beats the saved value, and a <c>--det</c> run reads no saved option.</summary>
     public SessionSpec WithSavedAimAssist(string? saved) =>
         Aircraft.AimAssistExplicit || Det || saved == null ? this : this with { Aircraft = Aircraft.WithAimAssistLevel(AimAssistSetting.LevelOf(saved)) };
+
+    /// <summary>The zeppelin lab standing <paramref name="hull"/> after a respawn, its graft's chapter and mission with it.</summary>
+    public SessionSpec WithLabHull(string? hull) => this with { World = World.WithLabHull(hull) };
 
     /// <summary>The saved zeppelin gun rate folded in. A <c>--det</c> run reads no saved option.</summary>
     public SessionSpec WithSavedZeppelinGuns(string? saved) =>

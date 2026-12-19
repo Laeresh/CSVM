@@ -1763,7 +1763,7 @@ public partial class Launcher : Node3D
             .WithSavedDefaultView(saved.DefaultView).WithSavedAutoHeadTurn(saved.AutoHeadTurn)
             .WithSavedAimAssist(saved.AimAssist).WithSavedLeadMarker(saved.LeadMarker).WithSavedZeppelinGuns(saved.ZeppelinGuns)
             .WithSavedThrottlePlate(saved.ThrottlePlate)
-            .WithHeadsetView(_xr != null);
+            .WithHeadsetView(_xr != null).WithLabHull(UI.Labs.ZeppelinLab.Asked?.Class);
         HudModeSetting.ApplySaved(_spec.Det, saved);
         HudLayoutSetting.ApplySaved(_spec.Det, saved);
         CameraZoomMemory.ApplySaved(_spec.Det, saved);

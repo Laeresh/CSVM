@@ -1825,6 +1825,11 @@ public partial class GameSession : Node3D
                 return false;
             }
             state.NodeSubtree = zepMatches[0];
+
+            // A duel of two originals builds the second from the same mission's gamez.
+            if (_spec.World.ZeppelinDuel is { } duel && WorldSpec.OriginalZeppelin(duel.B) is { } second && second.Record != zep.Record
+                && WorldBuilder.MatchNodes(state.Gamez, second.Record) is [var extra, ..])
+                state.ExtraSubtree = extra;
             Log.Info("world", $"--zep='{zep.Chapter}/{zep.Mission}:{zep.Record}' grafting '{zepMatches[0].Name}'#{zepMatches[0].Index} onto the empty stage");
             return true;
         }
@@ -2007,6 +2012,7 @@ public partial class GameSession : Node3D
                 RuntimeSeed = Rng.IntSeedFor(Rng.Anim),
                 // --node=: one subtree instead of the whole world (null = the full build).
                 NodeSubtree = state.NodeSubtree,
+                ExtraSubtree = state.ExtraSubtree,
                 // The cutscene seam, wired before the bootstrap because an intro definition raises
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
@@ -2891,9 +2897,11 @@ public partial class GameSession : Node3D
                     wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true, paint: gang ? _spec.World.CareerSortie?.ZeppelinPaint : null, seeded: !gang, wear: gang ? Session.Career.CargoHull.GangWear : null);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
-            _career?.Hulls ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
+            _career?.Hulls ?? opposition.DuelHulls(state, _rigs, _sessionTextures) ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
                 ?? opposition.TrafficHulls(state, _sessionTextures, _masterSeed, ownZeppelins: iaZeppelinRun));
         _labs!.BuildZeppelinLab(state, _rigs, _zeppelins, _restartSession);
+        if (_spec.World.ZeppelinDuel is { } duel && _zeppelins != null && state.WorldRuntime is { } duelWorld && _rigs.Count > 0 && _rigs[0].Controller is { } duelPlane)
+            _worldRoot!.AddChild(new ZeppelinDuel(duel, _zeppelins, duelWorld, duelPlane));
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched

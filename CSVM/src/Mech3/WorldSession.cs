@@ -168,7 +168,7 @@ public sealed class WorldSession
         s.Builder = builder;
         // every chapter has exactly one world node; --node= replaces it with one named subtree
         var root = o.NodeSubtree is { } only
-            ? builder.BuildNode(gamez, only)
+            ? builder.BuildNode(gamez, only, o.ExtraSubtree)
             : builder.Build("world1");
         StartupProfile.Record("world", mark);
         LoadProgress.Report(LoadStep.WorldScene);
@@ -1041,5 +1041,8 @@ public sealed class WorldSession
         /// (<see cref="WorldBuilder.MatchNodes"/>) so a miss can report its candidates and quit
         /// before anything is built.</summary>
         public GameZNode? NodeSubtree { get; init; }
+
+        /// <summary>A second subtree built beside <see cref="NodeSubtree"/>, null for none.</summary>
+        public GameZNode? ExtraSubtree { get; init; }
     }
 }

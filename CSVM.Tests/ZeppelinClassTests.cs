@@ -309,6 +309,23 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
+    public void TheDuelFlagGraftsItsOriginals_AndTheLabTakesAnOriginalsMission()
+    {
+        var duel = CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin-duel=hercules,C1/M04:piratezep" });
+        Assert.True(duel.World.EmptyStage && duel.Det);
+        Assert.Equal(new CSVM.Spec.ZeppelinDuelSpec("hercules", "C1/M04:piratezep", 1500f, 300f), duel.World.ZeppelinDuel);
+        Assert.Equal(("C1", "M04", "piratezep"), (duel.World.Chapter, duel.World.Mission, duel.World.Zep?.Record));
+        Assert.Equal((800f, 60f), CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin-duel=echo,echo,800,60" }).World.ZeppelinDuel is { } d ? (d.RangeM, d.CapS) : default);
+        Assert.Equal("pt11", CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin-duel=echo,echo" }).World.Zep?.Record);
+
+        var lab = CSVM.Spec.SessionSpec.Parse(new[] { "--zeppelin-lab=C5/M03:beowulfzep" });
+        Assert.Equal(("C5", "M03", "beowulfzep"), (lab.World.Chapter, lab.World.Mission, lab.World.Zep?.Record));
+        var back = lab.WithLabHull("imperial");
+        Assert.Equal(("C1", "IA1", "pt11", "imperial"), (back.World.Chapter, back.World.Mission, back.World.Zep?.Record, back.World.ZeppelinClass));
+        Assert.Null(CSVM.Spec.WorldSpec.OriginalZeppelin("imperial"));
+    }
+
+    [Fact]
     public void AShapeAsksForWiresByTrueOrFalse_AndOnlyKyritzAndSealthDo()
     {
         var names = Directory.GetFiles(Folder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => n != "rules");

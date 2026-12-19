@@ -98,7 +98,7 @@ public sealed partial class ZeppelinLab : Node
         // A flag may name a class or an owner there is none of. The pickers then stand on their first.
         _pick = built with
         {
-            Class = ZeppelinCatalogue.Shipped.Classes.ContainsKey(built.Class) ? built.Class : ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).First(),
+            Class = ZeppelinCatalogue.Shipped.Classes.ContainsKey(built.Class) || Spec.WorldSpec.OriginalZeppelin(built.Class) != null ? built.Class : ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).First(),
             Owner = (Owners.FirstOrDefault(f => f.Id == built.Owner) ?? Owners[0]).Id,
         };
         if (hull != null)
@@ -489,7 +489,7 @@ public sealed partial class ZeppelinLab : Node
         _readout = Small("", Amber);
         rows.AddChild(_readout);
 
-        Picker(rows, "Class", ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).Select(c => (c, (string?)c)).ToList(), _pick.Class, v => Repick(_pick with { Class = v! }));
+        Picker(rows, "Class", ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).Concat(Spec.WorldSpec.OriginalZeppelins).Select(c => (c, (string?)c)).ToList(), _pick.Class, v => Repick(_pick with { Class = v! }));
         Picker(rows, "Owner", Owners.Select(f => (f.Name, (string?)f.Id)).ToList(), _pick.Owner, v => Repick(_pick with { Owner = v! }));
         _paint = Picker(rows, "Paint job", PaintJobs(), _pick.Paint, v => _pick = _pick with { Paint = v });
         Picker(rows, "Wear", WearStates, _pick.Wear?.ToString(), v => _pick = _pick with { Wear = int.TryParse(v, out int wear) ? wear : null });

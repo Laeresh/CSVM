@@ -505,7 +505,7 @@ public sealed class WorldBuilder
     /// no <see cref="SkipWorldNode"/> filter, no cloud-deck split, and no origin-parked
     /// registration, which would switch off the very vehicle a <c>--node=</c> run asks for.
     /// </summary>
-    public Node3D BuildNode(GameZ gamez, GameZNode node)
+    public Node3D BuildNode(GameZ gamez, GameZNode node, GameZNode? extra = null)
     {
         var root = new Node3D { Name = "world1" };
         foreach (var n in gamez.Nodes)
@@ -515,11 +515,14 @@ public sealed class WorldBuilder
                 break;
             }
         int replacedBefore = _scene.ReplacedMeshCount;
-        var built = _scene.BuildSubtree(node, skip: null, collisionSkip: n => NoCollisionNode(_gamez, n));
-        if (built != null)
+        foreach (var one in extra == null ? new[] { node } : new[] { node, extra })
         {
-            built.Transform = gamez.WorldTransformOf(node);
-            root.AddChild(built);
+            var built = _scene.BuildSubtree(one, skip: null, collisionSkip: n => NoCollisionNode(_gamez, n));
+            if (built != null)
+            {
+                built.Transform = gamez.WorldTransformOf(one);
+                root.AddChild(built);
+            }
         }
         if (_scene.ReplacedMeshCount > replacedBefore)
         {

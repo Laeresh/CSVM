@@ -48,6 +48,9 @@ internal sealed class OppositionStage
     // AiModeMachine's decoded attack range, so an --ai= sortie engages without a dead approach.
     private const float SquadronRingRadiusM = 1000f;
 
+    // How far each duel hull's straight route runs, metres: farther than a capped duel flies.
+    private const float DuelRouteM = 20000f;
+
     // How many of a --zeppelin= hull's planes fly at once from each hangar bay.
     private const int FlaggedBayMaxActive = 2;
 
@@ -324,6 +327,33 @@ internal sealed class OppositionStage
         }
 
         var borrowed = records.FirstOrDefault(d => AiNets.ByName(nets, d.Net) != null);
+
+        // The lab stands an original as its own mission record, its hull already grafted into the world.
+        if (lab != null && WorldSpec.OriginalZeppelin(name) is { } original)
+        {
+            var lead0 = rigs.Count > 0 ? rigs[0].Controller : null;
+            if (lead0 == null || records.FirstOrDefault(r => r.Node.Equals(original.Record, StringComparison.OrdinalIgnoreCase)) is not { } own
+                || _in.World?.FindNodes(own.Node) is not [var host, ..])
+            {
+                Log.Warn("world", $"--zeppelin-lab={name}: no such record in {spec.World.Chapter}/{spec.World.Mission}, no hull is built");
+                return null;
+            }
+
+            var front = new Vector3(-lead0.GlobalBasis.Z.X, 0f, -lead0.GlobalBasis.Z.Z).Normalized();
+            var side = front.Cross(Vector3.Up);
+            var stood = own with
+            {
+                Position = lead0.WorldPosition + (front * LabZeppelinAheadM),
+                YawDeg = Mathf.RadToDeg(Mathf.Atan2(-side.X, -side.Z)),
+                PitchDeg = 0f,
+                Deactivated = false,
+                Targets = new[] { "player" },
+            };
+            _flaggedHull = host;
+            Log.Info("world", $"--zeppelin-lab={name}: the original at ({stood.Position.X:0},{stood.Position.Y:0},{stood.Position.Z:0}), neutral");
+            return new[] { new CareerHull(stood, AimAssist.NeutralTeam, stood.Position) };
+        }
+
         string? refused = ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || (spec.World.Zep != null && lab == null) ? "this session places zeppelins of its own"
             : !classes.TryGetValue(name, out var cls) ? $"'{name}' is no zeppelin class (known: {string.Join(", ", classes.Keys.Order(StringComparer.Ordinal))})"
             : !Godot.FileAccess.FileExists(model) ? $"{name} has no model, {model} does not exist"
@@ -367,6 +397,79 @@ internal sealed class OppositionStage
         _flaggedPlanes = Factions.Shipped.AirframesOf(owner!.Id).Select(StockAirframes.Node).ToArray();
         Log.Info("world", $"--zeppelin={name}: in {owner.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");
         return new[] { new CareerHull(def, Session.InstantAction.InstantActionRuntime.EnemyTeam, null) };
+    }
+
+    /// <summary><c>--zeppelin-duel=</c>'s two hulls for <see cref="BuildZeppelins"/>, the first on the player's team, the second on the
+    /// enemy's, each the other's broadside target. They fly level at P1's height on parallel courses in opposite directions,
+    /// the range apart, each starting the range short of abeam. Null where the launch asks for no duel or a hull cannot be built.</summary>
+    public IReadOnlyList<CareerHull>? DuelHulls(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals)
+    {
+        if (_in.Spec.World.ZeppelinDuel is not { } duel || _in.World is not { } world || rigs.Count == 0 || rigs[0].Controller is not { } lead)
+            return null;
+        List<ZeppelinDef> records;
+        try
+        {
+            records = Zeppelins.Load(state.MissionZrdr);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            records = new List<ZeppelinDef>();
+        }
+
+        var names = new[] { duel.A, duel.B };
+        var nodes = names.Select((n, i) => WorldSpec.OriginalZeppelin(n)?.Record ?? $"duel{i}_{n}").ToArray();
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var borrowed = records.FirstOrDefault();
+        var owner = Factions.Shipped.Of(FlaggedZeppelinOwner);
+        var ahead = new Vector3(-lead.GlobalBasis.Z.X, 0f, -lead.GlobalBasis.Z.Z).Normalized();
+        var course = ahead.Cross(Vector3.Up);
+        var middle = lead.WorldPosition + (ahead * FlaggedZeppelinAheadM);
+        var hulls = new List<CareerHull>();
+        for (int i = 0; i < 2; i++)
+        {
+            var original = WorldSpec.OriginalZeppelin(names[i]);
+            var own = original != null ? records.FirstOrDefault(r => r.Node.Equals(original.Value.Record, StringComparison.OrdinalIgnoreCase)) : null;
+            string? refused = nodes[0] == nodes[1] ? "an original cannot meet itself, only one hull of a record is built"
+                : original != null && (own == null || world.FindNodes(own.Node).Count == 0) ? $"{names[i]} is not in {_in.Spec.World.Chapter}/{_in.Spec.World.Mission}; two originals must share a mission"
+                : original == null && !classes.ContainsKey(names[i]) ? $"'{names[i]}' is neither a zeppelin class nor an original"
+                : borrowed == null ? "the grafted mission has no zeppelin record to borrow from"
+                : null;
+            if (refused != null)
+            {
+                Log.Warn("world", $"--zeppelin-duel: {refused}, no duel");
+                return null;
+            }
+
+            // The first flies along the course, the second back along it on the far line.
+            var dir = i == 0 ? course : -course;
+            var start = middle + (ahead * (i * duel.RangeM)) - (dir * duel.RangeM);
+            var def = (own ?? ZeppelinRigger.Record(classes[names[i]], borrowed!)) with
+            {
+                Node = nodes[i],
+                Net = $"duel{i}",
+                Position = start,
+                YawDeg = Mathf.RadToDeg(Mathf.Atan2(-dir.X, -dir.Z)),
+                PitchDeg = 0f,
+                Deactivated = false,
+                Targets = new[] { nodes[1 - i] },
+            };
+            if (original == null && (names[i] == CargoHull.Node
+                    ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, node: nodes[i])
+                    : CargoHull.Build(classes[names[i]], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), node: nodes[i])) == null)
+                return null;
+            var route = new AiNet
+            {
+                Id = 1000 + i,
+                Name = def.Net,
+                Nodes = new[] { new AiNetNode(start, Array.Empty<float>()), new AiNetNode(start + (dir * DuelRouteM), Array.Empty<float>()) },
+                Edges = new[] { (0, 1) },
+                Volumes = AiVolumeSet.None,
+            };
+            hulls.Add(new CareerHull(def, i == 0 ? AimAssist.PlayerTeam : Session.InstantAction.InstantActionRuntime.EnemyTeam, null, route));
+        }
+
+        Log.Info("world", $"--zeppelin-duel: {nodes[0]} against {nodes[1]}, {duel.RangeM:0} m apart on opposite courses, cap {duel.CapS:0} s");
+        return hulls;
     }
 
     /// <summary>Free flight's neutral traffic for <see cref="BuildZeppelins"/>, built on the flown mission's zeppelin routes by
