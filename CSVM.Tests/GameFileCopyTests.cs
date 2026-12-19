@@ -127,8 +127,8 @@ public class GameFileCopyTests
     // A virus scanner briefly holds a fresh file without FileShare.Delete. Windows refuses the
     // folder's rename until it lets go. ⚠ Do not release from a pool timer: a starved pool runs
     // its callback after the copy's retries end.
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ACopySucceedsOnceAScannerBrieflyHoldingAFreshFileLetsGo()
     {
         string dataRoot = TestData.TempDir();

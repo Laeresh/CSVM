@@ -24,7 +24,7 @@ namespace CSVM.Testing;
 /// <summary>What a wave spawn costs the frame it lands on, over C4/M03's built world and generator
 /// cycle, at one and four human rigs. It times the step a launch lands in and
 /// the steps around it on the stepping thread's CPU clock, and only logs them. The verdict is counted: every launch flies an aeroplane the load screen built.
-/// Milliseconds vary by machine, so -Hitch and -Perf judge them.</summary>
+/// Milliseconds vary by machine, so they are logged for a paired A/B and judge nothing.</summary>
 internal static class AiWaveLaunchHitchSuites
 {
     private const string Chapter = "C4";

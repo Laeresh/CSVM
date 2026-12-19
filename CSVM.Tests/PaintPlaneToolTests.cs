@@ -238,8 +238,8 @@ public class PaintPlaneToolTests
         Assert.Equal(Enumerable.Range(0, 400).Where(i => i % 2 == 1 || i / 2 % 50 != 49), seen);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AProjectionThatNeverEndsIsGivenUpAndTheDocumentsStepsStillHappen()
     {
         var queue = new PaintQueue(TimeSpan.FromMilliseconds(50));

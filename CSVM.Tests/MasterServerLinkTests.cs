@@ -45,8 +45,8 @@ public sealed class MasterServerLinkTests : IAsyncLifetime
         await _app.DisposeAsync();
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public async Task AHostListsAndAGuestFindsItAndNegotiatesThroughTheRelay()
     {
         using var hostSocket = Open();
@@ -91,8 +91,8 @@ public sealed class MasterServerLinkTests : IAsyncLifetime
         await Until(() => guestSocket.TryReceive(out var closed) && closed.T == MasterWire.Closed);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public async Task ASocketToNothingClosesWithAReason()
     {
         using var socket = MasterServerLink.Open(_ => Task.FromException<System.Net.WebSockets.WebSocket>(

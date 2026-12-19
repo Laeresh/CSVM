@@ -19,8 +19,8 @@ public class NetPaintShareTests
     private const string Wing = "tst_wing";
     private const double Dt = 1.0 / 60.0;
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AJobCrossesOnceAndComesFromTheCacheTheNextTime()
     {
         string cache = TestData.TempDir();
@@ -38,8 +38,8 @@ public class NetPaintShareTests
         Assert.Empty(PaintJobs.Current.Jobs);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void TwoPlayersWithOneJobCauseOneTransferToTheHostAndOneToEachOther()
     {
         var field = new Field(4);
@@ -55,8 +55,8 @@ public class NetPaintShareTests
         Assert.Equal((1, 0, 0, 1), (field.Lobbies[0].Paint.Arrived, field.Lobbies[1].Paint.Arrived, field.Lobbies[2].Paint.Arrived, field.Lobbies[3].Paint.Arrived));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void WithTheRuleOffNothingCrossesAndTheBuildNamesNoJob()
     {
         var field = new Field(2, allow: false);
@@ -74,8 +74,8 @@ public class NetPaintShareTests
     }
 
     // A build that knows no paint never says it wants any, so it must hear no message it would hold.
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void APeerThatNeverAskedHearsNothingOfPaint()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(5));
@@ -96,8 +96,8 @@ public class NetPaintShareTests
         Assert.DoesNotContain(old.Heard, t => t >= NetMessageType.PlanePaint);
     }
 
-    [Trait("Tier", "Release")]
     [Theory]
+    [Trait("Tier", "Release")]
     [InlineData("damaged")]
     [InlineData("cut")]
     [InlineData("other")]
@@ -163,8 +163,8 @@ public class NetPaintShareTests
         Assert.Null(scheme.SurfacePaint);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AnOversizedOfferIsRefusedUnread_AndAPeerIsDroppedAfterThreeBadJobs()
     {
         var (host, sender, step) = Hostile();
@@ -192,8 +192,8 @@ public class NetPaintShareTests
         Assert.Equal(0, host.Paint.Arrived);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void WhatNobodyAskedForIsDropped()
     {
         var (host, sender, step) = Hostile();
@@ -229,8 +229,8 @@ public class NetPaintShareTests
         Assert.True(host.Paint.Store.Has(hash));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ASourceThatStallsIsLeftForAnotherWithTheSameJob()
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(6));
@@ -267,8 +267,8 @@ public class NetPaintShareTests
     }
 
     // A dogfight in flight does not step the host's board, so the wire itself tells a newcomer the rules.
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void APlayerWhoJoinsInFlightGetsTheJobsBeingFlown_AtTheFlightRate()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
@@ -301,8 +301,8 @@ public class NetPaintShareTests
     }
 
     // A lobby hands its carrier to the session long before the flight starts.
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ABoundLobbySendsAtTheLobbyRateUntilTheFlightStarts()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
@@ -328,8 +328,8 @@ public class NetPaintShareTests
         Assert.False(host.Paint.InFlight);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AStartWaitsOnlyForAJobThatCanStillCome()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(6));
@@ -383,8 +383,8 @@ public class NetPaintShareTests
         }
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AGuestWaitsForItsHostsJobsOnlyWhileItTakesPaint()
     {
         var context = new Utils.SettingContext(Det: true, Enhanced: false, Panes: 1);
@@ -405,8 +405,8 @@ public class NetPaintShareTests
         Assert.False(field.Lobbies[1].Paint.Coming(hash));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AGuestTakesNoPaintWhileItsPlayerHidesIt()
     {
         var context = new Utils.SettingContext(Det: true, Enhanced: false, Panes: 1);

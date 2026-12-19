@@ -79,8 +79,8 @@ public class HostAddressDoorTests
         Assert.Equal(new[] { Lan }, copied);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ARouterMappingOutranksTheLanAddressButNotTheStableIpv6One()
     {
         var mapped = new UpnpPortMapResult(UpnpPortMapOutcome.Mapped, NetPlayFeature.DefaultPort, "203.0.113.9", "mapped");
@@ -96,8 +96,8 @@ public class HostAddressDoorTests
         Assert.Equal(Stable, both.Reach.GuestAddress);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ThePinholeClauseLeavesOutTheAddressTheStatusAlreadyNames()
     {
         var door = PinholeDoor(() => Stable, new UpnpPinholeResult(UpnpPinholeOutcome.Opened, 0, Stable, ""));

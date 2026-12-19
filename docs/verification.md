@@ -410,9 +410,11 @@ covers it.
 - **PERF-54**, **A test's verdict reads simulation time or counted work, never a real duration.**
   Rates, delays and waits run on the simulation's fixed step. A frame's cost is judged by the work
   it counts (node-table rows scanned, models built in flight), with a control that puts the old
-  fault back and goes red; the milliseconds are only logged, and `-Hitch` and `-Perf` read them on
-  a quiet PC. A test that must wait on a real socket, thread, file or timer sits in the release
-  tier (`SuiteCatalog.ReleaseTier`, `[Trait("Tier", "Release")]`) with a limit only a hang reaches.
+  fault back and goes red. The milliseconds are only logged, for a paired A/B on a quiet PC; no
+  stage of `RunTests.ps1` judges them. A test that must wait on a real socket, thread, file,
+  process or timer sits in the release tier (`SuiteCatalog.ReleaseTier`,
+  `[Trait("Tier", "Release")]`), and so does a test whose subject is a real-time figure itself:
+  `net-paint-pace`'s rate and delays on a real socket, `PerfSampleTests`' per-scope overhead.
   `zeppelin-library-copy-hitch` failed two landings at 54.9 and 57.4 ms against a 40 ms bar on a
   1 to 2 ms copy, the rest a garbage collection left by earlier suites in the process.
 

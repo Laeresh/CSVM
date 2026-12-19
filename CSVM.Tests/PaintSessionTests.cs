@@ -184,8 +184,8 @@ public class PaintSessionTests
         Assert.Equal("my own notes", File.ReadAllText(Path.Combine(at, "job.json")));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void ARecoveryCopyWaitsForARestAndGoesWithTheSave()
     {
         var session = Started(out var store, out var recovery);
@@ -212,8 +212,8 @@ public class PaintSessionTests
         Assert.Single(store.Load("Shark").Planes[Plane].Skins);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AFailedSaveKeepsTheWorkAndItsRecoveryCopy()
     {
         var session = Started(out var store, out var recovery);

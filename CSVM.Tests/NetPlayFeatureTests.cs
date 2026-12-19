@@ -145,8 +145,8 @@ public class NetPlayFeatureTests
         Assert.Equal(shown, door.JoinTarget.ToString());
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void HostingOpensTheSocketAndAsksTheRouterForThePortOnce()
     {
         int asked = 0;

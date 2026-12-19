@@ -332,8 +332,8 @@ public class PerfSampleTests
         Assert.True(firstCharged >= 0, readings);
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AScopeCostsFarLessThanTheFrameItMeasures()
     {
         const int Iterations = 200_000;

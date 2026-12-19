@@ -76,8 +76,8 @@ public class CoopDoorTextTests
         Assert.False(CoopDoorText.Joinable(coop with { Kind = NetSessionKind.Unknown }));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheHostBandNamesTheMappedAddressAndTheGuestsOnlyWhileHostingACampaign()
     {
         var mesh = LoopbackTransport.Mesh(3, Clean, new Random(2));
@@ -107,8 +107,8 @@ public class CoopDoorTextTests
         Assert.Equal("", CoopDoorText.HostBand(door));
     }
 
-    [Trait("Tier", "Release")]
     [Fact]
+    [Trait("Tier", "Release")]
     public void AHostOnACarriersSharedAddressIsToldTheLineHasNoPublicAddressAndWhatStillWorks()
     {
         var shared = new UpnpPortMapResult(UpnpPortMapOutcome.NoPublicAddress, 47500, "100.72.5.9", "shared");
