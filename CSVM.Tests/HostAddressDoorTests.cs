@@ -79,6 +79,7 @@ public class HostAddressDoorTests
         Assert.Equal(new[] { Lan }, copied);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void ARouterMappingOutranksTheLanAddressButNotTheStableIpv6One()
     {
@@ -95,6 +96,7 @@ public class HostAddressDoorTests
         Assert.Equal(Stable, both.Reach.GuestAddress);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void ThePinholeClauseLeavesOutTheAddressTheStatusAlreadyNames()
     {

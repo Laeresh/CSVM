@@ -262,6 +262,7 @@ public class NetPlayFeatureMasterTests
         Assert.Equal($"{line} It is copied.", CoopDoorText.HostCodeLine(door, CopyWay.Keys));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void ACoopBandWaitsForTheCodeThenShowsItInPlaceOfTheAddressAndTheAddressWithItsReasonWithout()
     {

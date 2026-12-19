@@ -309,6 +309,7 @@ public sealed class UpnpPinholeTests
     }
 
     // The door holds the pinhole on its own thread beside the mapping, and closes it by port.
+    [Trait("Tier", "Release")]
     [Fact]
     public void The_door_renews_an_open_pinhole_and_closes_it_with_the_door()
     {
@@ -345,6 +346,7 @@ public sealed class UpnpPinholeTests
     }
 
     // ABLE-TO-FAIL CONTROL for the one above: a pinhole that never opened is not closed.
+    [Trait("Tier", "Release")]
     [Fact]
     public void The_door_closes_no_pinhole_it_was_refused()
     {

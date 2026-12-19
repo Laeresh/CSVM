@@ -232,6 +232,7 @@ public class LoadProgressTests
 
     /// <summary>A command-line build's window check runs from the steps and ticks while no screen stands, at most once a
     /// pump interval. It never runs while a screen stands, whose own repaint checks the window.</summary>
+    [Trait("Tier", "Release")]
     [Fact]
     public void TheWindowCheckRunsThrottledOnlyWithNoScreenUp()
     {

@@ -332,6 +332,7 @@ public class PerfSampleTests
         Assert.True(firstCharged >= 0, readings);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AScopeCostsFarLessThanTheFrameItMeasures()
     {

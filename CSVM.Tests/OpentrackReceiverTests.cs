@@ -29,6 +29,7 @@ public class OpentrackReceiverTests
 
     /// <summary>A datagram sent to the bound loopback port is the newest pose the poll answers,
     /// and a quiet socket that never heard one answers null.</summary>
+    [Trait("Tier", "Release")]
     [Fact]
     public void ThePollAnswersTheNewestDatagramOnTheLoopbackPort()
     {

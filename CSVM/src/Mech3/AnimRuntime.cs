@@ -883,6 +883,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="Advance"/>.</summary>
     internal float Elapsed => _elapsed;
 
+    /// <summary>The name resolver's index size and running row-scan total, for suites that judge counted work.</summary>
+    internal (int Rows, long Scanned) NameIndexWork => (_resolver.RowCount, _resolver.RowsScanned);
+
     /// <summary>How many <see cref="PlayEffectAt"/> calls took a pool slot whose previous instance
     /// was still live, the pool being smaller than the concurrency it met, so those two calls
     /// share one template copy (<see cref="TemplateStage{TNode}.Pooled"/>). Zero

@@ -76,6 +76,7 @@ public class CoopDoorTextTests
         Assert.False(CoopDoorText.Joinable(coop with { Kind = NetSessionKind.Unknown }));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void TheHostBandNamesTheMappedAddressAndTheGuestsOnlyWhileHostingACampaign()
     {
@@ -106,6 +107,7 @@ public class CoopDoorTextTests
         Assert.Equal("", CoopDoorText.HostBand(door));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AHostOnACarriersSharedAddressIsToldTheLineHasNoPublicAddressAndWhatStillWorks()
     {

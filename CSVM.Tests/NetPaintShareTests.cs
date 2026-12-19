@@ -19,6 +19,7 @@ public class NetPaintShareTests
     private const string Wing = "tst_wing";
     private const double Dt = 1.0 / 60.0;
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AJobCrossesOnceAndComesFromTheCacheTheNextTime()
     {
@@ -37,6 +38,7 @@ public class NetPaintShareTests
         Assert.Empty(PaintJobs.Current.Jobs);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void TwoPlayersWithOneJobCauseOneTransferToTheHostAndOneToEachOther()
     {
@@ -53,6 +55,7 @@ public class NetPaintShareTests
         Assert.Equal((1, 0, 0, 1), (field.Lobbies[0].Paint.Arrived, field.Lobbies[1].Paint.Arrived, field.Lobbies[2].Paint.Arrived, field.Lobbies[3].Paint.Arrived));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void WithTheRuleOffNothingCrossesAndTheBuildNamesNoJob()
     {
@@ -71,6 +74,7 @@ public class NetPaintShareTests
     }
 
     // A build that knows no paint never says it wants any, so it must hear no message it would hold.
+    [Trait("Tier", "Release")]
     [Fact]
     public void APeerThatNeverAskedHearsNothingOfPaint()
     {
@@ -92,6 +96,7 @@ public class NetPaintShareTests
         Assert.DoesNotContain(old.Heard, t => t >= NetMessageType.PlanePaint);
     }
 
+    [Trait("Tier", "Release")]
     [Theory]
     [InlineData("damaged")]
     [InlineData("cut")]
@@ -158,6 +163,7 @@ public class NetPaintShareTests
         Assert.Null(scheme.SurfacePaint);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AnOversizedOfferIsRefusedUnread_AndAPeerIsDroppedAfterThreeBadJobs()
     {
@@ -186,6 +192,7 @@ public class NetPaintShareTests
         Assert.Equal(0, host.Paint.Arrived);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void WhatNobodyAskedForIsDropped()
     {
@@ -222,6 +229,7 @@ public class NetPaintShareTests
         Assert.True(host.Paint.Store.Has(hash));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void ASourceThatStallsIsLeftForAnotherWithTheSameJob()
     {
@@ -259,6 +267,7 @@ public class NetPaintShareTests
     }
 
     // A dogfight in flight does not step the host's board, so the wire itself tells a newcomer the rules.
+    [Trait("Tier", "Release")]
     [Fact]
     public void APlayerWhoJoinsInFlightGetsTheJobsBeingFlown_AtTheFlightRate()
     {
@@ -292,6 +301,7 @@ public class NetPaintShareTests
     }
 
     // A lobby hands its carrier to the session long before the flight starts.
+    [Trait("Tier", "Release")]
     [Fact]
     public void ABoundLobbySendsAtTheLobbyRateUntilTheFlightStarts()
     {
@@ -318,6 +328,7 @@ public class NetPaintShareTests
         Assert.False(host.Paint.InFlight);
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AStartWaitsOnlyForAJobThatCanStillCome()
     {
@@ -372,6 +383,7 @@ public class NetPaintShareTests
         }
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AGuestWaitsForItsHostsJobsOnlyWhileItTakesPaint()
     {
@@ -393,6 +405,7 @@ public class NetPaintShareTests
         Assert.False(field.Lobbies[1].Paint.Coming(hash));
     }
 
+    [Trait("Tier", "Release")]
     [Fact]
     public void AGuestTakesNoPaintWhileItsPlayerHidesIt()
     {

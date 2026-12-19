@@ -160,6 +160,21 @@ public class NameResolverTests
     }
 
     [Fact]
+    public void RowsScannedCountsOnlyTheRowsAQueryWalks()
+    {
+        var resolver = new NameResolver<TestNode>();
+        resolver.Add(Node("a"), "a", null);
+        resolver.Add(Node("b"), "b", null);
+        resolver.FindAll("a", null);
+        resolver.FindAll("a", null);
+        Assert.Equal(2, resolver.RowsScanned); // the repeat is a memo hit
+
+        resolver.Add(Node("c"), "c", null);
+        resolver.FindAll("a", null);
+        Assert.Equal(3, resolver.RowsScanned); // only the appended row
+    }
+
+    [Fact]
     public void AnAppendedAnswerMatchesAColdScanInOrderAndScope()
     {
         var root = Node("pool");
