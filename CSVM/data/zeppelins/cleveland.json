@@ -44,7 +44,7 @@
       },
       "corporation": [
         {
-          "name": "cleveland",
+          "name": "cleveland", "label": "Long Panels",
           "base": 1,
           "fins": 2,
           "areas": [
@@ -58,7 +58,7 @@
           ]
         },
         {
-          "name": "lakefreight",
+          "name": "lakefreight", "label": "Belly and Band",
           "base": 2,
           "fins": 3,
           "areas": [

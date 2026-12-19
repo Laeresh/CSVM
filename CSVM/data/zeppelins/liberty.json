@@ -47,13 +47,13 @@
     "masks": {
       "nation": [
         {
-          "name": "liberty", "owners": ["Empire State"], "base": 0, "fins": 0,
+          "name": "liberty", "label": "Pale Hull, Belt", "owners": ["Empire State"], "base": 0, "fins": 0,
           "areas": [
             { "colour": 1, "stations": [0.0, 1.0], "above": [-16, -16], "below": [16, 16] }
           ]
         },
         {
-          "name": "appalachia", "base": 1, "fins": 2,
+          "name": "appalachia", "label": "Two-Tone", "base": 1, "fins": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "below": [-20, -20] }
           ]

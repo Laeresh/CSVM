@@ -16,9 +16,9 @@ public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, 
 /// station (0 the bow, 1 the stern). A side crane names its flank too.</summary>
 public sealed record ZeppelinHookMount(string Kind, float At, string? Flank);
 
-/// <summary>One paint job of an owner kind's masks: its name (null for a kind's lone mask) and the faction ids that always
-/// wear it. Its mask is <c>&lt;class&gt;_mask_&lt;kind&gt;</c> for a kind's first, <c>&lt;class&gt;_mask_&lt;kind&gt;_&lt;name&gt;</c> after.</summary>
-public sealed record ZeppelinPaintJob(string? Name, IReadOnlyList<string> Owners);
+/// <summary>One paint job of an owner kind's masks. It holds its name (null for a kind's lone mask), its label (null
+/// shows the name) and the faction ids that always wear it. Its mask is <c>&lt;class&gt;_mask_&lt;kind&gt;</c> for a kind's first, <c>&lt;class&gt;_mask_&lt;kind&gt;_&lt;name&gt;</c> after.</summary>
+public sealed record ZeppelinPaintJob(string? Name, IReadOnlyList<string> Owners, string? Label = null);
 
 /// <summary>
 /// A zeppelin class resolved to final game numbers: one class file under <c>CSVM/data/zeppelins/</c> read through
@@ -249,7 +249,8 @@ public sealed record ZeppelinClass
             var owners = mask.TryGetProperty("owners", out var o)
                 ? o.ValueKind == JsonValueKind.Array ? o.EnumerateArray().Select((e, i) => Text(e, $"{here}.owners[{i}]")).ToArray() : throw Fail($"{here}.owners", "is not a list")
                 : Array.Empty<string>();
-            return new ZeppelinPaintJob(name, owners);
+            string? label = mask.TryGetProperty("label", out var l) ? Text(l, $"{here}.label") : null;
+            return new ZeppelinPaintJob(name, owners, label);
         }
 
         if (masks.ValueKind != JsonValueKind.Object)

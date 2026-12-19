@@ -411,7 +411,7 @@ public sealed partial class ZeppelinLab : Node
         var items = new List<(string Text, string? Value)> { ("Owner's", null) };
         if (Factions.Shipped.Of(_pick.Owner) is { } owner && ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(_pick.Class) is { } cls
             && cls.PaintJobs.GetValueOrDefault(CargoHull.KindOf(owner)) is { } jobs)
-            items.AddRange(jobs.Where(j => j.Name != null).Select(j => (j.Name!, j.Name)));
+            items.AddRange(jobs.Where(j => j.Name != null).Select(j => (j.Label ?? j.Name!, j.Name)));
         return items;
     }
 

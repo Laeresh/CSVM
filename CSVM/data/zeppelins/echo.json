@@ -43,14 +43,14 @@
     "masks": {
       "nation": [
         {
-          "name": "echo", "base": 1, "fins": 3,
+          "name": "echo", "label": "Waist Band", "base": 1, "fins": 3,
           "areas": [
             { "colour": 3, "stations": [0.0, 0.08] },
             { "colour": 3, "stations": [0.5, 0.56] }
           ]
         },
         {
-          "name": "legacy", "owners": ["Republic of Texas"], "base": 1, "fins": 3,
+          "name": "legacy", "label": "Dark Keel", "owners": ["Republic of Texas"], "base": 1, "fins": 3,
           "areas": [
             { "colour": 2, "stations": [0.0, 0.5], "below": [-60, -28] },
             { "colour": 2, "stations": [0.5, 1.0], "below": [-28, -60] }
@@ -74,14 +74,14 @@
       },
       "pirate": [
         {
-          "name": "echo", "base": 1, "fins": 3,
+          "name": "echo", "label": "Diagonals", "base": 1, "fins": 3,
           "areas": [
             { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
             { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
           ]
         },
         {
-          "name": "sanjacinto", "owners": ["black-swan"], "base": 2, "fins": 3,
+          "name": "sanjacinto", "label": "Solid", "owners": ["black-swan"], "base": 2, "fins": 3,
           "areas": []
         }
       ]

@@ -19,8 +19,8 @@
       { "kind": "stern", "at": 1.0631 }
     ],
     "masks": {
-      "corporation": [{ "name": "cargo" }, { "name": "lorain" }],
-      "pirate": [{ "name": "cargo" }, { "name": "phoenix" }]
+      "corporation": [{ "name": "cargo", "label": "Stock" }, { "name": "lorain", "label": "Banded Waist" }],
+      "pirate": [{ "name": "cargo", "label": "Stock" }, { "name": "phoenix", "label": "Sawtooth Waist" }]
     }
   },
   "route_motion": true,

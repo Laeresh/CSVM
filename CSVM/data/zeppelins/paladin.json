@@ -53,14 +53,14 @@
       },
       "corporation": [
         {
-          "name": "paladin",
+          "name": "paladin", "label": "Solid",
           "owners": ["blake-aviation"],
           "base": 1,
           "fins": 2,
           "areas": []
         },
         {
-          "name": "flyinghangar",
+          "name": "flyinghangar", "label": "Bow and Waist Bands",
           "base": 2,
           "fins": 1,
           "areas": [

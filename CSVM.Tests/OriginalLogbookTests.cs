@@ -6876,17 +6876,17 @@ public class OriginalLogbookTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         Press(shell, OriginalLogbookScreen.TabKey(6));
-        Assert.Equal("\tLivery: Fortune Hunters, Echo\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
+        Assert.Equal("\tLivery: Fortune Hunters, Diagonals\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.LiveryRowPrefix, StringComparison.Ordinal));
 
         Press(shell, CareerZeppelinSpread.LiveryKey);
         var liveries = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.LiveryRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(Zeppelin.Liveries.Count, liveries.Count);
         Assert.All(liveries, r => Assert.True(OnPage(r, right: true), r.Key));
-        Assert.Equal("\tFortune Hunters\tWorn, Echo", liveries[0].Label);
+        Assert.Equal("\tFortune Hunters\tWorn, Diagonals", liveries[0].Label);
         Press(shell, liveries[0].Key);
         Assert.Equal("sanjacinto", state.Zeppelin.Paint);
-        Assert.Equal("\tFortune Hunters\tWorn, Sanjacinto", Row(shell, liveries[0].Key).Label);
+        Assert.Equal("\tFortune Hunters\tWorn, Solid", Row(shell, liveries[0].Key).Label);
         Assert.Contains("HULL LIVERIES", Lines(shell));
 
         int cash = state.Ledger.Cash;
@@ -6896,8 +6896,8 @@ public class OriginalLogbookTests
         Assert.Equal("black-hat", state.Zeppelin.Livery);
         Assert.Equal(cash, state.Ledger.Cash);
         Assert.Null(state.Zeppelin.Paint);
-        Assert.Equal("\tLivery: Black Hat, Echo\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
-        Assert.Equal("\tBlack Hat\tWorn, Echo", Row(shell, key).Label);
+        Assert.Equal("\tLivery: Black Hat, Diagonals\t", Row(shell, CareerZeppelinSpread.LiveryKey).Label);
+        Assert.Equal("\tBlack Hat\tWorn, Diagonals", Row(shell, key).Label);
     }
 
     [Fact]

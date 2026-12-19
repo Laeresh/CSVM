@@ -32,7 +32,7 @@
     "masks": {
       "nation": [
         {
-          "name": "cavalcade",
+          "name": "cavalcade", "label": "Patchwork",
           "base": 1,
           "fins": 1,
           "areas": [
@@ -43,7 +43,7 @@
           ]
         },
         {
-          "name": "hellsheights",
+          "name": "hellsheights", "label": "Two-Tone, Belt",
           "base": 2,
           "fins": 1,
           "areas": [
@@ -71,7 +71,7 @@
       },
       "pirate": [
         {
-          "name": "ridgerunner",
+          "name": "ridgerunner", "label": "Diagonals",
           "base": 1,
           "fins": 3,
           "areas": [
@@ -80,7 +80,7 @@
           ]
         },
         {
-          "name": "moonshine",
+          "name": "moonshine", "label": "Dark Patchwork",
           "base": 1,
           "fins": 3,
           "areas": [

@@ -53,14 +53,14 @@
     "masks": {
       "nation": [
         {
-          "name": "kyritz", "owners": ["german"], "base": 1, "fins": 1,
+          "name": "kyritz", "label": "Nose Rings", "owners": ["german"], "base": 1, "fins": 1,
           "areas": [
             { "colour": 2, "stations": [0.145, 0.18] },
             { "colour": 3, "stations": [0.155, 0.17] }
           ]
         },
         {
-          "name": "doppelganger", "base": 1, "fins": 2,
+          "name": "doppelganger", "label": "Two-Tone, Nose Ring", "base": 1, "fins": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [6, 6] },
             { "colour": 3, "stations": [0.145, 0.18] }

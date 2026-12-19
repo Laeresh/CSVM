@@ -35,7 +35,7 @@
     "masks": {
       "nation": [
         {
-          "name": "cumorah",
+          "name": "cumorah", "label": "Split, Waist Band",
           "base": 1,
           "fins": 1,
           "areas": [
@@ -44,7 +44,7 @@
           ]
         },
         {
-          "name": "curelom",
+          "name": "curelom", "label": "Waist Band",
           "base": 1,
           "fins": 2,
           "areas": [
@@ -74,7 +74,7 @@
       },
       "pirate": [
         {
-          "name": "machiavellie",
+          "name": "machiavellie", "label": "Twin Rings",
           "base": 1,
           "fins": 3,
           "areas": [
@@ -83,7 +83,7 @@
           ]
         },
         {
-          "name": "prince",
+          "name": "prince", "label": "Diagonals",
           "base": 1,
           "fins": 3,
           "areas": [

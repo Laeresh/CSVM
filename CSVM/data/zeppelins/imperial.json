@@ -47,19 +47,19 @@
     "masks": {
       "nation": [
         {
-          "name": "imperial", "base": 1, "fins": 2, "gallery": 2,
+          "name": "imperial", "label": "Waist Stripe", "base": 1, "fins": 2, "gallery": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] }
           ]
         },
         {
-          "name": "caledonia", "owners": ["Empire State"], "base": 0, "fins": 2, "gallery": 2,
+          "name": "caledonia", "label": "Pale Hull", "owners": ["Empire State"], "base": 0, "fins": 2, "gallery": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
           ]
         },
         {
-          "name": "worker", "owners": ["russian"], "base": 1, "fins": 2, "gallery": 3,
+          "name": "worker", "label": "Waist Line", "owners": ["russian"], "base": 1, "fins": 2, "gallery": 3,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [7, 7] }
           ]
@@ -67,20 +67,20 @@
       ],
       "corporation": [
         {
-          "name": "imperial", "base": 1, "fins": 3, "gallery": 3,
+          "name": "imperial", "label": "Waist Stripe", "base": 1, "fins": 3, "gallery": 3,
           "areas": [
             { "colour": 3, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] },
             { "colour": 2, "stations": [0.0, 1.0], "above": [-1, -1], "below": [1, 1] }
           ]
         },
         {
-          "name": "caledonia", "base": 0, "fins": 2, "gallery": 2,
+          "name": "caledonia", "label": "Pale Hull", "base": 0, "fins": 2, "gallery": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
           ]
         },
         {
-          "name": "worker", "base": 1, "fins": 2, "gallery": 3,
+          "name": "worker", "label": "Waist Line", "base": 1, "fins": 2, "gallery": 3,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [7, 7] }
           ]

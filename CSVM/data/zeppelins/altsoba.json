@@ -35,7 +35,7 @@
     "masks": {
       "nation": [
         {
-          "name": "altsoba",
+          "name": "altsoba", "label": "Sawtooth Rings",
           "base": 0,
           "fins": 0,
           "areas": [
@@ -57,7 +57,7 @@
           ]
         },
         {
-          "name": "windwarriors",
+          "name": "windwarriors", "label": "Sawtooth Rings, Full Colour",
           "base": 1,
           "fins": 2,
           "areas": [

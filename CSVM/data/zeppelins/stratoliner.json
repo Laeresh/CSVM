@@ -26,7 +26,7 @@
     "masks": {
       "nation": [
         {
-          "name": "stratoliner", "base": 0, "fins": 1, "fin_edge": 0,
+          "name": "stratoliner", "label": "Speed Lines", "base": 0, "fins": 1, "fin_edge": 0,
           "areas": [
             { "colour": 2, "stations": [0.0, 0.025] },
             { "colour": 1, "stations": [0.25, 0.75], "below": [-72, -72] },
@@ -41,7 +41,7 @@
       ],
       "corporation": [
         {
-          "name": "stratoliner", "base": 0, "fins": 2, "fin_edge": 1,
+          "name": "stratoliner", "label": "Speed Lines", "base": 0, "fins": 2, "fin_edge": 1,
           "areas": [
             { "colour": 3, "stations": [0.0, 0.025] },
             { "colour": 2, "stations": [0.25, 0.75], "below": [-72, -72] },

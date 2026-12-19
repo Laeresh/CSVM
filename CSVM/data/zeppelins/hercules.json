@@ -36,7 +36,7 @@
       },
       "corporation": [
         {
-          "name": "hercules",
+          "name": "hercules", "label": "Twin Bands",
           "base": 1,
           "fins": 1,
           "areas": [
@@ -45,7 +45,7 @@
           ]
         },
         {
-          "name": "workhorse",
+          "name": "workhorse", "label": "Belly Line",
           "base": 1,
           "fins": 2,
           "areas": [

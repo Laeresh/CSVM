@@ -48,7 +48,7 @@
       },
       "corporation": [
         {
-          "name": "lorain", "base": 1, "fins": 2,
+          "name": "lorain", "label": "Long Panels", "base": 1, "fins": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [5, 5], "below": [32, 32] },
             { "colour": 1, "stations": [0.36, 0.4] },
@@ -59,7 +59,7 @@
           ]
         },
         {
-          "name": "cleveland", "base": 1, "fins": 3,
+          "name": "cleveland", "label": "Keel Line", "base": 1, "fins": 3,
           "areas": [
             { "colour": 3, "stations": [0.0, 1.0], "below": [-20, -20] },
             { "colour": 2, "stations": [0.0, 1.0], "above": [-20, -20], "below": [-14, -14] }

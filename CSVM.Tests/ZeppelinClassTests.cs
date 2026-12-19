@@ -27,6 +27,15 @@ public sealed class ZeppelinClassTests
     }
 
     [Fact]
+    public void EveryNamedPaintJobHasALabel()
+    {
+        var jobs = Directory.GetFiles(Folder, "*.json").Where(f => Path.GetFileName(f) != "rules.json")
+            .SelectMany(f => Shipped(Path.GetFileNameWithoutExtension(f)).PaintJobs.Values.SelectMany(j => j)).Where(j => j.Name != null).ToList();
+        Assert.NotEmpty(jobs);
+        Assert.All(jobs, j => Assert.False(string.IsNullOrWhiteSpace(j.Label), j.Name));
+    }
+
+    [Fact]
     public void RidgerunnersOneHundredTwentyTonsIsTwoGasBags() =>
         Assert.Equal(2, Resolve(Journal("\"lift_tons\": 120")).GasBags);
 

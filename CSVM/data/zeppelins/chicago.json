@@ -48,7 +48,7 @@
       },
       "corporation": [
         {
-          "name": "chicago", "base": 1, "fins": 2,
+          "name": "chicago", "label": "Pinstripe", "base": 1, "fins": 2,
           "areas": [
             { "colour": 3, "stations": [0.03, 0.74], "above": [11, 11], "below": [17, 17] },
             { "colour": 2, "stations": [0.03, 0.74], "above": [17, 17], "below": [34, 34] },
@@ -56,7 +56,7 @@
           ]
         },
         {
-          "name": "schaumburg", "base": 1, "fins": 2,
+          "name": "schaumburg", "label": "Swept Belt", "base": 1, "fins": 2,
           "areas": [
             { "colour": 2, "stations": [0.04, 0.12], "above": [26, 18], "below": [30, 36] },
             { "colour": 2, "stations": [0.12, 1.0], "above": [18, 18], "below": [36, 36] },

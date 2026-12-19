@@ -67,13 +67,13 @@
     "masks": {
       "nation": [
         {
-          "name": "bluebonnet", "owners": ["Republic of Texas"], "base": 2, "fins": 3,
+          "name": "bluebonnet", "label": "Solid, Keel Line", "owners": ["Republic of Texas"], "base": 2, "fins": 3,
           "areas": [
             { "colour": 3, "stations": [0.0, 1.0], "below": [-50, -50] }
           ]
         },
         {
-          "name": "yellowrose", "base": 1, "fins": 2,
+          "name": "yellowrose", "label": "Two-Tone, Keel Line", "base": 1, "fins": 2,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "above": [40, 40] },
             { "colour": 3, "stations": [0.0, 1.0], "below": [-50, -50] }

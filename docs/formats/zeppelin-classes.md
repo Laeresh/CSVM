@@ -352,7 +352,8 @@ fit the next.
 
 | Key | Form | Meaning |
 |---|---|---|
-| `name` | one lower case word | the paint job's name, after the ship or operator its pattern is read from; required in a list, unique in it |
+| `name` | one lower case word | the paint job's name, after the ship or operator its pattern is read from; required in a list, unique in it; it names the mask file and is what a save stores |
+| `label` | text | what the zeppelin lab and the career's livery row show for the paint job, named after its pattern; default the name |
 | `owners` | list of faction ids | the factions that always wear this paint job; default none |
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |

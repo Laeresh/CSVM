@@ -65,14 +65,14 @@
     "masks": {
       "nation": [
         {
-          "name": "stonewall", "base": 1, "fins": 2,
+          "name": "stonewall", "label": "Solid", "base": 1, "fins": 2,
           "areas": [
             { "colour": 3, "stations": [0.0, 0.035] },
             { "colour": 3, "stations": [0.955, 1.0] }
           ]
         },
         {
-          "name": "bullrun", "owners": ["Confederation of Dixie"], "base": 1, "fins": 2,
+          "name": "bullrun", "label": "Patchwork", "owners": ["Confederation of Dixie"], "base": 1, "fins": 2,
           "areas": [
             { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
             { "colour": 2, "stations": [0.0, 0.035] },
@@ -99,7 +99,7 @@
       },
       "pirate": [
         {
-          "name": "stonewall", "base": 1, "fins": 3,
+          "name": "stonewall", "label": "Patches", "base": 1, "fins": 3,
           "areas": [
             { "colour": 3, "stations": [0.0, 0.035] },
             { "colour": 2, "stations": [0.1, 0.22], "below": [20, 20] },
@@ -110,7 +110,7 @@
           ]
         },
         {
-          "name": "bullrun", "base": 1, "fins": 2,
+          "name": "bullrun", "label": "Patchwork", "base": 1, "fins": 2,
           "areas": [
             { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
             { "colour": 2, "stations": [0.0, 0.035] },

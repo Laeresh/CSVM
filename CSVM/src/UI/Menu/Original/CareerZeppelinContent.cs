@@ -131,8 +131,11 @@ internal static class CareerZeppelinContent
         state.Zeppelin.PaintJobs.Count == 0 ? null
         : CargoHull.PaintJob(Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class], CargoHull.Wearing(state.Zeppelin.Livery), string.Empty, state.Zeppelin.Paint, seeded: false).Name;
 
-    // The worn paint job's name as the row writes it.
-    private static string? PaintOf(CareerState state) => Worn(state) is { } name ? Title(name) : null;
+    // The worn paint job's label as the row writes it, or its name where the class gives none.
+    private static string? PaintOf(CareerState state) => Worn(state) is { } name
+        ? Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class].PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(state.Zeppelin.Livery)))
+            ?.FirstOrDefault(j => j.Name == name)?.Label ?? Title(name)
+        : null;
 
     // A class's name as the shipyard writes it, its file's name capitalised.
     // A class file's name joins its words with underscores (san_jacinto).

@@ -31,7 +31,7 @@
     "masks": {
       "nation": [
         {
-          "name": "sentinel",
+          "name": "sentinel", "label": "Tricolour Waist",
           "owners": ["Nation of Hollywood"],
           "base": 1,
           "fins": 1,
@@ -42,7 +42,7 @@
           ]
         },
         {
-          "name": "lookout",
+          "name": "lookout", "label": "Tricolour Bands",
           "base": 0,
           "fins": 1,
           "areas": [

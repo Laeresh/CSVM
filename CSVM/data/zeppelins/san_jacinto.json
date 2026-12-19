@@ -51,9 +51,9 @@
     "logo": { "at": 0.12, "half": 18, "above": 2 },
     "masks": {
       "nation": [
-        { "name": "sanjacinto", "owners": ["Republic of Texas"], "base": 1, "fins": 2, "areas": [] },
+        { "name": "sanjacinto", "label": "Bright Fins", "owners": ["Republic of Texas"], "base": 1, "fins": 2, "areas": [] },
         {
-          "name": "legacy", "base": 1, "fins": 3,
+          "name": "legacy", "label": "Dark Keel", "base": 1, "fins": 3,
           "areas": [
             { "colour": 2, "stations": [0.0, 1.0], "below": [-35, -35] }
           ]

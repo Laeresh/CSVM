@@ -74,7 +74,7 @@ SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_po
          "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list, "hull": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
-MASK = {"name": str, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
+MASK = {"name": str, "label": str, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
 FIN_EDGE = 3.5        # how far in from a fin's leading edge a mask's fin_edge colour reaches, m
 # A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
 BLOCKS = ("colours", "count", "length", "height")
@@ -223,7 +223,7 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape.masks." + kind, "a mask or a list of masks with names of their own expected")
         for j, spec in enumerate(listed if isinstance(listed, list) else [listed]):
             at = "shape.masks.%s%s" % (kind, "[%d]" % j if isinstance(listed, list) else "")
-            keys(file, at, spec, MASK, {"fin_edge", "gallery", "owners"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
+            keys(file, at, spec, MASK, {"fin_edge", "gallery", "owners", "label"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
             if "name" in spec and not (isinstance(spec["name"], str) and spec["name"].isascii() and spec["name"].isalnum() and spec["name"].islower()):
                 refuse(file, at + ".name", "one lower case word expected")
             if not (isinstance(spec.get("owners", []), list) and all(isinstance(o, str) for o in spec.get("owners", []))):
