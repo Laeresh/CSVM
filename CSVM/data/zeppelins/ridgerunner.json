@@ -1,0 +1,100 @@
+{
+  "journal": {
+    "nation": "Appalachian Territory",
+    "maker": "Lynchburg Zeppelin Shipyard",
+    "role": "Patrol",
+    "size": "Small",
+    "length_ft": 710,
+    "engines": 6,
+    "engine_note": "3/side",
+    "speed": "Fast",
+    "lift_tons": 120,
+    "armor": "Yes",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 2, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" }
+    ],
+    "gondolas": 1,
+    "aircraft": 18,
+    "comfort": "Average"
+  },
+  "shape": {
+    "beam": 35.5,
+    "height": 35.5,
+    "bow": 0.22,
+    "nose": "fair",
+    "stern": 0.45,
+    "stern_power": 2.6,
+    "stern_tip": 0,
+    "fins": "fins_arc",
+    "gondolas": [{"from": 0.12, "to": 0.24, "width": 8, "height": 5, "form": "streamlined"}],
+    "engine_rows": [{"from": 0.26, "to": 0.56, "count": 3, "height": -0.2, "size": "medium"}],
+    "logo": { "at": 0.66, "half": 9, "above": 6 },
+    "hangars": [{"at": 0.4}],
+    "hooks": [{"kind": "trapeze", "at": 0.55}],
+    "masks": {
+      "nation": [
+        {
+          "name": "cavalcade", "label": "Patchwork",
+          "base": 1,
+          "fins": 1,
+          "areas": [
+            {
+              "blocks": { "colours": [2, 3], "count": 130, "length": [0.03, 0.08], "height": [9, 22] },
+              "stations": [0.02, 0.98]
+            }
+          ]
+        },
+        {
+          "name": "hellsheights", "label": "Two-Tone, Belt",
+          "base": 2,
+          "fins": 1,
+          "areas": [
+            { "colour": 1, "stations": [0.0, 1.0], "above": [12, 12] },
+            { "colour": 3, "stations": [0.0, 1.0], "above": [-6, -6], "below": [12, 12] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.03, 0.9], "above": [10, 10], "below": [26, 26] },
+          { "colour": 3, "stations": [0.03, 0.9], "above": [4, 4], "below": [8, 8] }
+        ]
+      },
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.86, 1.0] }
+        ]
+      },
+      "pirate": [
+        {
+          "name": "ridgerunner", "label": "Diagonals",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+            { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
+          ]
+        },
+        {
+          "name": "moonshine", "label": "Dark Patchwork",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            {
+              "blocks": { "colours": [2, 3], "count": 130, "length": [0.03, 0.08], "height": [9, 22] },
+              "stations": [0.02, 0.98]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "overrides": {}
+}

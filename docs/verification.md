@@ -229,6 +229,13 @@ covers it.
   cause was a sort tie the renderer broke differently with one more transparent in the frame
   (`docs/org/cameraViews.md`, "Draw order"), which the reticle's own sorting offset now settles.
 
+- **GOLD-22**, **An Enhanced shot that moves only while another program loads the GPU is reproduced
+  under a load generator of its own and bisected by turning one screen-space pass off at a time.**
+  Two 4K Enhanced probes holding the RTX 5080 at 98 % moved `c1-lake-enhanced` by one level on a
+  few water pixels in most renders, to the hashes the ledger had recorded beside a running game;
+  with `--no-ssr` twelve renders under the same load drew one hash. Idle, every render was on its
+  pin, so an idle repeat proves nothing.
+
 ## DET, determinism and randomness
 
 - **DET-2**, **Disable live input during scripted runs.**
@@ -323,8 +330,9 @@ covers it.
 - **PERF-35**, **A console-tier log line costs about 1.9 ms on the frame path: count the lines one
   event emits, time the work without them, and demote a frame-path report to `Debug`.** Nine console
   lines were 22 to 28 ms of a 29 ms CM11 part destruction whose stage starts cost 0.7 to 6.7 ms.
-- **PERF-36**, **An in-engine suite that bars a per-frame cost reads the stepping thread's CPU time
-  (`QueryThreadCycleTime`), never the wall clock, and keeps the wall worst in its report.** Beside
+- **PERF-36**, **An in-engine suite that reports a per-frame cost reads the stepping thread's CPU time
+  (`QueryThreadCycleTime`), never the wall clock, and keeps the wall worst in its report; it bars
+  counted work, not the figure (PERF-54).** Beside
   heavy shards `ai-wave-launch-hitch` read launch medians up to 108.5 ms wall and 14 ms on-thread.
 - **PERF-37**, **A large `physics_ms` in a session that is not parent-driven is the game's own C#
   step inside `GameSession._PhysicsProcess` until a split shows the physics server's step.** A CM20
@@ -406,6 +414,16 @@ covers it.
   lands on the frame after the line is written, while the board's first pump draws it inside the
   build.** C3 Enhanced read `total` 10.9 s from the command line and 22.2 s under the board, at
   22.6 and 22.5 s of process wall time, the command-line run's next frame taking 11.3 s.
+- **PERF-54**, **A test's verdict reads simulation time or counted work, never a real duration.**
+  Rates, delays and waits run on the simulation's fixed step. A frame's cost is judged by the work
+  it counts (node-table rows scanned, models built in flight), with a control that puts the old
+  fault back and goes red. The milliseconds are only logged, for a paired A/B on a quiet PC; no
+  stage of `RunTests.ps1` judges them. A test that must wait on a real socket, thread, file,
+  process or timer sits in the release tier (`SuiteCatalog.ReleaseTier`,
+  `[Trait("Tier", "Release")]`), and so does a test whose subject is a real-time figure itself:
+  `net-paint-pace`'s rate and delays on a real socket, `PerfSampleTests`' per-scope overhead.
+  `zeppelin-library-copy-hitch` failed two landings at 54.9 and 57.4 ms against a 40 ms bar on a
+  1 to 2 ms copy, the rest a garbage collection left by earlier suites in the process.
 
 ## LOG, logs, error censuses, and exit codes
 

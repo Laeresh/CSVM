@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using CSVM.Display;
 using CSVM.Launch;
+using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
@@ -138,6 +140,16 @@ public class WorldFlareTests
         Assert.False(SkyStage.UsesWorldFlare(stereo: false, enhanced: false, screenAsked: false));
     }
 
+    /// <summary>A biome's dusk and dawn draw a third of the decoded glare. A chapter and a biome's day keep all of it.</summary>
+    [Fact]
+    public void ALowBiomeSunDrawsAThirdOfTheGlare()
+    {
+        Assert.Equal(1f, SkyStage.GlareOf(null));
+        Assert.Equal(1f, SkyStage.GlareOf(BiomeProfile.SkyTime.Day));
+        Assert.Equal(1f / 3f, SkyStage.GlareOf(BiomeProfile.SkyTime.Dusk));
+        Assert.Equal(1f / 3f, SkyStage.GlareOf(BiomeProfile.SkyTime.Dawn));
+    }
+
     [Fact]
     public void ScreenFlareFlagParses()
     {
@@ -157,6 +169,19 @@ public class WorldFlareTests
             {
                 Assert.True(WorldFlareRig.LookGain(i, enhanced: true) > 1f);
             }
+        }
+    }
+
+    [Fact]
+    public void TheCoreDrawsUnderTheCloudSlabAndEachRingOverTheRainUnderTheWhiteout()
+    {
+        Assert.True(WorldFlareRig.PriorityOf(0) < HeadLockedQuads.CloudSlabPriority);
+        int whiteout = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.Whiteout);
+        for (int i = 1; i < WorldFlareRig.Elements.Count; i++)
+        {
+            Assert.True(WorldFlareRig.PriorityOf(i) > HeadLockedQuads.RainOverSlabPriority);
+            Assert.True(WorldFlareRig.PriorityOf(i) > WorldFlareRig.PriorityOf(i - 1));
+            Assert.True(WorldFlareRig.PriorityOf(i) < whiteout);
         }
     }
 }

@@ -10,8 +10,15 @@
 # -Folder city_models runs a city generator from CSVM/data/city_models instead (docs/tooling.md,
 # "City models"); it writes its own files and prints CITY lines. -Folder generated_models runs a
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
-# models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie or cargo_hull, whose lines start
-# with that name in capitals. All but farm_town read the Poly Haven photos named in its MATERIALS.md.
+# models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie, cargo_hull or zeppelin, whose lines
+# start with that name in capitals. -Species zeppelin builds the class -Class names ("Zeppelin classes"), or the class
+# file -Class gives the path of, into .scratch/zeppelin_scratch/; -Fins <form>
+# builds it with another fin form into .scratch/zeppelin_fins/ instead of models/, -Flak with every turret a flak
+# turret into .scratch/zeppelin_flak/. -PaintOnly (cargo_hull and zeppelin) draws the canvas lines and paint masks
+# again off the model file, with no bake. -Species hinge_box writes the model-animation test fixture. All but farm_town
+# and hinge_box read the Poly Haven photos named in its MATERIALS.md.
+# -Panes runs farm_town, coal_town or farms for the lit windows alone: each lit model's
+# <model>.panes.json, with no texture, bake or model file written and no photos read.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 # -Folder cockpit_models -Species instruments writes the cockpit compass and horizon (COCKPIT lines).
 #
@@ -21,11 +28,17 @@
 #   .\scripts\MakeVegetationModel.ps1 -Species firtree1                  the generator's first chapter
 #   .\scripts\MakeVegetationModel.ps1 -Species firtree1 -Chapter C1 -NoRender
 #   .\scripts\MakeVegetationModel.ps1 -Folder city_models -Species c5 -NoRender
+#   .\scripts\MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class chicago -NoRender
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Species,
     [string]$Chapter,
     [switch]$NoRender,
+    [string]$Class,
+    [string]$Fins,
+    [switch]$Flak,
+    [switch]$PaintOnly,
+    [switch]$Panes,
     [ValidateSet('vegetation_models', 'city_models', 'generated_models', 'ordnance_models', 'cockpit_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
@@ -48,14 +61,19 @@ $scratch = Join-Path $root '.scratch\vegetation'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 $pyArgs = @('--data-root', $dataRoot)
 if ($Chapter) { $pyArgs += @('--chapter', $Chapter) }
-if (-not $NoRender) { $pyArgs += @('--render', $scratch) }
-$log = Join-Path $scratch "$Species.log"
+if ($Panes) { $pyArgs += '--panes' }
+elseif (-not $NoRender) { $pyArgs += @('--render', $scratch) }
+if ($Class) { $pyArgs += @('--class', $Class) }
+if ($Fins) { $pyArgs += @('--fins', $Fins) }
+if ($Flak) { $pyArgs += @('--flak') }
+if ($PaintOnly) { $pyArgs += @('--paint-only') }
+$log = Join-Path $scratch "$Species$(if ($Class) { "_$([IO.Path]::GetFileNameWithoutExtension($Class))" }).log"
 
 # Blender writes to stderr; under Stop, PowerShell 5.1 turns a redirected stderr line into a throw.
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ORDNANCE|COCKPIT) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ZEPPELIN|HINGE_BOX|ORDNANCE|COCKPIT) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

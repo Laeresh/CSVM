@@ -151,7 +151,9 @@ internal sealed class LightChannel
 
     // Advances light tweens and, as the set's owner, submits every active light and commits the
     // frame. Per frame, because hosts move (a muzzle flash rides its turret). A contributor only
-    // tweens here and registers Submit, which the owner's Commit calls.
+    // tweens here and registers Submit, which the owner's Commit calls. At dt 0, a paused
+    // frame's call, no tween, fire flicker or burst age moves. The owner then re-fades and
+    // re-ranks every submission against the cameras where they stand now.
     internal void Tick(float dt)
     {
         if (_worldLights() is not { } lights)

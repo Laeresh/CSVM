@@ -86,6 +86,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 |---|---|
 | `map` | Required. A chapter's world, `C1`, `C1B`, `C1C`, `C2`, `C2B`, `C3`, `C4` or `C5`, or a generated biome, one per `<biome>_profile.json` in `CSVM/data/generated_tiles` (`appalachia`, `desert`, `islands`, `plains`). |
 | `seed` | A generated biome's world seed, a whole number from 0 to 2147483646, required for a biome. A chapter's world takes none (absent or `null`). |
+| `time` | A generated biome's time of day, `dawn`, `day`, `dusk` or `night`; absent is `day`, and the writer leaves out `day`, so a file without it round-trips byte for byte. The sortie flies the biome's default sky of that time (`BiomeProfile.SkyTune.Default`), or its day where the biome has none of that time. It pays nothing extra and adds no skull. A chapter's world takes none (absent or `null`). |
 
 ### `gang`
 
@@ -177,7 +178,7 @@ waiting on the wave before, are refused: none of them would ever join.
 | `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
 | `ring` | `enemies` only. The radius in metres of the circle the flight patrols: 0 for no patrol, else 200 to 5000. Absent, 800. A plane circles its own spawn point: a wave 1 plane, and a later wave's placed at its entry marker. A later wave with no entry marker spawns far out, so once released it flies in and circles the centre (the enemy hull where there is one). |
 | `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
-| `engage` | `enemies` only, for a flight with a patrol. How close, in metres, a gang plane must come before the flight attacks: to the plane itself, or to the nearest point of its ring or net while the plane is that close to it too. 200 to 20000. Absent, 2000. Until then the flight flies its patrol, or on to it, and takes no target. |
+| `engage` | `enemies` only, for a flight with a patrol. How close, in metres, a gang plane must come before the flight attacks: to the plane itself, or to the nearest point of its ring or net while the plane is that close to it too. 200 to 20000. Absent, 2000, or 1200 when the scenario flies at night (a written range stands at night). Until then the flight flies its patrol, or on to it, and takes no target. |
 | `leash` | `enemies` only, for a flight with a patrol. How far, in metres from its ring or net, the flight chases before it breaks off and flies back to its patrol: 200 to 20000, and longer than the engage range. Absent, 3000. A plane that engages farther out than its leash, on its way in, is leashed to the point where it engaged. Flying back, it attacks only on the patrol rule until it is within its engage range of its patrol again. A recon's flights keep the recon net's wake rule, and the raiders of a defence, escort or ground defence fly unleashed, since they go for a hull or site rather than the gang. |
 
 A flight gives exactly one of `skill` and `stats`, and at most one of `ring` and `net`. The
@@ -191,7 +192,7 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 
 | Key | Rule |
 |---|---|
-| `type` | `cargo`, `passenger` or `military`. Absent, none named. |
+| `type` | A zeppelin class by its file's name under `CSVM/data/zeppelins/` ([zeppelin-classes.md](zeppelin-classes.md)), such as `chicago` or `stonewall`. The enemy hull (an assault's target, a raid's transport) and the allied hull (the client) fly that class on the slot's borrowed record; the gang's zeppelin ignores it. An unknown name is refused as `<path>.type: unknown zeppelin class "<name>"`. Absent, the career picks the hull as for a contract ([career-mode.md](../career-mode.md#hulls-in-job-slots)). |
 | `at` | Where it starts, `{ "x", "z" }` as a marker's position, at the hull's own height. Absent, the generator places it. Where the hull is the sortie's centre (an assault's or a cargo raid's enemy hull, a client defence's or an escort's client), the generated sortie moves with it. |
 
 ### Where scenarios are found
@@ -245,6 +246,5 @@ generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. 
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. The prototype's eight target types were placeholders; a marker's
 `id` names one of the career's own ground targets instead, and its `site` number is not in the
-format (every placed target is the strike's one site). A zeppelin's `type` is not read: the hull
-is the world's own. The 19 Instant Action presets convert to scenarios at load
+format (every placed target is the strike's one site). A zeppelin's `type` names a zeppelin class. The 19 Instant Action presets convert to scenarios at load
 (`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.

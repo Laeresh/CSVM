@@ -2109,6 +2109,9 @@ MODELS = [
     ("radio_mast", radio_mast, "Radio mast and hut", 512, 256),
 ]
 
+# The models whose windows light at dusk and night: the farmhouses and the camp's living quarters.
+LIT = ("farmhouse", "farmhouse_2", "bunkhouse", "cookhouse")
+
 STAINED = ("fieldstone", "tanstone", "dressed", "limewash", "brick", "concrete")
 
 
@@ -2182,8 +2185,9 @@ def parse_args():
     p.add_argument("--only", nargs="*", help="model names to write")
     p.add_argument("--render", help="folder for the contact-sheet cells (a farms/ folder is made in it)")
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/build-inputs/polyhaven, fetched by scripts/FetchPhotos.ps1")
     p.add_argument("--chapter")
+    p.add_argument("--panes", action="store_true", help="write only the lit models' <model>.panes.json, with no bake")
     return p.parse_args(argv)
 
 
@@ -2192,9 +2196,14 @@ def main():
     import setpieces as S
     K.configure([t for _, _, t, *_ in MATS], CH)
     args = parse_args()
-    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    if args.panes:
+        for name, build, *_ in MODELS:
+            if name in LIT and (not args.only or name in args.only):
+                print("FARMS %s: %d window(s)" % (name, K.write_panes(os.path.join(args.out, name + ".panes.json"), build().near, {GL: [(0, 0, 1, 1)]})))
+        return
+    folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
-        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+        raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = [B.material(p) for p in photos(folder)]

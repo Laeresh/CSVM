@@ -37,8 +37,8 @@ public enum LobbyTab
 /// The original's Multiplayer Lobby over <see cref="DogfightLobby"/>, drawn from the lobby scripts'
 /// own placements (<c>docs/org/menu-inventory.md</c>). The player list, Ready, chat, Boot and Leave
 /// Game stand on every tab, Boot removing the guest whose row a host picked. Only a Dogfight flies,
-/// so Capture the Flag, the zeppelin mode and the teams draw greyed. Select... opens the outlaw list
-/// over the tab page while Outlaw Components is ticked. The host's options lock while the host is
+/// so Capture the Flag, the zeppelin mode and the teams draw greyed. Plane Settings opens the plane
+/// rules over the tab page, and their Select... the outlaw list over them. The host's options lock while the host is
 /// Ready. Every pilot's own picks stay live, and changing one clears that pilot's Ready.
 /// </summary>
 public sealed class OriginalLobbyScreen : IOriginalScreenModule
@@ -112,10 +112,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// only while the type is Capture the Flag.</summary>
     public const string FlagHomeKey = "MPL_C_FLAGHOME";
 
-    /// <summary>Allow Custom Decals, the host's switch the original lacks, which relays players' own
-    /// decal pictures.</summary>
-    public const string DecalsKey = "MPL_C_DECALS";
-
     /// <summary>The prefix of a team count box's arrows: <c>MIN+</c>, <c>MIN-</c>, <c>MAX+</c> and
     /// <c>MAX-</c> follow it.</summary>
     public const string TeamArrowPrefix = "MPL_B_TEAMS_";
@@ -133,15 +129,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// <summary>The Auto Respawn checkbox.</summary>
     public const string AutoRespawnKey = "MPL_C_RESPAWN";
 
-    /// <summary>Allow Custom Planes, live on the host.</summary>
-    public const string CustomPlanesKey = "MPL_C_CUSTOM";
-
-    /// <summary>Outlaw Components, live on the host.</summary>
-    public const string OutlawKey = "MPL_C_OUTLAW";
-
-    /// <summary>The outlaw list's Select..., View... on a guest, live while Outlaw Components is
-    /// ticked.</summary>
-    public const string SelectKey = "MPL_B_SELECT";
+    /// <summary>The remake-only Plane Settings plaque, live on every end.</summary>
+    public const string PlaneSettingsKey = "MPL_B_PLANESETTINGS";
 
     /// <summary>The Default Planes sub-tab.</summary>
     public const string DefaultPlanesKey = "MPL_TAB_DEFAULT";
@@ -342,6 +331,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     private readonly Action _walkSeats;
     private readonly Func<string?> _pilotName;
     private readonly Func<IReadOnlyList<CustomPlaneDef>> _customs;
+    private readonly OriginalPlaneSettings _planes;
     private readonly OriginalOutlawList _outlaw;
     private readonly OriginalTeamBox _teamBox;
 
@@ -394,6 +384,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _net = net ?? throw new ArgumentNullException(nameof(net));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _text = new MultiplayerBoardText(_host, dataRoot);
+        _planes = new OriginalPlaneSettings(_text);
         _outlaw = new OriginalOutlawList(_text);
         _teamBox = new OriginalTeamBox(_host, _text);
         _stock = stock ?? (() => null);
@@ -437,7 +428,10 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// <summary>The dropdown whose list stands open, or null.</summary>
     public string? OpenDropdown => _open;
 
-    /// <summary>Whether the outlaw list stands over the tab page.</summary>
+    /// <summary>Whether Plane Settings stands over the tab page, the outlaw list over it included.</summary>
+    public bool PlaneSettingsOpen => _planes.IsOpen;
+
+    /// <summary>Whether the outlaw list stands over Plane Settings.</summary>
     public bool OutlawListOpen => _outlaw.IsOpen;
 
     /// <summary>The outlaw list's sub-tab showing.</summary>
@@ -504,7 +498,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _host.Screen == OriginalScreen.Lobby && !_host.DialogOpen && _open == null
         && (_teamBox.IsOpen ? _teamBox.CapturingText : IsBox(_host.FocusedKey));
 
-
     private DogfightLobby? Lobby => _net()?.Dogfight;
 
     // The chat line face's size, and the pane's pitch a line and the COPY row stand on.
@@ -515,10 +508,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     // The view draws a plain line's baseline at its top plus its size.
     private float TeamsBaseline => TeamsY + (_text.Regular(10099)?.Pixels ?? MultiplayerBoardText.TextFallback);
 
-    private float PlanesBaseline => PageY + 227f + (_text.Regular(10101)?.Pixels ?? MultiplayerBoardText.TextFallback);
-
-    // The lobby while the outlaw list stands over its tab page, else null.
-    private DogfightLobby? Outlawing => _outlaw.IsOpen ? Lobby : null;
+    // The lobby while Plane Settings, alone or under the outlaw list, stands over its tab page, else null.
+    private DogfightLobby? Covered => _planes.IsOpen ? Lobby : null;
 
     /// <summary>A host's player list row's key by its place in the list, the host's own being 0.
     /// </summary>
@@ -617,16 +608,28 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     public void ShowTab(LobbyTab tab, bool rockets = false)
     {
         _open = null;
-        _outlaw.Close();
+        ClosePages();
         Tab = tab;
         Rockets = rockets;
     }
 
-    /// <summary>Opens the outlaw list on a sub-tab directly over Mission Options, the screenshot
+    /// <summary>Opens Plane Settings directly over Mission Options, the screenshot aids' door.
+    /// Nothing opens without a lobby.</summary>
+    public void ShowPlaneSettings()
+    {
+        ShowTab(LobbyTab.Mission);
+        if (Lobby is { } lobby)
+        {
+            _planes.Open();
+            _host.FocusKey(OriginalPlaneSettings.FirstKey(lobby));
+        }
+    }
+
+    /// <summary>Opens the outlaw list on a sub-tab directly over Plane Settings, the screenshot
     /// aids' door. Nothing opens without a lobby.</summary>
     public void ShowOutlawList(OutlawPage page)
     {
-        ShowTab(LobbyTab.Mission);
+        ShowPlaneSettings();
         if (Lobby is { } lobby)
         {
             _outlaw.Open(lobby);
@@ -686,13 +689,13 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         if (_open == null)
         {
             _outlaw.Lists(lists);
-            if (!_outlaw.IsOpen && Tab == LobbyTab.Scores && Lobby is { } lobby && ScoresBar.Scrolls(ScoreCount(lobby)))
+            if (!_planes.IsOpen && Tab == LobbyTab.Scores && Lobby is { } lobby && ScoresBar.Scrolls(ScoreCount(lobby)))
             {
                 lists.Add(new OriginalList("MPL_L_SCORES", ScoresBar.Window(PageX + OriginalRaceTable.RowX, ScoreCount(lobby), _scoresTop),
                     top => _scoresTop = top));
             }
 
-            if (!_outlaw.IsOpen && Lobby is { } listed && ListEntries(listed).Count is var entries && PlayersBar.Scrolls(entries))
+            if (!_planes.IsOpen && Lobby is { } listed && ListEntries(listed).Count is var entries && PlayersBar.Scrolls(entries))
             {
                 lists.Add(new OriginalList("MPL_L_PLAYERS", PlayersBar.Window(ListX, entries, _playersTop),
                     top => _playersTop = PlayersBar.Clamp(top, entries)));
@@ -825,7 +828,18 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             _outlaw.Activate(lobby, row.Key);
             if (!_outlaw.IsOpen)
             {
-                _host.FocusKey(SelectKey);
+                _host.FocusKey(OriginalPlaneSettings.SelectKey);
+            }
+
+            return null;
+        }
+
+        if (OriginalPlaneSettings.Owns(row.Key) && row.Key != OriginalPlaneSettings.SelectKey)
+        {
+            _planes.Activate(lobby, row.Key);
+            if (!_planes.IsOpen)
+            {
+                _host.FocusKey(PlaneSettingsKey);
             }
 
             return null;
@@ -833,7 +847,10 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case SelectKey:
+            case PlaneSettingsKey:
+                ShowPlaneSettings();
+                return null;
+            case OriginalPlaneSettings.SelectKey:
                 if (lobby is { Rules.Outlawing: true })
                 {
                     _outlaw.Open(lobby);
@@ -901,12 +918,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
             case CustomTabKey:
                 CustomPlanes = true;
                 return null;
-            case CustomPlanesKey:
-                lobby?.SetAllowCustomPlanes(!lobby.Rules.AllowCustom);
-                return null;
-            case OutlawKey:
-                lobby?.SetOutlawComponents(!lobby.Rules.Outlawing);
-                return null;
             case TimeRadioKey:
                 lobby?.SetVictory(DogfightLobby.Toggled(lobby.Options.Victory, DogfightVictory.Time));
                 return null;
@@ -918,9 +929,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
                 return null;
             case FlagHomeKey:
                 lobby?.SetFlagHomeToCapture(!lobby.Options.FlagHomeToCapture);
-                return null;
-            case DecalsKey:
-                lobby?.SetAllowCustomDecals(!lobby.Rules.AllowDecals);
                 return null;
             case TeamKey:
                 PressTeam(lobby);
@@ -989,8 +997,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         return null;
     }
 
-    /// <summary>Back closes an open list, then the outlaw list as its Cancel does, and otherwise
-    /// leaves the game as Leave Game does.</summary>
+    /// <summary>Back closes an open list, then the outlaw list as its Cancel does, then Plane
+    /// Settings, and otherwise leaves the game as Leave Game does.</summary>
     public bool Back()
     {
         if (_teamBox.IsOpen)
@@ -1008,7 +1016,14 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         if (_outlaw.IsOpen)
         {
             _outlaw.Activate(Lobby, OriginalOutlawList.CancelKey);
-            _host.FocusKey(SelectKey);
+            _host.FocusKey(OriginalPlaneSettings.SelectKey);
+            return true;
+        }
+
+        if (_planes.IsOpen)
+        {
+            _planes.Close();
+            _host.FocusKey(PlaneSettingsKey);
             return true;
         }
 
@@ -1031,28 +1046,38 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         int pressedAt = _host.DialogOpen || _open != null || boxed ? -1 : _host.PressedRow;
         string pressed = pressedAt >= 0 && pressedAt < rows.Count ? rows[pressedAt].Key : string.Empty;
 
-        ComposeBackdrop(layers, Tab, Outlawing is { } ? OriginalOutlawList.Pane : null);
+        ComposeBackdrop(layers, Tab, Covered is { } ? OriginalOutlawList.Pane : null);
         ComposePlayers(layers);
         ComposeChat(layers);
         foreach (var row in widgets)
         {
-            if (Outlawing is { } lobby && OriginalOutlawList.Owns(row.Key))
+            if (Covered is { } listed && OriginalOutlawList.Owns(row.Key))
             {
-                _outlaw.ComposeWidget(lobby, row, row.Key == focused, row.Key == pressed, layers);
-                continue;
+                _outlaw.ComposeWidget(listed, row, row.Key == focused, row.Key == pressed, layers);
             }
-
-            ComposeWidget(row, row.Key == focused, row.Key == pressed, Ticked(row.Key), layers);
+            else if (Covered is { } ruled && OriginalPlaneSettings.Owns(row.Key))
+            {
+                _planes.ComposeWidget(ruled, row, row.Key == focused, row.Key == pressed, layers);
+            }
+            else
+            {
+                ComposeWidget(row, row.Key == focused, row.Key == pressed, Ticked(row.Key), layers);
+            }
         }
 
-        if (Outlawing != null)
+        if (Covered == null)
+        {
+            ComposePage(layers);
+        }
+        else if (_outlaw.IsOpen)
         {
             _outlaw.ComposePage(layers);
         }
         else
         {
-            ComposePage(layers);
+            _planes.ComposePage(layers);
         }
+
         if (_open is { } key)
         {
             ComposeOpenList(rows, focus, DropdownFor(key) is { } open ? open.Current : -1, key, layers);
@@ -1781,7 +1806,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _pickedTeam = 0;
         _teamBox.Drop();
         _open = null;
-        _outlaw.Close();
+        ClosePages();
         _typing = null;
         _chat = string.Empty;
         _chatHeld = false;
@@ -1832,7 +1857,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _pickedTeam = 0;
         _teamBox.Drop();
         _open = null;
-        _outlaw.Close();
+        ClosePages();
         _typing = null;
         _chat = string.Empty;
         _net()?.Close();
@@ -1840,29 +1865,34 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.Connection);
     }
 
+    // Takes the outlaw list and Plane Settings down with the rules as they stand.
+    private void ClosePages()
+    {
+        _outlaw.Close();
+        _planes.Close();
+    }
+
     // Every seat this machine flies on the plane and fit it picked, on the chapter, rules and course
-    // the host names. The wire rides out with it. ⚠ A custom plane flies as its wire build reads
-    // back, the copy every other machine builds, never the stored def.
+    // the host names. The wire rides out with it.
     private LaunchExit Exit(NetPlayFeature net, DogfightLobby lobby)
     {
         var options = lobby.Options;
         var seats = new List<MenuSeatChoice>
         {
             new(lobby.Mods.NodeOf(lobby.Airframe), _pads(0), CampaignLoadout.For(lobby.LaunchFit, _stock()),
-                CSVM.Flight.Hangar.CustomPlaneWire.Def(lobby.Build, lobby.Mods)),
+                lobby.SeatPlane(0)),
         };
         for (int local = 1; local < lobby.SeatsFlown; local++)
         {
-            var (airframe, fit, build) = lobby.SeatPick(local);
+            var (airframe, fit, _) = lobby.SeatPick(local);
             seats.Add(new MenuSeatChoice(lobby.Mods.NodeOf(airframe), _pads(local), CampaignLoadout.For(lobby.Rules.Enforce(fit), _stock()),
-                CSVM.Flight.Hangar.CustomPlaneWire.Def(build, lobby.Mods)));
+                lobby.SeatPlane(local)));
         }
 
         return new LaunchExit(
             DogfightLobby.ChapterOf(options.Environment), seats, DogfightLobby.LaunchMode(options),
             Match: DogfightLobby.RulesOf(options), Net: net.BuildLaunch(), Course: lobby.LaunchCourse);
     }
-
 
     // The COPY control over the first pinned Network row, where the code or the address with the
     // copy mark stands. Null while the host shows nothing to copy, while the master server is still
@@ -1879,15 +1909,20 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     }
 
     // Every widget of the showing tab and its frame, in row order. The tabs and the page come
-    // first, then the player list's plaques, the chat line and Leave Game. The outlaw list stands
-    // in the page's place with the tabs greyed, as the Select... press's mail(1) to each does.
+    // first, then the player list's plaques, the chat line and Leave Game. The outlaw list or Plane
+    // Settings stands in the page's place with the tabs greyed, as the Select... press's mail(1) to
+    // each does.
     private void Widgets(List<OriginalRow> rows)
     {
         var lobby = Lobby;
-        TabRows(rows, i => lobby != null && !_outlaw.IsOpen && (i != (int)LobbyTab.Scores || lobby.HasScores));
+        TabRows(rows, i => lobby != null && !_planes.IsOpen && (i != (int)LobbyTab.Scores || lobby.HasScores));
         if (lobby != null && _outlaw.IsOpen)
         {
             _outlaw.Widgets(lobby, rows);
+        }
+        else if (lobby != null && _planes.IsOpen)
+        {
+            _planes.Widgets(lobby, rows);
         }
         else if (lobby != null)
         {
@@ -1916,7 +1951,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
         // A team row is picked by anyone, for Join Team. A player row is picked only on the host,
         // for Boot; the host's own rows are never booted (FUN_00413090 refuses it).
-        if (lobby != null && !_outlaw.IsOpen)
+        if (lobby != null && !_planes.IsOpen)
         {
             var entries = ListEntries(lobby);
             _playersTop = PlayersBar.Clamp(_playersTop, entries.Count);
@@ -1939,7 +1974,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         }
 
         rows.Add(_text.Strip(BootKey, SmallArt, 19f, 325f, PickedPeer >= 0, 0, 74f, 37f));
-        rows.Add(_text.Strip(TeamKey, LargeArt, 105f, 325f, lobby is { Ready: false } && !_outlaw.IsOpen, 0, 131f, 37f));
+        rows.Add(_text.Strip(TeamKey, LargeArt, 105f, 325f, lobby is { Ready: false } && !_planes.IsOpen, 0, 131f, 37f));
         rows.Add(new OriginalRow(ReadyKey, string.Empty, OriginalRowKind.Radio, 250f, 325f, 58f, 37f,
             lobby is { HasOptions: true, NeedsTeam: false }, 0, new BoardArt(BoardArtLibrary.Ui, ReadyArt, 8)));
         if (CopyRow() is { } copy)
@@ -1993,12 +2028,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         rows.Add(Arrow(TeamArrowPrefix + "MAX+", OriginalScrollBar.UpArt, PageX + 429f, PageY + 150f, counts && options.MaxTeams < DogfightLobby.MaxTeams));
         rows.Add(Arrow(TeamArrowPrefix + "MAX-", OriginalScrollBar.DownArt, PageX + 429f, PageY + 161f, counts && options.MaxTeams > options.MinTeams));
         LivesRows(rows, options, BoxText(LivesKey, lobby), rules);
-        rows.Add(Check(CustomPlanesKey, CheckArt, PageX + 241f, PageY + 247f, 150f, 11f, rules));
-        rows.Add(Check(DecalsKey, CheckArt, PageX + 293f, PlanesBaseline - 11f, 165f, 11f, live));
-        rows.Add(Check(OutlawKey, CheckArt, PageX + 265f, PageY + 262f, 150f, 11f, rules));
-        // Live on either end while the tick stands and greyed while it is clear, a Ready host's
-        // included. The mission script's refresh 1015 mails 2 or 1 to it on that alone.
-        rows.Add(_text.Strip(SelectKey, MediumArt, PageX + 295f, PageY + 277f, lobby.Rules.Outlawing && !race, 1, 96f, 37f));
+        rows.Add(_text.Strip(PlaneSettingsKey, LargeArt, PageX + 277f, PageY + 255f, true, 1, 131f, 37f));
 
         // The remake's bot controls, in the left column's free space under the type's description.
         // A guest's draw greyed, as its options do.
@@ -2119,7 +2149,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         _text.Word(10565, "Stock") + " " + (ModName(Lobby?.Mods ?? NetModSet.None, airframe) is { Length: > 0 } mod
             ? mod
             : ShortNames[Math.Clamp(airframe, 0, ShortNames.Length - 1)]);
-
 
     // The bot's lists: Random then every airframe row (the stock planes, then the session's plane
     // mods), the three tiers, no team then each standing team. Null for any other key.
@@ -2352,7 +2381,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         float size = face?.Pixels ?? MultiplayerBoardText.TextFallback;
         var entries = lobby != null ? ListEntries(lobby) : new List<ListEntry>();
         int top = PlayersBar.Clamp(_playersTop, entries.Count);
-        if (!_outlaw.IsOpen)
+        if (!_planes.IsOpen)
         {
             PlayersBar.Compose(ListX, entries.Count, top, layers);
         }
@@ -2537,9 +2566,6 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         var lobby = Lobby;
         return key switch
         {
-            CustomPlanesKey => lobby?.Rules.AllowCustom == true,
-            DecalsKey => lobby?.Rules.AllowDecals == true,
-            OutlawKey => lobby?.Rules.Outlawing == true,
             ReadyKey => lobby?.Ready == true,
             _ => lobby != null && Ticked(key, lobby.Options),
         };
@@ -2557,11 +2583,8 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
 
             // No langui row words it, so the fallback is always what shows.
             FlagHomeKey => (-1, Lines.Text("lobby.flag_home")),
-            DecalsKey => (-1, Lines.Text("lobby.custom_decals")),
             LimitedLivesKey => (10110, "Limited Lives"),
             AutoRespawnKey => (10111, "Auto Respawn"),
-            CustomPlanesKey => (10112, "Allow Custom Planes"),
-            OutlawKey => (10113, "Outlaw Components"),
             _ => (0, string.Empty),
         };
 
@@ -2575,18 +2598,15 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             float lift = row.Key == AutoRespawnKey ? 3f : 2f;
             var line = _text.Line(id, word, row.X + (row.Key is TimeRadioKey or ScoreRadioKey ? 25f : 20f), row.Y - lift, 0f,
-                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey or CustomPlanesKey or OutlawKey or DecalsKey
+                row.Enabled || row.Key is TimeRadioKey or ScoreRadioKey or TeamsKey or FlagHomeKey or LimitedLivesKey or AutoRespawnKey
                     ? Black
                     : TabDisabled);
 
             // A pixel under its siblings, the own-flag-home label ends on the Teams heading's baseline.
-            // It sits 3 px nearer its box, which reads as its own. Allow Custom Decals does so on Planes'.
-            layers.Lines.Add(row.Key switch
-            {
-                FlagHomeKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = TeamsBaseline - line.Size + 1f },
-                DecalsKey => line with { X = row.X + 17f, Size = line.Size - 1f, Y = PlanesBaseline - line.Size + 1f },
-                _ => line,
-            });
+            // It sits 3 px nearer its box, which reads as its own.
+            layers.Lines.Add(row.Key == FlagHomeKey
+                ? line with { X = row.X + 17f, Size = line.Size - 1f, Y = TeamsBaseline - line.Size + 1f }
+                : line);
         }
     }
 
@@ -2600,7 +2620,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         var (id, word) = row.Key switch
         {
             LaunchKey => (10102, "LAUNCH!"),
-            SelectKey => Lobby?.IsHost == false ? (10508, "View...") : (10103, "Select..."),
+            PlaneSettingsKey => (-1, OriginalPlaneSettings.Title),
             DefaultPlanesKey => (10115, "Default Planes"),
             CustomTabKey => (10116, "Custom Planes"),
             GunsTabKey => (10120, "Guns"),
@@ -2647,10 +2667,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         }
 
         // An unworded plaque takes Boot's face, the small plaque's own.
-        var face = _text.Regular(id > 0 ? id : 10054);
-        float size = face?.Pixels ?? MultiplayerBoardText.TextFallback;
-        layers.Lines.Add(new BoardLine(_text.Word(id, word), row.X, row.Y + ((row.Height - size) / 2f) - 1f, row.Width, size,
-            BoardInk.Row, -1, Justify: BoardJustify.Center, Face: face, Colour: tint));
+        layers.Lines.Add(_text.Label(row, id, word, tint, id > 0 ? id : 10054));
     }
 
     // The words and pictures a tab page carries beside its widgets.

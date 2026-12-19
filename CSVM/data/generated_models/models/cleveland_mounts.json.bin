@@ -1,0 +1,302 @@
+[
+ {
+  "node": "leng1",
+  "part": "nacelle_medium_plain",
+  "at": [
+   -47.8,
+   0.0,
+   -202.7773
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng1",
+   "prop": "leng1_prop",
+   "wreck": "leng1_wreck",
+   "hub": "leng1_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "leng2",
+  "part": "nacelle_medium_plain",
+  "at": [
+   -47.8,
+   0.0,
+   -73.2252
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng2",
+   "prop": "leng2_prop",
+   "wreck": "leng2_wreck",
+   "hub": "leng2_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "leng3",
+  "part": "nacelle_medium_plain",
+  "at": [
+   -47.8,
+   0.0,
+   56.327
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng3",
+   "prop": "leng3_prop",
+   "wreck": "leng3_wreck",
+   "hub": "leng3_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "leng4",
+  "part": "nacelle_medium_plain",
+  "at": [
+   -47.8,
+   0.0,
+   185.8792
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng4",
+   "prop": "leng4_prop",
+   "wreck": "leng4_wreck",
+   "hub": "leng4_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng1",
+  "part": "nacelle_medium_plain",
+  "at": [
+   47.8,
+   0.0,
+   -202.7773
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng1",
+   "prop": "reng1_prop",
+   "wreck": "reng1_wreck",
+   "hub": "reng1_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng2",
+  "part": "nacelle_medium_plain",
+  "at": [
+   47.8,
+   0.0,
+   -73.2252
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng2",
+   "prop": "reng2_prop",
+   "wreck": "reng2_wreck",
+   "hub": "reng2_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng3",
+  "part": "nacelle_medium_plain",
+  "at": [
+   47.8,
+   0.0,
+   56.327
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng3",
+   "prop": "reng3_prop",
+   "wreck": "reng3_wreck",
+   "hub": "reng3_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng4",
+  "part": "nacelle_medium_plain",
+  "at": [
+   47.8,
+   0.0,
+   185.8792
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng4",
+   "prop": "reng4_prop",
+   "wreck": "reng4_wreck",
+   "hub": "reng4_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "turret0",
+  "part": "gun1_top_100",
+  "at": [
+   0.0,
+   38.28,
+   -28.1635
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "cupola": "turret0",
+   "guns": "gun0",
+   "wreck": "turret0_wreck",
+   "col": "col_turret0",
+   "at": "turret0_at",
+   "gun_at": "gun0_at",
+   "firepoint": "firepoint0"
+  },
+  "clear": -9.0
+ }
+]

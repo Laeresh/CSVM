@@ -111,13 +111,13 @@ split (`CREATE_STANDALONE` present and zero means carried, looked up by `TITLE` 
 `NAME` is a BALLISTICS id, the arcs, the attack and bored duty-cycle windows, and `SOUNDS.CANNON`. It
 tolerates the eight engine-accepted keys nothing authors, and `FindByTitle` mirrors the engine's
 lookup, where a titleless entry matches unconditionally. `TeamId` carries the decoded loader default.
-Schema: [../formats/turrets.md](../formats/turrets.md); the team space:
-[../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
+`ScaleDetection` shortens a session copy's `DetectionRange`s on a career night (`CareerDirector.SightOf`).
+Schema: [../formats/turrets.md](../formats/turrets.md); teams: [../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
 
 ## src/Flight/Weapons/TurretController.cs
 One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehicle def's
 `TurretMount`s, ticked by `FlightController.SimStep`) and world emplacement (`BuildEmplacements` per
-matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`). Per tick it takes the cheapest
+matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
 `TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
 arcs and runs the fire gates, renewing its `GunVoice` per round. A carried gunner reports its rounds
@@ -567,7 +567,7 @@ instances, renders once, and disarms and reads back on the frame after that draw
 The pure zeppelin broadside law, engine-free: the decoded 90 degree arc against the moving hull's
 lateral axis, where side alternation is geometric and the opposite cones never both bear; the
 per-cannon stowed, deploy, ready and fire machine, whose `Step` emits the deploy, retract and ready
-lists on durations taken from the authored anim defs, with its own re-fire timer (`FireDelaySeconds`, the record's, which a career base defence shortens by its gun deck); `TryAim`, which
+lists on durations taken from the authored anim defs, with its own re-fire timer (`FireDelaySeconds`, the record's); `TryAim`, which
 consumes `AimAssist.TryIntercept`; `PickGasbag` and `FirstLiveTarget`, the decoded candidate walk in
 authored order with no team or hostility read; and `CannonsEngaged`, the decoded byte the mission
 script writes, while clear of which nothing deploys. `Session/World/ZeppelinRuntime.Cannons.cs` wires it.
@@ -576,7 +576,9 @@ Chain: [../formats/mission-entities.md](../formats/mission-entities.md).
 ## src/Flight/Airframe/ZeppelinDamage.cs
 The pure zeppelin kill arithmetic, engine-free: `Survivors` and `IsDead` over the record's `healthy`
 list, counted literally entry by entry because a shipped chapter names one gasbag twice; the
-`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate; and `CrossedStages` over the
+`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate, where a weapon's penetration
+tier (`PenetrationTiers` by weapon id, else 3 for a `DAMAGES_ZEPPELIN` weapon and 0 for any other) must
+reach the hull's armor grade and grade heavy is exactly the `DAMAGES_ZEPPELIN` flag; and `CrossedStages` over the
 record's stage list, where every crossed threshold fires once. The zone pools live in
 `DestructibleRegistry` and `Session/ZeppelinRuntime` supplies the aliveness views. Pinned by
 `ZeppelinDamageTests` and the `zeppelin-damage` suite. Read `ZeppelinMotion.cs` next.
@@ -1100,9 +1102,8 @@ and rims reads the same numbers. Read `CourseVisuals`.
 Course gates to `CourseGateShape`'s sizes: banded course pylons, the zep ring model (`data/race_gate_models/zep_ring.py`),
 chequered towers (`TowerMesh`). Towers and zeppelin are world-layer `StaticBody3D`s a plane crashes on; the lab's `Build(solid: false)` omits them.
 `Build` makes one node per pool gate, in pool order, plus an optional start cone; `Pose(seconds)` stands each at `CourseMotion.Pose`, which `_Process` does on the session clock. One
-shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. A course
-pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in
-`ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
+shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. Under a generated world's dusk or night sky (`LitFloor` of `WorldSpec.SkyTime`) `Build` holds every gate and cue's sun term at a floor, so the gates read floodlit; by day and on an original chapter no material is touched.
+A course pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in `ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
 `ElementTouched` (course pylons only) and restores on `RunReset`; `FollowSeats` follows every local seat's run once the roster is built and sets `RegrowSeconds` from the racer count, and a remote seat's touch reaches `Cut` through `NetRaceLink`. Read `CoursePylonCut`.
 `ShowCues` adds one pane's run cues (`RunCues`), the wrong-side `Cross` and the next-after `Highlight`, on the course shader; `WrongSide` is the cross's banded test. `ShowPaneCues` adds one set per `PlayerRig` pane, on its `VisualLayer`, following that pane's pilot's run.
 
@@ -1122,7 +1123,7 @@ The time-attack race's bookkeeping, engine-free and fed by events, never by a co
 feed. A live respawn held in the open window (`RunReset`) puts the `Racer` `OnApproach`, in a run
 until its clock starts, which may be after time up; outside the window it is an abandon. A `Racer`
 keeps its best and furthest runs with splits by course index; `Standings()` ranks by best, then
-most zones and time to them. `MayStartRun` gates reruns, `MayRespawn` respawns, `BestImproved` records bests and `RaceCompleted` raises the board. A network guest's race is `Replicate`d, fed by `TakeLine` and `TakeHostClock` and never ending of its own accord. `MarkLeft` keeps a pilot's record who left mid-race, ranked as it stood and named with `LeftSuffix`, counts nothing more for it and lets `Rerun` drop it from the next window; an ended race marks nobody. The boards' column words are `UI/Screens/RaceRows.cs`. Read `StuntRaceTests.cs` and `StuntRaceBoard`.
+most zones and time to them. `MayStartRun` gates reruns, `MayRespawn` respawns, `BestImproved` records bests and `RaceCompleted` raises the board. A network guest's race is `Replicate`d, fed by `TakeLine` and `TakeHostClock` and never ending of its own accord. `MarkLeft` keeps a pilot's record who left mid-race, ranked as it stood and named with `LeftSuffix`, counts nothing more for it and lets `Rerun` drop it from the next window; an ended race marks nobody. `EndEarly` is a finished pilot's call to end the final run at once, which `MayEndEarly` allows on the race's own copy only while no person is in a run, the places standing as they are. The boards' column words are `UI/Screens/RaceRows.cs`. Read `StuntRaceTests.cs` and `StuntRaceBoard`.
 
 ## src/Flight/Modes/MatchScores.cs
 What each network match scoring event is worth, engine-free: the nine `score_*` keys of
@@ -1674,7 +1675,7 @@ dials and their two weapon gauges, the gun pipper, the stunt marker, the targeti
 message stack, the two `PromptLine` prompts, the `--hud-font-test` overlay and the flight text block.
 The text block is remake-only telemetry the original has no counterpart for, built in Full only while `TextBlockEnabled` is on (the `flightTextBlock` options key, never under `--det`, or `--hud-text`). `SetHudMode` takes `Utils/HudModeSetting.cs`'s mode every frame: outside the cockpit Minimal swaps the dials, tape and plate for the text block, and None leaves the pipper, `TargetHud.Textless`'s textless markers, messages and prompts; `PostHudMode` posts a press's line into the pane's message stack, and `Launch/GameSession.cs`'s `StepHudMode` steps every local pane. `SetHudLayout` hands `HudLayoutEditor.cs`'s `Active` layout to every placed part each frame, and `OpenLayoutEditor` shows them all under that editor. `FollowInstruments` follows the Instruments and Horizon Gauge options every frame: `CompassTape` or `HeadingTape` at the top, `HorizonGauge` at the bottom, and no tape while the gauge carries its ring. With the cockpit interior on screen the dials, tape and text block come off (`SetCockpitView`), its panel
 carrying them; the pipper, marker, message and prompt HUDs stay, the respawn prompt and a career captain's `RelaunchHud` (`AttachRelaunch`) on the message layer the
-crash camera leaves up. `SetSpectatorView` leaves the stunt run HUD alone up, the message stack off too, for a spectating pane. `Draw(in FlightHudState)`, the per-frame entry, takes a struct of aircraft STATE, so
+crash camera leaves up. `SetSpectatorView` leaves the stunt run HUD and a leave offer's auto-dock line alone up, the message stack off too, for a spectating pane, and `DrawAutoDock` draws that line while an inert spectator's full draw stops. `Draw(in FlightHudState)`, the per-frame entry, takes a struct of aircraft STATE, so
 text, dials and gates compose and assert here with no `Control` (`ComputeStallWarning`, `ComputeAgl`,
 `ComposeTextLines`, and both prompt gates and composers). Both composers return a `Display/ControlLine.cs` filled through the message table's own `%1` slot, so the seat's control reaches the line as words or as a glyph without either composer knowing which.
 

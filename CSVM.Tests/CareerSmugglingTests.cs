@@ -23,7 +23,7 @@ public class CareerSmugglingTests
     private const ulong SmuggleSeed = 399;
 
     // Every --career-seed= a suite, a menu aid or a unit test pins but the smuggling run's, whose first offer must keep its job.
-    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 284, 598, 623, 656, 662, 1707, 7711, 7717, 14136, 41414, 51234 };
+    private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 1086, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 284, 598, 623, 656, 2963, 1707, 7711, 7717, 14136, 41414, 51234 };
 
     [Fact]
     public void TheBoard_ConvertsOnlyBrokersOffersOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
@@ -169,19 +169,30 @@ public class CareerSmugglingTests
         int Over(Site.CeilingWatch watch, float seconds) => Enumerable.Range(0, (int)MathF.Round(seconds / dt)).Count(_ => watch.Step(true, dt, tunes.SmuggleGrace));
 
         // A plane launched over the ceiling is watched only once it has first flown under it.
-        var watch = new Site.CeilingWatch();
+        var watch = new Site.CeilingWatch(0f);
         Assert.Equal(0, Over(watch, 30f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(0, Over(watch, 2.9f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(0, Over(watch, 2.9f));
 
-        watch = new Site.CeilingWatch();
+        watch = new Site.CeilingWatch(0f);
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(1, Over(watch, 3.1f));
         Assert.Equal(0, Over(watch, 30f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(1, Over(watch, 3.1f));
+    }
+
+    [Fact]
+    public void TheLaunchGrace_HoldsTheWatch_EvenOncePassedUnderTheCeiling()
+    {
+        var tunes = CareerTunes.Default;
+        const float dt = 1f / 60f;
+        var watch = new Site.CeilingWatch(tunes.SmuggleLaunchGrace);
+        Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
+        int raisedAt = Enumerable.Range(1, 60 * 30).First(_ => watch.Step(true, dt, tunes.SmuggleGrace));
+        Assert.InRange(raisedAt * dt, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace - 0.1f, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace + 0.1f);
     }
 
     [Fact]

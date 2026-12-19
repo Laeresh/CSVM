@@ -73,14 +73,18 @@ public static class VegetationModels
     /// two switch bands in metres (hero to middle in x, y), the draw end band, and the untinted atlas rectangle.</summary>
     public const string ForestTierParam = "forest_tier", ForestBandsParam = "forest_bands", ForestEndParam = "forest_end", WoodUvParam = "wood_uv", ForestThinParam = "forest_thin", CardMarkParam = "forest_card_mark", HandoffParam = "forest_handoff";
 
-    // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
-    private const float MinGrade = 0.25f, MaxGrade = 4f;
-
     // The sun on a model: the view's vertex term on its normal over the term's value at a half-lit
     // normal. Both read the view drawing it. A model keeps its graded brightness and gains a lit and a
     // shaded side.
-    private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
+    internal const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
         + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
+
+    // The grade's bounds: a model whose colours are that far off the card is a bad file, not a grade.
+    private const float MinGrade = 0.25f, MaxGrade = 4f;
+    // A crown takes only part of the sun term: under a strong sun and weak ambient its shaded faces read near-black.
+    private static readonly string CanopySunLitLines = FormattableString.Invariant(
+        $"    vec2 sun_pair = csky_vegetation_sun;\n    ALBEDO *= mix(1.0, csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3), {CanopyClumps.CrownSunShare:0.###});\n")
+        + CanopyClumps.SaturationLine;
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
 
@@ -544,7 +548,7 @@ public static class VegetationModels
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{SunLitLines}}{{ClutterBuilder.RichFragmentLines}}{{(fogged ? ClutterBuilder.FogLines : "")}}
+        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;
             ALPHA_SCISSOR_THRESHOLD = 0.5;
         {{SceneBuilder.CoverageLines}}

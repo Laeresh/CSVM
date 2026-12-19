@@ -14,8 +14,9 @@ namespace CSVM.Session.World;
 /// quads at sky distance, on the great circle from the sun to the view's forward direction.
 /// The law is <see cref="LensFlareRig"/>'s carried into angles, so in a flat pane each element
 /// lands on the screen rig's pixel at its size. The core is depth-tested, so a ridge
-/// or an aircraft covers it gradually; the rings ignore everything past the seat. Every stereo and
-/// every flat Enhanced session draws this rig; flat Original keeps the screen rig.
+/// or an aircraft covers it gradually; the rings ignore all past the seat, clouds included
+/// (<see cref="PriorityOf"/>). Every stereo and every flat Enhanced session draws this rig; flat
+/// Original keeps the screen rig.
 /// Entry: docs/architecture/Session.md.</summary>
 public sealed class WorldFlareRig
 {
@@ -55,6 +56,9 @@ public sealed class WorldFlareRig
 
     /// <summary>How many panes got a flare, 0 when the chapter authors none.</summary>
     public int InstanceCount => _instances.Count;
+
+    /// <summary><see cref="LensFlareRig.Glare"/>, for this rig.</summary>
+    public float Glare { get; init; } = 1f;
 
     /// <summary>Whether this rig places its elements for the stereo head rather than a flat camera.</summary>
     public bool Stereo => _xrHead != null;
@@ -110,6 +114,11 @@ public sealed class WorldFlareRig
     /// <see cref="RefHeight"/> frame whose half height is <paramref name="tanHalfV"/>.</summary>
     public static float HalfSize(float diaPx, float tanHalfV) => diaPx / RefHeight * tanHalfV;
 
+    /// <summary>Element <paramref name="index"/>'s draw order: the core under the cloud slab, the
+    /// rings past it and the rain.</summary>
+    public static int PriorityOf(int index)
+        => index == 0 ? HeadLockedQuads.WorldFlarePriority : HeadLockedQuads.FlareRingPriority + index - 1;
+
     /// <summary>The visual layer <paramref name="rig"/>'s flare quads are drawn on, which that pane's
     /// camera alone draws and no picture camera does (<see cref="SplitScreen.WorldFlareLayer"/>).</summary>
     public static uint LayerOf(PlayerRig rig) => SplitScreen.WorldFlareLayer(rig.Index);
@@ -152,6 +161,7 @@ public sealed class WorldFlareRig
 
         var core = new Shader { Code = ElementShader(ring: false, stereo: false) };
         var ring = new Shader { Code = ElementShader(ring: true, stereo: Stereo) };
+        var wash = Stereo ? null : new Shader { Code = WashShader() };
         foreach (var rig in rigs)
         {
             var sun = FindSun(rig.Horizon);
@@ -168,7 +178,12 @@ public sealed class WorldFlareRig
             var inst = new Instance(rig, sun, overlay);
             if (!Stereo)
             {
-                inst.WashRect = new ColorRect { Color = Clear, MouseFilter = Control.MouseFilterEnum.Ignore };
+                inst.WashRect = new ColorRect
+                {
+                    Color = Clear,
+                    MouseFilter = Control.MouseFilterEnum.Ignore,
+                    Material = new ShaderMaterial { Shader = wash },
+                };
                 inst.WashRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
                 overlay.AddChild(inst.WashRect);
             }
@@ -185,7 +200,7 @@ public sealed class WorldFlareRig
                 var material = new ShaderMaterial
                 {
                     Shader = i == 0 ? core : ring,
-                    RenderPriority = HeadLockedQuads.WorldFlarePriority + i,
+                    RenderPriority = PriorityOf(i),
                 };
                 material.SetShaderParameter("flare_tex", tex);
                 material.SetShaderParameter("frac", Elements[i].Frac);
@@ -228,6 +243,21 @@ public sealed class WorldFlareRig
         return Clear;
     }
 
+    /// <summary>The direction from one rig's view to its sun at the last <see cref="Tick"/>, zero when
+    /// it has no flare. A stereo session's sun-wash quad dims by the slab along it.</summary>
+    public Vector3 SunDirFor(int rigIndex)
+    {
+        foreach (var inst in _instances)
+        {
+            if (inst.Rig.Index == rigIndex)
+            {
+                return inst.SunDir;
+            }
+        }
+
+        return Vector3.Zero;
+    }
+
     /// <summary>Per frame: place, gate and fade every element. Called from the per-rig block of
     /// <c>GameSession._Process</c>, after the dome has been re-anchored.</summary>
     public void Tick(double delta)
@@ -257,15 +287,19 @@ public sealed class WorldFlareRig
             inst.CoreFade = Step(inst.CoreFade, at.InFrame, delta);
             inst.RingFade = Step(inst.RingFade, at.InFrame && losClear, delta);
             inst.WashFade = Step(inst.WashFade, at.InFrame, delta);
-            inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade);
+            inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade * Glare);
+            Vector3 sunDir = (sunGlobal - view.Origin).Normalized();
+            inst.SunDir = sunDir;
             if (inst.WashRect != null)
             {
                 inst.WashRect.Color = inst.Wash;
+                var washMaterial = (ShaderMaterial)inst.WashRect.Material;
+                washMaterial.SetShaderParameter("eye", view.Origin);
+                washMaterial.SetShaderParameter("sun_dir", sunDir);
             }
 
             bool shown = inst.Overlay.Visible;
             bool enhanced = GraphicsMode.Enhanced;
-            Vector3 sunDir = (sunGlobal - view.Origin).Normalized();
             float depth = at.Depth * DepthShare;
             foreach (var e in inst.Elements)
             {
@@ -279,7 +313,7 @@ public sealed class WorldFlareRig
                 e.Material.SetShaderParameter("sun_dir", sunDir);
                 e.Material.SetShaderParameter("depth_m", depth);
                 e.Material.SetShaderParameter("half_size", HalfSize(Elements[e.Index].DiaPx, tanHalfV));
-                e.Material.SetShaderParameter("gain", Elements[e.Index].Intensity * fade * LookGain(e.Index, enhanced));
+                e.Material.SetShaderParameter("gain", Elements[e.Index].Intensity * fade * Glare * LookGain(e.Index, enhanced));
             }
         }
     }
@@ -331,14 +365,17 @@ public sealed class WorldFlareRig
     // One element quad, in view space at depth_m. The canvas adds the texture's bytes to the
     // picture's. So the add is made in gamma space over the opaque picture, and the linear blend
     // takes the difference it makes. Rings skip pixels nearer than the seat clearance, and in stereo
-    // the interior's stencil mark too, which covers its wings past that clearance.
+    // the interior's stencil mark too, which covers its wings past that clearance. A ring dims by
+    // the cloud slab toward the sun, not at its own pixel: it is in the lens, not the sky.
     private static string ElementShader(bool ring, bool stereo)
     {
         var inv = CultureInfo.InvariantCulture;
         string seatUniforms = ring ? $$"""
             uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
             const float SEAT_CLEAR_M = {{HeadLockedQuads.SeatClearanceM.ToString("0.0###", inv)}};
+            {{Effects.MultiMeshEmitterRenderer.SunVeilDecl}}
             """ : "";
+        string veilSet = ring ? Effects.MultiMeshEmitterRenderer.SunVeilSet("CAMERA_POSITION_WORLD") : "";
         string seatDiscard = ring ? """
                 float raw = texture(depth_texture, SCREEN_UV).r;
                 vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
@@ -365,18 +402,36 @@ public sealed class WorldFlareRig
                 vec2 t = s.xy / max(-s.z, 1e-4);
                 vec2 c = t * (1.0 - frac) + VERTEX.xy * half_size;
                 POSITION = PROJECTION_MATRIX * vec4(c * depth_m, -depth_m, 1.0);
+                {{veilSet}}
             }
 
             void fragment() {
             {{seatDiscard}}
                 vec4 tex = texture(flare_tex, UV);
                 vec3 dst_l = clamp(texture(screen_texture, SCREEN_UV).rgb, 0.0, 1.0);
-                vec3 out_l = csky_srgb_to_linear(csky_linear_to_srgb(dst_l) + tex.rgb * tex.a * gain);
+                vec3 out_l = csky_srgb_to_linear(csky_linear_to_srgb(dst_l) + tex.rgb * tex.a * gain{{(ring ? " * v_veil" : "")}});
                 ALBEDO = max(out_l - dst_l, vec3(0.0));
                 ALPHA = 1.0;
             }
             """;
     }
+
+    // The flat wash over the HUD, its opacity the screen rig's. The glare comes from the sun, so the
+    // slab dims it toward the sun as it dims the rings.
+    private static string WashShader() => $$"""
+        shader_type canvas_item;
+        {{Effects.MultiMeshEmitterRenderer.SunVeilDecl}}
+        uniform vec3 eye;
+        uniform vec3 sun_dir;
+
+        void vertex() {
+            {{Effects.MultiMeshEmitterRenderer.SunVeilSet("eye")}}
+        }
+
+        void fragment() {
+            COLOR.a *= v_veil;
+        }
+        """;
 
     // The view a flare is placed for: the stereo head, or the rig's own camera.
     private bool View(Instance inst, out Transform3D view, out float tanHalfV, out float aspect)
@@ -428,5 +483,7 @@ public sealed class WorldFlareRig
         public float RingFade { get; set; }
 
         public float WashFade { get; set; }
+
+        public Vector3 SunDir { get; set; }
     }
 }

@@ -84,6 +84,10 @@ public sealed class TurretDef
     /// not lock the turret.</summary>
     public float? YawMinDeg, YawMaxDeg;
 
+    /// <summary>Whether the gunner holds fire at a target outside its arc. The engine lets a shot go up to its 15 degree
+    /// fire cone past an end stop. Only <see cref="WithArc"/> sets it.</summary>
+    public bool HoldsOutsideArc;
+
     /// <summary>How long a firing spell lasts, seconds, redrawn uniform(min,max) per window.</summary>
     public float AttackMin, AttackMax;
 
@@ -113,6 +117,14 @@ public sealed class TurretDef
     public float RestYawDeg => YawRestricted ? (YawMinDeg!.Value + YawMaxDeg!.Value) * 0.5f : 0f;
 
     public float RestPitchDeg => PitchRestricted ? (PitchMinDeg!.Value + PitchMaxDeg!.Value) * 0.5f : 0f;
+
+    /// <summary>This entry on a mount with arcs of its own, degrees, which it never fires outside of.</summary>
+    public TurretDef WithArc(float pitchMin, float pitchMax, float yawMin, float yawMax)
+    {
+        var def = (TurretDef)MemberwiseClone();
+        (def.PitchMinDeg, def.PitchMaxDeg, def.YawMinDeg, def.YawMaxDeg, def.HoldsOutsideArc) = (pitchMin, pitchMax, yawMin, yawMax, true);
+        return def;
+    }
 
     /// <summary>The engine's by-title lookup: the name comparison is only reached when the key is
     /// present, so an entry with no <c>TITLE</c> matches unconditionally.</summary>
@@ -154,6 +166,16 @@ public sealed class TurretDefs
             }
         }
         return defs;
+    }
+
+    /// <summary>Multiplies every entry's <c>DETECTION_RANGE</c> by <paramref name="sight"/>, a career night's shorter notice.
+    /// Each session loads its own copy, so the decoded values elsewhere stay as they are.</summary>
+    public void ScaleDetection(float sight)
+    {
+        foreach (var d in _all)
+        {
+            d.DetectionRange *= sight;
+        }
     }
 
     /// <summary>The carried-turret lookup a host runs: the first entry whose <c>TITLE</c>

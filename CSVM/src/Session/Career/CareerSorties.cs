@@ -153,6 +153,18 @@ public static class CareerSorties
     /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed, and the generated world it races over, if any.</summary>
     public static string? RaceCourse(string chapter, ulong seed, GeneratedStage? world = null) => RaceFile(chapter, seed, world)?.Name;
 
+    /// <summary>The folder and name of the course a race flies: a chapter's from its table, a generated world's from the courses over it.</summary>
+    public static (string Folder, string Name)? RaceFile(string chapter, ulong seed, GeneratedStage? world)
+    {
+        if (world != null)
+        {
+            var on = GeneratedRaceCourses.On(world);
+            return on.Count == 0 ? null : on[CareerDice.For(seed, RaceCourseStream).Range(1, 0, on.Count - 1)];
+        }
+
+        return RaceCourses.TryGetValue(chapter, out var names) ? (chapter, names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)]) : null;
+    }
+
     /// <summary>The AI wingmen of a race's wing <paramref name="seats"/>: every seat past the captain's that no co-op guest flies.</summary>
     public static int RaceWingmen(IReadOnlyList<CareerSeatSpec>? seats) => seats?.Skip(1).Count(s => s.Guest == null) ?? 0;
 
@@ -309,11 +321,12 @@ public static class CareerSorties
     }
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
-    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from.</summary>
-    public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
+    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky the board names.</summary>
+    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
-            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash, Haul: contract.Haul);
+            Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
+            Sky: ContractModifiers.Roll(contract, CareerWeather.None, tunes ?? CareerTunes.Default).Sky?.Name, Haul: contract.Haul);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -327,7 +340,7 @@ public static class CareerSorties
         // B11: the rival of the moored port's region bearing the deepest grudge, from the line up.
         var rival = career.Rivals.All.Where(r => r.Home == career.Voyage.Moored.Region && r.Grudge >= career.Tunes.RivalGrudgeLine)
             .OrderByDescending(r => r.Grudge).FirstOrDefault();
-        var sortie = SortieOf(contract, order.Wingmen);
+        var sortie = SortieOf(contract, order.Wingmen, career.Tunes);
         var kind = contract.Job == JobType.Defence ? career.Jobs.PendingDefenceKind : DefenceKind.Ambush;
         // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
         if (DefenceFaction(kind, career.Jobs.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, contract.Seed) is { } party)
@@ -361,6 +374,10 @@ public static class CareerSorties
             PilotDeath = career.Options.PilotDeath,
             SecondChances = career.Options.SecondChances,
             Ironman = career.Options.Ironman,
+            ZeppelinClass = career.Zeppelin.Class,
+            ZeppelinLivery = career.Zeppelin.Livery,
+            ZeppelinWires = career.Zeppelin.Wires,
+            ZeppelinPaint = career.Zeppelin.Paint,
         };
     }
 
@@ -571,15 +588,10 @@ public static class CareerSorties
             : CareerPorts.All.FirstOrDefault(p => p.Region == heatRegion && Heat.Lawful(p, Factions.Shipped))?.Nation;
     }
 
-    /// <summary>The gang's broadside scatter in degrees on a base defence: the tunes' scatter at
-    /// gunner skill 0, cut by <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
-    public static float BroadsideScatter(int gunnerSkill, CareerTunes tunes) =>
-        tunes.GunDeckScatterDeg * (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
-
-    /// <summary>The broadside's re-fire delay on a base defence: the record's over the gun deck's
-    /// factor. A better deck fires its same guns more often.</summary>
-    public static float BroadsideDelay(float recordDelay, double gunDeckFactor) =>
-        recordDelay / (float)Math.Max(1e-3, gunDeckFactor);
+    /// <summary>The gang's gunner's factor on its turrets' scatter on a base defence: 1 at skill 0, cut by
+    /// <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
+    public static float GunnerScatter(int gunnerSkill, CareerTunes tunes) =>
+        (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>
@@ -767,16 +779,4 @@ public static class CareerSorties
     // The wingman seats of a duel or an authored scenario that fly before SeatGuests adds the guests' seats. A duel scenario's
     // slots count its guests alone (MissionGenerator's duel), so its authored wingmen stay aboard.
     private static int FlyingWingmen(int job, bool authored, int wingmen) => authored && job == (int)JobType.Duel ? 0 : wingmen;
-
-    // The folder and name of the course a race flies: a chapter's from its table, a generated world's from the courses over it.
-    private static (string Folder, string Name)? RaceFile(string chapter, ulong seed, GeneratedStage? world)
-    {
-        if (world != null)
-        {
-            var on = GeneratedRaceCourses.On(world);
-            return on.Count == 0 ? null : on[CareerDice.For(seed, RaceCourseStream).Range(1, 0, on.Count - 1)];
-        }
-
-        return RaceCourses.TryGetValue(chapter, out var names) ? (chapter, names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)]) : null;
-    }
 }

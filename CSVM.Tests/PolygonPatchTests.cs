@@ -82,6 +82,7 @@ public class PolygonPatchTests
         var warnings = new List<string>();
 
         Assert.Equal(3, gamez.ApplyPolygonPatches("C1", json, warnings));
+        Assert.Equal(1, data.LoadChapter("C3", "M01").Gamez!.ApplyPolygonPatches("C3", json, warnings));
         Assert.Equal(2, data.Planes!.ApplyPolygonPatches("planes", json, warnings));
         Assert.Empty(warnings);
     }

@@ -510,6 +510,10 @@ public sealed class SceneBuilder
     /// file (<see cref="ModAirframes.MeshesFor"/>). Null reads the pack. Set before building.</summary>
     internal HdModelMeshes? OwnMeshes;
 
+    /// <summary>A model pack's surfaces go through the substitution hook under their own material names, as a plane
+    /// mod's always do. An airframe sets it, so its painter reaches them.</summary>
+    internal bool PaintsPackSurfaces;
+
     /// <summary>Nodes that draw their gamez model whatever the model pack offers, the world's
     /// terrain and backdrop (<see cref="WorldBuilder"/>). Asked only for a node the pack has a key
     /// for. Null keeps none.</summary>
@@ -707,8 +711,11 @@ void fragment() {
     // for every slider pixel). Only shader materials carrying an `albedo_tex` are listed.
     private readonly List<(ShaderMaterial Material, string TextureName)> _texturedMaterials = new();
 
-    // A mod's own surfaces the livery reached, with the material name and base texture Repaint paints again.
+    // An airframe's own surfaces the livery reached, with the material name and base texture Repaint paints again.
     private readonly Dictionary<ShaderMaterial, (string Name, ImageTexture? Albedo)> _ownPainted = new();
+
+    // The file's material of each name it drew with, whatever this builder drew in its place.
+    private readonly Dictionary<string, BaseMaterial3D> _fileMaterials = new(StringComparer.OrdinalIgnoreCase);
     // A built world material against the verdict its shader was generated for. The verdict is a
     // shader variant rather than a parameter, so by the time a surface is committed it is reachable
     // nowhere else. The material cache also hands one object back for every surface sharing it.
@@ -1389,6 +1396,30 @@ void light() {{
         material is ShaderMaterial { Shader: { } shader } shaderMaterial
         && _materialAlpha.TryGetValue(material, out var alpha) && alpha != TransparencyClass.BlendSurface
         && ShaderTwins.FamilyOf(shader) == "world" && ShaderTwins.IsTracked(shaderMaterial);
+
+    /// <summary>The texture <paramref name="material"/> is painted over, by the name the substitution hook
+    /// takes, or null for a material this builder did not texture.</summary>
+    internal string? TextureOf(ShaderMaterial material) =>
+        _ownPainted.TryGetValue(material, out var own) ? own.Name
+            : _texturedMaterials.Find(t => ReferenceEquals(t.Material, material)).TextureName;
+
+    /// <summary>Whether a pack or a mod named <paramref name="material"/>'s texture, not the original model.</summary>
+    internal bool IsOwn(ShaderMaterial material) => _ownPainted.ContainsKey(material);
+
+    /// <summary>The picture a pack's or a mod's file gives the material of that name, or null.</summary>
+    internal ImageTexture? FileTexture(string name) =>
+        _fileMaterials.TryGetValue(name, out var material) ? (OwnMeshes ?? HdModelMeshes.Current).AlbedoOf(material) : null;
+
+    /// <summary>A copy of a <paramref name="skin"/> material for one surface, with the same alpha and
+    /// interior placement. <paramref name="back"/> narrows a two-sided one to its back or its front.</summary>
+    internal ShaderMaterial SurfaceCopy(ShaderMaterial skin, bool? back)
+    {
+        var copy = back is { } side ? ShaderTwins.FaceCopy(skin, side) : ShaderTwins.Copy(skin);
+        _materialAlpha[copy] = AlphaOf(skin);
+        if (_interiorPlaced.Contains(skin.GetInstanceId()))
+            _interiorPlaced.Add(copy.GetInstanceId());
+        return copy;
+    }
 
     /// <summary>The arrays a surface of this fullbright builder's mesh was committed from. Any other
     /// mesh gets Godot's read-back, which copies the surface off the GPU.</summary>
@@ -2086,6 +2117,9 @@ void light() {{
         {
             var surface = surfaces[rank];
             var source = surface.Material as BaseMaterial3D;
+            if (source != null)
+                _fileMaterials.TryAdd(TextureStem(source.ResourceName), source);
+
             // glTF doubleSided is the importer's disabled culling. The import's reversal puts the
             // visible side where the data's is, so a one-sided surface takes an original's cull_front.
             bool doubleSided = forceDoubleSided || !_cullBackfaces
@@ -2118,8 +2152,8 @@ void light() {{
             else
             {
                 var albedo = shared.AlbedoOf(source);
-                // A mod's own surface takes its livery, the tint and the decals, by material name. A pack's never does.
-                string? own = OwnMeshes != null && _textureSubstitute != null ? source?.ResourceName : null;
+                // An airframe's own surface takes its livery, the tint and the decals, by material name.
+                string? own = (OwnMeshes != null || PaintsPackSurfaces) && _textureSubstitute != null && TextureStem(source?.ResourceName).Length > 0 ? source!.ResourceName : null;
                 var tex = own != null ? _textureSubstitute!(own, albedo) : albedo;
                 (clampUv, edgeClamp) = tex != null ? ClampFor(unitAxes, Vector2.Zero) : (false, UvClampAxes.None);
                 // A non-original surface is lit by default, whatever the model's flag.

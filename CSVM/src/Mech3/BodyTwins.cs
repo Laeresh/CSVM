@@ -23,19 +23,13 @@ public static class BodyTwins
         var twins = new List<BodyTwin>();
         foreach (var (mi, _, _) in Drawn(built, HideSet(hide)))
         {
-            if (mi.Mesh is not { } mesh)
+            if (mi.Mesh == null)
             {
                 continue;
             }
 
-            var twin = new MeshInstance3D { Name = $"twin{twins.Count}", Mesh = mesh, CastShadow = mi.CastShadow, Visible = false };
-            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                if (mi.GetActiveMaterial(s) is ShaderMaterial m)
-                {
-                    twin.SetSurfaceOverrideMaterial(s, copies.TryGetValue(m, out var copy) ? copy : copies[m] = ShaderTwins.Copy(m));
-                }
-            }
+            var twin = new MeshInstance3D { Name = $"twin{twins.Count}", CastShadow = mi.CastShadow, Visible = false };
+            Dress(twin, mi, copies);
 
             twin.SetInstanceShaderParameter(CockpitTransplant.NodeBias, mi.GetInstanceShaderParameter(CockpitTransplant.NodeBias));
             panel.AddChild(twin);
@@ -43,6 +37,19 @@ public static class BodyTwins
         }
 
         return twins;
+    }
+
+    /// <summary>Gives a flat twin its original's mesh and, per source material, one copy from <paramref name="copies"/>.</summary>
+    public static void Dress(MeshInstance3D twin, MeshInstance3D original, Dictionary<ShaderMaterial, ShaderMaterial> copies)
+    {
+        twin.Mesh = original.Mesh;
+        for (int s = 0; s < twin.GetSurfaceOverrideMaterialCount(); s++)
+        {
+            if (original.GetActiveMaterial(s) is ShaderMaterial m)
+            {
+                twin.SetSurfaceOverrideMaterial(s, copies.TryGetValue(m, out var copy) ? copy : copies[m] = ShaderTwins.Copy(m));
+            }
+        }
     }
 
     /// <summary>The stereo interior's twins of <paramref name="built"/>'s body under <paramref name="holder"/>, at

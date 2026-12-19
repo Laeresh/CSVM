@@ -307,6 +307,27 @@ public sealed record CareerTunes
 
     public IReadOnlyList<int> UpgradeDays { get; init; } = new[] { 5, 10 };
 
+    /// <summary>The zeppelin class a career starts on and an older save reads as. The module rows are written for its
+    /// reserve, lift and top speed. Another class scales the hangar deck's row by its reserve over this one's and the
+    /// cargo hold's by its lift. The engines' days scale by this one's speed over its own. Provisional, the user to confirm.</summary>
+    public string ZeppelinBaseClass { get; init; } = "echo";
+
+    /// <summary>The shipyard's price of a zeppelin class by its size class. Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<string, int> ZeppelinClassPrices { get; init; } = new Dictionary<string, int>
+    {
+        ["Extra Small"] = 25000,
+        ["Small"] = 40000,
+        ["Average"] = 80000,
+        ["Large"] = 150000,
+        ["Extra Large"] = 250000,
+    };
+
+    /// <summary>TUNE. How many zeppelin classes a shipyard has for sale in a week.</summary>
+    public int ShipyardClasses { get; init; } = 3;
+
+    /// <summary>TUNE. The shipyard's price of strafe wires strung around the gang's hull, whatever its class.</summary>
+    public int ZeppelinWiresPrice { get; init; } = 10000;
+
     /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
     /// crew quarters level. Index 0 is level 1 (zeppelin-travel decision 12).</summary>
     public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
@@ -316,7 +337,7 @@ public sealed record CareerTunes
     /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the port's crew is unaffected.</summary>
     public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
 
-    /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
+    /// <summary>The gun deck's factor on the turrets' rate of fire per level, which the base defence applies.</summary>
     public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
 
     /// <summary>The gas cells' factor on the gas bags' hp per level, which the base defence applies
@@ -373,6 +394,21 @@ public sealed record CareerTunes
     public int WeatherThreatShift { get; init; } = 1;
 
     public double WeatherFeeShare { get; init; } = 0.15;
+
+    /// <summary>The odds of each time a contract over a generated world rolls, summing to 1 (#493 decision 7). The list's
+    /// order fixes which slice of the draw each time takes, so reordering it moves every contract's time.
+    /// A rolled night adds <see cref="WeatherThreatShift"/> and <see cref="WeatherFeeShare"/>.</summary>
+    public IReadOnlyList<(Mech3.BiomeProfile.SkyTime Time, double Chance)> TimeChances { get; init; } = new[]
+    {
+        (Mech3.BiomeProfile.SkyTime.Day, 0.4),
+        (Mech3.BiomeProfile.SkyTime.Dawn, 0.2),
+        (Mech3.BiomeProfile.SkyTime.Dusk, 0.2),
+        (Mech3.BiomeProfile.SkyTime.Night, 0.2),
+    };
+
+    /// <summary>TUNE. The share of its range a pilot, turret or flak gun of either side notices a target at on a career night
+    /// (<see cref="CareerDirector.SightOf"/>). The decoded ranges themselves never change.</summary>
+    public float NightSight { get; init; } = 0.6f;
 
     /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
     /// Provisional, the user to confirm.</summary>
@@ -1183,6 +1219,9 @@ public sealed record CareerTunes
 
     public float SmuggleGrace { get; init; } = 3f;
 
+    /// <summary>TUNE. Seconds after a plane's launch in which a smuggling run's ceiling is not watched, the time to get down under it.</summary>
+    public float SmuggleLaunchGrace { get; init; } = 15f;
+
     /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
     /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
     public float SmuggleCruise { get; init; } = 60f;
@@ -1429,16 +1468,12 @@ public sealed record CareerTunes
     /// 300 m and flies 900, so the gang gets part of its flight to shoot it down. Provisional.</summary>
     public float RaiderTorpedoMinRangeM { get; init; } = 600f;
 
-    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is inside its
-    /// broadside's 3,000 m reach and clear of the gang's hull. Provisional, the user to confirm.</summary>
+    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is clear of
+    /// the gang's hull. Provisional, the user to confirm.</summary>
     public float HuntStandoff { get; init; } = 1000f;
 
-    /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
-    /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
-    public float GunDeckScatterDeg { get; init; } = 10f;
-
-    /// <summary>The share of that scatter each point of the best gunner's skill takes off (decision
-    /// 20), so skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
+    /// <summary>The share of the gang's turrets' scatter each point of the best gunner's skill takes off on a base defence
+    /// (decision 20). Skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
     public double GunnerScatterCutPerSkill { get; init; } = 0.1;
 
     /// <summary>A bounty's fee over the board's band at its threat (phase 4 B15). Provisional, the user to confirm.</summary>
@@ -1564,6 +1599,10 @@ public sealed record CareerTunes
     /// <summary>A unique contract's fee over the middle of its threat's band, after the job's own factor. Provisional, the user to confirm.</summary>
     public double UniqueFeeFactor { get; init; } = 1.5;
 
+    /// <summary>The chance a board refresh with no unique offer standing and no preset left draws a scenario into the slot
+    /// (<see cref="UniqueContracts.ScenarioAt"/>). Provisional, the user to confirm.</summary>
+    public double ScenarioOfferChance { get; init; } = 0.25;
+
     /// <summary>The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional, the user to confirm.</summary>
     public int ExhibitionFame { get; init; } = 3;
 
@@ -1675,6 +1714,8 @@ public sealed record CareerTunes
             WeeklyUpkeep = Cost(WeeklyUpkeep),
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
+            ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),
+            ZeppelinWiresPrice = Cost(ZeppelinWiresPrice),
             GasCellsRepairCost = Cost(GasCellsRepairCost),
             FuelPerDay = Cost(FuelPerDay),
             FerryFeePerThreat = Cost(FerryFeePerThreat),

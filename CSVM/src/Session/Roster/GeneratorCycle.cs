@@ -37,30 +37,35 @@ public sealed class GeneratorCycle
     private readonly float _indPeriod;
     private readonly float? _minAltitude;
 
-    private int _capacityRemaining;
     private int _spawnedThisWave;
     private float _timer;
     private float _nextEvent;
     private float? _sinceHostDeath;
     private bool _launchHeldForDoor;
 
+    /// <param name="reserve">The launch budget this cycle draws on, shared with every cycle handed the same one; null
+    /// gives the cycle a budget of its own.</param>
     public GeneratorCycle(int maxActive, int waveSize, float wavePeriod, float indPeriod,
-        float? minAltitude)
+        float? minAltitude, LaunchReserve? reserve = null)
     {
         _maxActive = maxActive;
         _waveSize = waveSize;
         _wavePeriod = wavePeriod;
         _indPeriod = indPeriod;
         _minAltitude = minAltitude;
+        Reserve = reserve ?? new LaunchReserve();
         // The decode does not pin the FIRST threshold; load is treated as "a wave just
         // completed" (the full inter-wave gap), the conservative reading until F20 confirms.
         _nextEvent = indPeriod + wavePeriod;
     }
 
-    public GeneratorCycle(EnemyGeneratorDef def)
-        : this(def.MaxActive, def.WaveSize, def.WavePeriod, def.IndPeriod, def.MinAltitude)
+    public GeneratorCycle(EnemyGeneratorDef def, LaunchReserve? reserve = null)
+        : this(def.MaxActive, def.WaveSize, def.WavePeriod, def.IndPeriod, def.MinAltitude, reserve)
     {
     }
+
+    /// <summary>The launch budget this cycle spends, which a zeppelin class's hangar bays share.</summary>
+    public LaunchReserve Reserve { get; }
 
     /// <summary>Spawns still alive, the <c>active</c> count of the blocking rule. A spawn's
     /// death frees its slot via <see cref="SpawnRemoved"/>.</summary>
@@ -87,7 +92,7 @@ public sealed class GeneratorCycle
     public float NextEvent => _nextEvent;
 
     /// <summary>Launches this cycle still has credit for. Zero at load.</summary>
-    public int CapacityRemaining => _capacityRemaining;
+    public int CapacityRemaining => Reserve.Remaining;
 
     /// <summary>The host died: the bay keeps launching for <see cref="HostDeathGraceSeconds"/>,
     /// then disables permanently (never re-enabled, as decoded). A second kill report while the
@@ -97,7 +102,7 @@ public sealed class GeneratorCycle
     /// <summary>The one way a cycle gains launches: a script's <c>WAKEUP_GENERATOR</c>, an
     /// Instant Action wave's member count, or cutscene callback 800, each adding to the
     /// remaining capacity the original keeps at <c>+0x80</c>.</summary>
-    public void GrantCapacity(int count) => _capacityRemaining += count;
+    public void GrantCapacity(int count) => Reserve.Grant(count);
 
     /// <summary>A spawned aircraft left the fight (shot down); its max_active slot frees.</summary>
     public void SpawnRemoved()
@@ -184,7 +189,7 @@ public sealed class GeneratorCycle
     private bool CommitSpawn()
     {
         _launchHeldForDoor = false;
-        _capacityRemaining--;
+        Reserve.Spend();
         Active++;
         _spawnedThisWave++;
         _timer = 0f;
@@ -203,6 +208,17 @@ public sealed class GeneratorCycle
     // The decoded block: the rest of the wave must fit under max_active AND under the credit.
     private bool Blocked(float hostAltitude) =>
         (_waveSize - _spawnedThisWave) + Active > _maxActive
-        || _waveSize - _spawnedThisWave > _capacityRemaining
+        || _waveSize - _spawnedThisWave > Reserve.Remaining
         || (_minAltitude is float gate && hostAltitude < gate);
+}
+
+/// <summary>A launch budget: the launches one generator, or every hangar bay of one zeppelin, may still make. A
+/// credit adds to it and each launch from any cycle drawing on it spends one.</summary>
+public sealed class LaunchReserve
+{
+    public int Remaining { get; private set; }
+
+    public void Grant(int count) => Remaining += count;
+
+    public void Spend() => Remaining--;
 }

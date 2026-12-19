@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace CSVM.Utils;
 
 /// <summary>
-/// Whether a network flight paints the custom decals other players chose, one
-/// of <see cref="Words"/>. Hidden, every seat flown elsewhere wears its stock decal instead. In
+/// Whether a network flight paints the custom decals and paint jobs other players chose, one
+/// of <see cref="Words"/>. Hidden, every seat flown elsewhere wears its stock decal and pattern instead. In
 /// <see cref="Lookup"/>, <c>--others-decals=</c> beats the saved <c>othersDecals</c> option, which
 /// beats the <see cref="Key"/> config key, then <see cref="Default"/>. Under <c>--det</c> only the
 /// flag survives. The GAME OPTIONS page's Hide Others' Decals row writes it, and a launch reads it when it
@@ -36,7 +36,7 @@ public static class OthersDecalsSetting
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
 
-    /// <summary>Whether other players' custom decals are replaced by stock ones.</summary>
+    /// <summary>Whether other players' custom decals and paint jobs are replaced by stock ones.</summary>
     public static bool Hidden => Word == Hide;
 
     private static WordSetting Register() => new(Key, Words, "--others-decals")

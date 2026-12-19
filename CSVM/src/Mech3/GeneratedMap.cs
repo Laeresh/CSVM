@@ -381,6 +381,42 @@ public static class GeneratedMap
         }
     }
 
+    // The sea over the assembled map wherever the world reads water. The tile pictures draw the seabed under y = 0, and
+    // the sea takes no land tone. It lightens toward the shallow colour as the world's sea tint does near the coast.
+    internal static void DrawSea(byte[] px, int w, GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(px);
+        ArgumentNullException.ThrowIfNull(grid);
+        var extent = ExtentOf(grid);
+        var tune = grid.Profile.Map;
+        var deep = new Color(tune.SeaColour[0], tune.SeaColour[1], tune.SeaColour[2]);
+        var shallow = new Color(tune.ShallowColour[0], tune.ShallowColour[1], tune.ShallowColour[2]);
+        for (int y = 0; y < w; y++)
+        {
+            float z = extent.Position.Y + ((y + 0.5f) * extent.Size.Y / w);
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * extent.Size.X / w);
+                if (!SeaAt(grid, wx, z))
+                {
+                    continue;
+                }
+
+                var c = deep.Lerp(shallow, grid.Shallowness(wx, z));
+                int k = ((y * w) + x) * 3;
+                (px[k], px[k + 1], px[k + 2]) = ((byte)c.R8, (byte)c.G8, (byte)c.B8);
+            }
+        }
+    }
+
+    /// <summary>Whether the map draws sea at a world point, by the world's waterline. With a blended beach a water quad
+    /// rising over y = 0 draws as beach, so only ground under 0 is sea. Otherwise every water quad is sea too.</summary>
+    internal static bool SeaAt(GeneratedWorld.Grid grid, float x, float z)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        return grid.Profile.BeachBlend > 0f ? grid.HeightAt(x, z) < 0f : grid.WaterAt(x, z);
+    }
+
     /// <summary>A ground picture's mean colour, each pixel weighted by its alpha, so an edge strip reads as what it
     /// paints. Null for bytes that do not decode or are wholly clear.</summary>
     internal static Color? MeanOf(byte[]? png)
@@ -731,6 +767,7 @@ public static class GeneratedMap
 
     // The world-scale tone and hue over the assembled map, read at the chunks' vertices and blended between them. The
     // hill shade too: each tile picture bakes its own heights' shade, so a vertex scales by the drawn shade over it.
+    // Then the untoned sea over the same pixels.
     private static void Tone(Image map, GeneratedWorld.Grid grid, float[] drawn, float[] tile)
     {
         int n = grid.Quads, w = map.GetWidth();
@@ -776,6 +813,7 @@ public static class GeneratedMap
             }
         }
 
+        DrawSea(px, w, grid);
         map.SetData(w, w, false, Image.Format.Rgb8, px);
     }
 

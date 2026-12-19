@@ -850,6 +850,91 @@ internal static class WorldAndToolSuites
         }
     }
 
+    // A world light far from the paused plane, lit once photo mode's camera stands over it. A suite
+    // spends one engine frame, so each frame's session and world-runtime steps are called here.
+    // Able to fail: lit too early, a frozen paused set, or a sim step while paused. Also a
+    // muzzle flash the pause drops, or either light still lit after the return.
+    [Suite("photo-mode-world-lights",
+        "a world light 3 km from the plane is outside the committed set in flight and under the pause, "
+        + "is committed once photo mode's camera stands over it while the sim advances no step, and "
+        + "leaves the set again once photo mode is left and the flight resumes; an Original muzzle flash "
+        + "lit at the pause stays committed through photo mode's paused frames and goes on the first step after")]
+    internal static void PhotoModeWorldLights(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        var gun = Flight.Weapons.WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.IsGun);
+        ctx.Check(gun != null, $"a gun weapon loaded from the catalogue");
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        GraphicsMode.Set(false);
+        var spec = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", "--mute", "--no-pads" });
+        ctx.RequireData(ctx.MissionZrdr(ctx.Chapter, spec.World.Mission), $"{ctx.Chapter}/{spec.World.Mission} zrdr");
+        const float Dt = GameClock.FixedDt;
+        var ambient = NetCombatSuites.Ambient.Save();
+        NetCombatSuites.Ends? end = null;
+        try
+        {
+            end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 646, roster: null);
+            var session = end.Session;
+            if (!end.Built || session.WorldRuntime is not { Lights: { } lights } runtime || session.SimClock is not { } clock
+                || session.Rigs.FirstOrDefault() is not { Controller: { } plane } rig || session.Projectiles is not { } pool || gun == null)
+            {
+                ctx.Check(false, $"the flight builds with a world light set, a clock, a pilot and a projectile pool (built={end.Built})");
+                return;
+            }
+
+            var far = plane.WorldPosition + new Vector3(3000f, 0f, 0f);
+            lights.AddSource(set => set.Add(far, Colors.White, 10f, 40f));
+            bool Lit() => lights.CommittedPositions.Contains(far);
+            void Frame()
+            {
+                session._Process(Dt);
+                runtime._Process(Dt);
+            }
+
+            var muzzle = new Transform3D(Basis.Identity, plane.WorldPosition + new Vector3(0f, 5f, 0f));
+            pool.Spawn(gun, muzzle, Vector3.Zero, shooterId: 0);
+            var flash = pool.PendingPointFlashes().FirstOrDefault().Position;
+            bool Flashed() => pool.PendingPointFlashes().Any() && lights.CommittedPositions.Contains(flash);
+            session._Process(Dt);
+            runtime.Advance(Dt);
+            ctx.Check(Flashed(), $"an Original shot's muzzle flash is committed on the frame it fires");
+            ctx.Check(!Lit(), $"ABLE-TO-FAIL CONTROL: in flight the light {far.DistanceTo(rig.Camera.GlobalPosition):0} m from the camera is not committed");
+
+            session.Pause!.TryToggle(0);
+            plane.PollPauseForTest(clock);
+            session.Boards!.EnterPhotoModeForTest(0);
+            long frame = clock.Frame;
+            var parked = plane.WorldPosition;
+            Frame();
+            Frame();
+            ctx.Check(clock.Halted && !Lit(), $"paused in photo mode over the plane it stays out (halted={clock.Halted})");
+            ctx.Check(Flashed(), $"and the muzzle flash lit at the pause stays committed through two paused frames");
+
+            rig.Camera.GlobalPosition = far + new Vector3(0f, 30f, 0f);
+            Frame();
+            ctx.Check(Lit(), $"with photo mode's camera 30 m over it the paused frame commits it ({lights.CommittedPositions.Count} committed)");
+            ctx.Check(clock.Frame == frame && plane.WorldPosition == parked,
+                $"and the sim advanced no step (frames {frame} -> {clock.Frame}, plane moved {parked.DistanceTo(plane.WorldPosition):0.###} m)");
+
+            session.Boards.ExitPhotoMode();
+            session.Pause.TryToggle(0);
+            plane.PollPauseForTest(clock);
+            plane._Process(Dt);
+            session._Process(Dt);
+            runtime.Advance(Dt);
+            ctx.Check(!clock.Halted && !Lit(),
+                $"left and resumed, the pane's camera is back with the plane ({rig.Camera.GlobalPosition.DistanceTo(plane.WorldPosition):0} m off) and the light leaves the set");
+            ctx.Check(!pool.PendingPointFlashes().Any(), $"ABLE-TO-FAIL CONTROL: the first step after the pause drops the muzzle flash");
+        }
+        finally
+        {
+            end?.Close();
+            ambient.Restore();
+            GraphicsMode.Set(wasEnhanced);
+        }
+    }
+
     // The interior's own render pass (--cockpit-pass): the panel leaves the plane model for a
     // world of its own, where both it and the camera sit at the origin, so no chapter-scale
     // coordinate enters its transform chain. Able to fail: a pass that shares the main World3D, one
@@ -3581,7 +3666,8 @@ internal static class WorldAndToolSuites
         "Under Enhanced the omni pool reaches past the data texture's 16 rows to the effects level's "
         + "budget from one rank, the faithful path commits at most 16 and spawns no omni, a burning "
         + "emitter submits one light at its fire centroid and drops it with its last fire frame while "
-        + "its smoke lives on, and a beacon keeps its slot against a crowd of equally near fires")]
+        + "its smoke lives on, a beacon keeps its slot against a crowd of equally near fires, a fire and a burst keep "
+        + "theirs against a nearer street of lamps, and a lamp past its own fade submits nothing")]
     internal static void WorldLightsEnhancedBudget(TestContext ctx)
     {
         var viewer = new[] { Vector3.Zero };
@@ -3639,6 +3725,7 @@ internal static class WorldAndToolSuites
             ctx.Check(!enhanced.CommittedPositions.Contains(beacon),
                 $"ABLE-TO-FAIL CONTROL: 80 brighter authored lights at the same spot do take the beacon's row");
             enhanced.Dispose();
+            WorldLightsLamps(ctx, parent, viewer);
 
             WorldLightsFireSource(ctx, parent, viewer);
         }
@@ -3648,6 +3735,44 @@ internal static class WorldAndToolSuites
             ctx.Host.RemoveChild(parent);
             parent.Free();
         }
+    }
+
+    // A street of 40 lamps 20 m off, a fire at 60 m and a burst at 80 m: the two take the texture's head. The control
+    // submits the same lamps as authored lights, which then outrank the fire. A lamp past its own fade submits nothing.
+    internal static void WorldLightsLamps(TestContext ctx, Node3D parent, Vector3[] viewer)
+    {
+        var lamps = Enumerable.Range(0, 40).Select(i => new Vector3(i - 20f, 4f, -20f)).ToList();
+        var lights = new WorldLights(parent, omniBudget: 32);
+        bool authored = false;
+        lights.AddSource(l =>
+        {
+            foreach (var p in lamps)
+            {
+                if (authored)
+                    l.Add(p, WorldLights.LampColor, 6f, 22f);
+                else
+                    l.AddLamp(p);
+            }
+        });
+        var fire = new Vector3(0f, 0f, -60f);
+        lights.AddBurst(new Vector3(0f, 0f, -80f), new WorldLights.BurstShape(Colors.White, 1f, 30f, 1f), () => true);
+        lights.Begin(0.01f);
+        lights.AddFire(fire, 8f, 10, 0f);
+        lights.Commit(viewer);
+        bool HeadIsFireAndBurst() => lights.CommittedPositions.Count == WorldLights.MaxActive
+            && lights.CommittedPositions.Take(2).All(p => !lamps.Contains(p)) && lights.CommittedPositions.Count(p => !lamps.Contains(p)) == 2;
+        ctx.Check(HeadIsFireAndBurst(), $"a fire and a burst rank over 40 nearer lamps [{string.Join(" ", lights.CommittedPositions.Take(3))}]");
+        authored = true;
+        lights.Begin(0.01f);
+        lights.AddFire(fire, 8f, 10, 0f);
+        lights.Commit(viewer);
+        ctx.Check(!HeadIsFireAndBurst(), $"ABLE-TO-FAIL CONTROL: the same lamps at an authored light's rank take the fire's row");
+        authored = false;
+        lamps = new List<Vector3> { new(0f, 4f, -700f) };
+        lights.Begin(0.01f);
+        lights.Commit(viewer);
+        ctx.Check(lights.LiveCount == 1, $"a lamp 700 m off has faded out and submits nothing ({lights.LiveCount} live: the burst)");
+        lights.Dispose();
     }
 
     // A flipbook that burns for the first half of each particle's life and smokes for the second.

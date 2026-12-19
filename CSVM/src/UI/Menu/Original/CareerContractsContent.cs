@@ -287,11 +287,14 @@ internal static class CareerContractsContent
         }
     }
 
-    // A contract's weather and night as a terms line's tail.
+    // A contract's weather and night, or its rolled dawn or dusk, as a terms line's tail.
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? Lines.Text("career_contracts.night_clause") : string.Empty);
+        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
+            : m.Time is Mech3.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
+            : m.Time is Mech3.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
+            : string.Empty);
     }
 
     /// <summary>A job's head: its title, its threat in skulls and its fee, empty for a raid's.</summary>

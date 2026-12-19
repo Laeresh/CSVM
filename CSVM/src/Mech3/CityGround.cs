@@ -167,15 +167,21 @@ public sealed class CityGround
     /// <summary>How many polygons draw a floor.</summary>
     public int Floored => _uv2.Values.Count(v => v.Y != 0f);
 
+    /// <summary>Gets a value indicating whether <see cref="Fill"/> has read the floor images.</summary>
+    internal bool Filled { get; private set; }
+
     /// <summary>Declares the global off. Must run before the first floor shader is built.</summary>
     public static void RegisterGlobal() =>
         RenderingServer.GlobalShaderParameterAdd(OnParam, RenderingServer.GlobalShaderParameterType.Float, 0f);
 
-    /// <summary>Puts <see cref="CityModels.On"/> on the global, so the floor draws exactly with the city.</summary>
-    public static void Follow()
+    /// <summary>Puts <see cref="CityModels.On"/> on the global, so the floor draws exactly with the city, and reads
+    /// <paramref name="ground"/>'s floor images the first time it does (<see cref="Fill"/>).</summary>
+    public static void Follow(CityGround? ground = null)
     {
         Published = CityModels.On ? 1f : 0f;
         RenderingServer.GlobalShaderParameterSet(OnParam, Published);
+        if (CityModels.On)
+            ground?.Fill();
     }
 
     /// <summary>The floor of <paramref name="chapter"/>'s world over <paramref name="gamez"/>. Null where the chapter
@@ -197,46 +203,32 @@ public sealed class CityGround
         int variants = 0;
         foreach (var (paint, spec) in layout.Paints)
         {
-            var images = new Godot.Collections.Array<Image>();
+            int layers = 0;
             var sets = new Dictionary<string, Vector2>(StringComparer.OrdinalIgnoreCase);
             var paths = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var (set, _) in spec.Sets)
             {
-                int first = images.Count;
-                var read = new List<string>();
+                var listed = new List<string>();
                 foreach (string file in index.TryGetValue($"{paint}-{set}", out var named) ? named : new List<string>())
                 {
-                    if (ReadImage($"{dir}/{file}") is not { } image)
-                    {
-                        Log.Warn("world", $"city ground {dir}/{file}: unreadable, left out");
-                        continue;
-                    }
-                    if (images.Count > 0 && (image.GetSize() != images[0].GetSize()))
-                    {
-                        Log.Warn("world", $"city ground {file}: {image.GetSize()} differs from the paint's first floor {images[0].GetSize()}, left out");
-                        continue;
-                    }
-                    images.Add(image);
-                    read.Add($"{dir}/{file}");
+                    if (FileAccess.FileExists($"{dir}/{file}"))
+                        listed.Add($"{dir}/{file}");
+                    else
+                        Log.Warn("world", $"city ground {dir}/{file}: no such file, left out");
                 }
-                if (images.Count == first)
+                if (listed.Count == 0)
                     missing.Add($"{paint}-{set}");
                 else
                 {
-                    sets[set] = new Vector2(first, images.Count - first);
-                    paths[set] = read;
+                    sets[set] = new Vector2(layers, listed.Count);
+                    paths[set] = listed;
+                    layers += listed.Count;
                 }
             }
-            if (images.Count == 0)
+            if (layers == 0)
                 continue;
-            var array = new Texture2DArray();
-            if (array.CreateFromImages(images) != Error.Ok)
-            {
-                Log.Warn("world", $"city ground {paint}: the floor images differ in format, the paint is kept");
-                continue;
-            }
-            variants += images.Count;
-            floors[paint] = new Floor(array, spec, sets, paths, lamps, streets);
+            variants += layers;
+            floors[paint] = new Floor(new Texture2DArray(), spec, sets, paths, lamps, streets);
         }
         if (floors.Count == 0)
         {
@@ -252,10 +244,53 @@ public sealed class CityGround
         }
         var keys = Keys(gamez, uv2);
         var ground = new CityGround(floors, uv2, resolved, keys, census.Framed, missing, layout.TileM);
-        Follow();
+        Follow(ground);
         Log.Info("world",
             $"city ground: {variants} floor variant(s) for {string.Join(", ", floors.Keys)} from {dir}; placed polygons floored={ground.Floored} turned={census.Turned.Count} framed={census.Framed.Count} other_frame={census.OtherFrame} two_frames={census.TwoFrames} hand_built={census.HandBuilt.Count} kept={resolved.Count - ground.Floored - census.OtherFrame - census.TwoFrames - census.HandBuilt.Count}; placements built apart={keys.Values.Count(k => k > 1)}; paint kept for {(missing.Count == 0 ? "none" : string.Join(", ", missing))}; {clock.Elapsed.TotalMilliseconds:0} ms");
         return ground;
+    }
+
+    /// <summary>Reads the floor images into the arrays the world materials already hold, once, when the city is first
+    /// drawn (<see cref="CityModels.On"/>). An unreadable file or one of another size takes a
+    /// transparent layer, which keeps the paint, so every layer stays where the meshes' UV2 points.</summary>
+    public void Fill()
+    {
+        if (Filled)
+            return;
+        Filled = true;
+        var clock = Stopwatch.StartNew();
+        foreach (var (paint, floor) in _floors)
+        {
+            var files = floor.Sets.OrderBy(s => s.Value.X).SelectMany(s => floor.Files[s.Key]).ToList();
+            var images = files.Select(ReadImage).ToList();
+            if (images.Find(i => i != null) is not { } first)
+            {
+                Log.Warn("world", $"city ground {paint}: no floor image reads, the paint is kept");
+                images = files.Select(_ => (Image?)null).ToList();
+                first = Image.CreateEmpty(4, 4, true, Image.Format.Rgba8);
+            }
+            bool alpha = images.Exists(i => i?.GetFormat() == Image.Format.Rgba8);
+            var layers = new Godot.Collections.Array<Image>();
+            for (int i = 0; i < images.Count; i++)
+            {
+                var image = images[i];
+                if (image == null || image.GetSize() != first.GetSize())
+                {
+                    Log.Warn("world", $"city ground {files[i]}: unreadable or not {first.GetSize()}, drawn transparent");
+                    image = Image.CreateEmpty(first.GetWidth(), first.GetHeight(), true, Image.Format.Rgba8);
+                    alpha = true;
+                }
+                layers.Add(image);
+            }
+            foreach (var image in layers)
+            {
+                if (alpha)
+                    image.Convert(Image.Format.Rgba8);
+            }
+            if (floor.Array.CreateFromImages(layers) != Error.Ok)
+                Log.Warn("world", $"city ground {paint}: the floor images differ in format, the paint is kept");
+        }
+        Log.Info("world", $"city ground: {_floors.Values.Sum(f => f.Array.GetLayers())} floor image(s) read, {clock.Elapsed.TotalMilliseconds:0} ms");
     }
 
     /// <summary>Whether polygons wearing <paramref name="texture"/> take the floor arm: a paint with a floor image.</summary>

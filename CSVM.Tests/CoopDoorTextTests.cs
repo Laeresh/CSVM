@@ -77,6 +77,7 @@ public class CoopDoorTextTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheHostBandNamesTheMappedAddressAndTheGuestsOnlyWhileHostingACampaign()
     {
         var mesh = LoopbackTransport.Mesh(3, Clean, new Random(2));
@@ -107,6 +108,7 @@ public class CoopDoorTextTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AHostOnACarriersSharedAddressIsToldTheLineHasNoPublicAddressAndWhatStillWorks()
     {
         var shared = new UpnpPortMapResult(UpnpPortMapOutcome.NoPublicAddress, 47500, "100.72.5.9", "shared");

@@ -65,6 +65,20 @@ public class OptionsStoreTests
         Assert.Null(def.GraphicsMode);
     }
 
+    /// <summary>The zeppelin guns word round-trips, an unknown word is dropped, and each word is its share of a plane gun's rate.</summary>
+    [Fact]
+    public void ZeppelinGuns_RoundTrips_AndEachWordIsItsShare()
+    {
+        var store = new OptionsStore(TestData.TempDir());
+        var def = store.Load();
+        def.ZeppelinGuns = "half";
+        store.Save(def);
+        Assert.Equal("half", store.Load().ZeppelinGuns);
+
+        Assert.Equal((1f, 0.5f, 0f, 1f), (ZeppelinGunsSetting.ShareOf("full"), ZeppelinGunsSetting.ShareOf("half"), ZeppelinGunsSetting.ShareOf("original"), ZeppelinGunsSetting.ShareOf(null)));
+        Assert.False(ZeppelinGunsSetting.IsWord("double"));
+    }
+
     /// <summary>An older build saved the menu presentation as a word. The store reads no such field,
     /// so the word is ignored, every other field in the file loads, and a save writes it no more.
     /// </summary>

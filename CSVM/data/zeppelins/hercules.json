@@ -1,0 +1,80 @@
+{
+  "journal": {
+    "nation": "hughes-aviation",
+    "maker": "Hughes Aviation Los Angeles",
+    "role": "Cargo",
+    "size": "Average",
+    "length_ft": 1200,
+    "engines": 4,
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "beam": 81,
+    "height": 80,
+    "bow": 0.3,
+    "nose": "pointed",
+    "stern": 0.48,
+    "stern_power": 1.8,
+    "stern_tip": 0,
+    "fins": "fins_swept",
+    "gondolas": [{"from": 0.22, "to": 0.42, "width": 14, "height": 7}],
+    "engine_rows": [{"from": 0.26, "to": 0.5, "count": 2, "height": -0.05, "size": "large"}],
+    "logo": { "at": 0.62, "half": 13, "above": 12 },
+    "bay_doors": [0.32],
+    "hooks": [{"kind": "trapeze", "at": 0.5}],
+    "masks": {
+      "nation": {
+        "base": 1,
+        "fins": 1,
+        "areas": [
+          { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290] },
+          { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "hercules", "label": "Twin Bands",
+          "base": 1,
+          "fins": 1,
+          "areas": [
+            { "colour": 2, "stations": [0.292, 0.368], "above": [-290, 90], "below": [-90, 290] },
+            { "colour": 2, "stations": [0.372, 0.508], "above": [-590, 90], "below": [-90, 590] }
+          ]
+        },
+        {
+          "name": "workhorse", "label": "Belly Line",
+          "base": 1,
+          "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0, 1], "below": [-30, -30] },
+            { "colour": 3, "stations": [0, 1], "above": [-30, -30], "below": [-25, -25] },
+            { "colour": 2, "stations": [0, 0.06] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.88, 1] }
+        ]
+      },
+      "pirate": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.5, 0.82], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {
+    "gas_bags": 4
+  }
+}

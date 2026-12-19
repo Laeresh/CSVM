@@ -1,0 +1,93 @@
+{
+  "journal": {
+    "nation": "Empire State",
+    "maker": "Superior Shipbuilding",
+    "role": "Cargo",
+    "size": "Average",
+    "length_ft": 1400,
+    "engines": 8,
+    "speed": "Slow",
+    "armor": "Yes",
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "dorsal", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "beam": 58,
+    "height": 58,
+    "bow": 0.07,
+    "stern": 0.1,
+    "stern_power": 2.4,
+    "stern_tip": 0.15,
+    "fins": "fins_box",
+    "gondolas": [
+      {
+        "from": 0.08,
+        "to": 0.87,
+        "width": 17,
+        "height": 14,
+        "form": "freight",
+        "loads": [{"kind": "tanks", "from": 0.15, "to": 0.36}, {"kind": "tanks", "from": 0.44, "to": 0.86}]
+      }
+    ],
+    "engine_rows": [{"from": 0.14, "to": 0.83, "count": 4, "height": 0.0, "size": "medium"}],
+    "logo": { "at": 0.7, "half": 12, "above": 20 },
+    "hooks": [{"kind": "trapeze", "at": 0.4}],
+    "masks": {
+      "nation": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0, 1], "below": [-20, -20] },
+          { "colour": 3, "stations": [0, 1], "above": [-20, -20], "below": [-15, -15] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "cleveland", "label": "Long Panels",
+          "base": 1,
+          "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0, 1], "above": [0, 0], "below": [20, 20] },
+            { "colour": 2, "stations": [0, 1], "above": [26, 26], "below": [29, 29] },
+            { "colour": 2, "stations": [0, 1], "above": [-12, -12], "below": [-9, -9] },
+            { "colour": 2, "stations": [0, 1], "above": [-18, -18], "below": [-15, -15] },
+            { "colour": 1, "stations": [0.088, 0.343], "above": [-114, 90], "below": [-90, 114] },
+            { "colour": 1, "stations": [0.307, 0.562], "above": [-114, 90], "below": [-90, 114] },
+            { "colour": 1, "stations": [0.517, 0.943], "above": [-250, 90], "below": [-90, 250] }
+          ]
+        },
+        {
+          "name": "lakefreight", "label": "Belly and Band",
+          "base": 2,
+          "fins": 3,
+          "areas": [
+            { "colour": 1, "stations": [0, 1], "above": [30, 30] },
+            { "colour": 3, "stations": [0, 1], "above": [26, 26], "below": [30, 30] },
+            { "colour": 3, "stations": [0.188, 0.532], "above": [-186, 90], "below": [-90, 186] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.88, 1] }
+        ]
+      },
+      "pirate": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.5, 0.82], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {
+    "gas_bags": 6
+  }
+}

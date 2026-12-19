@@ -293,7 +293,7 @@ public sealed class ContractBoard
     /// offers' threat (<see cref="Heat.ReachesHigh"/>). <paramref name="held"/> slots stay empty: the
     /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own, and stands
     /// after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.
-    /// Last stands one unique (<see cref="UniqueContracts"/>), a preset not <paramref name="taken"/> else a scenario not in <paramref name="takenScenarios"/>.</summary>
+    /// Last stands one unique (<see cref="UniqueContracts"/>), a preset not <paramref name="taken"/>, else on some days a scenario not in <paramref name="takenScenarios"/>.</summary>
     public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0, Rivals? rivals = null,
         IReadOnlyCollection<int>? taken = null, IReadOnlyCollection<string>? takenScenarios = null)
     {
@@ -326,7 +326,7 @@ public sealed class ContractBoard
         {
             _offers.Add(UniqueContracts.Offer(preset, _port, careerSeed, day, tunes));
         }
-        else if (UniqueContracts.ScenarioAt(_port, fame, takenScenarios, tunes) is { } scenario)
+        else if (UniqueContracts.ScenarioAt(_port, fame, takenScenarios, careerSeed, day, tunes) is { } scenario)
         {
             _offers.Add(UniqueContracts.Offer(scenario, _port, careerSeed, day, tunes));
         }

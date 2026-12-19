@@ -139,8 +139,9 @@ public static class ScenarioMission
 
     // Every plane of the scenario's enemy flights, wave by wave in file order. Wave 1 is the initial one. Every later wave is a reserve stage
     // by its rank among the later waves, so a missing wave 2 leaves no empty stage.
-    // A plane's airframe is its name's stock id and its value the generator's at its tier (TierOf for stats).
-    // Its paint is its militia's and its faction the livery's. The lead plane of the first flight marked ace is the ace.
+    // A plane's airframe is its name's stock id, its value the generator's at its tier (TierOf for stats), its paint its militia's.
+    // Its faction is the livery's, and the lead plane of the first flight marked ace is the ace.
+    // An unwritten engage range stays 0, so the sortie scales the default at night and never the author's.
     internal static IEnumerable<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave, string? Faction, string? Militia, int Stage, AiSkillVector? Stats, bool Ace, string? AceName, string? Net, float Ring, float Engage, float Leash)> Flights(
         Scenario scenario, CareerTunes tunes)
     {
@@ -154,7 +155,7 @@ public static class ScenarioMission
             return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
                 f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)),
                 f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName, f.Net, (float)(f.Ring ?? Scenario.DefaultRing),
-                patrols ? f.Engage ?? Scenario.DefaultEngage : 0f, patrols ? f.Leash ?? Scenario.DefaultLeash : 0f);
+                patrols ? f.Engage ?? 0f : 0f, patrols ? f.Leash ?? Scenario.DefaultLeash : 0f);
         }));
     }
 

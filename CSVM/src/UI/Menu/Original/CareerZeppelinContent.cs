@@ -56,8 +56,58 @@ internal static class CareerZeppelinContent
         return rows;
     }
 
-    /// <summary>Under the rows: the cells' state, the yard's work, the hangar deck's and quarters' counts and caps,
-    /// the weekly upkeep and the rations aboard.</summary>
+    /// <summary>The hull's row under the modules: its class's name and size class.</summary>
+    public static string HullRow(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        string name = state.Zeppelin.Class;
+        return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.hull_row", Title(name), Session.World.ZeppelinCatalogue.Shipped.Classes[name].SizeClass), string.Empty);
+    }
+
+    /// <summary>The shipyard's classes of the week (<see cref="Zeppelin.ClassesOnOffer"/>), then the strafe wires, each with its refusal
+    /// and what a press does. A row's cells are its name (a class's with its size class), then its price, or the wires' Owned.</summary>
+    public static List<(string Text, string? Why, Func<bool> Act)> ClassRows(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var classes = Session.World.ZeppelinCatalogue.Shipped.Classes;
+        string owned = Utils.Lines.Text("career_zeppelin.owned");
+        return state.Zeppelin.ClassesOnOffer.Select(name => (
+            string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.class_row", Title(name), classes[name].SizeClass),
+                Money(state.Zeppelin.ClassPrice(name))),
+            state.Zeppelin.ClassRefusal(name),
+            (Func<bool>)(() => career.BuyZeppelinClass(name))))
+            .Append((string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.wires_row"), state.Zeppelin.Wires ? owned : Money(state.Tunes.ZeppelinWiresPrice)),
+                state.Zeppelin.WiresRefusal(), () => career.BuyZeppelinWires())).ToList();
+    }
+
+    /// <summary>The livery's row under the hull's: the name of the faction whose livery the hull wears. Where the class has
+    /// more than one paint job for it, the worn one's name follows.</summary>
+    public static string LiveryRow(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        string name = CargoHull.Wearing(state.Zeppelin.Livery).Name;
+        return string.Join('\t', string.Empty, PaintOf(state) is { } paint
+            ? Utils.Lines.Format("career_zeppelin.livery_paint_row", name, paint) : Utils.Lines.Format("career_zeppelin.livery_row", name), string.Empty);
+    }
+
+    /// <summary>The liveries in <see cref="Zeppelin.Liveries"/>' order, each with what a press does. A row's cells are the
+    /// faction's name, then Worn for the hull's own, with its paint job where the class has more than one. A press on the worn
+    /// row steps to the next paint job.</summary>
+    public static List<(string Text, Func<bool> Act)> LiveryRows(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var jobs = state.Zeppelin.PaintJobs;
+        string worn = PaintOf(state) is { } paint ? Utils.Lines.Format("career_zeppelin.worn_paint", paint) : Utils.Lines.Text("career_zeppelin.worn");
+        string? next = jobs.Count > 1 ? jobs[(jobs.ToList().IndexOf(Worn(state)!) + 1) % jobs.Count] : null;
+        return Zeppelin.Liveries.Select(f => (
+            string.Join('\t', string.Empty, f.Name, f.Id == state.Zeppelin.Livery ? worn : string.Empty),
+            (Func<bool>)(() => f.Id == state.Zeppelin.Livery && next != null ? career.PickZeppelinPaint(next) : career.PickZeppelinLivery(f.Id)))).ToList();
+    }
+
+    /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
+    /// against the counts, the upkeep and the rations.</summary>
     public static List<string> Lines(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -70,12 +120,26 @@ internal static class CareerZeppelinContent
                 : Utils.Lines.Format("career_zeppelin.yard_to_level_in", Words(work.Module), zeppelin.Level(work.Module) + 1, CareerWords.Days(work.DaysLeft)));
         }
 
-        lines.Add(Utils.Lines.Format("career_zeppelin.planes_of_on_the", state.Planes.Count, state.Zeppelin.HangarDeckCap));
-        lines.Add(Utils.Lines.Format("career_zeppelin.crew_of_in_the", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
+        lines.Add(Utils.Lines.Format("career_zeppelin.planes_and_crew", state.Planes.Count, state.Zeppelin.HangarDeckCap, state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
         lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep), Money(state.PlaneUpkeep)));
         lines.Add(Utils.Lines.Format("career_zeppelin.rations_aboard", state.Hands.RationsAboard, state.Hands.Crew.Count));
         return lines;
     }
+
+    // The paint job the gang's hull wears, as the hull's build picks it, or null where its kind has one.
+    private static string? Worn(CareerState state) =>
+        state.Zeppelin.PaintJobs.Count == 0 ? null
+        : CargoHull.PaintJob(Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class], CargoHull.Wearing(state.Zeppelin.Livery), string.Empty, state.Zeppelin.Paint, seeded: false).Name;
+
+    // The worn paint job's label as the row writes it, or its name where the class gives none.
+    private static string? PaintOf(CareerState state) => Worn(state) is { } name
+        ? Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class].PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(state.Zeppelin.Livery)))
+            ?.FirstOrDefault(j => j.Name == name)?.Label ?? Title(name)
+        : null;
+
+    // A class's name as the shipyard writes it, its file's name capitalised.
+    // A class file's name joins its words with underscores (san_jacinto).
+    private static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
     // changes in numbers. The row beside it already shows the level, days, price and refusal.
@@ -83,6 +147,12 @@ internal static class CareerZeppelinContent
     {
         var t = state.Tunes;
         int now = state.Zeppelin.Level(module), next = now + 1;
+
+        // The tunes' rows are written for the base class, so these three read the gang's class's.
+        var levels = Enumerable.Range(1, Zeppelin.MaxLevel).ToList();
+        var deck = levels.Select(state.Zeppelin.HangarDeckCapAt).ToArray();
+        var hold = levels.Select(state.Zeppelin.CargoHoldCapAt).ToArray();
+        var days = levels.Select(state.Zeppelin.EngineDaysFactorAt).ToArray();
         string Factor(IReadOnlyList<double> row) =>
             Utils.Lines.Format("career_zeppelin.factor_change", CareerTunes.AtLevel(row, now), CareerTunes.AtLevel(row, next));
         string Count(IReadOnlyList<int> row, string one, string many)
@@ -95,13 +165,13 @@ internal static class CareerZeppelinContent
             : n == 1 ? Utils.Lines.Text("career_zeppelin.reveals_1_hidden_item") : Utils.Lines.Format("career_zeppelin.reveals_hidden_items", n);
         var (about, change) = module switch
         {
-            ZeppelinModule.HangarDeck => (Array.Empty<string>(), new[] { Count(t.HangarDeckCaps, "career_zeppelin.next_plane", "career_zeppelin.next_planes") }),
+            ZeppelinModule.HangarDeck => (Array.Empty<string>(), new[] { Count(deck, "career_zeppelin.next_plane", "career_zeppelin.next_planes") }),
             ZeppelinModule.MachineShop => (new[] { Utils.Lines.Text("career_zeppelin.lathes_and_benches_for"), Utils.Lines.Text("career_zeppelin.no_mechanic_aboard_no") },
                 new[] { Utils.Lines.Format("career_zeppelin.mechanics_hours", Factor(t.MachineShopFactors)) }),
             ZeppelinModule.CrewQuarters => (new[] { Utils.Lines.Text("career_zeppelin.bunks_for_the_crew"), Utils.Lines.Text("career_zeppelin.better_berths_sweeter_paydays") },
                 new[] { Count(t.CrewQuartersCaps, "career_zeppelin.next_bunk", "career_zeppelin.next_bunks"), Utils.Lines.Format("career_zeppelin.morale_a_payday", t.MoralePerQuartersLevel) }),
-            ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_broadside_that_greets"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
-                new[] { Utils.Lines.Format("career_zeppelin.broadside_fire", Factor(t.GunDeckFactors)) }),
+            ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_turrets_that_greet"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
+                new[] { Utils.Lines.Format("career_zeppelin.turret_fire", Factor(t.GunDeckFactors)) }),
             ZeppelinModule.GasCells => (new[] { Utils.Lines.Text("career_zeppelin.what_keeps_her_aloft"), Utils.Lines.Text("career_zeppelin.shot_up_cells_and") },
                 new[]
                 {
@@ -110,7 +180,7 @@ internal static class CareerZeppelinContent
                         : Utils.Lines.Format("career_zeppelin.gas_bags_hp", Factor(t.GasCellsHullFactors)),
                 }),
             ZeppelinModule.Engines => (new[] { Utils.Lines.Text("career_zeppelin.faster_passage_thirstier_engines"), Utils.Lines.Text("career_zeppelin.a_good_navigator_shaves") },
-                new[] { Utils.Lines.Format("career_zeppelin.trip_days", Factor(t.EngineDaysFactors)), Utils.Lines.Format("career_zeppelin.fuel_a_day", Factor(t.EngineFuelFactors)) }),
+                new[] { Utils.Lines.Format("career_zeppelin.trip_days", Factor(days)), Utils.Lines.Format("career_zeppelin.fuel_a_day", Factor(t.EngineFuelFactors)) }),
             ZeppelinModule.RadioRoom => (new[]
             {
                 Utils.Lines.Text("career_zeppelin.listening_in_pays_a"),
@@ -118,7 +188,7 @@ internal static class CareerZeppelinContent
                 Utils.Lines.Format("career_zeppelin.hidden_cargo_needs_an", t.RadioOperatorFullSkill),
             }, new[] { Count(t.RadioRoomNegotiationPoints, "career_zeppelin.next_point", "career_zeppelin.next_points"), Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next)) }),
             ZeppelinModule.CargoHold => (new[] { Utils.Lines.Text("career_zeppelin.room_for_the_plunder"), Utils.Lines.Text("career_zeppelin.goes_to_the_first") },
-                new[] { Count(t.CargoHoldCaps, "career_zeppelin.next_crate", "career_zeppelin.next_crates") }),
+                new[] { Count(hold, "career_zeppelin.next_crate", "career_zeppelin.next_crates") }),
             _ => (new[] { Utils.Lines.Text("career_zeppelin.cells_for_prisoners_worth"), Utils.Lines.Text("career_zeppelin.the_rest_are_set") }, new[] { Count(t.BrigCaps, "career_zeppelin.next_captive", "career_zeppelin.next_captives") }),
         };
         var lines = new List<string> { Words(module) };

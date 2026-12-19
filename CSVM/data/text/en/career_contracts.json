@@ -49,6 +49,8 @@
   "ends_the_letter": "Ends the letter of marque",
   "a_support_flight_joins": "A support flight joins the sortie",
   "night_clause": "; Night",
+  "dawn_clause": "; Dawn",
+  "dusk_clause": "; Dusk",
   "accept": "ACCEPT",
   "abandon": "ABANDON",
   "contract_board": "CONTRACT BOARD",

@@ -1,6 +1,12 @@
 {
   "ISLANDS": {
     "darkness": 0,
-    "ambient": 0
+    "ambient": 0,
+    "clouds": {
+      "darkness": 0.3,
+      "ambient": 0.3,
+      "size": 1100,
+      "coverage": 0.05
+    }
   }
 }

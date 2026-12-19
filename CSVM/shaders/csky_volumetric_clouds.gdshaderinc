@@ -17,19 +17,21 @@ float csky_pc_phase(float cos_theta, float g) {
 }
 
 // Scene distance along the pixel's ray from the depth buffer, in metres: the far plane reads as
-// no hit at all (1e9), so sky pixels march the whole layer.
-float csky_pc_scene_distance(float raw, vec2 screen_uv, mat4 inv_projection) {
+// no hit at all (1e9), so sky pixels march the whole layer. `eye_offset` is EYE_OFFSET: a stereo eye's
+// inverse projection returns the combined view's frame, where that eye stands off the origin.
+float csky_pc_scene_distance(float raw, vec2 screen_uv, mat4 inv_projection, vec3 eye_offset) {
     if (raw <= 0.0) {
         return 1e9;
     }
     vec4 v = inv_projection * vec4(screen_uv * 2.0 - 1.0, raw, 1.0);
-    return length(v.xyz / v.w);
+    return length(v.xyz / v.w - eye_offset);
 }
 
-// The world-space direction of the pixel's ray, from the view's projection and camera basis.
-vec3 csky_pc_ray_dir(vec2 screen_uv, mat4 inv_projection, mat4 inv_view) {
+// The world-space direction of the pixel's ray, from the view's projection and camera basis, leaving
+// the eye at `eye_offset` in the view's frame (csky_pc_scene_distance).
+vec3 csky_pc_ray_dir(vec2 screen_uv, mat4 inv_projection, mat4 inv_view, vec3 eye_offset) {
     vec4 v = inv_projection * vec4(screen_uv * 2.0 - 1.0, 1.0, 1.0);
-    vec3 view_dir = normalize(v.xyz / v.w);
+    vec3 view_dir = normalize(v.xyz / v.w - eye_offset);
     return normalize((inv_view * vec4(view_dir, 0.0)).xyz);
 }
 
@@ -157,8 +159,8 @@ float csky_pc_reduced_shafts(sampler2D march, vec2 uv, float x, vec2 span, float
 
 // The scene distance the slab works to: past the full fog nothing is seen, so the dome, which writes
 // depth, reads as open sky.
-float csky_pc_slab_scene(float raw, vec2 screen_uv, mat4 inv_projection) {
-    float scene = csky_pc_scene_distance(raw, screen_uv, inv_projection);
+float csky_pc_slab_scene(float raw, vec2 screen_uv, mat4 inv_projection, vec3 eye_offset) {
+    float scene = csky_pc_scene_distance(raw, screen_uv, inv_projection, eye_offset);
     return scene > csky_fog_range.y ? 1e9 : scene;
 }
 

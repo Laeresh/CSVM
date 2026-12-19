@@ -27,9 +27,9 @@ public class ScenarioTests
             new ScenarioFlight("Fury", 1, "Black Swan", 2, null, new AiSkillVector { DareDevil = 9, DeadEye = 0, Constitution = 5 }, true, "MSG_BSWAN_NAME", Net: "gen_lane_2"),
             new ScenarioFlight("Devastator", 2, null, 3, SkillTier.Rookie, null, true, Ring: 0),
         },
-        ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("military", (-7000, 900)),
+        ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("stonewall", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
-        new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) });
+        new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) }, BiomeProfile.SkyTime.Night);
 
     public static IEnumerable<object[]> Faults() => new (string Fault, Action<JsonObject> Edit)[]
     {
@@ -70,9 +70,12 @@ public class ScenarioTests
         ("markers[0].x: a number from -100000 to 100000 expected", o => Marker(o)["x"] = 1e6),
         ("world.seed: a generated world needs a seed", o => o["world"] = new JsonObject { ["map"] = "plains" }),
         ("world.seed: a chapter's world takes no seed", o => o["world"] = new JsonObject { ["map"] = "C2", ["seed"] = 4 }),
+        ("world.time: unknown time \"noon\"", o => o["world"]!["time"] = "noon"),
+        ("world.time: a chapter's world takes no time", o => o["world"] = new JsonObject { ["map"] = "C2", ["time"] = "day" }),
         ("enemies.delaySeconds: a delay only goes with TimeElapsed", o => o["enemies"]!["laterWavesJoinWhen"] = "HalfFirstWaveDown"),
         ("enemies.delaySeconds: TimeElapsed needs a delay", o => ((JsonObject)o["enemies"]!).Remove("delaySeconds")),
-        ("enemies.zeppelin.type: unknown type \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
+        ("enemies.zeppelin.type: unknown zeppelin class \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
+        ("allies.zeppelin.type: unknown zeppelin class \"military\"", o => o["allies"]!["zeppelin"]!["type"] = "military"),
         ("name: missing", o => o.Remove("name")),
         ("job: text expected, number found", o => o["job"] = 3),
         ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),
@@ -131,7 +134,7 @@ public class ScenarioTests
     [Fact]
     public void AWrittenScenario_ReadsBackTheSame()
     {
-        var chapter = Full with { Map = "C1B", Seed = null, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
+        var chapter = Full with { Map = "C1B", Seed = null, Time = BiomeProfile.SkyTime.Day, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
         foreach (var scenario in new[] { Full, chapter })
         {
             string written = scenario.Write();
@@ -140,6 +143,24 @@ public class ScenarioTests
             Assert.Equal(written, read.Scenario!.Write());
             Assert.Equal(scenario.Name, read.Scenario.Name);
         }
+    }
+
+    [Fact]
+    public void AFileWithNoTime_FliesDay_AndWritesBackTheSameBytes()
+    {
+        var o = Json();
+        ((JsonObject)o["world"]!).Remove("time");
+        string file = o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var read = Scenario.Read(file);
+        Assert.Empty(read.Reasons);
+        Assert.Equal(BiomeProfile.SkyTime.Day, read.Scenario!.Time);
+        Assert.Equal(file, read.Scenario.Write());
+
+        // Appalachia flies its night as its default night sky; a chapter flies no biome sky.
+        var night = read.Scenario with { Map = "appalachia", Time = BiomeProfile.SkyTime.Night };
+        Assert.Equal(BiomeProfile.Named("appalachia")!.Sky.Default(BiomeProfile.SkyTime.Night), night.Sky);
+        Assert.Equal(BiomeProfile.Named("appalachia")!.Sky.Default(BiomeProfile.SkyTime.Day), (night with { Time = BiomeProfile.SkyTime.Day }).Sky);
+        Assert.Null((night with { Map = "C2", Seed = null }).Sky);
     }
 
     [Fact]

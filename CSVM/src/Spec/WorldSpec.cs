@@ -18,13 +18,28 @@ namespace CSVM.Spec;
 /// </summary>
 public sealed record WorldSpec
 {
+    // The hull --zeppelin-lab stands when it names none.
+    private const string LabZeppelin = "imperial";
+
     // The sim frame a bare `--crash` (no `=frame`) fires at, early enough that
     // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
     private const int DefaultCrashFrame = 5;
 
+    // An empty node of C1, so a class hull's stage builds a world runtime for its pools and effects and nothing to see.
+    private static readonly ZepStageSpec EmptyGraft = new("C1", "IA1", "pt11");
+
     internal WorldSpec()
     {
     }
+
+    /// <summary>The original game's zeppelins, each as <c>&lt;chapter&gt;/&lt;mission&gt;:&lt;record&gt;</c> at the first mission that
+    /// places it. The duel and the zeppelin lab take one wherever they take a class.</summary>
+    public static IReadOnlyList<string> OriginalZeppelins { get; } = new[]
+    {
+        "C1/M04:piratezep", "C1/MP3:multiplayer1zep", "C1/MP3:multiplayer2zep", "C1B/M03:vostokzep", "C1C/M01:workersvoyagezep",
+        "C1C/M01:blackswanzep", "C2B/M04:geminizep", "C3/M01:cargozep1", "C2/M05:cargozep2", "C4/M05:cargozep3", "C4/M05:blackhatzep",
+        "C5/M03:beowulfzep", "C5/M04:dantezep",
+    };
 
     public string Chapter { get; private set; } = "C1";
     /// <summary>Resolved. A chapter world was asked for, by <c>--chapter</c>/<c>--chapter=</c>,
@@ -75,6 +90,9 @@ public sealed record WorldSpec
     /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: a career air race's Stunt Race, carrying whether its
     /// career allows second chances. Null on every other launch. Its bests are never saved (<see cref="SessionSpec.ScoresThrowaway"/>).</summary>
     public bool? CareerRace { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: the sky a career air race's contract rolled, as
+    /// <see cref="CareerSortieSpec.Sky"/> names a sortie's. Null on every other launch.</summary>
+    public string? RaceSky { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -121,13 +139,18 @@ public sealed record WorldSpec
     /// <summary><c>--sky=&lt;state&gt;</c>: the generated biome's weather state asked for by hand, as given. Null when the
     /// flag was absent.</summary>
     public string? SkyAsked { get; private set; }
+    /// <summary>The name of the generated biome's own weather state this launch flies (<see cref="SkyState"/>).</summary>
+    public string? Sky => SkyState?.Name;
+    /// <summary>The time of day of the state this launch flies, null where <see cref="Sky"/> is.</summary>
+    public Mech3.BiomeProfile.SkyTime? SkyTime => SkyState?.Time;
     /// <summary>The generated biome's own weather state this launch flies. It is the one <see cref="SkyAsked"/> names,
-    /// else a career sortie's roll on its contract seed (<see cref="Mech3.BiomeProfile.SkyTune.Roll"/>), else the profile's
-    /// first. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
-    public string? Sky =>
+    /// else the one a career sortie's or air race's contract rolled (<see cref="CareerSortieSpec.Sky"/>, <see cref="RaceSky"/>), else
+    /// the profile's default day. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
+    public Mech3.BiomeProfile.SkyState? SkyState =>
         GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
-            ? sky.States.FirstOrDefault(s => s.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
-                ?? (CareerSortie is { } sortie ? sky.Roll(sortie.Seed) : sky.States[0])
+            ? sky.States.FirstOrDefault(s => s.Name.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
+                ?? sky.States.FirstOrDefault(s => s.Name.Equals(CareerSortie?.Sky ?? RaceSky, StringComparison.OrdinalIgnoreCase))
+                ?? sky.Default(Mech3.BiomeProfile.SkyTime.Day)
             : null;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
@@ -172,6 +195,30 @@ public sealed record WorldSpec
     /// position/yaw/pitch. It is moved along its net under the record's speed/accel/pitch/rate
     /// limits (a kinematic node follow, no flight model).</summary>
     public bool Zeppelins { get; private set; }
+    /// <summary><c>--zeppelin=&lt;class&gt;[,&lt;owner&gt;]</c>: one hull of a zeppelin class ahead of the player in free
+    /// flight (docs/cli.md). Null when the flag was absent.</summary>
+    public string? ZeppelinClass { get; private set; }
+    /// <summary>The faction id <c>--zeppelin=</c> paints its hull in; null for the default.</summary>
+    public string? ZeppelinOwner { get; private set; }
+    /// <summary>How worn the zeppelin lab's hull is, 0 factory new to 3 run down; null for its owner's own.</summary>
+    public int? ZeppelinWear { get; private set; }
+
+    /// <summary>The paint job the zeppelin lab's hull wears, by name; null for the owner's own.</summary>
+    public string? ZeppelinPaint { get; private set; }
+    /// <summary>The share of a plane gun's rate a zeppelin's gun turret fires at, 0 for its own (<see cref="Utils.ZeppelinGunsSetting"/>).</summary>
+    public float ZeppelinGunShare { get; private set; } = Utils.ZeppelinGunsSetting.ShareOf(null);
+
+    /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;[,&lt;wear&gt;]]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
+    /// under the zeppelin lab (Shift+F7, docs/cli.md).</summary>
+    public bool ZeppelinLab { get; private set; }
+
+    /// <summary><c>--zeppelin-duel=&lt;a&gt;,&lt;b&gt;[,&lt;range m&gt;[,&lt;cap s&gt;]]</c>: two hulls pass broadside on the empty stage until one
+    /// dies or the cap runs out (docs/cli.md). Null when the flag was absent.</summary>
+    public ZeppelinDuelSpec? ZeppelinDuel { get; private set; }
+
+    /// <summary><c>--traffic</c>, or the menu's Free Flight: free flight carries neutral zeppelin traffic, and a career sortie
+    /// carries it under <c>--det</c> too (docs/cli.md).</summary>
+    public bool Traffic { get; private set; }
     /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build. The
     /// emplacements themselves always build with a chapter flight; 22 of the 26
     /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c>. The real wake mechanism is
@@ -190,12 +237,25 @@ public sealed record WorldSpec
     internal bool HasContentArg =>
         ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
 
+    /// <summary>This world with its zeppelin guns firing at <paramref name="share"/> of a plane gun's rate.</summary>
+    public WorldSpec WithZeppelinGunShare(float share) => this with { ZeppelinGunShare = share };
+
+    /// <summary><paramref name="name"/> as an original zeppelin's graft, null where it is a class's name.</summary>
+    public static ZepStageSpec? OriginalZeppelin(string? name) =>
+        name?.Split(':') is [var where, var record] && where.Split('/') is [var chapter, var mission] ? new ZepStageSpec(chapter, mission, record) : null;
+
+    /// <summary>This world with the zeppelin lab standing <paramref name="hull"/>, a class or an original, whose graft it takes.</summary>
+    public WorldSpec WithLabHull(string? hull) =>
+        !ZeppelinLab || hull == null ? this
+        : (OriginalZeppelin(hull) ?? EmptyGraft) is var graft ? this with { ZeppelinClass = hull, Zep = graft, Chapter = graft.Chapter, Mission = graft.Mission } : this;
+
     /// <summary>A copy carrying a launchscreen pick, for <see cref="SessionSpec.FromMenu"/>. A
-    /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>.</summary>
+    /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>. A <paramref name="freeFlight"/> launch carries traffic.</summary>
     internal WorldSpec WithMenu(string chapter, string mission, string? iaPath, string scenario,
-        InstantActionDef? iaDef, LoadoutChoice? iaWingmanLoadout) =>
+        InstantActionDef? iaDef, LoadoutChoice? iaWingmanLoadout, bool freeFlight = false) =>
         this with
         {
+            Traffic = Traffic || freeFlight,
             Chapter = chapter,
             Mission = mission,
             IaPath = iaPath,
@@ -252,8 +312,8 @@ public sealed record WorldSpec
             GeneratedBiome = sortie.Generated?.Biome,
         };
 
-    /// <summary>A copy that is a career air race (<see cref="CareerRace"/>).</summary>
-    internal WorldSpec WithCareerRace(bool secondChances) => this with { CareerRace = secondChances };
+    /// <summary>A copy that is a career air race (<see cref="CareerRace"/>) under the contract's <paramref name="sky"/> (<see cref="RaceSky"/>).</summary>
+    internal WorldSpec WithCareerRace(bool secondChances, string? sky) => this with { CareerRace = secondChances, RaceSky = sky };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
     /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
@@ -320,6 +380,31 @@ public sealed record WorldSpec
         else if (arg.StartsWith("--generators=")) { Generators = true; GeneratorsPlane = arg["--generators=".Length..]; }
         else if (arg == "--zeppelins") { Zeppelins = true; }
         else if (arg.StartsWith("--zep=")) { TakeZep(arg["--zep=".Length..], notes); }
+        else if (arg.StartsWith("--zeppelin="))
+        {
+            var parts = arg["--zeppelin=".Length..].Split(',', 2);
+            (ZeppelinClass, ZeppelinOwner) = (parts[0], parts.Length > 1 ? parts[1] : null);
+        }
+        else if (arg == "--zeppelin-lab" || arg.StartsWith("--zeppelin-lab="))
+        {
+            var parts = arg.Length > "--zeppelin-lab=".Length ? arg["--zeppelin-lab=".Length..].Split(',', 4) : new[] { LabZeppelin };
+            (ZeppelinLab, ZeppelinClass, ZeppelinOwner, Stage) = (true, parts[0], parts.Length > 1 ? parts[1] : null, "empty");
+            ZeppelinWear = parts.Length > 2 && int.TryParse(parts[2], out int wear) ? Math.Clamp(wear, 0, 3) : null;
+            ZeppelinPaint = parts.Length > 3 ? parts[3] : null;
+            Zep = OriginalZeppelin(parts[0]) ?? EmptyGraft;
+        }
+        else if (arg.StartsWith("--zeppelin-duel="))
+        {
+            var parts = arg["--zeppelin-duel=".Length..].Split(',');
+            var range = parts.Length > 2 && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float r) ? r : ZeppelinDuelSpec.DefaultRangeM;
+            var cap = parts.Length > 3 && float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float c) ? c : ZeppelinDuelSpec.DefaultCapS;
+            ZeppelinDuel = new ZeppelinDuelSpec(parts[0], parts.Length > 1 ? parts[1] : parts[0], range, cap);
+            Stage = "empty";
+
+            // The originals' graft: the first's, the second built beside it from the same mission.
+            Zep = OriginalZeppelin(ZeppelinDuel.Value.A) ?? OriginalZeppelin(ZeppelinDuel.Value.B) ?? EmptyGraft;
+        }
+        else if (arg == "--traffic") { Traffic = true; }
         else if (arg == "--wake-turrets") { WakeTurrets = true; }
         else if (arg == "--wake-generators") { WakeGenerators = true; }
         else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }
@@ -436,7 +521,7 @@ public sealed record WorldSpec
         if (SkyAsked != null && !string.Equals(Sky, SkyAsked, StringComparison.OrdinalIgnoreCase))
         {
             var states = GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome)?.Sky.States : null;
-            notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states)})" : "this world, which has none of its own")}; ignoring"));
+            notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states.Select(s => s.Name))})" : "this world, which has none of its own")}; ignoring"));
         }
         // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
         // mission it names. So it takes both rather than threading a second pair through the build.

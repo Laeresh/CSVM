@@ -95,6 +95,14 @@ internal sealed class MultiplayerBoardText
             Justify: justify, Face: face, Colour: colour);
     }
 
+    /// <summary>A plaque's label centred on <paramref name="row"/>, in the face its string names or
+    /// that of <paramref name="faceId"/> when that is set.</summary>
+    internal BoardLine Label(OriginalRow row, int id, string word, BoardTint tint, int faceId = 0)
+    {
+        var line = Line(id, word, row.X, row.Y, row.Width, tint, BoardJustify.Center, faceId: faceId);
+        return line with { Y = row.Y + ((row.Height - line.Size) / 2f) - 1f };
+    }
+
     /// <summary>A plaque button drawn from a strip of <paramref name="frames"/> frames, sized by
     /// its art.</summary>
     internal OriginalRow Strip(

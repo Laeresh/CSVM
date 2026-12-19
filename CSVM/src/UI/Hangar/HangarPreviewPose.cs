@@ -36,7 +36,7 @@ public sealed record HangarPreviewPose(
     int Airframe, int LeftHardpoints, int RightHardpoints, int Pattern,
     PaintColour Colour1, PaintColour Colour2, PaintColour Colour3,
     int NoseDecal, int TailDecal, int WingDecal, string? Mod = null,
-    byte[]? NoseOwn = null, byte[]? TailOwn = null, byte[]? WingOwn = null)
+    byte[]? NoseOwn = null, byte[]? TailOwn = null, byte[]? WingOwn = null, string? Job = null)
 {
     /// <summary>The planes.zbd node the stage builds: the mod's own root, else the stock airframe's.</summary>
     public string Node => Mod ?? StockAirframes.Node(Airframe);
@@ -47,12 +47,14 @@ public sealed record HangarPreviewPose(
     public static HangarPreviewPose Of(CustomPlaneDef build, int airframe, string? mod = null) => new(
         airframe, build.LeftHardpoints, build.RightHardpoints, build.PaintPattern,
         build.Colour1, build.Colour2, build.Colour3, build.NoseDecal, build.TailDecal, build.WingDecal, mod,
-        build.CustomDecals[0], build.CustomDecals[1], build.CustomDecals[2]);
+        build.CustomDecals[0], build.CustomDecals[1], build.CustomDecals[2], build.PaintJob);
 
-    /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintFor(CustomPlaneDef, string)"/>'s.</summary>
-    public PaintScheme? Paint() => CustomPlaneBuild.PaintFor(
-        CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal,
-        new[] { NoseOwn, TailOwn, WingOwn });
+    /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintOn"/>'s.</summary>
+    public PaintScheme? Paint() => PaintJobs.Current.Wear(
+        CustomPlaneBuild.PaintFor(
+            CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal,
+            new[] { NoseOwn, TailOwn, WingOwn }),
+        Job, Node);
 
     /// <summary>Whether <paramref name="other"/> wears the same paint, whatever its airframe and stores.</summary>
     public bool SamePaint(HangarPreviewPose other) =>

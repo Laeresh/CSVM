@@ -104,7 +104,7 @@ public static class CareerCoop
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
                     CareerTunes.Default, world: word.Sortie.Generated)
-                .WithCareerRace(word.Sortie.SecondChances);
+                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
@@ -161,6 +161,7 @@ public static class CareerCoop
             w.WriteString("scenario", s.Scenario);
             w.WriteString("scenarioHash", s.ScenarioHash);
             w.WriteNumber("haul", s.Haul);
+            w.WriteString("sky", s.Sky);
             WriteAce(w, "ace", s.Ace);
             WriteAce(w, "rivalAce", s.RivalAce);
             w.WriteBoolean("doubleCross", s.DoubleCross);
@@ -185,6 +186,10 @@ public static class CareerCoop
             w.WriteBoolean("pilotDeath", s.PilotDeath);
             w.WriteBoolean("secondChances", s.SecondChances);
             w.WriteBoolean("ironman", s.Ironman);
+            w.WriteString("zeppelinClass", s.ZeppelinClass);
+            w.WriteString("zeppelinLivery", s.ZeppelinLivery);
+            w.WriteBoolean("zeppelinWires", s.ZeppelinWires);
+            w.WriteString("zeppelinPaint", s.ZeppelinPaint);
             w.WriteEndObject();
         }
 
@@ -213,7 +218,9 @@ public static class CareerCoop
                 o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
-                Text(o, "scenario"), Text(o, "scenarioHash"), Haul: Int(o, "haul") ?? 0);
+                Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
+                ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"),
+                Haul: Int(o, "haul") ?? 0);
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
@@ -576,6 +583,9 @@ public static class CareerCoop
         return seats.EnumerateArray().Select(s =>
         {
             var build = CustomPlaneStore.Deserialize(s.GetProperty("build").GetRawText()) ?? throw new FormatException("a seat's build does not read");
+
+            // A job of the same id here may hold other paint, so the seat flies its pattern.
+            build.PaintJob = null;
             LoadoutChoice? fit = null;
             if (s.TryGetProperty("fit", out var f))
             {

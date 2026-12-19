@@ -20,7 +20,7 @@
         "god_rays": 0
       }
     },
-    "IA1": {
+    "DAY": {
       "ZONE1": {
         "clouds": {
           "ambient_energy": 2.6,
@@ -30,6 +30,54 @@
           "exposure": 1,
           "grade_saturation": 1.15,
           "shadow_strength": 0.2
+        }
+      }
+    },
+    "DAWN": {
+      "ZONE1": {
+        "sun_energy": 1.4,
+        "ambient_energy": 1.4,
+        "sky_g": 1,
+        "sky_b": 1,
+        "vegetation_light": 0.5,
+        "clouds": {
+          "cloud_r": 1.05,
+          "cloud_g": 0.88,
+          "cloud_b": 0.84
+        }
+      }
+    },
+    "DUSK": {
+      "ZONE1": {
+        "sun_energy": 1.5,
+        "ambient_energy": 1.5,
+        "sky_g": 1,
+        "sky_b": 1,
+        "vegetation_light": 0.35,
+        "clouds": {
+          "cloud_r": 1.1,
+          "cloud_g": 0.74,
+          "cloud_b": 0.66
+        }
+      }
+    },
+    "NIGHT": {
+      "ZONE1": {
+        "sun_energy": 1.2,
+        "ambient_energy": 1.6,
+        "ambient_b": 1,
+        "sky_g": 1,
+        "sky_b": 1,
+        "grade_saturation": 0.5,
+        "cloud_r": 0.3,
+        "cloud_g": 0.3,
+        "cloud_b": 0.32,
+        "vegetation_light": 0.35,
+        "clouds": {
+          "cloud_r": 0.33,
+          "cloud_g": 0.35,
+          "cloud_b": 0.4,
+          "god_rays": 0
         }
       }
     }

@@ -333,6 +333,7 @@ public class PerfSampleTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AScopeCostsFarLessThanTheFrameItMeasures()
     {
         const int Iterations = 200_000;

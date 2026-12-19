@@ -207,6 +207,14 @@ public sealed class ClutterInstances
         _nearCells = null;
     }
 
+    /// <summary>Gives a building kind its look-alike under the city, which a session under Original reads only once the
+    /// city is drawn. The next <see cref="Recut"/> draws it.</summary>
+    public void SetCity(City city)
+    {
+        _city = city;
+        _near ??= city.Near;
+    }
+
     /// <summary>Placement <paramref name="i"/>'s authored transform in the variant drawn, the one a
     /// stamp the world shows again returns to.</summary>
     public Transform3D Authored(int i) => _proto == null ? GetInstanceTransform(i) : AuthoredList[i];

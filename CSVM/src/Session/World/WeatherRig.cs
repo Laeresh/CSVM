@@ -350,7 +350,8 @@ public sealed class WeatherRig
         (Vector3.One * WeatherState.DefaultDiffuse, Vector3.One * WeatherState.DefaultAmbient);
 
     /// <summary>Gets or sets whether every zone lights as day, so a night look is the lighting tune's
-    /// alone. No energy cap, the pushed fog, day glint, cloud shadows. Set while the volumetric clouds stand.</summary>
+    /// alone. No energy cap, the pushed fog, day glint, cloud shadows. Set while the volumetric clouds stand.
+    /// A biome's own sky ignores it (<see cref="IsNightZone"/>).</summary>
     public static bool NightOff { get; set; }
 
     /// <summary>The fog this rig last wrote into the three <c>csky_fog_*</c> globals and
@@ -453,6 +454,9 @@ public sealed class WeatherRig
 
     /// <summary>Whether the mission lights as a moonlit mission: the file's night flag, or the lab's switch since.</summary>
     public bool Moonlit { get; private set; }
+
+    /// <summary>Whether the sky is a generated biome's own, whose time decides night in place of <see cref="Moonlit"/>.</summary>
+    public bool TimedSky => _spec.World.SkyTime != null;
 
     /// <summary>Puts the process-wide state a session's zone applies leave behind back to its defaults:
     /// <see cref="NightOff"/>, the terrain shadow's strength, GI's energy and sky light. It also zeroes
@@ -566,8 +570,9 @@ public sealed class WeatherRig
     /// <summary>Whether a zone is under a night sky: its authored <c>FOG_COLOR</c> is dark, or under
     /// Enhanced its world is a moonlit mission (<see cref="LightingTable.Night"/>). It is what caps
     /// the enhanced energies and aims the light at the moon. Public so the rule can be pinned and a
-    /// log line can say which side of it a zone fell on.</summary>
-    public static bool IsNightZone(WeatherState.ZoneWeather fog) => !NightOff && IsNightSky(fog);
+    /// log line can say which side of it a zone fell on. A biome's own sky decides by its time alone, so its night
+    /// holds with the volumetric clouds on. <see cref="NightOff"/> lights only a chapter's night as day.</summary>
+    public static bool IsNightZone(WeatherState.ZoneWeather fog) => fog.Night ?? (!NightOff && IsNightSky(fog));
 
     /// <summary>The light's Euler rotation whose +Z is <paramref name="dir"/>, the inverse of the
     /// authored euler-to-direction mapping (docs/org/weather.md).</summary>
@@ -644,16 +649,17 @@ public sealed class WeatherRig
 
     /// <summary>What the unshaded Enhanced vegetation multiplies in under one zone. It is the linear light a level surface
     /// takes from the scene sun and ambient at the world light's mean incidence. It is scaled by
-    /// <see cref="VegetationLightGain"/> and clamped to one per channel. A white day light clamps to one, so a dim zone
-    /// darkens it with no step at the night key. A day light authored in colour keeps that cast. A night zone keeps its
-    /// capped light under <see cref="NightOff"/>, whose day energies would clamp it to one over cloud-shadowed ground.</summary>
+    /// <see cref="VegetationLightGain"/> and the tune's <see cref="ZoneLighting.VegetationLight"/>, and clamped to one per channel.
+    /// A white day light clamps to one, so a dim zone darkens it with no step at the night key. A day light authored in
+    /// colour keeps that cast. A night zone keeps its capped light under <see cref="NightOff"/>, whose day energies would
+    /// clamp it to one over cloud-shadowed ground.</summary>
     public static Vector3 VegetationLightOf(WeatherState.ZoneWeather fog, ZoneLighting tune)
     {
         (float sunEnergy, float ambientEnergy) = EnhancedEnergies(fog, tune, IsNightSky(fog));
         var sun = (fog.SunColorDiffuse * new Color(tune.SunR, tune.SunG, tune.SunB)).SrgbToLinear();
         var ambient = (fog.SunColorAmbient * new Color(tune.AmbientR, tune.AmbientG, tune.AmbientB)).SrgbToLinear();
         float level = sunEnergy * WeatherState.SunIncidence;
-        float Channel(float a, float s) => Math.Clamp(VegetationLightGain * ((a * ambientEnergy) + (s * level)), 0f, 1f);
+        float Channel(float a, float s) => Math.Clamp(VegetationLightGain * tune.VegetationLight * ((a * ambientEnergy) + (s * level)), 0f, 1f);
         return new Vector3(Channel(ambient.R, sun.R), Channel(ambient.G, sun.G), Channel(ambient.B, sun.B));
     }
 
@@ -1249,10 +1255,11 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(GiSelfLitParam, live ? tune.SelfLitEmission : 0f);
     }
 
-    // The night test without NightOff: what the zone authors, whatever the volumetric clouds hold.
+    // The night test without NightOff: what the zone authors, whatever the volumetric clouds hold. A biome's
+    // own sky is night by its time alone (WeatherState.SetNight).
     private static bool IsNightSky(WeatherState.ZoneWeather fog)
-        => (fog.Moonlit && GraphicsMode.Enhanced)
-           || ((0.2126f * fog.FogColor.R) + (0.7152f * fog.FogColor.G) + (0.0722f * fog.FogColor.B) < NightFogLuminance);
+        => fog.Night ?? ((fog.Moonlit && GraphicsMode.Enhanced)
+           || ((0.2126f * fog.FogColor.R) + (0.7152f * fog.FogColor.G) + (0.0722f * fog.FogColor.B) < NightFogLuminance));
 
     private static (float Sun, float Ambient) EnhancedEnergies(WeatherState.ZoneWeather fog, ZoneLighting tune, bool night)
     {
@@ -1598,6 +1605,8 @@ public sealed class WeatherRig
             _weather!.SetMoonlit(true);
             Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
         }
+        if (_spec.World.SkyTime is { } time)
+            _weather?.SetNight(time == Mech3.BiomeProfile.SkyTime.Night);
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
             ApplySunTune(ZoneLighting.Default);

@@ -58,13 +58,16 @@ public sealed class CareerSortieDraft
     /// answers a weapon id's cluster size, 0 for an unknown one, and <paramref name="weapon"/> its data. A duel seats the
     /// captain alone until co-op guests join (<see cref="SeatDuelGuests"/>). The draft is of <paramref name="contract"/>, else the active one.
     /// With <paramref name="story"/> it is the running Legends act's next mission instead (C22), with no contract. With
-    /// <paramref name="loans"/> (<see cref="SortieOrder.Loans"/>) it seats exactly a scenario's seats, a loan seat on its build.</summary>
+    /// <paramref name="loans"/> (<see cref="SortieOrder.Loans"/>) it seats exactly a scenario's seats, a loan seat on its build.
+    /// An air race's <paramref name="course"/> is its start and gates.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null,
-        Contract? contract = null, Func<string, WeaponDef?>? weapon = null, LegendsBriefing? story = null, IReadOnlyList<CustomPlaneDef?>? loans = null)
+        Contract? contract = null, Func<string, WeaponDef?>? weapon = null, LegendsBriefing? story = null, IReadOnlyList<CustomPlaneDef?>? loans = null,
+        IReadOnlyList<(float X, float Z)>? course = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
         Mission = mission;
         Map = map;
+        Course = course;
         Chart = chart;
         Story = story;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
@@ -110,6 +113,9 @@ public sealed class CareerSortieDraft
 
     /// <summary>The generated sortie, or null where the chapter's sites could not be read.</summary>
     public MissionSpec? Mission { get; }
+
+    /// <summary>An air race's start and gates in world X and Z, which stand in for a mission's marks; null for any other sortie.</summary>
+    public IReadOnlyList<(float X, float Z)>? Course { get; }
 
     /// <summary>The chapter dialog's map window the briefing draws, or null with no data.</summary>
     public EscapeMap? Map { get; }
@@ -220,16 +226,30 @@ public sealed class CareerSortieDraft
         MissionSpec? mission = null;
         EscapeMap? map = null;
         BoardPicture? chart = null;
+        IReadOnlyList<(float X, float Z)>? course = null;
         Func<string, int> cluster = _ => 0;
         Func<string, WeaponDef?>? weapon = null;
         try
         {
+            IReadOnlyList<(float X, float Z)>? Points() => mission != null ? MarksAndStart(mission) : course;
             var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
             var ace = career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec;
             // A settled defence no longer pends, so a flown one met on the way says so itself.
             var defence = contract.OnTheWay ?? career.Current.Jobs.PendingDefenceKind;
             var harvested = CareerSorties.HarvestSites(world, data.Zrdr,
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
+
+            // A race generates no mission, so its course's start and gates choose the sheet and centre the window. With
+            // none loaded the window stands mid-frame. Only a real harvest reads the course, which goes through Godot.
+            if (contract.Job == JobType.AirRace)
+            {
+                // shortcut: shipped courses alone, so a game-folder course centres nothing; pass the launch's library in if a dropped-in course's chart must centre.
+                var race = harvested.GroundCandidates.Count > 0 && CareerSorties.RaceFile(contract.Chapter, contract.Seed, contract.Generated) is { } file
+                    ? new Flight.Modes.CourseLibrary(Flight.Modes.CourseLibrary.ShippedRoot, null).Load(file.Folder, file.Name, out _)
+                    : null;
+                course = race == null ? Array.Empty<(float, float)>()
+                    : race.Gates.Select(g => (g.Position.X, g.Position.Z)).Prepend((race.Start.Position.X, race.Start.Position.Z)).ToList();
+            }
             if (stage != null)
             {
                 var (tiles, solved) = World(contract)!.GetAwaiter().GetResult();
@@ -240,9 +260,9 @@ public sealed class CareerSortieDraft
                 }
 
                 mission = CareerSorties.Generate(world, contract, GeneratedSites.From(grid, hulls: harvested.Zeppelins), MissionGenerator.MaxWingmen, aces, ace, defence);
-                if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
+                if (Points() is { } points && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {
-                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file, GeneratedMap.ExtentOf(grid));
+                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, points)?.Bitmap, file, GeneratedMap.ExtentOf(grid));
                 }
             }
             else
@@ -252,7 +272,7 @@ public sealed class CareerSortieDraft
                     ? CareerLandSites.Load().OnLand(world, harvested)
                     : harvested;
                 mission = CareerSorties.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen, aces, ace, defence);
-                (map, chart) = OpenSea(mission) ? OpenSeaChart(mission!) : (mission != null ? MapFor(data.Zrdr, world, mission) : null, null);
+                (map, chart) = OpenSea(mission) ? OpenSeaChart(mission!) : (Points() is { } points ? MapFor(data.Zrdr, world, points) : null, null);
             }
 
             if (mission?.Job == JobType.Exhibition && data.LoadChapter(world, CareerDirector.HostMission).Gamez is { } gamez
@@ -271,7 +291,7 @@ public sealed class CareerSortieDraft
             Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
         }
 
-        return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon, loans: SortieOrder.Loans(contract, career.Stock));
+        return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon, loans: SortieOrder.Loans(contract, career.Stock), course: course);
     }
 
     /// <summary>Starts solving <paramref name="contract"/>'s generated world off the main thread, so its briefing opens
@@ -465,7 +485,21 @@ public sealed class CareerSortieDraft
     public static EscapeMap? MapFor(ZrdrSet root, string chapter, MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        var points = Marks(mission).Append((mission.PlayerStart.X, mission.PlayerStart.Z)).ToList();
+        return MapFor(root, chapter, MarksAndStart(mission));
+    }
+
+    /// <summary><see cref="Marks"/> and the player's start, in world X and Z: what a chart must hold.</summary>
+    public static IReadOnlyList<(float X, float Z)> MarksAndStart(MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return Marks(mission).Append((mission.PlayerStart.X, mission.PlayerStart.Z)).ToList();
+    }
+
+    /// <summary><paramref name="chapter"/>'s own pause-screen map that shows the most of <paramref name="points"/>, in world
+    /// X and Z. The earlier mission wins a tie; null where the chapter's dialogs carry none.</summary>
+    public static EscapeMap? MapFor(ZrdrSet root, string chapter, IReadOnlyList<(float X, float Z)> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
         var escape = EscapeDialog.Load(root, EscapeDialog.CampaignFile);
         return CampaignSequence.Load(root)
             .Where(m => string.Equals(m.ChapterFolder, chapter, StringComparison.OrdinalIgnoreCase))
@@ -500,7 +534,7 @@ public sealed class CareerSortieDraft
         var frame = ChartFrame;
         float width = Math.Min(frame.Width, frame.Height * aspect), height = width / aspect;
         var sheet = OnSheet(map);
-        var pins = Mission is { } mission ? mission.Objectives.SelectMany(o => Sites(mission, o)).Concat(Threats(mission)) : Enumerable.Empty<(float X, float Z)>();
+        var pins = Mission is { } mission ? mission.Objectives.SelectMany(o => Sites(mission, o)).Concat(Threats(mission)) : Course ?? Enumerable.Empty<(float X, float Z)>();
         var rows = pins.Select(p => Projected(sheet, p)).Where(at => at.X >= frame.X0 && at.X <= frame.X1).Select(at => at.Y).ToList();
         float middle = rows.Count > 0 ? (rows.Min() + rows.Max()) / 2f : (frame.Y0 + frame.Y1) / 2f;
         float left = frame.X0 + ((frame.Width - width) / 2f), top = Math.Clamp(middle - (height / 2f), frame.Y0, frame.Y1 - height);

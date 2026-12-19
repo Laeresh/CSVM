@@ -44,7 +44,9 @@ internal static class DisplaySettingsSuites
         ("AutoHeadTurn", true, false),
         ("AimAssist", "strong", false),
         ("LeadMarker", true, false),
+        ("ZeppelinGuns", "half", false),
         ("ThrottlePlate", true, false),
+        ("PaintTextureView", true, false),
         ("HudMode", "none", true),
         ("HudLayout", "sides", true),
         // The custom placement draws only under the custom word, the display field the guard reads.

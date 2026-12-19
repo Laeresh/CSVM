@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.World;
 
 namespace CSVM.Session.Career;
 
@@ -38,8 +39,8 @@ public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<str
 /// It may carry a height in metres over the world's zero, null for the builder's. An entry names the wave it brings in, null for wave 1.</summary>
 public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z, string? Id = null, int? Heading = null, int? Height = null, int? Wave = null);
 
-/// <summary>A zeppelin in a scenario's air: an enemy hull's <see cref="Scenario.ZeppelinTypes"/> type, and where it
-/// starts, null for the generator's place.</summary>
+/// <summary>A zeppelin in a scenario's air: the class it flies (<see cref="Scenario.ZeppelinTypes"/>), null for the career's pick.
+/// It also holds where it starts, null for the generator's place.</summary>
 public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
 
 /// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
@@ -78,7 +79,8 @@ public sealed record Scenario(
     IReadOnlyList<ScenarioFlight> Allies,
     ScenarioZeppelin? AllyZeppelin,
     ScenarioZeppelin? GangZeppelin,
-    IReadOnlyList<ScenarioWave>? Waves = null)
+    IReadOnlyList<ScenarioWave>? Waves = null,
+    BiomeProfile.SkyTime Time = BiomeProfile.SkyTime.Day)
 {
     /// <summary>The file format this build reads and writes.</summary>
     public const int Format = 1;
@@ -115,9 +117,6 @@ public sealed record Scenario(
         JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Bounty, JobType.Duel, JobType.Recon, JobType.Smuggling, JobType.Exhibition,
     };
 
-    /// <summary>The types an enemy zeppelin may name.</summary>
-    public static readonly IReadOnlyList<string> ZeppelinTypes = new[] { "cargo", "passenger", "military" };
-
     // The chapters whose IA1 ships danger zones (docs/formats/missions.md); no generated world has any.
     private static readonly string[] ZoneMaps = { "C1", "C1B", "C2", "C3", "C4", "C5" };
 
@@ -126,8 +125,15 @@ public sealed record Scenario(
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>The types a zeppelin may name: the shipped zeppelin classes, by name.</summary>
+    public static IReadOnlyList<string> ZeppelinTypes => ZeppelinCatalogue.Shipped.Classes.Keys.Order(StringComparer.Ordinal).ToList();
+
     /// <summary>The worlds a scenario may name: every chapter, then every generated biome.</summary>
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
+
+    /// <summary>The sky a generated map flies: its biome's default sky of <see cref="Time"/>, else its day. Null over a chapter and a
+    /// biome with no sky of its own. The file stores the time, so a sky added to a time later moves no file.</summary>
+    public BiomeProfile.SkyState? Sky => BiomeProfile.Named(Map)?.Sky is { } sky ? sky.Default(Time) ?? sky.Default(BiomeProfile.SkyTime.Day) : null;
 
     /// <summary>Whether <paramref name="map"/> can fly <paramref name="job"/>: an exhibition needs a world with danger zones.</summary>
     public static bool CanHost(string map, JobType job) => job != JobType.Exhibition || ZoneMaps.Contains(map);
@@ -222,6 +228,12 @@ public sealed record Scenario(
             ["allies"] = new JsonObject { ["flights"] = Flights(Allies), ["zeppelin"] = Zeppelin(AllyZeppelin) },
             ["gangZeppelin"] = Zeppelin(GangZeppelin),
         };
+        // Written only off day, so a file without a time round-trips unchanged.
+        if (Time != BiomeProfile.SkyTime.Day)
+        {
+            o["world"]!["time"] = Lower(Time);
+        }
+
         if (DelaySeconds is { } delay)
         {
             o["enemies"]!["delaySeconds"] = delay;
@@ -356,9 +368,10 @@ public sealed record Scenario(
             var world = Obj(root, "world", string.Empty, required: true);
             string map = string.Empty;
             int? seed = null;
+            var time = BiomeProfile.SkyTime.Day;
             if (world is { } w)
             {
-                Keys(w, "world", "map", "seed");
+                Keys(w, "world", "map", "seed", "time");
                 map = Text(w, "map", "world", 40, required: true, line: true) ?? string.Empty;
                 bool biome = BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
                 if (map.Length > 0 && !biome && !ZbdManifest.Chapters.Any(c => c.Chapter == map))
@@ -374,6 +387,12 @@ public sealed record Scenario(
                 else if (!biome && seed != null)
                 {
                     Fault("world.seed", "a chapter's world takes no seed");
+                }
+
+                time = EnumOf(w, "time", "world", Enum.GetValues<BiomeProfile.SkyTime>(), Lower, required: false, BiomeProfile.SkyTime.Day);
+                if (!biome && w.TryGetProperty("time", out var given) && given.ValueKind != JsonValueKind.Null)
+                {
+                    Fault("world.time", "a chapter's world takes no time");
                 }
             }
 
@@ -474,7 +493,7 @@ public sealed record Scenario(
             }
 
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
-                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null);
+                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null, time);
         }
 
         private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";
@@ -943,7 +962,7 @@ public sealed record Scenario(
             string? type = Text(z, "type", path, 40, required: false, line: true);
             if (type != null && !ZeppelinTypes.Contains(type))
             {
-                Fault(Path(path, "type"), $"unknown type {Quote(type)}");
+                Fault(Path(path, "type"), $"unknown zeppelin class {Quote(type)}");
             }
 
             (double, double)? at = null;

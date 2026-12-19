@@ -168,7 +168,7 @@ public sealed class WorldSession
         s.Builder = builder;
         // every chapter has exactly one world node; --node= replaces it with one named subtree
         var root = o.NodeSubtree is { } only
-            ? builder.BuildNode(gamez, only)
+            ? builder.BuildNode(gamez, only, o.ExtraSubtree)
             : builder.Build("world1");
         StartupProfile.Record("world", mark);
         LoadProgress.Report(LoadStep.WorldScene);
@@ -283,6 +283,9 @@ public sealed class WorldSession
         s.Forest = GeneratedForest.Create(gamez);
         if (s.Forest != null)
             root.AddChild(s.Forest);
+        // A generated world's tumbleweeds, render-side, where its profile rolls any.
+        if (GeneratedTumbleweeds.Create(gamez) is { } tumbleweeds)
+            root.AddChild(tumbleweeds);
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);
@@ -1041,5 +1044,8 @@ public sealed class WorldSession
         /// (<see cref="WorldBuilder.MatchNodes"/>) so a miss can report its candidates and quit
         /// before anything is built.</summary>
         public GameZNode? NodeSubtree { get; init; }
+
+        /// <summary>A second subtree built beside <see cref="NodeSubtree"/>, null for none.</summary>
+        public GameZNode? ExtraSubtree { get; init; }
     }
 }

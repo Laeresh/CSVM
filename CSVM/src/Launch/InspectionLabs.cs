@@ -213,7 +213,7 @@ internal sealed class InspectionLabs
         // wears rather than a second roll of --paint=random.
         long mark = StartupProfile.Mark();
         var staticPatterns = livery.PatternsForPlane(state.Gamez, spec.Aircraft.PlaneName);
-        var staticScheme = livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), staticPatterns);
+        var staticScheme = livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), staticPatterns, plane: spec.Aircraft.PlaneName);
         // In --viewer the LIVERY LAB owns the livery and applies it itself. The model is built
         // bare, so paint has one write path, its Repaint. cockpitInterior rides the same gate as
         // damagePanels, with pcdp4/pcdp6 hidden.
@@ -274,7 +274,7 @@ internal sealed class InspectionLabs
         if (spec.Kind.Viewer && builder.SkinPrefix != null)
         {
             var lab = new LiveryLab(builder, livery.PaintCatalog(state.Zrdr), state.Textures, staticScheme,
-                livery.Patterns.PatternsFor(builder.SkinPrefix))
+                livery.Patterns.PatternsFor(builder.SkinPrefix), spec.Aircraft.PlaneName)
             {
                 DebugShow = spec.Labs.DebugLivery.HasValue,
                 DebugPatternSteps = spec.Labs.DebugLivery ?? 0,
@@ -542,6 +542,20 @@ internal sealed class InspectionLabs
         Log.Info("ui", $"sound lab ready (Shift+F9), save {target.Path ?? $"off, {target.OffReason}"}");
     }
 
+    /// <summary>The zeppelin lab (Shift+F7) over the hull <c>--zeppelin-lab</c> stood on the empty stage, the world's
+    /// first of <paramref name="zeppelins"/>, and over no other session. With no hull it still opens, to pick another.</summary>
+    public void BuildZeppelinLab(BuildState state, IReadOnlyList<PlayerRig> rigs, ZeppelinRuntime? zeppelins, Action restart)
+    {
+        if (!_in.Spec.World.ZeppelinLab || state.WorldRuntime is not { } world || rigs.Count == 0 || rigs[0] is not { Controller: { } plane, Camera: { } camera })
+            return;
+        string? node = zeppelins?.NodeAt(0);
+        var hull = node == null ? null : world.FindNodes(node).FirstOrDefault();
+        var lab = new ZeppelinLab(world, hull, OppositionStage.LabZeppelin(_in.Spec.World), plane, camera, restart, zeppelins) { Script = _in.Spec.Labs.DebugZeppelinLab };
+        _in.WorldRoot.AddChild(lab);
+        state.What += " + zeppelin lab (Shift+F7)";
+        Log.Info("ui", $"zeppelin lab ready (Shift+F7): {node ?? "no hull"}, hooks [{string.Join(", ", lab.Hooks.Select(h => h.Kind))}], {lab.Animations.Count} animation(s), {lab.Parts.Count} part(s)");
+    }
+
     /// <summary>The weapon lab in flight, bound to player 1's held aircraft inside a real chapter
     /// world. ⚠ Keep it firing through the session's own fully-wired ProjectilePool. A scene-less
     /// pool is the parked-plane probe's, which never reaches here.</summary>
@@ -774,7 +788,7 @@ internal sealed class InspectionLabs
         StartupProfile.Record("gamez", mark);
         mark = StartupProfile.Mark();
         var builder = new PlaneBuilder(planesGamez, state.Textures,
-            scheme: livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), livery.PatternsForPlane(planesGamez, plane)),
+            scheme: livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), livery.PatternsForPlane(planesGamez, plane), plane: plane),
             patterns: livery.Patterns, dockingHook: true);
         var model = builder.Build(plane);
         StartupProfile.Record("plane", mark);

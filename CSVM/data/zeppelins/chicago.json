@@ -1,0 +1,90 @@
+{
+  "journal": {
+    "nation": "Industrial States of America",
+    "maker": "Good Year Akron Shipyards",
+    "role": "Cargo",
+    "size": "Large",
+    "length_ft": 1740,
+    "engines": 16,
+    "engine_note": "Inferior",
+    "lift_tons": 240,
+    "armor": "NA",
+    "gondolas": 2,
+    "aircraft": 48
+  },
+  "shape": {
+    "beam": 80,
+    "height": 78,
+    "bow": 0.13,
+    "nose": "fair",
+    "stern": 0.32,
+    "stern_power": 1.8,
+    "stern_tip": 0,
+    "fins": "fins_raked",
+    "gondolas": [
+      { "from": 0.07, "to": 0.14, "width": 11, "height": 7 },
+      { "from": 0.36, "to": 0.80, "width": 18, "height": 7 }
+    ],
+    "engine_rows": [
+      { "from": 0.13, "to": 0.37, "count": 4, "height": -0.2, "size": "medium" },
+      { "from": 0.57, "to": 0.81, "count": 4, "height": -0.2, "size": "medium" }
+    ],
+    "logo": { "at": 0.47, "half": 14, "above": 8 },
+    "hooks": [
+      { "kind": "side", "at": 0.55, "flank": "starboard" }
+    ],
+    "bay_doors": [ 0.66 ],
+    "hangars": [
+      { "at": 0.45 }
+    ],
+    "masks": {
+      "nation": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.06] },
+          { "colour": 2, "stations": [0.40, 0.54] },
+          { "colour": 3, "stations": [0.88, 1.0] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "chicago", "label": "Pinstripe", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 3, "stations": [0.03, 0.74], "above": [11, 11], "below": [17, 17] },
+            { "colour": 2, "stations": [0.03, 0.74], "above": [17, 17], "below": [34, 34] },
+            { "colour": 2, "stations": [0.74, 1.0], "above": [17, -90], "below": [34, 50] }
+          ]
+        },
+        {
+          "name": "schaumburg", "label": "Swept Belt", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.04, 0.12], "above": [26, 18], "below": [30, 36] },
+            { "colour": 2, "stations": [0.12, 1.0], "above": [18, 18], "below": [36, 36] },
+            { "colour": 2, "stations": [0.64, 0.84], "below": [-90, 18] },
+            { "colour": 2, "stations": [0.84, 1.0], "below": [18, 18] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.09] },
+          { "colour": 2, "stations": [0.09, 0.115] },
+          { "colour": 3, "stations": [0.115, 0.125] },
+          { "colour": 2, "stations": [0.86, 0.885] },
+          { "colour": 1, "stations": [0.885, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.30], "above": [-90, 30], "below": [-40, 90] },
+          { "colour": 3, "stations": [0.30, 0.52], "above": [30, -90], "below": [90, -40] },
+          { "colour": 2, "stations": [0.52, 0.74], "above": [-90, 30], "below": [-40, 90] },
+          { "colour": 3, "stations": [0.74, 0.96], "above": [30, -90], "below": [90, -40] }
+        ]
+      }
+    }
+  },
+  "overrides": {}
+}

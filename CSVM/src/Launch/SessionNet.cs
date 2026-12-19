@@ -81,8 +81,13 @@ internal sealed class SessionNet
     private ProjectilePool? _projectiles;
     private VersusDirector? _dogfight;
     private AiVoiceRuntime? _voice;
-    // Whether this machine's world is built, so a guest answers the host's hold word only then.
+    // Whether this guest has reported itself loaded, so it answers the host's hold word only from then on.
     private bool _startBuilt;
+    // The planes a paint job may still be on its way for, whether this machine holds the start for one,
+    // and how long it has.
+    private FlightRoster? _painting;
+    private bool _paintOwed;
+    private double _paintWaited;
     // The count a guest's host put in its hold word, null from an older host.
     private (int Loaded, int Total)? _holdTally;
     // Whether this guest's own load completed the set, so it waits on nobody.
@@ -175,7 +180,8 @@ internal sealed class SessionNet
     /// <summary>Whether this held machine waits on another one still loading, so its load board
     /// writes the waiting line. False on the machine whose own load completed the set. A host knows
     /// it when it counts every machine in. A guest knows it when its host's last word, read before
-    /// its own loaded word left, counted every other player in.</summary>
+    /// its own loaded word left, counted every other player in. True too while this machine lacks a
+    /// paint job another player's plane wears, since it is not counted in yet.</summary>
     public bool StartWaitsOnOthers =>
         Link is { IsHost: true } ? StartTally is not { } tally || tally.Loaded < tally.Total : !_completesStart;
 
@@ -227,6 +233,11 @@ internal sealed class SessionNet
         // A host built first sends its hold at once, so it can land inside this pump.
         // ⚠ Claim the start words before pumping, or that hold is dropped as unknown.
         net.On<Net.StartGateMessage>(TakeStartWord);
+        foreach (var (peer, word) in net.EarlyStartWords)
+        {
+            TakeStartWord(peer, word);
+        }
+
         var waited = System.Diagnostics.Stopwatch.StartNew();
         for (int i = 0; !net.Joined && net.RefusedMods.Count == 0 && (i < NetJoinSteps
                  || (_realCarrier && waited.Elapsed.TotalSeconds < NetJoinWallSeconds)); i++)
@@ -333,8 +344,9 @@ internal sealed class SessionNet
     }
 
     /// <summary>The last act of the build. Holding here, rather than in the launcher, halts the
-    /// mission clock, the AI and the world events along with the aeroplanes.</summary>
-    public void HoldStart(GameClock? clock)
+    /// mission clock, the AI and the world events along with the aeroplanes. A machine whose
+    /// <paramref name="roster"/> lacks a paint job that can still come is not loaded yet.</summary>
+    public void HoldStart(GameClock? clock, FlightRoster? roster)
     {
         if (StartGate is not { } gate || clock == null || Link is not { } net)
         {
@@ -344,27 +356,35 @@ internal sealed class SessionNet
         // Takes what arrived during the build first, before the flag so no answer goes yet. A guest
         // reads the round and the host's count off it; a host, the guests that built before it.
         net.Step(0.0);
-        _startBuilt = true;
+        _painting = roster;
+        _paintOwed = !gate.Open && PaintComing().Any();
+        if (_paintOwed)
+        {
+            gate.WaitOn(net.LocalPeer);
+        }
+
         clock.StartHeld = !gate.Open;
         if (net.IsHost)
         {
             // The count first, since each hold word carries it. A guest that built first was answered
             // with its hold in that step.
             SendCount(gate, net, send: false);
-            foreach (int peer in gate.Waiting.Where(p => !_builtAhead.Contains(p)))
+            foreach (int peer in gate.Waiting.Where(p => p != net.LocalPeer && !_builtAhead.Contains(p)))
             {
                 SendHold(peer);
             }
         }
-        else if (!gate.Open && !StartCancelled)
+        else if (!_paintOwed)
         {
-            int ours = Seats.Count(s => s.FlownHere && !s.IsBot);
-            _completesStart = gate.Round != 0 && (StartTally ?? _holdTally) is { Total: > 0 } tally
-                && tally.Loaded + ours >= tally.Total;
-            SendLoaded();
+            ReportLoaded(gate);
         }
 
-        Log.Info("core", $"net start: {(gate.Open ? $"nobody to wait for ({gate.Release})" : net.IsHost ? $"holding for {gate.Waiting.Count} machine(s) to load, round {gate.Round}" : "loaded, holding for the host's start")}");
+        if (gate.Open)
+        {
+            EndHold();
+        }
+
+        Log.Info("core", $"net start: {(gate.Open ? $"nobody to wait for ({gate.Release})" : net.IsHost ? $"holding for {gate.Waiting.Count} machine(s) to load, round {gate.Round}" : _paintOwed ? "built" : "loaded, holding for the host's start")}{(_paintOwed ? ", waiting for paint jobs" : "")}");
     }
 
     /// <summary>One physics tick of a held start: the wire only. True when the barrier opened on
@@ -379,6 +399,11 @@ internal sealed class SessionNet
             return true;
         }
 
+        if (!gate.Open)
+        {
+            StepPaintWait(gate, delta);
+        }
+
         gate.Step(delta);
         if (!gate.Open)
         {
@@ -391,6 +416,7 @@ internal sealed class SessionNet
         }
 
         clock.StartHeld = false;
+        EndHold();
         if (Link is { IsHost: true } net)
         {
             net.Broadcast(new Net.StartGateMessage(Net.NetStartWord.Start, gate.Round), Net.NetChannels.Events);
@@ -1229,6 +1255,72 @@ internal sealed class SessionNet
         {
             StartTally = (word.Loaded, word.Total);
         }
+    }
+
+    // Puts on what has arrived, and answers the jobs still missing that can come. A seat that left needs none.
+    private IEnumerable<string> PaintComing() => _lobby is { Paint: { } paint } && _painting is { } roster
+        ? roster.WearArrivedPaint().Where(p => !HasLeft(p.Seat) && paint.Coming(p.Hash)).Select(p => p.Hash).ToList()
+        : Enumerable.Empty<string>();
+
+    // Counts this machine in once no plane waits for paint, or the wait is over. A job that still arrives
+    // before the start is worn.
+    private void StepPaintWait(Net.NetStartGate gate, double delta)
+    {
+        var coming = PaintComing();
+        if (!_paintOwed)
+        {
+            return;
+        }
+
+        _paintWaited += delta;
+        if (coming.Any())
+        {
+            if (_paintWaited < Net.NetPaintShare.StartWaitSeconds)
+            {
+                return;
+            }
+
+            foreach (string hash in coming)
+            {
+                _lobby!.Paint.WaitedOut(hash);
+            }
+        }
+
+        _paintOwed = false;
+        Log.Info("core", $"net start: waited {_paintWaited:0.00} s for paint jobs, {coming.Count()} still missing");
+        if (gate.IsHost)
+        {
+            gate.TakeLoaded(Link!.LocalPeer, gate.Round);
+        }
+        else
+        {
+            ReportLoaded(gate);
+        }
+    }
+
+    // The flight starts. ⚠ No plane is repainted from here on, whatever arrives.
+    private void EndHold()
+    {
+        _painting = null;
+        if (_lobby is { } lobby)
+        {
+            lobby.Paint.InFlight = true;
+        }
+    }
+
+    // A guest's part in the start is done.
+    private void ReportLoaded(Net.NetStartGate gate)
+    {
+        _startBuilt = true;
+        if (gate.Open || StartCancelled)
+        {
+            return;
+        }
+
+        int ours = Seats.Count(s => s.FlownHere && !s.IsBot);
+        _completesStart = gate.Round != 0 && (StartTally ?? _holdTally) is { Total: > 0 } tally
+            && tally.Loaded + ours >= tally.Total;
+        SendLoaded();
     }
 
     // Under the round this guest heard, 0 before any hold word reached it. The host takes only

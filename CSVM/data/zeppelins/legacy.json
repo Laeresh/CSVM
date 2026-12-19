@@ -1,0 +1,108 @@
+{
+  "journal": {
+    "nation": "Republic of Texas",
+    "maker": "Austin Airship Company",
+    "role": "Battleship",
+    "size": "Extra Large",
+    "length_ft": 2000,
+    "engines": 18,
+    "engine_note": "Doubled",
+    "lift_tons": 420,
+    "armor": "Heavy",
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".40" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".60" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".40", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".60", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".40", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".60", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".40", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".60", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".40", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".60", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".70" }
+    ],
+    "siege_guns": { "sets": 1, "calibre": "6in" },
+    "aircraft": 72,
+    "comfort": "Average"
+  },
+  "shape": {
+    "beam": 108,
+    "height": 108,
+    "bow": 0.42,
+    "nose": "fair",
+    "stern": 0.54,
+    "stern_power": 2,
+    "stern_tip": 0,
+    "fins": "fins_long",
+    "gondolas": [
+      { "from": 0.17, "to": 0.25, "width": 14, "height": 6, "form": "streamlined" },
+      { "from": 0.416, "to": 0.64, "width": 24, "height": 8, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.152, "to": 0.687, "count": 5, "height": 0.445, "size": "medium" },
+      { "from": 0.222, "to": 0.633, "count": 4, "height": -0.46, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.346, 0.499, 0.653], "height": 0 }
+    ],
+    "hangars": [
+      { "at": 0.4754 },
+      { "at": 0.5623 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.5623 }
+    ],
+    "logo": { "at": 0.254, "half": 14, "above": 8 },
+    "masks": {
+      "nation": [
+        {
+          "name": "bluebonnet", "label": "Solid, Keel Line", "owners": ["Republic of Texas"], "base": 2, "fins": 3,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 1.0], "below": [-50, -50] }
+          ]
+        },
+        {
+          "name": "yellowrose", "label": "Two-Tone, Keel Line", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [40, 40] },
+            { "colour": 3, "stations": [0.0, 1.0], "below": [-50, -50] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.05] },
+          { "colour": 2, "stations": [0.05, 0.85], "above": [6, 6], "below": [16, 16] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.08] },
+          { "colour": 2, "stations": [0.08, 0.1] },
+          { "colour": 1, "stations": [0.88, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": { "price": 120000 }
+}

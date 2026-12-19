@@ -91,10 +91,17 @@ internal sealed class SkyStage
     /// calibrated screen rig.</summary>
     public static bool UsesWorldFlare(bool stereo, bool enhanced, bool screenAsked) => stereo || (enhanced && !screenAsked);
 
+    /// <summary>TUNE: the share of the sun's decoded flare and wash drawn under a sky of <paramref name="time"/>, null for a
+    /// chapter. A biome's dusk and dawn suns stand low in view, and the full wash would bleach every look toward them.</summary>
+    public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
+        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
+
     /// <summary>Follow a live graphics-mode switch. When the mode now asks for the other flare rig,
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
     {
+        if (_spec.World.ZeppelinLab)
+            ShowDefaultSky();
         if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             return;
@@ -126,6 +133,14 @@ internal sealed class SkyStage
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, BiomeSky.NoMistGround);
+        if (_spec.World.ZeppelinLab)
+        {
+            ShowDefaultSky();
+            return;
+        }
+        // The Environment outlives its session, and a zone apply writes its colour into a panorama alone.
+        if (GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is ProceduralSkyMaterial)
+            _env.Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial() };
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
@@ -179,17 +194,27 @@ internal sealed class SkyStage
             CopyInstanceShaderParams(source.GetChild(i), copy.GetChild(i));
     }
 
+    // The zeppelin lab's sky: Godot's own, under the launcher's default daylight. No chapter weather dims a hull there.
+    private void ShowDefaultSky()
+    {
+        if (_env != null)
+            _env.Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() };
+    }
+
     // The rig UsesWorldFlare picks for the mode that stands now.
     private void BuildFlare()
     {
+        // A biome's night dome has a moon and no sun node, which the rigs would log as a gate disagreement.
+        if (_spec.World.SkyTime == Mech3.BiomeProfile.SkyTime.Night)
+            return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime) };
             WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec.Look);
+            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime) };
             Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }

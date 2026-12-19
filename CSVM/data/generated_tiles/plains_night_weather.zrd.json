@@ -1,0 +1,17 @@
+[
+  [
+    "WIND", ["STATIC_VELOCITY", [0, 1, 0], "RANDOM_MAX_SPEED", 4, "RANDOM_ACCEL", 2, "RANDOM_ANG_VEL", 5],
+    "CLOUD_LAYER", [2000, 2800],
+    "SKY_ZENITH", [8, 13, 32],
+    "ZONE1", [
+      "FOG_COLOR", [42, 52, 78],
+      "FOG_RANGES", [1400, 10000],
+      "FOG_ALTITUDE", [700, 1400],
+      "SUNLIGHT_ORIENTATION", [-38, 160, 0],
+      "SUNLIGHT_DIFFUSE", [0.6],
+      "SUNLIGHT_AMBIENT", [0.22],
+      "SUNLIGHT_COLOR_DIFFUSE", [150, 168, 212],
+      "SUNLIGHT_COLOR_AMBIENT", [135, 152, 200]
+    ]
+  ]
+]

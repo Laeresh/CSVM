@@ -29,7 +29,6 @@ public static class SuiteCatalog
         "chapter-census",
         "target-selection",
         "campaign-objectives",
-        "music-states",
         "capture-poses",
     };
 
@@ -145,12 +144,8 @@ public static class SuiteCatalog
         "menu-original-campaign",
         "menu-original-campaign-film",
         "menu-original-cheats",
-        "menu-original-connection",
         "menu-original-controls",
         "menu-original-controls-seats",
-        "menu-original-coop-boot",
-        "menu-original-coop-film",
-        "menu-original-coop-flow",
         "menu-original-hangar",
         "menu-original-instant-action",
         "menu-original-lobby",
@@ -162,7 +157,6 @@ public static class SuiteCatalog
         "menu-player-setup-seats",
         "moonlit-mission",
         "motor-acceleration",
-        "music-states",
         "options-difficulty-launch",
         "options-targeting-launch",
         "options-view-launch",
@@ -231,11 +225,10 @@ public static class SuiteCatalog
         "world-sound-falloff",
     };
 
-    // The suites the landing gate leaves to `RunTests.ps1 -Release`: long scenarios, the Enhanced
-    // generators, and every network suite. The network suites' wall-clock timeouts go red under the
-    // gate's parallel load, so they stay here while networking is not being changed. A suite joins
-    // when it costs the gate more than about 4 seconds and a cheaper gate suite or unit test still
-    // covers its mechanism. The rule: docs/tooling.md. One name per line, sorted; the gate's total
+    // The suites the landing gate leaves to `RunTests.ps1 -Release`: long scenarios, Enhanced
+    // generators, and suites waiting on a real socket, thread, file or timer. Such waits go
+    // red under the gate's parallel load or on a slower PC. A suite also joins when it costs the
+    // gate over about 4 seconds and a cheaper gate suite or unit test covers its mechanism. The rule: docs/tooling.md. One name per line, sorted; the gate's total
     // has a limit (analysis/verification-budgets.json).
     public static readonly IReadOnlyList<string> ReleaseTier = new[]
     {
@@ -284,6 +277,7 @@ public static class SuiteCatalog
         "career-shipped-scenarios",
         "career-smuggling",
         "career-sortie",
+        "career-traffic",
         "career-train",
         "career-unique-contracts",
         "career-waypoint-patrol",
@@ -317,6 +311,7 @@ public static class SuiteCatalog
         "gemini-engines-leave-the-bays",
         "goose-barge-chain",
         "graphics-live-switch",
+        "graphics-retext-compiles",
         "graphics-shader-twins",
         "gun-hit-rate",
         "instant-action-end",
@@ -324,7 +319,13 @@ public static class SuiteCatalog
         "lan-discovery",
         "landings-hookup-airframe",
         "landings-train-pickup-gate",
+        "menu-original-connection",
+        "menu-original-coop-boot",
+        "menu-original-coop-film",
+        "menu-original-coop-flow",
+        "menu-original-copy-code",
         "mode-target-table",
+        "music-states",
         "net-admission-over-cap",
         "net-ai-far-field",
         "net-ai-spawn",
@@ -344,6 +345,7 @@ public static class SuiteCatalog
         "net-coop-cabbie-delivered",
         "net-coop-career",
         "net-coop-career-acts",
+        "net-coop-career-classes",
         "net-coop-career-duel",
         "net-coop-career-films",
         "net-coop-career-hulls",
@@ -381,6 +383,9 @@ public static class SuiteCatalog
         "net-lobby-deathmatch-mp1",
         "net-match-state",
         "net-mod-plane",
+        "net-paint-jobs",
+        "net-paint-pace",
+        "net-paint-start",
         "net-pause-overlay",
         "net-player-voice",
         "net-positional-start",
@@ -408,6 +413,16 @@ public static class SuiteCatalog
         "net-zvz-bot",
         "net-zvz-turrets",
         "ocean-harbour-ramp",
+        "paint-assign",
+        "paint-editor",
+        "paint-export",
+        "paint-linked",
+        "paint-outside",
+        "paint-plane",
+        "paint-plane-alone",
+        "paint-polygon",
+        "paint-sides",
+        "render-thread-handoffs",
         "spyglass-sun",
         "stunt-race-bot",
         "stunt-race-bot-gate",
@@ -415,9 +430,35 @@ public static class SuiteCatalog
         "vegetation-hangars",
         "versus-local-bot",
         "versus-local-crash-respawn",
+        "webrtc-left-before-link",
+        "webrtc-transport",
         "wingman-station",
         "world-merge",
         "zeppelin-broadside",
+        "zeppelin-class-crash",
+        "zeppelin-class-flag",
+        "zeppelin-class-live-altsoba",
+        "zeppelin-class-live-cargo-hull",
+        "zeppelin-class-live-chicago",
+        "zeppelin-class-live-cleveland",
+        "zeppelin-class-live-echo",
+        "zeppelin-class-live-hercules",
+        "zeppelin-class-live-imperial",
+        "zeppelin-class-live-kyritz",
+        "zeppelin-class-live-legacy",
+        "zeppelin-class-live-liberty",
+        "zeppelin-class-live-lorain",
+        "zeppelin-class-live-machiavellie",
+        "zeppelin-class-live-paladin",
+        "zeppelin-class-live-ridgerunner",
+        "zeppelin-class-live-san-jacinto",
+        "zeppelin-class-live-scimitar",
+        "zeppelin-class-live-sealth",
+        "zeppelin-class-live-sentinel",
+        "zeppelin-class-live-stratoliner",
+        "zeppelin-class-sounds",
+        "zeppelin-hangar-bay",
+        "zeppelin-strafe-wires",
     };
 
     /// <summary>The tier carrying that name, or null when none does (which a selector must treat

@@ -18,6 +18,7 @@ internal sealed class VegetationStage
     private readonly Node3D _plane;
     private readonly TextureArchive? _textures;
     private readonly MapEdgeExtender? _edgeExtender;
+    private readonly CityGround? _ground;
 
     // Set when a world node holding canopy or cover ground is switched (FollowGroundSwitch).
     private bool _groundSwitched;
@@ -25,10 +26,13 @@ internal sealed class VegetationStage
     /// <summary>The stage over one world's <paramref name="clutter"/>, drawn under
     /// <paramref name="plane"/> from <paramref name="textures"/>. The session built
     /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>
-    /// and a generated world's <paramref name="stones"/> and <paramref name="trees"/>.</summary>
+    /// and a generated world's <paramref name="stones"/> and <paramref name="trees"/>. The city's floor
+    /// <paramref name="ground"/> reads its images the first time the city is drawn.</summary>
     public VegetationStage(SessionSpec spec, Node3D plane, TextureArchive? textures, ClutterBuilder? clutter,
-        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null, GeneratedTrees? trees = null)
+        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null, GeneratedTrees? trees = null,
+        CityGround? ground = null)
     {
+        _ground = ground;
         _spec = spec;
         _plane = plane;
         _textures = textures;
@@ -38,6 +42,7 @@ internal sealed class VegetationStage
         Stones = stones;
         Trees = trees;
         long mark = StartupProfile.Mark();
+        CityGround.Follow(_ground);
         Dressing?.Follow();
         StartupProfile.Record("dressing", mark);
         mark = StartupProfile.Mark();
@@ -79,7 +84,7 @@ internal sealed class VegetationStage
     public void Follow()
     {
         Clutter?.Recut();
-        CityGround.Follow();
+        CityGround.Follow(_ground);
         Dressing?.Follow();
         Trees?.Follow();
         _edgeExtender?.FollowClutterFade();

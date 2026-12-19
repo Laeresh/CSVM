@@ -66,7 +66,7 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
     /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
     /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
-    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon without <c>DAMAGES_ZEPPELIN</c> cannot
+    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
     /// hurt a gasbag); null gates nothing.</summary>
     public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
 
@@ -3286,10 +3286,11 @@ public sealed partial class ProjectilePool : Node3D
 
     // A point set's per-commit call. Each light is submitted through the one rendered frame of its
     // first commit, then dropped. The def's INACTIVE on the next event tick leaves it lit for one
-    // drawn frame. It rides its firing node the way the omni flashes do.
+    // drawn frame. It rides its firing node the way the omni flashes do. The frame is the sim
+    // clock's step count where a session runs one, so a paused frame's re-commit keeps it lit.
     private void SubmitPointFlashes(List<PointFlash> flashes, WorldLights lights)
     {
-        ulong frame = Engine.GetProcessFrames();
+        ulong frame = GameClock.Current is { } clock ? (ulong)clock.Frame : Engine.GetProcessFrames();
         for (int i = flashes.Count - 1; i >= 0; i--)
         {
             var f = flashes[i];
@@ -4030,6 +4031,6 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 At;      // where it was lit, used when the anchor is gone
         public float Near, Far; // the authored range pair, weight 1 inside Near and 0 past Far
         public Color Color;
-        public ulong? Frame;    // the process frame of its first commit; null until then
+        public ulong? Frame;    // the frame of its first commit (SubmitPointFlashes); null until then
     }
 }

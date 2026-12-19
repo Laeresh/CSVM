@@ -124,6 +124,17 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
 
+/// <summary><c>--zeppelin-duel=</c>'s two hulls, each a class's name or an original's graft
+/// (<see cref="WorldSpec.OriginalZeppelins"/>). They pass broadside <c>RangeM</c> apart, and the sim stops after <c>CapS</c>.</summary>
+public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM, float CapS)
+{
+    /// <summary>The broadside distance between the two parallel courses, metres: inside a class gun turret's 500 m detection range.</summary>
+    public const float DefaultRangeM = 500f;
+
+    /// <summary>The sim seconds a duel runs before it is a draw.</summary>
+    public const float DefaultCapS = 300f;
+}
+
 /// <summary>The career sortie a launch flies, as plain values: the contract's job (a
 /// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
 /// Plain because this family ranks below the career's types;
@@ -132,17 +143,16 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// from <c>PilotDeath</c> on.
 /// <c>Shown</c> counts the hidden items the board revealed (<c>CareerState.Reveals</c>); <c>Target</c>, <c>Livery</c> and
 /// <c>Ally</c> are the faction, its paint and its allied gang.
-/// <c>Event</c> is a
-/// <c>Session.Career.EventSortieKind</c> value, <c>Rebels</c>, the gang seats flown against the gang, and
-/// <see cref="SessionSpec.FromCareer"/> stages <c>Generated</c>, the contract's generated world.
-/// <c>Scenario</c> and <c>ScenarioHash</c> name a board scenario; <c>ScenarioText</c> is a test flight's file, <c>Haul</c> a tip's.</summary>
+/// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value and <c>Rebels</c> the gang seats flown against it; <c>Generated</c>
+/// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
+/// scenario, <c>ScenarioText</c> a test file, <c>Haul</c> a tip's, and the <c>Zeppelin</c> fields the moored hull (null for the mooring's).</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
-    string? ScenarioHash = null, string? ScenarioText = null, int Haul = 0);
+    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, string? Sky = null, int Haul = 0);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
@@ -339,6 +349,7 @@ public sealed record SessionSpec
         : Probes.WeaponTest ? "--weapon-test"
         : Probes.RunTests ? "--run-tests"
         : Host.ControlPort != null ? "--control"
+        : World.ZeppelinDuel != null ? "--zeppelin-duel"
         : "";
 
     /// <summary><c>--det</c> was passed outright, rather than implied.</summary>
@@ -554,7 +565,8 @@ public sealed record SessionSpec
                     _ => "zeppelin_run",
                 },
                 iaDef,
-                iaDef != null ? iaWingmanLoadout : null),
+                iaDef != null ? iaWingmanLoadout : null,
+                freeFlight: mode == MenuMode.Free && !fromLobby),
             // An empty pick cannot come from the launchscreen (it launches only when every joined
             // slot is locked, and it needs at least one), so this falls back to the command line's
             // plane rather than to whatever the last session flew.
@@ -683,6 +695,13 @@ public sealed record SessionSpec
     public SessionSpec WithSavedAimAssist(string? saved) =>
         Aircraft.AimAssistExplicit || Det || saved == null ? this : this with { Aircraft = Aircraft.WithAimAssistLevel(AimAssistSetting.LevelOf(saved)) };
 
+    /// <summary>The zeppelin lab standing <paramref name="hull"/> after a respawn, its graft's chapter and mission with it.</summary>
+    public SessionSpec WithLabHull(string? hull) => this with { World = World.WithLabHull(hull) };
+
+    /// <summary>The saved zeppelin gun rate folded in. A <c>--det</c> run reads no saved option.</summary>
+    public SessionSpec WithSavedZeppelinGuns(string? saved) =>
+        Det || saved == null ? this : this with { World = World.WithZeppelinGunShare(ZeppelinGunsSetting.ShareOf(saved)) };
+
     /// <summary>The saved lead marker folded in, on <see cref="WithSavedAimAssist"/>'s rules with
     /// <c>--lead-marker</c> as the flag.</summary>
     public SessionSpec WithSavedLeadMarker(bool? saved) =>
@@ -774,8 +793,9 @@ public sealed record SessionSpec
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { World = World.WithMission(chapter, "IA1") };
 
-    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>).</summary>
-    public SessionSpec WithCareerRace(bool secondChances) => this with { World = World.WithCareerRace(secondChances) };
+    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>),
+    /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>).</summary>
+    public SessionSpec WithCareerRace(bool secondChances, string? sky = null) => this with { World = World.WithCareerRace(secondChances, sky) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

@@ -156,6 +156,10 @@ public sealed class ClutterBuilder
     // The hand-built city tiles (CityGround.HandBuilt), read once at the first building with a hull.
     private List<Vector3>? _handBuilt;
 
+    // The buildings that look for a hull (CityOf) when the city is first drawn (CityModels.On). Each holds its kind,
+    // its export, and how many further meshes follow it.
+    private List<(Kind Kind, int Export, int Parts)>? _cityLater;
+
     // The built world FollowActivation bound, whose node switches the ground bakes prune by.
     private Node3D? _world;
 
@@ -590,6 +594,7 @@ public sealed class ClutterBuilder
         ResolveProperties(templates);
         _worldName = worldName;
         _handBuilt = null;
+        _cityLater = null;
         _stats = new LatticeStats();
         _stamps = _vegetation != null ? new List<RichStamp>() : null;
         PlaceOnWorld(templates, worldName);
@@ -633,7 +638,9 @@ public sealed class ClutterBuilder
             var rich = RichVariantOf(kind);
             var near = NearOf(kind, rich, ModelRoot);
             // A model pack's file for the building wins over its hull.
-            var city = kind.Solid && _scene?.ReplacedMeshCount == replaced ? CityOf(kind) : null;
+            bool hulled = kind.Solid && _scene?.ReplacedMeshCount == replaced;
+            var city = hulled && CityModels.On ? CityOf(kind) : null;
+            int at = exported.Count;
             var under = kind.Restamped ? _restampedRoot! : root;
             var drawn = ClutterInstances.Draw(under, mmi, kind.Instances, kind.Fades, rich, near, city);
             exported.Add(new KindExport
@@ -696,6 +703,8 @@ public sealed class ClutterBuilder
                     exportedMesh.Add(meshIndex);
                     exportedFrom.Add((kind, part + 1));
                 }
+                if (hulled && !CityModels.On && _modelChapter != null)
+                    (_cityLater ??= new()).Add((kind, at, exported.Count - at - 1));
             }
             else
             {
@@ -734,13 +743,7 @@ public sealed class ClutterBuilder
         var modelled = exported.Where(k => k.Near != null).ToList();
         if (modelled.Count > 0)
             Log.Info("world", $"vegetation models: {modelled.Sum(k => k.Instances?.ModelCellCount ?? 0)} node(s) over {modelled.Count} kind(s), {string.Join(", ", modelled.Select(k => $"{k.Model}{(k.Added ? " added" : "")} {k.Instances?.ModelCellCount ?? 0}"))}");
-        var hulls = exported.Where(k => k.City?.Box != null).ToList();
-        if (hulls.Count > 0)
-        {
-            // Solid decorations with no hull (a building not dressed yet, a det half) draw their original mesh in the city.
-            var undressed = exported.Where((k, i) => k.Solid && k.City == null && exportedFrom[i].Part == 0).ToList();
-            Log.Info("world", $"city models: {hulls.Count} kind(s) with a hull ({(CityModels.On ? "drawn" : "not drawn")}), {hulls.Sum(k => k.Instances?.CellCount ?? 0)} far node(s), {hulls.Sum(k => k.Instances?.ModelCellCount ?? 0)} near node(s), {exported.Count(k => k.City is { Box: null })} further mesh(es) it hides, {hulls.Sum(k => k.City!.Hidden?.Count(h => h) ?? 0)} stamp(s) on hand-built tiles it leaves out, {undressed.Sum(k => k.Placements.Count)} solid stamp(s) in {undressed.Count} kind(s) still draw their original; models {string.Join(", ", hulls.Select(k => Extraction.HdModels.NodeKey(k.Model)).Distinct())}");
-        }
+        LogCity();
         if (InstanceCount == 0 && SolidCount == 0)
         {
             // Nothing placed: the roots never reach the tree, so they are freed here, not left orphaned.
@@ -848,6 +851,8 @@ public sealed class ClutterBuilder
     /// change calls it too (<see cref="VegetationQualitySetting.RichOn"/>).</summary>
     public void Recut()
     {
+        var cityClock = _cityLater != null && CityModels.On ? System.Diagnostics.Stopwatch.StartNew() : null;
+        ReadCity();
         foreach (var kind in ExportedKinds ?? System.Array.Empty<KindExport>())
         {
             // The word's band on the card and its model, zero for Off so the card draws at every distance.
@@ -869,6 +874,11 @@ public sealed class ClutterBuilder
         if (_restampedRoot != null)
             _restampedRoot.Visible = CityModels.On;
         Activation?.FollowCity();
+        if (cityClock != null)
+        {
+            LogCity();
+            Log.Info("world", $"city models: read and drawn on the first draw of the city, {cityClock.Elapsed.TotalMilliseconds:0} ms");
+        }
     }
 
     // SunLine reading both shadows at the world position `at`.
@@ -1437,6 +1447,48 @@ public sealed class ClutterBuilder
                 (hidden ??= new bool[kind.Instances.Count])[i] = true;
         }
         return new ClutterInstances.City(hull.Box, hull.BoxMaterial, near) { Hidden = hidden };
+    }
+
+    // The hulls a session started under Original put off (CityOf), read once the city is drawn. Each kind takes the
+    // look-alike a build under the city gives it, its further meshes the empty one; the Recut after draws them.
+    private void ReadCity()
+    {
+        if (_cityLater == null || !CityModels.On || _exports == null)
+            return;
+        var later = _cityLater;
+        _cityLater = null;
+        foreach (var (kind, at, parts) in later)
+        {
+            if (CityOf(kind) is not { } city)
+                continue;
+            _exports[at].City = city;
+            _exports[at].Instances?.SetCity(city);
+            for (int p = at + 1; p <= at + parts; p++)
+            {
+                _exports[p].City = new ClutterInstances.City(null, null, null);
+                _exports[p].Instances?.SetCity(_exports[p].City!);
+            }
+        }
+        // A chapter with no vegetation entry made its model root in CityOf; it stands beside the clutter root as a build's does.
+        if (ModelRoot is { } models && models.GetParent() == null)
+            _root?.GetParent()?.AddChild(models);
+    }
+
+    // The city models' census line, once they are read.
+    private void LogCity()
+    {
+        if (_cityLater != null)
+        {
+            Log.Info("world", $"city models: {_cityLater.Count} solid kind(s) look for a hull when the city is first drawn");
+            return;
+        }
+        var hulls = _exports!.Where(k => k.City?.Box != null).ToList();
+        if (hulls.Count > 0)
+        {
+            // Solid decorations with no hull (a building not dressed yet, a det half) draw their original mesh in the city.
+            var undressed = _exports!.Where((k, i) => k.Solid && k.City == null && _exportedFrom[i].Part == 0).ToList();
+            Log.Info("world", $"city models: {hulls.Count} kind(s) with a hull ({(CityModels.On ? "drawn" : "not drawn")}), {hulls.Sum(k => k.Instances?.CellCount ?? 0)} far node(s), {hulls.Sum(k => k.Instances?.ModelCellCount ?? 0)} near node(s), {_exports!.Count(k => k.City is { Box: null })} further mesh(es) it hides, {hulls.Sum(k => k.City!.Hidden?.Count(h => h) ?? 0)} stamp(s) on hand-built tiles it leaves out, {undressed.Sum(k => k.Placements.Count)} solid stamp(s) in {undressed.Count} kind(s) still draw their original; models {string.Join(", ", hulls.Select(k => Extraction.HdModels.NodeKey(k.Model)).Distinct())}");
+        }
     }
 
     // The lab's edits: the Rich variant baked again and handed to each kind's drawn instances, then recut.

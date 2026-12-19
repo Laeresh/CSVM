@@ -457,10 +457,10 @@ Whether a Capture the Flag pane marks the flags and bases that matter beside its
 reads `Drawn` every frame. The GAME OPTIONS page shows it as the Flag Markers checkbox under Keep Camera Zoom.
 
 ## src/Utils/OthersDecalsSetting.cs
-Whether other players' own decal pictures are drawn: `show` or `hide`, a remake-only option. It resolves as
+Whether other players' own decal pictures and paint jobs are drawn: `show` or `hide`, a remake-only option. It resolves as
 `FlagMarksSetting` does: `--others-decals=`, the saved `othersDecals` word, the `net.othersDecals` key, then
 `show`. `Launch/SeatFields.SeatBuildFor` reads `Hidden` as it builds another seat's plane, which then wears
-its stock decals. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
+its stock decals and the Fortune pattern. `Net/NetPaintShare.cs` then fetches no paint for this player. The GAME OPTIONS page shows it as the Hide Others' Decals checkbox under Head Tracking.
 
 ## src/Utils/InstrumentsSetting.cs
 Which heading tape, cockpit compass and cockpit horizon are drawn: `new` (CSVM's own) or `original`, a remake-only
@@ -700,6 +700,13 @@ search radius takes the cascade's world-space near plane against a view-space de
 drawn in the main world, pays at every pixel: at 3072x3264 per eye Ultra cost 20-43 ms where `low` costs 5.7-6.3. A setting's
 own flag beats the profile, `--xr-quality=flat` keeps the flat words, `--xr-foveation=on` sets the root's VRS mode to XR
 (about -0.9 ms at 3072x3264, but the night city's window textures drop toward coarser mips at each eye's edge, hence off). The shadow trap is `docs/verification.md` PERF-49.
+## src/Utils/WindowResizeGuard.cs
+Stands before the engine's window procedure on Windows and lets the render thread finish before the window takes a new size.
+Godot 4.7 writes the surface's size from the window's thread without a lock (`RenderingContextDriverVulkan::surface_set_size`), and
+`RenderingDevice::draw_list_begin_for_screen` reads it after the frame's image is acquired, so a window that grows in between is drawn
+past its image ("WIDTH CT Violation" in the Windows event log, then a lost device). `Launcher` installs it once the window has its
+launch size and removes it first thing at teardown. `render-thread-handoffs` checks it.
+
 ## src/Utils/ScriptedWindow.cs
 Win32-only window hiding for scripted runs: `ScriptedWindow.Hide()` calls `ShowWindow(SW_HIDE)` on
 the native window handle. Fully static, one call site in `Launcher._Ready` right after the `--det`
@@ -801,3 +808,10 @@ executable (`.scratch/userdata/` in a repo run). Every production store resolves
 `OptionsStore`, `BindingStore`, `CampaignProfileStore`, `CustomPlaneStore`, `ScoreStore`,
 `StickProfiles`, `StuntCapture` and the UPnP router memories. Godot's own files (its log,
 `Launch/XrShaderCache.cs`'s shader cache) stay in Godot's folder.
+
+## src/Utils/ZeppelinGunsSetting.cs
+How fast a zeppelin's gun turrets fire, as the words `full`, `half` and `original`: a plane gun's rate for the turret's
+calibre, half of it, or the turret's own. It is no registered word setting: the saved `zeppelinGuns` word reaches the
+world spec (`--det` ignores it, and a launch with nothing saved runs `full`), and the GAME OPTIONS page shows it as the
+Zeppelin Guns dropdown. `Launch/OppositionStage` paces every hull's gun turrets by it as the session builds; a flak turret
+keeps its own rate.

@@ -152,6 +152,7 @@ public static class TestHarness
         var totals = new PhaseAttribution.Categorized();
         double totalBuildSeconds = 0, totalDisposalSeconds = 0, totalRestSeconds = 0, totalOverrunSeconds = 0;
         int totalWorldsBuilt = 0;
+        UI.Paint.PaintHand.Patience = TimeSpan.FromMinutes(5);
         var runGate = ctx.AuditFinalizersAcrossRun ? FinalizerGate.Hold() : null;
         if (ctx.DebugMem)
         {

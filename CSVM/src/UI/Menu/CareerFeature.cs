@@ -69,6 +69,9 @@ public sealed class CareerFeature : IMenuFeature
     /// is refused, or sent to the host as a request (<see cref="Relay"/>).</summary>
     public bool Following { get; private set; }
 
+    /// <summary>Opens the paint editor for a gang plane's paint, as <see cref="HangarFeature.PaintEditor"/>; null for no button.</summary>
+    public Action<PaintVisit>? PaintEditor { get; set; }
+
     /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
     public int Saves { get; private set; }
 
@@ -195,6 +198,13 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
+        // The host's job ids say nothing about what this machine holds under the same names, so its planes show
+        // their pattern here.
+        foreach (var plane in state.Planes)
+        {
+            plane.Build.PaintJob = null;
+        }
+
         _hostSave = snapshot;
         if (_visit == null)
         {
@@ -256,6 +266,18 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="Zeppelin.Upgrade"/> rules.</summary>
     public bool Upgrade(ZeppelinModule module) => Change(c => c.Zeppelin.Upgrade(module));
+
+    /// <summary>Buys zeppelin class <paramref name="name"/> at the moored shipyard, as <see cref="Zeppelin.BuyClass"/> rules.</summary>
+    public bool BuyZeppelinClass(string name) => Change(c => c.Zeppelin.BuyClass(name));
+
+    /// <summary>Paints the gang's hull in faction <paramref name="id"/>'s livery, as <see cref="Zeppelin.PickLivery"/> rules.</summary>
+    public bool PickZeppelinLivery(string id) => Change(c => c.Zeppelin.PickLivery(id));
+
+    /// <summary>Paints the gang's hull in paint job <paramref name="name"/>, as <see cref="Zeppelin.PickPaint"/> rules.</summary>
+    public bool PickZeppelinPaint(string name) => Change(c => c.Zeppelin.PickPaint(name));
+
+    /// <summary>Strings strafe wires around the gang's hull at the moored shipyard, as <see cref="Zeppelin.BuyWires"/> rules.</summary>
+    public bool BuyZeppelinWires() => Change(c => c.Zeppelin.BuyWires());
 
     /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
     public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
@@ -631,7 +653,12 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
-        build.PaintPattern = a[at];
+        // A guest sees a job's plane in its pattern, so only another pattern takes the job off.
+        if (build.PaintPattern != a[at])
+        {
+            (build.PaintPattern, build.PaintJob) = (a[at], null);
+        }
+
         for (int slot = 0; slot < slots; slot++)
         {
             build.SetPaintColour(slot, a[at + 1 + slot]);

@@ -212,6 +212,26 @@ public enum NetMessageType : ushort
     /// <summary>One part of a seat's custom decal pixels, sent just before that seat's plane build.
     /// </summary>
     PlaneDecal = 0x0070,
+
+    /// <summary>Remake-only: the paint job of one seat's plane, by content hash, ahead of its build
+    /// (<see cref="PlanePaintMessage"/>). Kept in the lobby.</summary>
+    PlanePaint = 0x0071,
+
+    /// <summary>Remake-only: whether a guest wants other players' paint jobs (<see cref="PaintWantedMessage"/>).
+    /// A host sends no paint to a peer before it. Kept in the lobby.</summary>
+    PaintWanted = 0x0072,
+
+    /// <summary>Remake-only: a paint job the sender holds, with its size (<see cref="PaintOfferMessage"/>).
+    /// Kept in the lobby.</summary>
+    PaintOffer = 0x0073,
+
+    /// <summary>Remake-only: a request for one part of an offered paint job (<see cref="PaintAskMessage"/>).
+    /// Kept in the lobby.</summary>
+    PaintAsk = 0x0074,
+
+    /// <summary>Remake-only: one requested part of a paint job (<see cref="PaintPartMessage"/>). Kept in
+    /// the lobby.</summary>
+    PaintPart = 0x0075,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -423,6 +443,11 @@ public enum NetWorldEvent : ushort
     /// <summary>A co-op exhibition's danger zones flown on the host, sent when one more is. The argument is a bit each, by the
     /// zone's place in the mission's <c>dzones</c> list.</summary>
     CareerZones = 15,
+
+    /// <summary>A host generated hull's own animation started for a reason a guest cannot derive, a crane's swing or its
+    /// cargo bay doors. The subject is the zeppelin's placement index. The argument's bit 0 is a backward play, and the
+    /// bits above it the animation's index in <c>ModelAnimations.Names</c>.</summary>
+    ZeppelinAnimation = 16,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
@@ -1816,6 +1841,11 @@ public static class NetMessage
         NetMessageType.ModSet => ModSetMessage.Reliability,
         NetMessageType.CoopCareer => CoopCareerMessage.Reliability,
         NetMessageType.PlaneDecal => PlaneDecalMessage.Reliability,
+        NetMessageType.PlanePaint => PlanePaintMessage.Reliability,
+        NetMessageType.PaintWanted => PaintWantedMessage.Reliability,
+        NetMessageType.PaintOffer => PaintOfferMessage.Reliability,
+        NetMessageType.PaintAsk => PaintAskMessage.Reliability,
+        NetMessageType.PaintPart => PaintPartMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

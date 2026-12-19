@@ -1569,6 +1569,56 @@ def tie_stack():
     return md
 
 
+# ---- the towns' street lamps. Each lantern's glass is GeneratedModels' Spec.Lamp point; keep them in step.
+
+STREET_LAMP_H = 4.6
+POLE_LAMP_H, POLE_ARM = 7.0, 1.3
+
+
+def toppled(md, post, foot, h, k):
+    """A lamp's wreck: post's faces above foot lying along +X from the stump, which stands to foot; h is its height."""
+    stub, upper = Mesh(), Mesh()
+    for pts, uvs, kk in post.faces:
+        (stub if max(p[1] for p in pts) <= foot + 0.01 else upper).faces.append((pts, uvs, kk))
+    md.wreck.faces += stub.faces
+    put(md.wreck, upper, rot(rz=-88), (0.3, 0.12 - foot, 0.0), pivot=(0.0, foot, 0.0))
+    md.wreck_far.faces += stub.faces
+    box(md.wreck_far, 0.3, 0.3 + h - foot, 0.0, 0.3, -0.15, 0.15, k)
+    md.wreck_cols += [col_cyl(0.0, 0.0, 0.25, 0.0, foot)]
+
+
+def street_lamp():
+    """A town's main-street lamp: the dam's cast-iron post (lamp_post) 4.6 m tall, its lantern glazed. Its wreck is
+    the post snapped at its base, lying."""
+    md = Model()
+    lamp_post(md.near, (0.0, 0.0, 0.0), STREET_LAMP_H, M["black"], GL)
+    box(md.far, -0.12, 0.12, 0.0, STREET_LAMP_H, -0.12, 0.12, M["black"])
+    md.cols.append(col_cyl(0.0, 0.0, 0.25, 0.0, STREET_LAMP_H))
+    toppled(md, md.near, 0.8, STREET_LAMP_H, M["black"])
+    return md
+
+
+def pole_lamp():
+    """A company town's lamp: a timber pole 7 m tall, a steel arm 1.3 m out toward the street (+Z) and an enamelled
+    shade over a bare bulb. Its wreck is the pole snapped at a metre, lying."""
+    md = Model()
+    n = md.near
+    h, a = POLE_LAMP_H, POLE_ARM
+    # In two lengths, so the wreck snaps it at the joint.
+    cylinder(n, 0.0, 0.0, 0.13, 0.0, 1.0, 8, TM)
+    cylinder(n, 0.0, 0.0, 0.13, 1.0, h, 8, TM, top=TM)
+    beam(n, (0.0, h - 0.5, 0.0), (0.0, h - 0.5, a), ST, 0.06)
+    beam(n, (0.0, h - 1.3, 0.0), (0.0, h - 0.5, a * 0.7), ST, 0.04)
+    A.frustum(n, 0.0, a, 0.08, 0.34, h - 0.85, h - 0.55, 10, GV, top=GV)
+    cylinder(n, 0.0, a, 0.07, h - 0.95, h - 0.85, 6, M["lamp"], top=M["lamp"], bottom=M["lamp"])
+    f = md.far
+    box(f, -0.13, 0.13, 0.0, h, -0.13, 0.13, TM)
+    box(f, -0.2, 0.2, h - 0.85, h - 0.5, -0.1, a + 0.3, GV)
+    md.cols.append(col_cyl(0.0, 0.0, 0.2, 0.0, h))
+    toppled(md, n, 1.0, h, TM)
+    return md
+
+
 # ---- the table: (file, builder, label, kit atlas stem or None, near atlas, wreck atlas or 0)
 
 LANDMARKS = (
@@ -1594,6 +1644,8 @@ WORKS = [
     ("tool_house", tool_house, "Tool house and hand car", 512, 256),
     ("vent_house", vent_house, "Fan house and stack", 512, 256),
     ("tie_stack", tie_stack, "Tie and rail stacks", 512, 256),
+    ("street_lamp", street_lamp, "Street lamp", 256, 128),
+    ("pole_lamp", pole_lamp, "Company town pole lamp", 256, 128),
 ]
 
 KIT_ATLAS = {"viaduct": 2048, "tunnel": 2048, "dam": 2048}
@@ -1711,7 +1763,7 @@ def parse_args():
     p.add_argument("--only", nargs="*", help="kits (viaduct, tunnel, dam) or works to write")
     p.add_argument("--render", help="folder for the contact-sheet cells (a setpieces/ folder is made in it)")
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/build-inputs/polyhaven, fetched by scripts/FetchPhotos.ps1")
     p.add_argument("--chapter")
     return p.parse_args(argv)
 
@@ -1728,9 +1780,9 @@ def report(name, md, objs, path):
 def main():
     import model_bake as B
     args = parse_args()
-    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
-        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+        raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = [B.material(p) for p in photos(folder)]

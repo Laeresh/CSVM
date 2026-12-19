@@ -61,6 +61,38 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
 - `src/Mech3/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
 - `src/Mech3/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
+- `src/Mech3/PaintJob.cs`, a new paint job in memory: its planes, skins, surface copies, placed items and pictures.
+- `src/Mech3/PaintJobFile.cs`, reads, checks and writes a paint job as a folder or zip, and hashes one plane's part.
+- `src/Mech3/PaintJobSkins.cs`, the finished skin of a paint job: the base `.BM` scaled up with the job's layers over it.
+- `src/Mech3/PaintDocument.cs`, one plane of a paint job while it is painted: strokes, eraser, fill, colour picker, undo, and its finished skins kept up to date.
+- `src/Mech3/PaintPlacing.cs`, how an editor's placed item lies on a view of the plane or on a skin, and its fields in the file.
+- `src/Mech3/PaintStamp.cs`, the texels a placed item covers, and a picture sampled at any size.
+- `src/Mech3/PaintTools.cs`, the values a paint document takes and answers with: target, area, mask, brush, pick.
+- `src/Mech3/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
+- `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
+- `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
+- `src/Mech3/PaintLayout.cs`, where on a plane a skin's texels show, as 64 points, and whether a model shows them there.
+- `src/Mech3/PaintModel.cs`, the textures of a plane that a model pack or a mod draws: size, surfaces, layout and what lies under the paint.
+- `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
+- `src/Mech3/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
+- `src/Mech3/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.
+- `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
+- `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
+- `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/PaintPast.cs`, what the earlier pieces of a stroke have settled.
+- `src/Mech3/PaintDetail.cs`, how rivets, panel lines, wear and smoothing cover a place on the plane, in metres.
+- `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
+- `src/Mech3/PaintClip.cs`, an outline in a view of the plane that paint stays inside of, and the texels it holds.
+- `src/Mech3/PaintParts.cs`, divides a plane into what a player calls a part: the body, one wing, one fin.
+- `src/Mech3/PaintShapes.cs`, rectangles, ellipses and lines as masks for a paint document.
+- `src/Mech3/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
+- `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
+- `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
+- `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
+- `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
+- `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
+- `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
 - `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
@@ -105,9 +137,11 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
 - `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
 - `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
+- `src/Mech3/GeneratedTumbleweeds.cs`, a generated world's tumbleweeds rolling downwind about the camera by frame time, render-side.
 - `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
 - `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
+- `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel or dam span of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
@@ -126,6 +160,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/CampaignSequence.cs`, the shared `cm_sequence.zrd` reader: the campaign's 24 flat mission entries and each one's storage address.
 - `src/Mech3/EnemyGenerators.cs`, the mission `egen.zrd.json` reader: the enemy generators in their three authored shapes.
 - `src/Mech3/Zeppelins.cs`, the mission `zeppelins.zrd.json` reader: each instance's motion, net, damage zones and cannons.
+- `src/Mech3/ZeppelinClass.cs`, a zeppelin class file resolved through `ZeppelinRules` into one record of final game numbers, engine-free.
+- `src/Mech3/ZeppelinRules.cs`, the zeppelin classes' shared `rules.json`: bands, factors, weapon tables and role templates.
 - `src/Mech3/InstantAction.cs`, `InstantActionDef` and its three producers: a chapter's file, `--ia=`, and the launchscreen wizard.
 - `src/Mech3/AiSkills.cs`, `player.json`'s `ai_skill_parameters` endpoint pairs by rating, plus the aiv roster block accessors.
 - `src/Mech3/Messages.cs`, the game's localized string table: the key→value map behind every `MSG_*` key, read from `strings.dll`.
@@ -582,11 +618,44 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
 - `src/UI/Hangar/DecalFolder.cs`, the player's `Mods/Decals` folder: its PNG and JPG files scaled to fit a transparent 256x256 square, centred, the hangar picker's tiles after the stock fifty.
-- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing and drag orbit; engine-free.
+- `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing, drag orbit and straight views of six sides; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
 - `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
 - `src/UI/Hangar/ModPlaneArt.cs`, each plane mod's menu pictures: its portrait, else a cached three-quarter render, and plan and head-on silhouettes.
 - `src/UI/Hangar/PlaneRatings.cs`, the four Poor-to-Excellent ratings the plane selection screen prints beside an aircraft; only agility is decoded.
+
+**`UI.Paint`**, the paint editor's window, a plain tool window over the hangar or in the menu's place.
+- `src/UI/Paint/PaintEditor.cs`, the window: the job list or the open job, saving, leaving, the recovery offer and the dialogs' order.
+- `src/UI/Paint/PaintWorkbench.cs`, the open job's working area, which keeps its tool bar, texture list, two views and layer panel on one session.
+- `src/UI/Paint/PaintJobList.cs`, the page of paint jobs and the factions they repaint, with New, Open, Duplicate, Rename, Remove and Assign.
+- `src/UI/Paint/PaintHand.cs`, the mouse on the flat view and the keys of both: one undo step from press to release.
+- `src/UI/Paint/PaintPlaneHand.cs`, the mouse on the 3D view: one undo step from press to release, however late its projections come.
+- `src/UI/Paint/PaintItemHand.cs`, the mouse and keys on placed items: place, pick, move, turn, resize, reorder, flatten, import and paste.
+- `src/UI/Paint/PaintItemFrame.cs`, a picked item's handles in a view and what a drag on them makes of it.
+- `src/UI/Paint/PaintItemPanel.cs`, the list of placed items with its buttons, and a text's words and font.
+- `src/UI/Paint/PaintArt.cs`, the checked import of a picture file, and a text drawn in a shipped font.
+- `src/UI/Paint/PaintSelection.cs`, the paint editor's polygon tool and the outline it sets, drawn on both views.
+- `src/UI/Paint/PaintQueue.cs`, a 3D stroke's projections on another thread, their masks handed back in order, engine-free.
+- `src/UI/Paint/PaintTool.cs`, the tools of both views: brush, eraser, line, rectangle, ellipse, fill, colour picker.
+- `src/UI/Paint/PaintDetailTool.cs`, the rivet, panel-line, wear and smoothing tools of both views.
+- `src/UI/Paint/PaintPen.cs`, what every tool paints with: zone, free paint or light and dark, size, hardness, strength.
+- `src/UI/Paint/PaintPartTool.cs`, the paint editor's tools that hide whole parts of the plane.
+- `src/UI/Paint/PaintToolBar.cs`, the tools' column: undo, redo, a button per tool and the picked tool's options.
+- `src/UI/Paint/PaintSkinList.cs`, the open plane's textures, one picked.
+- `src/UI/Paint/PaintTextureView.cs`, the flat view of the picked texture, with zoom, UV outline and cursor.
+- `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
+- `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
+- `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
+- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
+- `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
+- `src/UI/Paint/PaintOutsideHand.cs`, hands layers out to other paint programs and takes each of their saves as one undo step.
+- `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
+- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, a faction, and the export.
+- `src/UI/Paint/PaintPagePictures.cs`, draws the pictures by which the faction page shows a shipped paint job.
+- `src/UI/Paint/PaintPlates.cs`, a plane's picture as a mask for each colour and a plate over them, engine-free.
+- `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
+- `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
 **`UI.Overlays`**, the debug overlays and keys, the HUD readouts drawn over a pane, and the mission chart.
 
@@ -621,6 +690,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Labs/LabParking.cs`, the clear-reach ray the weapon and lighting labs park an aircraft along.
 - `src/UI/Labs/VegetationLab.cs`, the vegetation lab (Shift+F2, `--freecam` only): the seed and a slider per listed kind's value, a texture pick and a mask brush, handed to the session, with Save into the vegetation sidecar and its mask.
 - `src/UI/Labs/CloudLab.cs`, the cloud lab (Shift+F4, `--freecam` only): a slider per cloud shadow tune and the drift's speed and heading, applied live, a red tint, with Save into the shipped per-chapter file.
+- `src/UI/Labs/ZeppelinLab.cs`, the zeppelin lab (Shift+F7, `--zeppelin-lab` only): one still hull on the empty stage, picked, animated, shot apart and docked on, and respawned from the files on disk.
 - `src/UI/Labs/SoundLab.cs`, the sound lab (Shift+F9, a flight under `--sound-lab` only): a slider per Enhanced Sound amount and the hit confirm's group, applied live, a readout of the flown engine slot, with Save into the shipped tuning file, or into a sound pack's override while one plays.
 - `src/UI/Labs/CourseLab.cs`, the course editor lab (Shift+F3, `--freecam` only, opened by `--course-edit`): lists, opens, starts and saves air race courses, places gates and the start point by click, with sliders and a held drag, and edits the sequence in a side panel whose row click flies the camera there.
 - `src/UI/Labs/CourseDraft.cs`, the course lab's edited course, selected gate and selected entry: ids, placement facing the camera after the selected entry, a ring's height above ground, reorder, add again with a direction, flip, remove, delete, and the save target.
@@ -639,6 +709,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/MenuHost.cs`, the process-lifetime host: it selects, shows and ticks the presentation and owns everything a switch outlives.
 - `src/UI/Menu/IMenuFeature.cs`, the shared-feature contract: typed state and semantic operations; `Discard()` drops transient setup.
 - `src/UI/Menu/MenuFeatureSet.cs`, the host-owned feature registry, fetched by concrete type; `DiscardTransient()` is what a switch drops.
+- `src/UI/Menu/PaintVisit.cs`, what a hangar screen hands the paint editor: the plane being built, its paint, and what to call with the job picked.
 - `src/UI/Menu/MenuNoticeFeature.cs`, one launcher notice the active presentation shows once at its next show: VR mode's fall back to flat, an aircraft flown without its bad rig.
 - `src/UI/Menu/MenuCommands.cs`, one seat's semantic commands plus `IMenuInputSource`, the device-neutral seam every device sits behind.
 - `src/UI/Menu/IMenuAudio.cs`, the shared menu audio contract: presentations ask for cues, narration and a mix preview, the service owns everything else.
@@ -757,6 +828,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCampaignScreen.cs`, the campaign as one standalone module: the ten decoded screens over the shared board component.
 - `src/UI/Menu/Original/OriginalConnectionScreen.cs`, the Multiplayer Games list the Multiplayer plaque opens, a standalone module over the network door: the search, the Join by Code box, a join followed on a messagebox.
 - `src/UI/Menu/Original/OriginalLobbyScreen.cs`, the Multiplayer Lobby as one standalone module: its four tabs, the player list and Ready, the bot controls, chat, LAUNCH! and Leave Game.
+- `src/UI/Menu/Original/OriginalPlaneSettings.cs`, the lobby's Plane Settings page behind Mission Options' plaque: the four plane rules and Select....
 - `src/UI/Menu/Original/OriginalOutlawList.cs`, the lobby's outlaw list pane behind Select..., and the map from its rows to the outlaw flags.
 - `src/UI/Menu/Original/OriginalTeamBox.cs`, the lobby's CREATE TEAM box behind Create Team.
 - `src/UI/Menu/Original/OriginalNetInfoBox.cs`, the GAME INFORMATION and PLAYER INFORMATION boxes the shell stands over a page before a host or a join.
@@ -837,7 +909,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/RenderScaleSetting.cs`, the render scale: the saved/config `WordSetting` lookup over 50 to 200 percent of native, capped at native under FSR 2.2, resolved once at launch for the four 3D viewports.
 - `src/Utils/VrRenderScaleSetting.cs`, the headset's render scale: the flag/saved `WordSetting` lookup over 50 to 125 percent of the runtime's eye size, applied live as OpenXR's multiplier.
 - `src/Utils/VrVignetteSetting.cs`, the headset's comfort vignette (off, mild, strong): the flag/saved `WordSetting` lookup over off and the level the comfort quads read.
-- `src/Utils/OthersDecalsSetting.cs`, whether other players' own decal pictures are drawn: the flag/saved `WordSetting` lookup over show, read as a seat's build is made.
+- `src/Utils/OthersDecalsSetting.cs`, whether other players' own decal pictures and paint jobs are drawn: the flag/saved `WordSetting` lookup over show, read as a seat's build is made.
 - `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
@@ -853,6 +925,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/ShaderCensus.cs`, every shader text a suite hands to Godot, as hashes in its report row, so a headless shard's shaders can be shown compiled by a windowed one.
 - `src/Utils/Rng.cs`, the session's one master seed and the named subsystem generators every random draw derives from.
 - `src/Utils/SceneCopy.cs`, a node subtree's copy in place of `Duplicate()`, which under the separate render thread corrupts memory on any geometry node.
+- `src/Utils/WindowResizeGuard.cs`, the render thread finishes its frame before the window takes a new size, so dragging the window's edge does not lose the graphics device (Windows).
 - `src/Utils/ScriptedWindow.cs`, Win32-only window hiding for scripted runs; `ScriptedWindow.Hide()` uses `ShowWindow(SW_HIDE)` on the native window.
 - `src/Utils/ShaderTime.cs`, the `csky_time` global uniform: the clock's GPU twin, replacing `TIME` in every generated shader; wraps at 3600 s.
 - `src/Utils/LoadProgress.cs`, the load screen's progress under a blocking build: the authored milestone table, the monotonic setter and the throttled repaint pump.
@@ -1060,6 +1133,9 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/StuntRaceDirector.cs`, the engine side of one stunt race: the race and its window, its bots, spectators, best times and reruns, driving the race link.
 - `src/Session/World/NetRaceLink.cs`, a stunt race over the wire: each machine reports its own runs, the host keeps the window, board and ending, and a guest's race replicates them.
 - `src/Session/World/ZeppelinRuntime.Cannons.cs`, the broadside half of that partial: the cannon wiring, the target and arc gate, the anims and the rounds fired.
+- `src/Session/World/ZeppelinCatalogue.cs`, the shipped zeppelin classes and rules, read once, which hand the penetration tiers to the gas bag gate.
+- `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
+- `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while a plane is on its approach, the hook-on frame, the bay doors open while a plane hangs.
 - `src/Session/World/TurretEmplacementRuntime.cs`, the world AA emplacements: placed against the built world, in the shared aim pool, stepped after the airships.
 
 **`Session.Objectives`**, the mission script, the rules it runs and the targets it names.
@@ -1098,7 +1174,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/PortShelf.cs`, one port's shelf: weekly-rolled specialist rounds and rockets, the market's planes and parts, and crates of the port's cheap goods.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.
-- `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.
+- `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, generated world's time and sky, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.
 - `src/Session/Career/Cargo.cs`, the goods a crate holds, each port's price for them, a captured zeppelin's sale and ransom, and the fitted-plane find a captured transport rolls.
 - `src/Session/Career/Brig.cs`, a captive held in the brig for ransom: its rank, its fixed ransom and its name, pure in its seed.
 - `src/Session/Career/RolledAce.cs`, a bounty's or a duel's ace, pure in its contract's seed: a name from the committed remake-authored list, a stock airframe, a militia's paint, skills 7 to 9 and its budget value.
@@ -1127,6 +1203,9 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
+- `src/Session/Career/HullChoice.cs`, which zeppelin class a career job's client or enemy slot flies, by the job's roles, the contract seed and the owner's nation.
+- `src/Session/Career/Traffic.cs`, the neutral zeppelins a career sortie or a free flight carries on routes nothing else flies: count, routes, classes and colours by seed.
+- `src/Session/Career/ShippedPaint.cs`, gives a faction a paint job in a source checkout: the shipped copy, and one field of the faction table.
 - `src/Session/Career/Scenario.cs`, an authored scenario as a record and its `format: 1` file: the reader that refuses an untrusted file field by field, and the writer.
 - `src/Session/Career/ScenarioLibrary.cs`, shipped and player scenario discovery: what loaded with its content hash, and what was skipped with its reason; the player's save, import and removal.
 - `src/Session/Career/ScenarioTestFlight.cs`, a scenario's test flight with no career: the flight check's seats, every one a loan, and the launch spec that writes nothing.
@@ -1305,6 +1384,8 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Net/MasterRegistration.cs`, a host's listing on the master server: the first send once the socket opens, a change at once, the rest on the heartbeat, and the code back.
 - `src/Net/MasterDirectory.cs`, the games list's master-server half: a fetch at most every five seconds, each listed game a row joined by its code, and the listing a host's advert makes.
 - `src/Net/NetMessages.cs`, the message vocabulary: one struct per message, each declaring its type word and reliability class, over a shared four-byte header.
+- `src/Net/NetPaintMessages.cs`, the five messages paint jobs cross in, and the content hash on the wire.
+- `src/Net/NetPaintShare.cs`, moves paint jobs between the machines of a lobby: offers, asks, parts at a limited rate, and the limits on a stranger.
 - `src/Net/NetDecalMessages.cs`, a seat's own decal picture in up to five parts, and the inbox that takes them in order and hands a whole picture to that seat's build.
 - `src/Net/NetWorldMessages.cs`, the host-owned world's messages: an AI's pose, fire and hit claim, a generator launch, a zeppelin's and a surface vehicle's path sample, and the world event.
 - `src/Net/NetCoopMessages.cs`, the co-op boards' lobby messages: the host's flow one guest follows (screen, mission, round, Ready mask, hangar, result), the host's campaign films, its hangar with each plane's holder, and a guest's plane pick and Ready under a round.

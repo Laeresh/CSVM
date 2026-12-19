@@ -73,8 +73,8 @@ unordered page merge, so it changes with the worker pool's size and with the sce
 count and layout, on screen or off. With `threading/worker_pool/max_threads=2`, two of the
 Enhanced shots move. `c1-rocket-hit-enhanced` moves 5 pixels by one level at the radio tower's
 cutouts; a build without the coverage arm renders that shot to one hash at both pool sizes.
-`c1-lake-enhanced` moves 344 pixels by up to two levels on the waterfall edge's two blended layers
-(one texture, one layer double-sided and one not). The tower shot also moves at most other pool sizes and with
+`c1-lake-enhanced`, measured with SSR on, moved 344 pixels by up to two levels on the waterfall
+edge's two blended layers (one texture, one layer double-sided and one not). The tower shot also moves at most other pool sizes and with
 seven or fifty extra invisible instances parked 100 km below the map; `c1-waterfall` and
 `c1-stunt-marker` move at the pool size of 2 as well. A single-threaded cull makes the pool size
 irrelevant, but the tie still follows the list's order. For a fixed scene and a fixed pool the
@@ -87,10 +87,14 @@ instance per tied surface; for the cutouts alone, `alpha_to_coverage_and_one` wi
 look. The single-pixel flips on record (`c1-cloud-deck-enhanced`, `c1-cockpit-enhanced`,
 `c1b-ocean-enhanced`) do not sit on such a tie, and their cause is unknown. A process affinity mask
 (gaming mode's) leaves the pool at the processor count, and CPU load, a second render on the same
-GPU, `--frame-delay` and `--time-scale` move no Enhanced shot. A moved Enhanced shot is therefore
-re-rendered once and reported as `FLAKE` rather than red when it is back on the baseline, or when
-neither frame was more than one level off it: `c1-lake-enhanced` draws one of several frames one
-level apart on an AMD RX 6800 (`docs/tooling.md`). A real change of one level in an Enhanced shot
+GPU, `--frame-delay` and `--time-scale` move no Enhanced shot. A GPU held near full load does:
+Godot's screen-space reflections then draw a few water pixels one level apart from render to
+render, and with `--no-ssr` the lake renders one hash under the same load (GOLD-22), so
+`c1-lake-enhanced` passes `--no-ssr` and SSR is pinned only by the release-only Enhanced shots.
+A moved Enhanced shot is therefore re-rendered once and reported as `FLAKE` rather than red when
+it is back on the baseline, or when neither frame was more than one level off it: with SSR on,
+`c1-lake-enhanced` drew one of several frames one level apart on an AMD RX 6800
+(`docs/tooling.md`). A real change of one level in an Enhanced shot
 therefore reads as `FLAKE`; a Faithful shot has no allowance.
 `docs/verification.md` GOLD-20 holds the rule.
 
@@ -138,7 +142,7 @@ perturbation (`c1-flight-kill` 78.07 %, `c1-cockpit-xr-sim` 19.82 %, `campaign-4
 `c1-waterfall` 1.28 %); the rest are geometry-and-shading shots and say so.
 
 **The `-enhanced` shots pin the Enhanced Graphics stack** (`--graphics=enhanced` in their own
-args, which `--det` honours while it drops the saved mode): the lake's reflection and sun shadows,
+args, which `--det` honours while it drops the saved mode): the lake's sun shadows,
 the night city's omni pool and its script-built buildings (`c5-city-towers-enhanced` over the dense
 towers), the deck's lit puffs, a rocket burst's lit effects, the cockpit pass,
 and the wave ocean. `c1b-ocean-enhanced` passes `--water-quality=waves` itself, so a change to the

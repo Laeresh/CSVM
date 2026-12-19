@@ -88,8 +88,27 @@ public sealed class TurretController
     /// rule (docs/org/targeting.md "What a turret's candidate set holds").</summary>
     public const float HumanGunnerStructureClassWeight = 1.25f;
 
+    /// <summary>The site meta naming the weapon an emplacement fires in place of its entry's. Only a zeppelin class's
+    /// turret sets it (<c>ZeppelinRigger</c>); no original emplacement carries it.</summary>
+    public const string WeaponMeta = "weapon";
+
+    /// <summary>The site meta holding an emplacement's barrel count, which divides its refire window.</summary>
+    public const string BarrelsMeta = "barrels";
+
+    /// <summary>The site meta holding an emplacement's own arcs, (pitch min, pitch max, yaw min, yaw max) in degrees, in
+    /// place of its entry's (<see cref="TurretDef.WithArc"/>).</summary>
+    public const string ArcMeta = "arc";
+
+    /// <summary>What a hull's turret or cannon adds to its distance for a gun that cannot pierce the hull's gas bags.
+    /// Every engine in reach and arc ranks first. A remake-only rule: the original's guns never meet an armored hull.</summary>
+    public const float ArmoredPartTerm = 10000f;
+
+    /// <summary>How long a gun keeps its verdict on whether a gas bag hides a hull's part, in seconds of sim time.</summary>
+    public const float PartSightRecheckS = 1.5f;
+
     // WorldBlocksEmplacementLine's ray and its empty exclusion, shared by every emplacement.
     private static PhysicsRayQueryParameters3D? _emplacementRay;
+    private static PhysicsRayQueryParameters3D? _partRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
 
     private readonly FlightController? _host;
@@ -102,12 +121,14 @@ public sealed class TurretController
     private readonly Node3D? _healthyNode; // emplacement kill switch; null on a carried turret
     private readonly Node3D? _site;        // emplacement placement node; null on a carried turret
     private readonly Node3D? _platform;    // the hull section the emplacement is mounted on
+    private readonly Dictionary<object, (double Until, bool Blocked)> _partSight = new(); // per armored hull part, see PartBlocked
 
     private int _team;           // team id: the authored TEAM or the host's, until a record fans one
     private float _windowLeft;   // s left in the current attack/bored window
     private float _fireIn;       // s until the next shot is allowed
     private float _refireMin;    // the refire window, Def's FIRE_RATE until ArmFromLoadout
     private float _refireMax;
+    private float _scatter = 1f; // the crew's factor on Def's INACCURACY
     private int _fpNext;         // round-robin firepoint cursor
     private double _losNext;     // game-time s the cached line-of-sight verdict expires
     private bool _losBlocked;
@@ -169,6 +190,9 @@ public sealed class TurretController
     /// <summary>Seconds between shots, redrawn uniform in this window after each one.</summary>
     public (float Min, float Max) RefireWindow => (_refireMin, _refireMax);
 
+    /// <summary>The half-angle of this gun's shot-scatter cone, degrees.</summary>
+    public float ScatterDeg => Def.InaccuracyDeg * _scatter;
+
     /// <summary>The traverse ring (<c>PARTS[0]</c> of the 3-element form), null on the
     /// 2-element form, where <see cref="PitchNode"/> takes the combined rotation.</summary>
     public Node3D? YawNode { get; }
@@ -197,6 +221,9 @@ public sealed class TurretController
     /// rather than 1.0, 480 m of slack. Only a zeppelin's walk over its own guns sets it
     /// (docs/org/targeting.md "The picker's cost").</summary>
     public bool PrefersOrdnance { get; set; }
+
+    /// <summary>The armor of the zeppelin hull this gun stands on, null off a hull (<see cref="DestructibleRegistry.Instance.HullArmor"/>).</summary>
+    public ArmorGrade? HullArmor { get; set; }
 
     /// <summary>True in a firing spell, false in the bored pause between spells (a duty cycle, not
     /// two moods: bored suppresses firing only, the aim solution keeps running). The windows are
@@ -440,12 +467,23 @@ public sealed class TurretController
                     // site itself, the decoded fallback chain.
                     rig.TryGetValue(def.HealthyNode ?? "healthy", out var healthy);
                     healthy ??= site;
+                    var own = site.HasMeta(WeaponMeta) ? weapons.Get(site.GetMeta(WeaponMeta).AsString()) : weapon;
+                    if (own == null)
+                    {
+                        Log.Warn("weapons", $"turret {label}: its site's weapon '{site.GetMeta(WeaponMeta).AsString()}' does not resolve");
+                        continue;
+                    }
+
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
                     // No host, so no IWorldQuery either: an emplacement's line of sight goes
                     // through WorldRayBlocked, which skips the gun's own mounting clutter.
-                    built.Add(new TurretController(def, weapon, host: null, worldQuery: null, pool,
+                    var arc = site.HasMeta(ArcMeta) ? site.GetMeta(ArcMeta).AsVector4() : default;
+                    var gunner = new TurretController(site.HasMeta(ArcMeta) ? def.WithArc(arc.X, arc.Y, arc.Z, arc.W) : def, own, host: null, worldQuery: null, pool,
                         yaw, pitch, fps.ToArray(), rng, def.TeamId,
-                        def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices));
+                        def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices);
+
+                    gunner.Pace(null);
+                    built.Add(gunner);
                 }
             }
         }
@@ -549,6 +587,22 @@ public sealed class TurretController
         return hit.Count > 0;
     }
 
+    /// <summary>Fires each gun of <paramref name="guns"/> at <paramref name="share"/> of the rate <paramref name="refire"/> gives a
+    /// plane's gun of its calibre, 0 for the gun's own rate. A gun with no calibre (flak) keeps its own. Returns the guns paced.</summary>
+    public static int PaceAsPlaneGuns(IEnumerable<TurretController> guns, float share, IReadOnlyDictionary<string, float> refire)
+    {
+        int paced = 0;
+        foreach (var gun in guns)
+        {
+            if (gun.Weapon.Caliber is not { } calibre || !refire.TryGetValue($"wep_{calibre}", out float seconds))
+                continue;
+            gun.Pace(share > 0f ? seconds / share : null);
+            paced++;
+        }
+
+        return paced;
+    }
+
     /// <summary>Writes the team the acquisition gate runs on, for the fan a zeppelin record's team
     /// performs across its airship, guns included. Returns whether the value moved.
     /// ⚠ The original also clears the gunner's target POINTER here (<c>FUN_004acb70</c>, the write
@@ -581,6 +635,26 @@ public sealed class TurretController
     {
         _refireMin /= barrels;
         _refireMax /= barrels;
+    }
+
+    /// <summary>Paces each barrel at a shot every <paramref name="seconds"/>, or at its <c>ai.zrd</c> row's own window on null.
+    /// Barrels fire in turn, so a double turret's window is halved, as the original halves a twin turret slot's.</summary>
+    public void Pace(float? seconds)
+    {
+        (_refireMin, _refireMax) = seconds is { } s ? (s, s) : (Def.FireRateMin, Def.FireRateMax);
+        if (_site?.HasMeta(BarrelsMeta) == true)
+        {
+            SplitRefire(_site.GetMeta(BarrelsMeta).AsInt32());
+        }
+    }
+
+    /// <summary>Fires <paramref name="rate"/> times as often, at <paramref name="scatter"/> times the scatter. <see cref="Def"/> is
+    /// every gun of the row's, so the factors stay this gun's own.</summary>
+    public void Crew(float rate, float scatter)
+    {
+        _refireMin /= rate;
+        _refireMax /= rate;
+        _scatter *= scatter;
     }
 
     /// <summary>One gunner tick: duty cycle, acquire, aim, slew, pose, fire. A dormant
@@ -665,7 +739,7 @@ public sealed class TurretController
             Gate = TurretGate.Blocked;
             return;
         }
-        if (BarrelLocal.Dot(solvedLocal) < FireGateCos)
+        if (BarrelLocal.Dot(solvedLocal) < FireGateCos || (Def.HoldsOutsideArc && desired.Dot(solvedLocal) < 0.9999f))
         {
             Gate = TurretGate.Slewing;
             return;
@@ -675,7 +749,7 @@ public sealed class TurretController
         _fpNext = (_fpNext + 1) % Firepoints.Length; // round-robin, one muzzle per shot
         // INACCURACY perturbs the SHOT after the pose is written: the turret aims true and the
         // rounds spread. Same uniform-polar cone as the player assist's launch scatter.
-        var dir = AimAssist.Scatter(aimWorld, Mathf.DegToRad(Def.InaccuracyDeg), _rng);
+        var dir = AimAssist.Scatter(aimWorld, Mathf.DegToRad(ScatterDeg), _rng);
         // ⚠ Pass team explicitly. A world emplacement has no seat's shooter id, so the shooter-id default
         // reads its rounds as neutral in the aim assist's ordnance candidate list. Its own mount
         // rides along as the round's owner: the flak must not strike or splash the gun firing it.
@@ -753,6 +827,13 @@ public sealed class TurretController
         Walk(root);
         return rids;
     }
+
+    private static ArmorGrade? ArmorOf(object? source) => source switch
+    {
+        DestructibleRegistry.Instance inst => inst.HullArmor,
+        TurretController gun => gun.HullArmor,
+        _ => null,
+    };
 
     private static float AngularDistance(float a, float b) =>
         Mathf.Abs(Mathf.Wrap(a - b, -180f, 180f));
@@ -836,9 +917,9 @@ public sealed class TurretController
             // this pass (docs/org/targeting.md "What a turret's candidate set holds").
             float weight = preferAircraft && humanHost ? HumanGunnerStructureClassWeight : 1f;
             _pool.CollectTurretEmplacements(_scan, _team);
-            OfferPass(_scan.Turrets, here, weight, TurretDistanceTerm, ref pick);
+            OfferPass(_scan.Turrets, here, weight, TurretDistanceTerm, ref pick, hullParts: true);
             _pool.CollectTurretStructures(_scan, _team);
-            OfferPass(_scan.Structures, here, weight, 0f, ref pick);
+            OfferPass(_scan.Structures, here, weight, 0f, ref pick, hullParts: true);
         }
 
         // A TARGETABLE round, last. It is no structure, so the aircraft-first preference leaves it in.
@@ -856,16 +937,60 @@ public sealed class TurretController
     // One later pass against the running best. The range gate reads the true distance and the
     // term adds after it, as the cost function orders them.
     private void OfferPass(List<AimCandidate> candidates, Vector3 here, float weight, float distanceTerm,
-        ref Pick pick)
+        ref Pick pick, bool hullParts = false)
     {
+        Basis? toBase = null;
         foreach (var c in candidates)
         {
             float d = here.DistanceTo(c.Position);
-            if (Admits(c) && d <= Def.DetectionRange)
+            if (!Admits(c) || d > Def.DetectionRange)
             {
-                pick.Offer(c, Cost(d + distanceTerm, weight));
+                continue;
             }
+
+            // A hull's gun against a hull whose gas bags it cannot pierce: an engine first, then a turret or cannon, each in arc and sight.
+            float term = distanceTerm;
+            if (hullParts && HullArmor != null && ArmorOf(c.Source) is { } armor && !ZeppelinDamage.MayDamageGasbag(Weapon, armor))
+            {
+                toBase ??= BaseBasis().Transposed();
+                if (!InArc(toBase.Value * (c.Position - here)) || PartBlocked(c.Source!, c.Position))
+                    continue;
+                term += c.Source is DestructibleRegistry.Instance { HullEngine: true } ? 0f : ArmoredPartTerm;
+            }
+
+            pick.Offer(c, Cost(d + term, weight));
         }
+    }
+
+    // Whether a gas bag stands between this gun and a hull's part. Each verdict is kept for PartSightRecheckS, so a part costs one ray a spell.
+    private bool PartBlocked(object part, Vector3 at)
+    {
+        double now = Utils.GameClock.Current?.Time ?? 0.0;
+        if (_partSight.TryGetValue(part, out var seen) && now < seen.Until)
+            return seen.Blocked;
+        bool blocked = false;
+        var from = WorldPosition;
+        float len = from.DistanceTo(at);
+        if (len > MountSkirtM && _pool.Structures is { } registry && (YawNode ?? PitchNode).GetWorld3D()?.DirectSpaceState is { } space)
+        {
+            var query = _partRay ??= new() { CollisionMask = CollisionLayers.World };
+            query.From = from + ((at - from) * (MountSkirtM / len));
+            query.To = at;
+            query.Exclude = PlatformColliderRids(); // the bodies its own rounds pass through
+            using var hit = space.IntersectRay(query);
+            blocked = hit.Count > 0 && registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true };
+        }
+        _partSight[part] = (now + PartSightRecheckS, blocked);
+        return blocked;
+    }
+
+    // Whether the barrel, clamped to its arc, comes within the fire cone of a base-local direction.
+    private bool InArc(Vector3 local)
+    {
+        if (local.LengthSquared() < 1e-6f)
+            return true;
+        var (yaw, pitch) = AnglesOfLocal(local);
+        return LocalDir(ClampYawDeg(yaw, Def), ClampPitchDeg(pitch, Def)).Dot(local.Normalized()) >= FireGateCos;
     }
 
     // The WA-Turret dispatch site (docs/formats/combat-voice.md): one report per acquisition

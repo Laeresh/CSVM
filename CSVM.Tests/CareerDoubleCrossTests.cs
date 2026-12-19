@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 public class CareerDoubleCrossTests
 {
     // Every pinned --career-seed= suite seed (CareerSuites); career-double-cross forces its cross onto seed 10.
-    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 662, 38, 32, 47, 9, 51, 46 };
+    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 2963, 1086, 32, 47, 9, 51, 46 };
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 

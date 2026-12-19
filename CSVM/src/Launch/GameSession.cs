@@ -488,6 +488,9 @@ public partial class GameSession : Node3D
     /// <summary>The mission's zeppelins, null in a flight that runs none.</summary>
     internal ZeppelinRuntime? ZeppelinHulls => _zeppelins;
 
+    /// <summary>The world's standalone guns, flak and hull guns among them, empty in a flight that builds none.</summary>
+    internal IReadOnlyList<TurretController> Emplacements => _turretEmplacements?.Emplacements ?? Array.Empty<TurretController>();
+
     /// <summary>The session's shared round pool. Read by the suites.</summary>
     internal ProjectilePool? Projectiles => _projectiles;
 
@@ -818,7 +821,8 @@ public partial class GameSession : Node3D
             _stickSkip.Prime();
             // The mid-mission cutscene trigger, for a story mission and a career sortie's hookup home
             // (CareerDirector.HookOpen), never Instant Action (WorldSession.Options.LandingTriggers).
-            if (_campaign != null || _career?.GangHull != null)
+            // A class hull's hookup is its own hook's approach (Mooring), which these rows never bind.
+            if (_campaign != null || (_career?.GangHull != null && _career.GangClass == null))
             {
                 _landings = new LandingApproachRuntime();
                 AddChild(_landings);
@@ -874,6 +878,7 @@ public partial class GameSession : Node3D
                 return false;
             _sky?.AttachDeck(state);
             _labs!.BuildFreecam(state, _spawnPicker);
+            ParkFreecamZeppelin(state);
             if (_labs.Spectator != null)
                 _labs.Spectator.ToggleGraphicsMode = _toggleGraphicsMode;
             LoadProgress.Report(LoadStep.WorldStage);
@@ -1021,7 +1026,7 @@ public partial class GameSession : Node3D
         GC.Collect();
         _startup?.EndBuild();
         InSession = true;
-        _wire.HoldStart(_clock);
+        _wire.HoldStart(_clock, _flightRoster);
         LoadProgress.Report(LoadStep.Finished);
         return true;
     }
@@ -1695,7 +1700,8 @@ public partial class GameSession : Node3D
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
             var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
-                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node));
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node),
+                lit: _spec.World.SkyTime is BiomeProfile.SkyTime.Dusk or BiomeProfile.SkyTime.Night);
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
             if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
             {
@@ -1823,6 +1829,11 @@ public partial class GameSession : Node3D
                 return false;
             }
             state.NodeSubtree = zepMatches[0];
+
+            // A duel of two originals builds the second from the same mission's gamez.
+            if (_spec.World.ZeppelinDuel is { } duel && WorldSpec.OriginalZeppelin(duel.B) is { } second && second.Record != zep.Record
+                && WorldBuilder.MatchNodes(state.Gamez, second.Record) is [var extra, ..])
+                state.ExtraSubtree = extra;
             Log.Info("world", $"--zep='{zep.Chapter}/{zep.Mission}:{zep.Record}' grafting '{zepMatches[0].Name}'#{zepMatches[0].Index} onto the empty stage");
             return true;
         }
@@ -1990,11 +2001,11 @@ public partial class GameSession : Node3D
                 TexturesOutliveBuild = state.TexturesOutliveBuild,
                 SoundsOutliveBuild = state.SoundsOutliveBuild,
                 VoiceClipNames = voiceClips,
-                // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, never
-                // referenced by the anim program, so nothing else would prewarm them (D33). A
-                // generated world's train sounds too: a train spawns after the build.
-                ExtraPrewarmNames = state.Gamez.Generated == null ? _campaign?.Script.SoundGroupNames()
-                    : [.. _campaign?.Script.SoundGroupNames() ?? [], Session.Career.Train.RunningSound, Session.Career.Train.DerailSound],
+                // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, which the anim
+                // program never references (D33). A class hull and a generated world's train come
+                // after the build, so their sounds are prewarmed too.
+                ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames,
+                    .. state.Gamez.Generated == null ? [] : new[] { Session.Career.Train.RunningSound, Session.Career.Train.DerailSound }],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
                 // dispatches only RESET_STATEs and never consults it.
@@ -2005,12 +2016,13 @@ public partial class GameSession : Node3D
                 RuntimeSeed = Rng.IntSeedFor(Rng.Anim),
                 // --node=: one subtree instead of the whole world (null = the full build).
                 NodeSubtree = state.NodeSubtree,
+                ExtraSubtree = state.ExtraSubtree,
                 // The cutscene seam, wired before the bootstrap because an intro definition raises
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
                 ScriptedFilms = _career != null,
-                AdmitAnims = _career == null ? null : _career.GangHull is { } moored ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
+                AdmitAnims = _career == null ? null : _career is { GangHull: { } moored, GangClass: null } ? Mooring.HookupAnimsOf(moored) : Mooring.HookAnims,
                 AdmitFrom = _career is { HookMission: { } mooring }
                     ? (mooring, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring))
                     : null,
@@ -2036,6 +2048,9 @@ public partial class GameSession : Node3D
         // Under Enhanced every burning emitter lights its surroundings; on the faithful path no
         // emitter registers, so the source submits nothing.
         _worldLights?.AddSource(_ambience.SubmitFires);
+        // A generated town's street lamps light the ground at dusk and night; by day none was built lit.
+        if (session.Models is { } models)
+            _worldLights?.AddSource(models.SubmitLamps);
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
@@ -2153,7 +2168,7 @@ public partial class GameSession : Node3D
             if (_probes!.DumpTileGrid(_edgeExtender))
                 return false;
         }
-        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees);
+        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees, session.Builder.Scene.Ground);
         if (session.Forest != null)
             _labs!.BuildForestLab(session.Forest, () => _rigs.Count > 0 ? _rigs[0].Controller?.Mouse : null);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
@@ -2258,6 +2273,29 @@ public partial class GameSession : Node3D
                 yield return line;
             }
         }
+    }
+
+    /// <summary><c>--freecam --zeppelin=</c>: the class's hull parked ahead of the camera, broadside on, in its owner's
+    /// colours. Nothing drives it: it stands still, stowed and shut.</summary>
+    private void ParkFreecamZeppelin(BuildState state)
+    {
+        if (!_spec.Kind.Freecam || _spec.World.ZeppelinClass is not { } name || state.WorldRuntime is not { } world || _worldRoot == null)
+            return;
+        var owner = Session.Career.Factions.Shipped.Of(_spec.World.ZeppelinOwner ?? OppositionStage.FlaggedZeppelinOwner);
+        var parent = world.WorldRoot ?? _worldRoot;
+        var hull = owner == null || !ZeppelinCatalogue.Shipped.Classes.TryGetValue(name, out var cls) ? null
+            : name == Session.Career.CargoHull.Node ? Session.Career.CargoHull.Build(parent, world, owner, _sessionTextures)
+            : Session.Career.CargoHull.Build(cls, parent, world, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures));
+        if (hull == null)
+        {
+            Log.Warn("world", $"--zeppelin={name}: no such class, owner or model, no hull is built");
+            return;
+        }
+
+        var eye = _camera.GlobalTransform;
+        var ahead = new Vector3(-eye.Basis.Z.X, 0f, -eye.Basis.Z.Z).Normalized();
+        hull.GlobalTransform = new Transform3D(Basis.LookingAt(ahead.Cross(Vector3.Up), Vector3.Up), eye.Origin + (ahead * OppositionStage.FlaggedZeppelinAheadM));
+        Log.Info("world", $"--zeppelin={name}: parked in {owner!.Id}'s colours at ({hull.GlobalPosition.X:0},{hull.GlobalPosition.Y:0},{hull.GlobalPosition.Z:0})");
     }
 
     private void BuildFlightRigs(BuildState state)
@@ -2392,6 +2430,13 @@ public partial class GameSession : Node3D
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);
+            // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
+            float sight = CareerDirector.SightOf(_spec);
+            turretDefs.ScaleDetection(sight);
+            if (sight != 1f)
+            {
+                Log.Info("core", $"career: a night sortie, every pilot, turret and flak gun notices a target at {sight * 100f:0} % of its range");
+            }
         }
         catch (Exception e)
         {
@@ -2436,6 +2481,14 @@ public partial class GameSession : Node3D
         AnimRuntime? worldEffects = null;
         if (state.WorldScene != null && state.WorldRuntime != null)
         {
+            // A class hull's parts die in effects of our own, whose roots and sprites a shipped chapter does not hold.
+            if (_career != null || _spec.World.ZeppelinClass != null || _spec.World.Traffic)
+            {
+                GeneratedEffects.Stage(state.Gamez);
+                state.Gamez.TablesGrew();
+                GeneratedModels.AddTextures(state.Textures, GeneratedEffects.Stems);
+            }
+
             worldEffects = _worldEffectsFactory.EnsureWorldEffects(state.Gamez, state.WorldScene,
                 state.Textures, state.CrashProgram!, state.WorldRuntime, projectiles); // the rigs' graze reaction plays through the same runtime
         }
@@ -2835,14 +2888,37 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
-        // Our own cargo hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
-        if (_career?.Hulls.Any(h => h.Def.Node == Session.Career.CargoHull.Node) == true && state.WorldRuntime is { } hullWorld && _worldRoot != null)
+        // A class's hull is no chapter node: it is built here, before the zeppelin runtime resolves its hosts.
+        foreach (var classed in _career?.Hulls ?? Array.Empty<CareerHull>())
         {
-            // A client's hull wears its employer's colours, a raid's transport its owner's, the contract's target.
-            string? owner = _career.ClientHull?.Node == Session.Career.CargoHull.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
-            Session.Career.CargoHull.Build(hullWorld.WorldRoot ?? _worldRoot, hullWorld, Session.Career.Factions.Shipped.Of(owner), _sessionTextures, _career.Contract.Seed);
+            bool gang = classed.Def.Node == _career!.GangHull?.Node && _career.GangClass != null;
+            if (_career.TrafficHulls.FirstOrDefault(t => t.Hull.Def.Node == classed.Def.Node) is { } traffic && state.WorldRuntime is { } trafficWorld && _worldRoot != null)
+            {
+                _ = Session.Career.Traffic.Build(traffic, trafficWorld.WorldRoot ?? _worldRoot, trafficWorld, _sessionTextures, _career.Contract.Seed);
+                continue;
+            }
+
+            if (state.WorldRuntime is not { } hullWorld || _worldRoot == null
+                || (gang ? _career.GangClass : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(classed.Def.Node)) is not { } cls)
+                continue;
+
+            // The gang's hull wears the save's livery, a client's its employer's, an enemy hull its owner's, the contract's target.
+            // A faction's colours are the paint editor's where a player repainted it.
+            var factions = Session.Career.Factions.Shipped;
+            string? flier = classed.Def.Node == _career.ClientHull?.Node ? _career.Contract.EmployerFaction : _career.Contract.TargetFaction;
+            var owner = gang ? Session.Career.CargoHull.Wearing(_spec.World.CareerSortie?.ZeppelinLivery)
+                : factions.Of(flier) is { } flies ? flies with { Paint = factions.PaintOf(flier) } : null;
+            var parent = hullWorld.WorldRoot ?? _worldRoot;
+            _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
+                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node,
+                    wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true, paint: gang ? _spec.World.CareerSortie?.ZeppelinPaint : null, seeded: !gang, wear: gang ? Session.Career.CargoHull.GangWear : null);
         }
-        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.Hulls);
+        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
+            _career?.Hulls ?? opposition.DuelHulls(state, _rigs, _sessionTextures) ?? opposition.FlaggedZeppelin(state, _rigs, _sessionTextures, ownZeppelins: iaZeppelinRun)
+                ?? opposition.TrafficHulls(state, _sessionTextures, _masterSeed, ownZeppelins: iaZeppelinRun));
+        _labs!.BuildZeppelinLab(state, _rigs, _zeppelins, _restartSession);
+        if (_spec.World.ZeppelinDuel is { } duel && _zeppelins != null && state.WorldRuntime is { } duelWorld && _rigs.Count > 0 && _rigs[0].Controller is { } duelPlane)
+            _worldRoot!.AddChild(new ZeppelinDuel(duel, _zeppelins, duelWorld, duelPlane));
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched
@@ -2998,7 +3074,7 @@ public partial class GameSession : Node3D
             {
                 // The gates drawn where they are scored: both read CourseMotion on the sim clock. The
                 // cuts and the run cues wait for the roster, which seats every run.
-                courseVisuals = CourseVisuals.Build(course);
+                courseVisuals = CourseVisuals.Build(course, litFloor: CourseVisuals.LitFloor(_spec.World.SkyTime));
                 _worldRoot!.AddChild(courseVisuals);
             }
 
@@ -3539,6 +3615,7 @@ public partial class GameSession : Node3D
             () => _rigs.Count > 0 ? Display.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
         quads.Follow(Display.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
         quads.Follow(Display.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
+        quads.FollowSun(() => _sky?.WorldFlare?.SunDirFor(0) ?? Vector3.Zero);
         quads.Follow(Display.HeadLockedQuads.Tier.MissionEndFade,
             () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? _career?.LeavingFade ?? 0f));
         Log.Info("flight", $"stereo: whiteout, flash, sun wash and mission-end fade drawn as head-locked quads");
@@ -4121,10 +4198,14 @@ public partial class GameSession : Node3D
 
             // A win with no zeppelin to dock on: the same button leaves through the way out.
             var career = session._career is { FlyOutOffered: true } c ? c : null;
-            if (session._landings == null && session._career == null)
+            // A career race's finished pilot ends its final run the same way, instead of waiting out the bots.
+            var race = session._spec.World.CareerRace != null ? session._raceDirector?.Race : null;
+            if (session._landings == null && session._career == null && race == null)
             {
                 return;
             }
+
+            bool IsPerson(int index) => session._seatRigs.Exists(s => s.Controller is { IsBotSeat: false } p && p.PlayerIndex == index);
 
             // Per pane: only the human inside the sphere is shown the prompt, and only their own
             // button starts the row.
@@ -4132,11 +4213,16 @@ public partial class GameSession : Node3D
             {
                 if (rig.Controller is { } flown)
                 {
-                    flown.AutoLandOffered = career != null || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
-                    flown.AutoLandLeaves = career != null;
+                    bool ends = race?.MayEndEarly(flown.PlayerIndex, IsPerson) == true;
+                    flown.AutoLandOffered = career != null || ends || (open && session._landings?.OffersAutoLandTo(rig.Index) == true);
+                    flown.AutoLandLeaves = career != null || ends;
                     if (career != null && flown.AutoLandPressed())
                     {
                         career.FlyOut();
+                    }
+                    else if (ends && flown.AutoLandPressed(throughSpectatorHold: true))
+                    {
+                        race!.EndEarly(flown.PlayerIndex, IsPerson);
                     }
                 }
             }

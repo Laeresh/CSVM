@@ -75,7 +75,7 @@ public sealed partial class AiGeneratorRuntime : Node
     private readonly List<TakeOffRun> _runs = new();
     private readonly string _planeName;
     private readonly Func<EnemyGeneratorDef, Vector3, Vector3, AiPilot, LaunchedVehicle> _spawn;
-    private readonly Func<string, Node3D, int>? _playAnim;
+    private readonly Func<string, Node3D, bool, int>? _playAnim;
     private readonly Action<string, Node3D>? _stopAnim;
     private readonly Func<AiNet, Func<Vector3?>?>? _trailerTarget;
     private readonly Func<int, string?, string?, bool> _host;
@@ -89,7 +89,7 @@ public sealed partial class AiGeneratorRuntime : Node
     public AiGeneratorRuntime(IReadOnlyList<EnemyGeneratorDef> defs,
         Func<string, Node3D?, Node3D?>? resolveNode, IReadOnlyList<AiNet> chapterNets,
         string planeName, Func<EnemyGeneratorDef, Vector3, Vector3, AiPilot, LaunchedVehicle> spawn,
-        Func<string, Node3D, int>? playAnim = null, Action<string, Node3D>? stopAnim = null,
+        Func<string, Node3D, bool, int>? playAnim = null, Action<string, Node3D>? stopAnim = null,
         Func<AiNet, Func<Vector3?>?>? trailerTarget = null)
     {
         Name = "ai_generators";
@@ -99,6 +99,7 @@ public sealed partial class AiGeneratorRuntime : Node
         _stopAnim = stopAnim;
         _trailerTarget = trailerTarget;
         _host = Host;
+        var shared = new Dictionary<string, LaunchReserve>(StringComparer.OrdinalIgnoreCase);
         foreach (var def in defs)
         {
             // Load-drop 1: unresolved host node (decoded rule: dropped, not loaded inert).
@@ -132,7 +133,8 @@ public sealed partial class AiGeneratorRuntime : Node
                 Log.Info("flight", $"egen: generator '{def.Node}' dropped: no take-off path '{EnemyGenerators.LaunchPathNode(def.Node, 0)}'/'{EnemyGenerators.LaunchPathNode(def.Node, 1)}' under the host");
                 continue;
             }
-            _live.Add(new LiveGenerator(def, new GeneratorCycle(def), host, origin, nets) { LaunchPath = path });
+            var reserve = def.SharesReserve ? shared.TryGetValue(def.Node, out var hull) ? hull : shared[def.Node] = new LaunchReserve() : null;
+            _live.Add(new LiveGenerator(def, new GeneratorCycle(def, reserve), host, origin, nets) { LaunchPath = path });
             string kind = def.IsZeppelin ? "zeppelin launch" : def.MovingPath ? "moving spawner" : "spawner";
             var netNames = new List<string>(nets.Count);
             foreach (var n in nets)
@@ -205,26 +207,32 @@ public sealed partial class AiGeneratorRuntime : Node
         return claimed;
     }
 
-    /// <summary>The credit every launch comes from: adds <paramref name="count"/> to the
-    /// remaining capacity of every generator hosted on <paramref name="hostNode"/>, the shape of
-    /// the objective apply (<c>FUN_00469af0</c>), the wave director's top-up (<c>FUN_0045b9d0</c>)
-    /// and callback 800 alike. Returns how many generators were credited. ⚠ The original's wave
-    /// counter advances whether or not the top-up lands, so a wave whose zeppelin has no generator
-    /// is simply lost, the caller reports it rather than compensating.</summary>
+    /// <summary>The credit every launch comes from: adds <paramref name="count"/> to each generator hosted on
+    /// <paramref name="hostNode"/>, once to a budget they share. It is the shape of the objective apply
+    /// (<c>FUN_00469af0</c>), the wave director's top-up (<c>FUN_0045b9d0</c>) and callback 800 alike. Returns how
+    /// many generators were credited. ⚠ The original's wave counter advances whether or not the top-up lands.
+    /// A wave whose zeppelin has no generator is lost, and the caller reports it rather than compensating.</summary>
     public int GrantWaveCapacity(string hostNode, int count)
     {
         int fed = 0;
+        var credited = new HashSet<LaunchReserve>();
         foreach (var gen in _live)
         {
             if (!gen.Def.Node.Equals(hostNode, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
-            gen.Cycle.GrantCapacity(count);
+            if (credited.Add(gen.Cycle.Reserve))
+                gen.Cycle.GrantCapacity(count);
             fed++;
         }
         return fed;
     }
+
+    /// <summary>The launch budget the generators on <paramref name="hostNode"/> share
+    /// (<see cref="EnemyGeneratorDef.SharesReserve"/>), a zeppelin class's reserve. Null where none share one.</summary>
+    public LaunchReserve? ReserveOf(string hostNode) =>
+        _live.Find(g => g.Def.SharesReserve && g.Def.Node.Equals(hostNode, StringComparison.OrdinalIgnoreCase))?.Cycle.Reserve;
 
     /// <summary>The named host died: every generator whose host node (or authored
     /// <c>healthy</c> node, the submarine's) carries this name launches for
@@ -419,7 +427,8 @@ public sealed partial class AiGeneratorRuntime : Node
         {
             _stopAnim?.Invoke(other, gen.Host);
         }
-        int started = _playAnim?.Invoke(anim, gen.Host) ?? 0;
+        // A door that closes on its opening's name runs it backward.
+        int started = _playAnim?.Invoke(anim, gen.Host, !opening && anim == gen.Def.OpenAnim) ?? 0;
         Log.Info("flight", $"egen: '{gen.Def.Node}' door {what} (anim '{anim}'{(started > 0 ? $", {started} instance(s))" : ", not in this program)")}");
         return started;
     }

@@ -31,6 +31,22 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
     public const float ArrivalFloorM = 50f;
 
+    /// <summary>The meta a turret's site names the engine it stands on by; the engine's death takes the turret with it.</summary>
+    public const string EngineMeta = "engine";
+
+    /// <summary>The original's zeppelin fall, which one of its hulls plays once. A sinking hull of our own repeats it
+    /// until the fall ends.</summary>
+    internal const string FallSound = "snd_zepfall1";
+
+    /// <summary>A sinking hull's crash where it first meets land, which the original lacks. It is a sound the repository
+    /// ships (data/sounds/credits.txt), heard as the fall is.</summary>
+    internal const string CrashSound = "zeppelin_crash";
+
+    /// <summary>A sinking hull's sound where it first meets the sea: the original's own for a plane's water crash.</summary>
+    internal const string SplashSound = "snd_exp_water_a";
+
+    private const string CrashFile = "res://data/sounds/zeppelin_crash.mp3.bin";
+
     // A killed hull of our own (ZeppelinDef.SinkKeel) with no ground under it sinks this long before it is switched off. Its sink grows and
     // tops out at these rates (m/s2, m/s), and it settles toward this nose-down pitch.
     private const float SinkSeconds = 45f;
@@ -46,6 +62,9 @@ public sealed partial class ZeppelinRuntime : Node
 
     // The original's gas bag scripts call their section's destroy definitions half a second in.
     private const float SectionDelay = 0.5f;
+
+    // A part further than this off the keel line, in metres, stands on the flank and not under the gallery.
+    private const float OffKeel = 8f;
 
     // A sinking hull sheds one piece this often. A piece falls no faster than DebrisFall and is aloft DebrisSeconds at most.
     private const float ShedSeconds = 1f;
@@ -69,6 +88,9 @@ public sealed partial class ZeppelinRuntime : Node
     // for an anchored net to keep riding its target.
     private readonly IReadOnlyList<AiNet> _chapterNets;
     private readonly Func<AiNet, Func<Vector3?>?>? _trailerTarget;
+
+    // Each neutral hull a player's fire turns, by node, and the team it turns to (TurnOnFire).
+    private readonly Dictionary<string, int> _turnOnFire = new(StringComparer.Ordinal);
 
     // The emplacements a team write fans onto; null in a build with no turret runtime, where a
     // hull simply carries no guns.
@@ -174,6 +196,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// (<see cref="ZeppelinDef.SinkKeel"/>) comes to rest on it. Null in a build that gives none.</summary>
     public Func<Vector3, float>? GroundUnder { get; set; }
 
+    /// <summary>Whether <see cref="GroundUnder"/>'s surface at a world point is water, which picks the grounding hull's
+    /// sound. Null answers land.</summary>
+    public Func<Vector3, bool>? WaterUnder { get; set; }
+
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
     /// <c>ally</c> 1, <c>neutral</c> 0, <c>enemy</c> the first enemy index, 2, and a bare integer
@@ -220,6 +246,8 @@ public sealed partial class ZeppelinRuntime : Node
             moved += changed;
             Log.Info("flight", $"zep: '{zep.Def.Node}' team {team} onto {changed} turret(s)");
         }
+
+        MarkArmor(turrets);
         return moved;
     }
 
@@ -229,6 +257,9 @@ public sealed partial class ZeppelinRuntime : Node
 
     /// <summary>Whether this zeppelin's kill has fired (false for an unknown node).</summary>
     public bool IsDead(string node) => Find(node)?.Dead ?? false;
+
+    /// <summary>How many rounds the hull <paramref name="node"/>'s gas bag armor has stopped so far.</summary>
+    public int ArmorBlocked(string node) => Find(node)?.ArmorBlocked ?? 0;
 
     /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
     public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
@@ -449,6 +480,11 @@ public sealed partial class ZeppelinRuntime : Node
         return woken;
     }
 
+    /// <summary>Divides the refire window of every gun standing on the hull <paramref name="node"/> by <paramref name="rate"/> and
+    /// multiplies its scatter by <paramref name="scatter"/>, its crew's doing. Returns how many it touched.</summary>
+    public int CrewTurrets(string node, float rate, float scatter) =>
+        Find(node) is { } zep ? Turrets()?.CrewUnder(zep.Host, rate, scatter) ?? 0 : 0;
+
     /// <summary>Hands every hull's path to the host: from here each is a <see cref="ZeppelinReplica"/>
     /// started where it stands, and its follower and steer law no longer run. A zeppelin is named
     /// by its index in placement order, which both ends build from the same records. Idempotent.
@@ -635,46 +671,66 @@ public sealed partial class ZeppelinRuntime : Node
         }
     }
 
-    /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
-    /// weapon without the flag cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
+    /// <summary>The gasbag routing gate (<c>ProjectilePool.WorldDamageGate</c>): a weapon below the
+    /// hull's armor grade (<see cref="ZeppelinDamage.MayDamageGasbag"/>) cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
     /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
-    /// effect and sound still play, only the damage is refused.</summary>
+    /// effect and sound still play, only the damage is refused. A player's round that passes turns a hull <see cref="TurnOnFire"/> names.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
-        // A neutral round owns no side, so no hull is its own.
-        bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Shielded)))
+        bool passes = Passes();
+        if (passes && team == AimAssist.PlayerTeam && _turnOnFire.Count > 0 && _runtime?.Destructibles.Resolve(struck) is { } hit
+            && _live.Find(z => _turnOnFire.ContainsKey(z.Def.Node) && OnHull(z, hit)) is { } struckHull
+            && _turnOnFire.Remove(struckHull.Def.Node, out int turned))
         {
-            return true;
+            SetTeam(struckHull.Def.Node, turned);
+            WakeTurrets(struckHull.Def.Node, "a player's fire");
+            SetCannonsEngaged(struckHull.Def.Node, true, "a player's fire");
         }
-        if (_runtime.Destructibles.Resolve(struck) is not { } inst)
-        {
-            return true;
-        }
-        foreach (var zep in _live)
-        {
-            if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
-            {
-                if (_gateLogged < 8)
-                {
-                    _gateLogged++;
-                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
-                }
-                return false;
-            }
 
-            if (!ZeppelinDamage.MayDamageGasbag(weapon) && zep.GasbagInstances.Contains(inst))
+        return passes;
+
+        bool Passes()
+        {
+            // A neutral round owns no side, so no hull is its own.
+            bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
+            if (_runtime == null || (!friendly && _live.TrueForAll(z => ZeppelinDamage.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
             {
-                if (_gateLogged < 8)
-                {
-                    _gateLogged++;
-                    Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, no DAMAGES_ZEPPELIN");
-                }
-                return false;
+                return true;
             }
+            if (_runtime.Destructibles.Resolve(struck) is not { } inst)
+            {
+                return true;
+            }
+            foreach (var zep in _live)
+            {
+                if ((zep.Shielded || (friendly && zep.Team == team)) && OnHull(zep, inst))
+                {
+                    if (_gateLogged < 8)
+                    {
+                        _gateLogged++;
+                        Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Shielded ? "it has surrendered" : "its own side")}");
+                    }
+                    return false;
+                }
+
+                if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
+                {
+                    zep.ArmorBlocked++;
+                    if (_gateLogged < 8)
+                    {
+                        _gateLogged++;
+                        Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {ZeppelinDamage.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
+                    }
+                    return false;
+                }
+            }
+            return true;
         }
-        return true;
     }
+
+    /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the
+    /// first damage a player's round deals it. That wakes its guns and engages its broadside.</summary>
+    public void TurnOnFire(string node, int team) => _turnOnFire[node] = team;
 
     /// <summary>The same gate for a COLLISION (<c>AnimRuntime.CollideDamageGate</c>): a ram cannot
     /// damage a gasbag, and every other zeppelin part passes.
@@ -715,6 +771,8 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
+            foreach (var bag in zep.GasbagInstances)
+                ZeppelinRigger.Sag(bag, zep.Sags);
             if (zep.Dormant || zep.Held)
             {
                 // Placed, not stepped: either waiting on the mission script's WAKEUP_ENEMIES (the
@@ -785,6 +843,14 @@ public sealed partial class ZeppelinRuntime : Node
                         float sunk = MathF.Max(middle - at.Y, MathF.Max(stern - (at.Y - (MathF.Sin(pitch) * SinkReach)), nose - (at.Y + (MathF.Sin(pitch) * SinkReach)))) + keel;
                         zep.Grounded = sunk >= 0f;
                         at.Y += MathF.Max(0f, sunk);
+                        if (zep.Grounded && _runtime?.Sounds is { } sounds)
+                        {
+                            bool sea = WaterUnder?.Invoke(at) == true;
+                            if (sea || sounds.AddShipped(CrashSound, CrashFile, FallSound))
+                            {
+                                sounds.PlayOneShot(sea ? SplashSound : CrashSound, at, Random.Shared, host: zep.Host);
+                            }
+                        }
                     }
                     else
                     {
@@ -812,6 +878,12 @@ public sealed partial class ZeppelinRuntime : Node
                 {
                     // No world to rest on (a build with no ground probe): the wreck is switched off.
                     AnimRuntime.SetSubtreeActive(zep.Host, false);
+                }
+
+                if (zep.Fall != null && (zep.Grounded || zep.SinkTime >= SinkSeconds))
+                {
+                    _runtime?.Sounds?.SetActive(zep.Fall, false);
+                    zep.Fall = null;
                 }
 
                 zep.Motion.Follow(at, zep.Motion.YawRad, pitch, speed);
@@ -1107,6 +1179,28 @@ public sealed partial class ZeppelinRuntime : Node
         return null;
     }
 
+    // Stamps each hull's armor on its part pools and guns and marks its engines. A gun that cannot pierce a hull's
+    // gas bags aims at those parts instead (TurretController.ArmoredPartTerm). Once, after every pool and gun exists.
+    private void MarkArmor(TurretEmplacementRuntime turrets)
+    {
+        if (_runtime == null)
+            return;
+        foreach (var zep in _live)
+        {
+            foreach (var inst in _runtime.Destructibles.All)
+            {
+                if (zep.Host.IsAncestorOf(inst.DamageNode))
+                    (inst.HullArmor, inst.HullEngine) = (zep.Def.ArmorGrade, zep.EngineZones.ContainsValue(inst));
+            }
+
+            foreach (var gun in turrets.Emplacements)
+            {
+                if (zep.Host.IsAncestorOf(gun.PitchNode))
+                    gun.HullArmor = zep.Def.ArmorGrade;
+            }
+        }
+    }
+
     // Builds one zeppelin's zone pools: gasbags (record hp where authored), engines (def
     // pools), cannon_health cannons (record hp 200 over/instead of the def pool).
     private void WireZones(LiveZeppelin zep, AnimRuntime runtime)
@@ -1216,7 +1310,7 @@ public sealed partial class ZeppelinRuntime : Node
         _runtime?.SetSubtreeOpacity(zep.Host, dormant ? 0f : 1f);
     }
 
-    // A dead gas bag of a hull of our own takes its section's engines and dorsal turrets with it.
+    // A dead gas bag of a hull of our own takes its section's engines, broadside guns and dorsal turrets with it.
     // An original gas bag's destruction script does the same. A part belongs to the bag nearest it along the hull.
     private void DoomSection(LiveZeppelin zep, DestructibleRegistry.Instance bag)
     {
@@ -1229,9 +1323,12 @@ public sealed partial class ZeppelinRuntime : Node
         float Along(DestructibleRegistry.Instance inst) => (toHull * inst.Centre).Z;
         foreach (var part in _runtime.Destructibles.All)
         {
-            // A turret under the hull hangs on the gallery, which does not burn, so it is spared.
-            bool burns = zep.EngineZones.ContainsValue(part) || (toHull * part.Centre).Y > 0f;
-            if (burns && ZoneIsAlive(part) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
+            // A turret under the keel hangs on the gallery, which does not burn, so it is spared.
+            // A gun already shot dead still leaves its casemate for the bag to take.
+            bool cannon = zep.IsCannon(part);
+            var at = toHull * part.Centre;
+            bool burns = cannon || zep.EngineZones.ContainsValue(part) || at.Y > 0f || Mathf.Abs(at.X) > OffKeel;
+            if (burns && (cannon || ZoneIsAlive(part)) && !zep.GasbagInstances.Contains(part) && OnHull(zep, part)
                 && zep.GasbagInstances.MinBy(b => Mathf.Abs(Along(b) - Along(part))) == bag)
             {
                 zep.Doomed.Add((SectionDelay, part, bag.LastShooter));
@@ -1303,7 +1400,18 @@ public sealed partial class ZeppelinRuntime : Node
             zep.Doomed.RemoveAt(i);
             if (ZoneIsAlive(part))
             {
-                _runtime?.DamageAt(part.DamageNode, part.MaxHealth, shooter);
+                // Past the pool, since a broadside gun dies only below zero.
+                _runtime?.DamageAt(part.DamageNode, part.MaxHealth + 1f, shooter);
+            }
+
+            // The gun's casemate and its port's door stood on the burnt canvas.
+            if (zep.IsCannon(part))
+            {
+                foreach (string mount in new[] { "_case", "_door" })
+                {
+                    if (zep.Host.FindChild(AnimRuntime.NameOf(part.DamageNode) + mount, recursive: true, owned: false) is Node3D node)
+                        AnimRuntime.SetSubtreeActive(node, false);
+                }
             }
         }
     }
@@ -1322,6 +1430,13 @@ public sealed partial class ZeppelinRuntime : Node
         {
             zep.Motion.AliveEngines = engines;
             Log.Info("flight", $"zep: '{zep.Def.Node}' engines {engines}/{zep.Motion.TotalEngines}, max speed now {zep.Motion.EffectiveMaxSpeed:0.#} m/s");
+            foreach (var turret in _runtime?.Destructibles.All.Where(p => p.Anchor.HasMeta(EngineMeta) && ZoneIsAlive(p) && OnHull(zep, p)) ?? Enumerable.Empty<DestructibleRegistry.Instance>())
+            {
+                if (zep.EngineZones.GetValueOrDefault(turret.Anchor.GetMeta(EngineMeta).AsString()) is { Status: DestructibleRegistry.State.Destroyed } nacelle)
+                {
+                    zep.Doomed.Add((SectionDelay, turret, nacelle.LastShooter));
+                }
+            }
         }
 
         // ⚠ Gated on the hull, and on the record's own engine count, not
@@ -1403,6 +1518,12 @@ public sealed partial class ZeppelinRuntime : Node
             }
         }
         Log.Info("flight", $"zep: '{zep.Def.Node}' ships no prerequisite-gated hull death def, kill recorded without choreography");
+        if (zep.Def.SinkKeel != null && _runtime.Sounds is { } sounds && sounds.Create(FallSound, loop: true) is { } fall)
+        {
+            sounds.Attach(fall, zep.Host);
+            sounds.SetActive(fall, true);
+            zep.Fall = fall;
+        }
     }
 
     private sealed class LiveZeppelin
@@ -1451,7 +1572,7 @@ public sealed partial class ZeppelinRuntime : Node
         // The shed pieces in the air: each with its velocity, its tumble axis and its seconds aloft.
         public List<(Node3D Piece, Vector3 Velocity, Vector3 Axis, float Life)> Falling { get; } = new();
 
-        // Parts a dead gas bag takes with it, each with the seconds it has left (DoomSection).
+        // Parts a dead gas bag or engine takes with it, each with the seconds it has left.
         public List<(float Left, DestructibleRegistry.Instance Part, int Shooter)> Doomed { get; } = new();
 
         // The sinking hull's keel has met the ground at one point, and then it lies along the ground.
@@ -1461,6 +1582,9 @@ public sealed partial class ZeppelinRuntime : Node
         public float Roll { get; set; }
 
         public bool Rested { get; set; }
+
+        // The falling hull's sound (FallSound), until the fall ends.
+        public object? Fall { get; set; }
 
         public ZeppelinDamage? Damage { get; set; }
 
@@ -1484,6 +1608,9 @@ public sealed partial class ZeppelinRuntime : Node
         // A surrendered hull refuses every hit until it is boarded (Unshield).
         public bool Shielded { get; set; }
 
+        /// <summary>Rounds its gas bags' armor grade stopped; the duel table reports it.</summary>
+        public int ArmorBlocked { get; set; }
+
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =
             new(StringComparer.OrdinalIgnoreCase);
@@ -1496,6 +1623,9 @@ public sealed partial class ZeppelinRuntime : Node
         public float SealRate { get; set; }
 
         public float SealDelay { get; set; }
+
+        /// <summary>Each class gas bag's sag stage shown and its own canvas materials (<see cref="ZeppelinRigger.Sag"/>).</summary>
+        public Dictionary<DestructibleRegistry.Instance, (int Stage, List<ShaderMaterial> Canvas)> Sags { get; } = new();
 
         /// <summary>Each sealing bag's hp at the last step and its seconds since the last hit.</summary>
         public Dictionary<DestructibleRegistry.Instance, (float Health, float Quiet)> Seals { get; } = new();
@@ -1515,6 +1645,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// <summary>The F19 broadside machine; null until <c>WireCannons</c>, or for a record
         /// without cannons.</summary>
         public ZeppelinBroadside? Broadside { get; set; }
+
+        /// <summary>The weapon this hull's broadside rounds carry: <c>wep_28</c>, at the record's damage factor.</summary>
+        public WeaponDef? BroadsideWeapon { get; set; }
 
         /// <summary>Cannon node name → its world node (the muzzle). Unresolved cannons are
         /// absent and out of the broadside.</summary>
@@ -1547,6 +1680,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// ⚠ Never the pool alone: a script that burns a gasbag switches the node off with no
         /// damage at all, and the hull then flies its net through its own crash.</summary>
         public Func<string, bool> ZoneAlive { get; }
+
+        /// <summary>Whether <paramref name="part"/> is one of the hull's broadside guns.</summary>
+        public bool IsCannon(DestructibleRegistry.Instance part) => CannonZones.Exists(c => c.Instance == part);
 
         private static bool StateActive(Node3D? node) =>
             node == null || !GodotObject.IsInstanceValid(node) || node.Visible;

@@ -198,6 +198,12 @@ Bytes 0, 1 and 2 are red, green and blue. Byte 3 is the blend amount consumed by
 loader, not the returned texture's alpha channel. The compositing rule is in
 [Compositing a skin](../org/paint.md#compositing-a-skin).
 
+### Writing one
+
+`PaintBitmap.ToBytes` writes a `.BM` that `PaintBitmap.Load` reads back byte for byte. It always writes all four parts, an
+empty overlay for a skin without artwork. CSVM writes them only into a paint job's export
+([paint-jobs.md](paint-jobs.md#exported-files)). Whether the original game loads one was not tried.
+
 ## Known limits
 
 - **Slot order.** File order **is** `paint_color1..3`. Rendering the
@@ -207,8 +213,13 @@ loader, not the returned texture's alpha channel. The compositing rule is in
   them. See [paint.md](paint.md) "Slot order, confirmed".
 - **`BROADWAY` and `ITSTAXI`** are pattern folders with no matching `paint_pattern` in
   `vehicle.json`, probably story/cutscene liveries.
-- **The three dimension mismatches** (of 173) between `.BM` header and `texture.zbd` were not
-  chased; likely UI-only variants.
+- **The three dimension mismatches** (of 173) are all `FORTUNE` skins smaller than their texture:
+  `BRI_WINGCENTER` and `BRI_WINGCTRBTM` are 64x64 over 128x128, `FUR_FUSALAGE1` is 256x64 over
+  256x128. The `.BM`s other patterns ship for these skins match their textures. Why these three are
+  smaller is not known.
+- **No `.BM` paints a texture with transparency.** Every chapter texture a shipped `.BM` is named for
+  (the Devastator's fuselage sides through their alias) has alpha class `None` and no alpha channel,
+  in all eight chapters.
 - **Three skins prefer unflipped rows.** `fir_engine` (0.95 vs 0.68), `dev_spinner` (0.99 vs
   0.83) and `bri_reartop` (0.57 vs 0.43) score higher unflipped in the row-order test above,
   against 24 that prefer flipped. All three are engine/spinner parts whose textures are close

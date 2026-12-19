@@ -50,7 +50,6 @@ internal sealed class Site
     // A cargo zeppelin's side crane and its hook, boarded on a raid. Every world's cargo hulls carry the same rig.
     private const string Crane = "zcrane";
     private const string CraneHook = "zcrane_hook";
-    private const string HookPoint = "hookpoint";
     private const string StoryPods = "brokenzep";
 
     // C4/M03's docking on that crane (docs/career-mode.md): cg_hookup_player hooks the plane and runs
@@ -107,6 +106,9 @@ internal sealed class Site
     // B11: the transport's crane hook a raid boards on, null where the hull has none, and the docking
     // film the boarding plays, null outside it. The capture counts only once the film lets the plane go.
     // #433: a hull without the crane is boarded at its cargo bay.
+    // The hook in use is the one boarded, else the first.
+    private ZeppelinHooks? _hooks;
+    private HullHook? _hook;
     private Node3D? _hookpoint;
     private Node3D? _bay;
     private DockingRun? _docking;
@@ -192,9 +194,13 @@ internal sealed class Site
     internal Node3D? DockNode => Dock;
 
     /// <summary>The frame <see cref="Boarding.Approach"/> hangs in: <c>cg_manual_hook</c>'s place on the crane, else the dock's own.</summary>
-    internal Transform3D? ApproachFrame => _hookpoint != null
-        ? _hookpoint.GlobalTransform * new Transform3D(Basis.Identity, Boarding.HookToApproach)
-        : Dock?.GlobalTransform;
+    internal Transform3D? ApproachFrame => _hooks != null && _hook != null ? _hooks.Frame(_hook) : Dock?.GlobalTransform;
+
+    /// <summary>The prize's hooks and their motion, null where it has none. Read by the suites.</summary>
+    internal ZeppelinHooks? Hooks => _hooks;
+
+    /// <summary>The hook the prize is boarded on, else its first. Read by the suites.</summary>
+    internal HullHook? Hook => _hook;
 
     /// <summary>Opens the docking film's episode on the session's cutscene host, true when it did. It takes the
     /// view and the plane out of flight with no skip, since cg_hookup_player raises no code 20. Unset, the docking plays unfilmed.</summary>
@@ -222,9 +228,11 @@ internal sealed class Site
     private bool TrainRunning => (ClientTrain ?? EnemyTrain) != null && TrainState?.Invoke() is { Arrived: false, Stopped: false } && _director.Ending == null;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
-    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
+    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius. A town's street lamp
+    /// standing near a works is never one.</summary>
     internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
-        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && !root.Contains("_lamp_", StringComparison.Ordinal)
+        && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
 
     /// <summary>The zeppelin runtime holding <paramref name="hull"/>: the one OppositionStage adds beside the world under its own name.</summary>
     internal static ZeppelinRuntime? RuntimeOf(Node3D hull)
@@ -455,26 +463,22 @@ internal sealed class Site
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
-    // A base defence's hull (zeppelin-travel decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
-    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp and sealing.
+    // A base defence's hull (zeppelin-travel decision 20, A4's factors): its turrets awake, its broadside stowed, since raiders
+    // are planes. The gunner sets the turrets' scatter, the gun deck their rate and the gas cells the gas bags' hp and sealing.
     internal void ArmDefence(Node3D hull)
     {
         FindHulls(hull);
         if (Zeppelins == null || _director.GangHull == null)
         {
-            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its broadside and cannot be lost to the hull");
+            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its turrets and cannot be lost to the hull");
             return;
         }
 
         var tunes = CareerTunes.Default;
         var defence = _session.World.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
-        Zeppelins.BroadsideOnHostiles = true;
-        Zeppelins.BroadsideInaccuracyDeg = CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes);
-        var broadside = Zeppelins.BroadsideOf(_director.GangHull.Node);
-        if (broadside != null)
-        {
-            broadside.FireDelaySeconds = CareerSorties.BroadsideDelay(broadside.FireDelaySeconds, defence.GunDeckFactor);
-        }
+        float scatter = CareerSorties.GunnerScatter(defence.GunnerSkill, tunes);
+        Zeppelins.WakeTurrets(_director.GangHull.Node, "the base defence");
+        int guns = Zeppelins.CrewTurrets(_director.GangHull.Node, (float)defence.GunDeckFactor, scatter);
 
         int bags = Zeppelins.ScaleGasbags(_director.GangHull.Node, (float)defence.GasCellsHullFactor);
         if (defence.GasCellsSealRate > 0)
@@ -482,11 +486,10 @@ internal sealed class Site
             Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
         }
 
-        bool engaged = Zeppelins.SetCannonsEngaged(_director.GangHull.Node, true, "the base defence");
-        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on every team hostile to its own, gunner skill {defence.GunnerSkill} scatter {Zeppelins.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
+        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
-    // B16: the client's own broadside, where its record has one, on every hostile team at the record's scatter.
+    // B16: the client's own turrets, where its hull has any, on every hostile team.
     internal void ArmClient(Node3D hull)
     {
         FindHulls(hull);
@@ -498,10 +501,9 @@ internal sealed class Site
 
         // C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.ClientHull.Node);
-        Zeppelins.BroadsideOnHostiles = true;
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
-        bool engaged = Zeppelins.SetCannonsEngaged(_director.ClientHull.Node, true, "the " + job);
-        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? "its broadside engaged on every team hostile to its own" : "no broadside")}, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
+        int guns = Zeppelins.WakeTurrets(_director.ClientHull.Node, "the " + job);
+        Log.Info("core", $"career: {job}, the client's {_director.ClientHull.Node}{(woken ? " woken" : "")}, {guns} gun(s) woken, lost below {_director.ClientHull.NumHealthyRequired} of {_director.ClientHull.Healthy.Count} gas bags");
     }
 
     // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective
@@ -568,7 +570,9 @@ internal sealed class Site
         }
 
         _target = hull;
-        _hookpoint = world.FindNodes(HookPoint, hull).FirstOrDefault();
+        _hooks = ZeppelinHooks.Of(hull, world, Zeppelins);
+        _hook = _hooks?.All[0];
+        _hookpoint = _hook?.Point;
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
         PrizeEngines = _director.EnemyHull is { } def ? Zeppelins.PooledEngines(def.Node) : null;
     }
@@ -654,22 +658,29 @@ internal sealed class Site
 
     /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under
     /// each seated plane of <paramref name="gang"/> in play. One over it for more than <see cref="CareerTunes.SmuggleGrace"/> in a row raises an
-    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.</summary>
+    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.
+    /// A co-op guest watches its own planes for their warning alone, its host raising the alerts.</summary>
     internal FlightController? StepCeiling(float dt, IEnumerable<FlightController> gang)
     {
         var tunes = _director.Tunes;
         FlightController? alerter = null;
-        foreach (var plane in gang.Where(a => a.InPlay))
+        // A plane launched again gets its launch grace again.
+        foreach (var gone in _watches.Keys.Where(p => !p.InPlay || _director.Mooring.Hangs(p)).ToList())
+        {
+            _watches.Remove(gone);
+        }
+
+        foreach (var plane in gang.Where(a => a.InPlay && !_director.Mooring.Hangs(a)))
         {
             var at = plane.WorldPosition;
             // ponytail: "below the crests" on a generated world is this ground-relative ceiling; a crest height read across the valley is the upgrade.
             bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
             if (!_watches.TryGetValue(plane, out var watch))
             {
-                _watches[plane] = watch = new CeilingWatch();
+                _watches[plane] = watch = new CeilingWatch(tunes.SmuggleLaunchGrace);
             }
 
-            if (watch.Step(over, dt, tunes.SmuggleGrace))
+            if (watch.Step(over, dt, tunes.SmuggleGrace) && !_director.Replicated)
             {
                 Alerts++;
                 alerter = plane;
@@ -679,6 +690,9 @@ internal sealed class Site
 
         return alerter;
     }
+
+    /// <summary>Whether <paramref name="plane"/> is over a smuggling run's ceiling with its grace running out.</summary>
+    internal bool AlertNears(FlightController plane) => _watches.TryGetValue(plane, out var watch) && watch.Counting;
 
     /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
     internal void MarkWaypoint(IReadOnlyList<PlayerRig> rigs)
@@ -739,8 +753,17 @@ internal sealed class Site
 
         MarkBoarding(rigs);
 
+        // Each crane swings out while a plane is on its hook's approach, and a plane boards only on a hook standing out.
+        var planes = rigs.Select(r => r.Controller).OfType<FlightController>().Where(p => p.InPlay).ToList();
+        var hooks = _hooks?.All ?? Array.Empty<HullHook>();
+        foreach (var hook in hooks)
+            _hooks!.Swing(hook, planes.Any(p => _hooks.OnApproach(hook, p.WorldPosition)));
+        var frames = hooks.Where(h => _hooks!.Ready(h)).Select(h => (Hook: (HullHook?)h, Frame: _hooks!.Frame(h))).ToList();
+        if (_hooks == null)
+            frames.Add((null, ApproachFrame!.Value));
+
         // The speed band shows only as a refusal, once each time a plane comes onto the approach too fast.
-        bool fast = rigs.Any(r => r.Controller is { InPlay: true } p && Boarding.TooFast(ApproachFrame!.Value, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()));
+        bool fast = planes.Any(p => frames.Any(f => Boarding.TooFast(f.Frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length())));
         if (fast && !_tooFast)
         {
             _post(Lines.Text("career_flight.too_fast_to_board"));
@@ -750,13 +773,16 @@ internal sealed class Site
         foreach (var rig in rigs)
         {
             if (rig.Controller is { InPlay: true } plane
-                && Boarding.Boards(_surrendered, ApproachFrame!.Value, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length()))
+                && frames.FindIndex(f => Boarding.Boards(_surrendered, f.Frame, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length())) is >= 0 and var boarded)
             {
+                _hook = frames[boarded].Hook ?? _hook;
+                _hookpoint = _hook?.Point ?? _hookpoint;
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
                 _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
                 _docking = _hookpoint != null ? DockingRun.Start(this, plane) : null;
                 if (_docking != null)
                 {
+                    _hooks?.Hang(true);
                     _director.SendDocking(rig.Index);
                 }
                 else
@@ -776,7 +802,15 @@ internal sealed class Site
     internal bool FollowDocking(FlightController copy)
     {
         EndDocking();
+
+        // The host boards on the hook nearest its plane. Its word has swung a guest's crane out already; one that missed the
+        // word, having built after it, stands out at once.
+        _hook = _hooks?.All.MinBy(h => _hooks.Frame(h).Origin.DistanceSquaredTo(copy.WorldPosition)) ?? _hook;
+        _hookpoint = _hook?.Point ?? _hookpoint;
+        if (_hook != null)
+            _hooks!.Swing(_hook, true, atOnce: true);
         _docking = _hookpoint != null ? DockingRun.Start(this, copy) : null;
+        _hooks?.Hang(_docking != null);
         return _docking != null;
     }
 
@@ -791,6 +825,9 @@ internal sealed class Site
 
         _docking.Release();
         _docking = null;
+        if (_hook != null)
+            _hooks!.Swing(_hook, false);
+        _hooks?.Hang(false);
         if (_director.EnemyHull is { } prize)
         {
             Zeppelins?.Unshield(prize.Node);
@@ -823,8 +860,8 @@ internal sealed class Site
         Log.Info("core", $"career: team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s) and {ClientTrain?.Cars.Count ?? 0} train car(s)");
     }
 
-    /// <summary>An assault's broadside opens once a gang plane among <paramref name="gang"/> is within the target's
-    /// <c>cannon_fire_range</c>, unless it has struck its colours.</summary>
+    /// <summary>An assault's broadside runs out once a gang plane among <paramref name="gang"/> is within the target's
+    /// <c>cannon_fire_range</c>, unless it has struck its colours. The guns can be shot then.</summary>
     internal void StepBroadside(IEnumerable<FlightController> gang)
     {
         if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))
@@ -1127,19 +1164,29 @@ internal sealed class Site
 
     /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
     /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a
-    /// moored hull's trapeze or the start's floor can stand over the ceiling.</summary>
-    internal sealed class CeilingWatch
+    /// moored hull's trapeze or the start's floor can stand over the ceiling. Its first <paramref name="launchGrace"/> seconds count nothing.</summary>
+    internal sealed class CeilingWatch(float launchGrace)
     {
+        private float _launch = launchGrace;
         private float _over;
         private bool _raised;
         private bool _armed;
 
+        /// <summary>Whether the grace is running out towards an alert.</summary>
+        internal bool Counting => _armed && !_raised && _over > 0f;
+
         /// <summary>One step of <paramref name="dt"/> seconds, <paramref name="over"/> the ceiling or not; true on the step an alert is raised.</summary>
         internal bool Step(bool over, float dt, float grace)
         {
+            _launch -= dt;
             if (!over)
             {
                 (_over, _raised, _armed) = (0f, false, true);
+                return false;
+            }
+
+            if (_launch > 0f)
+            {
                 return false;
             }
 
@@ -1185,6 +1232,10 @@ internal sealed class Site
         private Mech3.Anim.ScriptPlayback? _unhook;
         private float _t;
 
+        // Our own hull's let-go: where the plane fell from under the hook, and the velocity its fall has reached.
+        private Vector3? _dropFrom;
+        private Vector3 _dropVelocity;
+
         // The film's episode, and camera1 on cghookupcam1 for the ride and cgunhookcam1 for the release. Null unfilmed.
         private Action? _endFilm;
         private Node3D? _camera;
@@ -1203,14 +1254,14 @@ internal sealed class Site
         }
 
         // The film's length: the ride on the hook, then the release.
-        public float Seconds => _ride != null && _leave != null ? _ride.Duration + _leave.Duration : PanSeconds;
+        public float Seconds => _ride != null && _leave != null ? _ride.Duration + _leave.Duration : PanSeconds + ZeppelinHooks.DropSeconds;
 
         // The film started on plane, or null where the world or the install lacks it, so the boarding takes no time.
         public static DockingRun? Start(Site site, FlightController plane)
         {
             // C4/M03's film rides its own crane into its own hull and films it from that hull's bay. On ours the plane
             // flies the start of the film's ride, watched from astern, and the shot cuts before the ride enters the hull.
-            if (site._world is { } ours && site._target is { } own && own.Name == CargoHull.Node)
+            if (site._world is { } ours && site._target is { } own && site._hook?.Crane != null)
             {
                 var start = new Transform3D(plane.GlobalBasis.Orthonormalized(), plane.GlobalPosition);
                 var held = new Node3D { Name = DockingCarriage };
@@ -1261,8 +1312,8 @@ internal sealed class Site
             var hookup = new List<Mech3.Anim.ScriptPlayback> { new(world, carriage, ride) };
             foreach (var (node, name) in new[] { (crane, Crane), (hook, CraneHook) })
             {
-                // Our own hull's crane is a fixed arm, which the film's crane poses do not fit.
-                if (site._target?.Name != CargoHull.Node && Script(DockingCrane, name) is { } script)
+                // A class's crane moves on its own hook's approach, which the film's crane poses do not fit.
+                if (!ZeppelinCatalogue.Shipped.Classes.ContainsKey(site._target?.Name ?? string.Empty) && Script(DockingCrane, name) is { } script)
                 {
                     hookup.Add(new(world, node, script));
                 }
@@ -1299,6 +1350,20 @@ internal sealed class Site
         public bool Step(float dt)
         {
             _t += dt;
+            if (_pan != null && _t >= PanSeconds)
+            {
+                // Our own hull's crane lets go under its hook, and the plane falls clear before it flies on.
+                if (_dropFrom == null)
+                {
+                    Cut();
+                    _dropFrom = _carriage.GlobalPosition;
+                }
+
+                (_carriage.GlobalPosition, _dropVelocity) = ZeppelinHooks.Drop(_dropFrom.Value, -_carriage.GlobalBasis.Z * _speed, _t - PanSeconds);
+                Place();
+                return _t >= Seconds;
+            }
+
             if (_pan != null || _ride == null || _leave == null)
             {
                 foreach (var playback in _hookup)
@@ -1316,7 +1381,7 @@ internal sealed class Site
                     _camera.GlobalTransform = Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up);
                 }
 
-                return _t >= PanSeconds;
+                return false;
             }
 
             if (_t < _ride.Duration)
@@ -1347,24 +1412,30 @@ internal sealed class Site
         // host's restore hands the plane back the pose it held as the film began.
         public void Release()
         {
+            if (_pan != null && _dropFrom == null)
+                Cut();
             _endFilm?.Invoke();
             _endFilm = null;
-            if (_pan != null)
-            {
-                // The cut hands the plane back under the hook on the heading it hooked on with, as if the crane let go.
-                var back = _pan.GlobalTransform * _left;
-                _carriage.GlobalTransform = _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * HangDrop));
-                Mooring.SwingHook(_world, false);
-            }
 
             // The host's restore frees the plane at the film's first pose, so our own hull's cut places it again.
             if (_plane.Held || (_pan != null && !_plane.RemoteOwned))
             {
                 Place();
-                _plane.ReleaseHeld(-_carriage.GlobalBasis.Z * _speed);
+                _plane.ReleaseHeld(_dropFrom != null ? _dropVelocity : -_carriage.GlobalBasis.Z * _speed);
             }
 
             _carriage.QueueFree();
+        }
+
+        // Our own hull's cut: the episode ends and hands the plane back under the hook on the heading it hooked on with.
+        private void Cut()
+        {
+            _endFilm?.Invoke();
+            _endFilm = null;
+            _plane.Held = !_plane.RemoteOwned;
+            var back = _pan!.GlobalTransform * _left;
+            _carriage.GlobalTransform = _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * HangDrop));
+            Mooring.SwingHook(_world, false);
         }
 
         private void Place()

@@ -426,9 +426,9 @@ public sealed class CareerState
 
         // C23: what the sortie moves, read back before the days pass for the debrief.
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
-        // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
+        // The weather's or rolled night's share of the base fee is added as the board showed it (ContractModifiers.Fee).
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
-        int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
+        int weather = result.WeatherFlown || result.NightFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
         if (contract.Tip)
         {

@@ -85,6 +85,10 @@ $MemHistoryDepth = 20
 # changes between them, so its estimate reads only its latest peaks: older ones describe a catalog
 # that no longer exists and would hold every other shard back behind it.
 $MemEstimateDepth = @{ "engine-shard" = 3 }
+# probe and perf lump light and heavy launches under one kind, so a short run of heavy ones would
+# set every launch's reservation for 20 launches. Their estimate is the 75th percentile (nearest
+# rank) instead of the highest; a heavier launch rarer than one in four is under-reserved.
+$MemEstimatePercentile = @{ "probe" = 0.75; "perf" = 0.75 }
 # A full shard's peaks vary by a few percent across runs, so a wider margin only reserves memory
 # no launch ever touches.
 $MemEstimateMargin = 1.10
@@ -178,7 +182,8 @@ function Read-MemHistory {
 <#
 .SYNOPSIS
 The estimate per kind in GB: the highest of the kind's last 20 recorded peaks (its
-$MemEstimateDepth, where it has one) plus 10 percent, never below the kind's seed.
+$MemEstimateDepth, where it has one; its $MemEstimatePercentile, where it has one) plus 10
+percent, never below the kind's seed.
 #>
 function Get-MemEstimates {
     param([hashtable]$History = (Read-MemHistory))
@@ -190,7 +195,12 @@ function Get-MemEstimates {
             $peaks = $peaks[($peaks.Count - $MemEstimateDepth[$kind])..($peaks.Count - 1)]
         }
         if ($peaks.Count -gt 0) {
-            $learned = [math]::Round(($peaks | Measure-Object -Maximum).Maximum * $MemEstimateMargin, 2)
+            $top = ($peaks | Measure-Object -Maximum).Maximum
+            if ($MemEstimatePercentile.Contains($kind)) {
+                $sorted = @($peaks | Sort-Object)
+                $top = $sorted[[int][math]::Ceiling($MemEstimatePercentile[$kind] * $sorted.Count) - 1]
+            }
+            $learned = [math]::Round($top * $MemEstimateMargin, 2)
             $est[$kind] = if ($MemSeedGB.Contains($kind)) { [math]::Max($learned, [double]$MemSeedGB[$kind]) } else { $learned }
         }
     }

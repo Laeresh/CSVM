@@ -67,6 +67,9 @@ public sealed class CareerDirector
     /// no campaign script runs.</summary>
     public const string HostMission = "IA1";
 
+    /// <summary>The prefix of the gang's class hull's node, ahead of its class's name.</summary>
+    public const string GangNodePrefix = "gang_";
+
     /// <summary>Seconds the captain flies on after the ending, Instant Action's own hold. Nothing
     /// flown in them reaches the result.</summary>
     public const float FlyOutSeconds = InstantActionRuntime.WrapupHoldS;
@@ -131,6 +134,7 @@ public sealed class CareerDirector
 
     // B12: whether a smuggling run's last minute has been posted.
     private bool _lastMinute;
+    private bool _ceilingWarned;
 
     // Whether the way out is selected for the captain.
     private bool _exitMarked;
@@ -151,6 +155,8 @@ public sealed class CareerDirector
 
     // The gang hull's lowest collision point, which every guest's slot stands below.
     private float _hullFloor = float.PositiveInfinity;
+
+    private float? _sight;
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -184,6 +190,10 @@ public sealed class CareerDirector
     /// <summary>The record a near sortie builds the gang's zeppelin from, its mooring's own
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
     public ZeppelinDef? GangHull { get; private init; }
+
+    /// <summary>The class the gang's hull is built as (<see cref="CareerSortieSpec.ZeppelinClass"/>), on its record's seat and
+    /// route under <see cref="GangNodePrefix"/> and the class's name. Null where the spec names none and the mooring's own hull flies.</summary>
+    public ZeppelinClass? GangClass { get; private init; }
 
     /// <summary>The record a client defence or an escort builds the client's hull from (<see cref="MissionSpec.Client"/>),
     /// its survivor threshold <see cref="CareerSorties.ClientRequired"/>'s. Null on every other job or an unread record.</summary>
@@ -225,9 +235,14 @@ public sealed class CareerDirector
                     Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
+            hulls.AddRange(TrafficHulls.Select(t => t.Hull));
             return hulls;
         }
     }
+
+    /// <summary>The sortie's neutral traffic, built after the job's hulls on routes none of them flies. Empty in a co-op
+    /// sortie and under <c>--det</c> without <c>--traffic</c>.</summary>
+    public IReadOnlyList<TrafficHull> TrafficHulls { get; private init; } = Array.Empty<TrafficHull>();
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
@@ -319,6 +334,9 @@ public sealed class CareerDirector
 
     /// <summary>The career's tunes as far as the flight reads them (<see cref="TunesOf"/>).</summary>
     internal CareerTunes Tunes { get; }
+
+    /// <summary>The sortie's <see cref="SightOf"/>, read once its actors spawn; the unit tests' directors never read it.</summary>
+    internal float Sight => _sight ??= SightOf(_session);
 
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
@@ -427,8 +445,10 @@ public sealed class CareerDirector
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
+        ZeppelinClass? gangClass = null;
         ZeppelinDef? client = null;
         ZeppelinDef? enemy = null;
+        IReadOnlyList<TrafficHull> traffic = Array.Empty<TrafficHull>();
         GeneratedWorld.Grid? grid = null;
         try
         {
@@ -446,15 +466,21 @@ public sealed class CareerDirector
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
+                // A prefix of its own, so a job's hull of the same class never shares the gang's node name.
+                if (hull != null && spec.World.CareerSortie?.ZeppelinClass is { } gangName && ZeppelinCatalogue.Shipped.Classes.TryGetValue(gangName, out var cls))
+                {
+                    gangClass = cls;
+                    hull = ZeppelinRigger.Record(cls, hull) with { Node = GangNodePrefix + cls.Name };
+                }
+
                 Log.Info("core", $"career: near the {world} mooring, the gang's {moored.Node} from {moored.Mission} at ({moored.Position.X:0},{moored.Position.Y:0},{moored.Position.Z:0}){(hull == null ? ", but its record cannot be read: no zeppelin" : "")}");
             }
 
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
-                // A client with no hull of its world's own flies ours on the fallback's route, in its employer's colours.
-                if (client != null && guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase))
-                    client = CargoHull.Record(client);
+                // The fallback's route is no client hull of the world's own.
+                client = Classed(client, scenario?.AllyZeppelin?.Type, contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
@@ -464,11 +490,14 @@ public sealed class CareerDirector
                 enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
                     ? record with { Targets = new[] { "player" } }
                     : null;
-                // A cargo raid flies our own hull on the borrowed record's route. C3 keeps cargozep1, whose engines can die.
-                if (enemy != null && contract.Job == JobType.CargoRaid && (grid != null || world != "C3"))
-                    enemy = CargoHull.Record(enemy);
+                // A cargo raid's only transport of a world's own is C3's cargozep1, whose engines can die.
+                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
+
+            // shortcut: a co-op sortie carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.
+            if (mission != null && (spec.World.Traffic || !spec.Det) && !(spec.World.CareerSortie?.Seats?.Any(s => s.Guest != null) ?? false))
+                traffic = TrafficOf(world, contract, catalogue, mission, missionZrdr);
         }
         catch (Exception e)
         {
@@ -491,12 +520,12 @@ public sealed class CareerDirector
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
-        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>())
+        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario.Sky, Unpaid: true)
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
-        // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
+        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
         if (spec.World.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", rolled on contract seed {contract.Seed}")}");
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")}");
         }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
@@ -505,6 +534,8 @@ public sealed class CareerDirector
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
+            // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
+            RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
@@ -559,8 +590,10 @@ public sealed class CareerDirector
         return new CareerDirector(spec, contract, mission, catalogue)
         {
             GangHull = hull,
+            GangClass = gangClass,
             ClientHull = client == null ? null : client with { NumHealthyRequired = CareerSorties.ClientRequired(client.Healthy.Count) },
             EnemyHull = enemy,
+            TrafficHulls = traffic,
             HookMission = catalogue.Mooring?.Mission,
         };
     }
@@ -615,6 +648,22 @@ public sealed class CareerDirector
         PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true,
         Ironman = spec.World.CareerSortie?.Ironman ?? false,
     });
+
+    /// <summary>The share of their ranges every pilot, turret and flak gun of <paramref name="spec"/>'s sortie notices a target at:
+    /// <see cref="CareerTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
+    /// chapter the world's own night (<see cref="CareerWeather.Night"/>). An air race and every other mode keep 1.</summary>
+    internal static float SightOf(SessionSpec spec, CareerWeather? weather = null)
+    {
+        if (!spec.World.Career || spec.World.CareerRace != null)
+        {
+            return 1f;
+        }
+
+        bool night = spec.World.GeneratedSeed != null
+            ? spec.World.SkyTime == BiomeProfile.SkyTime.Night
+            : (weather ?? CareerWeather.Load()).Night(spec.World.Chapter);
+        return night ? TunesOf(spec).NightSight : 1f;
+    }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
@@ -828,7 +877,7 @@ public sealed class CareerDirector
         var hull = GangHull == null ? null : world?.FindNodes(GangHull.Node).FirstOrDefault();
         if (hull != null)
         {
-            Mooring.Moor(hull, GangHull!);
+            Mooring.Moor(hull, GangHull!, classed: GangClass != null);
             if (Defence && !Replicated)
             {
                 Site.ArmDefence(hull);
@@ -934,6 +983,11 @@ public sealed class CareerDirector
     /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
+        if (Smuggling)
+        {
+            WarnOfTheCeiling();
+        }
+
         // Ahead of the ending's return: a won defence slows for the hookup.
         if (GangHull != null && Site.Zeppelins?.MotionFor(GangHull.Node) is { } mooring)
         {
@@ -946,6 +1000,14 @@ public sealed class CareerDirector
             SendZones();
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
+
+            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
+            var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
+                .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
+            if (HookOpen && Mooring.StepHookup(humans))
+            {
+                HookUp();
+            }
         }
 
         if (Ending != null)
@@ -989,6 +1051,13 @@ public sealed class CareerDirector
         JoinGuests();
         GangFlight.StepParts();
         _elapsed += dt;
+        // At the drop rather than with the opening lines, which run out under the launch's film.
+        if (Smuggling && !_ceilingWarned && !Mooring.Hanging)
+        {
+            _ceilingWarned = true;
+            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.SmuggleLaunchGrace));
+        }
+
         // A guest posts its own last minute, since it reads the same spec and its host's waypoints reached.
         if (Smuggling && !_lastMinute && Site.Reached < Mission.Waypoints.Count && SmuggleClock - _elapsed <= 60f)
         {
@@ -1000,6 +1069,11 @@ public sealed class CareerDirector
         {
             // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
             Site.StepDocking(dt);
+            if (Smuggling)
+            {
+                Site.StepCeiling(dt, _rigs.Select(r => r.Controller).OfType<FlightController>());
+            }
+
             SendReports(force: false);
             SelectMarks();
             return;
@@ -1212,6 +1286,39 @@ public sealed class CareerDirector
     /// which every other machine plays too (<see cref="FollowFilm"/>).</summary>
     internal void SendDocking(int seat) => SendFilm(seat, DockingFilmWord);
 
+    // The sortie's traffic on the catalogue's routes that no slot and no mooring flies, in the colours of the port the contract is
+    // offered at. A route is a chapter net or a generated world's own.
+    private static IReadOnlyList<TrafficHull> TrafficOf(string world, Contract contract, SiteCatalogue catalogue, MissionSpec mission, Func<string, string, ZrdrSet> missionZrdr)
+    {
+        var held = new[] { mission.Zeppelin, mission.Client, mission.EnemyZeppelin, catalogue.Mooring }.OfType<ZeppelinSite>().Select(z => z.Net).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var routes = catalogue.Zeppelins.Where(z => z.Net.Length > 0 && !held.Contains(z.Net) && (z.Route != null || catalogue.Routes.Any(r => r.Net == z.Net)))
+            .DistinctBy(z => z.Net, StringComparer.OrdinalIgnoreCase).ToList();
+        var port = (contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
+            ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter);
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var hulls = new List<TrafficHull>();
+        foreach (var pick in Traffic.Choose(contract.Seed, routes.Count, port?.Nation, classes.Values, Factions.Shipped.All))
+        {
+            var site = routes[pick.Route];
+            if (Zeppelins.Load(missionZrdr(world, site.Mission)).FirstOrDefault(d => d.Node.Equals(site.Node, StringComparison.OrdinalIgnoreCase)) is not { } borrowed
+                || Factions.Shipped.Of(pick.Owner) is not { } owner)
+                continue;
+            var cls = classes[pick.Class];
+            hulls.Add(new TrafficHull(cls, owner, Placed(Traffic.Record(cls, borrowed, hulls.Count), AimAssist.NeutralTeam, null, site)));
+            Log.Info("core", $"career: traffic {hulls[^1].Hull.Def.Node} in {owner.Id}'s colours on {site.Node}'s net {site.Net} from {site.Mission}, neutral");
+        }
+
+        return hulls;
+    }
+
+    // A slot's borrowed record flown as the class a scenario names, else as HullChoice picks, else as borrowed. The class keeps
+    // the record's route, pose, team and targets.
+    private static ZeppelinDef? Classed(ZeppelinDef? borrowed, string? named, Contract contract, bool original)
+    {
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        return borrowed != null && (named ?? HullChoice.Choose(contract, original, classes.Values)) is { } name ? ZeppelinRigger.Record(classes[name], borrowed) : borrowed;
+    }
+
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
@@ -1233,6 +1340,7 @@ public sealed class CareerDirector
         {
             var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
             zeppelins.GroundUnder = at => under(at).Top;
+            zeppelins.WaterUnder = KeelClearance.WaterUnder(new GodotWorldQuery(hosts[0]), hosts);
         }
         foreach (var (node, found) in flown)
         {
@@ -1383,6 +1491,7 @@ public sealed class CareerDirector
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
+            NightFlown = Mission.RolledNight,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
             ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),
@@ -1857,6 +1966,19 @@ public sealed class CareerDirector
         }
 
         _sentWords = words;
+    }
+
+    // Ahead of the ending's return, so an ending or the drop clears it too.
+    private void WarnOfTheCeiling()
+    {
+        bool running = Ending == null && Site.Reached < Mission.Waypoints.Count;
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { MessageStack: { } stack } plane)
+            {
+                stack.Warning = running && plane.InPlay && Site.AlertNears(plane) ? Lines.Format("career_flight.too_high", Tunes.SmuggleCeiling) : null;
+            }
+        }
     }
 
     private void Post(string line, HudMessages.Side side = HudMessages.Side.Neutral)

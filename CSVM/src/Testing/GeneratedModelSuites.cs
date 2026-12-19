@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -17,13 +18,14 @@ internal static class GeneratedModelSuites
         "every generated model, intact and derelict, stands as a destructible with its hulls solid and its wreck hidden; "
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
         + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
-        + "crate stack's blast kills a crate beside it; the debris comes to rest; the fly-through barn's passage meets no "
+        + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows "
+        + "and every street lamp's glow and light, a day build none, and a death darkens both; the fly-through barn's passage meets no "
         + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; every chapter effect a model names is a bound world effect in C2's and C3's programs, and every effect of our own has its anchor root in the gamez; a stack and a stood heap smoke again every few seconds, and a dead model's stack stops; and two stages killed alike, a model of each class on them, throw their debris and pass their blasts alike")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
         ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/crate.glb.bin"), $"the generated model files (a repo checkout's)");
         var gamez = new GameZ();
-        var builder = new GeneratedModels.Builder(gamez);
+        var builder = new GeneratedModels.Builder(gamez) { Lit = true };
         var names = GeneratedModels.Names;
         var roots = new List<int>();
         for (int i = 0; i < names.Count; i++)
@@ -34,6 +36,7 @@ internal static class GeneratedModelSuites
         roots.Add(stack);
         roots.Add(Place(builder, "crate", new Vector3(8f, 0f, 600f), names.Count + 1));
         ctx.Check(roots.All(r => r >= 0), $"every model builds from its file ({roots.Count(r => r < 0)} missing)");
+        Windows(ctx, gamez);
 
         var textures = new TextureArchive(TextureSet.Empty);
         int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
@@ -100,8 +103,124 @@ internal static class GeneratedModelSuites
         Bound(ctx);
     }
 
+    [Suite("model-animations",
+        "the hinge_box fixture builds as a hull builds and carries its 2 s 'open' animation; played through the hull "
+        + "animation seam on the sim step, the flap stands on its hinge at rest, at 45 degrees after 1 s, at 90 degrees and "
+        + "finished after the animation's length, and back at rest played backward; a halted clock's frames and physics "
+        + "ticks leave it where it stands, and a reversal mid-way runs back from where it stands. The second flap, which shares "
+        + "'open', turns with it, and the mark hung under the moving flap stands where the file puts it and is carried with the flap")]
+    internal static void ModelAnimationsPlay(TestContext ctx)
+    {
+        const string model = "hinge_box";
+        const float dt = 1f / 60f;
+        ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/{model}.glb.bin"), $"the model-animation fixture (a repo checkout's)");
+        var gamez = new GameZ();
+        var builder = new GeneratedModels.Builder(gamez);
+        var saved = GameClock.Current;
+        var textures = new TextureArchive(TextureSet.Empty);
+        Node3D? hull = null;
+        try
+        {
+            if (builder.AddNamed(model, model, _ => true, _ => null, n => n == "flap_tip" ? "flap" : null) is not { } root
+                || GeneratedModels.AddTextures(textures, builder.Stems) != builder.Stems.Count
+                || new SceneBuilder(gamez, textures).BuildSubtree(gamez.Nodes[root]) is not { } built)
+            {
+                ctx.Check(false, $"the fixture builds");
+                return;
+            }
+            hull = built;
+            ctx.Host.AddChild(hull);
+            var animations = ModelAnimations.Attach(hull, model);
+            var flap = hull.FindChild("flap", recursive: true, owned: false) as Node3D;
+            var flap2 = hull.FindChild("flap2", recursive: true, owned: false) as Node3D;
+            var mark = flap?.FindChild("flap_tip", recursive: false, owned: false) as Node3D;
+            ctx.Check(animations != null && flap != null && flap2 != null && mark != null && animations.LengthOf("open") is { } length && Mathf.IsEqualApprox(length, 2f),
+                $"the fixture carries 'open' of {animations?.LengthOf("open"):0.000} s, its two flaps and the mark under the first");
+            if (animations == null || flap == null || flap2 == null || mark == null)
+                return;
+
+            // The flap's free edge, 2 m from the hinge at (0, 1, 1), in the hull's frame.
+            Vector3 Tip() => flap.Transform * new Vector3(0f, 0f, -2f);
+            void Steps(float seconds)
+            {
+                for (int i = 0; i < Mathf.CeilToInt(seconds / dt); i++)
+                    animations.Step(dt);
+            }
+
+            bool At(Vector3 want) => Tip().DistanceTo(want) < 0.01f && flap.Position.DistanceTo(new Vector3(0f, 1f, 1f)) < 0.001f;
+            Vector3 Tip2() => flap2.Transform * new Vector3(0f, 0f, -2f);
+            Vector3 Mark() => flap.Transform * mark.Position;
+            float s = Mathf.Sqrt2;
+            ctx.Check(At(new Vector3(0f, 1f, -1f)), $"at rest the flap lies on its hinge, its edge at {Tip()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 1.1f, -1f)) < 0.001f, $"at rest the mark under the flap stands where the file puts it, at {Mark()}");
+            ctx.Same(1, ModelAnimations.Play(null, flap, "open"), $"the seam plays 'open' on the generated hull a part of it stands on");
+            Steps(1f);
+            ctx.Check(At(new Vector3(0f, 1f + s, 1f - s)) && !animations.Finished("open"), $"after 1 s the flap stands at 45 degrees, still playing, its edge at {Tip()}");
+            Steps(1f);
+            ctx.Check(At(new Vector3(0f, 3f, 1f)) && animations.Finished("open"), $"after 2 s the flap stands at 90 degrees and has finished, its edge at {Tip()}");
+            ctx.Check(Tip2().DistanceTo(new Vector3(2.5f, 3f, 1f)) < 0.01f, $"the second flap, sharing 'open', stands at 90 degrees too, its edge at {Tip2()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 3f, 1.1f)) < 0.01f, $"the mark under the flap is carried with it, at {Mark()}");
+
+            ModelAnimations.Play(null, hull, "open", backward: true);
+            Steps(1f);
+            var held = Tip();
+            var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.Realtime, Halted = true };
+            for (int i = 0; i < 30; i++)
+            {
+                clock.BeginFrame(0.5);
+                animations._Process(0.5);
+                animations._PhysicsProcess(dt);
+            }
+            ctx.Check(Tip().DistanceTo(held) < 1e-5f && !animations.Finished("open"), $"a halted clock's frames and physics ticks leave the closing flap at {Tip()}");
+            clock.Halted = false;
+            for (int i = 0; i < 61; i++)
+            {
+                clock.BeginFrame(dt);
+                animations._PhysicsProcess(dt);
+            }
+            ctx.Check(At(new Vector3(0f, 1f, -1f)) && animations.Finished("open"), $"played backward on the physics tick the flap is back at rest, its edge at {Tip()}");
+
+            animations.Play("open");
+            Steps(0.5f);
+            animations.Play("open", backward: true);
+            Steps(0.5f);
+            ctx.Check(At(new Vector3(0f, 1f, -1f)), $"reversed after 0.5 s and run back 0.5 s, the flap is at rest, its edge at {Tip()}");
+        }
+        finally
+        {
+            GameClock.Current = saved;
+            hull?.Free();
+            textures.Dispose();
+        }
+    }
+
     private static int Place(GeneratedModels.Builder builder, string name, Vector3 at, int index) =>
         builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, at, 0f, 10f), index, (_, _) => 0f) ?? -1;
+
+    // A day build adds no pane and no lamp glow, which a lamp's light needs (Wire); the night build lights some houses and
+    // both lamps.
+    private static void Windows(TestContext ctx, GameZ night)
+    {
+        var day = new GameZ();
+        var builder = new GeneratedModels.Builder(day);
+        for (int i = 0; i < GeneratedModels.Names.Count; i++)
+            Place(builder, GeneratedModels.Names[i], new Vector3(i * Spacing, 0f, 0f), i);
+        int lit = night.Nodes.Count(n => n.Name == "pm_lit"), lamps = night.Nodes.Count(n => n.Name == "pm_lamp");
+        ctx.Check(lit > 0 && lamps == 2 && day.Nodes.All(n => !n.Name.StartsWith("pm_lit", StringComparison.Ordinal) && n.Name != "pm_lamp"),
+            $"a day build adds no pane and no lamp glow, a night one lights {lit} house(s) and {lamps} lamp(s)");
+    }
+
+    // The lights a model's street lamp submits within 10 m of its foot, seen from there.
+    private static int LampLights(GeneratedModels models, Node3D anchor)
+    {
+        var lights = new WorldLights();
+        lights.AddSource(models.SubmitLamps);
+        lights.Begin();
+        lights.Commit(new[] { anchor.GlobalPosition });
+        int near = lights.CommittedPositions.Count(p => p.DistanceTo(anchor.GlobalPosition) < 10f);
+        lights.Dispose();
+        return near;
+    }
 
     // One model taken through both damage stages to its death.
     private static void Die(TestContext ctx, AnimRuntime runtime, GeneratedModels models, GeneratedModels.Live live, List<string> routed)
@@ -144,6 +263,10 @@ internal static class GeneratedModelSuites
                 $"{name} builds its gun site {rig.Site} > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
         }
 
+        var panes = healthy.FindChild("pm_lit", recursive: false, owned: false) as Node3D;
+        ctx.Check(panes == null || panes.IsVisibleInTree(), $"{name} shows its lit windows while it stands");
+        var glow = healthy.FindChild("pm_lamp", recursive: false, owned: false) as Node3D;
+        int lamp = LampLights(models, anchor); ctx.Check(glow == null ? lamp == 0 : glow.IsVisibleInTree() && lamp == 1, $"{name} standing: {(glow == null ? "no lamp" : "its lamp glows")}, {lamp} light(s)");
         var fx = GeneratedModels.EffectsOf(name);
         float hp = live.Pool.MaxHealth;
         routed.Clear();
@@ -164,8 +287,11 @@ internal static class GeneratedModelSuites
         bool inOrder = fx.Death.All(d => (at = routed.IndexOf(d, at + 1)) >= 0);
         ctx.Check(live.Pool.Status == DestructibleRegistry.State.Destroyed && inOrder,
             $"{name} dies and routes its burst {string.Join(",", fx.Death)} in order [{string.Join(",", routed)}]");
-        ctx.Check(!healthy.IsVisibleInTree() && destroyed.IsVisibleInTree() && standing.All(s => s.Disabled) && wreck.All(s => !s.Disabled),
-            $"{name} dead: wreck shown, healthy hidden, hulls off and {wreck.Count} wreck shape(s) solid");
+        ctx.Check(!healthy.IsVisibleInTree() && destroyed.IsVisibleInTree() && standing.All(s => s.Disabled) && wreck.All(s => !s.Disabled)
+                && (panes == null || !panes.IsVisibleInTree()),
+            $"{name} dead: wreck shown, healthy hidden, hulls off, {wreck.Count} wreck shape(s) solid and its windows {(panes == null ? "unlit" : "dark")}");
+        ctx.Check(glow == null || (!glow.IsVisibleInTree() && glow.GetParent() == healthy && LampLights(models, anchor) == 0),
+            $"{name} dead: {(glow == null ? "no lamp" : "its lamp's glow and light are out")}");
 
         models.Step(0.4f);
         bool flying = live.Debris.Count == 0 || live.Debris.Any(d => !d.Node.Transform.IsEqualApprox(d.Pose));

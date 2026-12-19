@@ -372,6 +372,13 @@ public sealed partial class ScenarioEditorScreen : Control
 
     private static HBoxContainer Row(params Control[] items)
     {
+        // A wrapping label that leads a row has no width of its own, so wider fields beside it squeeze it to a column of letters.
+        if (items.Length > 1 && items[0] is Label lead)
+        {
+            lead.AutowrapMode = TextServer.AutowrapMode.Off;
+            lead.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        }
+
         var row = new HBoxContainer();
         foreach (var item in items)
         {
@@ -477,6 +484,7 @@ public sealed partial class ScenarioEditorScreen : Control
             "name" => "Name",
             "world" or "world.map" => "World",
             "world.seed" => "Seed",
+            "world.time" => "Time",
             "job" => "Job",
             "briefing" => "Briefing",
             "placement" => "Placement",
@@ -1052,14 +1060,24 @@ public sealed partial class ScenarioEditorScreen : Control
         var world = Pick(maps.Select(m => $"{WorldName(m)} ({m})").ToList(), maps.ToList().IndexOf(_s.Map), i =>
         {
             _chartPick = null;
-            Set(_s with { Map = maps[i], Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null, Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol }, true);
+            Set(_s with
+            {
+                Map = maps[i],
+                Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null,
+                Time = IsBiome(maps[i]) ? _s.Time : BiomeProfile.SkyTime.Day,
+                Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol,
+            }, true);
         });
         world.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+        // A biome's long name beside the seed and REROLL would otherwise widen the whole sheet past the paper.
+        world.ClipText = true;
         var line = Row(Heading("World"), world);
         if (IsBiome(_s.Map))
         {
             line.AddChild(Spin(0, int.MaxValue - 1, _s.Seed ?? 1, v => Set(_s with { Seed = v }, false)));
             line.AddChild(Press("REROLL", () => Set(_s with { Seed = Random.Shared.Next(int.MaxValue - 1) }, true)));
+            ((Button)line.GetChild(-1)).ThemeTypeVariation = ListRowType;
         }
         else if (ChartsOf(_s.Map).Count > 1)
         {
@@ -1069,9 +1087,18 @@ public sealed partial class ScenarioEditorScreen : Control
                 _chartPick = (at + 1) % ChartsOf(_s.Map).Count;
                 Rebuild();
             }));
+            ((Button)line.GetChild(-1)).ThemeTypeVariation = ListRowType;
         }
 
         _doc.AddChild(line);
+        if (IsBiome(_s.Map))
+        {
+            var times = Enum.GetValues<BiomeProfile.SkyTime>();
+            var time = Pick(times.Select(t => t.ToString()).ToList(), Array.IndexOf(times, _s.Time), i => Set(_s with { Time = times[i] }, true));
+            time.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _doc.AddChild(Row(Heading("Time"), time));
+        }
+
         var jobs = Scenario.Jobs.Where(j => Scenario.CanHost(_s.Map, j)).ToList();
         var job = Pick(jobs.Select(CareerBriefing.Title).ToList(), jobs.IndexOf(_s.Job), i => Set(_s with { Job = jobs[i] }, true));
         job.SizeFlagsHorizontal = SizeFlags.ExpandFill;

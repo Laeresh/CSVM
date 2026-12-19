@@ -128,6 +128,7 @@ public class GameFileCopyTests
     // folder's rename until it lets go. ⚠ Do not release from a pool timer: a starved pool runs
     // its callback after the copy's retries end.
     [Fact]
+    [Trait("Tier", "Release")]
     public void ACopySucceedsOnceAScannerBrieflyHoldingAFreshFileLetsGo()
     {
         string dataRoot = TestData.TempDir();

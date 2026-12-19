@@ -175,6 +175,10 @@ public sealed class OptionsDef
     /// (<c>SeatTargeting.AimAssistLevel</c>). Null is never set, which reads as original.</summary>
     public string? AimAssist { get; set; }
 
+    /// <summary>How fast zeppelin gun turrets fire, one of <see cref="ZeppelinGunsSetting.Words"/>. Null is never set, which
+    /// reads as full.</summary>
+    public string? ZeppelinGuns { get; set; }
+
     /// <summary>Whether the targeting HUD marks the tracked hostile's intercept point
     /// (<c>TargetHud</c>'s lead marker). Null is never set, which reads as off.</summary>
     public bool? LeadMarker { get; set; }
@@ -182,6 +186,10 @@ public sealed class OptionsDef
     /// <summary>Whether the flight HUD draws the throttle plate beside the speedometer
     /// (<c>ThrottlePlate</c>). Null is never set, which reads as off.</summary>
     public bool? ThrottlePlate { get; set; }
+
+    /// <summary>Whether the paint editor shows the flat texture beside the plane
+    /// (<c>PaintWorkbench.ShowsTexture</c>). Null is never set, which reads as off.</summary>
+    public bool? PaintTextureView { get; set; }
 
     /// <summary>The HUD mode of the outside views, one of <see cref="HudModeSetting.Words"/>. Null is
     /// "never set" and reads as full.</summary>
@@ -414,8 +422,10 @@ public sealed class OptionsStore
             Write(w, "defaultView", def.DefaultView);
             WriteFlag(w, "autoHeadTurn", def.AutoHeadTurn);
             Write(w, "aimAssist", def.AimAssist);
+            Write(w, "zeppelinGuns", def.ZeppelinGuns);
             WriteFlag(w, "leadMarker", def.LeadMarker);
             WriteFlag(w, "throttlePlate", def.ThrottlePlate);
+            WriteFlag(w, "paintTextureView", def.PaintTextureView);
             Write(w, "hudMode", def.HudMode);
             Write(w, "hudLayout", def.HudLayout);
             Write(w, "hudLayoutCustom", def.HudLayoutCustom);
@@ -501,8 +511,10 @@ public sealed class OptionsStore
                 // A file from before the level reads its Leading Aim box: checked is Strong, unchecked Original.
                 AimAssist = ReadShaped(root, "aimAssist", AimAssistSetting.IsWord)
                     ?? ReadFlag(root, "leadingAimAssist") switch { true => AimAssistSetting.WordOf(AimAssistLevel.Strong), false => AimAssistSetting.Default, null => null },
+                ZeppelinGuns = ReadShaped(root, "zeppelinGuns", ZeppelinGunsSetting.IsWord),
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
+                PaintTextureView = ReadFlag(root, "paintTextureView"),
                 HudMode = ReadShaped(root, "hudMode", HudModeSetting.Lookup.IsWord),
                 HudLayout = ReadShaped(root, "hudLayout", HudLayoutSetting.Lookup.IsWord),
                 HudLayoutCustom = ReadShaped(root, "hudLayoutCustom", Utils.HudLayout.IsValid),

@@ -1,0 +1,108 @@
+{
+  "journal": {
+    "nation": "Navajo Nation",
+    "maker": "Ravenscroft Industries",
+    "role": "Patrol",
+    "size": "Extra Small",
+    "length_ft": 620,
+    "engines": 8,
+    "engine_note": "Double Mounted",
+    "speed": "Fast",
+    "mph": "100?",
+    "lift_tons": [90, 140],
+    "armor": "Yes",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" },
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "beam": 47,
+    "height": 47,
+    "bow": 0.37,
+    "nose": "fair",
+    "stern": 0.3,
+    "stern_power": 2,
+    "stern_tip": 0.1,
+    "fins": "fins_notch",
+    "gondolas": [{"from": 0.56, "to": 0.71, "width": 8, "height": 5, "form": "streamlined"}],
+    "engine_rows": [
+      { "from": 0.66, "to": 0.76, "count": 2, "height": 0.34, "size": "medium" },
+      { "from": 0.66, "to": 0.76, "count": 2, "height": -0.34, "size": "medium" }
+    ],
+    "logo": { "at": 0.205, "half": 8, "above": 0 },
+    "hooks": [{"kind": "trapeze", "at": 0.42}],
+    "masks": {
+      "nation": [
+        {
+          "name": "altsoba", "label": "Sawtooth Rings",
+          "base": 0,
+          "fins": 0,
+          "areas": [
+            { "colour": 1, "stations": [0.0, 0.02] },
+            { "colour": 2, "stations": [0.25, 0.3] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-90, -75.0], "below": [-60, -75.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-60, -45.0], "below": [-30, -45.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-30, -15.0], "below": [0, -15.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [0, 15.0], "below": [30, 15.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [30, 45.0], "below": [60, 45.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [60, 75.0], "below": [90, 75.0] },
+            { "colour": 2, "stations": [0.8, 0.85] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-90, -75.0], "below": [-60, -75.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-60, -45.0], "below": [-30, -45.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-30, -15.0], "below": [0, -15.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [0, 15.0], "below": [30, 15.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [30, 45.0], "below": [60, 45.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [60, 75.0], "below": [90, 75.0] }
+          ]
+        },
+        {
+          "name": "windwarriors", "label": "Sawtooth Rings, Full Colour",
+          "base": 1,
+          "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.06] },
+            { "colour": 2, "stations": [0.25, 0.3] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-90, -75.0], "below": [-60, -75.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-60, -45.0], "below": [-30, -45.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [-30, -15.0], "below": [0, -15.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [0, 15.0], "below": [30, 15.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [30, 45.0], "below": [60, 45.0] },
+            { "colour": 3, "stations": [0.258, 0.3], "above": [60, 75.0], "below": [90, 75.0] },
+            { "colour": 2, "stations": [0.8, 0.85] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-90, -75.0], "below": [-60, -75.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-60, -45.0], "below": [-30, -45.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [-30, -15.0], "below": [0, -15.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [0, 15.0], "below": [30, 15.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [30, 45.0], "below": [60, 45.0] },
+            { "colour": 3, "stations": [0.808, 0.85], "above": [60, 75.0], "below": [90, 75.0] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [{"colour": 2, "stations": [0.06, 0.9], "above": [8, 8], "below": [26, 26]}]
+      },
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.88, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.5, 0.8], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {}
+}

@@ -5,10 +5,9 @@ using CSVM.Mech3;
 
 namespace CSVM.Flight.Airframe;
 
-/// <summary>The zeppelin kill arithmetic (M4 F18), pure and engine-free: the decoded survivor
-/// threshold over the record's <c>healthy</c> list, the engine recount that drives
-/// <see cref="ZeppelinMotion.AliveEngines"/>, the <c>DAMAGES_ZEPPELIN</c> gasbag gate and the
-/// record-authored cannon damage stages. Decode: docs/formats/mission-entities.md. The per-zone
+/// <summary>Pure zeppelin kill arithmetic: the survivor threshold over the <c>healthy</c> list, the
+/// recount behind <see cref="ZeppelinMotion.AliveEngines"/>, the armor-grade gasbag gate and the cannon
+/// damage stages. Decode: docs/formats/mission-entities.md. The per-zone
 /// hit points live in the world's <c>DestructibleRegistry</c> pools; this class only counts.
 /// ⚠ POLARITY: <c>num_healthy_required</c> is how many critical zones must SURVIVE, the
 /// zeppelin dies when <c>survivors &lt; required</c>. The design document's destroy-count
@@ -27,6 +26,10 @@ public sealed class ZeppelinDamage
         Required = def.NumHealthyRequired;
     }
 
+    /// <summary>Weapon id to penetration tier, 0 to 3. Null until the zeppelin rules are loaded; an id
+    /// it lacks falls back to <see cref="PenetrationTier"/>'s flag rule.</summary>
+    public static IReadOnlyDictionary<string, int>? PenetrationTiers { get; set; }
+
     public ZeppelinDef Def { get; }
 
     /// <summary>The critical-zone node names, one entry per authored <c>healthy</c> row,
@@ -36,11 +39,19 @@ public sealed class ZeppelinDamage
     /// <summary>How many entries of <see cref="HealthyNodes"/> must remain alive.</summary>
     public int Required { get; }
 
-    /// <summary>The routing gate: only a weapon authoring <c>DAMAGES_ZEPPELIN</c> (the torpedo
-    /// <c>wep_14</c> and the zeppelin cannonball <c>wep_28</c> in this install) may damage a
-    /// gasbag zone. It gates the critical gasbag zones only, engines, turrets and cannons are
-    /// ordinary destructibles any weapon hurts (docs/formats/weapons.md).</summary>
-    public static bool MayDamageGasbag(WeaponDef weapon) => weapon.DamagesZeppelin;
+    /// <summary>The weapon's penetration tier from <see cref="PenetrationTiers"/>, else 3 for a
+    /// <c>DAMAGES_ZEPPELIN</c> weapon and 0 for any other.</summary>
+    public static int PenetrationTier(WeaponDef weapon) =>
+        PenetrationTiers != null && PenetrationTiers.TryGetValue(weapon.Id, out int tier) ? tier : weapon.DamagesZeppelin ? 3 : 0;
+
+    /// <summary>The routing gate: a weapon may damage a gasbag zone when its penetration tier is at
+    /// least the hull's armor grade. Heavy is exactly the original's <c>DAMAGES_ZEPPELIN</c> flag
+    /// whatever the tier table says, so the original's hulls cannot change. This install's flagged
+    /// weapons are the torpedo <c>wep_14</c> and the zeppelin cannonball <c>wep_28</c>. It gates the critical gasbag zones
+    /// only, engines, turrets and cannons are ordinary destructibles any weapon hurts
+    /// (docs/formats/weapons.md).</summary>
+    public static bool MayDamageGasbag(WeaponDef weapon, ArmorGrade grade) =>
+        grade == ArmorGrade.Heavy ? weapon.DamagesZeppelin : PenetrationTier(weapon) >= (int)grade;
 
     /// <summary>Which of a <c>cannon_health</c> record's descending damage stages have been
     /// crossed at the given health fraction and not yet fired: returns the stage anims to play,

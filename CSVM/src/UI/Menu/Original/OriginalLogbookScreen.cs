@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Display;
+using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;
@@ -519,9 +520,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
-        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting.
-        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away";
-        if ((away || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's.
+        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery";
+        if ((away || hull || livery || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
         {
             var state = _career.Current!;
             if (away)
@@ -532,7 +533,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
 
             OpenTab(6);
-            string cells = CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
+            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
             _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
             _host.FocusKey(cells);
             return true;
@@ -1424,7 +1425,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the
     // first plane's third gun off and arms its nose a press more, so the work order shows changes. Refit-parts lifts its
     // first gun slot's parts, refit-armour the presses and refit-paint the paint. Refit-leave is refit after RB, under its
-    // leave box. Refit-paint-colour and -decal open the paint's first colour list or nose decal grid.
+    // leave box. Refit-paint-colour and -decal open the paint's first colour list or nose decal grid, and
+    // refit-paint-job the pattern list on the last paint job.
     private bool PoseRefit(string aid)
     {
         const string blueprint = CareerPoseAid.Aid + ":refit-blueprint";
@@ -1432,7 +1434,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         string name = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
         string? sheet = aid.StartsWith(blueprint, StringComparison.Ordinal)
             && int.TryParse(aid.Length > blueprint.Length ? aid[(blueprint.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out plane) ? string.Empty
-            : name is "refit" or "refit-parts" or "refit-armour" or "refit-paint" or "refit-leave" or "refit-paint-colour" or "refit-paint-decal" ? name : null;
+            : name is "refit" or "refit-parts" or "refit-armour" or "refit-paint" or "refit-leave" or "refit-paint-colour" or "refit-paint-decal" or "refit-paint-job" ? name : null;
         if (sheet == null || !_aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             return false;
@@ -1453,7 +1455,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             "refit-parts" => CareerRefitPage.SlotKey(1),
             "refit-armour" => CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot),
-            "refit-paint" or "refit-paint-colour" or "refit-paint-decal" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+            "refit-paint" or "refit-paint-colour" or "refit-paint-decal" or "refit-paint-job" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
             _ => null,
         };
         if (lift != null)
@@ -1464,6 +1466,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (sheet is "refit-paint-colour" or "refit-paint-decal")
         {
             Hangar.Activate(Press(CareerRefitPage.PaintKey(sheet == "refit-paint-colour" ? 1 : 7)));
+        }
+
+        // The last paint job on the list, then the list open on it.
+        if (sheet == "refit-paint-job")
+        {
+            int last = HangarFeature.PaintPicks(_career.Current!.Planes[plane].Build, PaintJobs.Current).Count - 1;
+            Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));
+            Hangar.Activate(Press(CareerRefitPage.ItemKeyPrefix + last.ToString(CultureInfo.InvariantCulture)));
+            Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));
         }
 
         if (sheet == "refit-leave")

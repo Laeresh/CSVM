@@ -142,6 +142,41 @@ public static class GameFileCopy
         }
     }
 
+    /// <summary>Renames a folder, trying again for a while. A scanner or indexer briefly holding a fresh file makes
+    /// Windows refuse the rename. Bounded, so a folder held open for good still ends in the error.</summary>
+    internal static void Move(string from, string to)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < MoveRetryMs.Length)
+            {
+                Thread.Sleep(MoveRetryMs[attempt]);
+            }
+        }
+    }
+
+    /// <summary>Deletes a folder if it is there. Best effort, so cleanup never hides the failure that called it.
+    /// <c>Directory.Delete</c> removes a junction rather than following it.</summary>
+    internal static void TryDelete(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"could not delete {folder}: {e.Message}");
+        }
+    }
+
     // Between the two renames no copy exists, so a lookup in that moment falls through to the next
     // place rather than finding a partial tree. A failed second rename puts the old one back.
     private static void Swap(string partial, string target)
@@ -170,41 +205,6 @@ public static class GameFileCopy
         }
 
         TryDelete(old);
-    }
-
-    // A scanner or indexer briefly holding a fresh file makes Windows refuse the rename. Bounded,
-    // so a folder held open for good still ends in the error rather than a hung copy.
-    private static void Move(string from, string to)
-    {
-        for (int attempt = 0; ; attempt++)
-        {
-            try
-            {
-                Directory.Move(from, to);
-                return;
-            }
-            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < MoveRetryMs.Length)
-            {
-                Thread.Sleep(MoveRetryMs[attempt]);
-            }
-        }
-    }
-
-    // Best effort, so cleanup never hides the failure that called it. Directory.Delete removes a
-    // junction rather than following it.
-    private static void TryDelete(string folder)
-    {
-        try
-        {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Warn("core", $"game files: could not delete {folder}: {e.Message}");
-        }
     }
 }
 

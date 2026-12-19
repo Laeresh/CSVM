@@ -103,9 +103,13 @@ if ($SelfTest) {
         Add-MemHistory -Kind "perf" -PeakGB 10 -Worktree "selftest"
         for ($i = 1; $i -le 20; $i++) { Add-MemHistory -Kind "perf" -PeakGB 2 -Worktree "selftest" }
         Assert-Mem ((Get-MemEstimateGB -Kind "perf") -eq $MemSeedGB["perf"]) "the older 10 GB peak dropped out, and 20 small peaks never take the estimate below the seed"
-        Add-MemHistory -Kind "perf" -PeakGB 6 -Worktree "selftest"
         $raised = [math]::Round(6 * $MemEstimateMargin, 2)
-        Assert-Mem ((Get-MemEstimateGB -Kind "perf") -eq $raised) "a higher peak raises the estimate"
+        Add-MemHistory -Kind "hitch" -PeakGB 6 -Worktree "selftest"
+        Assert-Mem ((Get-MemEstimateGB -Kind "hitch") -eq $raised) "a higher peak raises the estimate"
+        for ($i = 1; $i -le 5; $i++) { Add-MemHistory -Kind "perf" -PeakGB 6 -Worktree "selftest" }
+        Assert-Mem ((Get-MemEstimateGB -Kind "perf") -eq $MemSeedGB["perf"]) "perf's 75th percentile ignores heavy peaks in 5 of its last 20"
+        Add-MemHistory -Kind "perf" -PeakGB 6 -Worktree "selftest"
+        Assert-Mem ((Get-MemEstimateGB -Kind "perf") -eq $raised) "and reads them at 6 of 20"
         $written = [System.IO.File]::ReadAllText($MemEstimatesFile) | ConvertFrom-Json
         Assert-Mem ([double]$written.perf -eq $raised -and [double]$written."engine-shard" -eq $MemSeedGB["engine-shard"]) "estimates.json carries every kind for the engine"
 

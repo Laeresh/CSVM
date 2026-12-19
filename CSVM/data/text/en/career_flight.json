@@ -10,6 +10,8 @@
   "radio_double_cross_expected": "RADIO: DOUBLE-CROSS EXPECTED",
   "bonus_keep_the_studios": "BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING",
   "make_the_drop_in": "MAKE THE DROP IN {0}, UNDER {1:0} M",
+  "get_under_the_ceiling": "GET UNDER {0:0} M ABOVE GROUND WITHIN {1:0} S",
+  "too_high": "TOO HIGH, GET UNDER {0:0} M ABOVE GROUND",
   "one_minute_to_the": "ONE MINUTE TO THE DROP",
   "the_site_loses_a": "THE SITE LOSES A BUILDING, {0} OF {1} STANDING",
   "target_destroyed_of_left": "TARGET DESTROYED, {0} OF {1} LEFT",

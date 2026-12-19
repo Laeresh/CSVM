@@ -170,7 +170,7 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
     int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f,
     float Ring = 0f, // A scenario plane circles at this radius where its Route finds no net, 0 for none (Opposition.SpawnEnemy).
-    float Engage = 0f, float Leash = 0f, // A patrolling scenario plane's ranges off its patrol, Leash 0 for none (Opposition.StepLeashes).
+    float Engage = 0f, float Leash = 0f, // A patrolling scenario plane's ranges off its patrol, Engage 0 the default, Leash 0 for none (Opposition.StepLeashes).
     bool AtEntry = false); // Placed at a scenario's entry marker: a reserve plane then rings its spawn, not the centre.
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
@@ -286,6 +286,10 @@ public sealed record MissionSpec
     /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
     /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
     public string? WeatherMission { get; init; }
+
+    /// <summary>Whether the sortie flies the night its contract rolled (<see cref="ContractModifiers.RolledNight"/>), which pays
+    /// as a weather does.</summary>
+    public bool RolledNight { get; init; }
 
     /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
     /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is

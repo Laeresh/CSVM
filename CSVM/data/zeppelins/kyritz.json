@@ -1,0 +1,95 @@
+{
+  "journal": {
+    "nation": "german",
+    "maker": "Luftschiffbau Zeppelin",
+    "role": "Destroyer",
+    "size": "Large",
+    "length_ft": 1520,
+    "engines": 16,
+    "engine_note": "Variable Mounted",
+    "lift_tons": [240, 293],
+    "armor": "Yes",
+    "turrets": [
+      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".40", "barrels": 2 },
+      { "count": 8, "kind": "gun", "place": "outrigger", "calibre": ".40", "barrels": 2, "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" }
+    ],
+    "siege_guns": { "sets": 1, "calibre": "4in", "guns": 3 },
+    "gondolas": 2,
+    "aircraft": 18,
+    "comfort": "Low"
+  },
+  "shape": {
+    "seams": true,
+    "beam": 66,
+    "height": 64,
+    "bow": 0.15,
+    "nose": "fair",
+    "stern": 0.35,
+    "stern_power": 1.9,
+    "stern_tip": 0,
+    "fins": "fins_long",
+    "wires": true,
+    "gondolas": [
+      { "from": 0.097, "to": 0.175, "width": 10, "height": 6, "form": "streamlined" },
+      { "from": 0.415, "to": 0.56, "width": 14, "height": 7.5, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.215, "to": 0.315, "count": 2, "height": 0.31, "size": "medium" },
+      { "from": 0.26, "to": 0.355, "count": 2, "height": -0.07, "size": "medium" },
+      { "from": 0.44, "to": 0.54, "count": 2, "height": 0.31, "size": "medium" },
+      { "from": 0.485, "to": 0.575, "count": 2, "height": -0.07, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.3, 0.5, 0.7], "height": -0.42 }
+    ],
+    "hangars": [
+      { "at": 0.48 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.66 }
+    ],
+    "logo": { "at": 0.1625, "half": 14, "above": 4 },
+    "masks": {
+      "nation": [
+        {
+          "name": "kyritz", "label": "Nose Rings", "owners": ["german"], "base": 1, "fins": 1,
+          "areas": [
+            { "colour": 2, "stations": [0.145, 0.18] },
+            { "colour": 3, "stations": [0.155, 0.17] }
+          ]
+        },
+        {
+          "name": "doppelganger", "label": "Two-Tone, Nose Ring", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [6, 6] },
+            { "colour": 3, "stations": [0.145, 0.18] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.04, 0.9], "above": [6, 6], "below": [14, 14] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.08] },
+          { "colour": 2, "stations": [0.08, 0.1] },
+          { "colour": 1, "stations": [0.9, 1.0] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.1, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.55, 0.85], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {}
+}

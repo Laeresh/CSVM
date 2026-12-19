@@ -181,6 +181,9 @@ public sealed record LabSpec
     /// <summary><c>--scenario-editor[=&lt;id&gt;]</c>: the scenario editor in place of the menu, needing no career save. With an
     /// id, that scenario opens on its order sheet (<see cref="CSVM.UI.Menu.Original.ScenarioEditorScreen"/>). Null = not asked for.</summary>
     public string? ScenarioEditor { get; private set; }
+    /// <summary><c>--paint-editor[=&lt;id&gt;]</c>: the paint editor in place of the menu, with an id that paint job open
+    /// (<see cref="CSVM.UI.Paint.PaintEditor"/>). Null = not asked for.</summary>
+    public string? PaintEditor { get; private set; }
     /// <summary><c>--scenario-flight=&lt;file&gt;</c>: the scenario editor's flight check of that scenario file in place of the menu,
     /// its LAUNCH a test flight. Null = not asked for.</summary>
     public string? ScenarioFlightFile { get; private set; }
@@ -231,6 +234,8 @@ public sealed record LabSpec
     /// the menu's included. It puts Enhanced Sound's amounts on live sliders with a save into
     /// <c>data/enhanced_sound.json</c>. Without it nothing reads Shift+F9.</summary>
     public bool SoundLab { get; private set; }
+    /// <summary><c>--debug-zeppelin-lab=&lt;token&gt;,...</c>: the zeppelin lab's scripted twin (docs/cli.md). Null = flag absent.</summary>
+    public string? DebugZeppelinLab { get; private set; }
 
     // ---- Collision ----------------------------------------------------------------------------
 
@@ -334,8 +339,9 @@ public sealed record LabSpec
     /// and so bypasses the launchscreen. Every weapon-lab flag does, as do the anim lab's, the
     /// marker overlay's and the scenario editor's.</summary>
     internal static bool IsContentArg(string arg) =>
-        arg is "--debug-anim-ui" or "--markers" or "--scenario-editor"
+        arg is "--debug-anim-ui" or "--markers" or "--scenario-editor" or "--paint-editor"
         || arg.StartsWith("--scenario-editor=", StringComparison.Ordinal)
+        || arg.StartsWith("--paint-editor=", StringComparison.Ordinal)
         || arg.StartsWith("--scenario-flight=", StringComparison.Ordinal)
         || arg.StartsWith("--play-anim=", StringComparison.Ordinal)
         || arg.StartsWith("--weapon-", StringComparison.Ordinal);
@@ -365,6 +371,8 @@ public sealed record LabSpec
         else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
         else if (arg == "--debug-page-overlay") { DebugPageOverlay = true; }
         else if (arg == "--debug-pad-hints") { DebugPadHints = true; }
+        else if (arg == "--paint-editor") { PaintEditor = string.Empty; }
+        else if (arg.StartsWith("--paint-editor=")) { PaintEditor = arg["--paint-editor=".Length..]; }
         else if (arg == "--scenario-editor") { ScenarioEditor = string.Empty; }
         else if (arg.StartsWith("--scenario-editor=")) { ScenarioEditor = arg["--scenario-editor=".Length..]; }
         else if (arg.StartsWith("--scenario-flight=")) { ScenarioFlightFile = arg["--scenario-flight=".Length..]; }
@@ -487,6 +495,7 @@ public sealed record LabSpec
         else if (arg == "--weapon-cycle") { WeaponCycle = 30; }
         else if (arg.StartsWith("--weapon-cycle=")) { WeaponCycle = Math.Max(1, int.Parse(arg["--weapon-cycle=".Length..])); }
         else if (arg == "--sound-lab") { SoundLab = true; }
+        else if (arg.StartsWith("--debug-zeppelin-lab=")) { DebugZeppelinLab = arg["--debug-zeppelin-lab=".Length..]; }
         else
         {
             return false;

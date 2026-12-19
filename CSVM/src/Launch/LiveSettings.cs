@@ -165,6 +165,7 @@ internal sealed class LiveSettings
         options.DefaultView = applied.DefaultView;
         options.AutoHeadTurn = applied.AutoHeadTurn;
         options.AimAssist = applied.AimAssist;
+        options.ZeppelinGuns = applied.ZeppelinGuns;
         options.LeadMarker = applied.LeadMarker;
         options.ThrottlePlate = applied.ThrottlePlate;
         options.HudMode = applied.HudMode;
