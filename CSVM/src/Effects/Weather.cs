@@ -52,6 +52,11 @@ public sealed class WeatherState
         new Vector3(Mathf.DegToRad(-45f), Mathf.DegToRad(150f), 0f),
         DefaultDiffuse, DefaultAmbient, Colors.White, Colors.White);
 
+    // The original's rain block, the same on every RAIN mission (C4/M05 among them, docs/formats/weather/atmosphere.md).
+    // Overlay rain is this block with PARTICLES scaled by the record's amount, so amount 1 is the original's field.
+    private static readonly PrecipData OriginalRain = new(PrecipKind.Rain, new Color(128 / 255f, 128 / 255f, 128 / 255f),
+        WindDir: 0f, WindVel: 0.8f, Gravity: 3f, Particles: 100, AlphaGradient: new Vector2(0.5f, 0f));
+
     private readonly Dictionary<string, ZoneWeather> _zones = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _zoneNames = new(); // file order, ResolveZone's fallback order
 
@@ -123,6 +128,18 @@ public sealed class WeatherState
 
     /// <summary>The mission's precipitation, or null when the weather.json has no TYPE block.</summary>
     public PrecipData? Precip { get; private set; }
+
+    /// <summary>Whether <see cref="Precip"/> is the overlay's rain rather than the file's own block.</summary>
+    public bool RainLaid { get; private set; }
+
+    /// <summary>The band precipitation fades out through, bottom to top in metres: the <c>CLOUD_COVER</c> band, or under
+    /// overlay rain on a sky with none, the <see cref="CloudLayer"/>. An empty band (top at or under bottom) gates nothing.</summary>
+    public (float Bottom, float Top) PrecipBand =>
+        !HasCloudBand && RainLaid && CloudLayer is { } layer ? layer : (CloudBottom, CloudTop);
+
+    /// <summary>The top of overlay rain, metres: a pilot above it is out of the weather. Null when no overlay rain falls
+    /// or the sky names no band to stop it.</summary>
+    public float? RainCeiling => RainLaid && PrecipBand is var (bottom, top) && top > bottom ? top : null;
 
     /// <summary>The weather kind laid over this sky by <see cref="ApplyOverlay"/>, <see cref="BiomeProfile.WeatherKind.Authored"/> until one is.</summary>
     public BiomeProfile.WeatherKind Kind { get; private set; }
@@ -300,6 +317,12 @@ public sealed class WeatherState
         Overlaid = overlay;
         if (overlay.IsIdentity)
             return;
+        // A file that authors its own precipitation keeps it: one field only.
+        if (overlay.Rain > 0f && Precip == null)
+        {
+            Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain) };
+            RainLaid = true;
+        }
         foreach (var name in new List<string>(_zones.Keys))
         {
             var z = _zones[name];
@@ -606,7 +629,7 @@ public sealed class WeatherState
         /// <summary>A factor on the steady wind and its gusts' top speed.</summary>
         public float Wind { get; init; } = 1f;
 
-        /// <summary>Rainfall, 0 for none, 1 for a storm's downpour.</summary>
+        /// <summary>Rainfall, 0 for none, 1 for a storm's downpour, which is the original's rain field.</summary>
         public float Rain { get; init; }
 
         /// <summary>Lightning flashes a minute, 0 for none.</summary>

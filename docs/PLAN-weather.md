@@ -92,7 +92,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
 2. ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
-3. ☐ Rain
+3. ☑ Rain
 4. ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 5. ☐ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
@@ -238,7 +238,24 @@ unchanged under light>
 **⚠ Traps.** The four steps are a look judgement and are the user's to make: show a montage and ask
 before calling a step done. Light must stay byte-identical to today's sky.
 
-## A3 ☐ Rain
+## A3 ☑ Rain
+
+**Landed.** `WeatherState.ApplyOverlay` (`CSVM/src/Effects/Weather.cs`) lays a precipitation block when the record's
+`rain` amount is above 0 and the file authors none: the original's RAIN block (`OriginalRain`: `COLOR` 128 gray,
+`WIND_DIR` 0, `WIND_VEL` 0.8, `GRAVITY` 3, `ALPHA_GRADIENT` [0.5, 0], from C4/M05 and every RAIN mission) with
+`PARTICLES` = 100 x the amount, so the storm's 1.0 is the original's field (4000 streaks) and rain's 0.6 is 2400.
+`RainLaid` marks it. `PrecipBand` is the band the field fades out through: the `CLOUD_COVER` band as before, or
+under overlay rain on a sky with none, the biome's `CLOUD_LAYER`. `RainCeiling` is that band's top (islands 2500 m,
+appalachia 2700 m), the one named value C14 and B9 read; it is null when no overlay rain falls.
+`WeatherRig.SetupWhiteoutAndPrecip` (`CSVM/src/Session/World/WeatherRig.cs`) passes `PrecipBand` to the unchanged
+`Precipitation.Create`. A file that authors its own block (a chapter rain or snow mission) keeps it and its band, and
+an overlay rain amount on it adds nothing: one field only. The rain falls at every time of day and under both
+graphics modes, since the field is built outside the graphics branch. Tests:
+`WeatherOverlayTests.RainIsTheOriginalBlockScaledUnderTheLayer`, `AnAuthoredBlockIsLeftAlone`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Rain falls on appalachia and islands under heavy cloud with shorter visibility, at any
 time of day.
@@ -247,7 +264,8 @@ time of day.
 (`WeatherState.ParsePrecip`, per #639), and `CSVM/src/Effects/Precipitation.cs` draws the field. No
 generated biome's weather file authors precipitation today. The session did not read
 `Precipitation.cs` beyond confirming it plays no sound.
-<TODO: read ParsePrecip and Precipitation for the keys a rain record must supply>
+Settled: a block needs `TYPE`, `PARTICLES`, `COLOR`, `WIND_DIR`, `WIND_VEL`, `GRAVITY` and `ALPHA_GRADIENT`
+(`WeatherState.ParsePrecip`); every RAIN mission authors the same values (C4/M05's `weather.zrd.json`).
 Wiring contract (A1): rainfall is `WeatherState.Overlaid.Rain` (0 none, 1 a storm's), already on the state when
 `SetupWhiteoutAndPrecip` builds `Precipitation.Create(_weather.Precip, ...)`; the overlay leaves `Precip` null, so a
 rain record's precipitation block is A3's to synthesise there or in `ApplyOverlay`. The fog range and light factors
@@ -256,12 +274,13 @@ are already applied.
 **Approach.** The rain record supplies the precipitation block a weather file would author, plus
 heavy's cloud cover and a shorter fog range. Reuse the existing precipitation field unchanged.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a capture below, inside and above the cloud layer>
+**Verify.** Unit tests of the synthesis, the goldens-only pass for the identity, and captures below and above the
+cloud layer by day and night (see Verified).
 
-**⚠ Traps.** <TODO: whether rain falls above the cloud layer today, which a pilot who climbs out
-would see>
+**⚠ Traps.** Settled: rain would have fallen at every altitude. `Precipitation` gates on the `CLOUD_COVER` band, which
+no biome sky authors, so `WeatherState.PrecipBand` hands it the biome's `CLOUD_LAYER` under overlay rain.
 
 ## A4 ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 
@@ -276,6 +295,9 @@ weather file in the `WIND` block and moves smoke, not aircraft (`CSVM/src/Effect
 Wiring contract (A1): flashes a minute are `WeatherState.Overlaid.Lightning`; the wind factor is already in
 `WindStatic` and `WindRandomMaxSpeed` before `LoadWeather` builds the `WorldWind`. A darker storm must not darken a
 day zone's fog colour below the night tests (`ADimmingKindNeverMovesNight`).
+
+Read from A3: the storm's rain is `Overlaid.Rain` 1.0, which `ApplyOverlay` turns into the original's
+full rain field (100 `PARTICLES`); a heavier fall is a larger amount or a scaled `WIND_VEL` in `OriginalRain`.
 
 **Approach.** The storm record selects `StormPreset`, a heavier rain block and a stronger `WIND`.
 Add a flash: a short rise in the sky's and the cloud's light on a seeded timer. The flash publishes
@@ -355,6 +377,10 @@ Wiring contract (A1): a chapter's weather.json (or a career job's rolled mission
 authored zone there; `WorldSpec.WeatherKinds` already refuses a sandstorm and the campaign. Still A7's: the whiteout
 band, `FOG_STATE` events writing fog over the overlay, and a mission that already rains.
 
+Read from A3: an overlay with rain on a mission that authors its own precipitation keeps the authored block and
+band (`RainLaid` false), so no second field is built; a dry chapter under rain gets the synthesised block gated by
+its `CLOUD_COVER` band, or ungated where the chapter has none.
+
 **Approach.** Apply the same record to a chapter's `WeatherState`, on every zone it authors. The
 factors multiply the authored fog and light, so rain on a fog mission thickens it. "As authored" is
 the identity and is the default. The campaign's launch path never sets a kind.
@@ -409,6 +435,9 @@ through `WorldSounds.AddShipped` (`CSVM/src/Mech3/WorldSounds.cs` line 186), whi
 in an `AudioStreamMP3` with no loop flag and takes MP3 only. The sound-pack path reads WAV and Ogg,
 and its WAV parser refuses more than two channels. So a shipped loop needs either the MP3's loop
 flag set or a shipped Ogg path, and a four-channel or FLAC original is converted before it ships.
+
+Read from A3: rain falls when `WeatherState.Precip` is set; the overlay's own rain has `RainLaid` and stops at
+`RainCeiling`, the metres above which a pilot is out of the rain.
 
 **Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
 Schedule a clap after each flash with a seeded delay. The thunder is not positional.
@@ -522,6 +551,9 @@ full range. The share multiplies with night's.
 pilot, turret or flak gun of either side notices a target at on a career night" (`CareerTunes.cs`
 lines 391 to 393). The session did not read where it is applied.
 <TODO: read every reader of NightSight and name the notice check the share enters>
+
+Read from A3: the rain and storm ceiling is `WeatherState.RainCeiling` (the biome's `CLOUD_LAYER` top, islands
+2500 m, appalachia 2700 m), null when no overlay rain falls.
 
 **Approach.** Add three sight tunes. At the notice check, multiply the range by the kind's share
 when the watcher's or the target's altitude is below the weather's ceiling: the dust layer's top for

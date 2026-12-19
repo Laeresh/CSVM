@@ -159,6 +159,49 @@ public class WeatherOverlayTests
         Assert.Equal((Kind.Authored, true), Fly("--campaign=probe:3", "--weather=storm"));
     }
 
+    /// <summary>A kind without rain lays no precipitation. Rain and storm lay the original's rain block, its density scaled
+    /// by the amount, under the biome's cloud layer, whose top is the ceiling.</summary>
+    [Fact]
+    public void RainIsTheOriginalBlockScaledUnderTheLayer()
+    {
+        foreach (var kind in new[] { Kind.Clear, Kind.Light, Kind.Heavy, Kind.Sandstorm })
+        {
+            var dry = Sky("islands", "day");
+            dry.ApplyOverlay(kind, Of(kind), null);
+            Assert.Null(dry.Precip);
+            Assert.False(dry.RainLaid);
+            Assert.Null(dry.RainCeiling);
+            Assert.Equal((0f, 0f), dry.PrecipBand);
+        }
+
+        var rain = Sky("islands", "day");
+        rain.ApplyOverlay(Kind.Rain, Of(Kind.Rain), null);
+        var storm = Sky("appalachia", "night");
+        storm.ApplyOverlay(Kind.Storm, Of(Kind.Storm), null);
+        var r = rain.Precip!.Value;
+        Assert.Equal((WeatherState.PrecipKind.Rain, 128f / 255f, 0f, 0.8f, 3f, new Vector2(0.5f, 0f)), (r.Kind, r.Color.R, r.WindDir, r.WindVel, r.Gravity, r.AlphaGradient));
+        Assert.Equal((int)MathF.Round(100 * Of(Kind.Rain).Rain), r.Particles);
+        Assert.Equal(100, storm.Precip!.Value.Particles);
+        Assert.True(r.Particles < storm.Precip!.Value.Particles);
+        Assert.Equal(rain.CloudLayer, rain.PrecipBand);
+        Assert.Equal(rain.CloudLayer!.Value.Top, rain.RainCeiling);
+        Assert.Equal(storm.CloudLayer!.Value.Top, storm.RainCeiling);
+    }
+
+    /// <summary>A mission that authors its own precipitation keeps its block and its band under overlay rain.</summary>
+    [ExtractedDataFact]
+    public void AnAuthoredBlockIsLeftAlone()
+    {
+        var before = WeatherState.Load(TestZrdr.Mission("C4", "M05"))!;
+        var after = WeatherState.Load(TestZrdr.Mission("C4", "M05"))!;
+        after.ApplyOverlay(Kind.Storm, Of(Kind.Storm), null);
+        Assert.NotNull(after.Precip);
+        Assert.Equal(before.Precip, after.Precip);
+        Assert.False(after.RainLaid);
+        Assert.Null(after.RainCeiling);
+        Assert.Equal((before.CloudBottom, before.CloudTop), after.PrecipBand);
+    }
+
     private static string TableText() => File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "weather_kinds.json"));
 
     private static WeatherState.Overlay Of(Kind kind) => WeatherState.Overlay.Parse(TableText())[kind];

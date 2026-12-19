@@ -262,3 +262,9 @@ Rendered by `CSVM/src/Effects/Precipitation.cs` as one camera-following MultiMes
 field the plane flies through (SNOW = billboarded flakes, RAIN = fall-aligned streak quads);
 the data→look scale factors (fall m/s, particle count, box size, streak length) are marked
 `TUNE` there.
+
+A weather kind with a `rain` amount (`CSVM/data/weather_kinds.json`) laid over a sky that authors
+no block synthesises this RAIN block with the values above and `PARTICLES` = 100 × the amount, so a
+storm's amount of 1 is the original's field. On a biome it fades out through the `CLOUD_LAYER` band
+instead of `CLOUD_COVER`, which a biome sky does not author; without that band the field would fall
+at every altitude.

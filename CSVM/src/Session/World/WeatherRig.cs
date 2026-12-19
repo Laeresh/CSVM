@@ -2032,10 +2032,10 @@ public sealed class WeatherRig
             }
         }
 
-        // Rain/snow: only missions whose weather.json carries a TYPE block get a field, and it
-        // shows below the CLOUD_COVER band only. Self-animating off csky_time, see this
-        // module's own docs/architecture.md entry.
-        _precip = Precipitation.Create(_weather.Precip, _weather.CloudBottom, _weather.CloudTop);
+        // Rain/snow: a weather.json's TYPE block or the overlay's rain, shown below PrecipBand
+        // only. Self-animating off csky_time, see this module's own docs/architecture.md entry.
+        var (precipBottom, precipTop) = _weather.PrecipBand;
+        _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop);
         if (_precip != null)
             _worldRoot.AddChild(_precip);
     }
