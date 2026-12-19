@@ -188,16 +188,25 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave J, polish from the user's flights against every class
 
-45. ☐ The cargo hull's flak turrets look like flak turrets
-46. ☐ Damaged hangars and gas bags do not smoke
-47. ☐ Closed interiors and recessed bay doors
-48. ☐ Guns clear of bay doors and windows facing down
-49. ☐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
-50. ☐ Ball turrets beside top turrets
-51. ☐ The Liberty and the Lorain dock under cover
-52. ☐ Engine turrets stop firing through their engines
-53. ☐ The lab docks and releases in motion, and paints in Fortune Hunters' colours
-54. ☐ A duel table of every class against every other
+45. ◐ The cargo hull's flak turrets look like flak turrets
+46. ☑ Damaged hangars and gas bags do not smoke
+47. ◐ Closed interiors and recessed bay doors
+48. ◐ Guns clear of bay doors and windows facing down
+49. ◐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
+50. ◐ Ball turrets beside top turrets
+51. ◐ The Liberty and the Lorain dock under cover
+52. ◐ Engine turrets stop firing through their engines
+53. ☑ The lab docks and releases in motion, and paints in Fortune Hunters' colours
+54. ☑ A duel table of every class against every other
+
+### Wave K, turrets and engines as placed parts (#652)
+
+55. ☐ Mount points in the hull bake
+56. ☐ A part kit baked once and painted like the hull
+57. ☐ The rigger places parts on the mounts at load time
+58. ☐ The class file picks a part per mount
+59. ☐ A dead part shows its own wreck model
+60. ☐ Checks: mounts, kit, node-name baseline, load cost
 
 ## Dependency and parallelism notes
 
@@ -2379,4 +2388,43 @@ on (one struck the Hercules' bay doors). Fortune Hunters joins the lab's owners.
 **Decision.** A headless run per pair of hulls at a fixed range and seed writes the time to kill, the winner and the parts that
 went first. Each class also meets itself, and the original game's zeppelins, read from the user's data, take part beside the
 new classes. It is a scratch report for tuning, not a gate. Each duel is a broadside pass: both hulls level, 1500 m apart, on
-opposite parallel courses at their own speeds, capped at 5 minutes. The original zeppelins also join the lab's class picker.
+opposite parallel courses at their own speeds, capped at 5 minutes. After the first sample runs drew (class gun turrets see
+500 m), the hulls turn back and pass again until one dies or the cap, and the default range is 500 m. The original zeppelins also join the lab's class picker.
+
+## Wave K: turrets and engines as placed parts
+
+**Why.** Every turret or engine change forced a rebake of all 19 classes and the cargo hull. With placed parts a hull bake holds
+only mounting points, and the turret and engine models bake once and are shared. Source: #652.
+
+**Decisions.** Wave J's look changes are not baked on their own: they bake once, together with K's mount points and part kit.
+K builds only the mechanism; career upgrades (heavier turrets, bigger engines) stay out. #653 (hull-side sponson turrets) stays
+later and becomes one more mount kind once K lands. Original zeppelins are untouched.
+
+## K55 ☐ Mount points in the hull bake
+
+The generator writes a named empty per mount (`turret<i>`, `leng<i>`, `reng<i>`, outrigger, stern) carrying position, facing,
+mount kind and arc. The hull bake holds no turret or nacelle mesh.
+
+## K56 ☐ A part kit baked once and painted like the hull
+
+A separate baked model per part: top turret, socket ball, flak turret, nacelle by size, outrigger platform. Each has its own
+atlas, painted by the hull's compositor so owner paint and wear reach it.
+
+## K57 ☐ The rigger places parts on the mounts at load time
+
+The rigger instances parts on the mounts and keeps today's node names, so damage parts, colliders, smoke, wrecks and the lab's
+destroy and play tokens work unchanged.
+
+## K58 ☐ The class file picks a part per mount
+
+A class names the part for each mount, with the class default used when nothing else says. A save field may override it later
+for upgrades. Co-op peers read the same class default, so they agree without new net data.
+
+## K59 ☐ A dead part shows its own wreck model
+
+A dead part swaps to its kit wreck (charred nacelle, burnt ball) instead of a baked twin in the hull.
+
+## K60 ☐ Checks: mounts, kit, node-name baseline, load cost
+
+ZeppelinModelTests check the mounts and the kit. An engine suite compares node names and part counts against a pre-K baseline
+for every class. Load time is measured on the largest hull. Risk: a large rigger change; the baseline is its guard.
