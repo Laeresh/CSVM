@@ -621,6 +621,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing, drag orbit and straight views of six sides; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
 - `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
+- `src/UI/Hangar/ZeppelinBlueprint.cs`, the logbook Zeppelin tab's offscreen side view of a class in white edge lines, with its module compartments over the gas bags.
 - `src/UI/Hangar/ModPlaneArt.cs`, each plane mod's menu pictures: its portrait, else a cached three-quarter render, and plan and head-on silhouettes.
 - `src/UI/Hangar/PlaneRatings.cs`, the four Poor-to-Excellent ratings the plane selection screen prints beside an aircraft; only agility is decoded.
 

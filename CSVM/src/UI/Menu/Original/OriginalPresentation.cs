@@ -1168,13 +1168,15 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= _shell.Screen == OriginalScreen.InstantActionWrapup && _shell.Wrapup.TakeLanded();
         // A plane mod's menu render landing after the screen was composed is a new picture too.
         changed |= Hangar.ModPlaneArt.TakeLanded();
-        // So is the refit blueprint's top view, rendered here on the frame after a page asked for it.
+        // So is the refit blueprint's top view, or a zeppelin class's side view, rendered here on the frame after a page asked for it.
         if (_layer != null)
         {
             Hangar.HangarBlueprint.RenderWanted(_layer, Data);
+            Hangar.ZeppelinBlueprint.RenderWanted(_layer);
         }
 
         changed |= Hangar.HangarBlueprint.TakeLanded();
+        changed |= Hangar.ZeppelinBlueprint.TakeLanded();
         // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
         changed |= _shell.Logbook?.Advance(dt) ?? false;
         // Its motions' art decodes on a worker while its screens show, so a motion's first frame only draws it. One upload
