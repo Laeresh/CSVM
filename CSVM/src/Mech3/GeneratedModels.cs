@@ -70,6 +70,12 @@ public sealed partial class GeneratedModels : Node
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
 
     // A model file's meshless nodes (its marks) and where each stands, filled by Read.
+
+    // The zeppelin part kit (zeppelin.py --kit): each piece a node <part>__<piece>, each mark <part>__<mark>.
+    internal const string PartsKit = "zeppelin_parts";
+
+    // A model's placed turrets' clear elevations in degrees by mount node, filled by Read from its mounts file.
+    private static readonly Dictionary<string, Dictionary<string, float>> Clears = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
 
     // A model file's animations, each track on the plain name of the file node it moves. Rests holds each moved node's
@@ -630,6 +636,7 @@ public sealed partial class GeneratedModels : Node
     {
         Files.Clear();
         Marks.Clear();
+        Clears.Clear();
         Animated.Clear();
     }
 
@@ -732,6 +739,7 @@ public sealed partial class GeneratedModels : Node
             }
             if (state.GetAnimations().Count > 0)
                 Animated[model] = AnimationsOf(model, document, state);
+            Mount(model, parts, marks);
         }
         else
         {
@@ -739,6 +747,52 @@ public sealed partial class GeneratedModels : Node
         }
         Files[model] = parts;
         return parts;
+    }
+
+    /// <summary>The lowest elevation in degrees the part on <paramref name="node"/> swings its guns clear of its own base.
+    /// Null where the model places no part there.</summary>
+    internal static float? ClearOf(string model, string node) =>
+        Read(model) != null && Clears.TryGetValue(FileOf(model), out var clears) && clears.TryGetValue(node, out float clear) ? clear : null;
+
+    // Places the part kit's parts on a model's mounts (<model>_mounts.json.bin). Each piece joins the node of its name,
+    // so a nacelle's shell joins the hull's struts. A model with no mounts file is as baked.
+    private static void Mount(string model, Dictionary<string, List<Part>> parts, Dictionary<string, Vector3> marks)
+    {
+        string path = $"{Folder}/{model}_mounts.json.bin";
+        if (!FileAccess.FileExists(path))
+            return;
+        if (Read(PartsKit) is not { } kit)
+        {
+            Log.Warn("world", $"generated models: {model} places parts, and the part kit is missing");
+            return;
+        }
+
+        static Vector3 Of(System.Text.Json.JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
+        var clears = Clears[model] = new Dictionary<string, float>(StringComparer.Ordinal);
+        using var file = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(path));
+        foreach (var mount in file.RootElement.EnumerateArray())
+        {
+            string part = mount.GetProperty("part").GetString()!;
+            var at = Of(mount.GetProperty("at"));
+            var rows = mount.GetProperty("basis").EnumerateArray().Select(Of).ToArray();
+            var basis = new Basis(new Vector3(rows[0].X, rows[1].X, rows[2].X), new Vector3(rows[0].Y, rows[1].Y, rows[2].Y), new Vector3(rows[0].Z, rows[1].Z, rows[2].Z));
+            if (mount.GetProperty("clear").ValueKind == System.Text.Json.JsonValueKind.Number)
+                clears[mount.GetProperty("node").GetString()!] = mount.GetProperty("clear").GetSingle();
+            foreach (var name in mount.GetProperty("names").EnumerateObject())
+            {
+                string piece = $"{part}__{name.Name}", node = name.Value.GetString()!;
+                if (kit.TryGetValue(piece, out var surfaces))
+                {
+                    if (!parts.TryGetValue(node, out var list))
+                        parts[node] = list = new List<Part>();
+                    list.AddRange(surfaces.Select(s => s with { Points = s.Points.Select(v => at + (basis * v)).ToArray(), Normals = s.Normals.Select(n => basis * n).ToArray() }));
+                }
+                else if (Marks[PartsKit].TryGetValue(piece, out var mark))
+                {
+                    marks[node] = at + (basis * mark);
+                }
+            }
+        }
     }
 
     // Godot's own glTF import builds the animations, generating the file's scene once and freeing it. Each track is put

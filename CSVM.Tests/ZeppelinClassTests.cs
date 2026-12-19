@@ -105,7 +105,7 @@ public sealed class ZeppelinClassTests
     {
         var echo = Shipped("echo");
         Assert.Equal(6, echo.Turrets.Count);
-        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place is "engine" or "outrigger"), t));
+        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place == "outrigger"), t));
         var stonewall = Shipped("stonewall");
         Assert.Equal((8, 8), (stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"), stonewall.Turrets.Count(t => t.Place == "outrigger")));
         Assert.Equal(new[] { "nose", "tail" }, stonewall.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
@@ -167,20 +167,20 @@ public sealed class ZeppelinClassTests
         Assert.All(liberty.Turrets.Where(t => t.Ball), t => Assert.Contains(t.Place, new[] { "outrigger", "tail" }));
     }
 
-    /// <summary>A warship sets its engine turrets as ball turrets, some in sockets on its nacelles and the rest on
-    /// outriggers. A cargo hull or a liner keeps them on top. A ball turret keeps its line's gun.</summary>
+    /// <summary>A warship splits its engine turrets between the tops of its nacelles and ball turrets on outriggers. A
+    /// cargo hull or a liner keeps them all on top. A ball turret keeps its line's gun.</summary>
     [Fact]
-    public void WarshipsSetBallTurretsOnNacellesAndOutriggers()
+    public void WarshipsSplitTheirEngineTurretsWithOutriggers()
     {
         Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "san_jacinto", "sealth", "stonewall" }, name =>
         {
             var engines = Shipped(name).Turrets.Where(t => t.Place is "engine" or "outrigger").ToList();
-            Assert.All(engines, t => Assert.True(t.Ball, name));
+            Assert.All(engines, t => Assert.Equal(t.Place == "outrigger", t.Ball));
             Assert.Contains(engines, t => t.Place == "engine");
             Assert.Contains(engines, t => t.Place == "outrigger");
         });
         Assert.DoesNotContain(CSVM.Session.World.ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Role is "Cargo" or "Luxury Passenger" && c.Name != "liberty"), c => c.Turrets.Any(t => t.Ball));
-        Assert.Equal(("engine", ".50", 2, true), Shipped("echo").Turrets.Select(t => (t.Place, t.Calibre, t.Barrels, t.Ball)).First());
+        Assert.Equal(("engine", ".50", 2, false), Shipped("echo").Turrets.Select(t => (t.Place, t.Calibre, t.Barrels, t.Ball)).First());
     }
 
     /// <summary>The journal prints no lift for Lorain, Stratoliner and the five after them, so an override counts their gas bags. Altsoba's

@@ -360,6 +360,7 @@ internal static class CargoHull
 
     private static SupplyDump.Kit? Own(string model, Faction? owner, (string Mask, string? Name)? job, int wear, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
     {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
         if (builder.AddNamed(model, model, shown, hullOf, ZeppelinRigger.ParentOf) is not { } root)
@@ -372,7 +373,8 @@ internal static class CargoHull
             if (stem == model || stem == model + "_near")
                 return Painted(stem, image, owner, stem + job?.Mask[model.Length..], wear, stem == model && owner != null ? job?.Name ?? KindOf(owner) : null,
                     owner == null ? null : ZeppelinCatalogue.Shipped.Classes.GetValueOrDefault(model)?.PaintJobs.GetValueOrDefault(KindOf(owner))?.FirstOrDefault(j => j.Name == job?.Name)?.Colours);
-            return stem == model + "_fit" && owner != null ? Painted(stem, image, owner, model + "_fit_mask") : image;
+            // The placed parts' atlas wears the owner's paint on its plates as the hull's fittings do.
+            return (stem == model + "_fit" || stem == GeneratedModels.PartsKit + "_fit") && owner != null ? Painted(stem, image, owner, stem + "_mask") : image;
         });
         if (logo != null)
         {
@@ -382,7 +384,7 @@ internal static class CargoHull
             GeneratedModels.AddPicture(textures, LogoStem, logo);
         }
 
-        Log.Info("core", $"zeppelin: {model} model read, {loaded} of {builder.Stems.Count} textures");
+        Log.Info("core", $"zeppelin: {model} model read, {loaded} of {builder.Stems.Count} textures in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms");
         var node = gamez.Nodes[root];
         return new SupplyDump.Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), _ => node);
     }

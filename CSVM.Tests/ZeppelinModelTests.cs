@@ -123,6 +123,30 @@ public sealed class ZeppelinModelTests
         }
     }
 
+    /// <summary>Every class model places its turrets and nacelles from the part kit. Its own file keeps only each nacelle's
+    /// struts of them, and every turret mount carries the clear elevation its part swings to.</summary>
+    [Fact]
+    public void EachModelPlacesItsPartsFromTheKit()
+    {
+        foreach (string file in Directory.GetFiles(Classes, "*.json").Where(f => Path.GetFileName(f) != "rules.json" && HasShape(f)))
+        {
+            // The cargo hull is cargo_hull.py's, which bakes its turrets and nacelles in.
+            string name = Path.GetFileNameWithoutExtension(file), path = Path.Combine(Models, name + ".glb.bin");
+            if (name == "cargo_hull")
+                continue;
+            var baked = Baked(path).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
+            var placed = Mounted(path);
+            Assert.NotEmpty(placed);
+            Assert.DoesNotContain(placed, m => baked.Contains(m.Node) && !System.Text.RegularExpressions.Regex.IsMatch(m.Node, @"^[lr]eng\d+(_wreck)?$"));
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Models, name + "_mounts.json.bin")));
+            foreach (var mount in doc.RootElement.EnumerateArray().Where(m => !m.GetProperty("part").GetString()!.StartsWith("nacelle_", StringComparison.Ordinal)))
+            {
+                float clear = mount.GetProperty("clear").GetSingle();
+                Assert.True(clear is < 0f and > -90f, $"{name}'s {mount.GetProperty("node").GetString()} swings clear down to {clear} degrees");
+            }
+        }
+    }
+
     /// <summary>Every class model holds the hooks its class lists, in order: each crane, its moving arm and the arm's hull.
     /// Each hook point stands at its listed station, a side crane's on its flank. The rigger counts them as one part kind.</summary>
     [Fact]
@@ -356,12 +380,51 @@ public sealed class ZeppelinModelTests
         return ZeppelinClass.Resolve(name + ".json", File.ReadAllBytes(Path.Combine(Classes, name + ".json")), rules);
     }
 
+    // A model's marks where they stand as the game reads it, with each mounted part's marks (Mounted).
     private static System.Collections.Generic.Dictionary<string, float[]> Positions(string path)
+    {
+        var at = Baked(path).Where(n => n.At != null).ToDictionary(n => n.Name, n => n.At!);
+        foreach (var (node, _, mark) in Mounted(path))
+        {
+            if (mark != null)
+                at[node] = mark;
+        }
+        return at;
+    }
+
+    // A model file's nodes and each one's translation, if it has one.
+    private static List<(string Name, float[]? At)> Baked(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);
         using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
-        return doc.RootElement.GetProperty("nodes").EnumerateArray().Where(e => e.TryGetProperty("translation", out _))
-            .ToDictionary(e => e.GetProperty("name").GetString() ?? string.Empty, e => e.GetProperty("translation").EnumerateArray().Select(v => v.GetSingle()).ToArray());
+        return doc.RootElement.GetProperty("nodes").EnumerateArray()
+            .Select(e => (e.GetProperty("name").GetString() ?? string.Empty, e.TryGetProperty("translation", out var t) ? t.EnumerateArray().Select(v => v.GetSingle()).ToArray() : null)).ToList();
+    }
+
+    // The nodes a model's mounts file places from the part kit, as GeneratedModels.Mount does. Each comes with the kit piece
+    // it takes, or with the mark's place in the hull. A model with no mounts file places none.
+    private static List<(string Node, string Piece, float[]? Mark)> Mounted(string path)
+    {
+        string mounts = path[..^".glb.bin".Length] + "_mounts.json.bin";
+        var placed = new List<(string, string, float[]?)>();
+        if (!File.Exists(mounts))
+            return placed;
+        var kit = Baked(Path.Combine(Models, GeneratedModels.PartsKit + ".glb.bin")).ToDictionary(n => n.Name, n => n.At);
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(mounts));
+        foreach (var mount in doc.RootElement.EnumerateArray())
+        {
+            string part = mount.GetProperty("part").GetString()!;
+            float[] foot = mount.GetProperty("at").EnumerateArray().Select(v => v.GetSingle()).ToArray();
+            float[][] rows = mount.GetProperty("basis").EnumerateArray().Select(r => r.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
+            foreach (var name in mount.GetProperty("names").EnumerateObject())
+            {
+                string piece = $"{part}__{name.Name}";
+                Assert.True(kit.ContainsKey(piece), $"{Path.GetFileName(mounts)} places {piece}, which the part kit lacks");
+                float[]? mark = kit[piece] is { } p ? rows.Select((r, i) => foot[i] + (r[0] * p[0]) + (r[1] * p[1]) + (r[2] * p[2])).ToArray() : null;
+                placed.Add((name.Value.GetString()!, piece, mark));
+            }
+        }
+        return placed;
     }
 
     private static bool Numbered(string node, string prefix) =>
@@ -373,11 +436,7 @@ public sealed class ZeppelinModelTests
         return doc.RootElement.TryGetProperty("shape", out var shape) && shape.EnumerateObject().Any();
     }
 
-    private static string[] Nodes(string path)
-    {
-        byte[] bytes = File.ReadAllBytes(path);
-        int length = BitConverter.ToInt32(bytes, 12);
-        using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, length));
-        return doc.RootElement.GetProperty("nodes").EnumerateArray().Select(e => e.GetProperty("name").GetString() ?? string.Empty).ToArray();
-    }
+    // A model's node names as the game reads it, with the nodes its mounts place.
+    private static string[] Nodes(string path) =>
+        Baked(path).Select(n => n.Name).Concat(Mounted(path).Select(m => m.Node)).Distinct(StringComparer.Ordinal).ToArray();
 }

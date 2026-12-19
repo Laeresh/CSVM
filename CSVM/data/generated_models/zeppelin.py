@@ -57,6 +57,7 @@ every turret a flak turret into .scratch/zeppelin_flak/.
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -92,6 +93,7 @@ NOSES = {"round": 0.5, "fair": 0.75, "pointed": 1.0}
 MOUNTS = ("top", "ball")
 BALL_PLACES = ("engine", "outrigger", "tail")
 BALL_TAIL = 0.6                     # a stern ball's socket foot inside the stern's point
+OUTRIGGER_BASE = "drum"             # the base an outrigger's ball socket stands in (zeppelin_kit.socket_base)
 OUTRIGGER_SOCKET = (2.2, -0.4, 0.0)  # an outrigger ball's socket foot off the platform's middle, outboard, in its rim
 # A floor door's leaf names after its stem, in the order of the kit's GALLERY_FLOOR: starboard, then port.
 DOOR_LEAVES = ("_door_r", "_door_l")
@@ -709,10 +711,11 @@ def gun_pods(ship):
 
 
 def on_engine(ship, j):
-    """What brings engine turret j, drawn round a nacelle as drawn, down onto its engine: mesh in, mesh out."""
+    """What brings engine turret j, drawn round a nacelle as drawn, down onto its engine: mesh in, mesh out, point in,
+    point out, and the share of its size it keeps."""
     pod = seated(ship)[j]
     at, w = ship.engine_at(*pod), Z.ENGINE_SIZES[ship.engine_size(pod[1])][0]
-    return lambda mesh: Z.sized(mesh, at, (w, w)), lambda p: tuple(at + (V(p) - at) * w)
+    return lambda mesh: Z.sized(mesh, at, (w, w)), lambda p: tuple(at + (V(p) - at) * w), w
 
 
 def mounts(ship):
@@ -857,14 +860,15 @@ def build(ship):
     for si in range(len(H.sect) - 1):
         hull_set["envelope%d" % si] = H.envelope(si)
         hull_set["frame%d" % si] = H.frame(si)
-    fit, marks = {}, {}
+    # The hull keeps each nacelle's struts; the nacelle and its propeller are a kit part placed on the pod (placed).
+    fit, marks, placed = {}, {}, []
     seats = seated(ship)
     for side in (-1, 1):
         for n in range(pods):
             name, at, seat, size = Z.engine_name(side, n), ship.engine_at(side, n), (side, n) in seats, ship.engine_size(n)
-            fit[name], fit[name + "_prop"] = Z.nacelle(H, at, side, seat, size), Z.propeller(at, size)
-            fit[name + "_wreck"] = Z.nacelle_wreck(H, at, side, Z.seeded(ship.name, "wreck%d%d" % (side, n)), seat, size)
-            marks[name + "_hub"] = Z.hub(at, size)
+            fit[name] = Z.struts(H, at, side, size)
+            fit[name + "_wreck"] = Z.scorched(Z.struts(H, at, side, size), Z.seeded(ship.name, "wreck%d%d" % (side, n)))
+            placed.append((name, "nacelle_%s_%s" % (size, "seated" if seat else "plain"), np.eye(3), V(at), None))
     # The gun pods and the tail's housing are fixed structure, built into near0 with the seats.
     for at, side in gun_pods(ship):
         Z.gun_pod(near, H, at, side)
@@ -886,20 +890,31 @@ def build(ship):
         if not (t["place"] in ("tail", "outrigger") and t.get("mount") == "ball"):
             Z.turret_seat(seat, at, ventral, aft, foot=foot, r=Z.SEAT if t["place"] in ("nose", "dorsal", "gondola") else Z.DECK_SEAT, k=k)
         name = "%sturret%d" % (prefix, i)
-        *parts, rig = Z.turret_parts(at, t["kind"] == "flak", t.get("barrels", 1), ventral, aft, Z.seeded(ship.name, "wreck" + name), socket(t, at))
+        frame, size, foot_at = Z.socket_frame(socket(t, at)) if t.get("mount") == "ball" else Z.turret_frame(ventral, aft), 1.0, V(at)
         if t["place"] == "engine":
-            fitted, point = on_engine(ship, engined)
+            fitted, point, size = on_engine(ship, engined)
             engined += 1
-            seat, parts, rig = fitted(seat), [fitted(part) for part in parts], [point(p) for p in rig]
+            seat, foot_at = fitted(seat), V(point(at))
         elif t["place"] == "outrigger":
             side, n = rigged(ship)[walked]
             walked += 1
-            small = (Z.OUTRIGGER_TURRET, Z.OUTRIGGER_TURRET)
-            seat, parts, rig = Z.sized(seat, at, small), [Z.sized(part, at, small) for part in parts], [tuple(V(at) + (V(p) - at) * small[0]) for p in rig]
+            size = Z.OUTRIGGER_TURRET
+            seat = Z.sized(seat, at, (size, size))
             Z.outrigger_walk(near, ship.engine_at(side, n), side, Z.ENGINE_SIZES[ship.engine_size(n)][0])
         K.put(near, seat)
-        fit[name], fit["%sgun%d" % (prefix, i)], fit[name + "_wreck"], turret_cols["col_" + name] = parts
-        marks.update(zip((name + "_at", "%sgun%d_at" % (prefix, i), "%sfirepoint%d" % (prefix, i)), rig))
+        design = Z.design_of(t, OUTRIGGER_BASE)
+        if design not in Z.DESIGNS:
+            refuse(ship.name + ".json", "journal.turrets", "%s's part %r is no kit design (one of %s)" % (name, design, ", ".join(Z.DESIGNS)))
+        placed.append((name, Z.part_id(design, size), frame, foot_at, design))
+    # Each placed part's pieces and marks where the game puts them, for the review; neither is the hull's to export.
+    kit_fit, kit_marks = {}, dict(marks)
+    for node, pid, frame, foot_at, _ in placed:
+        pieces, points = kit_part(pid)
+        names = Z.piece_names(node, pid)
+        for piece, mesh in pieces.items():
+            if piece != "col":
+                kit_fit[{"shell": node + "_shell", "wreck": node + "_shell_wreck"}.get(piece, names[piece]) if pid.startswith("nacelle_") else names[piece]] = K.moved(mesh, frame, foot_at)
+        kit_marks.update((names[k], tuple(foot_at + frame @ V(p))) for k, p in points.items())
     # What moves once baked: each crane's arm (swing) and each door's leaves (open_doors).
     moves, lifted = [], {}
     for name, kind, flank, (mesh, arm, pivot, col, hoist), point in ship.hooks():
@@ -988,7 +1003,65 @@ def build(ship):
     if wire_cols:
         fit["wires"] = strung
         cols.update(wire_cols)
-    return hull_set, fit, logos, cols, marks, moves
+    return hull_set, fit, logos, cols, marks, moves, kit_fit, kit_marks, placed
+
+
+def kit(args):
+    """Bakes every part the shipped classes place into models/zeppelin_parts.glb.bin, each piece a node <part>__<piece>
+    and each mark <part>__<mark> about the part's foot, on one atlas the hull's compositor paints for its owner."""
+    # The cargo hull is cargo_hull.py's, with turrets of its own; every class whose shape gives a beam is this generator's.
+    names = sorted(os.path.splitext(f)[0] for f in os.listdir(CLASSES) if f.endswith(".json") and "beam" in json.load(open(os.path.join(CLASSES, f), encoding="utf-8-sig")).get("shape", {}))
+    pids = sorted({pid for c in names for _, pid, *_ in build(Ship(c, *resolve(c)))[8]})
+    B, mats, col_mat, logo_mat = Z.scene(args)
+    meshes, cols, marks, apart = {}, {}, {}, {}
+    for k, pid in enumerate(pids):
+        pieces, points = kit_part(pid)
+        # Apart for the bake, so no part shades another; back on its foot before the export.
+        off = V((60.0 * k, 0.0, 0.0))
+        for piece, m in pieces.items():
+            node = "%s__%s" % (pid, piece)
+            (cols if piece == "col" else meshes)[node] = K.moved(m, np.eye(3), off)
+            apart[node] = off
+        marks.update(("%s__%s" % (pid, n), tuple(float(v) for v in p)) for n, p in points.items())
+    obj = Z.objects(B, list(meshes.items()), {}, cols, mats, col_mat, logo_mat)
+    everything = list(bpy.context.scene.objects)
+    live = [obj[n] for n in meshes if not n.endswith("__wreck")]
+    B.bake(Z.PARTS + "_fit", [live, [obj[n] for n in meshes if n.endswith("__wreck")]], args.fit_size, args.out, everything, Z.look)
+    Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    from mathutils import Matrix
+    for node, off in apart.items():
+        obj[node].data.transform(Matrix.Translation((-off[0], off[2], -off[1])))
+    path = Z.export(obj, marks, args.out, Z.PARTS)
+    print("ZEPPELIN %s: %d parts (%s), %d pieces; %s (%d bytes)" % (Z.PARTS, len(pids), ", ".join(pids), len(obj), path, os.path.getsize(path)))
+
+
+_KIT = {}
+
+
+def kit_part(pid):
+    """A kit part's pieces and marks (zeppelin_kit.part_pieces), drawn once a run."""
+    if pid not in _KIT:
+        _KIT[pid] = Z.part_pieces(pid)
+    return _KIT[pid]
+
+
+_CLEAR = {}
+
+
+def clear_of(design):
+    """A design's clear elevation (zeppelin_kit.clear_pitch), checked against its drawn base, found once a run."""
+    if design not in _CLEAR:
+        _CLEAR[design] = Z.clear_pitch(design)
+        Z.check_clear(design, _CLEAR[design])
+    return _CLEAR[design]
+
+
+def write_mounts(path, placed):
+    """The hull's mounts as the rigger places parts on them: each mount's node, part, foot, frame (rows, in the game's
+    frame), where each piece and mark lands, and a turret's clear elevation."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump([{"node": node, "part": pid, "at": [round(float(v), 4) for v in foot_at], "basis": [[round(float(v), 6) for v in row] for row in frame],
+                    "names": Z.piece_names(node, pid), "clear": clear_of(design) if design else None} for node, pid, frame, foot_at, design in placed], f, indent=1)
 
 
 def wire_fouls(ship, hull_set, fit, logos):
@@ -1112,11 +1185,17 @@ def paint(ship, out):
 
 def main():
     p = Z.arg_parser()
-    p.add_argument("--class", dest="cls", required=True, help="the class file's name, chicago for zeppelins/chicago.json, or the "
+    p.add_argument("--kit", action="store_true", help="bake the part kit every shipped class places, models/%s.glb.bin, in place of a class" % Z.PARTS)
+    p.add_argument("--class", dest="cls", help="the class file's name, chicago for zeppelins/chicago.json, or the "
                    "path of a class file elsewhere, for a look; that model goes to .scratch/zeppelin_scratch/")
     p.add_argument("--fins", help="another fin form, for a look; the model goes to .scratch/zeppelin_fins/")
     p.add_argument("--flak", action="store_true", help="every turret a flak turret, for a look; the model goes to .scratch/zeppelin_flak/")
     args = p.parse_args(Z.argv())
+    if args.kit:
+        kit(args)
+        return
+    if not args.cls:
+        p.error("--class or --kit is required")
     resolved, shape = resolve(args.cls)
     scratch = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(Z.HERE))), ".scratch")
     if args.cls.endswith(".json"):
@@ -1136,8 +1215,8 @@ def main():
         print("ZEPPELIN %s: lines and masks drawn" % name)
         return
     B, mats, col_mat, logo_mat = Z.scene(args)
-    hull_set, fit, logos, cols, marks, moves = build(ship)
-    obj = Z.objects(B, list(hull_set.items()) + list(fit.items()), logos, cols, mats, col_mat, logo_mat)
+    hull_set, fit, logos, cols, marks, moves, kit_fit, kit_marks, mounted = build(ship)
+    obj = Z.objects(B, list(hull_set.items()) + list(fit.items()) + list(kit_fit.items()), logos, cols, mats, col_mat, logo_mat)
     everything = list(bpy.context.scene.objects)
 
     sections = len(ship.H.sect) - 1
@@ -1153,6 +1232,12 @@ def main():
     loose = [obj[n] for n in fit if n.startswith("debris")]
     B.bake(name + "_fit", [live, wrecks, loose], args.fit_size, args.out, everything, Z.look)
     Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in fit[n].faces] for n in fit}, os.path.join(args.out, name + "_fit_mask.jpg.bin"), everything)
+    if args.render and kit_fit:
+        # The placed parts take a look of their own for the review alone: the game draws them from the kit's atlas.
+        look = os.path.join(args.render, "_parts_look")
+        os.makedirs(look, exist_ok=True)
+        B.bake(name + "_parts_look", [[obj[n] for n in kit_fit if not n.endswith("_wreck")], [obj[n] for n in kit_fit if n.endswith("_wreck")]],
+               1024, look, everything, Z.look)
 
     for move in moves:
         move(obj)
@@ -1161,7 +1246,8 @@ def main():
     for _, action, side, guns in placed:
         for gun, _, _, _, muzzle, hinge_at, _ in guns:
             Z.battery_motion(action, side, obj[gun], obj["col_" + gun], obj[gun + "_door"], muzzle, hinge_at)
-    path = Z.export(obj, marks, args.out, name)
+    path = Z.export({n: o for n, o in obj.items() if n not in kit_fit}, marks, args.out, name)
+    write_mounts(os.path.join(args.out, name + "_mounts.json.bin"), mounted)
     paint(ship, args.out)
     count = {n: m.triangles() for n, m in list(hull_set.items()) + list(fit.items())}
     group = lambda pre: sum(v for k, v in count.items() if k.startswith(pre))
@@ -1177,22 +1263,25 @@ def main():
         print("ZEPPELIN %s wire ring: %s" % (name, line))
     print("ZEPPELIN %s hangar bays: %s" % (name, ", ".join("%s (%s) floor %.1f, z %.1f" % (node, action, fy, z) for node, action, fy, z, *_ in hangars(ship)) or "none"))
     if args.render:
-        render(obj, ship, os.path.join(args.render, name + ("_" + args.fins if args.fins else "") + ("_flak" if args.flak else "")), args.out, sections, marks)
+        render(obj, ship, os.path.join(args.render, name + ("_" + args.fins if args.fins else "") + ("_flak" if args.flak else "")), args.out, sections, kit_marks, mounted)
 
 
 # Three flat test colours for the mask cells (sRGB), so each mask's three channels read apart.
 TEST = ((200, 40, 40), (40, 160, 60), (40, 70, 200))
 
 
-def ball_pose(obj, marks, prefix, i, axis, w):
-    """Turns ball turret i to look along w as far as its arc lets it, as TurretController does in the site's frame, and
-    returns each moved object with its world matrix before."""
+def turret_pose(obj, marks, prefix, i, R, clear, w, turn=None):
+    """Turns turret i, its site's frame R, to look along w as far as its arc's clear elevation lets it, as TurretController
+    does in the site's frame, or to turn's (traverse, elevation) in radians; returns each moved object with its world
+    matrix before."""
     from mathutils import Matrix, Vector
 
-    R = Z.socket_frame(axis)
-    lx, ly, lz = R.T @ V(w)
-    pitch = max(math.asin(max(-1.0, min(1.0, ly))), -math.radians(90.0 - Z.BALL_CONE))
-    yaw = math.atan2(-lx, -lz) if abs(ly) < 0.999 else 0.0
+    if turn is None:
+        lx, ly, lz = R.T @ V(w)
+        pitch = max(math.asin(max(-1.0, min(1.0, ly))), math.radians(clear))
+        yaw = math.atan2(-lx, -lz) if abs(ly) < 0.999 else 0.0
+    else:
+        yaw, pitch = turn
     ry = np.array(Matrix.Rotation(yaw, 3, "Y"))
     rx = np.array(Matrix.Rotation(pitch, 3, "X"))
     P = np.array(((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))   # the game's frame into Blender's
@@ -1204,12 +1293,12 @@ def ball_pose(obj, marks, prefix, i, axis, w):
     return out
 
 
-def ball_cone(c, axis, length=9.0):
+def ball_cone(c, axis, clear, length=9.0):
     """A red cone from the ball's middle c back along its socket's axis, the reach its arc leaves out, for the review."""
     d, n = -V(axis) / np.linalg.norm(axis), 24
     u = np.cross(d, (0.0, 1.0, 0.0) if abs(d[1]) < 0.9 else (1.0, 0.0, 0.0))
     u /= np.linalg.norm(u)
-    v, r = np.cross(d, u), length * math.tan(math.radians(Z.BALL_CONE))
+    v, r = np.cross(d, u), length * math.tan(math.radians(90.0 + clear))
     pts = [V(c)] + [V(c) + d * length + r * (math.cos(2 * math.pi * k / n) * u + math.sin(2 * math.pi * k / n) * v) for k in range(n)]
     mesh = bpy.data.meshes.new("ball_cone")
     mesh.from_pydata([(p[0], -p[2], p[1]) for p in pts], [], [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)] + [tuple(range(n, 0, -1))])
@@ -1224,7 +1313,7 @@ def ball_cone(c, axis, length=9.0):
     return o
 
 
-def render(obj, ship, out, model_dir, sections, marks):
+def render(obj, ship, out, model_dir, sections, marks, placed):
     """Review cells: the hull from four sides, each turret place, each hook deployed and stowed, each bay door and
     hangar bay shut and open, and each owner kind's mask tinted in the test colours."""
     show, aim, shot = Z.review(obj, out)
@@ -1271,22 +1360,30 @@ def render(obj, ship, out, model_dir, sections, marks):
             shown.add(t["place"])
             aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, -0.4 if ventral else 0.45, 0.6 if aft else -0.6), 32)
             shot("turret__" + t["place"])
+            _, _, frame, _, design = next(p for p in placed if p[0] == "%sturret%d" % (prefix, i))
+            c, clear = marks["%sgun%d_at" % (prefix, i)], clear_of(design)
+            view = {"engine": (math.copysign(1.0, c[0]), 0.35, -0.5), "tail": (1.0, 0.25, 0.5)}.get(t["place"], (math.copysign(0.5, c[0]), 0.3, -1.0))
             if t.get("mount") == "ball":
                 aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, -0.15, 0.6 if aft else -0.3), 60)
                 shot("turret__%s_ball_far" % t["place"])
                 # The ball itself, close, at rest and turned straight up, down, ahead and aft, then the cone it cannot reach.
-                c = marks["%sgun%d_at" % (prefix, i)]
-                view = {"engine": (math.copysign(1.0, c[0]), 0.35, -0.5), "tail": (1.0, 0.25, 0.5)}.get(t["place"], (math.copysign(0.5, c[0]), 0.3, -1.0))
                 aim(c, view, 18)
                 shot("turret__%s_ball_near" % t["place"])
                 for stem, w in (("up", (0, 1, 0)), ("down", (0, -1, 0)), ("ahead", (0, 0, -1)), ("aft", (0, 0, 1))):
-                    turned = ball_pose(obj, marks, prefix, i, socket(t, at), w)
+                    turned = turret_pose(obj, marks, prefix, i, frame, clear, w)
                     shot("turret__%s_ball_%s" % (t["place"], stem))
                     for o, m in turned:
                         o.matrix_world = m
-                cone = ball_cone(marks["%sgun%d_at" % (prefix, i)], socket(t, at))
+                cone = ball_cone(c, frame[:, 1], clear)
                 shot("turret__%s_ball_cone" % t["place"])
                 bpy.data.objects.remove(cone)
+            # Its guns at the edge of its arc, the lowest they swing clear of their base, at four traverses.
+            aim(c, view, 14 if t["place"] == "engine" else 18)
+            for yaw in (0, 90, 180, 270):
+                turned = turret_pose(obj, marks, prefix, i, frame, clear, None, (math.radians(yaw), math.radians(clear)))
+                shot("turret__%s_edge_%03d" % (t["place"], yaw))
+                for o, m in turned:
+                    o.matrix_world = m
             if t["place"] in ("tail", "engine", "outrigger", "pod"):
                 aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, 0.08, 0.0), 30)
                 shot("turret__%s_side" % t["place"])
@@ -1365,7 +1462,7 @@ def render(obj, ship, out, model_dir, sections, marks):
             t.mute = True
         scene.frame_set(0)
     # The first engine whole and then as its wreck, from outboard below.
-    wreck = next((n for n in obj if n[1:4] == "eng" and n.endswith("_wreck")), None)
+    wreck = next((n for n in obj if re.match(r"^[lr]eng\d+_wreck$", n)), None)
     if wreck:
         whole = wreck[:-len("_wreck")]
         side = 1 if whole[0] == "r" else -1
@@ -1374,7 +1471,7 @@ def render(obj, ship, out, model_dir, sections, marks):
         shot("engine__whole")
         aim(at, (side * 0.35, -0.1, 1.0), 30)
         shot("engine__whole_aft")
-        show([n for n in body if n not in (whole, whole + "_prop")] + [wreck])
+        show([n for n in body if n not in (whole, whole + "_prop", whole + "_shell")] + [wreck, whole + "_shell_wreck"])
         shot("engine__wreck_aft")
         aim(at, (side * 1.0, -0.3, -0.5), 34)
         shot("engine__wreck")

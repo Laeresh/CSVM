@@ -339,7 +339,7 @@ public static class ZeppelinRigger
             string part = site.GetMeta("part").AsString();
             var (mount, listed) = cls.Turrets.Select((t, n) => (t, n)).Where(m => m.t.Kind == (part.StartsWith(FlakPrefix, StringComparison.Ordinal) ? "flak" : "gun"))
                 .ElementAt(int.Parse(part[(part.LastIndexOf("turret", StringComparison.Ordinal) + "turret".Length)..], System.Globalization.CultureInfo.InvariantCulture));
-            site.SetMeta(TurretController.ArcMeta, Arc(mount, site.Position.X));
+            site.SetMeta(TurretController.ArcMeta, Arc(mount, site.Position.X, GeneratedModels.ClearOf(cls.Name, part)));
             if (chapterGuns)
                 continue;
             site.SetMeta(TurretController.WeaponMeta, mount.Weapon);
@@ -355,16 +355,21 @@ public static class ZeppelinRigger
     // The arcs the original's zeppelin turrets take at the same places (docs/formats/turrets.md), in the site's frame.
     // MSG_TUR_LEFT and RIGHT stand on a flank, MSG_TUR_NOSE at either end, MSG_TUR_TOP on the spine. A gondola's site hangs
     // upside down, which turns the top's elevations into MSG_TUR_BELLY's. An engine's top turret stops short of its own
-    // nacelle below and its propeller astern. A ball turret's site stands along its socket's axis, out of its mount. It
-    // reaches every way but a cone of BallCone back into the mount, and its sight line keeps it off the hull.
-    private static Vector4 Arc(ZeppelinTurret mount, float x) => mount switch
+    // nacelle below and its propeller astern. A ball turret's site stands along its socket's axis, out of its mount, and
+    // its sight line keeps it off the hull. A placed part's clear elevation (GeneratedModels.ClearOf) bounds every arc
+    // from below, and a hull with no placed parts gives a ball BallCone.
+    private static Vector4 Arc(ZeppelinTurret mount, float x, float? clear)
     {
-        { Ball: true } => new(BallCone - 90f, 90f, 0f, 0f),
-        { Place: "engine" } => x > 0f ? new(-10f, 55f, -130f, 10f) : new(-10f, 55f, -10f, 130f),
-        { Place: "outrigger" or "pod" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
-        { Place: "nose" or "tail" } => new(-22.5f, 85f, -90f, 90f),
-        _ => new(-30f, 60f, 0f, 0f),
-    };
+        var arc = mount switch
+        {
+            { Ball: true } => new(BallCone - 90f, 90f, 0f, 0f),
+            { Place: "engine" } => x > 0f ? new(-10f, 55f, -130f, 10f) : new(-10f, 55f, -10f, 130f),
+            { Place: "outrigger" or "pod" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
+            { Place: "nose" or "tail" } => new(-22.5f, 85f, -90f, 90f),
+            _ => new Vector4(-30f, 60f, 0f, 0f),
+        };
+        return clear is { } low ? arc with { X = mount.Ball ? low : Mathf.Max(arc.X, low) } : arc;
+    }
 
     private static Action<AnimRuntime> Turrets(ZeppelinClass cls, Node3D hull, List<string> turrets, string prefix)
     {
@@ -380,7 +385,7 @@ public static class ZeppelinRigger
         };
     }
 
-    // The half-angle of the cone back into its mount a ball turret cannot fire through. TUNE.
+    // The half-angle of the cone back into its mount a ball turret cannot fire through, on a hull baked with no part kit. TUNE.
     private const float BallCone = 40f;
 
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >

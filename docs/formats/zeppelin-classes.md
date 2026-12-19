@@ -84,7 +84,8 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 | `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
-| `mount` | `top` or `ball` | how an `engine`, `outrigger` or `tail` turret is hung: on top of its nacelle, its platform or the tail's housing, or as a ball turret in an open socket on the nacelle's back, at the platform's outer tip or at the stern's point; default `top`, and any other place takes `top` alone |
+| `mount` | `top` or `ball` | how an `outrigger` or `tail` turret is hung: on top of its platform or the tail's housing, or as a ball turret in an open socket at the platform's outer tip or at the stern's point; default `top`, and any other place takes `top` alone |
+| `part` | a kit design | the part the mount takes from the part kit (below), in place of the class default its kind, barrels and mount give |
 
 A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
 Each turret is a pool of the class's turret hit points and goes quiet when its pool is spent. A double
@@ -101,11 +102,16 @@ ahead, astern at the tail:
 |---|---|---|---|
 | `engine` | 10° down to 55° up | outboard, from 10° past dead ahead to 130° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT`, held off its own nacelle and propeller |
 | `outrigger`, `pod` | 30° down to 55° up | outboard, from 10° past dead ahead to 170° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT` |
-| a ball turret, `engine`, `outrigger` or `tail` | every way but a cone of 40° half-angle back into its mount, measured about its socket's axis | all round its socket's axis | none; the original has no ball turret |
+| a ball turret, `outrigger` or `tail` | every way but a cone back into its mount, measured about its socket's axis: 56° half-angle for a single gun, 53.5° for a double | all round its socket's axis | none; the original has no ball turret |
 | `nose`, `tail` | 22.5° down to 85° up | 90° to either side | `MSG_TUR_NOSE` |
 | `dorsal` | 30° down to 60° up | all round | `MSG_TUR_TOP` |
 | `gondola` | 60° down to 30° up | all round | `MSG_TUR_BELLY` |
 
+Each placed part's lowest elevation is its clear elevation, the lowest its guns swing at every traverse with 0.3 m to
+spare off its own base: a top turret's seat and collar, a ball's flange, pintle, bearing and socket base (`clear_pitch` in
+the kit). It is 9° down for a single top gun, 9.5° for a double and 37° for a flak rack, so a top turret's elevation stops
+at the higher of its row above and its part's. The generator sweeps each part's arc against its drawn base and refuses a
+bake whose guns cross it (`check_clear`). A hull baked with no part kit keeps the table's rows, and a ball a 40° cone.
 A turret holds its fire at a target outside its arcs, where the original's still fires up to 15° past an end stop. A ball
 turret's arcs leave its own mount and the hull in its way; its gunner's sight line, which the hull blocks, keeps it from
 firing through them. A ball turret keeps its line's gun and its pool.
@@ -116,8 +122,8 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 
 | Place | On the model |
 |---|---|
-| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused. A ball turret stands in the same deck instead, its socket's axis straight up, so it swings over the side and down |
-| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret sits in a socket in the platform's rim at its outer tip instead, its axis outboard |
+| `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
+| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret sits in a socket at the platform's outer tip instead, its axis outboard, the socket standing in a banded steel drum off the platform's rim |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
 | `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point. A ball turret sits in a socket at the stern's point instead, its foot 0.6 m inside it and its axis astern, with no housing (Liberty) |
@@ -136,6 +142,18 @@ traverse about the socket's axis, and a plated ball 1.85 m in radius, its middle
 whole about the trunnions, with a steel mantlet the guns pass through, a glazed port over it and two bolted bands round
 it (`gunner_ball` and `socket_frame` in the kit, `GUNNER_BALL`, `GUNNER_PORT`, `SOCKET`). Its guns clear the lip and the
 fork down to the cone it cannot fire into. A dead one leaves the whole ball burnt.
+
+**The part kit.** Turrets and nacelles are parts, baked once for every class into `zeppelin_parts.glb.bin` on one atlas,
+`zeppelin_parts_fit`, which the hull's compositor paints for the owner as it paints the hull's fittings
+(`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
+part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
+`gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
+stands in (`socket_base`), and `nacelle_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
+model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
+mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
+`GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
+`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_wreck`, `leng<n>_hub`), so a nacelle's body joins its struts and a
+dead part shows its kit wreck. The class default is the kind's design, and a mount line's `part` names another.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
 radius and 0.25 m over the traverse pivot, on a plinth that fairs from the surface under it in to the collar. The plinth
@@ -796,9 +814,9 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   nose and on the spine, and six broadside guns a flank, two to a gas bag, with the outriggers' guns as ball turrets
   at their platforms' tips, the user's choice, so they fire down as well as up. A light ball turret at the stern's point, which the Pandora lacks, replaces the picture's
   pointed tail, so the stern ends 2.9 m round (`stern_tip` 0.08).
-  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) sets its
-  engine turrets as ball turrets, the user's choice: the fore pods' in sockets on their nacelles, the aft pods' on
-  outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
+  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) splits
+  its engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
+  tips of outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
   and 2, San Jacinto 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
   attack angle from below.
   Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. Lorain's trapeze hangs under its freight

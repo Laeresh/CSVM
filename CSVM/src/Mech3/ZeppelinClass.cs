@@ -328,7 +328,8 @@ public sealed record ZeppelinClass
         foreach (var entry in list.EnumerateArray())
         {
             string here = $"{at}[{i++}]";
-            var t = Fields(entry, here, "count", "kind", "place", "calibre", "barrels", "mount");
+            // A line's part is the generator's alone: the model's mounts file carries it (GeneratedModels.Mount).
+            var t = Fields(entry, here, "count", "kind", "place", "calibre", "barrels", "mount", "part");
             int count = Whole(Required(t, "count", here), $"{here}.count", 1, 99);
             string kind = Text(Required(t, "kind", here), $"{here}.kind");
             string place = Text(Required(t, "place", here), $"{here}.place");

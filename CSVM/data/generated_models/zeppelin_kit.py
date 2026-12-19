@@ -558,7 +558,19 @@ def engine_name(side, n):
 
 
 def nacelle(H, at, side, seat=False, size="large"):
-    """An engine nacelle at at; with seat, its back rises aft into the deck a turret's seat stands in (nacelle_body)."""
+    """An engine nacelle at at with its struts; with seat, its back rises aft into the deck a turret's seat stands in."""
+    return put(nacelle_shell(at, seat, size), struts(H, at, side, size))
+
+
+def struts(H, at, side, size="large"):
+    """The struts and walkway a nacelle at at stands off the envelope on: the hull's own, where the nacelle is a part."""
+    m = Mesh()
+    outrigger(m, H, at, side, FS, FG, ENGINE_SIZES[size])
+    return m
+
+
+def nacelle_shell(at, seat=False, size="large"):
+    """A nacelle at at without its struts, sized: the part a class's engine mount takes (nacelle_body for seat)."""
     m = Mesh()
     x, y, z = at
     tube(m, x, y, z - ENG_HALF - 1.6, z - ENG_HALF, 2.2, 4.0, FP, 12, cap0=DK)
@@ -574,10 +586,7 @@ def nacelle(H, at, side, seat=False, size="large"):
         beam(m, (x + 1.2, y + 3.5, z - 7.0 + i * 1.3), (x + 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
     box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, FS, bottom=True)  # the radiator
     K.face_on(m, (x, y - 5.2, z - 8.0), (0, 0, -1), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
-    f = ENGINE_SIZES[size]
-    m = sized(m, at, f)
-    outrigger(m, H, at, side, FS, FG, f)
-    return m
+    return sized(m, at, ENGINE_SIZES[size])
 
 
 def strut_runs(H, at, side, f=(1.0, 1.0, 1.0)):
@@ -752,7 +761,12 @@ def scorched(src, rng, share=0.3):
 
 
 def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
-    m = scorched(nacelle(H, at, side, seat, size), rng)
+    return put(shell_wreck(at, rng, seat, size), scorched(struts(H, at, side, size), rng))
+
+
+def shell_wreck(at, rng, seat=False, size="large"):
+    """A nacelle's wreck without its struts: the shell scorched, the blades sheared to stubs."""
+    m = scorched(nacelle_shell(at, seat, size), rng)
     x, y, z = at
     # The blades sheared off at the root: three charred stubs on the hub, so nothing juts from the wreck.
     blades = Mesh()
@@ -933,7 +947,7 @@ def dome(m):
 GUNNER_BALL = (1.85, 9, 12)
 GUNNER_PORT = (0.75, 30.0, 70.0)
 SOCKET = (2.0, 2.4)   # a ball's bearing out from the socket's foot, and the ball's middle out from its bearing
-BALL_CONE = 40.0      # the half-angle of the cone into its mount a ball cannot fire through, as ZeppelinRigger.BallCone
+LIP = (-1.8, -1.6, 0.6, 0.75, 1.3, 1.15)   # the socket's lip off the ball's middle: its foot and its rim, inside and out
 
 
 def socket_frame(axis):
@@ -944,22 +958,24 @@ def socket_frame(axis):
     return np.column_stack((np.cross(d, z), d, z))
 
 
-def gunner_ball(yoke, ball, barrels, mz):
+def gunner_ball(yoke, ball, barrels, mz, pintle=True):
     """A ball turret in an open socket about its foot, its axis out of the socket: a flange and a pintle standing out of
     the mount, a bearing on it with a fork whose cheeks hold the ball's trunnions and an open ring round the ball's back
     (yoke, which traverses about the axis), and an armoured ball with a mantlet, a glazed port over it and the guns
-    through it (ball, which elevates whole about the trunnions). Only a cone back into the mount is out of its reach."""
+    through it (ball, which elevates whole about the trunnions). Only a cone back into the mount is out of its reach.
+    Without pintle the socket's base is its mount's own (socket_base)."""
     R, rows, cols = GUNNER_BALL
     b = SOCKET[0]
     g = b + SOCKET[1]
-    A.frustum(yoke, 0.0, 0.0, 1.9, 1.6, -0.3, 0.3, 14, ST, top=ST)
-    A.frustum(yoke, 0.0, 0.0, 1.0, 0.85, 0.3, b, 12, FS)
+    if pintle:
+        A.frustum(yoke, 0.0, 0.0, 1.9, 1.6, -0.3, 0.3, 14, ST, top=ST)
+        A.frustum(yoke, 0.0, 0.0, 1.0, 0.85, 0.3, b, 12, FS)
     A.frustum(yoke, 0.0, 0.0, 1.35, 1.25, b, b + 0.3, 14, ST, top=ST)
     box(yoke, -(R + 0.5), R + 0.5, b + 0.15, b + 0.45, -0.55, 0.55, FS, top=True, bottom=True)
     # The socket's lip: a collar hugging the ball's back, flaring open toward the free end, clear of its guns at the cone.
-    n, y0, y1 = 20, g - 1.3, g - 0.95
-    ring = lambda r, y: [V((r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n))) for i in range(n)]
-    lip = (ring(1.45, y0), ring(1.7, y1), ring(2.5, y1), ring(2.25, y0))
+    n, (y0, y1, a0, a1, b1, b0) = 20, LIP
+    ring = lambda r, y: [V((r * math.cos(2 * math.pi * i / n), g + y, r * math.sin(2 * math.pi * i / n))) for i in range(n)]
+    lip = (ring(a0, y0), ring(a1, y1), ring(b1, y1), ring(b0, y0))
     for (u, v), face in zip(zip(lip, lip[1:] + lip[:1]), (-1, "up", 1, "down")):
         for i in range(n):
             j = (i + 1) % n
@@ -1026,7 +1042,7 @@ def socket_hull():
     return m
 
 
-def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None):
+def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None, pintle=True):
     """A turret on the seat at at: its cupola, its guns (a flak turret's rocket rack), the burnt cupola a dead one
     leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points. With axis, a ball gun turret in a socket
     pointing along it: its cupola is its yoke and its guns its whole ball (gunner_ball)."""
@@ -1046,7 +1062,7 @@ def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None):
         box(guns, -1.55, 1.55, g - 0.95, g + 0.95, -2.3, -1.9, FS, bottom=True)
         top = g + 1.0
     elif ball:
-        gunner_ball(cupola, guns, barrels, mz)
+        gunner_ball(cupola, guns, barrels, mz, pintle)
         g, top = sum(SOCKET), sum(SOCKET) + GUNNER_BALL[0]
     else:
         dome(cupola)
@@ -1060,6 +1076,213 @@ def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None):
     col = K.moved(socket_hull() if ball else turret_hull(flak, top), R, at)
     marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, SOCKET[0] if ball else TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
     return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
+
+
+# ---- the part kit: turrets and nacelles baked once into zeppelin_parts, each drawn about its own foot with its axis up
+# and its barrels toward -Z, which a class's mounts place at load time. A part's id is its design and its size in
+# hundredths, gun2_top_048; a nacelle's is nacelle_<size>_<plain or seated>.
+
+PARTS = "zeppelin_parts"
+DESIGNS = ("gun1_top", "gun2_top", "flak_top", "gun1_ball", "gun2_ball") + tuple(
+    "%s_ball_%s" % (g, b) for g in ("gun1", "gun2") for b in ("bracket", "drum", "sponson"))
+CLEAR = 0.3   # the least room a turret's guns keep from its own base and its mount, in the kit's metres
+
+
+def part_id(design, size):
+    return "%s_%03d" % (design, round(100 * size))
+
+
+def design_of(t, base):
+    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's ball on base."""
+    if "part" in t:
+        return t["part"]
+    if t["kind"] == "flak":
+        return "flak_top"
+    gun = "gun%d" % t.get("barrels", 1)
+    if t.get("mount") != "ball":
+        return gun + "_top"
+    return gun + "_ball" + ("_" + base if t["place"] == "outrigger" else "")
+
+
+def socket_base(m, kind):
+    """The fixed base an outrigger's ball socket stands in, about the socket's foot in the turret's frame: its axis up
+    out of the platform's rim, the platform's deck toward +Z. bracket: girder arms off the deck's rim and its underside
+    to a ring; drum: an armoured drum the platform runs out into; sponson: a round bay of the deck carrying a flush ring."""
+    b = SOCKET[0]
+    if kind == "bracket":
+        A.frustum(m, 0.0, 0.0, 1.55, 1.45, b - 0.45, b, 16, ST, top=ST)
+        for s in (-1, 1):
+            beam(m, (s * 1.7, -0.4, 0.55), (s * 1.0, b - 0.25, 1.05), FG, 0.32)
+            beam(m, (s * 1.3, -1.2, -0.6), (s * 1.0, b - 0.25, -1.05), FG, 0.32)
+            beam(m, (s * 1.7, -0.4, 0.55), (s * 1.0, b - 0.25, -1.05), CA, 0.14)
+            beam(m, (s * 1.0, b - 0.25, 1.05), (s * 1.0, b - 0.25, -1.05), FG, 0.22)
+        beam(m, (0.0, -1.0, 0.0), (0.0, b - 0.4, 0.0), FS, 0.7)
+    elif kind == "drum":
+        A.frustum(m, 0.0, 0.0, 1.75, 1.75, -1.6, b - 0.2, 16, FP)
+        A.frustum(m, 0.0, 0.0, 1.95, 1.85, b - 0.2, b, 16, ST, top=ST)
+        for y in (-0.6, 0.6):
+            A.frustum(m, 0.0, 0.0, 1.82, 1.82, y - 0.1, y + 0.1, 16, ST)
+    else:
+        tube(m, 0.0, 0.0, -0.67, 0.67, 1.85, 1.85, PL, 16, cap0=FS, cap1=DE)
+        A.frustum(m, 0.0, 0.0, 1.5, 1.4, 1.75, b, 16, ST, top=ST)
+    return m
+
+
+def keep_out(design):
+    """What a design's guns may not reach, about its foot, axis up: the mount under a height, and cylinders about the
+    axis as (y0, y1, inner radius, outer radius), each in the turret's frame; boxes (x0, x1, y0, y1, z0, z1) are fixed
+    to the mount, so they are tested at every traverse."""
+    cyls, boxes = [], []
+    if "_ball" in design:
+        b, g = SOCKET[0], sum(SOCKET)
+        cyls += [(b, b + 0.3, 0.0, 1.35), (g + LIP[0], g + LIP[1], LIP[2], LIP[4])]
+        base = design.split("_ball")[1].strip("_")
+        if base == "":
+            cyls += [(-0.3, 0.3, 0.0, 1.9), (0.3, b, 0.0, 1.0)]
+        elif base == "bracket":
+            cyls += [(-1.2, b, 0.0, 2.0)]
+        elif base == "drum":
+            cyls += [(-1.6, b, 0.0, 1.95)]
+        else:
+            cyls += [(1.75, b, 0.0, 1.5)]
+            boxes += [(-1.85, 1.85, -1.85, 1.85, -0.67, 0.67)]
+        return 0.0, cyls, boxes
+    # A top turret's seat stands in a deck as high as DECK_SHOW under its pivot, on an engine; elsewhere lower.
+    return TURRET_AT - DECK_SHOW, cyls + [(0.0, COLLAR[1], 0.0, SEAT[1])], boxes
+
+
+def gun_points(design):
+    """Points on a design's guns and mantlet about its trunnions, barrels toward -Z, with the radius they stand out."""
+    flak = design.startswith("flak")
+    mz = MUZZLE[flak]
+    if flak:
+        rack = [(x, y, z) for x in (-0.85, 0.0, 0.85) for y in (-0.42, 0.42) for z in np.linspace(1.6, -mz, 22)]
+        return [(V(p), 0.34) for p in rack] + [(V((x, y, z)), 0.0) for x in (-1.55, 1.55) for y in (-0.95, 0.95) for z in (-2.3, 0.7)]
+    two = design.startswith("gun2")
+    if "_ball" in design:
+        R0 = GUNNER_BALL[0]
+        xs, start = ((-0.5, 0.5) if two else (0.0,)), R0 + 0.35
+        mantlet = [(V((x, y, -(R0 + 0.35))), 0.0) for x in (-0.95, 0.95) for y in (-0.55, 0.45)]
+    else:
+        xs, start = ((-0.6, 0.6) if two else (0.0,)), 1.5
+        mantlet = [(V((x, y, z)), 0.0) for x in (-1.0, 1.0) for y in (-0.35, 0.35) for z in (-2.6, -1.2)]
+    return [(V((x, 0.0, z)), 0.22) for x in xs for z in np.linspace(-start, -mz, 24)] + mantlet
+
+
+def _hits(design, pitch, yaw):
+    """Whether a design's guns at pitch and traverse yaw (degrees) come within CLEAR of what keep_out bars."""
+    g = sum(SOCKET) if "_ball" in design else GUN_AT[design.startswith("flak")]
+    floor, cyls, boxes = keep_out(design)
+    p, y = math.radians(pitch), math.radians(yaw)
+    Rx = np.array(((1, 0, 0), (0, math.cos(p), -math.sin(p)), (0, math.sin(p), math.cos(p))))
+    Ry = np.array(((math.cos(y), 0, math.sin(y)), (0, 1, 0), (-math.sin(y), 0, math.cos(y))))
+    for q, r in gun_points(design):
+        a = Ry @ (Rx @ q) + V((0.0, g, 0.0))
+        m = r + CLEAR
+        if a[1] < floor + m:
+            return True
+        rad = math.hypot(a[0], a[2])
+        if any(y0 - m < a[1] < y1 + m and ri - m < rad < ro + m and not (ri > 0 and rad < ri - m) for y0, y1, ri, ro in cyls):
+            return True
+        if any(x0 - m < a[0] < x1 + m and y0 - m < a[1] < y1 + m and z0 - m < a[2] < z1 + m for x0, x1, y0, y1, z0, z1 in boxes):
+            return True
+    return False
+
+
+def clear_pitch(design):
+    """The lowest elevation, in degrees under the plane square to the turret's axis, to which a design's guns swing at
+    every traverse and keep CLEAR from their base and their mount: the edge of the arc the rigger gives it."""
+    yaws = range(0, 360, 15)
+    pitch = 0.0
+    while pitch > -90.0 and not any(_hits(design, pitch - 0.5, y) for y in yaws):
+        pitch -= 0.5
+    return pitch
+
+
+def _segment_hits(a, b, tris):
+    """Whether segment ab crosses any of the triangles (n, 3, 3)."""
+    if len(tris) == 0:
+        return False
+    d = b - a
+    e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+    h = np.cross(d, e2)
+    det = np.einsum("ij,ij->i", e1, h)
+    ok = np.abs(det) > 1e-9
+    f = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    s = a - tris[:, 0]
+    u = f * np.einsum("ij,ij->i", s, h)
+    q = np.cross(s, e1)
+    v = f * (q @ d)
+    t = f * np.einsum("ij,ij->i", e2, q)
+    return bool(np.any(ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= 1)))
+
+
+def check_clear(design, pitch):
+    """Sweeps a design's guns over its arc from pitch up, at every traverse, against its own drawn base (the seat's
+    collar and plinth on a flat mount, or the socket's pintle, bearing, lip and base) and the mount's plane under its
+    foot. Raises where a barrel crosses them."""
+    flak, ball = design.startswith("flak"), "_ball" in design
+    # The yoke traverses with the guns, so it is met in their frame; the seat or the socket's base stays on the mount.
+    base, yoke = Mesh(), Mesh()
+    if ball:
+        kind = design.split("_ball")[1].strip("_")
+        gunner_ball(yoke, Mesh(), 1, MUZZLE[False], kind == "")
+        if kind:
+            socket_base(base, kind)
+    else:
+        turret_seat(base, V((0.0, 0.0, 0.0)), r=SEAT)
+    tris, turning = ([[V(pts[0]), V(pts[k]), V(pts[k + 1])] for pts, _, _ in m.faces for k in range(1, len(pts) - 1)] for m in (base, yoke))
+    tris, turning = np.array(tris).reshape(-1, 3, 3), np.array(turning).reshape(-1, 3, 3)
+    g = sum(SOCKET) if ball else GUN_AT[flak]
+    mz, two = MUZZLE[flak], design.startswith("gun2")
+    xs = (-0.85, 0.0, 0.85) if flak else ((-0.5, 0.5) if two and ball else (-0.6, 0.6) if two else (0.0,))
+    start = -(GUNNER_BALL[0] + 0.35) if ball else (-2.6 if flak else -1.5)
+    for pitch_at in np.linspace(pitch, 60.0, 13):
+        for yaw in range(0, 360, 10):
+            p, y = math.radians(pitch_at), math.radians(yaw)
+            Rx = np.array(((1, 0, 0), (0, math.cos(p), -math.sin(p)), (0, math.sin(p), math.cos(p))))
+            Ry = np.array(((math.cos(y), 0, math.sin(y)), (0, 1, 0), (-math.sin(y), 0, math.cos(y))))
+            for x in xs:
+                a, b = (Ry @ (Rx @ V((x, 0.0, z))) + V((0.0, g, 0.0)) for z in (start, -mz))
+                c, d = (Rx @ V((x, 0.0, z)) + V((0.0, g, 0.0)) for z in (start, -mz))
+                if min(a[1], b[1]) < (0.0 if ball else TURRET_AT - DECK_SHOW) or _segment_hits(a, b, tris) or _segment_hits(c, d, turning):
+                    raise SystemExit("PARTS: %s's guns at %.1f deg, traverse %d, cross its base" % (design, pitch_at, yaw))
+
+
+def part_pieces(pid):
+    """A part's meshes by piece and its marks by name, about its foot, at its size: a turret's cupola, guns, wreck,
+    col, its socket's base and its marks at, gun_at and firepoint; a nacelle's shell, prop, wreck and hub. A nacelle's
+    hull stays the hull's, sized to its pod."""
+    rng = seeded(PARTS, pid)
+    if pid.startswith("nacelle_"):
+        _, size, kind = pid.split("_")
+        at, seat = V((0.0, 0.0, 0.0)), kind == "seated"
+        return ({"shell": nacelle_shell(at, seat, size), "prop": propeller(at, size), "wreck": shell_wreck(at, rng, seat, size)}, {"hub": hub(at, size)})
+    design, size = pid.rsplit("_", 1)
+    f = int(size) / 100.0
+    ball = "_ball" in design
+    kind = design.split("_ball")[1].strip("_") if ball else ""
+    cupola, guns, wreck, col, marks = turret_parts(V((0.0, 0.0, 0.0)), design.startswith("flak"), 2 if design.startswith("gun2") else 1,
+                                                   False, False, rng, (0.0, 1.0, 0.0) if ball else None, kind == "")
+    pieces = {"cupola": cupola, "guns": guns, "wreck": wreck, "col": col}
+    if kind:
+        pieces["base"] = socket_base(Mesh(), kind)
+    S = np.eye(3) * f
+    return ({k: K.moved(m, S) for k, m in pieces.items()},
+            {k: tuple(S @ V(p)) for k, p in zip(("at", "gun_at", "firepoint"), marks)})
+
+
+def piece_names(node, pid):
+    """Where each piece and mark of part pid lands in a hull, at the mount node names: turret<i> (or flak_turret<i>) for a
+    turret, <l or r>eng<i> for a nacelle. A nacelle's shell and wreck join the hull's struts of those names."""
+    if pid.startswith("nacelle_"):
+        return {"shell": node, "prop": node + "_prop", "wreck": node + "_wreck", "hub": node + "_hub"}
+    prefix, i = node.split("turret")
+    names = {"cupola": node, "guns": "%sgun%s" % (prefix, i), "wreck": node + "_wreck", "col": "col_" + node,
+             "at": node + "_at", "gun_at": "%sgun%s_at" % (prefix, i), "firepoint": "%sfirepoint%s" % (prefix, i)}
+    if "_ball_" in pid.rsplit("_", 1)[0]:
+        names["base"] = node + "_base"
+    return names
 
 
 # ---- the hooks: a trapeze, a side crane and a stern crane. Each is drawn deployed, as a fixed base and an arm that

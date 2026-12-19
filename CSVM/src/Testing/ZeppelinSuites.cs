@@ -21,6 +21,9 @@ internal static class ZeppelinSuites
     // How far a hull's corner may lie off what is drawn, metres.
     private const float HullSlackM = 2.5f;
 
+    // The rigged hulls' parts before turrets and nacelles were placed parts (MatchesBaseline).
+    private const string BaselineFile = "res://data/generated_models/zeppelin_baseline.json";
+
     // The owner --zeppelin= paints a hull for when it names none.
     private const string FlagOwner = "black-hat";
 
@@ -2200,6 +2203,7 @@ internal static class ZeppelinSuites
             var early = new List<FlightController>();
             if (session.Generators is { } launching)
                 launching.AircraftLaunched += (_, plane) => early.Add(plane);
+            MatchesBaseline(ctx, session, host, cls);
             AnimationsPlay(ctx, host);
             PoolsLive(ctx, session, zeps, host, cls);
             var built = ZeppelinRigger.Hooks(host);
@@ -2232,6 +2236,27 @@ internal static class ZeppelinSuites
             ctx.Check(why != null && why.Contains(cls.Turrets.Count > 0 ? "turret" : cls.Hooks.Count > 0 ? "hook" : "engine", System.StringComparison.Ordinal),
                 $"{name}'s model with {drop} dropped is refused: {why ?? "it rigs"}");
         });
+    }
+
+    // The rigged hull as the baseline file records it from the models baked before turrets and nacelles became placed parts.
+    // It lists each pool's part, hit points, solid shapes and child nodes, and the hull's part nodes. The line is logged on every run, so
+    // a baseline is recorded by running the class suites; a class the file lacks is not compared.
+    private static void MatchesBaseline(TestContext ctx, Launch.GameSession session, Node3D host, ZeppelinClass cls)
+    {
+        var parts = new System.Text.RegularExpressions.Regex(@"^(aagun\d*|(flak_)?(turret|gun|firepoint)\d+(_at|_wreck)?|[lr]eng\d+|envelope\d+|crane_\w+|hangar\d+|[lr]battery\d+|[lr]broad\d+)$");
+        var pools = session.WorldRuntime!.Destructibles.All.Where(d => host.IsAncestorOf(d.Anchor))
+            .Select(d => $"{(d.Anchor.HasMeta("part") ? d.Anchor.GetMeta("part").AsString() : d.Anchor.Name.ToString())} {d.MaxHealth} {d.Anchor.FindChildren("*", nameof(CollisionShape3D), true, false).Count} "
+                + string.Join(",", d.Anchor.GetChildren().Select(c => c.Name.ToString()).Order(System.StringComparer.Ordinal)));
+        var nodes = host.GetChildren().Select(c => c.Name.ToString()).Where(n => parts.IsMatch(n)).Select(n => "node " + n);
+        var seen = pools.Concat(nodes).Order(System.StringComparer.Ordinal).ToList();
+        Log.Info("test", $"zeppelin baseline {cls.Name} {System.Text.Json.JsonSerializer.Serialize(seen)}");
+        if (!FileAccess.FileExists(BaselineFile))
+            return;
+        using var file = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(BaselineFile));
+        if (!file.RootElement.TryGetProperty(cls.Name, out var kept))
+            return;
+        var want = kept.EnumerateArray().Select(e => e.GetString()!).ToList();
+        ctx.Check(want.SequenceEqual(seen), $"{cls.Name}'s rigged parts match the baseline: missing [{string.Join("; ", want.Except(seen))}], new [{string.Join("; ", seen.Except(want))}]");
     }
 
     // The cell of HullSlackM a point lies in.
