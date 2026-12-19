@@ -44,6 +44,7 @@ internal static class DisplaySettingsSuites
         ("AutoHeadTurn", true, false),
         ("AimAssist", "strong", false),
         ("LeadMarker", true, false),
+        ("ZeppelinGuns", "half", false),
         ("ThrottlePlate", true, false),
         ("PaintTextureView", true, false),
         ("HudMode", "none", true),

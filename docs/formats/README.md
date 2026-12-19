@@ -117,6 +117,8 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
   and placed items, how a finished skin is rebuilt from them, and the limits a shared file has to meet.
 - [scenarios.md](scenarios.md), the career scenario file (`format: 1`): its world, job, markers,
   flights, zeppelins and seats, and the reader's refusals.
+- [zeppelin-classes.md](zeppelin-classes.md), the zeppelin class files and their shared `rules.json`:
+  the journal figures a class records, how the rules resolve them into game numbers, and the refusals.
 
 ## Shared conventions (zrdr readers)
 

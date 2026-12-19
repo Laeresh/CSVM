@@ -128,6 +128,13 @@ public class OriginalOptionsTests
         Assert.Equal("strong", host.Module.GameOptions.AimAssistChoice);
         Assert.Equal("Strong", Row(host, OriginalGameOptionsPage.AimAssistKey).Label);
 
+        // The zeppelin guns, a plane's rate while nothing is saved, then half of it.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.ZeppelinGunsKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.ZeppelinGunsChoice);
+        StepX(host, 1);
+        Assert.Equal("half", host.Module.GameOptions.ZeppelinGunsChoice);
+
         // The lead marker, off while nothing is saved.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.LeadMarkerKey, host.FocusedKey);
@@ -1139,7 +1146,7 @@ public class OriginalOptionsTests
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey, OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
                 OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
@@ -1804,7 +1811,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey,
                 OriginalGameOptionsPage.AutoHeadTurnKey,
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
-                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.LeadMarkerKey,
+                OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
                 OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,

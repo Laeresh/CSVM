@@ -1,0 +1,82 @@
+{
+  "journal": {
+    "nation": "Nation of Hollywood",
+    "maker": "Lockheed Burbank Zeppelin Yard",
+    "role": "Patrol",
+    "size": "Small",
+    "length_ft": 950,
+    "engines": 8,
+    "armor": "Yes",
+    "turrets": [
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "beam": 44,
+    "height": 44,
+    "bow": 0.46,
+    "nose": "fair",
+    "stern": 0.3,
+    "stern_power": 2.2,
+    "stern_tip": 0,
+    "fins": "fins_round",
+    "gondolas": [{"from": 0.52, "to": 0.66, "width": 12, "height": 7.5, "form": "tiered"}],
+    "engine_rows": [
+      { "from": 0.4, "to": 0.62, "count": 2, "height": 0.4, "size": "medium" },
+      { "from": 0.51, "to": 0.74, "count": 2, "height": -0.4, "size": "medium" }
+    ],
+    "logo": { "at": 0.45, "half": 8, "above": -4 },
+    "hooks": [{"kind": "trapeze", "at": 0.36}],
+    "masks": {
+      "nation": [
+        {
+          "name": "sentinel", "label": "Tricolour Waist",
+          "owners": ["Nation of Hollywood"],
+          "base": 1,
+          "fins": 1,
+          "areas": [
+            { "colour": 2, "stations": [0.464, 0.626], "above": [90, -315], "below": [315, -90] },
+            { "colour": 2, "stations": [0.594, 0.701], "above": [90, -178], "below": [178, -90] },
+            { "colour": 2, "stations": [0.664, 0.771], "above": [90, -178], "below": [178, -90] }
+          ]
+        },
+        {
+          "name": "lookout", "label": "Tricolour Bands",
+          "base": 0,
+          "fins": 1,
+          "areas": [
+            { "colour": 1, "stations": [0, 0.2] },
+            { "colour": 2, "stations": [0.464, 0.626], "above": [90, -315], "below": [315, -90] },
+            { "colour": 1, "stations": [0.594, 0.701], "above": [90, -178], "below": [178, -90] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [{"colour": 2, "stations": [0.06, 0.9], "above": [8, 8], "below": [26, 26]}]
+      },
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0, 0.1] },
+          { "colour": 2, "stations": [0.1, 0.13] },
+          { "colour": 1, "stations": [0.88, 1] }
+        ]
+      },
+      "pirate": {
+        "base": 1,
+        "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.5, 0.82], "above": [-90, 20], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {
+    "gas_bags": 3
+  }
+}

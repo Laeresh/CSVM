@@ -1,0 +1,100 @@
+{
+  "journal": {
+    "nation": "Industrial States of America",
+    "maker": "Kahn & Sons Shipping Co.",
+    "role": "Battleship",
+    "size": "Large",
+    "length_ft": 1700,
+    "engines": 10,
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".50", "barrels": 2 },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".50", "barrels": 2 },
+      { "count": 4, "kind": "gun", "place": "dorsal", "calibre": ".50", "barrels": 2 },
+      { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 }
+    ]
+  },
+  "shape": {
+    "beam": 58,
+    "height": 58,
+    "bow": 0.14,
+    "nose": "fair",
+    "stern": 0.26,
+    "stern_power": 2.2,
+    "stern_tip": 0.0,
+    "fins": "fins_long",
+    "gondolas": [
+      { "from": 0.19, "to": 0.35, "width": 16, "height": 9, "form": "streamlined" },
+      { "from": 0.63, "to": 0.77, "width": 14, "height": 8, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.265, "to": 0.64, "count": 3, "height": 0.42, "size": "medium" },
+      { "from": 0.36, "to": 0.545, "count": 2, "height": -0.42, "size": "medium" }
+    ],
+    "logo": { "at": 0.405, "half": 13, "above": 3 },
+    "hooks": [{"kind": "trapeze", "at": 0.56}],
+    "masks": {
+      "nation": [
+        {
+          "name": "cumorah", "label": "Split, Waist Band",
+          "base": 1,
+          "fins": 1,
+          "areas": [
+            { "colour": 2, "stations": [0, 1], "below": [0, 0] },
+            { "colour": 3, "stations": [0.385, 0.425] }
+          ]
+        },
+        {
+          "name": "curelom", "label": "Waist Band",
+          "base": 1,
+          "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0, 0.07] },
+            { "colour": 2, "stations": [0.385, 0.425] },
+            { "colour": 3, "stations": [0.375, 0.385] },
+            { "colour": 3, "stations": [0.425, 0.435] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1,
+        "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.08, 0.85], "above": [6, 6], "below": [20, 20] },
+          { "colour": 3, "stations": [0.08, 0.85], "above": [1, 1], "below": [4, 4] }
+        ]
+      },
+      "security": {
+        "base": 0,
+        "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0, 0.08] },
+          { "colour": 2, "stations": [0.08, 0.11] },
+          { "colour": 1, "stations": [0.88, 1] }
+        ]
+      },
+      "pirate": [
+        {
+          "name": "machiavellie", "label": "Twin Rings",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.383, 0.398] },
+            { "colour": 2, "stations": [0.412, 0.427] }
+          ]
+        },
+        {
+          "name": "prince", "label": "Diagonals",
+          "base": 1,
+          "fins": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.08, 0.4], "above": [-90, 20], "below": [-30, 90] },
+            { "colour": 3, "stations": [0.5, 0.82], "above": [-90, 20], "below": [-30, 90] }
+          ]
+        }
+      ]
+    }
+  },
+  "overrides": {
+    "gas_bags": 6
+  }
+}

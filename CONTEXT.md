@@ -343,6 +343,75 @@ One step of a course's sequence: the course gate it names and the direction it i
 forward along the gate's heading or reverse. A gate may have several.
 _Avoid_: checkpoint, lap, waypoint, gate index
 
+## Zeppelin classes
+
+**Zeppelin class**:
+A named design of zeppelin from the Zeppelin Pilot's Journal (Chicago, Stonewall): one role, one
+size, and the mounts every zeppelin of that design carries. A zeppelin in a session is one hull of
+a class.
+_Avoid_: zeppelin type, zeppelin model (a model is the 3D file), variant
+
+**Role**:
+What a zeppelin class was designed for, from the journal's list (Cargo, Passenger, Patrol, Frigate,
+Destroyer, Battleship, Carrier and the rest). A career job asks for a role, never for a class.
+_Avoid_: type, category, purpose
+
+**Size class**:
+One of the journal's five length bands, Extra Small to Extra Large.
+_Avoid_: size tier, scale
+
+**Mount**:
+A place on a hull where one part sits: an engine pod, a turret, a battery, a hangar bay or a hook.
+A class lists its mounts.
+_Avoid_: hardpoint and pylon (an aircraft's weapon station), slot, socket
+
+**Gas bag**:
+One lifting cell of a zeppelin. A zeppelin with too few gas bags left sinks.
+_Avoid_: gas cell (the career module is Gas Cells), balloon, lift cell
+
+**Section**:
+The length of hull around one gas bag: its canvas, and the frame a burnt gas bag leaves.
+_Avoid_: segment, compartment, bay
+
+**Armor grade**:
+A zeppelin class's level of hull protection: none, light, average or heavy. It decides which
+weapons hurt the gas bags. It is not the armor ledger that damage spends.
+_Avoid_: armor level, armor class, armor rating
+
+**Penetration tier**:
+A weapon's rank, 0 to 3, for getting through hull protection. A weapon hurts a gas bag when its
+tier is at least the hull's armor grade.
+_Avoid_: armor-piercing level, weapon class, calibre class
+
+**Gun turret**:
+A turret on a mount that fires a machine gun of one calibre from one or two barrels.
+_Avoid_: machine-gun nest, MG turret
+
+**Flak turret**:
+A turret on a mount that fires the flak rocket. The journal's rocket pods are flak turrets.
+_Avoid_: rocket pod, AA turret, flak gun
+
+**Battery**:
+A group of broadside cannons behind one set of doors. A class carries batteries in pairs, one on
+each flank. The journal's "set" of siege guns is one battery.
+_Avoid_: set, gun deck (the career module is Gun Deck), cannon bank, broadside (the broadside is a
+flank's cannons firing)
+
+**Hangar bay**:
+A bay with doors through which a zeppelin launches aircraft.
+_Avoid_: hangar alone (the Hangar is where a pilot picks a plane), launch bay
+
+**Reserve**:
+The aircraft a zeppelin still has to launch. It starts at the class's aircraft count and one launch
+spends one.
+_Avoid_: capacity (the original's dead `capacity` key), complement, stock
+
+**Hook**:
+A fitting on a zeppelin that an aircraft hangs from. There are three kinds: the trapeze under the
+hull, the side crane and the stern crane. Each kind has its own approach. The crate hook is a
+plane's own and is not one of them.
+_Avoid_: sky hook, landing hook, docking point, stern boom
+
 ## Code layout
 
 **Family**:

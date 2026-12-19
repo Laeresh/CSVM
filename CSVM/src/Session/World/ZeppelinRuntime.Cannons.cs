@@ -34,6 +34,10 @@ public sealed partial class ZeppelinRuntime
     /// and the cannon's index in its broadside. A co-op host sends it, so a guest's hull shows the guns its host's does.</summary>
     public event Action<int, int, bool>? CannonMoved;
 
+    /// <summary>Raised as a generated hull's own animation starts for a reason another machine cannot derive. It carries the
+    /// zeppelin's placement index, the animation's index (<see cref="ModelAnimations.IndexOf"/>) and a backward play.</summary>
+    public event Action<int, int, bool>? AnimationPlayed;
+
     /// <summary>Whether a broadside round carries its hull's
     /// <see cref="Flight.Modes.ZeppelinVersus.BroadsideShooter"/> id rather than
     /// <see cref="ProjectilePool.NoShooter"/>, so a pilot it downs is charged to that hull. A turret
@@ -41,13 +45,10 @@ public sealed partial class ZeppelinRuntime
     /// Zeppelin vs Zeppelin alone; every other mission's rounds stay unowned.</summary>
     public bool NamesHullRounds { get; set; }
 
-    /// <summary>Whether every broadside here engages the nearest live aircraft hostile to its hull's team
-    /// over its record's <c>targets</c>: a career hull's raiders. False keeps the authored list.</summary>
-    public bool BroadsideOnHostiles { get; set; }
-
-    /// <summary>The broadside scatter in degrees over every record's own, a career base defence's
-    /// gunner; null keeps the record's <c>cannon_inaccuracy</c>.</summary>
-    public float? BroadsideInaccuracyDeg { get; set; }
+    /// <summary>Whether a broadside here fires at another zeppelin alone. It runs its guns out at any other target in its arc,
+    /// where they can be shot, and holds its fire. Set on every hull CSVM places itself (the user's rule); false keeps the
+    /// original's routine, whose missions never engage a broadside on an aircraft.</summary>
+    public bool BroadsideSparesAircraft { get; set; }
 
     /// <summary>The live broadside machine, for the suite's state assertions; null for an
     /// unknown node or a record without cannons.</summary>
@@ -57,6 +58,9 @@ public sealed partial class ZeppelinRuntime
     /// next volley starts), how a suite observes the scatter without hooking the pool.</summary>
     public IReadOnlyList<Vector3> LastVolleyOf(string node) =>
         Find(node)?.LastVolleyDirs ?? (IReadOnlyList<Vector3>)Array.Empty<Vector3>();
+
+    /// <summary>The weapon this zeppelin's broadside rounds carry; null for an unknown node or one without cannons.</summary>
+    public WeaponDef? BroadsideWeaponOf(string node) => Find(node)?.BroadsideWeapon;
 
     /// <summary>Total broadside rounds this zeppelin has fired.</summary>
     public int BroadsideShotsOf(string node) => Find(node)?.BroadsideShots ?? 0;
@@ -72,8 +76,7 @@ public sealed partial class ZeppelinRuntime
             return false;
         }
         broadside.CannonsEngaged = engaged;
-        string targets = BroadsideOnHostiles ? $"aircraft hostile to team {zep.Team}" : $"[{string.Join(",", zep.Def.Targets)}]";
-        Log.Info("weapons", $"zep: '{zep.Def.Node}' broadside {(engaged ? "engaged" : "disengaged")} by {by}, targets {targets}");
+        Log.Info("weapons", $"zep: '{zep.Def.Node}' broadside {(engaged ? "engaged" : "disengaged")} by {by}, targets [{string.Join(",", zep.Def.Targets)}]{(BroadsideSparesAircraft ? ", holding its fire at aircraft" : "")}");
         return true;
     }
 
@@ -89,8 +92,29 @@ public sealed partial class ZeppelinRuntime
         }
 
         var record = broadside.Cannons[cannon].Record;
-        int played = _runtime.PlayWithin(zep.Host, deploy ? record.DeployAnim : record.RetractAnim, applyReset: false).Count;
+        int played = deploy ? ModelAnimations.Play(_runtime, zep.Host, record.DeployAnim)
+            : ModelAnimations.Play(_runtime, zep.Host, record.RetractAnim, backward: record.RetractAnim == record.DeployAnim);
         Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{record.Node}' {(deploy ? "deploys" : "retracts")} as its host's does ({played} definition(s))");
+        return true;
+    }
+
+    /// <summary>Tells <see cref="AnimationPlayed"/> that <paramref name="hull"/> started its animation <paramref name="name"/>,
+    /// where the hull is placed here and carries it. <see cref="ZeppelinHooks"/> calls it for its cranes and bay doors.</summary>
+    public void Played(Node3D hull, string name, bool backward)
+    {
+        int zeppelin = _live.FindIndex(z => z.Host == hull);
+        if (zeppelin >= 0 && ModelAnimations.Of(hull)?.IndexOf(name) is >= 0 and var animation)
+            AnimationPlayed?.Invoke(zeppelin, animation, backward);
+    }
+
+    /// <summary>Plays the animation at <paramref name="animation"/> on the zeppelin at <paramref name="zeppelin"/>, as its host's
+    /// hull played it, on this end's sim clock. False for a hull or an animation this end did not build.</summary>
+    public bool PlayAnimation(int zeppelin, int animation, bool backward)
+    {
+        if (zeppelin < 0 || zeppelin >= _live.Count || ModelAnimations.Of(_live[zeppelin].Host) is not { } own || own.NameAt(animation) is not { } name)
+            return false;
+        own.Play(name, backward);
+        Log.Info("world", $"zep: '{_live[zeppelin].Def.Node}' plays '{name}'{(backward ? " backward" : "")} as its host's does");
         return true;
     }
 
@@ -159,10 +183,14 @@ public sealed partial class ZeppelinRuntime
         return FindUnder(zep.Host, name);
     }
 
-    // The authored anim's own duration: the max event end (start + run_time) across the def's
-    // sequences. Null when no def resolves, the caller falls back to the invented constant.
-    private float? DurationOf(string animName)
+    // The authored anim's own duration: a generated hull's own animation's length, else the max event end
+    // (start + run_time) across the def's sequences. Null when neither resolves, the caller falls back to the invented constant.
+    private float? DurationOf(Node3D host, string animName)
     {
+        if (ModelAnimations.Of(host)?.LengthOf(animName) is { } own)
+        {
+            return own;
+        }
         if (_runtime == null)
         {
             return null;
@@ -199,9 +227,9 @@ public sealed partial class ZeppelinRuntime
         }
 
         float Deploy(ZeppelinCannon c) =>
-            DurationOf(c.DeployAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
+            DurationOf(zep.Host, c.DeployAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
         float Retract(ZeppelinCannon c) =>
-            DurationOf(c.RetractAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
+            DurationOf(zep.Host, c.RetractAnim) ?? ZeppelinBroadside.FallbackDeploySeconds;
         var broadside = new ZeppelinBroadside(def, Deploy, Retract);
 
         // Resolve each cannon's world node (the muzzle) and its F18 zone pool (record-seeded
@@ -235,14 +263,17 @@ public sealed partial class ZeppelinRuntime
             broadside.RightSign = -1f;
         }
         zep.Broadside = broadside;
-        Log.Info("weapons", $"zep: '{def.Node}' broadside wired, {def.LeftCannons.Count}+{def.RightCannons.Count} cannons, {BroadsideWeaponId} {_broadsideWeapon!.Velocity ?? ProjectilePool.DefaultVelocity:0} m/s, delay {broadside.FireDelaySeconds:0.#} s, range {def.CannonFireRange ?? 0f:0} m, inaccuracy {def.CannonInaccuracyDeg ?? 0f:0.#}°, targets [{string.Join(",", def.Targets)}], disengaged until engaged");
+
+        // A class's calibre scales its own rounds alone; every other hull fires the shared entry.
+        zep.BroadsideWeapon = def.CannonDamageFactor == 1f ? _broadsideWeapon : _broadsideWeapon!.WithDamage(def.CannonDamageFactor);
+        Log.Info("weapons", $"zep: '{def.Node}' broadside wired, {def.LeftCannons.Count}+{def.RightCannons.Count} cannons, {BroadsideWeaponId} x{def.CannonDamageFactor:0.##} {_broadsideWeapon!.Velocity ?? ProjectilePool.DefaultVelocity:0} m/s, delay {broadside.FireDelaySeconds:0.#} s, range {def.CannonFireRange ?? 0f:0} m, inaccuracy {def.CannonInaccuracyDeg ?? 0f:0.#}°, targets [{string.Join(",", def.Targets)}], disengaged until engaged");
     }
 
     // One broadside step for a live, active zeppelin: resolve the authored target, gate on
     // range + arc, run the machine, play anims, fire/skip the ready cannons.
     private void StepBroadside(LiveZeppelin zep, float dt)
     {
-        if (zep.Broadside is not { } broadside || _pool == null || _broadsideWeapon == null)
+        if (zep.Broadside is not { } broadside || _pool == null || zep.BroadsideWeapon is not { } weapon)
         {
             return;
         }
@@ -270,22 +301,22 @@ public sealed partial class ZeppelinRuntime
         foreach (var cannon in deploying)
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' deploys ({cannon.DeploySeconds:0.#} s)");
-            _runtime?.PlayWithin(zep.Host, cannon.Record.DeployAnim, applyReset: false);
+            ModelAnimations.Play(_runtime, zep.Host, cannon.Record.DeployAnim);
             CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, true);
         }
         foreach (var cannon in retracting)
         {
             Log.Info("weapons", $"zep: '{zep.Def.Node}' cannon '{cannon.Record.Node}' retracts");
-            _runtime?.PlayWithin(zep.Host, cannon.Record.RetractAnim, applyReset: false);
+            ModelAnimations.Play(_runtime, zep.Host, cannon.Record.RetractAnim, backward: cannon.Record.RetractAnim == cannon.Record.DeployAnim);
             CannonMoved?.Invoke(_live.IndexOf(zep), broadside.Cannons.Select((c, i) => (c, i)).First(p => p.c == cannon).i, false);
         }
 
-        if (ready.Count == 0 || target is not { } tgt || side == BroadsideSide.None)
+        if (ready.Count == 0 || target is not { } tgt || side == BroadsideSide.None || (BroadsideSparesAircraft && tgt.Zep == null))
         {
             return;
         }
         var hullVel = zep.Motion.Forward * zep.Motion.Speed;
-        float speed = _broadsideWeapon.Velocity ?? ProjectilePool.DefaultVelocity;
+        float speed = weapon.Velocity ?? ProjectilePool.DefaultVelocity;
         var sideNormal = ZeppelinBroadside.SideNormal(zep.Motion.YawRad, zep.Motion.PitchRad,
             side, broadside.RightSign);
         zep.LastVolleyDirs.Clear();
@@ -319,8 +350,8 @@ public sealed partial class ZeppelinRuntime
                 continue;    // the re-fire timer is NOT armed; the cannon retries next step
             }
             var dir = AimAssist.Scatter(aim,
-                Mathf.DegToRad(BroadsideInaccuracyDeg ?? zep.Def.CannonInaccuracyDeg ?? 0f), _scatterRng!);
-            _pool.Spawn(_broadsideWeapon, muzzle.GlobalTransform, hullVel, shooter, muzzle, dir);
+                Mathf.DegToRad(zep.Def.CannonInaccuracyDeg ?? 0f), _scatterRng!);
+            _pool.Spawn(weapon, muzzle.GlobalTransform, hullVel, shooter, muzzle, dir);
             broadside.Fired(cannon);
             zep.LastVolleyDirs.Add(dir);
             zep.BroadsideShots++;
@@ -342,18 +373,7 @@ public sealed partial class ZeppelinRuntime
     // 'player' resolves to the human aircraft as the original's node lookup would; what keeps
     // every shipped campaign broadside off the player is the engage flag, never a filter here.
     private (Vector3 Pos, Vector3 Vel, string Name, LiveZeppelin? Zep)? ResolveTarget(
-        LiveZeppelin zep)
-    {
-        if (BroadsideOnHostiles)
-        {
-            int own = zep.Team ?? AimAssist.NeutralTeam;
-            return NearestAircraft(zep.Host.GlobalPosition, c => AimAssist.Hostile(own, c.Team)) is { } raider
-                ? (raider.Pos, raider.Vel, raider.Name, null)
-                : null;
-        }
-
-        return ZeppelinBroadside.FirstLiveTarget(zep.Def.Targets, name => ResolveOne(zep, name));
-    }
+        LiveZeppelin zep) => ZeppelinBroadside.FirstLiveTarget(zep.Def.Targets, name => ResolveOne(zep, name));
 
     private (Vector3 Pos, Vector3 Vel, string Name, LiveZeppelin? Zep)? ResolveOne(
         LiveZeppelin zep, string name)

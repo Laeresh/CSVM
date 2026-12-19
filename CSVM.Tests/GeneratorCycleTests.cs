@@ -114,6 +114,55 @@ public class GeneratorCycleTests
     }
 
     [Fact]
+    public void ALaunchReserveSpendsDownToExhausted()
+    {
+        var reserve = new LaunchReserve();
+        reserve.Grant(2);
+        reserve.Spend();
+        Assert.Equal(1, reserve.Remaining);
+        reserve.Spend();
+        Assert.Equal(0, reserve.Remaining);
+    }
+
+    [Fact]
+    public void TwoBaysOnOneReserveLaunchItOnceBetweenThem()
+    {
+        // A hull's two hangar bays draw on one reserve of 3, and each launch from either spends one. Once it is spent
+        // neither launches again, however long they run.
+        var reserve = new LaunchReserve();
+        var bays = new[]
+        {
+            new GeneratorCycle(maxActive: 99, waveSize: 1, wavePeriod: 1f, indPeriod: 1f, minAltitude: null, reserve),
+            new GeneratorCycle(maxActive: 99, waveSize: 1, wavePeriod: 1f, indPeriod: 1f, minAltitude: null, reserve),
+        };
+        reserve.Grant(3);
+        var launches = new int[2];
+        for (float t = 0f; t < 120f; t += Dt)
+        {
+            for (int b = 0; b < bays.Length; b++)
+            {
+                if (bays[b].Step(Dt, HighAltitude))
+                    launches[b]++;
+            }
+        }
+
+        Assert.Equal(3, launches[0] + launches[1]);
+        Assert.True(launches[0] > 0 && launches[1] > 0, $"both bays launch ({launches[0]}, {launches[1]})");
+        Assert.Equal((0, 0, 0), (reserve.Remaining, bays[0].CapacityRemaining, bays[1].CapacityRemaining));
+        Assert.Same(reserve, bays[1].Reserve);
+    }
+
+    [Fact]
+    public void ACycleOfItsOwnKeepsItsOwnBudget()
+    {
+        var a = new GeneratorCycle(maxActive: 99, waveSize: 1, wavePeriod: 1f, indPeriod: 1f, minAltitude: null);
+        var b = new GeneratorCycle(maxActive: 99, waveSize: 1, wavePeriod: 1f, indPeriod: 1f, minAltitude: null);
+        a.GrantCapacity(2);
+        Assert.Equal((2, 0), (a.CapacityRemaining, b.CapacityRemaining));
+        Assert.NotSame(a.Reserve, b.Reserve);
+    }
+
+    [Fact]
     public void ACreditLaunchesExactlyThatManyThenHolds()
     {
         var cycle = new GeneratorCycle(maxActive: 99, waveSize: 1, wavePeriod: 1f, indPeriod: 1f,

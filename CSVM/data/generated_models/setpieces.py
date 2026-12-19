@@ -1763,7 +1763,7 @@ def parse_args():
     p.add_argument("--only", nargs="*", help="kits (viaduct, tunnel, dam) or works to write")
     p.add_argument("--render", help="folder for the contact-sheet cells (a setpieces/ folder is made in it)")
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/.scratchKeep/appalachia-brief/e11/polyhaven")
+    p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/build-inputs/polyhaven, fetched by scripts/FetchPhotos.ps1")
     p.add_argument("--chapter")
     return p.parse_args(argv)
 
@@ -1780,9 +1780,9 @@ def report(name, md, objs, path):
 def main():
     import model_bake as B
     args = parse_args()
-    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
-        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+        raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = [B.material(p) for p in photos(folder)]

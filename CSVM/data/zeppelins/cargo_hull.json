@@ -1,0 +1,31 @@
+{
+  "journal": {
+    "nation": "Any",
+    "maker": "None",
+    "role": "Cargo",
+    "size": "Extra Large",
+    "length_ft": 2185,
+    "engines": 8,
+    "lift_tons": 300,
+    "turrets": [
+      { "count": 2, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ]
+  },
+  "shape": {
+    "hooks": [
+      { "kind": "side", "at": 0.5695, "flank": "starboard" },
+      { "kind": "trapeze", "at": 0.5 },
+      { "kind": "stern", "at": 1.0631 }
+    ],
+    "masks": {
+      "corporation": [{ "name": "cargo", "label": "Stock" }, { "name": "lorain", "label": "Banded Waist" }],
+      "pirate": [{ "name": "cargo", "label": "Stock" }, { "name": "phoenix", "label": "Sawtooth Waist" }]
+    }
+  },
+  "route_motion": true,
+  "overrides": {
+    "length_m": 666,
+    "keel_m": 62
+  }
+}

@@ -112,7 +112,8 @@ if ($EngineArgs -notcontains '--log-file') {
     $EngineArgs = @($EngineArgs) + @("--log-file", ('"' + (Join-Path $LogDir "game-$Stamp.godot.log") + '"'))
 }
 # SHELL-19: -ArgumentList quotes nothing itself and this repo path contains a space.
-$LaunchArgs = @("--path", ('"' + $ProjectDir + '"'), "res://scenes/Main.tscn") + @($EngineArgs) + @("--") + $UserArgs
+$LaunchArgs = @("--path", ('"' + $ProjectDir + '"'), "res://scenes/Main.tscn") + @($EngineArgs) + @("--") +
+    @($UserArgs | ForEach-Object { if ($_ -match '\s' -and $_ -notmatch '^".*"$') { '"' + $_ + '"' } else { $_ } })
 # The window is created WITHOUT focus (display/window/size/no_focus) so a scripted run never takes
 # the desktop from whoever is using the machine. An interactive launch does want it, and the engine
 # cannot take it for itself: Windows' foreground lock no-ops SetForegroundWindow from a process the

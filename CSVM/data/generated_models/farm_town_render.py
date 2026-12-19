@@ -81,7 +81,7 @@ def _aim(cam, bounds, az, el, fill=1.0):
 def _shot(scene, path, everything, show):
     for o in everything:
         o.hide_render = o not in show
-    scene.render.filepath = path
+    scene.render.filepath = os.path.abspath(path)
     bpy.ops.render.render(write_still=True)
 
 

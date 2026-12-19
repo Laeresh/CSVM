@@ -1,0 +1,109 @@
+{
+  "journal": {
+    "nation": "Empire State",
+    "maker": "Imperial Air Hudson Yards",
+    "role": "Luxury Passenger",
+    "size": "Extra Large",
+    "length_ft": 1840,
+    "engines": 18,
+    "mph": 72,
+    "lift_tons": 420,
+    "armor": "NA",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "dorsal", "calibre": ".30" },
+      { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".30" }
+    ],
+    "gondolas": 2,
+    "squadrons": 4,
+    "comfort": "High"
+  },
+  "shape": {
+    "tapes": 8,
+    "seams": true,
+    "dorsal": [0.11, 0.38, 0.66, 0.89],
+    "beam": 58.5,
+    "height": 58.5,
+    "bow": 0.13,
+    "nose": "fair",
+    "stern": 0.092,
+    "stern_power": 1.7,
+    "stern_tip": 0.1,
+    "fins": "fins_tri_y",
+    "gondolas": [
+      { "from": 0.161, "to": 0.936, "width": 38, "height": 23, "decks": [[0.161, 0.392], [0.749, 0.936]] }
+    ],
+    "engine_rows": [
+      { "from": 0.134, "to": 0.875, "count": 8, "height": 0.03, "size": "small" },
+      { "from": 0.785, "to": 0.785, "count": 1, "height": -0.75, "size": "small" }
+    ],
+    "logo": { "at": 0.21, "half": 14, "above": 6 },
+    "hangars": [
+      { "at": 0.33 },
+      { "at": 0.76 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.54 }
+    ],
+    "masks": {
+      "nation": [
+        {
+          "name": "imperial", "label": "Waist Stripe", "base": 1, "fins": 2, "gallery": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] }
+          ]
+        },
+        {
+          "name": "caledonia", "label": "Pale Hull", "owners": ["Empire State"], "base": 0, "fins": 2, "gallery": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
+          ]
+        },
+        {
+          "name": "worker", "label": "Waist Line", "owners": ["russian"], "base": 1, "fins": 2, "gallery": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [7, 7] }
+          ]
+        }
+      ],
+      "corporation": [
+        {
+          "name": "imperial", "label": "Waist Stripe", "base": 1, "fins": 3, "gallery": 3,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] },
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-1, -1], "below": [1, 1] }
+          ]
+        },
+        {
+          "name": "caledonia", "label": "Pale Hull", "base": 0, "fins": 2, "gallery": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
+          ]
+        },
+        {
+          "name": "worker", "label": "Waist Line", "base": 1, "fins": 2, "gallery": 3,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-7, -7], "below": [7, 7] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0, "fins": 1, "gallery": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 1.0], "above": [-18, -18], "below": [18, 18] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-4, -4], "below": [4, 4] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3, "gallery": 3,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.25], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.25, 0.5], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.5, 0.75], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 3, "stations": [0.75, 1.0], "above": [-60, -18], "below": [18, 18] },
+          { "colour": 2, "stations": [0.0, 1.0], "above": [-3, -3], "below": [3, 3] }
+        ]
+      }
+    }
+  },
+  "overrides": { "gas_bags": 9 }
+}

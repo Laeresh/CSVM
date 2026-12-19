@@ -1,0 +1,206 @@
+[
+ {
+  "node": "leng1",
+  "part": "nacelle_large_plain",
+  "at": [
+   -63.6415,
+   -2.64,
+   -115.8728
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng1",
+   "prop": "leng1_prop",
+   "wreck": "leng1_wreck",
+   "hub": "leng1_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "leng2",
+  "part": "nacelle_large_plain",
+  "at": [
+   -64.5931,
+   -2.64,
+   0.0
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "leng2",
+   "prop": "leng2_prop",
+   "wreck": "leng2_wreck",
+   "hub": "leng2_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng1",
+  "part": "nacelle_large_plain",
+  "at": [
+   63.6415,
+   -2.64,
+   -115.8728
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng1",
+   "prop": "reng1_prop",
+   "wreck": "reng1_wreck",
+   "hub": "reng1_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "reng2",
+  "part": "nacelle_large_plain",
+  "at": [
+   64.5931,
+   -2.64,
+   0.0
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "shell": "reng2",
+   "prop": "reng2_prop",
+   "wreck": "reng2_wreck",
+   "hub": "reng2_hub"
+  },
+  "clear": null
+ },
+ {
+  "node": "turret0",
+  "part": "gun1_top_100",
+  "at": [
+   0.0,
+   52.8,
+   -24.1402
+  ],
+  "basis": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "cupola": "turret0",
+   "guns": "gun0",
+   "wreck": "turret0_wreck",
+   "col": "col_turret0",
+   "at": "turret0_at",
+   "gun_at": "gun0_at",
+   "firepoint": "firepoint0"
+  },
+  "clear": -9.0
+ },
+ {
+  "node": "turret1",
+  "part": "gun1_top_100",
+  "at": [
+   0.0,
+   -61.54,
+   -71.9046
+  ],
+  "basis": [
+   [
+    -1.0,
+    -0.0,
+    0.0
+   ],
+   [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "names": {
+   "cupola": "turret1",
+   "guns": "gun1",
+   "wreck": "turret1_wreck",
+   "col": "col_turret1",
+   "at": "turret1_at",
+   "gun_at": "gun1_at",
+   "firepoint": "firepoint1"
+  },
+  "clear": -9.0
+ }
+]

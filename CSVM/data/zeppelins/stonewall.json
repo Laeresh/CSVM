@@ -1,0 +1,124 @@
+{
+  "journal": {
+    "nation": "Confederation of Dixie",
+    "maker": "Birmingham Shipyards",
+    "role": "Battleship",
+    "size": "Large",
+    "length_ft": 1760,
+    "engines": 16,
+    "engine_note": "Variable Mounted",
+    "lift_tons": 240,
+    "armor": "Hardened Prow",
+    "turrets": [
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".50" },
+      { "count": 1, "kind": "gun", "place": "engine", "calibre": ".30" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".50", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".50", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".50", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".50", "mount": "ball" },
+      { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" },
+      { "count": 1, "kind": "flak", "place": "nose" },
+      { "count": 1, "kind": "flak", "place": "tail" }
+    ],
+    "siege_guns": { "sets": 1, "calibre": "4in" },
+    "gondolas": 1,
+    "aircraft": 48,
+    "comfort": "Low"
+  },
+  "shape": {
+    "beam": 82,
+    "height": 80,
+    "bow": 0.28,
+    "nose": "fair",
+    "stern": 0.5,
+    "stern_power": 2.2,
+    "stern_tip": 0,
+    "fins": "fins_low",
+    "gondolas": [
+      { "from": 0.14, "to": 0.2, "width": 9, "height": 6 }
+    ],
+    "engine_rows": [
+      { "from": 0.26, "to": 0.38, "count": 2, "height": 0.2, "size": "medium" },
+      { "from": 0.29, "to": 0.41, "count": 2, "height": -0.4, "size": "medium" },
+      { "from": 0.56, "to": 0.68, "count": 2, "height": 0.2, "size": "medium" },
+      { "from": 0.59, "to": 0.71, "count": 2, "height": -0.4, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.13, 0.47, 0.8], "height": -0.1 }
+    ],
+    "hangars": [
+      { "at": 0.35 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.62 }
+    ],
+    "logo": { "at": 0.2, "half": 16, "above": 10 },
+    "masks": {
+      "nation": [
+        {
+          "name": "stonewall", "label": "Solid", "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 0.035] },
+            { "colour": 3, "stations": [0.955, 1.0] }
+          ]
+        },
+        {
+          "name": "bullrun", "label": "Patchwork", "owners": ["Confederation of Dixie"], "base": 1, "fins": 2,
+          "areas": [
+            { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
+            { "colour": 2, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.955, 1.0] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 0.035] },
+          { "colour": 3, "stations": [0.035, 0.85], "above": [4, 4], "below": [12, 12] },
+          { "colour": 2, "stations": [0.955, 1.0] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.035] },
+          { "colour": 2, "stations": [0.035, 0.06] },
+          { "colour": 2, "stations": [0.93, 0.955] },
+          { "colour": 1, "stations": [0.955, 1.0] }
+        ]
+      },
+      "pirate": [
+        {
+          "name": "stonewall", "label": "Patches", "base": 1, "fins": 3,
+          "areas": [
+            { "colour": 3, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.1, 0.22], "below": [20, 20] },
+            { "colour": 2, "stations": [0.34, 0.46], "above": [-20, -20] },
+            { "colour": 2, "stations": [0.58, 0.7], "below": [20, 20] },
+            { "colour": 2, "stations": [0.82, 0.94], "above": [-20, -20] },
+            { "colour": 3, "stations": [0.955, 1.0] }
+          ]
+        },
+        {
+          "name": "bullrun", "label": "Patchwork", "base": 1, "fins": 2,
+          "areas": [
+            { "blocks": { "colours": [2, 3], "count": 220, "length": [0.025, 0.06], "height": [7, 16] }, "stations": [0.035, 0.955] },
+            { "colour": 2, "stations": [0.0, 0.035] },
+            { "colour": 2, "stations": [0.955, 1.0] }
+          ]
+        }
+      ]
+    }
+  },
+  "overrides": {}
+}

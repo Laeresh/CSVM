@@ -155,7 +155,7 @@ public class CareerDefenceTests
     }
 
     [Fact]
-    public void TheGunnerAndTheGunDeck_RideTheLaunch_OntoTheBroadside()
+    public void TheGunnerAndTheGunDeck_RideTheLaunch_OntoTheTurrets()
     {
         var state = Ambushed("hollywood", cash: 10_000);
         state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 5 });
@@ -170,11 +170,9 @@ public class CareerDefenceTests
         Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.75, 0.0), defence);
         Assert.Null(CareerSorties.SortieOf(state.Jobs.ActiveContract!, 0).Defence);
         var tunes = CareerTunes.Default;
-        Assert.Equal(10f, CareerSorties.BroadsideScatter(0, tunes), 4);
-        Assert.Equal(5f, CareerSorties.BroadsideScatter(5, tunes), 4);
-        Assert.Equal(1f, CareerSorties.BroadsideScatter(9, tunes), 4);
-        Assert.Equal(20f / 1.7f, CareerSorties.BroadsideDelay(20f, 1.7), 4);
-        Assert.Equal(20f, CareerSorties.BroadsideDelay(20f, 1.0), 4);
+        Assert.Equal(1f, CareerSorties.GunnerScatter(0, tunes), 4);
+        Assert.Equal(0.5f, CareerSorties.GunnerScatter(5, tunes), 4);
+        Assert.Equal(0.1f, CareerSorties.GunnerScatter(9, tunes), 4);
     }
 
     [Fact]

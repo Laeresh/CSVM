@@ -217,7 +217,7 @@ def compare_render(model_obj, card, out_dir, stem, atlas, views=(("side", 4.0), 
         e = math.radians(elev)
         cam.location = target + Vector((0, -100 * math.cos(e), 100 * math.sin(e)))
         cam.rotation_euler = (math.pi / 2 - e, 0, 0)
-        scene.render.filepath = os.path.join(out_dir, "%s_%s.png" % (stem, name))
+        scene.render.filepath = os.path.abspath(os.path.join(out_dir, "%s_%s.png" % (stem, name)))
         bpy.ops.render.render(write_still=True)
         paths.append(scene.render.filepath)
     return paths
@@ -320,7 +320,7 @@ def _tint_by_object(mat):
 
 def _render_exr(path):
     """Renders the scene to a float EXR and returns its premultiplied RGBA, row 0 at the bottom."""
-    bpy.context.scene.render.filepath = path
+    bpy.context.scene.render.filepath = os.path.abspath(path)
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(path)
     w, h = img.size

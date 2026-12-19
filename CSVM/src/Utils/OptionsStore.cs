@@ -175,6 +175,10 @@ public sealed class OptionsDef
     /// (<c>SeatTargeting.AimAssistLevel</c>). Null is never set, which reads as original.</summary>
     public string? AimAssist { get; set; }
 
+    /// <summary>How fast zeppelin gun turrets fire, one of <see cref="ZeppelinGunsSetting.Words"/>. Null is never set, which
+    /// reads as full.</summary>
+    public string? ZeppelinGuns { get; set; }
+
     /// <summary>Whether the targeting HUD marks the tracked hostile's intercept point
     /// (<c>TargetHud</c>'s lead marker). Null is never set, which reads as off.</summary>
     public bool? LeadMarker { get; set; }
@@ -418,6 +422,7 @@ public sealed class OptionsStore
             Write(w, "defaultView", def.DefaultView);
             WriteFlag(w, "autoHeadTurn", def.AutoHeadTurn);
             Write(w, "aimAssist", def.AimAssist);
+            Write(w, "zeppelinGuns", def.ZeppelinGuns);
             WriteFlag(w, "leadMarker", def.LeadMarker);
             WriteFlag(w, "throttlePlate", def.ThrottlePlate);
             WriteFlag(w, "paintTextureView", def.PaintTextureView);
@@ -506,6 +511,7 @@ public sealed class OptionsStore
                 // A file from before the level reads its Leading Aim box: checked is Strong, unchecked Original.
                 AimAssist = ReadShaped(root, "aimAssist", AimAssistSetting.IsWord)
                     ?? ReadFlag(root, "leadingAimAssist") switch { true => AimAssistSetting.WordOf(AimAssistLevel.Strong), false => AimAssistSetting.Default, null => null },
+                ZeppelinGuns = ReadShaped(root, "zeppelinGuns", ZeppelinGunsSetting.IsWord),
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
                 PaintTextureView = ReadFlag(root, "paintTextureView"),

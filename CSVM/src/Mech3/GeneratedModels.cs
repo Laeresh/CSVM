@@ -40,6 +40,9 @@ public sealed partial class GeneratedModels : Node
     /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
     internal const float StandingRange = 3200f;
 
+    /// <summary>The zeppelin part kit (zeppelin.py --kit): each piece a node <c>part__piece</c>, each mark <c>part__mark</c>.</summary>
+    internal const string PartsKit = "zeppelin_parts";
+
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
 
@@ -102,6 +105,13 @@ public sealed partial class GeneratedModels : Node
 
     // A model file's meshless nodes (its marks) and where each stands, filled by Read.
     private static readonly Dictionary<string, Dictionary<string, Vector3>> Marks = new(StringComparer.Ordinal);
+
+    // A model's placed turrets' clear elevations in degrees by mount node, filled by Read from its mounts file.
+    private static readonly Dictionary<string, Dictionary<string, float>> Clears = new(StringComparer.Ordinal);
+
+    // A model file's animations, each track on the plain name of the file node it moves. Rests holds each moved node's
+    // rest transform, its hinge. Filled by Read for a file that carries animations; ModelAnimations plays them.
+    private static readonly Dictionary<string, (AnimationLibrary Library, Dictionary<string, Transform3D> Rests)> Animated = new(StringComparer.Ordinal);
 
     // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
     private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
@@ -579,11 +589,14 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
-    /// <summary>A destructible part's definition, built in code. It plays the original's stage smoke and fire as it
-    /// weakens. Its death hides the nodes <paramref name="off"/>, shows <paramref name="on"/> and bursts with smoke at
-    /// each of <paramref name="at"/>. Every node is a child of the pool's own node. With <paramref name="fade"/> the
-    /// hidden nodes burn away over that many seconds under a works' blasts. The bursts are our own effects.</summary>
-    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null)
+    /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
+    /// weakens, or none without <paramref name="smokes"/>. Its death hides the nodes <paramref name="off"/>, shows
+    /// <paramref name="on"/> and bursts with our own effects at each of <paramref name="at"/>, all children of the pool's
+    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a works' blasts. Each of
+    /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
+    /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
+    internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
+        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
@@ -595,14 +608,20 @@ public sealed partial class GeneratedModels : Node
         {
             Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = 0f } }),
             Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.3f } }),
-            Call(Prop.Fire, anchor, mid),
+            smokes ? Call(Prop.Fire, anchor, mid) : null,
             Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = health * 0.6f } }),
-            Call(Prop.Smoke, anchor, mid),
+            smokes ? Call(Prop.Smoke, anchor, mid) : null,
             Event("Else", new()),
             Event("Endif", new()),
         };
+        damage.RemoveAll(e => e == null);
         string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
-        var death = on.Select(n => (object?)Active(n, true)).ToList();
+        // Sounds due at the death come first and later ones last, timed from the sequence's start, so neither
+        // delays the swap and the bursts.
+        var death = (sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At <= 0f).SelectMany(s => OneOf(s.OneOf, site, mid, 0f)).ToList();
+        if (loop != null)
+            death.Add(Event("SoundNode", new() { ["name"] = loop, ["active_state"] = true, ["translate"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["name"] = site, ["pos"] = mid } } }));
+        death.AddRange(on.Select(n => (object?)Active(n, true)));
         death.AddRange(off.Select(n => (object?)(fade > 0f ? Fade(n, fade) : Active(n, false))));
 
         // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
@@ -618,6 +637,7 @@ public sealed partial class GeneratedModels : Node
         death.Add(Call(Prop.Smoke, site, mid, 0.2f));
         if (fade > 0f)
             death.AddRange(off.Select(n => (object?)Active(n, false)));
+        death.AddRange((sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At > 0f).OrderBy(s => s.At).SelectMany(s => OneOf(s.OneOf, site, mid, s.At)));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
@@ -652,6 +672,26 @@ public sealed partial class GeneratedModels : Node
     /// (<c>truck0</c>). The locomotive adds its drivers (<c>axle0</c>) and each side's rods and crosshead (<c>rods0</c>, <c>main0</c>,
     /// <c>head0</c>). Each stands in the built model as a node of its name at its parts' middle, drawn about it.</summary>
     internal static IEnumerable<string> MovingOf(string model) => Read(model)?.Keys.Where(IsMoving) ?? Enumerable.Empty<string>();
+
+    /// <summary>The animations <paramref name="model"/>'s file carries, each track on the plain name of the file node it
+    /// moves. Null where it carries none.</summary>
+    internal static AnimationLibrary? AnimationLibraryOf(string model) =>
+        Read(model) != null && Animated.TryGetValue(FileOf(model), out var animated) ? animated.Library : null;
+
+    /// <summary>The lowest elevation in degrees the part on <paramref name="node"/> swings its guns clear of its own base.
+    /// Null where the model places no part there.</summary>
+    internal static float? ClearOf(string model, string node) =>
+        Read(model) != null && Clears.TryGetValue(FileOf(model), out var clears) && clears.TryGetValue(node, out float clear) ? clear : null;
+
+    /// <summary>Drops every file read, so the next build reads the models as they stand on disk now.</summary>
+    internal static void Forget()
+    {
+        Files.Clear();
+        Marks.Clear();
+        Clears.Clear();
+        Animated.Clear();
+        WindowFiles.Clear();
+    }
 
     /// <summary>The windows <paramref name="model"/> lights at dusk and night, each a list of pane quads in its own frame.
     /// Null for a model that lights none: all but the houses and town buildings, and every derelict one. Read once from
@@ -783,7 +823,8 @@ public sealed partial class GeneratedModels : Node
         if (!Folder.StartsWith("res://", StringComparison.Ordinal))
             return Files[model] = null;
         var state = new GltfState();
-        if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
+        var document = new GltfDocument();
+        if (FileAccess.FileExists(path) && document.AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
         {
             parts = new Dictionary<string, List<Part>>(StringComparer.Ordinal);
             var meshes = state.GetMeshes();
@@ -799,6 +840,9 @@ public sealed partial class GeneratedModels : Node
                     list.Add(PartOf(importer.GetSurfaceArrays(s), importer.GetSurfaceMaterial(s)?.ResourceName ?? string.Empty));
                 parts[node.OriginalName] = list;
             }
+            if (state.GetAnimations().Count > 0)
+                Animated[model] = AnimationsOf(model, document, state);
+            Mount(model, parts, marks);
         }
         else
         {
@@ -806,6 +850,87 @@ public sealed partial class GeneratedModels : Node
         }
         Files[model] = parts;
         return parts;
+    }
+
+    // Places the part kit's parts on a model's mounts (<model>_mounts.json.bin). Each piece joins the node of its name,
+    // so a nacelle's shell joins the hull's struts. A model with no mounts file is as baked.
+    private static void Mount(string model, Dictionary<string, List<Part>> parts, Dictionary<string, Vector3> marks)
+    {
+        string path = $"{Folder}/{model}_mounts.json.bin";
+        if (!FileAccess.FileExists(path))
+            return;
+        if (Read(PartsKit) is not { } kit)
+        {
+            Log.Warn("world", $"generated models: {model} places parts, and the part kit is missing");
+            return;
+        }
+
+        static Vector3 Of(System.Text.Json.JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
+        var clears = Clears[model] = new Dictionary<string, float>(StringComparer.Ordinal);
+        using var file = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(path));
+        foreach (var mount in file.RootElement.EnumerateArray())
+        {
+            string part = mount.GetProperty("part").GetString()!;
+            var at = Of(mount.GetProperty("at"));
+            var rows = mount.GetProperty("basis").EnumerateArray().Select(Of).ToArray();
+            var basis = new Basis(new Vector3(rows[0].X, rows[1].X, rows[2].X), new Vector3(rows[0].Y, rows[1].Y, rows[2].Y), new Vector3(rows[0].Z, rows[1].Z, rows[2].Z));
+            if (mount.GetProperty("clear").ValueKind == System.Text.Json.JsonValueKind.Number)
+                clears[mount.GetProperty("node").GetString()!] = mount.GetProperty("clear").GetSingle();
+            foreach (var name in mount.GetProperty("names").EnumerateObject())
+            {
+                string piece = $"{part}__{name.Name}", node = name.Value.GetString()!;
+                if (kit.TryGetValue(piece, out var surfaces))
+                {
+                    if (!parts.TryGetValue(node, out var list))
+                        parts[node] = list = new List<Part>();
+                    list.AddRange(surfaces.Select(s => s with { Points = s.Points.Select(v => at + (basis * v)).ToArray(), Normals = s.Normals.Select(n => basis * n).ToArray() }));
+                }
+                else if (Marks[PartsKit].TryGetValue(piece, out var mark))
+                {
+                    marks[node] = at + (basis * mark);
+                }
+            }
+        }
+    }
+
+    // Godot's own glTF import builds the animations, generating the file's scene once and freeing it. Each track is put
+    // on the name of the file node it moves, which is that node's name in the built hull too.
+    private static (AnimationLibrary, Dictionary<string, Transform3D>) AnimationsOf(string model, GltfDocument document, GltfState state)
+    {
+        var library = new AnimationLibrary();
+        var rests = new Dictionary<string, Transform3D>(StringComparer.Ordinal);
+        var scene = document.GenerateScene(state);
+        try
+        {
+            var byPath = state.GetNodes().ToDictionary(n => n.GetSceneNodePath(state, false).ToString(), StringComparer.Ordinal);
+            foreach (var player in scene.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>())
+            {
+                foreach (string name in player.GetAnimationList())
+                {
+                    var animation = player.GetAnimation(name);
+                    for (int t = animation.GetTrackCount() - 1; t >= 0; t--)
+                    {
+                        var path = animation.TrackGetPath(t);
+                        if (!byPath.TryGetValue(path.GetConcatenatedNames(), out var node))
+                        {
+                            Log.Warn("world", $"generated models: {model}'s animation '{name}' moves '{path}', which is no node of the file; the track is dropped");
+                            animation.RemoveTrack(t);
+                            continue;
+                        }
+                        string property = path.GetConcatenatedSubNames();
+                        animation.TrackSetPath(t, property.Length > 0 ? $"{node.OriginalName}:{property}" : node.OriginalName);
+                        rests[node.OriginalName] = node.Xform;
+                    }
+                    library.AddAnimation(name, animation);
+                }
+            }
+        }
+        finally
+        {
+            scene.Free();
+        }
+        Log.Info("world", $"generated models: {model} carries {library.GetAnimationList().Count} animation(s), moving [{string.Join(",", rests.Keys)}]");
+        return (library, rests);
     }
 
     private static Part PartOf(Godot.Collections.Array arrays, string material)
@@ -929,6 +1054,29 @@ public sealed partial class GeneratedModels : Node
             ["name"] = name,
             ["parameters"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["node"] = node, ["position"] = at } },
         }, after);
+
+    // A one-shot SOUND of one of the names at the node, `time` s into the sequence. Several go through the
+    // original's own ladder of equal RANDOM_WEIGHTs (zep_engine_boom's and the gas bags' "sound" sequences).
+    private static IEnumerable<object?> OneOf(IReadOnlyList<string> names, string node, Dictionary<string, object?> at, float time)
+    {
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (names.Count > 1)
+            {
+                yield return i == 0 ? Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["RandomWeight"] = 1f / names.Count } })
+                    : i < names.Count - 1 ? Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["RandomWeight"] = 1f / names.Count } })
+                    : Event("Else", new());
+            }
+
+            var sound = Event("Sound", new() { ["name"] = names[i], ["at_node"] = new Dictionary<string, object?> { ["name"] = node, ["pos"] = at } });
+            if (time > 0f)
+                sound["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = time };
+            yield return sound;
+        }
+
+        if (names.Count > 1)
+            yield return Event("Endif", new());
+    }
 
     private static Dictionary<string, object?> Event(string kind, Dictionary<string, object?> payload, float after = 0f) => new()
     {
@@ -1287,12 +1435,21 @@ public sealed partial class GeneratedModels : Node
             var byName = new Dictionary<string, int>(StringComparer.Ordinal);
             var parents = parts.Keys.Concat(Marks[FileOf(model)].Keys).Select(parentOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
+            // Each node's Local holds its place in the model's frame. One hung under a part is re-expressed in that part's
+            // frame, so a moving part carries its children and marks with it.
+            var frames = new Dictionary<int, Transform3D>();
             void Place(string node, int index)
             {
+                frames[index] = _gamez.Nodes[index].Local ?? Transform3D.Identity;
                 if (parentOf(node) is { } parent && byName.TryGetValue(parent, out int under))
+                {
+                    _gamez.Nodes[index].Local = frames[under].AffineInverse() * frames[index];
                     _gamez.Nodes[under].Children.Add(index);
+                }
                 else
+                {
                     children.Add(index);
+                }
             }
 
             foreach (string part in parts.Keys.Where(k => !k.StartsWith("col", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
@@ -1311,9 +1468,13 @@ public sealed partial class GeneratedModels : Node
                     drawn = Group(named, true, solids.Prepend(drawn).ToArray());
                 int top = parents.Contains(part) ? Group(part, true, drawn) : drawn;
                 _gamez.Nodes[top].Active = on;
+
+                // A part an animation moves stands on its hinge, and the file holds its mesh drawn about that hinge.
+                if (Animated.TryGetValue(FileOf(model), out var animated) && animated.Rests.TryGetValue(part, out var rest))
+                    _gamez.Nodes[top].Local = rest;
                 byName[part] = top;
             }
-            // Parents sort before their own nodes (leng1 before leng1_prop), so each is built by the time it is asked for.
+            // A parent is placed before its own nodes (leng1 before leng1_prop), so its model frame is known by then.
             foreach (var (part, index) in byName.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 Place(part, index);
             foreach (string hull in parts.Keys.Where(k => k.StartsWith("collision", StringComparison.Ordinal) && !taken.Contains(k)))
@@ -1471,7 +1632,8 @@ public sealed partial class GeneratedModels : Node
             return Group(RigHealthy, true, yaw);
         }
 
-        // One node drawing the parts of every file node whose name starts with prefix: a hull node merges its hulls.
+        // One node drawing the parts of every file node whose name is prefix and a number: a hull node merges its hulls.
+        // A numbered prefix is one part, so turret1 never draws turret10.
         // A recentred node stands at its parts' middle, so a thrown piece turns about itself; one given `at` stands there.
         private int? Node(string name, string file, Dictionary<string, List<Part>> parts, string prefix, bool twins,
             bool solid, bool recentre = false, Vector3? at = null)
@@ -1479,7 +1641,7 @@ public sealed partial class GeneratedModels : Node
             var key = (file, prefix, twins);
             if (!_meshes.TryGetValue(key, out var built))
             {
-                var picked = parts.Where(kv => kv.Key == prefix || (kv.Key.StartsWith(prefix, StringComparison.Ordinal)
+                var picked = parts.Where(kv => kv.Key == prefix || (!char.IsDigit(prefix[^1]) && kv.Key.StartsWith(prefix, StringComparison.Ordinal)
                     && kv.Key.Length > prefix.Length && char.IsDigit(kv.Key[prefix.Length])))
                     .SelectMany(kv => kv.Value).ToList();
                 if (picked.Count == 0)

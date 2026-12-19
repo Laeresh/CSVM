@@ -76,7 +76,7 @@ internal static class GeneratorCreditSuites
                         spawns.Add(clock);
                         return default(LaunchedVehicle);
                     },
-                    (name, _) => { doorPlays.Add(name); doorTimes.Add(clock); return 1; },
+                    (name, _, _) => { doorPlays.Add(name); doorTimes.Add(clock); return 1; },
                     (_, _) => { });
                 ctx.Check(generators.LiveCount > 0, $"'{Generator}' is live over the built world");
 

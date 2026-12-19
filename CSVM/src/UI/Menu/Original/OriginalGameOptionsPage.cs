@@ -42,6 +42,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's Target Ahead dropdown, a remake-only row.</summary>
     public const string CrosshairPickKey = "CROSSHAIRPICK";
 
+    /// <summary>The page's Zeppelin Guns dropdown, a remake-only row.</summary>
+    public const string ZeppelinGunsKey = "ZEPPELINGUNS";
+
     /// <summary>The page's controller-rumble checkbox.</summary>
     public const string RumbleKey = "RUMBLE";
 
@@ -188,6 +191,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Dropdown, _ => CSVM.Utils.AimAssistSetting.Labels,
             c => DisplaySettingRows.WordIndex(CSVM.Utils.AimAssistSetting.Words, c.AimAssist, CSVM.Utils.AimAssistSetting.Default),
             (c, i) => c.AimAssist = CSVM.Utils.AimAssistSetting.Words[Math.Clamp(i, 0, CSVM.Utils.AimAssistSetting.Words.Count - 1)]),
+        new(ZeppelinGunsKey, "options.zeppelin_guns", _ => Lines.Text("options.zeppelin_guns_detail"),
+            OriginalRowKind.Dropdown, _ => CSVM.Utils.ZeppelinGunsSetting.Labels,
+            c => DisplaySettingRows.WordIndex(CSVM.Utils.ZeppelinGunsSetting.Words, c.ZeppelinGuns, CSVM.Utils.ZeppelinGunsSetting.Default),
+            (c, i) => c.ZeppelinGuns = CSVM.Utils.ZeppelinGunsSetting.Words[Math.Clamp(i, 0, CSVM.Utils.ZeppelinGunsSetting.Words.Count - 1)]),
         new(LeadMarkerKey, "options.lead_marker",
             _ => Lines.Text("options.lead_marker_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
@@ -321,6 +328,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
 
     /// <summary>The aim assist word the page would apply, null while never set.</summary>
     public string? AimAssistChoice => _choices.AimAssist;
+
+    /// <summary>The staged zeppelin guns word, null while never set.</summary>
+    public string? ZeppelinGunsChoice => _choices.ZeppelinGuns;
 
     /// <summary>The lead marker the page would apply, null while never set.</summary>
     public bool? LeadMarkerChoice => _choices.LeadMarker;

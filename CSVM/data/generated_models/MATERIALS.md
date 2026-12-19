@@ -4,7 +4,7 @@ Every photo material `coal_town.py`, `setpieces.py` and `farms.py` bake into the
 CC0 (public domain, no attribution required). Only the baked atlases in `models/` are in the repo.
 The source photos are fetched once, the 1K diffuse (`diff_1k.jpg`) and OpenGL normal
 (`nor_gl_1k.jpg`) of each asset, into a folder outside the repo, `<asset>/diff_1k.jpg` and
-`<asset>/nor_gl_1k.jpg` under the generator's `--photos` folder:
+`<asset>/nor_gl_1k.jpg` under the generator's `--photos` folder, by default `<data-root>/build-inputs/polyhaven`, which `scripts/FetchPhotos.ps1` fills:
 `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<asset>/<asset>_diff_1k.jpg` and
 `..._nor_gl_1k.jpg`.
 

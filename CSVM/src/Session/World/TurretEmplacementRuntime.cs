@@ -159,6 +159,22 @@ public sealed partial class TurretEmplacementRuntime : Node
         return changed;
     }
 
+    /// <summary>Sets <see cref="TurretController.Crew"/> on every emplacement standing on <paramref name="root"/> or anywhere
+    /// under it, the subtree walk of <see cref="SetActivatedUnder"/>, and reports how many it touched.</summary>
+    public int CrewUnder(Node3D root, float rate, float scatter)
+    {
+        int crewed = 0;
+        foreach (var t in _turrets)
+        {
+            if (t.Site is { } site && GodotObject.IsInstanceValid(site) && (site == root || root.IsAncestorOf(site)))
+            {
+                t.Crew(rate, scatter);
+                crewed++;
+            }
+        }
+        return crewed;
+    }
+
     /// <summary>Names the rounds of every emplacement standing on <paramref name="root"/> or anywhere
     /// under it for <paramref name="shooter"/> (<see cref="TurretController.RoundShooter"/>), the
     /// subtree walk of <see cref="SetActivatedUnder"/>.</summary>

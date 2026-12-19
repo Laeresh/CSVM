@@ -6,6 +6,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -28,6 +29,15 @@ namespace CSVM.Launch;
 /// Module entry: docs/architecture/Launch.md on src/Launch/OppositionStage.cs.</summary>
 internal sealed class OppositionStage
 {
+    // How far ahead of P1 a --zeppelin= hull starts, metres: the whole hull in view at the start.
+    internal const float FlaggedZeppelinAheadM = 1200f;
+
+    // The same for the zeppelin lab's, near enough that the haze leaves its paint clear.
+    internal const float LabZeppelinAheadM = 600f;
+
+    // The faction a --zeppelin= hull wears without an owner: a pirate gang, the side a hull is shot at for.
+    internal const string FlaggedZeppelinOwner = "black-hat";
+
     // How many aeroplanes one generator's wave is built ahead for, and how many one airframe and
     // livery holds however many generators order it. A wave arrives a second or more apart, and a
     // quiet frame refills one. A few deep covers a burst without lengthening the load screen.
@@ -38,8 +48,22 @@ internal sealed class OppositionStage
     // AiModeMachine's decoded attack range, so an --ai= sortie engages without a dead approach.
     private const float SquadronRingRadiusM = 1000f;
 
+    // How far a duel hull's loop steps aside to turn back, metres: about a hull's turning circle. TUNE.
+    private const float DuelTurnM = 800f;
+
+    // How many of a --zeppelin= hull's planes fly at once from each hangar bay.
+    private const int FlaggedBayMaxActive = 2;
+
     private readonly Inputs _in;
+    // Originals the lab or a duel moved off their mission seat. Their mission's motions would fly them home.
+    private readonly HashSet<Node3D> _restaged = new();
     private AiGeneratorRuntime? _generators;
+    private Node3D? _flaggedHull;
+
+    // A --zeppelin= hull's hangar bays, its reserve, and the owner's planes they launch in turn.
+    private IReadOnlyList<EnemyGeneratorDef> _flaggedBays = Array.Empty<EnemyGeneratorDef>();
+    private int _flaggedReserve;
+    private IReadOnlyList<string> _flaggedPlanes = Array.Empty<string>();
 
     /// <summary>The steps over one flight's roster and world.</summary>
     public OppositionStage(Inputs inputs) => _in = inputs;
@@ -238,7 +262,7 @@ internal sealed class OppositionStage
             zepNets, _in.NetTrailers.For,
             // The bootstrap has already run the start anims. A hull an SI script owns from its
             // first frame must not be placed at the record seat on top of it.
-            host => world?.Motions.DrivesTransform(host) ?? false,
+            host => world is { } w && (_restaged.Contains(host) ? w.Motions.DiscardTransformOn(host) < 0 : w.Motions.DrivesTransform(host)),
             zepTeamOverride, zepSeat, seatOf, teamOf);
         _in.WorldRoot.AddChild(zeppelins);
         // F18: the multi-zone damage half, per-part pools over the world registry, the
@@ -254,12 +278,21 @@ internal sealed class OppositionStage
 
         // zeppelin-travel decision 26, living-sky B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
         zeppelins.OwnTeamRefused = held.Count > 0;
+        zeppelins.BroadsideSparesAircraft = held.Count > 0;
+
+        // Only traffic flies neutral. A player's fire turns that one hull to the enemy team.
+        foreach (var traffic in held.Where(h => h.Team == AimAssist.NeutralTeam))
+            zeppelins.TurnOnFire(traffic.Def.Node, Session.InstantAction.InstantActionRuntime.EnemyTeam);
         // F19: the broadside cannons, real wep_28 rounds through the shared pool, the
         // authored deploy/retract anims, targets from the record. After WireDamage so
         // F18's cannon pools exist (a destroyed cannon thins the volley).
         if (projectiles != null)
         {
             zeppelins.WireCannons(projectiles, weaponDefs);
+
+            // No script engages a --zeppelin= hull's broadside, so it is engaged from the start.
+            if (_flaggedHull != null && !spec.World.ZeppelinLab)
+                zeppelins.SetCannonsEngaged(held[0].Def.Node, true, "--zeppelin=");
         }
         // B14: the zeppelin sub-parts are the one thing that makes a structure selectable. The
         // zeppelins are built AFTER the rigs, so the feed is bound here, not in the assembler. Every pane shares the one runtime; each fills its own list from it.
@@ -269,15 +302,232 @@ internal sealed class OppositionStage
         return zeppelins;
     }
 
+    /// <summary><c>--zeppelin=</c>'s hull for <see cref="BuildZeppelins"/>, built in its owner's colours on the enemy team.
+    /// It flies the route of the flown mission's first zeppelin record whose net resolves. It starts
+    /// 1200 m ahead of P1 at P1's height, broadside on. Null, with one log line, where
+    /// it cannot fly; the session flies on without it. The zeppelin lab's hull stands half as far, neutral, with no planes to launch.</summary>
+    public IReadOnlyList<CareerHull>? FlaggedZeppelin(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals, bool ownZeppelins)
+    {
+        var spec = _in.Spec;
+        var lab = spec.World.ZeppelinLab ? LabZeppelin(spec.World) : null;
+        if ((lab?.Class ?? spec.World.ZeppelinClass) is not { } name)
+            return null;
+        string model = $"{GeneratedModels.Folder}/{name}.glb.bin";
+        string ownerId = lab?.Owner ?? spec.World.ZeppelinOwner ?? FlaggedZeppelinOwner;
+        var owner = ownerId == CargoHull.Gang.Id ? CargoHull.Gang : Factions.Shipped.Of(ownerId);
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        List<ZeppelinDef> records;
+        List<AiNet> nets;
+        try
+        {
+            records = Zeppelins.Load(state.MissionZrdr);
+            nets = AiNets.Load(_in.ChapterZrdr);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            (records, nets) = (new List<ZeppelinDef>(), new List<AiNet>());
+        }
+
+        var borrowed = records.FirstOrDefault(d => AiNets.ByName(nets, d.Net) != null);
+
+        // The lab stands an original as its own mission record, its hull already grafted into the world.
+        if (lab != null && WorldSpec.OriginalZeppelin(name) is { } original)
+        {
+            var lead0 = rigs.Count > 0 ? rigs[0].Controller : null;
+            if (lead0 == null || records.FirstOrDefault(r => r.Node.Equals(original.Record, StringComparison.OrdinalIgnoreCase)) is not { } own
+                || _in.World?.FindNodes(own.Node) is not [var host, ..])
+            {
+                Log.Warn("world", $"--zeppelin-lab={name}: no such record in {spec.World.Chapter}/{spec.World.Mission}, no hull is built");
+                return null;
+            }
+
+            var front = new Vector3(-lead0.GlobalBasis.Z.X, 0f, -lead0.GlobalBasis.Z.Z).Normalized();
+            var side = front.Cross(Vector3.Up);
+            var stood = own with
+            {
+                Position = lead0.WorldPosition + (front * LabZeppelinAheadM),
+                YawDeg = Mathf.RadToDeg(Mathf.Atan2(-side.X, -side.Z)),
+                PitchDeg = 0f,
+                Deactivated = false,
+                Targets = new[] { "player" },
+            };
+            _flaggedHull = host;
+            _restaged.Add(host);
+            Log.Info("world", $"--zeppelin-lab={name}: the original at ({stood.Position.X:0},{stood.Position.Y:0},{stood.Position.Z:0}), neutral");
+            return new[] { new CareerHull(stood, AimAssist.NeutralTeam, stood.Position) };
+        }
+
+        string? refused = ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || (spec.World.Zep != null && lab == null) ? "this session places zeppelins of its own"
+            : !classes.TryGetValue(name, out var cls) ? $"'{name}' is no zeppelin class (known: {string.Join(", ", classes.Keys.Order(StringComparer.Ordinal))})"
+            : !Godot.FileAccess.FileExists(model) ? $"{name} has no model, {model} does not exist"
+            : owner == null ? $"'{ownerId}' is no faction id"
+            : borrowed == null ? $"{spec.World.Chapter}/{spec.World.Mission} has no zeppelin record on a net to borrow a route from"
+            : rigs.Count == 0 || rigs[0].Controller == null ? "there is no player to put it ahead of"
+            : null;
+        if (refused != null)
+        {
+            Log.Warn("world", $"--zeppelin={name}: {refused}, no hull is built");
+            return null;
+        }
+
+        var lead = rigs[0].Controller!;
+        var ahead = new Vector3(-lead.GlobalBasis.Z.X, 0f, -lead.GlobalBasis.Z.Z).Normalized();
+        var bow = ahead.Cross(Vector3.Up);
+        var def = ZeppelinRigger.Record(classes[name], borrowed!) with
+        {
+            Position = lead.WorldPosition + (ahead * (lab == null ? FlaggedZeppelinAheadM : LabZeppelinAheadM)),
+            YawDeg = Mathf.RadToDeg(Mathf.Atan2(-bow.X, -bow.Z)),
+            PitchDeg = 0f,
+            Deactivated = false,
+
+            // A borrowed record may author no targets (IA1's does not), and its broadside then never fires.
+            Targets = new[] { "player" },
+        };
+        // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
+        _flaggedHull = _in.World is not { } world ? null
+            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, paint: lab?.Paint, wear: lab?.Wear)
+            : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), wires: lab?.Wires == true, paint: lab?.Paint, wear: lab?.Wear);
+        if (_flaggedHull == null)
+            return null;
+        if (lab != null)
+        {
+            Log.Info("world", $"--zeppelin-lab={name}: in {owner!.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}), neutral");
+            return new[] { new CareerHull(def, AimAssist.NeutralTeam, def.Position) };
+        }
+
+        _flaggedBays = ZeppelinRigger.Bays(classes[name], def, FlaggedBayMaxActive);
+        _flaggedReserve = classes[name].Reserve;
+        _flaggedPlanes = Factions.Shipped.AirframesOf(owner!.Id).Select(StockAirframes.Node).ToArray();
+        Log.Info("world", $"--zeppelin={name}: in {owner.Id}'s colours at ({def.Position.X:0},{def.Position.Y:0},{def.Position.Z:0}) on {borrowed!.Node}'s net '{def.Net}', enemy team");
+        return new[] { new CareerHull(def, Session.InstantAction.InstantActionRuntime.EnemyTeam, null) };
+    }
+
+    /// <summary><c>--zeppelin-duel=</c>'s two hulls for <see cref="BuildZeppelins"/>, the first on the player's team, the second on the
+    /// enemy's, each the other's broadside target. They fly level at P1's height on opposite parallel courses,
+    /// the range apart, each starting the range (at least a turn's width) short of abeam. Each runs as far past, turns back and passes again. Null where the launch asks for no duel or a hull cannot be built.</summary>
+    public IReadOnlyList<CareerHull>? DuelHulls(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals)
+    {
+        if (_in.Spec.World.ZeppelinDuel is not { } duel || _in.World is not { } world || rigs.Count == 0 || rigs[0].Controller is not { } lead)
+            return null;
+        List<ZeppelinDef> records;
+        try
+        {
+            records = Zeppelins.Load(state.MissionZrdr);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            records = new List<ZeppelinDef>();
+        }
+
+        var names = new[] { duel.A, duel.B };
+        var nodes = names.Select((n, i) => WorldSpec.OriginalZeppelin(n)?.Record ?? $"duel{i}_{n}").ToArray();
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var borrowed = records.FirstOrDefault();
+        var owner = Factions.Shipped.Of(FlaggedZeppelinOwner);
+        var ahead = new Vector3(-lead.GlobalBasis.Z.X, 0f, -lead.GlobalBasis.Z.Z).Normalized();
+        var course = ahead.Cross(Vector3.Up);
+        var middle = lead.WorldPosition + (ahead * FlaggedZeppelinAheadM);
+        var hulls = new List<CareerHull>();
+        for (int i = 0; i < 2; i++)
+        {
+            var original = WorldSpec.OriginalZeppelin(names[i]);
+            var own = original != null ? records.FirstOrDefault(r => r.Node.Equals(original.Value.Record, StringComparison.OrdinalIgnoreCase)) : null;
+            string? refused = nodes[0] == nodes[1] ? "an original cannot meet itself, only one hull of a record is built"
+                : original != null && (own == null || world.FindNodes(own.Node).Count == 0) ? $"{names[i]} is not in {_in.Spec.World.Chapter}/{_in.Spec.World.Mission}; two originals must share a mission"
+                : original == null && !classes.ContainsKey(names[i]) ? $"'{names[i]}' is neither a zeppelin class nor an original"
+                : borrowed == null ? "the grafted mission has no zeppelin record to borrow from"
+                : null;
+            if (refused != null)
+            {
+                Log.Warn("world", $"--zeppelin-duel: {refused}, no duel");
+                return null;
+            }
+
+            // The first flies along the course, the second back along it on the far line. Each runs at least a turn's width past abeam.
+            float run = Mathf.Max(duel.RangeM, DuelTurnM);
+            var dir = i == 0 ? course : -course;
+            var start = middle + (ahead * (i * duel.RangeM)) - (dir * run);
+            var def = (own ?? ZeppelinRigger.Record(classes[names[i]], borrowed!)) with
+            {
+                Node = nodes[i],
+                Net = $"duel{i}",
+                Position = start,
+                YawDeg = Mathf.RadToDeg(Mathf.Atan2(-dir.X, -dir.Z)),
+                PitchDeg = 0f,
+                Deactivated = false,
+                Targets = new[] { nodes[1 - i] },
+            };
+            if (own != null)
+                _restaged.Add(world.FindNodes(own.Node)[0]);
+            if (original == null && (names[i] == CargoHull.Node
+                    ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, node: nodes[i])
+                    : CargoHull.Build(classes[names[i]], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), node: nodes[i])) == null)
+                return null;
+            var route = new AiNet
+            {
+                Id = 1000 + i,
+                Name = def.Net,
+                // A loop run past abeam, both turning back to the same side, so every pass is the range apart.
+                Nodes = new[] { start, start + (dir * 2f * run), start + (dir * 2f * run) - (ahead * DuelTurnM), start - (ahead * DuelTurnM) }
+                    .Select(at => new AiNetNode(at, Array.Empty<float>())).ToArray(),
+                Edges = new[] { (0, 1), (1, 2), (2, 3), (3, 0) },
+                Volumes = AiVolumeSet.None,
+            };
+            hulls.Add(new CareerHull(def, i == 0 ? AimAssist.PlayerTeam : Session.InstantAction.InstantActionRuntime.EnemyTeam, null, route));
+        }
+
+        Log.Info("world", $"--zeppelin-duel: {nodes[0]} against {nodes[1]}, {duel.RangeM:0} m apart on opposite courses, cap {duel.CapS:0} s");
+        return hulls;
+    }
+
+    /// <summary>Free flight's neutral traffic for <see cref="BuildZeppelins"/>, built on the flown mission's zeppelin routes by
+    /// <paramref name="seed"/> (<see cref="Traffic"/>). Null where the launch asks for none, places zeppelins of its own or
+    /// flies on a network.</summary>
+    // shortcut: a networked free flight carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.
+    public IReadOnlyList<CareerHull>? TrafficHulls(BuildState state, TextureArchive? decals, ulong seed, bool ownZeppelins)
+    {
+        var spec = _in.Spec;
+        if (!spec.World.Traffic || ownZeppelins || _in.Campaign != null || spec.World.Zeppelins || spec.World.Zep != null || spec.World.ZeppelinClass != null
+            || spec.Kind.Versus || spec.Kind.Stunt || spec.Match.NetHostPort != null || spec.Match.NetJoin != null || _in.World is not { } world)
+            return null;
+        List<ZeppelinDef> records;
+        List<AiNet> nets;
+        try
+        {
+            records = Zeppelins.Load(state.MissionZrdr);
+            nets = AiNets.Load(_in.ChapterZrdr);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            return null;
+        }
+
+        var routes = records.Where(d => AiNets.ByName(nets, d.Net) != null).DistinctBy(d => d.Net).ToList();
+        var classes = ZeppelinCatalogue.Shipped.Classes;
+        var hulls = new List<CareerHull>();
+        foreach (var pick in Traffic.Choose(seed, routes.Count, null, classes.Values, Factions.Shipped.All))
+        {
+            var cls = classes[pick.Class];
+            var traffic = new TrafficHull(cls, Factions.Shipped.Of(pick.Owner)!, new CareerHull(Traffic.Record(cls, routes[pick.Route], hulls.Count), AimAssist.NeutralTeam, null));
+            if (Traffic.Build(traffic, world.WorldRoot ?? _in.WorldRoot, world, decals, seed) == null)
+                continue;
+            hulls.Add(traffic.Hull);
+            Log.Info("world", $"traffic: {traffic.Hull.Def.Node} in {traffic.Owner.Id}'s colours on {routes[pick.Route].Node}'s net '{traffic.Hull.Def.Net}', neutral");
+        }
+
+        return hulls.Count > 0 ? hulls : null;
+    }
+
     /// <summary>The mission's egen enemy generators, spawning through the roster and loaded here
     /// because the drop rules need the built world. An Instant Action zeppelin run asks for them
-    /// itself: its generator is the only way an enemy reaches the air. Null when none run.
+    /// itself: its generator is the only way an enemy reaches the air. A <c>--zeppelin=</c> hull's
+    /// hangar bays join them, credited with its reserve. Null when none run.
     /// </summary>
     public AiGeneratorRuntime? BuildGenerators(BuildState state, bool iaZeppelinRun,
         ZeppelinRuntime? zeppelins)
     {
         var spec = _in.Spec;
-        if (!(spec.World.Generators || iaZeppelinRun))
+        if (!(spec.World.Generators || iaZeppelinRun || _flaggedBays.Count > 0))
         {
             return null;
         }
@@ -287,13 +537,14 @@ internal sealed class OppositionStage
         List<EnemyGeneratorDef> egenDefs;
         try
         {
-            egenDefs = EnemyGenerators.Load(state.MissionZrdr);
+            egenDefs = spec.World.Generators || iaZeppelinRun ? EnemyGenerators.Load(state.MissionZrdr) : new List<EnemyGeneratorDef>();
         }
         catch (IOException e)
         {
             Log.Info("world", $"egen: no generator file for {spec.World.Chapter}/{spec.World.Mission}: {e.Message}");
             egenDefs = new List<EnemyGeneratorDef>();
         }
+        egenDefs.AddRange(_flaggedBays);
         var chapterNets = AiNets.Load(_in.ChapterZrdr);
         // The parameter blocks a generator's vehicle.params names are mission data, not campaign
         // state. A launch resolves its block on any run that turns the generators on. Otherwise
@@ -311,6 +562,17 @@ internal sealed class OppositionStage
             // The decoded launch name: one counter across the mission's generators. A second
             // launch off the same template is then a distinct node rather than a rename.
             int ordinal = _generators?.LaunchOrdinal ?? 0;
+
+            // A --zeppelin= hull's bay launches its owner's planes in turn, hostile to the player.
+            if (_flaggedBays.Contains(def))
+            {
+                if (_generators is { RefusesOwnAircraft: true })
+                    return LaunchedVehicle.Refusal;
+                string plane = _flaggedPlanes.Count > 0 ? _flaggedPlanes[ordinal % _flaggedPlanes.Count] : spec.World.GeneratorsPlane;
+                return roster.SpawnAi(new AiSpawn(plane, pos, look, pilot, Team: Session.InstantAction.InstantActionRuntime.EnemyTeam,
+                    ShippedSkins: true, NodeName: EnemyGenerators.LaunchName(plane, ordinal)));
+            }
+
             switch (CampaignRosterPlan.ResolveGeneratorLaunch(
                 generatorTemplates, def.VehicleParams, out var plan))
             {
@@ -361,8 +623,8 @@ internal sealed class OppositionStage
             wr == null ? null
                 : (name, scope) => wr.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
             chapterNets, spec.World.GeneratorsPlane, SpawnFromGenerator,
-            wr == null ? null : (name, host) => wr.PlayWithin(host, name, applyReset: false).Count,
-            wr == null ? null : (name, host) => wr.StopWithin(host, name),
+            wr == null ? null : (name, host, backward) => ModelAnimations.Play(wr, host, name, backward),
+            wr == null ? null : (name, host) => ModelAnimations.Stop(wr, host, name),
             _in.NetTrailers.For);
         _in.WorldRoot.AddChild(generators);
         // Cutscene callback 800 credits through the runtime's host chain. Bound after the
@@ -375,6 +637,12 @@ internal sealed class OppositionStage
         if (spec.World.WakeGenerators)
         {
             campaign?.WakeGenerators(generators);
+        }
+
+        if (_flaggedBays.Count > 0)
+        {
+            int bays = generators.GrantWaveCapacity(_flaggedBays[0].Node, _flaggedReserve);
+            Log.Info("world", $"egen: --zeppelin={_flaggedBays[0].Node}: {bays} hangar bay(s) share a reserve of {_flaggedReserve}, launching [{string.Join(", ", _flaggedPlanes)}]");
         }
 
         // A dead zeppelin permanently disables its generator (the decoded rule; F18
@@ -423,6 +691,10 @@ internal sealed class OppositionStage
         _in.WorldRoot.AddChild(turrets);
         // The rest of the zeppelin record's team fan: its guns, which do not exist until here.
         zeppelins?.FanTeamsOntoTurrets(turrets);
+        PaceZeppelinGuns(zeppelins, spec, state.Zrdr);
+        // A --zeppelin= hull is there to be fought, so its guns are awake as a career's woken hull's are.
+        if (_flaggedHull != null)
+            turrets.SetActivatedUnder(_flaggedHull, true);
         int awakeByData = turrets.AwakeCount;
         // The Instant Action zeppelin turret arm. ⚠ Run it BEFORE --wake-turrets, which stands
         // in for a mission script and therefore wins, the same order the original has.
@@ -445,6 +717,25 @@ internal sealed class OppositionStage
             state.What += $" + {turrets.Count} emplacement(s)";
         }
         return turrets;
+    }
+
+    /// <summary>The hull the zeppelin lab stands: what its Respawn asked for, else <c>--zeppelin-lab=</c>'s.</summary>
+    internal static UI.Labs.ZeppelinLab.Choice LabZeppelin(WorldSpec world) =>
+        UI.Labs.ZeppelinLab.Asked ?? new UI.Labs.ZeppelinLab.Choice(world.ZeppelinClass!, world.ZeppelinOwner ?? FlaggedZeppelinOwner, world.ZeppelinPaint, GunRate: world.ZeppelinGunShare, Wear: world.ZeppelinWear);
+
+    // Every zeppelin's gun turrets at the saved share of a plane gun's rate. Every plane's catalogue gives a calibre the same
+    // refire, so the human's plane serves, and co-op peers agree.
+    private static void PaceZeppelinGuns(ZeppelinRuntime? zeppelins, SessionSpec spec, ZrdrSet zrdr)
+    {
+        float share = spec.World.ZeppelinGunShare;
+        if (zeppelins == null || zeppelins.LiveCount == 0 || share <= 0f)
+            return;
+        var parts = new List<HullPart>();
+        for (int i = 0; i < zeppelins.LiveCount; i++)
+            zeppelins.CollectHullParts(i, parts);
+        var refire = PlaneStats.Load(zrdr, AircraftSpec.DefaultPlane).GunRefireSeconds;
+        int paced = TurretController.PaceAsPlaneGuns(parts.Select(p => p.Source).OfType<TurretController>().Distinct(), share, refire);
+        Log.Info("flight", $"turrets: {paced} zeppelin gun turret(s) at {share:0.##} of a plane gun's rate");
     }
 
     // One placement slot per side on a ring about the grid origin, each squadron facing the centre.

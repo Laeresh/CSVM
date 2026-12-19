@@ -723,9 +723,9 @@ def main():
     import model_bake as B
     K.configure([t for _, _, t, *_ in MATS], CH)
     args = F.parse_args()
-    folder = args.photos or os.path.join(args.data_root, ".scratchKeep", "appalachia-brief", "e11", "polyhaven")
+    folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
-        raise SystemExit("no Poly Haven downloads at %s (MATERIALS.md says how to fetch them)" % folder)
+        raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)
     vb.reset_scene()
     os.makedirs(args.out, exist_ok=True)
     mats = [B.material(p) for p in photos(folder)]

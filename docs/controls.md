@@ -179,6 +179,29 @@ The keyboard's twin, in the debug block from `F13`: `F24` marks the next row of 
 card (plane, scale, aft, up), `F22` / `F23` step the marked row down / up (repeating
 while held), Shift+`F24` saves and Ctrl+`F24` resets.
 
+### The zeppelin lab (`--zeppelin-lab`)
+
+A development lab, off unless `--zeppelin-lab` is on the command line (`docs/cli.md`).
+It opens with the flight, and Shift+`F7` hides or shows its panel down the right edge.
+`F7` alone stays the flyby camera.
+
+**Class**, **Owner**, **Paint job** and **Strafe wires** take effect on **Respawn**,
+which rebuilds the session and reads the class files and baked models from disk again.
+**Free camera** holds the plane where it is and flies the view with the spectator
+camera's keys; a respawn keeps that view. Each hook has **Swing**, which keeps its crane
+out until pressed again, and **Plane to approach**, which puts the plane in flight on the
+hook's approach. With **Take the plane** on, a crane swings out for a plane on its
+approach, takes it in the hook-on volume and reels it in to hang; **Release plane** lets it fall a few metres
+clear of the hull before it flies on, as every release from a hook does. **Owner** offers every faction and the
+Fortune Hunters. The buttons
+under **Animations** play each one to its end and back, and those under **Destroy**
+spend that part's hit points. **Colliders** draws every solid shape as a wireframe, as `F20` does. **Turret fire rate** paces
+the gun turrets at their own rate, or at half or all of the rate a plane's gun of the same calibre fires at, and a
+respawn keeps it. **Fight** turns the hull hostile: its turrets fire at the plane
+and its broadside runs out without firing, until it is switched off. Under the free camera the held plane is not
+hurt, so the guns can be watched. A player's fire does the same, as it does to
+traffic. A respawned hull starts neutral.
+
 ### The sound lab (`--sound-lab`)
 
 A development lab, off unless `--sound-lab` is on the command line (`docs/cli.md`).

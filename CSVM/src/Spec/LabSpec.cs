@@ -234,6 +234,8 @@ public sealed record LabSpec
     /// the menu's included. It puts Enhanced Sound's amounts on live sliders with a save into
     /// <c>data/enhanced_sound.json</c>. Without it nothing reads Shift+F9.</summary>
     public bool SoundLab { get; private set; }
+    /// <summary><c>--debug-zeppelin-lab=&lt;token&gt;,...</c>: the zeppelin lab's scripted twin (docs/cli.md). Null = flag absent.</summary>
+    public string? DebugZeppelinLab { get; private set; }
 
     // ---- Collision ----------------------------------------------------------------------------
 
@@ -493,6 +495,7 @@ public sealed record LabSpec
         else if (arg == "--weapon-cycle") { WeaponCycle = 30; }
         else if (arg.StartsWith("--weapon-cycle=")) { WeaponCycle = Math.Max(1, int.Parse(arg["--weapon-cycle=".Length..])); }
         else if (arg == "--sound-lab") { SoundLab = true; }
+        else if (arg.StartsWith("--debug-zeppelin-lab=")) { DebugZeppelinLab = arg["--debug-zeppelin-lab=".Length..]; }
         else
         {
             return false;
