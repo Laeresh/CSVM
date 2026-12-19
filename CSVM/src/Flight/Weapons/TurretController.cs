@@ -587,6 +587,22 @@ public sealed class TurretController
         return hit.Count > 0;
     }
 
+    /// <summary>Fires each gun of <paramref name="guns"/> at <paramref name="share"/> of the rate <paramref name="refire"/> gives a
+    /// plane's gun of its calibre, 0 for the gun's own rate. A gun with no calibre (flak) keeps its own. Returns the guns paced.</summary>
+    public static int PaceAsPlaneGuns(IEnumerable<TurretController> guns, float share, IReadOnlyDictionary<string, float> refire)
+    {
+        int paced = 0;
+        foreach (var gun in guns)
+        {
+            if (gun.Weapon.Caliber is not { } calibre || !refire.TryGetValue($"wep_{calibre}", out float seconds))
+                continue;
+            gun.Pace(share > 0f ? seconds / share : null);
+            paced++;
+        }
+
+        return paced;
+    }
+
     /// <summary>Writes the team the acquisition gate runs on, for the fan a zeppelin record's team
     /// performs across its airship, guns included. Returns whether the value moved.
     /// ⚠ The original also clears the gunner's target POINTER here (<c>FUN_004acb70</c>, the write
@@ -623,22 +639,6 @@ public sealed class TurretController
 
     /// <summary>Paces each barrel at a shot every <paramref name="seconds"/>, or at its <c>ai.zrd</c> row's own window on null.
     /// Barrels fire in turn, so a double turret's window is halved, as the original halves a twin turret slot's.</summary>
-    /// <summary>Fires each gun of <paramref name="guns"/> at <paramref name="share"/> of the rate <paramref name="refire"/> gives a
-    /// plane's gun of its calibre, 0 for the gun's own rate. A gun with no calibre (flak) keeps its own. Returns the guns paced.</summary>
-    public static int PaceAsPlaneGuns(IEnumerable<TurretController> guns, float share, IReadOnlyDictionary<string, float> refire)
-    {
-        int paced = 0;
-        foreach (var gun in guns)
-        {
-            if (gun.Weapon.Caliber is not { } calibre || !refire.TryGetValue($"wep_{calibre}", out float seconds))
-                continue;
-            gun.Pace(share > 0f ? seconds / share : null);
-            paced++;
-        }
-
-        return paced;
-    }
-
     public void Pace(float? seconds)
     {
         (_refireMin, _refireMax) = seconds is { } s ? (s, s) : (Def.FireRateMin, Def.FireRateMax);

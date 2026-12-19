@@ -200,18 +200,6 @@ public sealed record WorldSpec
     /// <summary>The share of a plane gun's rate a zeppelin's gun turret fires at, 0 for its own (<see cref="Utils.ZeppelinGunsSetting"/>).</summary>
     public float ZeppelinGunShare { get; private set; } = Utils.ZeppelinGunsSetting.ShareOf(null);
 
-    /// <summary>This world with its zeppelin guns firing at <paramref name="share"/> of a plane gun's rate.</summary>
-    public WorldSpec WithZeppelinGunShare(float share) => this with { ZeppelinGunShare = share };
-
-    /// <summary><paramref name="name"/> as an original zeppelin's graft, null where it is a class's name.</summary>
-    public static ZepStageSpec? OriginalZeppelin(string? name) =>
-        name?.Split(':') is [var where, var record] && where.Split('/') is [var chapter, var mission] ? new ZepStageSpec(chapter, mission, record) : null;
-
-    /// <summary>This world with the zeppelin lab standing <paramref name="hull"/>, a class or an original, whose graft it takes.</summary>
-    public WorldSpec WithLabHull(string? hull) =>
-        !ZeppelinLab || hull == null ? this
-        : (OriginalZeppelin(hull) ?? EmptyGraft) is var graft ? this with { ZeppelinClass = hull, Zep = graft, Chapter = graft.Chapter, Mission = graft.Mission } : this;
-
     /// <summary><c>--zeppelin-lab[=&lt;class&gt;[,&lt;owner&gt;[,&lt;wear&gt;]]]</c>: <see cref="ZeppelinClass"/>'s hull stands still on the empty stage
     /// under the zeppelin lab (Shift+F7, docs/cli.md).</summary>
     public bool ZeppelinLab { get; private set; }
@@ -240,6 +228,18 @@ public sealed record WorldSpec
     /// <see cref="SessionSpec.HasContentArg"/>. Every term only ever turns on during a parse.</summary>
     internal bool HasContentArg =>
         ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
+
+    /// <summary>This world with its zeppelin guns firing at <paramref name="share"/> of a plane gun's rate.</summary>
+    public WorldSpec WithZeppelinGunShare(float share) => this with { ZeppelinGunShare = share };
+
+    /// <summary><paramref name="name"/> as an original zeppelin's graft, null where it is a class's name.</summary>
+    public static ZepStageSpec? OriginalZeppelin(string? name) =>
+        name?.Split(':') is [var where, var record] && where.Split('/') is [var chapter, var mission] ? new ZepStageSpec(chapter, mission, record) : null;
+
+    /// <summary>This world with the zeppelin lab standing <paramref name="hull"/>, a class or an original, whose graft it takes.</summary>
+    public WorldSpec WithLabHull(string? hull) =>
+        !ZeppelinLab || hull == null ? this
+        : (OriginalZeppelin(hull) ?? EmptyGraft) is var graft ? this with { ZeppelinClass = hull, Zep = graft, Chapter = graft.Chapter, Mission = graft.Mission } : this;
 
     /// <summary>A copy carrying a launchscreen pick, for <see cref="SessionSpec.FromMenu"/>. A
     /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>. A <paramref name="freeFlight"/> launch carries traffic.</summary>
