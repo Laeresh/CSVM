@@ -47,7 +47,7 @@ public static class CanopyClumps
 
     /// <summary>TUNE. The crown model's grade target over the crowns' mean colour. The grade meets the texture's
     /// mean, and at that the model drew darker on screen than the crowns.</summary>
-    public const float ModelGain = 1.1f;
+    public const float ModelGain = 1.5f;
 
     /// <summary>The near crown model's name under the chapter's vegetation models.</summary>
     public const string CrownModel = "canopytree";
@@ -71,6 +71,14 @@ public static class CanopyClumps
     /// The crown clump strip bakes the same spread per crown (canopytree.py).</summary>
     public const float CrownBrightness = 0.3f, CrownTint = 0.2f;
 
+    /// <summary>TUNE. The share of the sun term a near crown takes about its mean, 1 the full term. The rest is the
+    /// mean, so a face turned from the sun keeps some light.</summary>
+    public const float CrownSunShare = 0.5f;
+
+    /// <summary>TUNE. The painted canopy's saturation over its graded colour, near crowns and far clumps alike, 1 unchanged.
+    /// The models' hue is bluer and greyer than the original's forest texture.</summary>
+    public const float CrownSaturation = 1.3f;
+
     /// <summary>The fixed seed of the placement and layout hash, so every launch draws the same clumps.</summary>
     public const int Seed = 0x5EED_C1;
 
@@ -88,6 +96,10 @@ public static class CanopyClumps
     /// <summary>The crown model and its sibling shapes, a tall emergent and a broad low crown. A hash per crown
     /// mixes them, so neighbours differ in silhouette. A shape that does not resolve is left out.</summary>
     public static readonly string[] CrownModelNames = { CrownModel, "canopytree2", "canopytree3" };
+
+    /// <summary>The fragment line that scales ALBEDO's saturation by <see cref="CrownSaturation"/>.</summary>
+    public static readonly string SaturationLine = FormattableString.Invariant(
+        $"    ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, {CrownSaturation:0.###}), vec3(0.0));\n");
 
     // How far a tree at the back of a tile stands above the front row, in metres. That is a row 16 m
     // deeper, seen from about 30 degrees above. The back rows are drawn first.
@@ -380,6 +392,7 @@ public static class CanopyClumps
         material.SetShaderParameter("grade", grade);
         material.SetShaderParameter(HandoverParam, band);
         material.SetShaderParameter("grow", painted ? 1f : 0f);
+        material.SetShaderParameter("saturation", painted ? CrownSaturation : 1f);
         var field = new Field(clumps, material, clumps.Count > 0 ? clumps.Max(c => c.Width) : 0f)
         {
             Tiles = tiles,
@@ -671,6 +684,7 @@ public static class CanopyClumps
         uniform float variants = 1.0;
         uniform vec3 grade = vec3(1.0);
         uniform float grow = 0.0;
+        uniform float saturation = 1.0;
         uniform float {{HeldParam}} = 0.0;
         uniform vec2 {{HandoverParam}};
         uniform vec2 {{VegetationModels.BandParam}};
@@ -711,6 +725,7 @@ public static class CanopyClumps
             ALBEDO = col.rgb * grade * csky_vegetation_light;
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
             float v_side = (v_sun >= 0.0 ? halves.x : -halves.y) / 3.0;
+            ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, saturation), vec3(0.0));
         {{ClutterBuilder.RichFragmentLines}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
             ALPHA = col.a * v_alpha;
         }
