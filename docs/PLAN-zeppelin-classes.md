@@ -186,6 +186,19 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 43. ☑ Ridgerunner, Altsoba, Paladin, Lorain and Stratoliner classes
 44. ◐ Cleveland, Hercules, Machiavellie, Scimitar and Sentinel classes
 
+### Wave J, polish from the user's flights against every class
+
+45. ☐ The cargo hull's flak turrets look like flak turrets
+46. ☐ Damaged hangars and gas bags do not smoke
+47. ☐ Closed interiors and recessed bay doors
+48. ☐ Guns clear of bay doors and windows facing down
+49. ☐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
+50. ☐ Ball turrets beside top turrets
+51. ☐ The Liberty and the Lorain dock under cover
+52. ☐ Engine turrets stop firing through their engines
+53. ☐ The lab docks and releases in motion, and paints in Fortune Hunters' colours
+54. ☐ A duel table of every class against every other
+
 ## Dependency and parallelism notes
 
 A1 blocks B9 and decides its size. A4 blocks A5 and everything in Waves B to E. A5 blocks every item
@@ -2308,3 +2321,53 @@ the five among them. A raid boards Hercules on its trapeze.
 **Still open.** The user's look verdict. The journal prints no length for any of the five.
 
 **Evidence (confidence: lead-only).** The journal's entries and pictures of the five.
+
+## J45 ☐ The cargo hull's flak turrets look like flak turrets
+
+The cargo hull fires flak from turrets modelled as gun turrets. Its turrets take the flak model, as the classes' flak turrets do.
+
+## J46 ☐ Damaged hangars and gas bags do not smoke
+
+A damaged hangar or gas bag smokes as an engine does. Fabric and hangar walls do not burn that way, so neither smokes. Hit feedback
+on the envelope is #651.
+
+## J47 ☐ Closed interiors and recessed bay doors
+
+A hangar's or bay door's opening shows the gallery and the hull through its open sides. Each opening has dark walls on all four
+sides, and bay doors sit in the same recess as hangar doors.
+
+## J48 ☐ Guns clear of bay doors and windows facing down
+
+On the Hercules, Imperial, Liberty and San Jacinto a gun turret stands where the bay doors open; the turret moves clear of
+them. Every front gondola gets windows facing down, which a crew needs to see a plane dock.
+
+## J49 ☐ The look of a new gallery, a deployed battery, a wrecked engine and the Lorain's hull
+
+The Imperial's gallery reads as one flat colour on a new hull, so its girders show. A deployed battery is hard to see against
+its black recess and door, so the recess is lighter. A destroyed engine is plain black, so it keeps its structure charred. The
+Lorain's white stripe down the middle of its hull goes.
+
+## J50 ☐ Ball turrets beside top turrets
+
+**Decision.** A ball turret, hanging below its mount, joins the kit and an engine row may choose it. The Liberty takes it on its
+engines and at its stern in place of the tail point. The top turret stays the other choice, since it leaves an attack angle from
+below. Turrets and engines as parts placed at load time are #652.
+
+## J51 ☐ The Liberty and the Lorain dock under cover
+
+**Decision.** The Liberty's trapeze lowers through its bay doors. The Lorain's trapeze moves into the closed part of its gallery;
+it gains no hangar and no reserve.
+
+## J52 ☐ Engine turrets stop firing through their engines
+
+An engine turret's downward limit lets it fire through its own nacelle. The limit is reduced until it clears.
+
+## J53 ☐ The lab docks and releases in motion, and paints in Fortune Hunters' colours
+
+The lab's take and release jump the plane between states. Both play in motion, and a released plane drops clear before it flies
+on (one struck the Hercules' bay doors). Fortune Hunters joins the lab's owners.
+
+## J54 ☐ A duel table of every class against every other
+
+**Decision.** A headless run per pair of classes at a fixed range and seed writes the time to kill, the winner and the parts that
+went first. It is a scratch report for tuning, not a gate.
