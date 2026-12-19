@@ -518,10 +518,12 @@ public sealed class CareerDirector
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
         var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario.Sky, Unpaid: true)
             : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
-        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
+        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState), and the kind over it.
+        // A kind named by --weather= beats the rolled one, as --sky= beats the rolled sky, and is not the contract's.
+        modifiers = modifiers with { OverlayOverridden = modifiers.Overlay is { } overlay && overlay != spec.World.Weather };
         if (spec.World.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")}");
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")} under {BiomeProfile.NameOf(spec.World.Weather)}{(modifiers.OverlayOverridden ? ", asked by --weather=" : ", the contract's")}");
         }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;

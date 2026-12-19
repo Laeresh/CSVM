@@ -1479,13 +1479,25 @@ internal static class CareerSuites
         + "A --career-seed= patrol on C3 (seed 46) whose contract rolls an ambush, revealed: the radio calls it at the start, its wave "
         + "stands inert above the flight's start until half the first wave is down, then flies in with AMBUSH! on the HUD; with every "
         + "objective met the sortie flies on while the ambush flies, and the ambush down wins it. Its result records where the ambush came "
-        + "in and where each enemy fell, for the debrief's chart")]
+        + "in and where each enemy fell, for the debrief's chart. A patrol over generated Islands whose contract rolls rain flies rain: "
+        + "its spec's weather and the sky's laid kind are the contract's, and the overlay's rain falls")]
     internal static void CareerWeatherFlown(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
         FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, AmbushSeed, FlyIntoTheAmbush, spec => RevealAll(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load())));
+
+        string islands = BiomeProfile.Named("islands")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(islands), $"{islands}'s world");
+        var wet = Enumerable.Range(1, 400).Select(s => Job(JobType.Patrol, (ulong)s, islands) with { Generated = new GeneratedStage("islands", 1, false) })
+            .First(c => ContractModifiers.OverlayOf(c) == BiomeProfile.WeatherKind.Rain);
+        FlySortie(ctx, wet.Seed, (c, session, career, captain) =>
+        {
+            var laid = session.Weather?.Mission;
+            c.Check(session.Spec.World.Weather == BiomeProfile.WeatherKind.Rain && laid?.Kind == BiomeProfile.WeatherKind.Rain && laid.RainLaid,
+                $"seed {wet.Seed}'s islands patrol rolls rain and flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, its sky laid with {(laid == null ? "nothing" : BiomeProfile.NameOf(laid.Kind))}{(laid?.RainLaid == true ? " and rain falling" : ", no rain")}");
+        }, Flying(wet), islands);
     }
 
     [Suite("career-night-sight",

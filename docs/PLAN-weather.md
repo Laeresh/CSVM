@@ -105,7 +105,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, career
 
-10. ☐ Biome contracts roll a weather on their seed
+10. ☑ Biome contracts roll a weather on their seed
 11. ☐ Chapter jobs roll the overlay on top of their mission sky
 12. ☐ The board and the briefing name the weather
 13. ☐ Hazard fee shares
@@ -250,7 +250,7 @@ The islands' night clouds draw pink while Global Illumination is on, under every
 `islands_lighting.json` holds `cloud_r` 0.99 in the biome's `gi` layer, which `LightingTable.For` lays over the night's `clouds`
 layer (`cloud_r` 0.33). A2 leaves the file alone, and its islands night captures come with Global Illumination on and off.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged plan tree, with A2, A3 and C10 together, is green: 11395 unit tests passed, 613 engine suites passed with engine errors clean, and all 13 goldens are hash-identical against baseline `ec5062557`. The release tier did not run. The contact sheets show four distinct skies on plains and islands at day, dawn, dusk and night; desert, appalachia and every chapter are not captured. The look of the four steps is the user's verdict and is owed, as is the bright horizon fog under a heavy deck.
 
 **Original approach (kept for reference).**
 
@@ -300,7 +300,7 @@ an overlay rain amount on it adds nothing: one field only. The rain falls at eve
 graphics modes, since the field is built outside the graphics branch. Tests:
 `WeatherOverlayTests.RainIsTheOriginalBlockScaledUnderTheLayer`, `AnAuthoredBlockIsLeftAlone`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged plan tree, with A2, A3 and C10 together, is green: 11395 unit tests passed, 613 engine suites passed with engine errors clean, and all 13 goldens are hash-identical against baseline `ec5062557`. The release tier did not run. Nine captures show the fall below the layer and none above it on islands and appalachia. The fall is the original's density and its streaks are unlit, brighter than the sky at night and faint by day under Enhanced; that look is owed to the user. No in-engine test flies `--weather=rain` on a chapter.
 
 **Original approach (kept for reference).**
 
@@ -505,7 +505,30 @@ and a clap after a flash>
 
 # Wave C, career
 
-## C10 ☐ Biome contracts roll a weather on their seed
+## C10 ☑ Biome contracts roll a weather on their seed
+
+**Landed.** `ContractModifiers.OverlayOf` (`CSVM/src/Session/Career/ContractModifiers.cs`) rolls a biome contract's kind on
+the `"modifiers"` stream at draw 1002 (`OverlayDraw`, after the time's 1000 and the sky's 1001), walking the profile's
+`sky.weather` weights in file order; a list weighing nothing gives light cloud. `Roll` carries it as `Overlay` wherever it
+rolls a sky: a sortie over a biome with skies of its own, and an air race. A chapter contract, a unique or scenario contract
+and a pilot duel or mutiny carry none. `CareerSorties.SortieOf` writes its name to the new `CareerSortieSpec.Weather`
+(`CSVM/src/Spec/SessionSpec.cs`) and a race's to the new `WorldSpec.RaceWeather` through `WithCareerRace`;
+`WorldSpec.Weather` (`CSVM/src/Spec/WorldSpec.cs`) flies `--weather=` first, then that rolled name, then the default.
+`CareerDirector` sets `ContractModifiers.OverlayOverridden` when the kind flown is not the rolled one, and logs the kind
+beside the sky. Saves: modifiers are re-derived from the seed on every page and in the session (`CareerState` line 414
+and `SortieOf` call `Roll`), and nothing about the sky is saved, so the kind needs no save field (decision 20). Co-op:
+the host sends the rolled sky's name in the word's `sky` key (`CareerCoop.Write`); the kind is not sent, and
+`CareerCoop.Read` rolls it again from the received seed and stage with `OverlayOf(CareerSortieSpec)`, so the wire format is
+unchanged (decision 21). A host's `--weather=` does not reach the guest, exactly as its `--sky=` does not. Tests:
+`CSVM.Tests/CareerWeatherRollTests.cs` pins every other modifier of 300 seeds of five jobs on every biome to a hash
+taken from the code before the roll was added, checks each biome's shares against its weights within 2 points and that
+no unlisted kind rolls, that the solo player and a co-op guest fly the board's kind in a sortie and a race, and that the
+flag beats the roll. The `career-weather-flown` suite flies an islands patrol whose contract rolls rain and checks the
+spec, the sky's laid kind and the rain.
+
+**Verified.** The complete battery on the merged plan tree, with A2, A3 and C10 together, is green: 11395 unit tests passed, 613 engine suites passed with engine errors clean, and all 13 goldens are hash-identical against baseline `ec5062557`. The release tier did not run. The pinned hash of every other modifier over 300 seeds, 5 jobs and every biome holds, so no existing draw shifted. The agent's own full unit runs failed 2 tests, then 1, then 0 while a sibling's game was running; the battery on a quiet machine shows none.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career contract on a generated biome rolls one of its biome's weather kinds by weight,
 on a draw of its own, and the sortie flies it. No contract's time of day changes.
@@ -521,10 +544,11 @@ the kind in `ContractModifiers` on a new named draw, after the time and sky draw
 the modifiers record beside `Sky`. `CareerDirector` writes it to the spec. `--weather=` beats the
 roll, as `--sky=` beats the rolled sky.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a unit test that a fixed seed's time and sky are the same before and after, and
-that the weather share over many seeds matches the weights>
+**Verify.** `CareerWeatherRollTests.BiomeContracts_KeepEveryOtherModifier` (time, sky and every other modifier pinned
+from the unchanged code) and `TheKind_RollsAtTheProfilesWeights_AndNeverAKindTheBiomeLacks`; the existing
+`CareerTimeRollTests.ChapterContracts_KeepEveryModifier` still holds.
 
 **⚠ Traps.** The new draw must not shift any existing draw, or every contract's time changes. A
 career in progress sees its open contracts gain a weather (decision 20); that is accepted and needs
@@ -539,6 +563,11 @@ mission sky it already rolls. A mission sky that authors fog or rain rolls none.
 skies with a label ("clear", "bright", "fog", "rain, fog") and a night flag. The session did not
 read the code that rolls among them.
 <TODO: read the chapter weather roll (CareerWeatherSuites and its subject)>
+
+Read from C10: the rolled kind is `ContractModifiers.Overlay`, null on a chapter contract today; `Roll` sets it from
+`OverlayOf` on draw 1002 (`OverlayDraw`), which a chapter roll can reuse. `CareerSortieSpec.Weather` and
+`CareerCoop.Read`'s `OverlayOf(CareerSortieSpec)` derive it only for a sortie with a generated stage, so a chapter kind
+needs both widened.
 
 **Approach.** Add a weight list per chapter to `career_weather.json`, islands' values with "as
 authored" in light's place: clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7. Mark
@@ -562,6 +591,9 @@ clause (`CSVM/src/Ui/Menu/Original/CareerContractsContent.cs` lines 251 to 253),
 lists time among its threats (`CareerSortieBriefing.cs` lines 570 to 576). New lines go in
 `data/text`, and career lines are English only.
 
+Read from C10: the board's kind is `ContractModifiers.Roll(...).Overlay`, the same value the sortie flies
+(`CareerSortieSpec.Weather`, `WorldSpec.Weather`), null where no kind is rolled.
+
 **Approach.** Add one text line per kind and print it where the time clause is printed. Light cloud
 and "as authored" print nothing.
 
@@ -581,6 +613,11 @@ it does.
 `WeatherThreatShift` is 1 (`CareerTunes.cs` lines 376 to 378), and a rolled night adds both (line
 382). `ContractModifiers` carries an `Unpaid` flag and `RolledNight` reads it (lines 154 and 183),
 which is how an overridden night pays nothing.
+
+Read from C10: the rolled kind is `ContractModifiers.Overlay`, and `OverlayOverridden` is true once `CareerDirector` finds
+`WorldSpec.Weather` differs from it (a `--weather=` launch). It is set on the director's copy only, beside where
+`MissionSpec.RolledNight` is set, so the fee share follows the night's path from there. An air race carries a kind with
+`Unpaid` set.
 
 **Approach.** Add three fee-share tunes and add the rolled kind's share where night's is added. Add
 no threat shift. An overridden weather sets the modifiers unpaid for the weather share.
@@ -653,6 +690,11 @@ sent.
 **Evidence (confidence: lead-only).** The decision rests on the guest deriving the weather from the
 contract seed or the scenario it already receives. The session did not read the co-op launch path.
 <TODO: read how a guest builds its spec, and whether a host's --weather= override reaches it>
+
+Read from C10: the guest builds its spec from `CareerCoop.Read`, which receives the rolled sky's name (`sky` key) but not
+the kind; it rolls the kind again from the seed and stage (`ContractModifiers.OverlayOf(CareerSortieSpec)`), so nothing new
+is sent. A host's `--weather=` and `--sky=` both stay on the host. A scenario sortie rolls no kind, so D15's scenario
+weather needs its own path to the guest.
 
 **Approach.** Confirm the derivation and add a test. If a host's flag override does not reach the
 guest, send the kind the way the overridden sky is sent, or report that it is not.

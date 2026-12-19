@@ -93,6 +93,9 @@ public sealed record WorldSpec
     /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: the sky a career air race's contract rolled, as
     /// <see cref="CareerSortieSpec.Sky"/> names a sortie's. Null on every other launch.</summary>
     public string? RaceSky { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: the weather kind a career air race's contract rolled, as
+    /// <see cref="CareerSortieSpec.Weather"/> names a sortie's. Null on every other launch.</summary>
+    public string? RaceWeather { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -160,10 +163,12 @@ public sealed record WorldSpec
         EmptyStage || CampaignProfile != null || Legends != null ? Array.Empty<Mech3.BiomeProfile.WeatherKind>()
         : GeneratedBiome != null ? (SkyState != null ? Mech3.BiomeProfile.Named(GeneratedBiome)!.Sky.Kinds : Array.Empty<Mech3.BiomeProfile.WeatherKind>())
         : Mech3.BiomeProfile.ChapterKinds;
-    /// <summary>The weather kind this launch lays over its sky: the one <see cref="WeatherAsked"/> names where the world
-    /// offers it, else the default. That is light cloud on a biome's own sky and as authored elsewhere, both changing nothing.</summary>
+    /// <summary>The weather kind laid over the sky: the one <see cref="WeatherAsked"/> names where the world
+    /// offers it, else the contract's (<see cref="CareerSortieSpec.Weather"/>, <see cref="RaceWeather"/>), else the default.
+    /// That is light cloud on a biome's own sky and as authored elsewhere.</summary>
     public Mech3.BiomeProfile.WeatherKind Weather =>
         Mech3.BiomeProfile.KindNamed(WeatherAsked) is { } asked && WeatherKinds.Contains(asked) ? asked
+        : Mech3.BiomeProfile.KindNamed(CareerSortie?.Weather ?? RaceWeather) is { } rolled && WeatherKinds.Contains(rolled) ? rolled
         : SkyState != null ? Mech3.BiomeProfile.WeatherKind.Light : Mech3.BiomeProfile.WeatherKind.Authored;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
@@ -325,8 +330,9 @@ public sealed record WorldSpec
             GeneratedBiome = sortie.Generated?.Biome,
         };
 
-    /// <summary>A copy that is a career air race (<see cref="CareerRace"/>) under the contract's <paramref name="sky"/> (<see cref="RaceSky"/>).</summary>
-    internal WorldSpec WithCareerRace(bool secondChances, string? sky) => this with { CareerRace = secondChances, RaceSky = sky };
+    /// <summary>A copy that is a career air race (<see cref="CareerRace"/>) under the contract's <paramref name="sky"/> (<see cref="RaceSky"/>)
+    /// and <paramref name="weather"/> (<see cref="RaceWeather"/>).</summary>
+    internal WorldSpec WithCareerRace(bool secondChances, string? sky, string? weather) => this with { CareerRace = secondChances, RaceSky = sky, RaceWeather = weather };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
     /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed

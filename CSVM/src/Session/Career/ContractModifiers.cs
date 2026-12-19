@@ -144,14 +144,15 @@ public sealed class CareerWeather
 
 /// <summary>
 /// What a contract carries beside its job: its weather (null for the world's own), its world's night, a
-/// hidden ambush or double-cross, hidden bonuses. Over a generated world it carries the biome's sky it flies (<see cref="Sky"/>).
+/// hidden ambush or double-cross, hidden bonuses. A generated world carries the biome's sky (<see cref="Sky"/>), the weather kind
+/// over it (<see cref="Overlay"/>) and whether a flag flies another (<see cref="OverlayOverridden"/>).
 /// Pure in the seed and world on a dice stream of its own, so every page and the session compute the same value unsaved.
 /// The board always shows the weather, night and time. Of the hidden items it shows the count
 /// <see cref="Jobs.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
-    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false)
+    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false, Mech3.BiomeProfile.WeatherKind? Overlay = null, bool OverlayOverridden = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
@@ -171,6 +172,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     // Past every bonus slot a tune could add. The sky draws apart from the time, so a second sky in a time moves no time.
     private const int TimeDraw = 1000;
     private const int SkyDraw = 1001;
+    private const int OverlayDraw = 1002;
 
     /// <summary>The hidden items: the ambush or double-cross, then each bonus.</summary>
     public int Hidden => (Ambush || DoubleCross ? 1 : 0) + Bonuses.Count;
@@ -214,6 +216,41 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         return states.Count > 0 ? states[dice.Range(SkyDraw, 0, states.Count - 1)] : sky.Default(Mech3.BiomeProfile.SkyTime.Day);
     }
 
+    /// <summary>The weather kind <paramref name="contract"/> lays over its biome's sky, rolled on the profile's weights
+    /// (<see cref="Mech3.BiomeProfile.SkyTune.Weather"/>). Null where <see cref="SkyOf(Contract, CareerTunes)"/> is.</summary>
+    public static Mech3.BiomeProfile.WeatherKind? OverlayOf(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+            ? OverlayOf(contract.Seed, sky)
+            : null;
+    }
+
+    /// <summary><see cref="OverlayOf(Contract)"/> on contract seed <paramref name="seed"/> over <paramref name="sky"/>. A list
+    /// weighing nothing flies light cloud.</summary>
+    public static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, Mech3.BiomeProfile.SkyTune sky)
+    {
+        int total = sky.Weather.Values.Sum();
+        int at = total > 0 ? CareerDice.For(seed, Stream).Range(OverlayDraw, 0, total - 1) : 0;
+        foreach (var (name, weight) in sky.Weather)
+        {
+            if ((at -= weight) < 0)
+            {
+                return Mech3.BiomeProfile.KindNamed(name)!.Value;
+            }
+        }
+
+        return Mech3.BiomeProfile.WeatherKind.Light;
+    }
+
+    /// <summary>The weather kind a co-op guest's <paramref name="sortie"/> flies, by name, derived from the seed and the world
+    /// it is sent, as the host's <see cref="Roll"/> rolls it. Only a sortie or race with a rolled sky rolls one.</summary>
+    public static string? OverlayOf(Spec.CareerSortieSpec sortie) =>
+        sortie.Sky != null && sortie.Preset == null && sortie.Scenario == null && sortie.ScenarioText == null
+            && sortie.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+            ? Mech3.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
+            : null;
+
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
@@ -227,7 +264,8 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny || contract.Job == JobType.AirRace)
         {
             bool race = contract.Job == JobType.AirRace;
-            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>(), Sky: race ? SkyOf(contract, tunes) : null, Unpaid: race);
+            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>(), Sky: race ? SkyOf(contract, tunes) : null, Unpaid: race,
+                Overlay: race ? OverlayOf(contract) : null);
         }
 
         var dice = CareerDice.For(contract.Seed, Stream);
@@ -256,7 +294,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }
 
-        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes));
+        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes), Overlay: OverlayOf(contract));
     }
 
     /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (living-sky B13 and decision 9), from its employer's
