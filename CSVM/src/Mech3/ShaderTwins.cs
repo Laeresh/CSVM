@@ -65,6 +65,11 @@ internal static class ShaderTwins
     private static Task? _warm;
     private static volatile bool _stopWarm;
 
+    // Texts handed out since a load wrote the list, with their family. An explosion's fade twin is made
+    // mid-flight and worn by no material when the next load writes, so without this it is never listed.
+    private static readonly Dictionary<string, string> _late = new(StringComparer.Ordinal);
+    private static bool _listWritten;
+
     /// <summary>Gets or sets a value indicating whether an Enhanced frame has drawn in this process.
     /// That is when Godot builds the advanced shader variants its passes need.</summary>
     public static bool EnhancedDrawn { get; set; }
@@ -375,14 +380,43 @@ internal static class ShaderTwins
         _warm?.Wait();
     }
 
-    /// <summary>Writes the warm list back, as a load finishes. Every text a material wears comes first,
+    /// <summary>Writes the warm list back, as a load finishes. Every text a material wears, or that was
+    /// handed out since the last write, comes first,
     /// in the order made. The list's other entries follow one load older, and one unworn for
     /// <see cref="WarmListIdleLimit"/> loads drops out.</summary>
     public static void SaveWarmList()
     {
         if (_warmListPath == null)
             return;
-        _warmList = Aged(_warmList, ByText.Where(kv => !Unworn(kv.Value)).Select(kv => kv.Key).ToList());
+        _warmList = Aged(_warmList, ByText.Where(kv => !Unworn(kv.Value) || _late.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList());
+        _late.Clear();
+        _listWritten = true;
+        WriteWarmList();
+    }
+
+    /// <summary>Lists the texts handed out since the last load wrote the list, at quit, without aging
+    /// the rest: a load ages it.</summary>
+    public static void SaveLateWarmList()
+    {
+        if (_warmListPath == null || _late.Count == 0)
+            return;
+        _warmList = Touched(_warmList, _late);
+        _late.Clear();
+        WriteWarmList();
+    }
+
+    /// <summary>The warm list with <paramref name="touched"/>'s texts first at idle 0, keeping a listed
+    /// text's family, and the other entries as they were.</summary>
+    internal static List<WarmEntry> Touched(IReadOnlyList<WarmEntry> list, IReadOnlyDictionary<string, string> touched)
+    {
+        var known = list.ToDictionary(e => e.Text, e => e.Family, StringComparer.Ordinal);
+        return touched.Select(kv => new WarmEntry(known.TryGetValue(kv.Key, out var f) ? f : kv.Value, kv.Key, 0))
+            .Concat(list.Where(e => !touched.ContainsKey(e.Text)))
+            .ToList();
+    }
+
+    private static void WriteWarmList()
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_warmListPath)!);
@@ -411,6 +445,8 @@ internal static class ShaderTwins
     internal static Shader Pooled(string text, string family)
     {
         ShaderCensus.Note(text);
+        if (_listWritten)
+            _late.TryAdd(text, family);
         if (ByText.TryGetValue(text, out var known))
         {
             Reused++;
