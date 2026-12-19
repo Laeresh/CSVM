@@ -239,6 +239,7 @@ public class PaintPlaneToolTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AProjectionThatNeverEndsIsGivenUpAndTheDocumentsStepsStillHappen()
     {
         var queue = new PaintQueue(TimeSpan.FromMilliseconds(50));

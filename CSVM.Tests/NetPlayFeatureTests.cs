@@ -146,6 +146,7 @@ public class NetPlayFeatureTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void HostingOpensTheSocketAndAsksTheRouterForThePortOnce()
     {
         int asked = 0;

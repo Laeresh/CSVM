@@ -46,6 +46,7 @@ public sealed class MasterServerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public async Task AHostListsAndAGuestFindsItAndNegotiatesThroughTheRelay()
     {
         using var hostSocket = Open();
@@ -91,6 +92,7 @@ public sealed class MasterServerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public async Task ASocketToNothingClosesWithAReason()
     {
         using var socket = MasterServerLink.Open(_ => Task.FromException<System.Net.WebSockets.WebSocket>(

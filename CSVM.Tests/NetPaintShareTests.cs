@@ -20,6 +20,7 @@ public class NetPaintShareTests
     private const double Dt = 1.0 / 60.0;
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AJobCrossesOnceAndComesFromTheCacheTheNextTime()
     {
         string cache = TestData.TempDir();
@@ -38,6 +39,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void TwoPlayersWithOneJobCauseOneTransferToTheHostAndOneToEachOther()
     {
         var field = new Field(4);
@@ -54,6 +56,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void WithTheRuleOffNothingCrossesAndTheBuildNamesNoJob()
     {
         var field = new Field(2, allow: false);
@@ -72,6 +75,7 @@ public class NetPaintShareTests
 
     // A build that knows no paint never says it wants any, so it must hear no message it would hold.
     [Fact]
+    [Trait("Tier", "Release")]
     public void APeerThatNeverAskedHearsNothingOfPaint()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(5));
@@ -93,6 +97,7 @@ public class NetPaintShareTests
     }
 
     [Theory]
+    [Trait("Tier", "Release")]
     [InlineData("damaged")]
     [InlineData("cut")]
     [InlineData("other")]
@@ -159,6 +164,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AnOversizedOfferIsRefusedUnread_AndAPeerIsDroppedAfterThreeBadJobs()
     {
         var (host, sender, step) = Hostile();
@@ -187,6 +193,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void WhatNobodyAskedForIsDropped()
     {
         var (host, sender, step) = Hostile();
@@ -223,6 +230,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void ASourceThatStallsIsLeftForAnotherWithTheSameJob()
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(6));
@@ -260,6 +268,7 @@ public class NetPaintShareTests
 
     // A dogfight in flight does not step the host's board, so the wire itself tells a newcomer the rules.
     [Fact]
+    [Trait("Tier", "Release")]
     public void APlayerWhoJoinsInFlightGetsTheJobsBeingFlown_AtTheFlightRate()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
@@ -293,6 +302,7 @@ public class NetPaintShareTests
 
     // A lobby hands its carrier to the session long before the flight starts.
     [Fact]
+    [Trait("Tier", "Release")]
     public void ABoundLobbySendsAtTheLobbyRateUntilTheFlightStarts()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
@@ -319,6 +329,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AStartWaitsOnlyForAJobThatCanStillCome()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(6));
@@ -373,6 +384,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AGuestWaitsForItsHostsJobsOnlyWhileItTakesPaint()
     {
         var context = new Utils.SettingContext(Det: true, Enhanced: false, Panes: 1);
@@ -394,6 +406,7 @@ public class NetPaintShareTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AGuestTakesNoPaintWhileItsPlayerHidesIt()
     {
         var context = new Utils.SettingContext(Det: true, Enhanced: false, Panes: 1);

@@ -203,10 +203,13 @@ need a renderer. A `headlessPhotos` suite passes every check headless and takes 
 the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
 joins the release tier when it costs the gate more than about 4 seconds and a cheaper gate suite
-or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every network suite (`net-`, `enet-`,
-`lan-discovery`, `ctf-towed-banner`) sits in the release tier, and so outside the ci tier, while
-networking is not being changed: their wall-clock timeouts go red under the gate's parallel load.
-A change to networking runs them with `-Release` (or `-Filter net-`). A `-Suite`/`-Filter`
+or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every
+suite that waits on real time sits in the release tier, and so outside the quick and ci tiers: the
+network suites (`net-`, `enet-`, `webrtc-`, `lan-discovery`, `ctf-towed-banner`), the menu suites
+that wait on the UPnP stub's thread, and the paint, music and render-thread suites that wait on a
+background task, file or thread. Their wall-clock waits go red under the gate's parallel load or
+on a slower PC. Unit tests that wait the same way carry `[Trait("Tier", "Release")]`. A change to
+one of those features runs them with `-Release` (or `-Filter net-`, `-Filter paint-`). A `-Suite`/`-Filter`
 selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
@@ -1498,7 +1501,9 @@ enough free.
 - **Learned estimates.** Every launch admitted by a script records its peak private bytes (read
   from a handle the ledger holds on the process, after it exits or is killed) under its kind in
   `history.json`; the estimate is the highest of the kind's last 20 peaks plus 10 percent, and
-  never below the kind's seed. `engine-shard`, `-Release`'s windowed shard, reads its last 3
+  never below the kind's seed. `probe` and `perf` read the 75th percentile of those peaks instead
+  of the highest, since each lumps light and heavy launches and a short run of heavy ones would
+  otherwise set every launch's reservation. `engine-shard`, `-Release`'s windowed shard, reads its last 3
   peaks alone: it learns once per release, and an older catalog's peak would hold every headless
   shard back. An `engine-*` kind's peak is recorded only from
   the windowed shard or a headless shard of a complete `RunTests.ps1` run under the default

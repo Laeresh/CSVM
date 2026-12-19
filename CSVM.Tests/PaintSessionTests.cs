@@ -185,6 +185,7 @@ public class PaintSessionTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void ARecoveryCopyWaitsForARestAndGoesWithTheSave()
     {
         var session = Started(out var store, out var recovery);
@@ -212,6 +213,7 @@ public class PaintSessionTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void AFailedSaveKeepsTheWorkAndItsRecoveryCopy()
     {
         var session = Started(out var store, out var recovery);

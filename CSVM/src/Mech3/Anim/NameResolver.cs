@@ -160,6 +160,13 @@ public sealed class NameResolver<TNode>
     /// reset, so read it as a running total.</summary>
     public int GlobalTierRefused { get; private set; }
 
+    /// <summary>How many index rows <see cref="FindAll"/> has walked, never reset: counted work
+    /// a suite can hold to a limit where a clock would vary by machine.</summary>
+    public long RowsScanned { get; private set; }
+
+    /// <summary>How many rows the index holds, freed ones included.</summary>
+    public int RowCount => _index.Count;
+
     /// <summary>Adds one row: a node's source name, its parent (the ancestry snapshot
     /// <see cref="FindAll"/> reads instead of the live tree), and its gamez-index slot if any.
     /// The by-index map <see cref="SymbolClaims"/> reads stays empty under
@@ -358,6 +365,7 @@ public sealed class NameResolver<TNode>
         var match = Matcher(pattern);
         var result = cached ? hit.Result : new List<TNode>();
         bool copied = !cached;
+        RowsScanned += _index.Count - (cached ? hit.Covered : 0);
         for (int i = cached ? hit.Covered : 0; i < _index.Count; i++)
         {
             var row = _index[i];
