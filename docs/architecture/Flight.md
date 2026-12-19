@@ -117,7 +117,7 @@ Schema: [../formats/turrets.md](../formats/turrets.md); teams: [../org/targeting
 ## src/Flight/Weapons/TurretController.cs
 One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehicle def's
 `TurretMount`s, ticked by `FlightController.SimStep`) and world emplacement (`BuildEmplacements` per
-matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`). Per tick it takes the cheapest
+matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
 `TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
 arcs and runs the fire gates, renewing its `GunVoice` per round. A carried gunner reports its rounds
@@ -567,7 +567,7 @@ instances, renders once, and disarms and reads back on the frame after that draw
 The pure zeppelin broadside law, engine-free: the decoded 90 degree arc against the moving hull's
 lateral axis, where side alternation is geometric and the opposite cones never both bear; the
 per-cannon stowed, deploy, ready and fire machine, whose `Step` emits the deploy, retract and ready
-lists on durations taken from the authored anim defs, with its own re-fire timer (`FireDelaySeconds`, the record's, which a career base defence shortens by its gun deck); `TryAim`, which
+lists on durations taken from the authored anim defs, with its own re-fire timer (`FireDelaySeconds`, the record's); `TryAim`, which
 consumes `AimAssist.TryIntercept`; `PickGasbag` and `FirstLiveTarget`, the decoded candidate walk in
 authored order with no team or hostility read; and `CannonsEngaged`, the decoded byte the mission
 script writes, while clear of which nothing deploys. `Session/World/ZeppelinRuntime.Cannons.cs` wires it.
@@ -576,7 +576,9 @@ Chain: [../formats/mission-entities.md](../formats/mission-entities.md).
 ## src/Flight/Airframe/ZeppelinDamage.cs
 The pure zeppelin kill arithmetic, engine-free: `Survivors` and `IsDead` over the record's `healthy`
 list, counted literally entry by entry because a shipped chapter names one gasbag twice; the
-`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate; and `CrossedStages` over the
+`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate, where a weapon's penetration
+tier (`PenetrationTiers` by weapon id, else 3 for a `DAMAGES_ZEPPELIN` weapon and 0 for any other) must
+reach the hull's armor grade and grade heavy is exactly the `DAMAGES_ZEPPELIN` flag; and `CrossedStages` over the
 record's stage list, where every crossed threshold fires once. The zone pools live in
 `DestructibleRegistry` and `Session/ZeppelinRuntime` supplies the aliveness views. Pinned by
 `ZeppelinDamageTests` and the `zeppelin-damage` suite. Read `ZeppelinMotion.cs` next.

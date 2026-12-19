@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -100,6 +101,97 @@ internal static class GeneratedModelSuites
         }
 
         Bound(ctx);
+    }
+
+    [Suite("model-animations",
+        "the hinge_box fixture builds as a hull builds and carries its 2 s 'open' animation; played through the hull "
+        + "animation seam on the sim step, the flap stands on its hinge at rest, at 45 degrees after 1 s, at 90 degrees and "
+        + "finished after the animation's length, and back at rest played backward; a halted clock's frames and physics "
+        + "ticks leave it where it stands, and a reversal mid-way runs back from where it stands. The second flap, which shares "
+        + "'open', turns with it, and the mark hung under the moving flap stands where the file puts it and is carried with the flap")]
+    internal static void ModelAnimationsPlay(TestContext ctx)
+    {
+        const string model = "hinge_box";
+        const float dt = 1f / 60f;
+        ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/{model}.glb.bin"), $"the model-animation fixture (a repo checkout's)");
+        var gamez = new GameZ();
+        var builder = new GeneratedModels.Builder(gamez);
+        var saved = GameClock.Current;
+        var textures = new TextureArchive(TextureSet.Empty);
+        Node3D? hull = null;
+        try
+        {
+            if (builder.AddNamed(model, model, _ => true, _ => null, n => n == "flap_tip" ? "flap" : null) is not { } root
+                || GeneratedModels.AddTextures(textures, builder.Stems) != builder.Stems.Count
+                || new SceneBuilder(gamez, textures).BuildSubtree(gamez.Nodes[root]) is not { } built)
+            {
+                ctx.Check(false, $"the fixture builds");
+                return;
+            }
+            hull = built;
+            ctx.Host.AddChild(hull);
+            var animations = ModelAnimations.Attach(hull, model);
+            var flap = hull.FindChild("flap", recursive: true, owned: false) as Node3D;
+            var flap2 = hull.FindChild("flap2", recursive: true, owned: false) as Node3D;
+            var mark = flap?.FindChild("flap_tip", recursive: false, owned: false) as Node3D;
+            ctx.Check(animations != null && flap != null && flap2 != null && mark != null && animations.LengthOf("open") is { } length && Mathf.IsEqualApprox(length, 2f),
+                $"the fixture carries 'open' of {animations?.LengthOf("open"):0.000} s, its two flaps and the mark under the first");
+            if (animations == null || flap == null || flap2 == null || mark == null)
+                return;
+
+            // The flap's free edge, 2 m from the hinge at (0, 1, 1), in the hull's frame.
+            Vector3 Tip() => flap.Transform * new Vector3(0f, 0f, -2f);
+            void Steps(float seconds)
+            {
+                for (int i = 0; i < Mathf.CeilToInt(seconds / dt); i++)
+                    animations.Step(dt);
+            }
+
+            bool At(Vector3 want) => Tip().DistanceTo(want) < 0.01f && flap.Position.DistanceTo(new Vector3(0f, 1f, 1f)) < 0.001f;
+            Vector3 Tip2() => flap2.Transform * new Vector3(0f, 0f, -2f);
+            Vector3 Mark() => flap.Transform * mark.Position;
+            float s = Mathf.Sqrt2;
+            ctx.Check(At(new Vector3(0f, 1f, -1f)), $"at rest the flap lies on its hinge, its edge at {Tip()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 1.1f, -1f)) < 0.001f, $"at rest the mark under the flap stands where the file puts it, at {Mark()}");
+            ctx.Same(1, ModelAnimations.Play(null, flap, "open"), $"the seam plays 'open' on the generated hull a part of it stands on");
+            Steps(1f);
+            ctx.Check(At(new Vector3(0f, 1f + s, 1f - s)) && !animations.Finished("open"), $"after 1 s the flap stands at 45 degrees, still playing, its edge at {Tip()}");
+            Steps(1f);
+            ctx.Check(At(new Vector3(0f, 3f, 1f)) && animations.Finished("open"), $"after 2 s the flap stands at 90 degrees and has finished, its edge at {Tip()}");
+            ctx.Check(Tip2().DistanceTo(new Vector3(2.5f, 3f, 1f)) < 0.01f, $"the second flap, sharing 'open', stands at 90 degrees too, its edge at {Tip2()}");
+            ctx.Check(Mark().DistanceTo(new Vector3(0f, 3f, 1.1f)) < 0.01f, $"the mark under the flap is carried with it, at {Mark()}");
+
+            ModelAnimations.Play(null, hull, "open", backward: true);
+            Steps(1f);
+            var held = Tip();
+            var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.Realtime, Halted = true };
+            for (int i = 0; i < 30; i++)
+            {
+                clock.BeginFrame(0.5);
+                animations._Process(0.5);
+                animations._PhysicsProcess(dt);
+            }
+            ctx.Check(Tip().DistanceTo(held) < 1e-5f && !animations.Finished("open"), $"a halted clock's frames and physics ticks leave the closing flap at {Tip()}");
+            clock.Halted = false;
+            for (int i = 0; i < 61; i++)
+            {
+                clock.BeginFrame(dt);
+                animations._PhysicsProcess(dt);
+            }
+            ctx.Check(At(new Vector3(0f, 1f, -1f)) && animations.Finished("open"), $"played backward on the physics tick the flap is back at rest, its edge at {Tip()}");
+
+            animations.Play("open");
+            Steps(0.5f);
+            animations.Play("open", backward: true);
+            Steps(0.5f);
+            ctx.Check(At(new Vector3(0f, 1f, -1f)), $"reversed after 0.5 s and run back 0.5 s, the flap is at rest, its edge at {Tip()}");
+        }
+        finally
+        {
+            GameClock.Current = saved;
+            hull?.Free();
+            textures.Dispose();
+        }
     }
 
     private static int Place(GeneratedModels.Builder builder, string name, Vector3 at, int index) =>

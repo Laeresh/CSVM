@@ -12,8 +12,9 @@ namespace CSVM.Session.Career;
 /// <summary>
 /// A near career sortie's mooring, which <see cref="CareerDirector"/> composes as <c>director.Mooring</c>. It stows the
 /// gang's hull, drops the wingmen from its cargo bay and plays CM01's trapeze launch and its film. It also opens the
-/// Pandora's hookup and marks the way home. The director calls <see cref="StepTrapeze"/> in its <c>Step</c>'s order and keeps the hookup's
-/// ending (<c>HookUp</c>, <c>HookOpen</c>), since it fixes the result.
+/// Pandora's hookup and marks the way home. A class hull has none of the Pandora's film nodes. Its captain hangs on its
+/// deployed trapeze with no film, and its hookup is the hook's own approach (<see cref="StepHookup"/>). The director calls
+/// <see cref="StepTrapeze"/> in its <c>Step</c>'s order and keeps the hookup's ending (<c>HookUp</c>, <c>HookOpen</c>), since it fixes the result.
 /// </summary>
 internal sealed class Mooring
 {
@@ -67,6 +68,10 @@ internal sealed class Mooring
     // The node the launched plane rides, a child of the hull posed by the two scripts.
     private const string LaunchCarriage = "career_trapeze";
 
+    // A class hull's trapeze kind and its first hangar bay's launch mark (ZeppelinRigger.Bays).
+    private const string TrapezeKind = "trapeze";
+    private const string ClassBayOrigin = "hangar0_origin";
+
     // The bars the launch's film raises.
     private const string LaunchBars = "letterbox";
 
@@ -100,6 +105,10 @@ internal sealed class Mooring
     // The gang's hull node on a near sortie, the scope its door and crane calls play within.
     private Node3D? _hull;
 
+    // A class hull's hooks and the one its launch and hookup use, its trapeze where it has one; null on the Pandora.
+    private ZeppelinHooks? _hooks;
+    private HullHook? _hook;
+
     /// <summary>The mooring of a sortie flown towards <paramref name="start"/>, the flight's start the
     /// launch hands back towards; <paramref name="elapsed"/> is the sortie's clock.</summary>
     internal Mooring(Vector3 start, Func<float> elapsed)
@@ -117,10 +126,16 @@ internal sealed class Mooring
     /// Read by the suites.</summary>
     internal Node3D? Trapeze { get; private set; }
 
+    /// <summary>The plane a class hull's hookup took (<see cref="StepHookup"/>), null before one hooks on. Read by the suites.</summary>
+    internal FlightController? HookedOn { get; private set; }
+
+    /// <summary>The class hull's hooks, null on the Pandora. Read by the suites.</summary>
+    internal ZeppelinHooks? Hooks => _hooks;
+
     /// <summary>Whether a plane still hangs on the trapeze, until its drop.</summary>
     internal bool Hanging => _hanging.Count > 0;
 
-    /// <summary>The last hang's length in seconds, 0 before any. Read by the suites.</summary>
+    /// <summary>The last hang's length in seconds until the plane flies, its fall clear included, 0 before any. Read by the suites.</summary>
     internal float TrapezeHang { get; private set; }
 
     /// <summary>The first drop's speed, which a relaunch reuses: the swap builds the plane at the still wreck.</summary>
@@ -194,13 +209,69 @@ internal sealed class Mooring
     internal void Begin(AnimRuntime? world) => _world = world;
 
     /// <summary>Takes the gang's <paramref name="hull"/> built from <paramref name="def"/>: stows it whole and finds its
-    /// trapeze and cargo bay. Called before the carried damage goes on, since a launch respawns the plane.</summary>
-    internal void Moor(Node3D hull, ZeppelinDef def)
+    /// trapeze and cargo bay. A class hull (<paramref name="classed"/>) deploys its trapeze at once with its carriage where a
+    /// plane hangs. Its wingmen drop from its first hangar bay, and its hook arms the hookup. Called before the carried
+    /// damage goes on, since a launch respawns the plane.</summary>
+    internal void Moor(Node3D hull, ZeppelinDef def, bool classed = false)
     {
         _hull = hull;
-        StowHull(_world!, hull, def);
-        Trapeze = DockHook = _world!.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
-        CargoBay = _world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
+        if (!classed)
+        {
+            StowHull(_world!, hull, def);
+            Trapeze = DockHook = _world!.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
+            CargoBay = _world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
+            return;
+        }
+
+        _hooks = ZeppelinHooks.Of(hull, _world!);
+        _hook = _hooks?.All.FirstOrDefault(h => h.Kind == TrapezeKind) ?? _hooks?.All.FirstOrDefault();
+        CargoBay = _world!.FindNodes(ClassBayOrigin, hull).FirstOrDefault();
+        if (_hook == null)
+        {
+            Log.Warn("core", $"career: the gang's {hull.Name} shows no hook, so it launches nobody and takes nobody home");
+            return;
+        }
+
+        _hooks!.Swing(_hook, deploy: true, atOnce: true);
+        var carriage = new Node3D { Name = LaunchCarriage };
+        hull.AddChild(carriage);
+        carriage.GlobalPosition = _hooks.Hung(_hook).Origin;
+        Trapeze = carriage;
+        DockHook = _hook.Point;
+        HookArmed = true;
+        Log.Info("core", $"career: the gang's {hull.Name} moors with its {_hook.Kind} deployed, {(CargoBay != null ? "its wingmen dropping from its hangar bay" : "no hangar bay for its wingmen")}, its hookup on the hook's approach");
+    }
+
+    /// <summary>One step of a class hull's hookup on the host while the hookup is open. The hook's crane swings out while a
+    /// plane of <paramref name="planes"/> is on its approach. A plane on the boarding approach under the deployed hook hangs there.
+    /// True the step one hooks on, which ends the sortie; the Pandora's hookup is its rows' and never answers here.</summary>
+    internal bool StepHookup(IEnumerable<FlightController> planes)
+    {
+        if (_hooks == null || _hook == null || Hanging || HookedOn != null)
+        {
+            return false;
+        }
+
+        var flying = planes.Where(p => p.InPlay).ToList();
+        _hooks.Swing(_hook, flying.Any(p => _hooks.OnApproach(_hook, p.WorldPosition)));
+        var frame = _hooks.Frame(_hook);
+        if (!_hooks.Ready(_hook) || flying.FirstOrDefault(p => Boarding.InApproach(frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length())) is not { } plane)
+        {
+            return false;
+        }
+
+        HookedOn = plane;
+        _hooks.Hang(true);
+        if (!plane.RemoteOwned)
+        {
+            plane.Held = true;
+            var hung = _hooks.Hung(_hook);
+            plane.PlaceHeld(hung.Origin, hung.Origin - hung.Basis.Z);
+            SwingHook(_world!, true);
+        }
+
+        Log.Info("core", $"career: {plane.Name} hooks on the gang's {_hull!.Name} at {_elapsed():0.0} s, on its {_hook.Kind}");
+        return true;
     }
 
     /// <summary>Launches <paramref name="plane"/> from the gang zeppelin the way CM01's opening does.
@@ -244,7 +315,8 @@ internal sealed class Mooring
         _hanging.Clear();
         bool dropOnly = plane.Stats?.NodeName is { } airframe && DropOnlyAirframes.Contains(airframe, StringComparer.OrdinalIgnoreCase);
         // The drop first: each playback poses the carriage at its first frame as it is made.
-        var drop = Script(LaunchDrop, Trapeze);
+        // A class hull has none of the Pandora's hangar the scripts ride through, so it hangs and drops with no film.
+        var drop = _hooks != null ? null : Script(LaunchDrop, Trapeze);
         var carry = drop == null || dropOnly ? null : Script(LaunchCarry, Trapeze);
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
         float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
@@ -254,7 +326,7 @@ internal sealed class Mooring
         float speed = dropSpeed ?? plane.WorldVelocity.Length();
         LaunchSpeed = LaunchSpeed > 0f ? LaunchSpeed : speed;
         var leave = (toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
-        if (_world != null)
+        if (_world != null && _hooks == null)
         {
             // A relaunch can come while the last drop's doors still close, which would fight the opening.
             _world.StopWithin(_hull, LaunchDoorsClose);
@@ -280,9 +352,12 @@ internal sealed class Mooring
         {
             plane.Held = true;
             plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
+            if (_hooks != null)
+                SwingHook(_world!, true);
         }
 
-        TrapezeHang = hang;
+        // A plane hangs until it flies: with no drop film, that is after its fall too.
+        TrapezeHang = hang + (drop == null ? ZeppelinHooks.DropSeconds : 0f);
         _hanging.Add((plane, at, carry, drop, 0f, hang, leave));
         if (drop != null && _world != null && BeginLaunchFilm?.Invoke() == true)
         {
@@ -327,7 +402,8 @@ internal sealed class Mooring
     }
 
     /// <summary>The hanging plane rides the trapeze as its scripts pose it. When its launch is up it flies off
-    /// level, CM01's hand-back with the cut left out. One moved off it is let go. The drop closes the doors.</summary>
+    /// level, CM01's hand-back with the cut left out. A class hull's falls clear first (<see cref="ZeppelinHooks.Drop"/>).
+    /// One moved off it is let go. The drop closes the doors.</summary>
     internal void StepTrapeze(float dt)
     {
         if (_hanging.Count == 0 || Trapeze == null)
@@ -374,9 +450,14 @@ internal sealed class Mooring
             plane.PlaceHeld(hook, drop == null ? hook + leave : hook - Trapeze.GlobalBasis.Z);
         }
 
-        if (t < hang)
+        // A class hull's trapeze has no drop film, so its plane falls clear of the hull before it flies on.
+        float fall = drop == null ? ZeppelinHooks.DropSeconds : 0f;
+        var (fallen, velocity) = ZeppelinHooks.Drop(hook, leave, t - hang);
+        if (t < hang + fall)
         {
-            _hanging[0] = (plane, hook, carry, drop, t, hang, leave);
+            if (t >= hang && own)
+                plane.PlaceHeld(fallen, fallen + leave);
+            _hanging[0] = (plane, t >= hang ? fallen : hook, carry, drop, t, hang, leave);
             return;
         }
 
@@ -386,12 +467,16 @@ internal sealed class Mooring
         // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
         if (own)
         {
-            plane.PlaceHeld(hook, hook + leave);
-            plane.ReleaseHeld(leave);
+            var from = drop == null ? fallen : hook;
+            velocity = drop == null ? velocity : leave;
+            plane.PlaceHeld(from, from + leave);
+            plane.ReleaseHeld(velocity);
+            if (_hooks != null)
+                SwingHook(_world!, false);
         }
 
         Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed():0.0} s, {(skipped ? "the launch skipped" : Log.Format($"the trapeze falling at {(hook - at).Length() / dt:0} m/s"))}");
-        if (_hull != null && _world != null)
+        if (_hull != null && _world != null && _hooks == null)
         {
             // A skip can drop the plane while the doors still open, which would fight the close.
             _world.StopWithin(_hull, LaunchDoorsOpen);
@@ -413,7 +498,7 @@ internal sealed class Mooring
         }
 
         _hookOpened = true;
-        return _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
+        return _hooks != null ? 0 : _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
     }
 
     /// <summary>The marker on the docking hook, selected for <paramref name="captain"/> once its target pool offers it.

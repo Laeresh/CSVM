@@ -1,0 +1,14 @@
+zeppelin_crash.mp3.bin
+
+The crash a sinking zeppelin hull plays where it first meets the ground.
+
+Title:    Medium Explosion.mp3
+Uploader: JuveriSetila
+Page:     https://freesound.org/people/JuveriSetila/sounds/514133/
+Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
+Uploader's description: "Nice little Explosion sound that I made"
+Fetched:  2026-12-14, by the project's owner
+SHA-256:  65c1d1f1ae1b2a5e82d32dae57c3fa4e3517d24dd797261824537d420ce0d9d3
+Format:   MP3, 2.1 s, 44.1 kHz stereo, 34689 bytes
+Edits:    none. The bytes are the downloaded file's; only the name differs, and the .bin
+          suffix keeps Godot's importer off it.

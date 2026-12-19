@@ -31,6 +31,8 @@ internal sealed class BuildState
     public UI.Labs.AnimLab? AnimLabNode;
 
     public GameZNode? NodeSubtree;
+    // A second subtree built beside it: a zeppelin duel's second original from the same mission.
+    public GameZNode? ExtraSubtree;
     // The --node= subtree's world-frame box, measured at build time for the closing framing step.
     // FrameCamera says why the live-tree merge is the wrong instrument.
     public Aabb? NodeAabb;

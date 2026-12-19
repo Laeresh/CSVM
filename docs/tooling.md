@@ -1129,7 +1129,7 @@ script, their letters as strokes, so no typeface ships. Nodes and axes are in th
 The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
 store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/generated_models/coal_town.py` on `model_kit`, with the farm town's node
 contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
-`--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
+`--photos`, by default `<data-root>/build-inputs/polyhaven` (git-ignored), which `scripts/FetchPhotos.ps1` fills; `model_bake.py` unwraps each model's near and far meshes into
 one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
 grime band and the photo normals' relief into `<model>.jpg.bin` and `<model>_wreck.jpg.bin`,
 and writes the tangent normal map at half size as `<model>_n.jpg.bin`, scaled for the ground
@@ -1200,20 +1200,95 @@ contract. Every node is drawn in the model's frame:
   own hulls `col_<part>` (a tail's are `col_fins0` to `col_fins3` and `col_fins_h0` to `col_fins_h3`),
   and `debris0..n`.
 
-Two atlases are baked: `cargo_hull` (4K: envelope, fins, frame, `near0` and the stand-ins) and `cargo_hull_fit`
-(2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
-(`MATS`), about as many metres as its 1K holds atlas texels, and the envelope's photo is mapped round the hull
-and along it so it crosses the facets unbroken. The bake's ground plane is moved out from under the hull, its
-occlusion reaches 30 m, and its grime ramp is soot that deepens from the waist to the keel.
+Four atlases are baked: `cargo_hull` (4K: envelope, fins and the stand-ins), `cargo_hull_near` (2K: `near0` and the side crane's
+door), `cargo_hull_frame` (2K) and `cargo_hull_fit` (2K: nacelles, turrets, fittings and debris), each with its `_n` normal map. A photo's tile is a ship's size
+(`MATS`), about as many metres as its 1K holds atlas texels. Canvas is one clean colour with no photo. The bake's ground plane is moved out from under the hull, its
+occlusion reaches 30 m, and the fittings' and frames' grime ramp is soot that deepens from the waist to the keel.
 
 The hull is painted at run time. `cargo_hull_mask_<layout>.jpg.bin` (2K, on the `cargo_hull` atlas's UV) holds
 how much of each texel takes the owner's colour 1 (red), 2 (green) and 3 (blue); black is bare canvas or
-structure. The four layouts are `LAYOUTS` in the script, functions of a canvas texel's baked position:
+structure. The layouts are `LAYOUTS` in the script, functions of a canvas texel's place on the hull:
 `nation` (flag bands), `corporation` (a waist stripe and a logo panel), `security` (bow, tail and fins) and
 `pirate` (dazzle). `--hull-size` and `--fit-size` set the atlases' sides for a quick trial. `--render` writes
 review cells to `<folder>/cargo_hull/`: the bare hull, each fitting close, one section burnt to its frame, and
 each layout tinted in an owner's colours (`REVIEW`). The script prints a `CARGO_HULL` line of triangle counts
 and one of the marks' positions.
+
+The envelope loft, frames, nacelles, fin forms, stand-ins, collision hulls, debris, logo squares, the three hook
+parts, paint step and review scene live in `CSVM/data/generated_models/zeppelin_kit.py`, which the class generator
+below shares. The cargo hull builds its cranes with the kit's `crane_side`, `crane_trapeze` and `crane_stern`, each
+parted into `crane_<kind>` and its moving `crane_<kind>_arm` after the bake. The
+kit's fin forms are drawn at this hull's size, so the cargo hull builds them unscaled; it rolls its tail from
+its own six forms, and a form added to the kit for a class never joins that roll.
+
+## Zeppelin classes (`MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>`)
+
+`CSVM/data/generated_models/zeppelin.py` builds a zeppelin class's model from its class file and the rules file
+(`CSVM/data/zeppelins/`, [formats/zeppelin-classes.md](formats/zeppelin-classes.md)) on `zeppelin_kit.py`. It
+writes `models/<class>.glb.bin` in the cargo hull's frame and node contract: `envelope<n>` and `frame<n>` (one
+section per gas bag, cut evenly), the pods `leng<n>`/`reng<n>` with `_prop`, `_wreck` and the empty `_hub` (one
+per engine, half a side), `fins` (the class's one fin form), `near0` (the gondolas), `mid` and `far`,
+`collision<n>`, `col_<pod>` and `col_fins<n>`, `debris<n>`, and the logo squares `logo_r`, `logo_l`,
+`logo_fin_r` and `logo_fin_l`. Each gun turret is `turret<n>` (its cupola) and `gun<n>` (one or two barrels) with
+`turret<n>_wreck`, `col_turret<n>` and the empties `turret<n>_at`, `gun<n>_at` and `firepoint<n>`; a flak turret is
+the same under `flak_` with a rack of six rockets for its guns. Each hook of `shape.hooks` is `crane_<kind>` with
+`crane_<kind>_arm`, `col_crane_<kind>_arm` and the empty `hookpoint_<kind>`, and each bay door of `shape.bay_doors`
+is the leaves `bay_door<i>_l` and `bay_door<i>_r` ([formats/zeppelin-classes.md](formats/zeppelin-classes.md),
+"Hooks"). The kit's `turret_seat` and `turret_parts` draw them
+and the generator's `mounts()` places them by the class's turret places, in the order
+[formats/zeppelin-classes.md](formats/zeppelin-classes.md) gives; each seat is in `near0`. Each battery is the casemate
+`lbattery<i>`/`rbattery<i>` and per gun `lbroad<n>`/`rbroad<n>` (origin on its muzzle), `col_<gun>` and `<gun>_door`
+(origin on its hinge), placed by `shape.batteries`; the kit's `battery()` draws one and `battery_motion()` keys its
+guns and doors into the one action `deploy_<side>battery<i>` (see "Moving parts"). Each hangar bay of `shape.hangars` is
+`hangar<i>` with `col_hangar<i>`, `hangar<i>_wreck`, the leaves `hangar<i>_door_l` and `hangar<i>_door_r` (origins on
+their hinges) and the empty `hangar<i>_origin`; the kit's `hangar()` draws one and `hangar_motion()` keys each leaf into
+the action `open_hangar<i>`. Beside it go the atlases `<class>` (4K), `<class>_near`, `<class>_frame` and `<class>_fit` (2K) with their normal
+maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
+which the class file's `shape.masks` draws on the hull atlas's UV, and `<class>_lines`, `<class>_wear` and `<class>_canvas`, with `<class>_near`'s own masks, wear and canvas
+([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines, the masks and the wear maps
+again off the written model, with no bake; the cargo hull takes it too.
+
+`-Fins <form>` builds the class with another fin form into
+`.scratch/zeppelin_fins/` for a look, and `-Flak` builds it with every turret a flak turret into
+`.scratch/zeppelin_flak/`, both leaving `models/` alone. `--render` writes review cells to
+`<folder>/<class>/`: the hull broadside, from a bow and a stern quarter and from below, one section burnt to
+its frame, each mask tinted in three flat test colours, the first turret of each place close
+(`turret__<place>`), each hook deployed and stowed (`hook__<crane>_deployed`, `_stowed`), each bay door shut and
+open (`doors__<i>_shut`, `_open`), each hangar bay shut and open (`hangar__hangar<i>_shut`, `_open`), and the first starboard battery close, stowed and at its deploy's end
+(`battery__stowed`, `battery__deployed`). The script prints a `ZEPPELIN` line with the length, section and pod counts, triangle counts,
+atlas sizes and the file's size, a `ZEPPELIN <class> turrets:` line naming each turret's node, place, kind and barrels,
+a `ZEPPELIN <class> batteries:` line naming each battery, its action and its guns, and a `ZEPPELIN <class> hangar bays:`
+line naming each bay, its action, its floor and its station's z.
+
+### Moving parts
+
+A generator authors a part's motion as a named Blender action, which the model file carries as the glTF
+animation of that name and the game plays by name on the sim clock (`ModelAnimations`, through
+`docs/architecture/Mech3.md`). Two calls in `zeppelin_kit.py` do it:
+
+- `hinge(obj, pivot)` stands the object's origin on `pivot` (gamez frame) and leaves its faces where they
+  were. A moving part turns about its origin, and every other node of a generated model stands at the model's
+  origin, so a moving part's origin must sit on its hinge. The part's own hull (`col_<part>`) takes the same
+  hinge, since it hangs under the part. The reader keeps the file's transform only for a node an animation
+  moves; any other node with an origin off the model's would be drawn off its place.
+- `action(obj, name, path, keys)` keys the object: `keys` are `(seconds, (x, y, z))` in the gamez frame, the
+  first at 0 s and at rest, `path` `"rotation"` (degrees about the hinge) or `"location"` (metres off it),
+  linear between keys. Each action goes on a muted NLA track of its own, so the file's rest pose is the
+  object's own; objects that move together share one name, and the file carries one animation with a track
+  for each.
+- `swing(obj, name, kind, arm, pivot, flank)` parts a baked hook part's arm off it, hinges the arm and its hull
+  and keys the kind's swing (`SWINGS`) as the action `name`, from deployed to stowed. `open_doors` keys a bay
+  door's leaf as the shared action `bay_doors`.
+
+A node a moving part carries hangs under it through the reader's `parentOf` (`ZeppelinRigger.ParentOf`): the reader
+puts each child and mark in its parent's frame, so a hook point under a crane's arm follows the swing.
+
+`city_blender.export` writes animations only when the scene holds an action, so a model that authors none
+comes out byte for byte as before. A close or a retract that names the same animation as its opening plays it
+backward. `hinge_box.py` is the test fixture: a box whose two flaps open 90 degrees in 2 s as the one action
+`open`, with the mark `flap_tip` on the first flap's edge, written to
+`models/hinge_box.glb.bin` by `.\scripts\MakeVegetationModel.ps1 -Folder generated_models -Species hinge_box
+-NoRender` (no photos needed). The suite `model-animations` and `ModelAnimationFileTests` read it.
 
 ## `tools/` (git-ignored)
 

@@ -267,6 +267,18 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="Zeppelin.Upgrade"/> rules.</summary>
     public bool Upgrade(ZeppelinModule module) => Change(c => c.Zeppelin.Upgrade(module));
 
+    /// <summary>Buys zeppelin class <paramref name="name"/> at the moored shipyard, as <see cref="Zeppelin.BuyClass"/> rules.</summary>
+    public bool BuyZeppelinClass(string name) => Change(c => c.Zeppelin.BuyClass(name));
+
+    /// <summary>Paints the gang's hull in faction <paramref name="id"/>'s livery, as <see cref="Zeppelin.PickLivery"/> rules.</summary>
+    public bool PickZeppelinLivery(string id) => Change(c => c.Zeppelin.PickLivery(id));
+
+    /// <summary>Paints the gang's hull in paint job <paramref name="name"/>, as <see cref="Zeppelin.PickPaint"/> rules.</summary>
+    public bool PickZeppelinPaint(string name) => Change(c => c.Zeppelin.PickPaint(name));
+
+    /// <summary>Strings strafe wires around the gang's hull at the moored shipyard, as <see cref="Zeppelin.BuyWires"/> rules.</summary>
+    public bool BuyZeppelinWires() => Change(c => c.Zeppelin.BuyWires());
+
     /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
     public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
 

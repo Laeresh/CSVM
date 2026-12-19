@@ -221,4 +221,8 @@ public sealed class EnemyGeneratorDef
     /// Without it the path is baked to world coordinates once, at load
     /// (docs/formats/mission-entities/enemy-generators.md).</summary>
     public bool MovingPath { get; init; }
+
+    /// <summary>Every generator on <see cref="Node"/> that sets this draws on one launch budget, which a credit to the
+    /// host fills once. A zeppelin class's hangar bays share its reserve so. No shipped record sets it.</summary>
+    public bool SharesReserve { get; init; }
 }

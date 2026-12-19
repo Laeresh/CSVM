@@ -200,7 +200,7 @@ internal static class AiWaveLaunchHitchSuites
             gens = new AiGeneratorRuntime(defs,
                 (name, scope) => runtime.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
                 nets, ctx.PlaneName, SpawnFromGenerator,
-                (name, host) => runtime.PlayWithin(host, name, applyReset: false).Count,
+                (name, host, _) => runtime.PlayWithin(host, name, applyReset: false).Count,
                 (name, host) => runtime.StopWithin(host, name));
             generators = gens;
             ctx.Check(gens.LiveCount > 0, $"{rigCount}P: '{Generator}' is live over the built world");

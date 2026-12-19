@@ -61,6 +61,9 @@ public sealed class OptionsChoices
     /// original.</summary>
     public string? AimAssist { get; set; }
 
+    /// <summary>The <see cref="ZeppelinGunsSetting.Words"/> word, null while never set, which reads as full.</summary>
+    public string? ZeppelinGuns { get; set; }
+
     /// <summary>The lead marker, null while never set, which reads as off.</summary>
     public bool? LeadMarker { get; set; }
 
@@ -220,6 +223,7 @@ public sealed class OptionsChoices
         DefaultView = saved?.DefaultView;
         AutoHeadTurn = saved?.AutoHeadTurn;
         AimAssist = saved?.AimAssist;
+        ZeppelinGuns = saved?.ZeppelinGuns;
         LeadMarker = saved?.LeadMarker;
         ThrottlePlate = saved?.ThrottlePlate;
         HudMode = saved?.HudMode;
@@ -263,7 +267,7 @@ public sealed class OptionsChoices
             AudioMaster, AudioMusic, AudioEffects, AudioVoice,
             NearestAfterKill, Rumble, DefaultView, AutoHeadTurn, Words.Copy(), VrMode, VrRenderScale, VrVignette,
             AimAssist, LeadMarker, ModFolder, ThrottlePlate, KeepCameraZoom, HudMode,
-            SoundMode, HitConfirm, HudLayout, Subtitles);
+            SoundMode, HitConfirm, HudLayout, Subtitles, ZeppelinGuns);
 
     /// <summary>The words <paramref name="setting"/> offers under the other staged choices.</summary>
     public IReadOnlyList<string> Offered(WordSetting setting) => setting.Offered?.Invoke(Words, Enhanced) ?? setting.Words;

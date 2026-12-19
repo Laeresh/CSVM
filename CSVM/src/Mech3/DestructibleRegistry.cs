@@ -243,6 +243,13 @@ public sealed class DestructibleRegistry
         /// candidate pass drops these; every other channel keeps them.</summary>
         public bool Gasbag { get; set; }
 
+        /// <summary>The armor of the zeppelin hull this pool stands on, null off a hull. A gun turret that cannot
+        /// pierce it aims at the hull's other parts rather than through its gas bags.</summary>
+        public ArmorGrade? HullArmor { get; set; }
+
+        /// <summary>Whether this pool is a zeppelin's engine, the part such a turret aims at first.</summary>
+        public bool HullEngine { get; set; }
+
         /// <summary>Whether the pool survives at exactly zero HP and dies only below it. The
         /// original's zeppelin gasbag and record-cannon handlers use this rule
         /// (docs/formats/mission-entities.md "Part damage"). Every other pool dies at zero.</summary>

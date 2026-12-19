@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 
@@ -1395,10 +1396,22 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    // The class, the hull's livery and paint job, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
     private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
     {
         w.WriteStartObject("zeppelin");
+        w.WriteString("class", zeppelin.Class);
+        w.WriteString("livery", zeppelin.Livery);
+        if (zeppelin.Paint is { } paint)
+        {
+            w.WriteString("paint", paint);
+        }
+
+        if (zeppelin.Wires)
+        {
+            w.WriteBoolean("wires", true);
+        }
+
         w.WriteStartObject("levels");
         foreach (var module in Enum.GetValues<ZeppelinModule>())
         {
@@ -1427,9 +1440,30 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
-    // A module the levels omit stays at level 1.
+    // A module the levels omit stays at level 1. A class the file omits or no shipped class file names reads as the start's,
+    // as a held event the table lacks reads as none.
     private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
     {
+        if (z.TryGetProperty("class", out var cls) && cls.GetString() is { } name && ZeppelinCatalogue.Shipped.Classes.ContainsKey(name))
+        {
+            zeppelin.Class = name;
+        }
+
+        // A livery the file omits or the table lacks reads as the gang's own.
+        if (z.TryGetProperty("livery", out var livery) && livery.GetString() is { } id)
+        {
+            _ = zeppelin.PickLivery(id);
+        }
+
+        // A paint job the file omits, or the class no longer lists for the livery, reads as the livery's default.
+        if (z.TryGetProperty("paint", out var paint) && paint.GetString() is { } job)
+        {
+            _ = zeppelin.PickPaint(job);
+        }
+
+        // Wires the file omits are not fitted.
+        zeppelin.Wires = z.TryGetProperty("wires", out var wires) && wires.ValueKind == JsonValueKind.True;
+
         if (z.TryGetProperty("levels", out var levels))
         {
             foreach (var level in levels.EnumerateObject())

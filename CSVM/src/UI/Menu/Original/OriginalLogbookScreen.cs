@@ -507,9 +507,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
-        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting.
-        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away";
-        if ((away || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's.
+        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery";
+        if ((away || hull || livery || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
         {
             var state = _career.Current!;
             if (away)
@@ -520,7 +520,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
 
             OpenTab(6);
-            string cells = CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
+            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
             _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
             _host.FocusKey(cells);
             return true;

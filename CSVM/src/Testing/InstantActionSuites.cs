@@ -663,7 +663,7 @@ internal static class InstantActionSuites
                     : name.Equals("cargobay", System.StringComparison.OrdinalIgnoreCase) ? resolvedBay : null,
                 nets, ctx.PlaneName,
                 (_, _, _, _) => { freshSpawns++; return default(LaunchedVehicle); },
-                (_, _) => 1, (_, _) => { });
+                (_, _, _) => 1, (_, _) => { });
             ctx.Same(1, gens.LiveCount, $"the generator is live");
 
             int launchWave = 0;

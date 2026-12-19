@@ -443,6 +443,11 @@ public enum NetWorldEvent : ushort
     /// <summary>A co-op exhibition's danger zones flown on the host, sent when one more is. The argument is a bit each, by the
     /// zone's place in the mission's <c>dzones</c> list.</summary>
     CareerZones = 15,
+
+    /// <summary>A host generated hull's own animation started for a reason a guest cannot derive, a crane's swing or its
+    /// cargo bay doors. The subject is the zeppelin's placement index. The argument's bit 0 is a backward play, and the
+    /// bits above it the animation's index in <c>ModelAnimations.Names</c>.</summary>
+    ZeppelinAnimation = 16,
 }
 
 /// <summary>Why a pilot died, the original's own cause word

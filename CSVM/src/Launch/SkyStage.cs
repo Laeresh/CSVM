@@ -100,6 +100,8 @@ internal sealed class SkyStage
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
     {
+        if (_spec.World.ZeppelinLab)
+            ShowDefaultSky();
         if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             return;
@@ -131,6 +133,14 @@ internal sealed class SkyStage
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, BiomeSky.NoMistGround);
+        if (_spec.World.ZeppelinLab)
+        {
+            ShowDefaultSky();
+            return;
+        }
+        // The Environment outlives its session, and a zone apply writes its colour into a panorama alone.
+        if (GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is ProceduralSkyMaterial)
+            _env.Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial() };
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
@@ -182,6 +192,13 @@ internal sealed class SkyStage
         int n = Math.Min(source.GetChildCount(), copy.GetChildCount());
         for (int i = 0; i < n; i++)
             CopyInstanceShaderParams(source.GetChild(i), copy.GetChild(i));
+    }
+
+    // The zeppelin lab's sky: Godot's own, under the launcher's default daylight. No chapter weather dims a hull there.
+    private void ShowDefaultSky()
+    {
+        if (_env != null)
+            _env.Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() };
     }
 
     // The rig UsesWorldFlare picks for the mode that stands now.

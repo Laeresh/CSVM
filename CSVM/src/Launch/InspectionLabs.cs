@@ -542,6 +542,20 @@ internal sealed class InspectionLabs
         Log.Info("ui", $"sound lab ready (Shift+F9), save {target.Path ?? $"off, {target.OffReason}"}");
     }
 
+    /// <summary>The zeppelin lab (Shift+F7) over the hull <c>--zeppelin-lab</c> stood on the empty stage, the world's
+    /// first of <paramref name="zeppelins"/>, and over no other session. With no hull it still opens, to pick another.</summary>
+    public void BuildZeppelinLab(BuildState state, IReadOnlyList<PlayerRig> rigs, ZeppelinRuntime? zeppelins, Action restart)
+    {
+        if (!_in.Spec.World.ZeppelinLab || state.WorldRuntime is not { } world || rigs.Count == 0 || rigs[0] is not { Controller: { } plane, Camera: { } camera })
+            return;
+        string? node = zeppelins?.NodeAt(0);
+        var hull = node == null ? null : world.FindNodes(node).FirstOrDefault();
+        var lab = new ZeppelinLab(world, hull, OppositionStage.LabZeppelin(_in.Spec.World), plane, camera, restart, zeppelins) { Script = _in.Spec.Labs.DebugZeppelinLab };
+        _in.WorldRoot.AddChild(lab);
+        state.What += " + zeppelin lab (Shift+F7)";
+        Log.Info("ui", $"zeppelin lab ready (Shift+F7): {node ?? "no hull"}, hooks [{string.Join(", ", lab.Hooks.Select(h => h.Kind))}], {lab.Animations.Count} animation(s), {lab.Parts.Count} part(s)");
+    }
+
     /// <summary>The weapon lab in flight, bound to player 1's held aircraft inside a real chapter
     /// world. ⚠ Keep it firing through the session's own fully-wired ProjectilePool. A scene-less
     /// pool is the parked-plane probe's, which never reaches here.</summary>

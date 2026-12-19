@@ -635,7 +635,13 @@ guest's, and every other machine takes its copy out of the world or back. The ho
 guest only these words, and only for the guest's own seat. Code 14, a remake rule, is a host
 zeppelin's broadside cannon starting its deploy or retract (the subject the zeppelin's placement
 index, the argument the cannon's index in its broadside, the value 1 for a deploy and 0 for a
-retract); a guest plays it on its copy with its own broadside disengaged.
+retract); a guest plays it on its copy with its own broadside disengaged. Code 16, a remake rule, is a host
+generated hull's own animation starting for a reason a guest cannot derive, a crane's swing or its cargo bay doors
+(`ZeppelinHooks`): the subject the zeppelin's placement index, the argument's bit 0 a backward play and the bits above
+it the animation's index among the hull's animations in ordinal order of their names, the value unused. Both ends
+build the hull from one model file, so the index names one animation on both; a guest plays it on its sim clock. Code
+14 keeps its layout, so an original hull's cannon moves go out as before. A build that predates code 16 drops it in
+its receive switch without a log line.
 
 Code 3 goes out at once for a stage change or a kill. A hit that lowers a pool without either is
 held and sent on the seat stream's next tick, one sample per pool however many hits landed, because

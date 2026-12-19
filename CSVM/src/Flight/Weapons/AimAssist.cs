@@ -548,7 +548,8 @@ public sealed class AimCandidateSet
             {
                 continue;
             }
-            AddStructure(inst.Centre, inst.Team ?? AimAssist.NeutralTeam, live: true, inst);
+            // A zeppelin's part moves with its hull, and the gun leads it.
+            Structures.Add(Make(inst.Centre, inst.Velocity, inst.Team ?? AimAssist.NeutralTeam, live: true, inst, AimAssist.NoConeOverride));
         }
     }
 

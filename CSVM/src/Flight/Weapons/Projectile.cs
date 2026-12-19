@@ -66,7 +66,7 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
     /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
     /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
-    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon without <c>DAMAGES_ZEPPELIN</c> cannot
+    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
     /// hurt a gasbag); null gates nothing.</summary>
     public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
 

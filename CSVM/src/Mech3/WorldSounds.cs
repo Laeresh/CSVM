@@ -180,13 +180,33 @@ public sealed partial class WorldSounds : Node3D
         return null;
     }
 
-    /// <summary>
-    /// Creates the emitter for a sound-definition name, or null when the name is unknown to
-    /// sounds.json or its WAV cannot be loaded. Idempotent per caller-held handle: the caller keys
-    /// emitters by (name, anchor) and only calls this once per key, because the data re-asserts its
-    /// SOUND_NODE on every loop iteration the way PUFFER_STATE does.
-    /// </summary>
-    public object? Create(string name)
+    /// <summary>Makes a sound the repository ships, an MP3 at a <c>res://</c> path, playable under <paramref name="name"/> with
+    /// <paramref name="like"/>'s definition: its bus, range, level and 3D flag. False, logged once, when the file or that
+    /// definition is missing. Later calls answer from the cache.</summary>
+    public bool AddShipped(string name, string path, string like)
+    {
+        if (_streams.TryGetValue(name, out var known))
+        {
+            return known != null;
+        }
+
+        var stream = _defs.TryGetValue(like, out var def) && FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path) } : null;
+        _streams[name] = stream;
+        if (stream == null)
+        {
+            Log.Info("sound", $"sound: '{name}' stays silent, {path} or the definition '{like}' is missing");
+            return false;
+        }
+
+        _defs[name] = def!;
+        return true;
+    }
+
+    /// <summary>The emitter for a sound-definition name, or null when the name is unknown to sounds.json
+    /// or its WAV cannot be loaded. Call it once per key: the caller keys emitters by (name, anchor),
+    /// as the data re-asserts its SOUND_NODE on every loop iteration. With <paramref name="loop"/> a
+    /// definition that is not LOOPED repeats as if it were.</summary>
+    public object? Create(string name, bool loop = false)
     {
         if (!_defs.TryGetValue(name, out var def))
             return null;
@@ -202,6 +222,8 @@ public sealed partial class WorldSounds : Node3D
         }
         if (stream == null)
             return null;
+        if (loop && stream is AudioStreamWav { LoopMode: AudioStreamWav.LoopModeEnum.Disabled } once)
+            stream = Repeated(name, once);
 
         // ⚠ Do not restore an engine attenuation model or a MaxDistance; Tick drives the level from
         // SoundFalloff. Godot measures from the emitter and fades linearly to nothing at
@@ -219,7 +241,7 @@ public sealed partial class WorldSounds : Node3D
         {
             Name = name,
             Player = player,
-            Looped = def.Looped,
+            Looped = def.Looped || loop,
             Positional = def.Is3D,
             RangeMin = def.RangeMin,
             RangeMax = def.RangeMax,
@@ -406,12 +428,13 @@ public sealed partial class WorldSounds : Node3D
         }
     }
 
-    /// <summary>The definition each live one-shot plays and whether its stream loops, for a suite.</summary>
-    internal IEnumerable<(string Name, bool Loops)> OneShotSounds()
+    /// <summary>The definition each live one-shot plays, whether its stream loops, the node it was fired at and
+    /// its player, for a suite.</summary>
+    internal IEnumerable<(string Name, bool Loops, Node3D? Host, AudioStreamPlayer3D Player)> OneShotSounds()
     {
         foreach (var shot in _oneShots)
         {
-            yield return (shot.Name, shot.Player.Stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled });
+            yield return (shot.Name, shot.Player.Stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled }, shot.Host, shot.Player);
         }
     }
 
@@ -513,6 +536,7 @@ public sealed partial class WorldSounds : Node3D
         var shot = new OneShot
         {
             Name = resolved,
+            Host = host,
             Player = player,
             Positional = def.Is3D,
             RangeMin = def.RangeMin,
@@ -559,6 +583,21 @@ public sealed partial class WorldSounds : Node3D
         return copy;
     }
 
+    // An unlooped stream repeated, the copy PlayedOnce makes the other way. SoundArchive sets the loop
+    // points on every stream, so the copy loops the whole clip.
+    private AudioStream Repeated(string name, AudioStreamWav once)
+    {
+        string key = name + " looped";
+        if (_streams.TryGetValue(key, out var looped) && looped != null)
+        {
+            return looped;
+        }
+        var copy = (AudioStreamWav)once.Duplicate();
+        copy.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+        _streams[key] = copy;
+        return copy;
+    }
+
     private int PrewarmOne(string name)
     {
         if (_streams.ContainsKey(name) || !_defs.TryGetValue(name, out var def))
@@ -599,6 +638,7 @@ public sealed partial class WorldSounds : Node3D
     private sealed class OneShot
     {
         public string Name = "";
+        public Node3D? Host;      // the AT_NODE it was fired at, for a suite
         public AudioStreamPlayer3D Player = null!;
         public float Age;
         public bool Positional;   // the 3D flag: without it no distance term applies
