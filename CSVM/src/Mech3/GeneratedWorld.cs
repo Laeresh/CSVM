@@ -1275,12 +1275,7 @@ public static class GeneratedWorld
                         .Append(Ring).Append(v => Ring(v) + YardEdgeMetres);
                     // No point of a piece lies farther from its middle than its farthest corner, and the ring's field changes no faster than distance.
                     bool Reaches(int[] p) => Middle(mesh, p) is var m && Ring(m) + p.Max(c => mesh.Vertices[c].DistanceTo(m)) > -YardEdgeMetres;
-                    var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
-                    foreach (var line in lines)
-                    {
-                        cut = cut.SelectMany(p => (Reaches(p.Piece) ? CutBy(mesh, p.Piece, line) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
-                    }
-                    pieces = cut.Select(p => (p.Piece, Ring(Middle(mesh, p.Piece)) > 0f ? palette.Waste : p.Material, p.Ground)).ToList();
+                    pieces = CutAlong(mesh, pieces, corners, lines, Reaches).Select(p => (p.Piece, Ring(Middle(mesh, p.Piece)) > 0f ? palette.Waste : p.Material, p.Ground)).ToList();
                 }
                 // A street lamp's ground is cut to a fine grid about it. The faithful point light is read at vertices alone, so
                 // a lamp lights a pool only where corners stand inside its reach. Cut before the outline and the lot's field are
@@ -1290,13 +1285,9 @@ public static class GeneratedWorld
                 {
                     bool Lit(int[] q) => q.Max(c => mesh.Vertices[c].X) > lamp.X - LampCutReach && q.Min(c => mesh.Vertices[c].X) < lamp.X + LampCutReach
                         && q.Max(c => mesh.Vertices[c].Z) > lamp.Y - LampCutReach && q.Min(c => mesh.Vertices[c].Z) < lamp.Y + LampCutReach;
-                    var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                     int span = (int)(LampCutReach / LampCell);
-                    foreach (var line in Enumerable.Range(-span, (2 * span) + 1).SelectMany(k => new Func<Vector3, float>[] { v => v.X - lamp.X - (k * LampCell), v => v.Z - lamp.Y - (k * LampCell) }))
-                    {
-                        cut = cut.SelectMany(p => Lit(p.Piece) ? CutBy(mesh, p.Piece, line).Select(q => (Piece: q, p.Material, p.Ground)) : new[] { p }).ToList();
-                    }
-                    pieces = cut;
+                    var lines = Enumerable.Range(-span, (2 * span) + 1).SelectMany(k => new Func<Vector3, float>[] { v => v.X - lamp.X - (k * LampCell), v => v.Z - lamp.Y - (k * LampCell) });
+                    pieces = CutAlong(mesh, pieces, corners, lines, Lit);
                 }
                 // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
                 bool runIn = palette.Fields != null && t.RunIn(qx, qz) != null;
@@ -1311,12 +1302,7 @@ public static class GeneratedWorld
                     lines = outline ? lines.Append(v => t.YardField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres) : lines;
                     lines = runIn ? lines.Append(v => t.RunInField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres) : lines;
                     lines = runIn && t.Drought ? lines.Append(v => t.QuadScour(v.X, v.Z, qx, qz)) : lines;
-                    var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
-                    foreach (var line in lines)
-                    {
-                        cut = cut.SelectMany(p => CutBy(mesh, p.Piece, line).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
-                    }
-                    pieces = cut.Select(p => Middle(mesh, p.Piece) is var m && t.YardField(m.X, m.Z, qx, qz) > 0f ? (p.Piece, yard, p.Ground)
+                    pieces = CutAlong(mesh, pieces, corners, lines).Select(p => Middle(mesh, p.Piece) is var m && t.YardField(m.X, m.Z, qx, qz) > 0f ? (p.Piece, yard, p.Ground)
                         : runIn && t.RunsIn(m.X, m.Z, qx, qz) ? (p.Piece, t.Drought && t.QuadScour(m.X, m.Z, qx, qz) >= 0f ? palette.Scoured : palette.Fields![(int)lotField], ground)
                         : (p.Piece, p.Material, p.Ground)).ToList();
                 }
@@ -1534,7 +1520,7 @@ public static class GeneratedWorld
                                 AddFade(poly, mesh, palette.ScrubEdge, c => ramps[c][1], fade);
                             }
                         }
-                        if (outline && yardEdge >= 0 && pieceMaterial != yard && piece.Max(c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz)) > 0.01f - YardEdgeMetres)
+                        if (outline && yardEdge >= 0 && pieceMaterial != yard && piece.Max(c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz)) > CutSlack - YardEdgeMetres)
                         {
                             // Over the natural edges and under the tracks, which run along a yard's side; a piece past its reach takes none.
                             AddFade(poly, mesh, yardEdge, c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz), YardEdgeMetres);
@@ -1619,8 +1605,8 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
-    // The z sign of the diagonal a fade's u runs along, the one across the values' climb on the piece's largest fan
-    // triangle. A cut repeats a corner lying on its line; read flat, the first triangle kept x + z on any edge: stripes.
+    // The z sign of the diagonal a fade's u runs along, the one across the values' climb. It reads the piece's largest fan
+    // triangle, since a cut repeats a corner lying on its line and a smaller triangle can be degenerate.
     private static float AcrossSign(GameZMesh mesh, IReadOnlyList<int> piece, IReadOnlyList<float> values)
     {
         Vector3 a = mesh.Vertices[piece[0]];
@@ -1980,6 +1966,19 @@ public static class GeneratedWorld
             : new[] { Split(mesh, piece, value), Split(mesh, piece, v => -value(v)) }.Where(p => p.Length >= 3);
     }
 
+    // Pieces cut along each line in turn, a quad still whole split into its triangles first. A piece `reaches` turns
+    // away stays whole.
+    private static List<(int[] Piece, int Material, Ground Ground)> CutAlong(GameZMesh mesh, IEnumerable<(int[] Piece, int Material, Ground Ground)> pieces, int[] corners,
+        IEnumerable<Func<Vector3, float>> lines, Func<int[], bool>? reaches = null)
+    {
+        var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+        foreach (var line in lines)
+        {
+            cut = cut.SelectMany(p => (reaches == null || reaches(p.Piece) ? CutBy(mesh, p.Piece, line) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+        }
+        return cut;
+    }
+
     // Whether a piece's face tilts more than about 40 degrees from level.
     private static bool Steep(GameZMesh mesh, int[] piece)
     {
@@ -2303,8 +2302,8 @@ public static class GeneratedWorld
     private static float FromSide(Vector3 v, Vector3 origin, int dx, int dz) =>
         dx > 0 ? origin.X + MeshMetres - v.X : dx < 0 ? v.X - origin.X : dz > 0 ? origin.Z + MeshMetres - v.Z : v.Z - origin.Z;
 
-    // The track picture's v at signed metres across its line, its middle at 0.5.
-    private static float TrackV(float across) => Math.Clamp(0.5f + (across / TrackMetresAcross), 0f, 1f);
+    // A track or junction picture's v (or u) at signed metres across its line, its middle at 0.5, `span` metres wide.
+    private static float TrackV(float across, float span) => Math.Clamp(0.5f + (across / span), 0f, 1f);
 
     // The corners of a quad where two tracked sides meet, each a worn junction, by the far side it lies on in x and z.
     private static IEnumerable<(bool Sx, bool Sz)> Junctions(Grid t, int qx, int qz) =>
@@ -2320,7 +2319,7 @@ public static class GeneratedWorld
             return;
         }
         float sign = dx + dz > 0 ? -1f : 1f;
-        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k]))).ToList();
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k], TrackMetresAcross))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
@@ -2336,7 +2335,7 @@ public static class GeneratedWorld
             Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
         if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
         {
-            var uv = poly.VertexIndices.Select(c => lane.Lane(At(c))).Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across))).ToList();
+            var uv = poly.VertexIndices.Select(c => lane.Lane(At(c))).Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, TrackMetresAcross))).ToList();
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.PlotTrack, UvCoords = uv });
         }
         // Within the fringe of an open side, not of any side: a piece by a tracked side would take a far side's fringe opaque.
@@ -2394,8 +2393,7 @@ public static class GeneratedWorld
                 continue;
             }
             var uv = poly.VertexIndices.Select(c => new Vector2(
-                Math.Clamp(0.5f + ((mesh.Vertices[c].X - corner.X) / JunctionMetres), 0f, 1f),
-                Math.Clamp(0.5f + ((mesh.Vertices[c].Z - corner.Y) / JunctionMetres), 0f, 1f))).ToList();
+                TrackV(mesh.Vertices[c].X - corner.X, JunctionMetres), TrackV(mesh.Vertices[c].Z - corner.Y, JunctionMetres))).ToList();
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
         }
     }
@@ -3081,13 +3079,11 @@ public static class GeneratedWorld
                 {
                     foreach (var (qx, qz) in heap.Quads(this))
                     {
-                        _heaps ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
-                        _heaps[(qz * _quads) + qx] = _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on.Append(heap).ToArray() : new[] { heap };
+                        AddHeap(ref _heaps, (qz * _quads) + qx, heap);
                     }
                     foreach (var (qx, qz) in heap.Quads(this, HeapRingMetres))
                     {
-                        _rings ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
-                        _rings[(qz * _quads) + qx] = _rings.TryGetValue((qz * _quads) + qx, out var on) ? on.Append(heap).ToArray() : new[] { heap };
+                        AddHeap(ref _rings, (qz * _quads) + qx, heap);
                     }
                 }
             }
@@ -3812,11 +3808,11 @@ public static class GeneratedWorld
         }
 
         /// <summary>The spoil heaps whose foot reaches into mesh quad (qx, qz), null on a quad no heap reaches.</summary>
-        internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => _heaps != null && _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
+        internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => HeapsIn(_heaps, (qz * _quads) + qx);
 
         /// <summary>The spoil heaps whose waste and its frayed edge (<see cref="HeapRingMetres"/>) reach into mesh quad (qx, qz),
         /// null on a quad none reaches.</summary>
-        internal GeneratedCoalTowns.Heap[]? RingsOn(int qx, int qz) => _rings != null && _rings.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
+        internal GeneratedCoalTowns.Heap[]? RingsOn(int qx, int qz) => HeapsIn(_rings, (qz * _quads) + qx);
 
         /// <summary>Whether a built portal reshapes mesh quad (qx, qz), which then draws by the finer cut.</summary>
         internal bool PortalAt(int qx, int qz) => _portalQuads != null && _portalQuads.Contains((qz * _quads) + qx);
@@ -4228,6 +4224,15 @@ public static class GeneratedWorld
             float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
             return new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * MeshMetres);
         }
+
+        // Files a heap under mesh quad `quad`, the map made on the first.
+        private static void AddHeap(ref Dictionary<int, GeneratedCoalTowns.Heap[]>? map, int quad, GeneratedCoalTowns.Heap heap)
+        {
+            map ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
+            map[quad] = map.TryGetValue(quad, out var on) ? on.Append(heap).ToArray() : new[] { heap };
+        }
+
+        private static GeneratedCoalTowns.Heap[]? HeapsIn(Dictionary<int, GeneratedCoalTowns.Heap[]>? map, int quad) => map != null && map.TryGetValue(quad, out var on) ? on : null;
 
         /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
         /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share

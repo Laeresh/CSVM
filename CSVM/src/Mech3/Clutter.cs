@@ -156,8 +156,8 @@ public sealed class ClutterBuilder
     // The hand-built city tiles (CityGround.HandBuilt), read once at the first building with a hull.
     private List<Vector3>? _handBuilt;
 
-    // The buildings that look for a hull (CityOf) once the city is first drawn: each kind, its export, and how many
-    // further meshes follow it. Original never draws the city, so a session there reads no hull.
+    // The buildings that look for a hull (CityOf) when the city is first drawn (CityModels.On). Each holds its kind,
+    // its export, and how many further meshes follow it.
     private List<(Kind Kind, int Export, int Parts)>? _cityLater;
 
     // The built world FollowActivation bound, whose node switches the ground bakes prune by.

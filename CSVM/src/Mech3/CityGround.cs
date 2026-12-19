@@ -250,8 +250,8 @@ public sealed class CityGround
         return ground;
     }
 
-    /// <summary>Reads the floor images into the arrays the world materials already hold, once. Original never draws the
-    /// floor, so a session reads them when the city is first drawn. An unreadable file or one of another size takes a
+    /// <summary>Reads the floor images into the arrays the world materials already hold, once, when the city is first
+    /// drawn (<see cref="CityModels.On"/>). An unreadable file or one of another size takes a
     /// transparent layer, which keeps the paint, so every layer stays where the meshes' UV2 points.</summary>
     public void Fill()
     {

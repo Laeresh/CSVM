@@ -126,8 +126,8 @@ public sealed class CityDressing
     internal CityGround Floor => _ground;
 
     /// <summary>The dressing of <paramref name="chapter"/> over <paramref name="ground"/>, null with no ground, or with
-    /// no model while the city is drawn. Nothing is placed yet. Original never draws the city, so no model is read until
-    /// it is drawn. <paramref name="textures"/> lends the facade the chapter's posters.</summary>
+    /// no model while the city is drawn. Nothing is placed yet, and no model is read until the city is drawn
+    /// (<see cref="CityModels.On"/>). <paramref name="textures"/> lends the facade the chapter's posters.</summary>
     public static CityDressing? Create(GameZ gamez, CityGround? ground, string chapter, Func<string, Image?>? textures)
     {
         if (ground == null)

@@ -136,7 +136,9 @@ public static class CityModels
     private static readonly Dictionary<string, Task<byte[]>> ReadsAhead = new(StringComparer.OrdinalIgnoreCase);
     private static string _root = ShippedRoot;
 
-    /// <summary>Whether the city is drawn: Rich vegetation under Enhanced, and a 3D Scenery word other than Off.</summary>
+    /// <summary>Whether the city is drawn: Rich vegetation under Enhanced, and a 3D Scenery word other than Off. Original
+    /// never draws the city, so a session under it reads none of the city. The hulls, dressing models and floor images
+    /// are read the first time this holds, at world build or on a live switch.</summary>
     public static bool On => VegetationQualitySetting.RichOn && VegetationModels.On;
 
     /// <summary>Gets or sets the folder <see cref="For"/> reads, <see cref="ShippedRoot"/> outside a suite. A suite's
