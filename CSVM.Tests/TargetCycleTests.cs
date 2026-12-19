@@ -243,6 +243,28 @@ public class TargetCycleTests
         }
     }
 
+    /// <summary>Inside the 15° cone the decoded rule takes the nearer target, the angle ranking the
+    /// one on the nose. Neither reaches past the cone.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCrosshairPickRanksByRangeOrByAngle(bool byAngle)
+    {
+        var offNose = new object();
+        var onNose = new object();
+        var outsideCone = new object();
+        var scan = new AimCandidateSet();
+        scan.AddVehicle(new Vector3(50f, 0f, -300f), Vector3.Zero, Hostile, live: true, offNose);  // 9.5°, 304 m
+        scan.AddVehicle(new Vector3(0f, 0f, -900f), Vector3.Zero, Hostile, live: true, onNose);
+        scan.AddVehicle(new Vector3(60f, 0f, -60f), Vector3.Zero, Hostile, live: true, outsideCone);
+        var sel = new TargetSelection();
+        sel.Rebuild(scan, null, AimAssist.PlayerTeam, null, Vector3.Zero, Basis.Identity, null, null);
+
+        Assert.True(sel.NearestCrosshairs(Vector3.Zero, Basis.Identity, byAngle));
+        sel.Resolve(Vector3.Zero, Basis.Identity);
+        Assert.Same(byAngle ? onNose : offNose, sel.Current!.Value.Source);
+    }
+
     private static List<object> Sources(IReadOnlyList<TargetRef> cycle)
     {
         var into = new List<object>(cycle.Count);
