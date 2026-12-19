@@ -24,7 +24,7 @@
 param(
     [string[]]$Pairs = @(),
     [string[]]$Hulls = @(),
-    [int]$RangeM = 1500,
+    [int]$RangeM = 500,
     [int]$CapS = 300,
     [int]$TimeoutSec = 600,
     [string]$OutDir = ""

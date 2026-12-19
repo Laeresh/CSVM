@@ -400,8 +400,8 @@ internal sealed class OppositionStage
     }
 
     /// <summary><c>--zeppelin-duel=</c>'s two hulls for <see cref="BuildZeppelins"/>, the first on the player's team, the second on the
-    /// enemy's, each the other's broadside target. They fly level at P1's height on parallel courses in opposite directions,
-    /// the range apart, each starting the range short of abeam. Each runs on the range past abeam, turns back and passes again. Null where the launch asks for no duel or a hull cannot be built.</summary>
+    /// enemy's, each the other's broadside target. They fly level at P1's height on opposite parallel courses,
+    /// the range apart, each starting the range (at least a turn's width) short of abeam. Each runs as far past, turns back and passes again. Null where the launch asks for no duel or a hull cannot be built.</summary>
     public IReadOnlyList<CareerHull>? DuelHulls(BuildState state, IReadOnlyList<PlayerRig> rigs, TextureArchive? decals)
     {
         if (_in.Spec.World.ZeppelinDuel is not { } duel || _in.World is not { } world || rigs.Count == 0 || rigs[0].Controller is not { } lead)
@@ -440,9 +440,10 @@ internal sealed class OppositionStage
                 return null;
             }
 
-            // The first flies along the course, the second back along it on the far line.
+            // The first flies along the course, the second back along it on the far line. Each runs at least a turn's width past abeam.
+            float run = Mathf.Max(duel.RangeM, DuelTurnM);
             var dir = i == 0 ? course : -course;
-            var start = middle + (ahead * (i * duel.RangeM)) - (dir * duel.RangeM);
+            var start = middle + (ahead * (i * duel.RangeM)) - (dir * run);
             var def = (own ?? ZeppelinRigger.Record(classes[names[i]], borrowed!)) with
             {
                 Node = nodes[i],
@@ -461,8 +462,8 @@ internal sealed class OppositionStage
             {
                 Id = 1000 + i,
                 Name = def.Net,
-                // A loop run past abeam by the range, both turning back to the same side, so every pass is the range apart.
-                Nodes = new[] { start, start + (dir * 2f * duel.RangeM), start + (dir * 2f * duel.RangeM) - (ahead * DuelTurnM), start - (ahead * DuelTurnM) }
+                // A loop run past abeam, both turning back to the same side, so every pass is the range apart.
+                Nodes = new[] { start, start + (dir * 2f * run), start + (dir * 2f * run) - (ahead * DuelTurnM), start - (ahead * DuelTurnM) }
                     .Select(at => new AiNetNode(at, Array.Empty<float>())).ToArray(),
                 Edges = new[] { (0, 1), (1, 2), (2, 3), (3, 0) },
                 Volumes = AiVolumeSet.None,

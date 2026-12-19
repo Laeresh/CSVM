@@ -128,8 +128,8 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// (<see cref="WorldSpec.OriginalZeppelins"/>). They pass broadside <c>RangeM</c> apart, and the sim stops after <c>CapS</c>.</summary>
 public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM, float CapS)
 {
-    /// <summary>The broadside distance between the two parallel courses, metres.</summary>
-    public const float DefaultRangeM = 1500f;
+    /// <summary>The broadside distance between the two parallel courses, metres: inside a class gun turret's 500 m detection range.</summary>
+    public const float DefaultRangeM = 500f;
 
     /// <summary>The sim seconds a duel runs before it is a draw.</summary>
     public const float DefaultCapS = 300f;
