@@ -95,7 +95,8 @@
     "scree_per_ha": 20, "rock_per_ha": 10, "scrub_per_ha": 0, "sand_per_ha": 0.5, "max_slope": 0.7,
     "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 2
   },
-  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0, "road_colour": [0.86, 0.81, 0.69], "yard_colour": [0.6, 0.6, 0.58] },
+  "tumbleweeds": { "count": 8, "folder": "PLAINS", "model": "tumbleweed" },
+  "map": { "sea_colour": [0.18, 0.30, 0.34], "shallow_colour": [0.18, 0.30, 0.34], "bed_shade": 0, "road_colour": [0.86, 0.81, 0.69], "yard_colour": [0.6, 0.6, 0.58] },
   "pads": {
     "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
@@ -166,6 +167,6 @@
     "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
     "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
   },
-  "sky": { "states": [] },
+  "sky": { "states": [{ "name": "day", "time": "day" }, { "name": "dawn", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }] },
   "sortie": { "battery": null, "dump": {} }
 }

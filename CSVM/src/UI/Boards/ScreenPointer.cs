@@ -4,11 +4,11 @@ using Godot;
 namespace CSVM.UI.Boards;
 
 /// <summary>
-/// The one pointer every polled reader takes: the desktop mouse, or the theater screen's laser
-/// pointer while one stands in for it (<see cref="TheaterPointer"/>). A stereo root lays its 2D out
-/// at the eye's size, where the desktop cursor cannot reach. So the readers that poll a position
-/// rather than take mouse events read here, and event readers get the laser's clicks as pushed mouse
-/// events. Module entry: docs/architecture/UI.md.
+/// The one pointer every polled reader takes: the desktop mouse, or the theater screen's pointer
+/// while one stands in for it. That is <see cref="TheaterPointer"/>'s laser or the held mouse's
+/// virtual cursor. A stereo root lays its 2D out at the eye's size, where the desktop cursor cannot reach.
+/// So the readers that poll a position rather than take mouse events read here, and event readers get
+/// mouse events at the same point. Module entry: docs/architecture/UI.md.
 /// ⚠ With no override set every read is the desktop mouse's, call for call, so flat play reads
 /// exactly what it read before.
 /// </summary>

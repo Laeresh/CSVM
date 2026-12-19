@@ -81,7 +81,7 @@ key and its order, skipping comments as the read does, and refusing a file it ca
 ## src/Effects/ZoneLighting.cs
 One weather zone's Enhanced lighting tune: sun and ambient energy multipliers in place of the
 conversion factors, sun, ambient and sky tints over the decoded colours, a bearing offset, the AgX
-exposure and white, the Post-processing grade, a cloud tint, and the shadow softness, distance, biases, splits, fade start and strength.
+exposure and white, the Post-processing grade, a cloud tint, a gain on the unshaded vegetation's light (`vegetation_light`), and the shadow softness, distance, biases, splits, fade start and strength.
 Five fields read only under an option: `god_rays` and `fog_far` (Volumetric Clouds), `ambient_floor`, `self_lit_emission` and `sdfgi_energy` (Global Illumination), saved in the matching `clouds` or `gi` layer of `LightingTable.cs` and never another (`Field.Layer`).
 The defaults are the untuned Enhanced look, which `Launch/EnhancedLook.cs` and `Session/World/WeatherRig.cs` read.
 Its field table drives the lighting lab's sliders and the file's keys. `LightingDebug` beside it is
@@ -233,7 +233,7 @@ uncollapsed colours, the cloud-cover whiteout band, wind, and precipitation, wit
 zone against them. `ResolveZone` picks the flown zone by name, falling back to the one zone whose
 horizon subtree carries meshes where the requested one is empty and this mission also fogs it;
 `CameraWeatherState` and `ZoneForState` are the per-frame camera zone `WeatherRig.Tick` publishes;
-`SetMoonlit` flags or clears every zone of a moonlit mission (`Session/World/LightingTable.cs`). Schema: [../formats/weather.md](../formats/weather.md); runtime: [../org/weather.md](../org/weather.md).
+`SetMoonlit` flags or clears every zone of a moonlit mission (`Session/World/LightingTable.cs`), and `SetNight` marks every zone night or day by the time of a generated biome's own sky, which `WeatherRig.IsNightZone` then reads in place of the fog colour and the moonlit flag. Schema: [../formats/weather.md](../formats/weather.md); runtime: [../org/weather.md](../org/weather.md).
 
 ## src/Effects/ViewerSet.cs
 The "what do the cameras see" registry, session-owned and bound once after the rigs are built, so

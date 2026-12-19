@@ -134,6 +134,30 @@ internal static class NetCustomPlaneSuites
         return def;
     }
 
+    // The host's second seat's custom plane: a fourth airframe, nitro and its own decals.
+    internal static CustomPlaneDef HostSecondPlane()
+    {
+        var def = new CustomPlaneDef
+        {
+            Name = "Host Hornet",
+            Airframe = 8,
+            Engine = 3,
+            ArmourNose = 4,
+            ArmourRightWing = 2,
+            LeftHardpoints = 1,
+            RightHardpoints = 2,
+            PaintPattern = 7,
+            NoseDecal = 9,
+            TailDecal = 10,
+            WingDecal = 11,
+        };
+        def.Guns[0] = new GunChoice(3, true);
+        def.Guns[1] = new GunChoice(2, false);
+        def.Guns[2] = new GunChoice(null, false);
+        def.Guns[3] = new GunChoice(null, false);
+        return def;
+    }
+
     // The rules alone, over two doors: each option refuses what the original's Ready check refuses.
     private static void FolderFit(TestContext ctx)
     {
@@ -345,30 +369,6 @@ internal static class NetCustomPlaneSuites
             guestDoor.Discard();
             hostDoor.Discard();
         }
-    }
-
-    // The host's second seat's custom plane: a fourth airframe, nitro and its own decals.
-    private static CustomPlaneDef HostSecondPlane()
-    {
-        var def = new CustomPlaneDef
-        {
-            Name = "Host Hornet",
-            Airframe = 8,
-            Engine = 3,
-            ArmourNose = 4,
-            ArmourRightWing = 2,
-            LeftHardpoints = 1,
-            RightHardpoints = 2,
-            PaintPattern = 7,
-            NoseDecal = 9,
-            TailDecal = 10,
-            WingDecal = 11,
-        };
-        def.Guns[0] = new GunChoice(3, true);
-        def.Guns[1] = new GunChoice(2, false);
-        def.Guns[2] = new GunChoice(null, false);
-        def.Guns[3] = new GunChoice(null, false);
-        return def;
     }
 
     // Host and guest each flying two seats, every seat on a custom plane of its own. The rules gate

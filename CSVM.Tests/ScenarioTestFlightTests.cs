@@ -53,6 +53,21 @@ public class ScenarioTestFlightTests
     }
 
     [Fact]
+    public void ABiomeScenario_FliesItsTime_AndAChapterOrAMissingSkyItsDay()
+    {
+        var night = Seated("appalachia", null) with { Seed = 3, Time = BiomeProfile.SkyTime.Night };
+        Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Night, ScenarioTestFlight.SpecOf(Cli(), night, new[] { "Warhawk" }, null, out _)!.World.SkyTime);
+        Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Day, ScenarioTestFlight.SpecOf(Cli(), night with { Time = BiomeProfile.SkyTime.Day }, new[] { "Warhawk" }, null, out _)!.World.SkyTime);
+
+        // A biome with no sky of the time flies its day; one with no sky at all flies its chapter's.
+        foreach (string biome in BiomeProfile.Known.Where(b => BiomeProfile.Named(b)!.Sky.Default(BiomeProfile.SkyTime.Night) == null))
+        {
+            var world = ScenarioTestFlight.SpecOf(Cli(), night with { Map = biome }, new[] { "Warhawk" }, null, out _)!.World;
+            Assert.Equal(BiomeProfile.Named(biome)!.Sky.Default(BiomeProfile.SkyTime.Day)?.Time, world.SkyTime);
+        }
+    }
+
+    [Fact]
     public void AWrongSeatCount_OrAnUnknownPlane_IsRefused()
     {
         var scenario = Seated("C1", null, new string?[] { null });

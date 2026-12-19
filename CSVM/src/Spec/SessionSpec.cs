@@ -143,17 +143,16 @@ public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM,
 /// from <c>PilotDeath</c> on.
 /// <c>Shown</c> counts the hidden items the board revealed (<c>CareerState.Reveals</c>); <c>Target</c>, <c>Livery</c> and
 /// <c>Ally</c> are the faction, its paint and its allied gang.
-/// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value, <c>Rebels</c>, the gang seats flown against the gang, and
-/// <see cref="SessionSpec.FromCareer"/> stages <c>Generated</c>, the contract's generated world.
-/// <c>Scenario</c>, <c>ScenarioHash</c>: a board scenario; <c>ScenarioText</c>: a test file; the <c>Zeppelin</c> fields: the
-/// moored hull, <c>ZeppelinClass</c> null for the mooring's own.</summary>
+/// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value and <c>Rebels</c> the gang seats flown against it; <c>Generated</c>
+/// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
+/// scenario, <c>ScenarioText</c> a test flight's file, and the <c>Zeppelin</c> fields the moored hull (class null for the mooring's own).</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
-    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null);
+    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, string? Sky = null);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
@@ -794,8 +793,9 @@ public sealed record SessionSpec
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { World = World.WithMission(chapter, "IA1") };
 
-    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>).</summary>
-    public SessionSpec WithCareerRace(bool secondChances) => this with { World = World.WithCareerRace(secondChances) };
+    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>),
+    /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>).</summary>
+    public SessionSpec WithCareerRace(bool secondChances, string? sky = null) => this with { World = World.WithCareerRace(secondChances, sky) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

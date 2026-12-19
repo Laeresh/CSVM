@@ -169,19 +169,30 @@ public class CareerSmugglingTests
         int Over(Site.CeilingWatch watch, float seconds) => Enumerable.Range(0, (int)MathF.Round(seconds / dt)).Count(_ => watch.Step(true, dt, tunes.SmuggleGrace));
 
         // A plane launched over the ceiling is watched only once it has first flown under it.
-        var watch = new Site.CeilingWatch();
+        var watch = new Site.CeilingWatch(0f);
         Assert.Equal(0, Over(watch, 30f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(0, Over(watch, 2.9f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(0, Over(watch, 2.9f));
 
-        watch = new Site.CeilingWatch();
+        watch = new Site.CeilingWatch(0f);
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(1, Over(watch, 3.1f));
         Assert.Equal(0, Over(watch, 30f));
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         Assert.Equal(1, Over(watch, 3.1f));
+    }
+
+    [Fact]
+    public void TheLaunchGrace_HoldsTheWatch_EvenOncePassedUnderTheCeiling()
+    {
+        var tunes = CareerTunes.Default;
+        const float dt = 1f / 60f;
+        var watch = new Site.CeilingWatch(tunes.SmuggleLaunchGrace);
+        Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
+        int raisedAt = Enumerable.Range(1, 60 * 30).First(_ => watch.Step(true, dt, tunes.SmuggleGrace));
+        Assert.InRange(raisedAt * dt, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace - 0.1f, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace + 0.1f);
     }
 
     [Fact]

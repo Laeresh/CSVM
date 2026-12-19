@@ -35,6 +35,19 @@ public sealed class AiPilot
     /// aim is blended, so a shallow conflict is a nudge.</summary>
     public const float AvoidFullDepth = 0.5f;
 
+    /// <summary>Invented: the predicted miss inside which a pilot breaks off a head-on pass at its own
+    /// quarry, metres. Wingtip clearance for two fighters, far under <see cref="AvoidBubbleM"/>, so the
+    /// pass stays a gun pass.</summary>
+    public const float HeadOnBubbleM = 70f;
+
+    /// <summary>Invented: how long before the predicted pass a rating 0 pilot breaks off, seconds
+    /// (<see cref="HeadOnBreakTimeFor"/>).</summary>
+    public const float HeadOnBreakTimidS = 3f;
+
+    /// <summary>Invented: how long before the predicted pass a rating 9 pilot breaks off, seconds.
+    /// </summary>
+    public const float HeadOnBreakBoldS = 2f;
+
     /// <summary>The range beyond which the host skips a pair unmeasured, metres. Two boosting
     /// aircraft close about 300 m/s, so nothing further out arrives inside the horizon.</summary>
     public const float AvoidReachM = 2300f;
@@ -171,6 +184,12 @@ public sealed class AiPilot
     private const float MergeVerticalBiasM = 0.3f;
     private const float MergeVerticalBiasPerMps = 0.033554047f;
 
+    // The decoded break-off arm (FUN_0041d9f0 at 0x0041ddb8 and 0x0041e17c). The first is the
+    // aim's distance past the player's nose inside a merge. The others limit how steep that aim is.
+    private const float BreakOffAimM = 500f;
+    private const float BreakOffClimbScale = 0.8f;
+    private const float BreakOffClimbCap = 0.18f;
+
     // The stun countdown of a pilot WITHOUT a mode machine, seconds; a pilot with one keeps its
     // stun in the machine's Stunned mode instead (one timer per pilot, never two).
     private float _bareStunRemainingS;
@@ -244,14 +263,74 @@ public sealed class AiPilot
     /// <summary>The decoded aspect test (<c>FUN_0041d9f0</c> at <c>0x0041dd49</c>): whether the
     /// pursuer sits on its victim's own axis, within the pilot's <c>quick_draw_angle</c> of it.
     /// Both cones count, since the original compares the magnitude of the dot against the victim's
-    /// backward axis (docs/org/aiPilot.md); only the reversed arm this port omits ever tells the
-    /// two apart.</summary>
+    /// backward axis (docs/org/aiPilot.md). <see cref="IsOnTail"/> tells the two apart.</summary>
     public static bool IsOnGunAxis(Vector3 toQuarry, Vector3 quarryNose, float quickDrawAngleDeg)
     {
         if (toQuarry.LengthSquared() < 1f || quarryNose.LengthSquared() < 1e-6f)
             return false;
         float cos = toQuarry.Normalized().Dot(quarryNose.Normalized());
         return Mathf.Abs(cos) > Mathf.Cos(Mathf.DegToRad(quickDrawAngleDeg));
+    }
+
+    /// <summary>The tail half of <see cref="IsOnGunAxis"/> (<c>0x0041dd62</c>): the pursuer sits behind
+    /// its victim, within the pilot's <c>quick_draw_angle</c>. It is the one aspect that never takes
+    /// the decoded break-off.</summary>
+    public static bool IsOnTail(Vector3 toQuarry, Vector3 quarryNose, float quickDrawAngleDeg) =>
+        IsOnGunAxis(toQuarry, quarryNose, quickDrawAngleDeg) && toQuarry.Dot(quarryNose) > 0f;
+
+    /// <summary>How long before a predicted head-on pass this rating breaks off, seconds. A bolder
+    /// pilot holds the line longer. ⚠ Remake-only rule: the original's <c>dare_devil</c> feeds the
+    /// danger-zone roll alone (docs/org/aiPilot.md "Remake-only: the late break").</summary>
+    public static float HeadOnBreakTimeFor(float dareDevil) =>
+        Mathf.Lerp(HeadOnBreakTimidS, HeadOnBreakBoldS, Mathf.Clamp(dareDevil / 9f, 0f, 1f));
+
+    /// <summary>One pursuit step's order. The decoded break-off (<paramref name="breakOff"/>) aims ahead
+    /// of the player's nose. Every other step aims at the quarry on its axis, else behind its tail. A
+    /// head-on pass inside <paramref name="breakTimeS"/> then turns away (<see cref="AvoidAim"/>).</summary>
+    public static PursuitOrder OrderFor(Vector3 pos, Vector3 velocity, in PursuitQuarry quarry,
+        float? quickDrawAngleDeg, bool breakOff, float breakTimeS)
+    {
+        var toQuarry = quarry.Position - pos;
+        bool merging = quarry.IsAircraft && IsMerging(toQuarry, velocity, quarry.Velocity);
+        float standoff = AiControlLaw.LeadOffsetFor(quarry.Velocity.Length());
+        PursuitOrder order;
+        if (breakOff)
+        {
+            var ahead = quarry.Nose;
+            ahead.Y = Mathf.Clamp(ahead.Y * BreakOffClimbScale, -BreakOffClimbCap, BreakOffClimbCap);
+            ahead = ahead.Normalized();
+            var aim = quarry.Position + (ahead * standoff);
+            if (merging)
+            {
+                aim.X = quarry.Position.X + (ahead.X * BreakOffAimM);
+                aim.Z = quarry.Position.Z + (ahead.Z * BreakOffAimM);
+            }
+            order = new(aim, merging ? ahead * MergeSpeedMps : quarry.Velocity, GunLead: false, BreaksOff: true);
+        }
+        else
+        {
+            bool onAxis = !quarry.IsAircraft
+                || (quickDrawAngleDeg is { } cone && IsOnGunAxis(toQuarry, quarry.Nose, cone));
+            // ⚠ Behind, not ahead. The escort law and the break-off negate this offset, pursue does not.
+            var aim = onAxis ? quarry.Position : quarry.Position - (quarry.Nose * standoff);
+            var aimVelocity = quarry.Velocity;
+            if (merging)
+            {
+                var u = toQuarry.Normalized();
+                aimVelocity = u * MergeSpeedMps;
+                aim.Y += new Vector2(u.X, u.Z).Length() * MergeVerticalBias(velocity.Length());
+            }
+            order = new(aim, aimVelocity, onAxis, BreaksOff: false);
+        }
+
+        if (!quarry.IsAircraft || !IsFlownAt(toQuarry, quarry.Velocity))
+            return order;
+        var closure = quarry.Velocity - velocity;
+        float closing = -toQuarry.Dot(closure);
+        if (closing <= 0f || closing > breakTimeS * closure.LengthSquared())
+            return order;
+        var away = AvoidAim(order.Aim, pos, velocity, quarry.Position, quarry.Velocity, HeadOnBubbleM);
+        return away == order.Aim ? order : order with { Aim = away, AimVelocity = Vector3.Zero, GunLead = false };
     }
 
     /// <summary>The decoded avoid-crash aim point, both laws' own: the aeroplane's position with
@@ -305,12 +384,19 @@ public sealed class AiPilot
     {
         float range = toQuarry.Length();
         float ownSpeed = ownVelocity.Length();
-        float quarrySpeed = quarryVelocity.Length();
-        if (range >= MergeRangeM || range < 1e-3f || ownSpeed < 1e-3f || quarrySpeed < 1e-3f)
+        if (range >= MergeRangeM || range < 1e-3f || ownSpeed < 1e-3f)
             return false;
         var u = toQuarry / range;
         return ownVelocity.Dot(u) > MergeClosureFraction * ownSpeed
-            && quarryVelocity.Dot(u) < -MergeClosureFraction * quarrySpeed;
+            && IsFlownAt(toQuarry, quarryVelocity);
+    }
+
+    /// <summary>The quarry's half of <see cref="IsMerging"/>: it flies at the pursuer, within
+    /// <see cref="MergeClosureFraction"/> of its speed along the line of sight, at any range.</summary>
+    public static bool IsFlownAt(Vector3 toQuarry, Vector3 quarryVelocity)
+    {
+        float scale = toQuarry.Length() * quarryVelocity.Length();
+        return scale > 1e-3f && quarryVelocity.Dot(toQuarry) < -MergeClosureFraction * scale;
     }
 
     /// <summary>The merge's vertical aim bias per unit of the line of sight's horizontal
@@ -646,12 +732,9 @@ public sealed class AiPilot
         return to.LengthSquared() >= 2f * radius * Mathf.Abs(track.Normalized().Cross(to));
     }
 
-    // Pursuit: aim at the decoded lead offset ahead of the victim's facing, flown on the engaged
-    // table; on the victim's own axis (IsOnGunAxis) aim at it directly and let the law solve the
-    // firing problem. A turret or structure has no axis, so the original takes that arm for it
-    // every frame: the aim point is the part itself, with the gun lead on, and the merge rule
-    // never arms (FUN_0041d9f0's TargetVehicle cast). A merge (IsMerging) replaces the aim
-    // velocity with a flat MergeSpeedMps along the line of sight (docs/org/aiPilot.md).
+    // Pursuit, flown on the engaged table, or the decoded break-off in front of a human quarry, flown
+    // on the cruise table. The break-off is a pursue still, so the guns stay live through it.
+    // ⚠ Keep TryTake the last term: it claims the player's one break-off for this step.
     private FlightInput FlyPursuit(FlightModel model, float dt, in PursuitQuarry quarry)
     {
         var toQuarry = quarry.Position - model.Position;
@@ -659,22 +742,15 @@ public sealed class AiPilot
             TargetHeadingDeg = HeadingDegOf(toQuarry);
         TargetAltitude = quarry.Position.Y;
 
-        var nose = quarry.Nose;
-        var vel = quarry.Velocity;
-        bool onAxis = !quarry.IsAircraft
-            || (Gunner is { } g && IsOnGunAxis(toQuarry, nose, g.QuickDrawAngleDeg));
-        var aim = onAxis
-            ? quarry.Position
-            : quarry.Position + (nose * AiControlLaw.LeadOffsetFor(vel.Length()));
-        var aimVelocity = vel;
-        if (quarry.IsAircraft && IsMerging(toQuarry, model.VelocityDir * model.Speed, vel))
-        {
-            var u = toQuarry.Normalized();
-            aimVelocity = u * MergeSpeedMps;
-            aim.Y += new Vector2(u.X, u.Z).Length() * MergeVerticalBias(model.Speed);
-        }
-        return Fly(model, dt, aim, aimVelocity, AiLawParams.Engaged, engaged: true, gunLead: onAxis,
-            roundLeadSpeed: quarry.IsGasbag ? TorpedoLeadSpeed : null);
+        float? cone = Gunner?.QuickDrawAngleDeg;
+        bool breakOff = Machine is { AssistEnabled: true, Baits: true, Evading: false }
+            && cone is { } held && !IsOnTail(toQuarry, quarry.Nose, held)
+            && quarry.BreakOffTurn?.TryTake(this) == true;
+        var order = OrderFor(model.Position, model.VelocityDir * model.Speed, quarry, cone, breakOff,
+            Machine?.HeadOnBreakTimeS ?? AiModeMachine.DefaultHeadOnBreakTimeS);
+        return Fly(model, dt, order.Aim, order.AimVelocity,
+            order.BreaksOff ? AiLawParams.Cruise : AiLawParams.Engaged, engaged: !order.BreaksOff,
+            gunLead: order.GunLead, roundLeadSpeed: quarry.IsGasbag ? TorpedoLeadSpeed : null);
     }
 
     // The climb-out both laws share: 1000 m above the aeroplane itself, on the emergency arm, with

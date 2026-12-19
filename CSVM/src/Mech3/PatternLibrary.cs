@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Utils;
@@ -68,6 +69,52 @@ public sealed class PaintBitmap
                 }
         }
         return bm;
+    }
+
+    /// <summary>The bitmap as a `.BM` file, which <see cref="Load"/> reads back to the same planes. Without an overlay it
+    /// gets an empty one, as every shipped file holds all ten bytes a texel.</summary>
+    public byte[] ToBytes()
+    {
+        if (Width is < 1 or > ushort.MaxValue || Height is < 1 or > ushort.MaxValue)
+            throw new InvalidDataException($"a .BM holds no {Width}x{Height} texels");
+        int n = Width * Height;
+        var d = new byte[4 + (10 * n)];
+        // Height first, and the rows stay bottom-up.
+        BinaryPrimitives.WriteUInt16LittleEndian(d, (ushort)Height);
+        BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(2), (ushort)Width);
+        Shading.CopyTo(d, 4);
+        Slot1.CopyTo(d, 4 + (3 * n));
+        Slot2.CopyTo(d, 4 + (4 * n));
+        Slot3.CopyTo(d, 4 + (5 * n));
+        Overlay?.CopyTo(d, 4 + (6 * n));
+        return d;
+    }
+
+    /// <summary>The index of a texel counted from the top left. ⚠ The rows here run bottom-up.</summary>
+    public int At(int x, int y) => ((Height - 1 - y) * Width) + x;
+
+    /// <summary>The colour a texel has on the plane under three paint colours, by the arithmetic of
+    /// <c>docs/formats/paint.md</c>. ⚠ The three apply in turn and never as one sum: an
+    /// unmasked texel must keep the shading map.</summary>
+    internal (byte R, byte G, byte B) Tinted(int at, byte[][] colors)
+    {
+        int r = Shading[at * 3], g = Shading[(at * 3) + 1], b = Shading[(at * 3) + 2];
+        for (int k = 0; k < 3; k++)
+        {
+            int m = (k == 0 ? Slot1 : k == 1 ? Slot2 : Slot3)[at];
+            r = PlanePainter.Tint(r, m, colors[k][0]);
+            g = PlanePainter.Tint(g, m, colors[k][1]);
+            b = PlanePainter.Tint(b, m, colors[k][2]);
+        }
+
+        if (HasOverlay && Overlay![(at * 4) + 3] is var a and > 0)
+        {
+            r = PlanePainter.Over(r, Overlay[at * 4], a);
+            g = PlanePainter.Over(g, Overlay[(at * 4) + 1], a);
+            b = PlanePainter.Over(b, Overlay[(at * 4) + 2], a);
+        }
+
+        return ((byte)r, (byte)g, (byte)b);
     }
 }
 
@@ -174,12 +221,17 @@ public sealed class PatternLibrary
     public PaintBitmap? Skin(string pattern, string skinName)
     {
         var key = (pattern, skinName);
-        if (_cache.TryGetValue(key, out var cached))
-            return cached;
-        PaintBitmap? bm = null;
-        if (_patterns.TryGetValue(pattern, out var skins) && skins.TryGetValue(skinName, out var path))
-            bm = PaintBitmap.Load(_rof.Read(path));
-        _cache[key] = bm;
-        return bm;
+
+        // A received paint job's skins are composed on another thread while planes are built on this one.
+        lock (_cache)
+        {
+            if (_cache.TryGetValue(key, out var cached))
+                return cached;
+            PaintBitmap? bm = null;
+            if (_patterns.TryGetValue(pattern, out var skins) && skins.TryGetValue(skinName, out var path))
+                bm = PaintBitmap.Load(_rof.Read(path));
+            _cache[key] = bm;
+            return bm;
+        }
     }
 }

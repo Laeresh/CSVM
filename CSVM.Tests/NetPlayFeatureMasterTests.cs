@@ -263,6 +263,7 @@ public class NetPlayFeatureMasterTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void ACoopBandWaitsForTheCodeThenShowsItInPlaceOfTheAddressAndTheAddressWithItsReasonWithout()
     {
         const string stable = "2001:db8::7";

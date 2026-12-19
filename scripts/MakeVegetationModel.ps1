@@ -17,7 +17,10 @@
 # turret into .scratch/zeppelin_flak/. -PaintOnly (cargo_hull and zeppelin) draws the canvas lines and paint masks
 # again off the model file, with no bake. -Species hinge_box writes the model-animation test fixture. All but farm_town
 # and hinge_box read the Poly Haven photos named in its MATERIALS.md.
+# -Panes runs farm_town, coal_town or farms for the lit windows alone: each lit model's
+# <model>.panes.json, with no texture, bake or model file written and no photos read.
 # -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
+# -Folder cockpit_models -Species instruments writes the cockpit compass and horizon (COCKPIT lines).
 #
 # Pure ASCII on purpose (CLAUDE.md): PowerShell 5.1 mangles a BOM-less non-ASCII script.
 #
@@ -35,7 +38,8 @@ param(
     [string]$Fins,
     [switch]$Flak,
     [switch]$PaintOnly,
-    [ValidateSet('vegetation_models', 'city_models', 'generated_models', 'ordnance_models')][string]$Folder = 'vegetation_models',
+    [switch]$Panes,
+    [ValidateSet('vegetation_models', 'city_models', 'generated_models', 'ordnance_models', 'cockpit_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -57,7 +61,8 @@ $scratch = Join-Path $root '.scratch\vegetation'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 $pyArgs = @('--data-root', $dataRoot)
 if ($Chapter) { $pyArgs += @('--chapter', $Chapter) }
-if (-not $NoRender) { $pyArgs += @('--render', $scratch) }
+if ($Panes) { $pyArgs += '--panes' }
+elseif (-not $NoRender) { $pyArgs += @('--render', $scratch) }
 if ($Class) { $pyArgs += @('--class', $Class) }
 if ($Fins) { $pyArgs += @('--fins', $Fins) }
 if ($Flak) { $pyArgs += @('--flak') }
@@ -68,7 +73,7 @@ $log = Join-Path $scratch "$Species$(if ($Class) { "_$([IO.Path]::GetFileNameWit
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ZEPPELIN|HINGE_BOX|ORDNANCE) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|FARM_TOWN|COAL_TOWN|FARMS|SETPIECES|SORTIE|CARGO_HULL|ZEPPELIN|HINGE_BOX|ORDNANCE|COCKPIT) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

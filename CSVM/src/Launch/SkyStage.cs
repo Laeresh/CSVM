@@ -91,6 +91,11 @@ internal sealed class SkyStage
     /// calibrated screen rig.</summary>
     public static bool UsesWorldFlare(bool stereo, bool enhanced, bool screenAsked) => stereo || (enhanced && !screenAsked);
 
+    /// <summary>TUNE: the share of the sun's decoded flare and wash drawn under a sky of <paramref name="time"/>, null for a
+    /// chapter. A biome's dusk and dawn suns stand low in view, and the full wash would bleach every look toward them.</summary>
+    public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
+        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
+
     /// <summary>Follow a live graphics-mode switch. When the mode now asks for the other flare rig,
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
@@ -199,14 +204,17 @@ internal sealed class SkyStage
     // The rig UsesWorldFlare picks for the mode that stands now.
     private void BuildFlare()
     {
+        // A biome's night dome has a moon and no sun node, which the rigs would log as a gate disagreement.
+        if (_spec.World.SkyTime == Mech3.BiomeProfile.SkyTime.Night)
+            return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime) };
             WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec.Look);
+            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime) };
             Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }

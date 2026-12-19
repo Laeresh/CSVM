@@ -122,8 +122,11 @@ internal static class CargoHull
         var job = owner == null ? ((string Mask, string? Name)?)null : PaintJob(cls, owner, node ?? cls.Name, paint, seeded);
 
         // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
-        if (_kit == null || _owner != (cls.Name, owner?.Id, job?.Mask, worn))
-            (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, owner?.Id, job?.Mask, worn));
+        // Its colours too: the paint editor can repaint a faction between two sorties.
+        string? wears = owner == null ? null : Livery(owner, HangarPaintTables.Default) is { } livery
+            ? $"{owner.Id} {string.Join(' ', livery.Colours)} {livery.Logo}" : owner.Id;
+        if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
+            (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
         if (_kit?.Template(cls.Name) is not { } template
             || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {

@@ -157,6 +157,18 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
 
+        // The remake-only instruments and horizon gauge, New and Horizon while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.InstrumentsKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(InstrumentsSetting.Lookup));
+        Assert.Equal("New", Row(host, OriginalGameOptionsPage.InstrumentsKey).Label);
+        StepX(host, 1);
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.HorizonGaugeKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(HorizonGaugeSetting.Lookup));
+        Assert.Equal("Horizon", Row(host, OriginalGameOptionsPage.HorizonGaugeKey).Label);
+        StepX(host, 1);
+
         // The remake-only spyglass size, 100% while nothing is saved, and a sideways step takes 125%.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.SpyglassScaleKey, host.FocusedKey);
@@ -213,6 +225,8 @@ public class OriginalOptionsTests
         Assert.True(exit.ThrottlePlate);
         Assert.Equal("minimal", exit.HudMode);
         Assert.Equal("sides", exit.HudLayout);
+        Assert.Equal(InstrumentsSetting.Original, exit.Words[InstrumentsSetting.Lookup]);
+        Assert.Equal(HorizonGaugeSetting.HorizonCompass, exit.Words[HorizonGaugeSetting.Lookup]);
         Assert.Equal("125", exit.Words[SpyglassScaleSetting.Lookup]);
         Assert.Equal("125", exit.Words[BracketScaleSetting.Lookup]);
         Assert.False(exit.KeepCameraZoom);
@@ -1118,7 +1132,7 @@ public class OriginalOptionsTests
         Assert.Equal(CSVM.Flight.Hangar.Difficulty.Hardest, host.Module.GameOptions.DifficultyChoice);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
         Assert.False(host.Module.GameOptions.RumbleChoice);
-        // Sixteen option rows, none of them a menu presentation: the command line alone picks one.
+        // The option rows, none of them a menu presentation: the command line alone picks one.
         Assert.Equal(
             new[]
             {
@@ -1126,7 +1140,8 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
-                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
+                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
+                OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
                 OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
@@ -1790,7 +1805,8 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
-                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.SpyglassScaleKey,
+                OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
+                OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
                 OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
@@ -1799,7 +1815,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
             },
             rows.Select(r => r.Key));
-        // Four rows stand in the window at a time, one to a frame, the thirteen below it unseen until it scrolls.
+        // Four rows stand in the window at a time, one to a frame, the rest below it unseen until it scrolls.
         RowsAreClearOfEachOther(host, rows.Where(r => r.Visible).ToArray(), "GAME OPTIONS", 8);
         for (int i = 0; i < 4; i++)
         {

@@ -55,6 +55,11 @@ internal sealed class FlightRosterPolicy
     /// <summary>The guests whose co-op flight scales enemy aircraft hulls
     /// (<see cref="CSVM.Flight.Hangar.Difficulty.CoopGuestFactor"/>), 0 off such a flight.</summary>
     public int CoopGuests { get; init; }
+
+    /// <summary>The share of its airframe's attack range an AI pilot notices a target at
+    /// (<see cref="Career.CareerDirector.SightOf"/>), 1 outside a career night.</summary>
+    public float Sight { get; init; } = 1f;
+
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
     /// off by default, which is the decoded head rule.</summary>
     public bool NearestAfterKill { get; init; }
@@ -140,6 +145,7 @@ internal sealed class FlightRosterPolicy
         AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
         Difficulty = spec.Aircraft.Difficulty,
         CoopGuests = spec.Match.CoopGuests,
+        Sight = Career.CareerDirector.SightOf(spec),
         NearestAfterKill = spec.Aircraft.NearestAfterKill,
         AutoHeadTurn = spec.Placement.AutoHeadTurn,
         AimAssistLevel = spec.Aircraft.AimAssistLevel,

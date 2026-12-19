@@ -567,6 +567,24 @@ public sealed class StuntRace
         EndIfNoRunLeft();
     }
 
+    /// <summary>Whether player <paramref name="index"/> may end the race now: in this race's own final run, never a
+    /// replica's. They need a finished run, and no person <paramref name="isPerson"/> names may be in a run. A bot may
+    /// be, and its unfinished run then counts nothing.</summary>
+    public bool MayEndEarly(int index, Func<int, bool> isPerson) =>
+        !Replicated && Phase == StuntRacePhase.FinalRun && Of(index) is { Finished: true }
+        && !_racers.Exists(r => r.InRun && isPerson(r.Index));
+
+    /// <summary>Ends the race at player <paramref name="index"/>'s call where <see cref="MayEndEarly"/> allows it, the
+    /// places standing as they are. Answers whether it ended.</summary>
+    public bool EndEarly(int index, Func<int, bool> isPerson)
+    {
+        if (!MayEndEarly(index, isPerson))
+            return false;
+        Log.Info("flight", $"stunt race: {Of(index)!.Tag} ends the final run, {_racers.Count(r => r.InRun)} run(s) left unfinished");
+        End();
+        return true;
+    }
+
     /// <summary>A new window over the same field: every pilot's runs cleared and the race back
     /// before its opening, which <see cref="BeginOpening"/> starts again. A pilot who left is not in
     /// it, since nobody joins a race in progress.</summary>

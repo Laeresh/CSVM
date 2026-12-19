@@ -168,6 +168,16 @@ public sealed class TurretDefs
         return defs;
     }
 
+    /// <summary>Multiplies every entry's <c>DETECTION_RANGE</c> by <paramref name="sight"/>, a career night's shorter notice.
+    /// Each session loads its own copy, so the decoded values elsewhere stay as they are.</summary>
+    public void ScaleDetection(float sight)
+    {
+        foreach (var d in _all)
+        {
+            d.DetectionRange *= sight;
+        }
+    }
+
     /// <summary>The carried-turret lookup a host runs: the first entry whose <c>TITLE</c>
     /// matches (a titleless entry matches unconditionally, the engine's own short-circuit).</summary>
     public TurretDef? FindByTitle(string title)

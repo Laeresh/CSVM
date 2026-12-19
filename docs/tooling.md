@@ -63,13 +63,13 @@ Stages, in order, each reported `PASS` / `FAIL` / `SKIP` / `TODO`:
 | `build` | `dotnet build CSVM/CSVM.sln`; its exit code; a compile error, which also stops the run |
 | `units` | `dotnet test --no-build`; the TRX log in `.scratch/testresults/`, never the console summary; any failed test |
 | `engine` | Godot `--run-tests` in windowed processes for the suites that need a renderer or compile their shaders (LOG-8), `-Shards` headless ones and a synthetic one; each shard's JSON report; a failed suite, a missing report, a watchdog timeout (exit 124), a shader text no windowed process compiled |
-| `goldens` | One `--det` Godot per manifest shot (a release-only shot under `-Release` only); the raw-pixel md5 on its `[core] shot pixmd5=…` line, not the PNG bytes (SHOT-6); a hash, frame or size off the manifest |
+| `goldens` | One `--det` Godot per manifest shot (a release-only shot under `-Release` only); the raw-pixel md5 on its `[core] shot pixmd5=…` line, not the PNG bytes (SHOT-6); an undeclared difference from this machine's baseline, a frame or size off the manifest |
 | `perf` | `-Perf` only: `analysis/perf/scenarios.json`; the `[perf]` lines, medianed into `perf-history.jsonl`; nothing, it records only |
 | `hitch` | `-Hitch` only, last: two scripted launches; each launch's `.hitches.jsonl` sidecar; nothing, awareness only |
 
 Switches: **`-Suite <name>[,<name>]`** (exact in-engine suite names), **`-Filter <substring>`**
 (engine suite names), **`-UnitFilter <expr>`** (into `dotnet test --filter`), **`-Shards <n>`**,
-**`-Quick`**, **`-SkipUnits`**, **`-SkipEngine`**, **`-SkipGoldens`**, **`-RegenGoldens`**,
+**`-Quick`**, **`-SkipUnits`**, **`-SkipEngine`**, **`-SkipGoldens`**,
 **`-Release`** (the release-only golden shots too, below), **`-GoldenWorkers <n>`**, **`-Hitch`**, **`-SkipHitch`**, **`-Perf`** (+ `-PerfLabel`,
 `-PerfCompare`, `-PerfFilter`, `-PerfIterations`, `-PerfFrames`), and **`-Graphics
 original|enhanced`** (default `original`, which appends nothing; `enhanced` appends
@@ -203,10 +203,13 @@ need a renderer. A `headlessPhotos` suite passes every check headless and takes 
 the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
 joins the release tier when it costs the gate more than about 4 seconds and a cheaper gate suite
-or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every network suite (`net-`, `enet-`,
-`lan-discovery`, `ctf-towed-banner`) sits in the release tier, and so outside the ci tier, while
-networking is not being changed: their wall-clock timeouts go red under the gate's parallel load.
-A change to networking runs them with `-Release` (or `-Filter net-`). A `-Suite`/`-Filter`
+or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every
+suite that waits on real time sits in the release tier, and so outside the quick and ci tiers: the
+network suites (`net-`, `enet-`, `webrtc-`, `lan-discovery`, `ctf-towed-banner`), the menu suites
+that wait on the UPnP stub's thread, and the paint, music and render-thread suites that wait on a
+background task, file or thread. Their wall-clock waits go red under the gate's parallel load or
+on a slower PC. Unit tests that wait the same way carry `[Trait("Tier", "Release")]`. A change to
+one of those features runs them with `-Release` (or `-Filter net-`, `-Filter paint-`). A `-Suite`/`-Filter`
 selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
@@ -267,15 +270,22 @@ its build and the shard merge proved complete. Read the current field list from 
 **The golden stage is scripted, not an in-engine suite**, because the `--run-tests` harness runs
 every suite inside one `_Ready` call without yielding a frame, so no suite there can photograph
 anything. A mismatch leaves the actual PNG and that shot's log in
-`.scratch/goldens/<shot>.{png,log}`. **`-RegenGoldens`** re-renders every shot and rewrites
-`manifest.json` in place, byte-identically apart from the hash lines that moved; GOLD-1 says when
-that is the right answer.
+`.scratch/goldens/<shot>.{png,log}`.
+
+**A shot is judged against this machine's own render of the code the tree grew from**, never against
+a committed hash, so the stage gives one verdict on any GPU, driver and install language. The
+baseline commit is published main, or a later landing with a green stamp. Its missing shots are built
+and rendered first, in `.claude/worktrees/goldens-base`, and kept under `.git/csvm-goldens/`; one run
+at a time renders a baseline, and another that needs it waits. The first run after main moves
+therefore takes about twice the stage's usual time and can print `over budget`. A shot moves without
+failing the stage when a commit since the baseline names it in a `Goldens: <shot>, <shot>` line. A
+new or redefined shot is printed as `new`, with nothing to judge it by.
+`analysis/goldens/README.md` has the rules; the code is `GoldenBaseCore.ps1`, checked by
+`RunTests.ps1 -SelfTest`.
 
 **A shot marked `"release": true` in the manifest runs only under `-Release`**, the battery before
 a release. Every other run skips it, and its stage line counts the skipped shots ("29 release-only
-shot(s) not run"); `analysis/goldens/README.md` names the set. `-RegenGoldens` without `-Release` re-pins only the shots it
-ran and leaves the release-only pins as they are, so a change that moves one of them is re-pinned
-with `-RegenGoldens -Release`.
+shot(s) not run"); `analysis/goldens/README.md` names the set.
 
 **A shot's `frame` is checked before its hash**, off the capture's own `frame=N clock=<sim|render>`
 field, because a shot that photographed a different moment is a clock regression and reads as
@@ -291,33 +301,34 @@ the fastest worker count that stayed bit-identical on the one machine measured, 
 **`-GoldenWorkers 1`** is the serial reference path.
 
 **A moved Enhanced shot is re-rendered once before it counts.** An Enhanced shot is one whose
-manifest args carry `--graphics=enhanced`. Those shots occasionally move by a pixel or one level
-under conditions no probe has reproduced (`analysis/goldens/README.md`), so the stage re-renders
-each moved one, serially, after the batch. Back on its pin, it prints a `FLAKE` line and the stage
-row reads `FLAKE`, which leaves the exit code at 0. Off its pin again, it is `MOVED` and the stage
-fails. Either way `.scratch/goldens-failures/<stamp>/` keeps both attempts' PNGs and logs, and its
+manifest args carry `--graphics=enhanced`. Those shots occasionally move by a pixel or one level,
+some of them under a GPU held near full load by another program, where Godot's screen-space
+reflections are one such cause (`analysis/goldens/README.md`), so the stage re-renders
+each moved one, serially, after the batch. Back on the baseline, or with both frames at most one
+level off it, it prints a `FLAKE` line and the stage row reads `FLAKE`, which leaves the exit code
+at 0. Otherwise it is `MOVED` and the stage fails. Either way `.scratch/goldens-failures/<stamp>/` keeps the baseline's PNG beside both attempts' PNGs and logs, and its
 `report.txt` holds the frames' diff (pixel count, largest level, bounding box) and the machine as
 read after the batch: gaming mode, the memory ledger's live reservations, the scripted CSVM
 Godots running and, when `nvidia-smi` is on PATH, its process table. A move whose re-render a
-deferral stopped is named in the stage row and in `report.txt`. A Faithful shot's move, and any
-move under `-RegenGoldens`, is never re-rendered. The cause of these moves is unknown; #210 owns
-finding it from the kept frames.
+deferral stopped is named in the stage row and in `report.txt`. A Faithful shot's move, and a
+declared one, is never re-rendered.
 
 **Every goldens run and every golden move is also appended to the goldens ledger**, because the
 `goldens-failures` folder goes with its run tree's `.scratch`. The ledger is
 `goldens-ledger.jsonl` at the root of the main checkout (found through the git common directory,
 so every worktree writes the one file), git-ignored and beside `perf-history.jsonl`, where neither
 `CleanScratch.ps1` nor a worktree removal reaches it; a tree git cannot resolve writes to its own
-root and warns. Every goldens stage outside `-RegenGoldens` writes one `run` line carrying the
+root and warns. Every goldens stage writes one `run` line carrying the
 census once (`run`, `time`, `tree`, `commit`, `judged`, the count of shots the batch judged,
 `broken`, the count that did not render, `gaming`, `memory`, `godots` and `gpu`, the nvidia-smi table), then one `shot` line
-per move naming its `run`: `time`, `tree`, `commit`, `shot`, `verdict`, `pin`, `firstHash` (the
+per move naming its `run`: `time`, `tree`, `commit`, `shot`, `verdict`, `pin` (the baseline's hash), `firstHash` (the
 moved hash), `rerender`, `diff` and its fields `pixels`, `maxLevel` and `box` (`[x0, y0, x1, y1]`),
 and `failures` (the run's `goldens-failures` folder). The verdict of a re-rendered Enhanced shot is
-`flake`, `moved` when the re-render stayed off the pin, or `unrendered` when it timed out or
+`flake`, `moved` when the re-render stayed off the baseline, or `unrendered` when it timed out or
 printed no hash; `deferred` is an Enhanced move whose re-render a deferral stopped, and `red` a
-Faithful move, which is never re-rendered. Those two have no `rerender` and no diff fields, since
-the stage measured no second frame. **A clean run writes its run line too**, so the ledger counts
+Faithful move, which is never re-rendered. Those two have no `rerender`; a
+`red`'s diff is against the baseline, every other one between the two attempts. A declared move is
+not recorded. **A clean run writes its run line too**, so the ledger counts
 the batteries that ran clean against the moves it records, and whether a shot flips more under
 load than the clean runs ran under. The nvidia-smi table is the bulk of a run line (a run line is
 about 0.5 KB without it and 5.7 KB with it), so it is read only for a run that records a move; a
@@ -371,7 +382,7 @@ a ratio (PERF-1, PERF-2), with the reason in the manifest's `notes`.
 
 **Exit-code contract: 1 if any stage FAILED, 0 otherwise, and a skip is not a failure.** A missing
 dependency and `-SkipUnits`/`-SkipEngine` report `SKIP` at 0 with a `not checked:` line, so "the
-data was not there" never reads as "the check held". `-RegenGoldens` reports `REGEN`, never `PASS`.
+data was not there" never reads as "the check held".
 
 **Worktrees.** Extracted data and Godot are both found through `CSVM_DATA_ROOT`, so
 `$env:CSVM_DATA_ROOT = 'Z:\CSVM'; .\scripts\RunTests.ps1` from a worktree behaves identically to the
@@ -835,7 +846,9 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
   stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
-  script) at a broader crown in pale dusty olive on an atlas of its own. Its
+  script) at a broader crown in pale dusty olive on an atlas of its own. `tumbleweed.py` builds
+  `PLAINS/tumbleweed`, a ball of nine off-centre, alpha-blended discs of a straw twig tangle that thins to a faded rim, its pivot at its
+  centre so `GeneratedTumbleweeds` rolls it. Its
   files were written under Blender 5.3 (`-Blender`), as the farm-town models were.
   `yardtree.py` builds C2's six yard trees for the tree cells of the suburb floor, which no card
   meets: `yardtree_broad` (a weeping California pepper tree), `yardtree_oak` (a coast live oak),
@@ -1080,6 +1093,11 @@ contract for the destructible path:
   swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/generated_models/models` checks
   the rule; `analysis/plains-models/montage.py` lays out the review montage.
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+- A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
+  its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
+  models in `farm_town.py`, `farms.py` and `coal_town.py`, and `model_kit.write_panes` cuts them from
+  the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
+  writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
   the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
   `coop_sign`, `ladder.cutout`, then `coop_sign_2` to `_4`) are the last; each name board reads a made-up
@@ -1097,6 +1115,14 @@ its material tiles and its `char` index. `model_bake.py` beside it bakes photo m
 `glidebomb.glb.bin` beside itself (an `ORDNANCE` line). Its nodes are `body` and the two wings,
 `wing_r` and `wing_l`, each wing's node origin on the pivot pin, held open in the file; the game folds
 them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the materials are plain colours.
+
+## Cockpit instruments (`MakeVegetationModel.ps1 -Folder cockpit_models -Species instruments`)
+
+`CSVM/data/cockpit_models/instruments.py` builds CSVM's own cockpit compass and artificial horizon and writes
+`compass.glb.bin` and `horizon.glb.bin` beside itself (`COCKPIT` lines). The housing and the bezel are rendered
+once in Cycles from straight ahead and wear that picture. The compass card and the ball are drawn by the
+script, their letters as strokes, so no typeface ships. Nodes and axes are in the script's header;
+`Mech3/CockpitInstruments.cs` mounts the files.
 
 ## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
 
@@ -1418,12 +1444,12 @@ What runs and how it differs from Windows:
 - **The memory ledger admits on `/proc/meminfo`** and holds its files by the holder's pid
   (`HeldFile.ps1`), but learns no peaks, so every kind stays at its seed. On a 16 GB Deck that
   floor and those seeds run launches one at a time.
-- **The goldens do not match** on any GPU but the one `analysis/goldens/manifest.json` names, so
-  the complete battery, and with it the green stamp a push to main needs, stays the Windows
-  workstation's job, and the pre-push hook refuses every push to `main` from Linux.
-- **Work done on Linux lands through a pull request.** Commit on a branch, push it and open a PR
-  (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from the
-  Windows workstation: fetch, check the branch out in a worktree
+- **The goldens compare with a baseline rendered on the Linux machine itself**, so the complete
+  battery runs there and its PASS writes the green stamp a push to main needs. `System.Drawing` is
+  Windows-only, so a moved shot has no pixel diff and an Enhanced one no one-level allowance.
+- **Work done on Linux can also land through a pull request.** Commit on a branch, push it and open
+  a PR (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from
+  any machine with the game files: fetch, check the branch out in a worktree
   (`git worktree add .claude/worktrees/<branch> <branch>`), run
   `.\scripts\Land.ps1 -Worktree <that path> -Message "Merge <branch>: ..."`, and push `main`;
   GitHub marks the PR merged once `main` holds its commits. Never merge it on GitHub: that puts a
@@ -1550,7 +1576,9 @@ enough free.
 - **Learned estimates.** Every launch admitted by a script records its peak private bytes (read
   from a handle the ledger holds on the process, after it exits or is killed) under its kind in
   `history.json`; the estimate is the highest of the kind's last 20 peaks plus 10 percent, and
-  never below the kind's seed. `engine-shard`, `-Release`'s windowed shard, reads its last 3
+  never below the kind's seed. `probe` and `perf` read the 75th percentile of those peaks instead
+  of the highest, since each lumps light and heavy launches and a short run of heavy ones would
+  otherwise set every launch's reservation. `engine-shard`, `-Release`'s windowed shard, reads its last 3
   peaks alone: it learns once per release, and an older catalog's peak would hold every headless
   shard back. An `engine-*` kind's peak is recorded only from
   the windowed shard or a headless shard of a complete `RunTests.ps1` run under the default
@@ -1684,8 +1712,8 @@ budget, leaving the rest of the machine to the game.
   busy machine against 69 s unthrottled.
 - **Not covered:** `RunGame.ps1` and `RunDev.ps1` (the user plays through them), and `ExportRelease.ps1`.
   `-WaitQuiet` is separate: it waits for scripted Godots whatever the mode.
-- **Goldens that move under the game's GPU load are a determinism defect**, owned by #210; gaming
-  mode reduces contention between test runs and is not a fix for one. How the goldens stage reports
+- **Goldens that move under the game's GPU load are a determinism defect**, chased with a load
+  generator of one's own (`docs/verification.md` GOLD-22); gaming mode reduces contention between test runs and is not a fix for one. How the goldens stage reports
   such a move is in the goldens stage's own paragraph above.
 - **Off Windows** it is a no-op and says so once.
 - `.\GamingMode.ps1 -SelfTest` checks expiry, tunable parsing and the lock across processes

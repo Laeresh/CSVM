@@ -327,7 +327,7 @@ standoff = 106.68                                       when speed <= 20.576 m/s
 
 That is 350 ft rising to 850 ft over 46 to 230 mph. Inside 400 m, an overshoot test compares
 closing speed against 0.8 of own speed and 0.8 of the target's, and either swings the aim point
-500 m off to reposition or biases the aim vertically by up to 0.3 to bleed the overshoot.
+500 m ahead of the player to break off ([aiPilot.md](aiPilot.md#the-break-off-an-attacker-in-front-of-the-player-turns-away)) or biases the aim vertically by up to 0.3 to bleed the overshoot.
 
 ## The evade flag, `obj+0xBA`
 

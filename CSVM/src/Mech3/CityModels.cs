@@ -136,7 +136,9 @@ public static class CityModels
     private static readonly Dictionary<string, Task<byte[]>> ReadsAhead = new(StringComparer.OrdinalIgnoreCase);
     private static string _root = ShippedRoot;
 
-    /// <summary>Whether the city is drawn: Rich vegetation under Enhanced, and a 3D Scenery word other than Off.</summary>
+    /// <summary>Whether the city is drawn: Rich vegetation under Enhanced, and a 3D Scenery word other than Off. Original
+    /// never draws the city, so a session under it reads none of the city. The hulls, dressing models and floor images
+    /// are read the first time this holds, at world build or on a live switch.</summary>
     public static bool On => VegetationQualitySetting.RichOn && VegetationModels.On;
 
     /// <summary>Gets or sets the folder <see cref="For"/> reads, <see cref="ShippedRoot"/> outside a suite. A suite's
@@ -152,6 +154,9 @@ public static class CityModels
             ReadsAhead.Clear();
         }
     }
+
+    /// <summary>The lights a lit window takes, each with its share. The generated worlds' houses take the warm ones.</summary>
+    internal static IReadOnlyList<(Vector3 Rgb, float Share)> WindowLights => Lights;
 
     /// <summary>A building's seed: a 24-bit hash of its stamped point's X and Z bits, an integer a float holds
     /// exactly. The near variant, the far box and the map edge's copies all read it from the stamp's custom data.</summary>

@@ -38,6 +38,8 @@ public readonly record struct AiSpawn(string PlaneName, Vector3 Position, Vector
     int? Difficulty = null, float? InitHealth = null, float? Armor = null,
     // Slot 67: exempts this pilot's skill ratings from the difficulty offset (Flight.Hangar.Difficulty).
     bool Ace = false,
+    // Slot 42, whether the pilot breaks off in front of a human. Null bars an ace and nobody else.
+    bool? Bait = null,
     bool ObjectiveMarker = false, string? ObjectiveTypeLabel = null, string? ObjectiveCategory = null,
     // The block's own def when AiDef is null: the livery is read off it, and a def authoring no
     // paint_pattern flies the shipped skins on any team (docs/org/paint.md).
@@ -291,6 +293,11 @@ public sealed class FlightRoster
             throw;
         }
     }
+
+    /// <summary>Puts each paint job that arrived since the planes were built on its plane, and answers the
+    /// jobs still missing, by seat. ⚠ Only behind the load screen: a repaint holds the frame.</summary>
+    public IReadOnlyList<(int Seat, string Hash)> WearArrivedPaint() =>
+        _players?.WearArrivedPaint() ?? Array.Empty<(int, string)>();
 
     /// <summary>Advances one deferred crash rig by one step, called once a frame by the session
     /// that owns this roster. ⚠ The FIRST call is also what starts the deferral. Aeroplanes built

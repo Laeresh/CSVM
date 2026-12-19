@@ -563,7 +563,7 @@ public sealed partial class LightingLab : Node
                 SetOff(on);
         };
         top.AddChild(_off);
-        _night = new CheckButton { Text = "Night", FocusMode = Control.FocusModeEnum.None, ButtonPressed = _weather.Moonlit };
+        _night = new CheckButton { Text = "Night", FocusMode = Control.FocusModeEnum.None, ButtonPressed = _weather.Moonlit, Disabled = _weather.TimedSky };
         _night.TooltipText = "This mission lit as a moonlit mission: capped sun and ambient, light from the dome's moon, authored fog range, no cloud shadows";
         _night.Toggled += on =>
         {

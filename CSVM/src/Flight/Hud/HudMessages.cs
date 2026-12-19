@@ -121,6 +121,8 @@ public sealed partial class HudMessages : Control
     private static readonly Color FriendlyColor = new(0.55f, 0.78f, 1f);
     private static readonly Color NeutralColor = new(0.9f, 0.9f, 0.9f);
 
+    private static readonly Color WarningColor = new(1f, 0.1f, 0.1f);
+
     private readonly string[] _text = new string[Slots];
     private readonly float[] _life = new float[Slots];
     private readonly Side[] _side = new Side[Slots];
@@ -154,6 +156,20 @@ public sealed partial class HudMessages : Control
 
         /// <summary>Cause 4, a turret owner's kill.</summary>
         Turret,
+    }
+
+    /// <summary>A red line one pitch above the stack, drawn for as long as it is set. Remake-only.</summary>
+    public string? Warning
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                QueueRedraw();
+            }
+        }
     }
 
     /// <summary>Whether a victim counts as an aeroplane, which is what decides between the
@@ -430,6 +446,12 @@ public sealed partial class HudMessages : Control
         }
         var font = GetThemeDefaultFont();
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
+        if (Warning is { Length: > 0 } warning)
+        {
+            _one[0] = warning;
+            MarkerDraw.Lines(this, font, SlotAnchor(Size, -1, s), _one, fontSize, WarningColor, topAnchored: true);
+        }
+
         for (int i = 0; i < Slots; i++)
         {
             if (_life[i] <= 0f || _text[i] is not { Length: > 0 } line)

@@ -365,7 +365,7 @@ internal sealed class GangFlight
             var slot = InstantActionRuntime.WingmanSlotFor(i);
             var pos = slot.Off(lead.WorldPosition, fwd);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
-            var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
+            var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
             // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
             // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
             // built only when one resolves.
@@ -389,7 +389,7 @@ internal sealed class GangFlight
 
             // Instant Action's wingmen and every career enemy fly these. On the airframe's 1200 m return
             // range a freed wingman broke off a live chase.
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null)
             {
                 pilot.Gunner.PrimaryTargetName = "player";
@@ -464,7 +464,7 @@ internal sealed class GangFlight
         if (ai.Pilot is { } pilot)
         {
             pilot.Escort = null;
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null && Rigs.Count > 0 && Rigs[0].Controller is { } captain)
             {
                 pilot.Gunner.PrimaryTargetName = "player";

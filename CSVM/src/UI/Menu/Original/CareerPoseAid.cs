@@ -127,6 +127,35 @@ internal sealed class CareerPoseAid
                 var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
+            case "contracts-dusk":
+            case "contracts-night":
+            case "briefing-dusk":
+            case "briefing-night":
+                // At Bluefield, the first Appalachia offer rolling that time, picked on the board or taken to its briefing.
+                state.Voyage.MoorAt("bluefield");
+                var time = page.EndsWith("night", StringComparison.Ordinal) ? Mech3.BiomeProfile.SkyTime.Night : Mech3.BiomeProfile.SkyTime.Dusk;
+                if (AwaitOffer(state, o => CareerContractsContent.Modifiers(state, o, _career.Weather).Time == time) is { } timed)
+                {
+                    if (page.StartsWith("contracts", StringComparison.Ordinal))
+                    {
+                        _contracts.Pick(timed.Id, Negotiation.None);
+                    }
+                    else
+                    {
+                        state.Jobs.Accept(timed.Id);
+                    }
+                }
+
+                if (page.StartsWith("contracts", StringComparison.Ordinal) || state.Jobs.ActiveContract == null)
+                {
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+                else
+                {
+                    _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                }
+
+                break;
             case var moor when moor.StartsWith(ContractsAt, StringComparison.Ordinal) && CareerPorts.Of(moor[ContractsAt.Length..]) is { } port:
                 // Any port's board. A port flying a biome, or beside one in its region, waits for a generated offer
                 // and picks it, so THE JOB names its place.

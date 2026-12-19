@@ -82,8 +82,12 @@ public sealed class ZeppelinMotion
     /// the zeppelin on its next step. Clamped to [0, <see cref="TotalEngines"/>] on use.</summary>
     public int AliveEngines { get; set; }
 
-    /// <summary>Speed under the current engine loss: <c>sqrt(alive/total) · max_speed</c>.</summary>
-    public float EffectiveMaxSpeed => EngineFactor(AliveEngines, TotalEngines) * Def.MaxSpeed;
+    /// <summary>A crawl in m/s that replaces the engine-scaled maximum, null for a hull under its own power. It holds with
+    /// every engine dead, since a career prize can surrender that way and still has to be flown up to and boarded.</summary>
+    public float? Drift { get; set; }
+
+    /// <summary>Speed under the current engine loss: <c>sqrt(alive/total) · max_speed</c>, or <see cref="Drift"/>.</summary>
+    public float EffectiveMaxSpeed => Drift ?? (EngineFactor(AliveEngines, TotalEngines) * Def.MaxSpeed);
 
     /// <summary>Acceleration under the current engine loss:
     /// <c>(0.8·sqrt(alive/total) + 0.2) · max_accel</c>, a 20 % floor while speed goes to

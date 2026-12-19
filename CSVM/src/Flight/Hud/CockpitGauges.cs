@@ -21,6 +21,9 @@ public sealed class CockpitGauges
     private readonly Needle _gunArrow, _missileArrow;
     private readonly Horizon _horizon;
     private readonly CompassDrum _compass;
+    private readonly Node3D? _ownCompass, _ownHorizon;
+    private readonly CompassDrum _ownCard;
+    private readonly Horizon _ownBall, _ownPointer;
     private readonly List<Belt> _belts;
     private readonly List<DamageZoneSkin> _zones;
     private readonly List<Readout> _readouts;
@@ -46,6 +49,12 @@ public sealed class CockpitGauges
         // some airframes (docs/formats/hud.md), so try the engine's name first and fall back to
         // the data's, the same two-name search pfhorizon needed against horizn/horiz.
         _compass = CompassDrum.Find(gauges, "compass", "comp");
+        // CSVM's own pair stands on the original's nodes, and hides what it stands in for.
+        _ownCompass = FindNamed(gauges, CockpitInstruments.CompassName);
+        _ownHorizon = FindNamed(gauges, CockpitInstruments.HorizonName);
+        _ownCard = CompassDrum.Find(gauges, "card", "card");
+        _ownBall = Horizon.Find(gauges, "ball");
+        _ownPointer = Horizon.Find(gauges, "pointer");
         _lowAltLamp = FindNamed(gauges, "lowalt_on");
         _stallLamp = FindNamed(gauges, "stallwarning_on");
         _nitroDial = FindNamed(gauges, "nitrogauge");
@@ -123,6 +132,17 @@ public sealed class CockpitGauges
         SetIfSwept(_missileArrow, gauges.MissileArrowAngleDeg);
         _horizon.SetAttitude(gauges.HorizonPitchRad, gauges.HorizonRollRad);
         _compass.SetHeadingDeg(gauges.HeadingDeg);
+        if (_ownCompass != null)
+        {
+            CockpitInstruments.Show(_ownCompass, InstrumentsSetting.OwnDrawn);
+        }
+        if (_ownHorizon != null)
+        {
+            CockpitInstruments.Show(_ownHorizon, InstrumentsSetting.OwnDrawn);
+        }
+        _ownCard.SetHeadingDeg(gauges.HeadingDeg);
+        _ownBall.SetAttitude(gauges.HorizonPitchRad, gauges.HorizonRollRad);
+        _ownPointer.SetAttitude(0f, gauges.HorizonRollRad);
         Show(_lowAltLamp, gauges.LowAltLampLit);
         Show(_stallLamp, gauges.StallLampLit);
         // ⚠ Only the Devastator ships nitrogauge active:false, so on every other airframe the dial

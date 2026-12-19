@@ -883,6 +883,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="Advance"/>.</summary>
     internal float Elapsed => _elapsed;
 
+    /// <summary>The name resolver's index size and running row-scan total, for suites that judge counted work.</summary>
+    internal (int Rows, long Scanned) NameIndexWork => (_resolver.RowCount, _resolver.RowsScanned);
+
     /// <summary>How many <see cref="PlayEffectAt"/> calls took a pool slot whose previous instance
     /// was still live, the pool being smaller than the concurrency it met, so those two calls
     /// share one template copy (<see cref="TemplateStage{TNode}.Pooled"/>). Zero
@@ -1580,6 +1583,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             {
                 Advance(clock.Dt);
             }
+            // A paused frame advances nothing, but its lights still answer to the cameras. Photo
+            // mode flies a pane's camera far from where the pause froze the set.
+            if (clock.Halted && clock.Steps == 0)
+            {
+                Light.Tick(0f);
+            }
             return;
         }
         Advance((float)delta);
@@ -2042,6 +2051,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // The one way to reach a node the caller cannot name, which is what an area-selected toggle
     // needs: the verb carries a rectangle and no name at all.
     internal Node3D? FindNodeByIndex(int gamezIndex) => _resolver.ByGamezIndex(gamezIndex);
+
+    // What a compiled pointer binds, the sole indexed copy carrying it included, which FindNodeByIndex leaves out.
+    internal Node3D? ClaimedByIndex(int gamezIndex) => _resolver.ClaimedNode(gamezIndex, string.Empty, null);
 
     // The subtree toggle by gamez node index, which is how the mission script's area verb reaches
     // its selection: it names no node at all. A node the world build never created is skipped,

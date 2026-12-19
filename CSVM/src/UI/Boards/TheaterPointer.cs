@@ -8,12 +8,13 @@ using Godot;
 namespace CSVM.UI.Boards;
 
 /// <summary>
-/// The laser pointer on the theater screen: a ray from one hand controller's aim pose, clicking with
-/// that hand's trigger. It draws as a thin beam with a dot where it meets the screen. Godot controls
-/// and the event readers take its moves and clicks as mouse events pushed into the root at the hit's
-/// layout point. The polled readers take the same point through <see cref="ScreenPointer"/>, which
-/// it overrides while a controller is present. The right hand points first; the other hand's
-/// trigger takes the pointer over without clicking. Module entry: docs/architecture/UI.md.
+/// The pointer on the theater screen: a laser from one hand controller's aim pose. It clicks with that
+/// hand's trigger and is drawn as a thin beam with a dot on the screen. Godot controls and the event
+/// readers take its moves and clicks as mouse events pushed into the root at the hit's layout point.
+/// The polled readers take the same point through <see cref="ScreenPointer"/>, which it overrides.
+/// The right hand points first; the other hand's trigger takes the pointer over without clicking.
+/// With no controller the held desktop mouse moves a virtual cursor over the same layout, drawn as
+/// the dot alone (docs/architecture/UI.md).
 /// </summary>
 public sealed partial class TheaterPointer : Node3D
 {
@@ -51,6 +52,12 @@ public sealed partial class TheaterPointer : Node3D
     private bool _swallow;
     private bool _otherWasDown;
     private bool _live;
+    private Func<bool, bool>? _holdMouse;
+
+    // The mouse's virtual cursor in the root's layout, null until the first hold centres it. It
+    // outlives a hold, so a board opened again finds the cursor where it was left.
+    private Vector2? _cursor;
+    private bool _mouse;
 
     /// <summary>The hand the pointer casts from.</summary>
     public XrHand Hand { get; private set; } = XrHand.Right;
@@ -69,9 +76,12 @@ public sealed partial class TheaterPointer : Node3D
     /// <summary>Builds the pointer over <paramref name="theater"/>, pushing its events into
     /// <paramref name="root"/>. The XR origin's pose comes from <paramref name="origin"/>; with
     /// <paramref name="eyeFeed"/> the beam is placed from the eye feed, as the screen is. The hands are
-    /// <paramref name="hands"/>, else <see cref="XrControllers.Live"/>. The caller adds the node.</summary>
+    /// <paramref name="hands"/>, else <see cref="XrControllers.Live"/>. The
+    /// caller adds the node. <paramref name="holdMouse"/> is told each frame whether the screen wants the
+    /// desktop mouse, and answers whether it is held.</summary>
     public static TheaterPointer Build(
-        Viewport root, TheaterScreen theater, Func<Transform3D> origin, bool eyeFeed, XrControllers? hands = null)
+        Viewport root, TheaterScreen theater, Func<Transform3D> origin, bool eyeFeed, XrControllers? hands = null,
+        Func<bool, bool>? holdMouse = null)
     {
         var pointer = new TheaterPointer
         {
@@ -82,8 +92,10 @@ public sealed partial class TheaterPointer : Node3D
             _origin = origin ?? throw new ArgumentNullException(nameof(origin)),
             _eyeFeed = eyeFeed,
             _hands = hands ?? XrControllers.Live,
+            _holdMouse = holdMouse,
         };
-        pointer._reading = () => pointer.At is { } at ? (at, pointer._held && !pointer._swallow) : null;
+        pointer._reading = () => pointer._mouse && pointer._cursor is { } cursor ? (cursor, Input.IsMouseButtonPressed(MouseButton.Left))
+            : pointer.At is { } at ? (at, pointer._held && !pointer._swallow) : null;
         pointer._beam = Geometry("pointer_beam", new BoxMesh { Size = Vector3.One }, BeamTint, 0.6f, eyeFeed);
         pointer._dot = Geometry("pointer_dot", new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 12, Rings = 6 }, DotTint, 1f, eyeFeed);
         pointer.AddChild(pointer._beam);
@@ -91,8 +103,23 @@ public sealed partial class TheaterPointer : Node3D
         return pointer;
     }
 
+    public override void _EnterTree()
+    {
+        if (_holdMouse != null && _root is Window window)
+        {
+            window.WindowInput += OnWindowInput;
+        }
+    }
+
     public override void _ExitTree()
     {
+        if (_holdMouse != null && _root is Window window)
+        {
+            window.WindowInput -= OnWindowInput;
+        }
+
+        _mouse = false;
+        _holdMouse?.Invoke(false);
         LetGo();
         if (ScreenPointer.Override == _reading)
         {
@@ -107,11 +134,18 @@ public sealed partial class TheaterPointer : Node3D
     public void Step()
     {
         bool present = _hands.Present(XrHand.Left) || _hands.Present(XrHand.Right);
-        Stand(present);
+        _mouse = _holdMouse?.Invoke(!present && _theater.BoardShown) ?? false;
+        Stand(present || _mouse);
         if (!present)
         {
             HideBeam();
             Move(null, false);
+            if (_mouse)
+            {
+                _cursor = Confined(_cursor ?? (_theater.LayoutSize * 0.5f));
+                DrawDot(_theater.PointAt(_cursor.Value / _theater.LayoutSize));
+            }
+
             return;
         }
 
@@ -191,27 +225,50 @@ public sealed partial class TheaterPointer : Node3D
         }
         """;
 
-    // The override stands only while a controller is there. A headset with no controllers keeps the
-    // desktop mouse exactly as the theater screen alone left it.
-    private void Stand(bool present)
+    // The override stands only while a controller is there or the mouse is held. Otherwise the
+    // desktop mouse reads exactly as the theater screen alone left it.
+    private void Stand(bool stands)
     {
-        if (present == _live)
+        if (stands == _live)
         {
             return;
         }
 
-        _live = present;
-        if (present && ScreenPointer.Override == null)
+        _live = stands;
+        if (stands && ScreenPointer.Override == null)
         {
             ScreenPointer.Override = _reading;
         }
-        else if (!present && ScreenPointer.Override == _reading)
+        else if (!stands && ScreenPointer.Override == _reading)
         {
             ScreenPointer.Override = null;
         }
 
-        Log.Debug("ui", $"theater pointer: {(present ? $"controllers present, pointing with the {Hand.ToString().ToLowerInvariant()} hand" : "no controllers, the desktop mouse points")}");
+        Log.Debug("ui", $"theater pointer: {(_mouse ? "the held mouse points" : stands ? $"controllers present, pointing with the {Hand.ToString().ToLowerInvariant()} hand" : "stands for nothing")}");
     }
+
+    // A captured mouse reports one fixed position, so its travel moves the cursor and every mouse
+    // event is moved onto it. ⚠ Keep this on WindowInput, which runs before the root takes the event
+    // and which the load gate does not stop. Hover, controls and _Input then all see the one point.
+    private void OnWindowInput(InputEvent @event)
+    {
+        if (!_mouse || @event is not InputEventMouse mouse)
+        {
+            return;
+        }
+
+        var at = _cursor ?? (_theater.LayoutSize * 0.5f);
+        if (mouse is InputEventMouseMotion motion)
+        {
+            at = Confined(at + motion.ScreenRelative);
+        }
+
+        _cursor = at;
+        mouse.Position = mouse.GlobalPosition = _root.GetFinalTransform() * at;
+    }
+
+    // Inside the last pixel, since a control at the layout's edge does not hold the edge itself.
+    private Vector2 Confined(Vector2 at) => at.Clamp(Vector2.Zero, (_theater.LayoutSize - Vector2.One).Max(Vector2.Zero));
 
     // The pointer goes to the other hand on a fresh pull of its trigger while it may switch, or when
     // its own hand leaves. With no screen up a trigger is the flight's alone, so that pull switches
@@ -307,10 +364,18 @@ public sealed partial class TheaterPointer : Node3D
         var frame = _eyeFeed ? new Transform3D(origin.Basis, Vector3.Zero) : origin;
         _beam.GlobalTransform = frame * new Transform3D(new Basis(side * BeamWidthM, top * BeamWidthM, dir * length), from + (along * 0.5f));
         _beam.Visible = true;
-        _dot.Visible = hit;
+        _dot.Visible = false;
         if (hit)
         {
-            _dot.GlobalTransform = frame * new Transform3D(Basis.Identity.Scaled(Vector3.One * DotM), to + new Vector3(0f, 0f, DotLiftM));
+            DrawDot(to);
         }
+    }
+
+    private void DrawDot(Vector3 at)
+    {
+        var origin = _origin();
+        var frame = _eyeFeed ? new Transform3D(origin.Basis, Vector3.Zero) : origin;
+        _dot.GlobalTransform = frame * new Transform3D(Basis.Identity.Scaled(Vector3.One * DotM), at + new Vector3(0f, 0f, DotLiftM));
+        _dot.Visible = true;
     }
 }

@@ -283,6 +283,9 @@ public sealed class WorldSession
         s.Forest = GeneratedForest.Create(gamez);
         if (s.Forest != null)
             root.AddChild(s.Forest);
+        // A generated world's tumbleweeds, render-side, where its profile rolls any.
+        if (GeneratedTumbleweeds.Create(gamez) is { } tumbleweeds)
+            root.AddChild(tumbleweeds);
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);

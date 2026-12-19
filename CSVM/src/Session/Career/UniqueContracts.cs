@@ -14,7 +14,7 @@ namespace CSVM.Session.Career;
 /// Each is offered until taken, and taken once, its seed on <see cref="Stream"/> keyed by the
 /// preset, so no board draw moves. The preset's type picks the job (<see cref="JobOf"/>) and its waves are the enemies
 /// (<see cref="Fly"/>). A stunt preset is an <see cref="JobType.Exhibition"/> over the world's danger zones (<see cref="WithZones"/>).
-/// With no preset left, the board offers the world's scenarios the same way (<see cref="ScenarioAt"/>), paid by the career, never the file.
+/// With no preset left, the board draws one of the world's scenarios on some days (<see cref="ScenarioAt"/>), paid by the career, never the file.
 /// </summary>
 public static class UniqueContracts
 {
@@ -29,6 +29,9 @@ public static class UniqueContracts
 
     /// <summary>A scenario offer's id is this less <see cref="KeyOf"/> its id: below every rescue's, and fixed per scenario.</summary>
     public const int ScenarioIdBase = -2_000_000;
+
+    /// <summary>The dice stream deciding whether a board's empty unique place draws a scenario, and which, keyed by the day.</summary>
+    public const string ScenarioRollStream = "board-scenario-roll";
 
     /// <summary>The job a <paramref name="preset"/> flies: an ace duel, a squadron's patrol, a zeppelin assault or a stunt exhibition.</summary>
     public static JobType JobOf(InstantActionPreset preset) => (preset ?? throw new ArgumentNullException(nameof(preset))).MissionType switch
@@ -65,17 +68,26 @@ public static class UniqueContracts
         return Enumerable.Range(0, presets.Count).Where(i => presets[i].Environment == port.World && taken?.Contains(i) != true).Select(i => (int?)i).FirstOrDefault();
     }
 
-    /// <summary>The scenario <paramref name="port"/>'s board offers a gang of <paramref name="fame"/>: the first of
-    /// <see cref="ScenarioLibrary.Current"/> (shipped, then the player's) whose world is the port's. Its id and its hash are not in <paramref name="taken"/>.
+    /// <summary>The scenarios <paramref name="port"/>'s board may offer a gang of <paramref name="fame"/>, in <see cref="ScenarioLibrary.Current"/>'s
+    /// order. Each flies the port's world, and neither its id nor its hash is in <paramref name="taken"/>.
     /// A chapter's scenario is its original port's, a biome's the port of that biome. A job the port's world cannot fly is not
-    /// offered (<see cref="CareerSorties.CanFly"/>, an exhibition aside). Null under the fame line.</summary>
-    public static LoadedScenario? ScenarioAt(Port port, int fame, IReadOnlyCollection<string>? taken, CareerTunes tunes)
+    /// admitted (<see cref="CareerSorties.CanFly"/>, an exhibition aside). None under the fame line.</summary>
+    public static IReadOnlyList<LoadedScenario> ScenariosAt(Port port, int fame, IReadOnlyCollection<string>? taken, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
         ArgumentNullException.ThrowIfNull(tunes);
-        return fame < tunes.UniqueFameThreshold ? null : ScenarioLibrary.Current.Scenarios.FirstOrDefault(s =>
+        return fame < tunes.UniqueFameThreshold ? Array.Empty<LoadedScenario>() : ScenarioLibrary.Current.Scenarios.Where(s =>
             s.Scenario.Map == (port.Biome ?? port.World) && (CareerSorties.CanFly(port.World, s.Scenario.Job) || s.Scenario.Job == JobType.Exhibition)
-            && taken?.Contains(s.Id, StringComparer.OrdinalIgnoreCase) != true && taken?.Contains(s.Hash) != true);
+            && taken?.Contains(s.Id, StringComparer.OrdinalIgnoreCase) != true && taken?.Contains(s.Hash) != true).ToList();
+    }
+
+    /// <summary>The scenario <paramref name="port"/>'s board draws on <paramref name="day"/>, on <see cref="ScenarioRollStream"/> under its
+    /// <paramref name="boardSeed"/>. It draws one at <see cref="CareerTunes.ScenarioOfferChance"/>, each of <see cref="ScenariosAt"/> as likely.</summary>
+    public static LoadedScenario? ScenarioAt(Port port, int fame, IReadOnlyCollection<string>? taken, ulong boardSeed, int day, CareerTunes tunes)
+    {
+        var admitted = ScenariosAt(port, fame, taken, tunes);
+        var dice = CareerDice.For(boardSeed, ScenarioRollStream, day);
+        return admitted.Count == 0 || dice.Unit(0) >= tunes.ScenarioOfferChance ? null : admitted[dice.Range(1, 0, admitted.Count - 1)];
     }
 
     /// <summary>Preset <paramref name="index"/>'s contract on <paramref name="port"/>'s board on <paramref name="day"/>. Its threat is

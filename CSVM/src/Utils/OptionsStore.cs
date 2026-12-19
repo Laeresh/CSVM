@@ -187,6 +187,10 @@ public sealed class OptionsDef
     /// (<c>ThrottlePlate</c>). Null is never set, which reads as off.</summary>
     public bool? ThrottlePlate { get; set; }
 
+    /// <summary>Whether the paint editor shows the flat texture beside the plane
+    /// (<c>PaintWorkbench.ShowsTexture</c>). Null is never set, which reads as off.</summary>
+    public bool? PaintTextureView { get; set; }
+
     /// <summary>The HUD mode of the outside views, one of <see cref="HudModeSetting.Words"/>. Null is
     /// "never set" and reads as full.</summary>
     public string? HudMode { get; set; }
@@ -421,6 +425,7 @@ public sealed class OptionsStore
             Write(w, "zeppelinGuns", def.ZeppelinGuns);
             WriteFlag(w, "leadMarker", def.LeadMarker);
             WriteFlag(w, "throttlePlate", def.ThrottlePlate);
+            WriteFlag(w, "paintTextureView", def.PaintTextureView);
             Write(w, "hudMode", def.HudMode);
             Write(w, "hudLayout", def.HudLayout);
             Write(w, "hudLayoutCustom", def.HudLayoutCustom);
@@ -509,6 +514,7 @@ public sealed class OptionsStore
                 ZeppelinGuns = ReadShaped(root, "zeppelinGuns", ZeppelinGunsSetting.IsWord),
                 LeadMarker = ReadFlag(root, "leadMarker"),
                 ThrottlePlate = ReadFlag(root, "throttlePlate"),
+                PaintTextureView = ReadFlag(root, "paintTextureView"),
                 HudMode = ReadShaped(root, "hudMode", HudModeSetting.Lookup.IsWord),
                 HudLayout = ReadShaped(root, "hudLayout", HudLayoutSetting.Lookup.IsWord),
                 HudLayoutCustom = ReadShaped(root, "hudLayoutCustom", Utils.HudLayout.IsValid),

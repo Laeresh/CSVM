@@ -34,11 +34,13 @@ public sealed record BiomeProfile
 
     private const string FileSuffix = "_profile.json";
 
-    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
+    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load. An
+    // enum is its lower-case name, never a number.
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
     };
 
     // The sea layouts the code lays; a profile listing another fails its load.
@@ -46,6 +48,15 @@ public sealed record BiomeProfile
 
     // Each profile read once, by path.
     private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
+
+    /// <summary>The time of day a sky state (<see cref="SkyState"/>) stands for.</summary>
+    public enum SkyTime
+    {
+        Dawn,
+        Day,
+        Dusk,
+        Night,
+    }
 
     /// <summary>Where the profiles sit, beside their tile sets, read through Godot so an exported build finds them in the pck.
     /// The test assembly binds the repository's folder, since <c>res://</c> needs the engine.</summary>
@@ -130,6 +141,8 @@ public sealed record BiomeProfile
 
     public required StoneTune Stones { get; init; }
 
+    public required TumbleweedTune Tumbleweeds { get; init; }
+
     public required MapTune Map { get; init; }
 
     public required PadTune Pads { get; init; }
@@ -200,11 +213,11 @@ public sealed record BiomeProfile
         var g = p.Grounds;
         var layouts = p.Sea.Layouts;
         if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
-            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3 || p.Map.RoadColour.Count != 3 || p.Map.YardColour.Count != 3
+            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3 || p.Map.ShallowColour.Count != 3 || p.Map.RoadColour.Count != 3 || p.Map.YardColour.Count != 3
             || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any()
             || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
         {
-            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea, road and yard colour of three each, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea, shallow, road and yard colour of three each, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
         if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
             || p.TrackPicture.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
@@ -239,14 +252,20 @@ public sealed record BiomeProfile
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         CheckTownsAndBelts(p);
         CheckForest(p);
+        if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
+        {
+            throw new JsonException("a biome profile that rolls tumbleweeds names their model's folder and file");
+        }
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard, g.Waste }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
         }
-        if (p.Sky.States.Any(s => s.Length == 0) || p.Sky.States.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Sky.States.Count)
+        var names = p.Sky.States.Select(s => s.Name).ToList();
+        if (names.Any(n => n.Length == 0) || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count
+            || (names.Count > 0 && p.Sky.Default(SkyTime.Day) == null))
         {
-            throw new JsonException("a sky state has a name of its own");
+            throw new JsonException("a sky state has a name of its own, and a biome with any lists a day sky");
         }
         if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.RigOf(battery) == null))
             || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
@@ -1108,11 +1127,22 @@ public sealed record BiomeProfile
         public required float ScreeMaxM { get; init; }
     }
 
-    /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map. The road
+    /// <summary>How many tumbleweeds roll about the camera at once (<see cref="GeneratedTumbleweeds"/>), 0 none. Their model is
+    /// a file stem in a <see cref="Folder"/> of <c>data/vegetation_models</c>; a count of 0 may leave both empty.</summary>
+    public sealed record TumbleweedTune
+    {
+        public required int Count { get; init; }
+        public required string Folder { get; init; }
+        public required string Model { get; init; }
+    }
+
+    /// <summary>The map's deep sea colour and the shallow colour it lightens to where <see cref="ShallowsTune"/> tints the sea.
+    /// Each colour is three channels 0 to 1. <see cref="BedShade"/> is how much a channel's plants darken the map. The road
     /// and yard colours are what a track or lane and a yard's gravel draw on the map, apart from the fields.</summary>
     public sealed record MapTune
     {
         public required IReadOnlyList<float> SeaColour { get; init; }
+        public required IReadOnlyList<float> ShallowColour { get; init; }
         public required float BedShade { get; init; }
         public required IReadOnlyList<float> RoadColour { get; init; }
         public required IReadOnlyList<float> YardColour { get; init; }
@@ -1534,22 +1564,24 @@ public sealed record BiomeProfile
         public required float CutPale { get; init; }
     }
 
-    /// <summary>The biome's own weather states by name, each a weather file beside the profile (<see cref="SkyFile"/>).
-    /// A state stands in for the borrowed chapter's sky, fog, sun and clouds. The first is the one a stage flies. No
-    /// state keeps the chapter's weather. The files are read in docs/generated-biomes.md.</summary>
+    /// <summary>One of the biome's own weather states: its name, which names its weather file (<see cref="SkyFile"/>), and
+    /// the time of day it stands for.</summary>
+    public sealed record SkyState
+    {
+        public required string Name { get; init; }
+        public required SkyTime Time { get; init; }
+    }
+
+    /// <summary>The biome's own weather states, each a weather file beside the profile (<see cref="SkyFile"/>). A state
+    /// stands in for the borrowed chapter's sky, fog, sun and clouds. Several may share a time, the first listed being
+    /// that time's default, and a stage flies the default day. No state keeps the chapter's weather. The files are read
+    /// in docs/generated-biomes.md.</summary>
     public sealed record SkyTune
     {
-        public required IReadOnlyList<string> States { get; init; }
+        public required IReadOnlyList<SkyState> States { get; init; }
 
-        /// <summary>The state a career sortie on contract seed <paramref name="seed"/> flies, every state as likely. Its own
-        /// salt keeps it apart from the contract's other draws on that seed.</summary>
-        public string Roll(ulong seed)
-        {
-            ulong z = seed ^ 0x736B795F7374617EUL;
-            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-            return States[(int)((z ^ (z >> 31)) % (ulong)States.Count)];
-        }
+        /// <summary>The first state listed for <paramref name="time"/>, null for a time the biome has none of.</summary>
+        public SkyState? Default(SkyTime time) => States.FirstOrDefault(s => s.Time == time);
     }
 
     /// <summary>The models a career sortie over the biome places in place of the shared ones (#470). The battery is a

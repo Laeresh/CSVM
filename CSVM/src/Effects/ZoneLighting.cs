@@ -45,6 +45,8 @@ public sealed record ZoneLighting
             "over FOG_COLOR; the night rule reads the authored colour"),
         new("sky_g", "Sky + fog tint green", Sky, 0f, 2f, 0.01f, l => l.SkyG, (l, v) => l with { SkyG = v }),
         new("sky_b", "Sky + fog tint blue", Sky, 0f, 2f, 0.01f, l => l.SkyB, (l, v) => l with { SkyB = v }),
+        new("vegetation_light", "Vegetation light", Ambient, 0f, 2f, 0.01f, l => l.VegetationLight, (l, v) => l with { VegetationLight = v },
+            "on the unshaded trees' light gain; under 1 lets a dim zone's cast and level reach them"),
         new("cloud_r", "Cloud tint red", Cloud, 0f, 2f, 0.01f, l => l.CloudR, (l, v) => l with { CloudR = v },
             "over the cloud deck, every cloud sprite and the whiteout; fog still takes them with distance"),
         new("cloud_g", "Cloud tint green", Cloud, 0f, 2f, 0.01f, l => l.CloudG, (l, v) => l with { CloudG = v }),
@@ -131,6 +133,10 @@ public sealed record ZoneLighting
 
     /// <summary>The sky tint's blue channel.</summary>
     public float SkyB { get; init; } = 1f;
+
+    /// <summary>A multiplier on the Enhanced vegetation's light gain (<c>WeatherRig.VegetationLightOf</c>). Under the gain
+    /// alone a dusk or moonlit forest clamps near white, brighter than the ground beside it and without its cast.</summary>
+    public float VegetationLight { get; init; } = 1f;
 
     /// <summary>A multiplier on the cloud deck's, cloud sprites' and whiteout's colour, red channel, so the
     /// clouds can sit darker or bluer than the sky.</summary>

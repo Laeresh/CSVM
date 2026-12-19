@@ -24,4 +24,21 @@ public class ShaderWarmListTests
         Assert.Equal(new[] { 0, 4 }, aged.Select(e => e.Idle));
         Assert.Equal("bias", aged[0].Family);
     }
+
+    [Fact]
+    public void TextsHandedOutAfterTheLoadAreListedAtIdleZeroWithoutAgingTheRest()
+    {
+        var list = new[]
+        {
+            new ShaderTwins.WarmEntry("bias", "a", 3),
+            new ShaderTwins.WarmEntry("world", "b", 5),
+        };
+        var late = new System.Collections.Generic.Dictionary<string, string> { ["b"] = "other", ["fade"] = "fade-twin" };
+
+        var touched = ShaderTwins.Touched(list, late);
+
+        Assert.Equal(new[] { "b", "fade", "a" }, touched.Select(e => e.Text));
+        Assert.Equal(new[] { 0, 0, 3 }, touched.Select(e => e.Idle));
+        Assert.Equal(new[] { "world", "fade-twin", "bias" }, touched.Select(e => e.Family));
+    }
 }

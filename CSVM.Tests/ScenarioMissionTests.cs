@@ -181,8 +181,12 @@ public class ScenarioMissionTests
             spec.Enemies.Take(5).Select(e => (e.Route, e.Ring)));
 
         // A patrolling flight engages and turns back at its own ranges, else the defaults; a flight with no patrol is never leashed.
-        Assert.Equal(new (float, float)[] { (2000f, 3000f), (2000f, 3000f), (0f, 0f), (2000f, 3000f), (1200f, 2500f) },
-            spec.Enemies.Take(5).Select(e => (e.Engage, e.Leash)));
+        Assert.Equal(new (float, float)[] { (2000f, 3000f), (2000f, 3000f), (2000f, 0f), (2000f, 3000f), (1200f, 2500f) },
+            spec.Enemies.Take(5).Select(e => (Opposition.EngageOf(e, 1f), e.Leash)));
+
+        // On a career night the default engage range shortens with the sortie's sight, and the author's 1200 m stands.
+        Assert.Equal(new[] { 1200f, 1200f, 1200f, 1200f, 1200f }, spec.Enemies.Take(5).Select(e => Opposition.EngageOf(e, 0.6f)));
+        Assert.Equal(new[] { 0f, 0f, 0f, 0f, 1200f }, spec.Enemies.Take(5).Select(e => e.Engage));
 
         // Placed at its wave's entry, every plane rings its spawn: a reserve so placed does not fly in to the centre.
         Assert.All(spec.Enemies.Take(5), e => Assert.True(e.AtEntry));

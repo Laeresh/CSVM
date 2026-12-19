@@ -615,7 +615,8 @@ hub's figures preview, `plane-construction:overweight` on a build past its capac
 `plane-construction:defaults` with the airframe swap's three-button question standing over an
 edited build, `plane-construction:mod` on the first plane mod's airframe (`--mods=`) with the
 airframe list standing open on it, and
-`plane-paint:decals` standing the nose decal picker open as its five-across grid, `campaign`
+`plane-paint:decals` standing the nose decal picker open as its five-across grid, `plane-paint:job`
+on the Fury's last paint job (`--mods=`) with the pattern list standing open on it, `campaign`
 and the shared scratch-store campaign poses, `campaign-delete`, `connection` on the Multiplayer
 Games list, `connection:gameinfo` and `connection:playerinfo` with GAME INFORMATION or PLAYER
 INFORMATION standing over it on a sample answer, `connection:code` with the Join by Code box standing over it and a

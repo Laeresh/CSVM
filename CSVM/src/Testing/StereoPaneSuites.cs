@@ -138,14 +138,14 @@ internal static class StereoPaneSuites
             ctx.Check(!quads.QuadOf(HeadLockedQuads.Tier.Whiteout).Visible,
                 $"a lowered canvas layer (a presenting cutscene) hides the whiteout quad");
 
-            int flare = HeadLockedQuads.WorldFlarePriority;
+            int flare = WorldFlareRig.PriorityOf(WorldFlareRig.Elements.Count - 1);
             int whiteout = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.Whiteout);
             int flashP = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.Flash);
             int hud = HeadLockedQuads.HudPanelPriority;
             int wash = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.SunWash);
             int fade = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.MissionEndFade);
             int glass = Mech3.SceneBuilder.XrInteriorBlendPriority;
-            ctx.Check(flare + 3 < whiteout && whiteout < glass && glass < flashP && flashP < hud && hud < wash && wash < fade
+            ctx.Check(flare < whiteout && whiteout < glass && glass < flashP && flashP < hud && hud < wash && wash < fade
                 && fade <= RenderingServer.MaterialRenderPriorityMax,
                 $"the draw order is HudLayers' own: flare {flare} < whiteout {whiteout} < interior glass {glass} < flash {flashP} < HUD panel {hud} < sun wash {wash} < fade {fade}");
 

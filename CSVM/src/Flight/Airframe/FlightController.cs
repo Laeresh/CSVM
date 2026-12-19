@@ -49,6 +49,10 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
+    /// <summary>This aircraft's claim for the one attacker that may break off in front of it this step.
+    /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
+    public readonly BreakOffTurn BreakOffTurn = new();
+
     /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
     public Node3D? PlaneModel;
 
@@ -108,7 +112,7 @@ public partial class FlightController : Node3D
     /// aircraft, fed once a frame by the session that owns the trigger. Drives the HUD prompt.</summary>
     public bool AutoLandOffered;
 
-    /// <summary>Whether <see cref="AutoLandOffered"/> leaves the area rather than docking (a career win with no hookup), so the prompt says so.</summary>
+    /// <summary>Whether <see cref="AutoLandOffered"/> leaves rather than docking (a career win with no hookup, a career race's end), so the prompt says so.</summary>
     public bool AutoLandLeaves;
 
     /// <summary>Run at the end of every <see cref="Respawn"/>, once the new pose stands, for what
@@ -1824,6 +1828,7 @@ public partial class FlightController : Node3D
         // every caller (the session simulation or a focused suite) honours it in one place.
         if (Inert)
             return;
+        BreakOffTurn.Clear();
 
         // A remote airframe reads no device at all. The stick that flies it is on another machine,
         // and what crosses the wire is the pose it produced, not the controls behind it.
@@ -2240,6 +2245,8 @@ public partial class FlightController : Node3D
         if (Inert)
         {
             Headlight.Show(this, PlaneModel, false);
+            // A race spectator's aeroplane is gone from the world, but the offer to end the race still stands.
+            _pilotHud.DrawAutoDock(Spectating && AutoLandOffered && !halted && !Held && !Pause.SheetOverFlight, AutoLandLeaves);
             return;
         }
         var (cycleKey, cyclePad) = StepHeadlight((float)delta, halted);
@@ -2731,12 +2738,14 @@ public partial class FlightController : Node3D
     // A / gamepad left-stick click, the auto-land button, read live by
     // LandingApproachRuntime.Tick() so a press lands in the same frame it happens. Kept beside the
     // other button reads rather than hoisted for SA1202's sake, the same trade made elsewhere here.
-    internal bool AutoLandPressed()
+    internal bool AutoLandPressed(bool throughSpectatorHold = false)
     {
         if (RemoteOwned)
             return AutoLand || RemoteAutoLand;
         PollInput();    // read from outside this node's own tick, so it resolves its own frame
-        return AutoLand || ReadLatched(InputAction.AutoLand);
+        // A race spectator's hold is on its flight controls (SpectateHandoff), not on ending the race; a pause sheet's still is.
+        bool held = throughSpectatorHold && Spectating ? Pause.SheetOverFlight : CommandsHeld;
+        return AutoLand || _controls.Command(InputAction.AutoLand, held);
     }
 
     // The selector readings for the suite that drives the shipped keys and the pad's tap/hold
@@ -3652,6 +3661,7 @@ public partial class FlightController : Node3D
             Seat.EditHudLayout!(this);
         _hudEditPrev = edit;
         _pilotHud.SetHudLayout(Hud.HudLayoutEditor.Active());
+        _pilotHud.FollowInstruments();
     }
 
 #pragma warning disable SA1202

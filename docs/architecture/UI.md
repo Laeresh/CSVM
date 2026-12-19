@@ -69,10 +69,266 @@ hardpoint counts and the paint, as a value record the hub composes off its scrat
 the camera to, a wing for a hardpoint count and the decal's area for a decal. The stage that draws
 it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
+## The rules the plane painter keeps
+The players' guide is [../guides/plane-painter.md](../guides/plane-painter.md). These are the exact rules behind it. What a job stores is in
+[../formats/paint-jobs.md](../formats/paint-jobs.md).
+
+**Views.** A small compass in the corner of the 3D view names the plane's six sides and turns with the camera. A click on a
+label looks straight at that side, with the whole plane in view.
+
+| | Rule |
+|---|---|
+| Perspective | Next to none on a side, so a circle stays round and text keeps its proportions. Turning the plane away brings the usual perspective back at the same size. |
+| Up | From above and from below the nose is up, so text across the wings is upright, its top at the leading edge. Text along the fuselage is placed from the left or the right, or turned a quarter. |
+| Keys | Number pad 1 front, 3 right, 7 top. With Ctrl the opposite side: back, left, bottom. |
+| While the mouse holds the plane | A stroke or a drag of an item goes on in the view it began in. |
+
+**Placed items.** What the line, rectangle and ellipse tools draw stays picked as an item, with handles to move, turn and
+resize it. A press outside its frame, Enter or Escape lets it go, and the press then does what the tool does. While an item
+is picked, the tool bar's values, the colours and Linked Places change that item. The list under the tools picks it again
+later. An image comes from the Image button, a file dropped on the window or Ctrl+V, a text from the Text button.
+
+| | Rule |
+|---|---|
+| View | An item on the plane keeps the view it was placed through, and its handles work from other views too. One on the flat view keeps its place on that texture. |
+| Resize | A corner changes width and height on their own. With Shift held the item keeps the proportions it had when the drag began, and Shift can be pressed or let go at any moment of the drag. A line's ends move freely. A stretched text keeps its stretch when its words or font change. |
+| Mirror | A corner dragged past the opposite side turns the item over that way, and back again. Flip Horizontal and Flip Vertical (⇄ and ⇅) do it about the item's middle. What a polygon cut off stays where it is on the plane. |
+| One part | An image or a text on the plane covers only the part under its middle: the body, one wing, one fin. It is drawn there as if the other parts were not in the way, so a name on the body is whole from another side too. With the middle beside the plane it takes the nearest part inside its frame. |
+| All Parts | The switch lets a picked image or text cover everything in view. Lines, rectangles and ellipses always do. |
+| Image | Its own colours on Free Paint. On a colour zone, light or dark, its opacity alone, as a stencil. |
+| Text | In the picked colour, zone, light or dark. The job keeps the drawn letters, so a machine without the font shows and moves them. |
+| Fonts | Libre Baskerville and Open Sans, both shipped with the game. A letter that neither has, as in Japanese, is drawn in a font of the player's system. |
+| Flatten | Changes no texel. Items of the same layer that it lies on are flattened with it. |
+| Limits | 50 items a plane. A picture file up to 64 MB and 64 million pixels, kept at 2048 pixels on its longest side. |
+
+**Polygon tool.** The player clicks points on the plane to outline an area and drags them until it fits.
+The outline covers every surface visible inside it, across textures, so one stripe can run from the
+fuselage onto the wing. White and dark stripes show that area on both views. It follows the view at every moment, so a turn of
+the plane changes what lies inside.
+
+| | Rule |
+|---|---|
+| Close | Enter, or a click on the first point, which is the larger one. The points can still be dragged. |
+| Take back | Backspace or Ctrl+Z removes the last point while the outline is open. Once it is closed, Backspace opens it again and Ctrl+Z is the paint's undo. Points are no undo step of the paint. |
+| Clear | Escape, with any tool. A picked item is let go first. |
+| Paint | Every tool stays inside the closed outline, on the flat view too. Enter, with any tool, and Fill fill all of it, whatever its colours. On the flat view it fills the share of the texture shown. |
+| Items | A new item is cut to the outline, and an image or a text comes in at its size with All Parts on. The cut stays on the plane when the item moves, so a picture can be shifted inside it. It stays with the item once the outline is cleared. |
+| Flat view | Shows the area and sets no points. |
+
+**Hiding parts.** Hide Part (H) takes the part under a click out of the 3D view: the body, one wing, one fin, with its control
+surfaces, decals, guns and lights, and a propeller with its engine or body. Only This Part (K) leaves the clicked one alone. Stripes mark the
+part under the mouse. Show All brings everything back. The three buttons stand in the 3D view's corner, and are grey on a plane mod that is
+all one part.
+
+| | Rule |
+|---|---|
+| Paint | Nothing on the 3D view meets a hidden part, and what lies behind it can be seen and painted. The last part cannot be hidden. |
+| Shared texels | With Linked Places on, paint also reaches hidden places. With it off, a hidden part takes paint only where one surface shows the same texels on a visible part too, since those are one texel. |
+| How long | Until Show All, another plane or the editor's end. It is no undo step and is not in the job. Undo and redo of paint reach hidden parts. |
+| Flat view, Edit Outside | Always have every part. |
+| Items | An item keeps to what was hidden when it was placed, so no later hiding, showing or change cuts it or lets it onto another part. An image or a text of one part that is dragged goes to the part that shows under it. |
+
+**Detail brushes.** Rivets (N), panel lines (J) and smoothing (S) change brightness only and go into the surface layer, whatever ink is
+picked. The colour zones tint them, so they take the colours of whoever flies the plane, and on dark paint they show less. Wear (W) puts
+grey bare metal into the free paint, so it looks the same on every colour and stays grey in anyone's colours.
+
+| Brush | What it paints |
+|---|---|
+| Rivets | Light heads with a dark rim: one by a click, or a row at even spacing. A row keeps its spacing from one texture onto the next. |
+| Panel Line | A dark line with a faint light edge on its upper side. A click alone draws nothing. |
+| Wear | Bare metal with fine scratches along the plane, ragged edges and a thin dark rim where the paint breaks off. A trace of what lies below shows through, more of it at a lower Strength. The pattern belongs to the place on the plane, so the same stroke always looks the same. |
+| Smooth | One even brightness, the average around the place where the stroke began. A new stroke takes a new one. |
+
+| | Rule |
+|---|---|
+| Size and spacing | Centimetres on the plane, the same at 1x, 2x and 4x and in both views. Each brush keeps its own size, and `[` and `]` change it. |
+| Straight | Rivets and panel lines run straight from press to release, and Escape drops them. With the switch off they follow the mouse. |
+| Smallest mark | One texel: on the Devastator 2 cm at 1x and 5 mm at 4x, on the Balmoral 6 cm and 15 mm. |
+| Wear's detail | Flakes, scratches and rim have one size in centimetres on the whole plane, and its finest detail follows the plane's textures as a whole. So a wing's edge looks like the wing, and wear is softer at 1x than at 4x, and on the Balmoral than on the Devastator. |
+| Free paint | Lies above the surface layer, so it hides rivets, panel lines and smoothing. Worn metal does too: they show on it only faintly, whichever came first. Wear covers free paint and the original's artwork. |
+| Erasing | The eraser (E) picked right after one of these brushes takes the marks of that brush off, since the ink changes to its layer: Free Paint for Wear, Light for the others. ⚠ On Free Paint it also takes the free paint and the original's artwork under the metal, as it always does. |
+
+Light and Dark are inks for the brush, the fill, shapes, texts and images, and lay down an even tone. The detail brushes make the
+marks an even tone cannot.
+
+**Shared areas.** The original planes use most texture areas in several places: left and right, both faces
+of a wing, the tail and the control surfaces. In the painter, paint stays on the surface it was put on,
+which gets its own copy of the texture once it is painted differently. The Linked Places switch paints every
+place together, as the original does, and outlines those places under the mouse first. A `.BM` export cannot hold
+separate surfaces.
+
+**One rule for both views.** The Area list and the switch are one setting. The list names a surface in plain words
+("Left Wing, Top"), or All Places, which is the switch turned on. A press on the plane picks the surface under it.
+
+| | A stroke on the plane | The flat view shows and paints |
+|---|---|---|
+| Switch off | Each surface it meets, on its own copy | The surface in the list, only where the plane shows it |
+| Switch on | The shared skin, in every place | The shared skin |
+
+Paint on the shared skin also shows where a surface has paint of its own: that paint takes the new colour. Reset to
+Shared drops a surface's copy as one undo step, with what placed items draw on it. An item that lies nowhere else goes too.
+
+## src/UI/Paint/PaintEditor.cs
+The paint editor's window (`--paint-editor`, or the paint tab's Edit button). It shows `PaintJobList` or the open job's
+`PaintWorkbench` and decides what is open. `LetGo` asks before unsaved work is lost, and `Try` sends every refusal to
+`PaintMessageBar`. Files go through `PaintJobStore`, and each change on disk reopens `PaintJobs.Current`.
+An export runs on another thread (`PaintExport`), and so does shipping a job to a faction (`ShippedPaint`); Close waits for both.
+The launcher stands it over the menu, whose host holds still meanwhile (`MenuHost.Held`). Leaving the tree writes the
+recovery copy. No painting tool belongs in here. Suite `paint-editor`.
+
+## src/UI/Paint/PaintWorkbench.cs
+The open job's working area. It hands the `PaintSession` to `Tools`, `Skins`, `Texture`, `Plane` and `Layers`, which do
+not know each other. Each change of the document goes to `Painting`, whose areas both views take on the next `Step`.
+⚠ Call `Settle` before reading the document: a 3D stroke's last masks may still be on their way. `Open` picks the surface
+under a press on the plane, and `Wanted` is what the flat view shows and paints, from `PaintSurfacePicker.cs`. `Point` works
+out the outlines of the linked places once a frame, where the mouse moved. `ShowsTexture` is the player's switch for the
+flat view, off until turned on, kept in `OptionsDef.PaintTextureView`. Suites `paint-tools`, `paint-plane-alone`, `paint-linked`.
+
+## src/UI/Paint/PaintSurfacePicker.cs
+The surface list, the linked-places switch, the reset and Edit Outside, in the right column so they work without the flat view. List and
+switch are one setting. ⚠ Every tool reads `Linked` at the press, and the flat view shows `Surface`: a control that paints
+by another rule can paint where the player does not see it. `NameOf` is a surface's name in the player's language.
+
+## src/UI/Paint/PaintJobList.cs
+The list page, each job with the factions that wear it, then each that did not load with its reason. It raises an event per button and changes no file; `PaintEditor` acts on them.
+
+## src/UI/Paint/PaintHand.cs
+Runs the picked tool from press to release as one step of the document. A stroke ends where the window loses the focus or
+closes, and a release outside the view counts. It says in `PaintMessageBar` when the plane has no room for more paint.
+It also takes the keys for tools, undo, redo, brush size, zoom and the picked item, and files dropped on the window. A text
+field with the focus keeps its own keys. It holds the 3D view's `PaintPlaneHand` and the `PaintItemHand`, whose work it ends
+before anything else touches the document.
+
+## src/UI/Paint/PaintOutsideHand.cs
+The Edit Outside button and what comes back. `Step` looks at the open plane's copies (`PaintOutside.cs`) four times a second on
+another thread, and takes each save between two strokes through `PaintWorkbench.Turn`. `Collect` takes all of them at once, before a
+save and at the end of the job, for other planes too. `Left` is a copy with a save the job does not hold, which `PaintEditor.LetGo`
+asks about, and `Close` deletes the files. ⚠ A test sets `Opener` and `Root`, so no folder window opens. Suite `paint-outside`.
+
+## src/UI/Paint/PaintItemHand.cs
+Places, picks, moves and changes the items of both views. A shape tool hands it a drawn item (`Place`), `Import` and `Paste`
+a picture. Each change is a `PaintStamp.Draw` in the `PaintQueue` it shares with the 3D view's strokes, then one
+`PaintDocument.Place`. A drag hides the item from the skins and draws a flat ghost, so it costs no projection until the
+release. Sliders and typing wait for a short rest. ⚠ `Settle` before reading the document, as for a stroke. Suite `paint-items`.
+
+## src/UI/Paint/PaintItemFrame.cs
+A picked item's handles in one view's pixels, what a point meets and what a drag makes of the `PaintPlacing`, with its
+proportions kept (`locked`, Shift in `PaintItemHand.Locks`) or free. Another view
+than the item's own shows it as a flat card at its place on the plane, so the handles work there too. Tests:
+`CSVM.Tests/PaintItemTests.cs`.
+
+## src/UI/Paint/PaintItemPanel.cs
+The item list with its buttons for order, mirroring and copies, the All Parts switch, and a text's words and font. It raises events and changes nothing.
+Suite `paint-part`.
+
+## src/UI/Paint/PaintArt.cs
+The pictures of items. ⚠ `Import` is the only way in for a picture file, and checks its sizes before it decodes. `Letters`
+draws a text on the CPU from the engine's glyph pictures, in a font the game ships.
+
+## src/UI/Paint/PaintPlaneHand.cs
+`PaintHand`'s counterpart on the 3D view. A tool hands it projections, which `PaintQueue` runs, and `Step` paints what came
+back. The stroke's start and end wait in the same queue, so a late mask still falls inside its undo step. The plane stands
+still from press to release (`PaintPlaneView.Held`). A `PaintPartTool` gets its press alone, with no stroke and without
+opening the area under it. Suites `paint-plane`, `paint-plane-flown`.
+
+## src/UI/Paint/PaintQueue.cs
+Projections one at a time on another thread, and the document's own steps between them, taken in order by the thread that
+owns the document. `Finish` waits. It gives up a projection that does not end, so the window cannot hang on one. Tests:
+`CSVM.Tests/PaintPlaneToolTests.cs`, with the tools over a plane of two textures.
+
+## src/UI/Paint/PaintTool.cs
+`PaintTool` and the tools. On the flat view a tool gets texel points and changes the document. On the 3D view it gets
+points of the view and a `PaintAim`, which takes projections. `PaintAim.Radius` turns the brush's size into metres.
+`Options` names the `PaintPen` values it uses and `Draw` shows what a release would paint. A new tool is a class handed to
+`PaintToolBar.Add`, and works on both views. A shape tool paints nothing: it hands its shape to `Place` as an item.
+`PaintAim.Stroke` gathers the moves that come while a projection runs into the next one, so a wide brush keeps up with the mouse.
+
+## src/UI/Paint/PaintPartTool.cs
+Hide Part and Only This Part, two of one class. A click hands its point to the view, and the part under the mouse shows in stripes.
+Their buttons and Show All stand in `PaintPlaneView.Corner`, where `PaintWorkbench` puts them and greys them out. Suite `paint-hide`.
+
+## src/UI/Paint/PaintDetailTool.cs
+The four tools over `PaintDetail.cs`. Both views project through the plane, so the flat view's strokes are in metres too. A
+straight one is held until the release. Wear paints the free paint and the others the surface layer, at a size of their own,
+through `PaintTool.Brush` and `Cursor`. `PaintToolBar.Pick` hands that layer to an eraser picked next. Suite `paint-detail`.
+
+## src/UI/Paint/PaintSelection.cs
+The outline the player sets with `PaintPolygonTool`, as points in the plane's frame, so they stay when it turns. `Clip` is a closed
+one as it stands in a view. `PaintPlaneHand` cuts every projection to it, `PaintHand` every flat stroke, and
+`PaintItemHand.Place` every new item. Enter fills a closed one (`PaintPlaneHand.Fill`). The hatching on the plane asks for a point every 3 pixels on another thread, the flat
+view's takes the exact masks once the outline rests. Suite `paint-polygon`.
+
+## src/UI/Paint/PaintPen.cs
+What every tool paints with, engine-free. `Brush` makes the document's brush of it, and `On` and `Take` carry the values to
+and from a picked item. Tests:
+`CSVM.Tests/PaintFlatViewTests.cs`, for `PaintFraming.cs` and `PaintViews.cs` too.
+
+## src/UI/Paint/PaintToolBar.cs
+Undo, redo, a button per tool in the order of `Add`, which can also put one elsewhere, and the controls of the picked tool's `Options`, or the picked item's (`Item`).
+
+## src/UI/Paint/PaintSkinList.cs
+The open plane's shared textures by name. `Picked` is the player's pick, and `Pick` sets one without raising it.
+
+## src/UI/Paint/PaintTextureView.cs
+The flat view over a `PaintPicture`: the wheel zooms about the mouse, the middle or right button pans. It raises the left
+button as texel points and paints nothing. `Drawing` lets a tool draw over the picture. `Refresh` takes a changed area.
+`Shade` darkens what the shown surface does not hold, and `Mark` rings the place the mouse on the plane points at.
+
+## src/UI/Paint/PaintFraming.cs
+Zoom and place of the flat view's picture, engine-free. The texel under the mouse stays there through a zoom.
+
+## src/UI/Paint/PaintViews.cs
+The four views. Each is a `PaintBitmap` that shares the skin's texels, so `PlanePainter` tints them all by its one formula.
+
+## src/UI/Paint/PaintPlaneView.cs
+The 3D view over a `HangarPreviewStage` of its own, whose `Livery` is the open document's finished skins and copies.
+The middle or right button and the arrow keys turn it, the wheel zooms about the mouse, and the left button comes out as
+events. `Take` notes changed areas, which `Step` sends to the plane's textures once a frame, during a stroke up to a limit of texels. `Ring` is the brush's edge on
+the surface. `HidePart`, `ShowPart` and `ShowParts` say which parts stand there: `Faces` is the plane without the hidden ones, for every tool, and `Whole` the one for the flat view. `Outline` takes lines on the plane, drawn faint where the plane hides them. `Skins` lists a plane's textures, their sizes
+and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
+another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
+
+## src/UI/Paint/PaintGizmo.cs
+The labels of the plane's six sides in the 3D view's corner, over everything else there. They follow
+`HangarPreviewCamera.Axes`, and one that would lie over a nearer one steps aside. The control keeps every press on its
+disc, so nothing is painted under it. `SideOf` is the number pad's key for a side, which `PaintHand` asks. Suite `paint-sides`.
+
+## src/UI/Paint/PaintLayerPanel.cs
+The right column: a colour picker per default colour, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
+the switch for the flat view (`Texture`) and what only that view needs, which goes with it.
+A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
+
+## src/UI/Paint/PaintMessageBar.cs
+The refusal at the window's foot, or where an export or the files of Edit Outside went. The next step that works clears it.
+
+## src/UI/Paint/PaintDialogs.cs
+One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
+`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job, in
+the first of its `PaintAssignTo` places or, where there are several, the one picked.
+
+## src/UI/Paint/PaintPagePictures.cs
+Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for
+`scripts/livery-editor.html`. ⚠ The pictures hold original art and stay in a folder git ignores. Suite `paint-assign`.
+
+## src/UI/Paint/PaintPlates.cs
+Four pictures of a plane, in black and with each colour white, as the paint screen's own art is built: a mask for each colour and
+a plate. The page then puts any colours on. Tests: `CSVM.Tests/ShippedPaintTests.cs`.
+
+## src/UI/Paint/PaintExportForm.cs
+The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the
+patterns every picked plane has in the hangar. The folder comes from the system's own window (`Picker`). `PaintEditor` writes.
+Suite `paint-export`.
+
+## src/UI/Paint/PaintLook.cs
+The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840x2160.
+
 ## src/UI/Hangar/HangarPreviewCamera.cs
 The live picture's orbit, engine-free: the turntable, a focus swing that holds and then eases back
 into the turn, and a drag or stick orbit that does the same after an idle. `Aim` is where each
-`HangarPreviewFocus` looks from. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
+`HangarPreviewFocus` looks from. A `Still` one, the paint editor's, stands where `Fit` shows every vertex from its
+angle, and `ZoomAt` brings it nearer to a place that stays put. Its `Look` swings to a `HangarPreviewSide` and narrows
+the `Lens` to a twentieth from twenty times as far, so a side shows next to no perspective. `Orbit` eases the lens back.
+⚠ Its zoom is kept in the normal lens's metres, so a change of lens keeps the size. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
 ## src/UI/Hangar/HangarPreviewStage.cs
 The Godot half of the live picture: a transparent `SubViewport` with its own world, the plane built
@@ -81,8 +337,8 @@ through `PlaneBuilder` (so the HD model pack applies), the HE rockets hung throu
 `PlaneBuilder.Repaint`, and two white lights riding the camera over the flight materials as built.
 From the hangar's name screen on it warms each unwarmed stock airframe, one a step, too small to
 see, under a blank board with the load screen's propeller, so no pick compiles a shader (#407).
-`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced and
-hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
+`Menu/Original/OriginalPresentation.cs` builds it while the name screen or hub shows under Enhanced, or in either mode for a
+plane in a paint job, which has no 2D art (the paint editor's own one follows strokes through `Follow`), and hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` picture. `Parts` (C1's skins and the HE rocket) and `HangRockets` are shared with `HangarBlueprint.cs`, which builds the same plane.
 
 ## src/UI/Hangar/HangarBlueprint.cs
 The refit blueprint's top view, in either graphics mode. A page asks `For` a `HangarPreviewPose` while it composes, and
@@ -135,7 +391,7 @@ a page holds rows, detail text and its own refusals and nothing about pixels. Th
 
 ## src/UI/Campaign/CareerSortiePages.cs
 A career contract's sortie: one `CareerSortieDraft` (the campaign's pages are bound to a profile) and its ammo selection, `CareerAmmoPage`, the ammo board's fields that the logbook's armourer's chit edits. `CareerSortieDraft.Open` generates the `MissionSpec` through `CareerSorties.Generate` from the contract's world (`ChapterOf`, or a chapter a suite names), its mission readers loaded through `IA1`, which every chapter ships, and the land file, with no world. `Sides` names the employer and the target (a base defence the collectors' firm or the hunt's law through `CareerSorties.DefenceFaction`), which the briefing slip writes over `Briefing`: the prose pool's story (the employer's, or a base defence's or an ambush's), or the generated text without its objectives' lines, which the slip lists. The generated text's last line says whether the sortie lies near the mooring, with the gang's zeppelin on the map (`MissionSpec.Zeppelin`).
-The briefing pins each mark through the pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin (`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. Over the contract's generated world (`Contract.Generated`) the sites are `GeneratedSites.From` the grid's, solved with the contract's pins and coast, and `GeneratedChart` lays `GeneratedMap`'s file over C2's sheet inside its chart frame (`ChartFrame`, TUNE, wider than the pause crop), the window the world's middle at one scale. The first `Open` keeps that solve on the contract (`CareerFeature.KeepGrid`), not each offer on the board, which would solve every offer, nor the accept, which is engine-free; every later briefing and the flight lay the kept grid, and the briefing's second line names the place ("Over the Mojave desert.", or "... coast."). A crossing's open-sea world is no chapter's sheet, so `OpenSeaChart` lays a crop of plain Pacific off the logbook chart's art (`ChartArt`, `OpenSeaCrop`, TUNE) in the same frame, the window round the start and the raiders, and `ChartName` names the held trip ("Kapuai Islands to Hollywood"), else "Open sea"; else it names a generated world's place or the port flying the chapter's world. The crossing reads off `MissionSpec.OnTheWay`, generated from the flown contract's `Contract.OnTheWay` once settlement has cleared the pending defence. Ammo selection greys what `SortieOrder.Create` refuses and a rocket whose full rack it would not load (`CareerSortieDraft.Allows` with the pylon).
+The briefing pins each mark through the pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin (`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. An air race generates no mission, so its course's start and gates (`CareerSortieDraft.Course`, read from the shipped courses) stand in for the marks, choosing the sheet and centring the window. Over the contract's generated world (`Contract.Generated`) the sites are `GeneratedSites.From` the grid's, solved with the contract's pins and coast, and `GeneratedChart` lays `GeneratedMap`'s file over C2's sheet inside its chart frame (`ChartFrame`, TUNE, wider than the pause crop), the window the world's middle at one scale. The first `Open` keeps that solve on the contract (`CareerFeature.KeepGrid`), not each offer on the board, which would solve every offer, nor the accept, which is engine-free; every later briefing and the flight lay the kept grid, and the briefing's second line names the place ("Over the Mojave desert.", or "... coast."). A crossing's open-sea world is no chapter's sheet, so `OpenSeaChart` lays a crop of plain Pacific off the logbook chart's art (`ChartArt`, `OpenSeaCrop`, TUNE) in the same frame, the window round the start and the raiders, and `ChartName` names the held trip ("Kapuai Islands to Hollywood"), else "Open sea"; else it names a generated world's place or the port flying the chapter's world. The crossing reads off `MissionSpec.OnTheWay`, generated from the flown contract's `Contract.OnTheWay` once settlement has cleared the pending defence. Ammo selection greys what `SortieOrder.Create` refuses and a rocket whose full rack it would not load (`CareerSortieDraft.Allows` with the pylon).
 The logbook's briefing (`CareerSortieBriefing`) pins through `Sites`, where an objective stands before the flight (a strike's non-flak targets, each site's own on a multi-site strike (`MissionObjective.Site`), a waypoint patrol's waypoint (`MissionSpec.Waypoints`), a struck pirate base's middle, the ace, the first wave's flights less an ace with its own objective, the enemy hull, the client's hull; none for the reserve), grouped by `PinGroups` onto the base pads they stand on, and `Threats`, the first wave's flights no objective pins and a strike's flak (a ground defence's flak is the client's). The ambush, third parties and a double-cross are rolled at the launch (`CareerDirector`), so the draft's `MissionSpec` never holds them. `Window` cuts the map to the sortie chart's window shape: a band of `ChartFrame` as wide as the frame (567x415 for the 560x410 window, near one sheet pixel per authored pixel), slid up or down to centre the pins and clamped inside the frame, with the world rectangle it shows extended linearly from the map's clip and world windows. Over a generated world the band crops `Chart`'s own crop the same way.
 The draft seats the captain and `SortieOrder.DefaultPilots`, up to four fit planes, or the captain alone on a duel, the other planes staying aboard as spares, never a pilot duel's or mutiny's rebel plane (`CanSeatPlane`, `Jobs.EventRebels`); a pilotless seat stays out of the order. The logbook's roster seats a pilot through `SwapPilot` (`CanSwapPilot`: any fit pilot or none), which swaps with the wingman seat holding them, as `SeatPlane` swaps planes. `LoadRows` is a seat's loads as the flight check's load cell lists them, a row per gun's round and hardpoint's rocket by short name, and `LoadLine` the same on one line, the cell's label. For the logbook's armourer's chit the draft answers a mount's count and catalogue cost (`Mount`, a gun group's full load, a pylon's rack only where it loads; `PortShelf.RoundsValue`, the employer's expenses share's price too), the stock `Left` once every flying seat is loaded (`OrderWith`, the order with one seat's pick replaced), a weapon's data (`Weapon`, from `Open`'s `WeaponDefs`) and the chart's name (`ChartName`, above). `RearmLines` and `Rearm` are the chit's REARM (#462) over `Market.RearmLines` and `Market.Rearm`: a seat the caller rearms asks for its plane's kept rounds and racks (what `Kept` reads, a kept round the hold lacked flying slug), any other flying seat for its pick; after the buy each rearmed flying seat is seated again through `Kept`, the other seats' claims standing, and the career saved. `CareerAmmoPage` offers the chit its fields (`Combo`), `Loadout`, `Mount` names, `EntryLoad`, `Take`, `RocketOnEveryPylon`, `Commit` and `Discard`. `CareerSortieDraft.Contract` is the contract drafted, the active one or a settled one `Open` is handed for the debrief's pose, which the logbook's debrief matches to the flown contract.
 Each seat's pick starts from its plane's kept `PlaneInstance.Rockets` with slug in every gun. `SeatPlane` seats a fit plane (the plane list's pick), swapping with the seat flying it, each seat taking its new plane's kept rockets. `SettleGuestPick` settles a co-op guest's pick the same way, refusing with "Another seat flies that plane" only a plane a player flies (`PlayerPlaneHolder`: the captain's, or a seat the caller's `guestFlies` names), so an AI wingman's plane swaps; a refusal, the hold's included, puts every seat back. ACCEPT LOADOUT (`CareerSortieDraft.Commit`) writes the pick's rockets back onto the plane and saves. A kept rocket the hold cannot fill as a full rack stays picked: the flight check draws its pylon line greyed, the ammo field words it "(empty)", and the order flies the pylon empty (`Loaded`).
@@ -610,13 +866,12 @@ second, then let go in 0.4 s, so a manoeuvre holds the tunnel rather than pumpin
 TUNE. Pinned by `CSVM.Tests/XrComfortTests.cs`; the level is `Utils/VrVignetteSetting.cs`.
 
 ## src/UI/Boards/TheaterPointer.cs
-The hand controllers' laser on the theater screen: a ray from one hand's aim pose
-(`Bindings/XrControllers.cs`), drawn as a thin beam and a dot placed from the eye feed as the screen
-is, clicking with that hand's trigger. Godot controls and event readers get its moves and clicks as
-mouse events pushed at `TheaterScreen.LayoutPoint`; polled readers get the point through
-`ScreenPointer.cs`, which it overrides while a controller is present. The right hand points first;
-the other trigger hands the laser over without a click while the screen is up. While a capture
-listens (`ControlCapture.TakeListening`) a trigger pull clicks and switches nothing, since it binds.
+The pointer on the theater screen. With a hand controller on it is a laser from that hand's aim pose
+(`Bindings/XrControllers.cs`), a beam and a dot placed from the eye feed, clicking with the trigger;
+the other trigger hands it over, and a listening capture takes the pull instead. With none it holds
+the desktop mouse (`Flight/Camera/MouseCapture.cs`, `HoldForTheater`), whose travel moves a virtual
+cursor over the layout, drawn as the dot. Controls and event readers get either as mouse events at
+the layout point, polled readers through `ScreenPointer.cs`, which it overrides while it points.
 `Launch/Launcher.cs` builds it beside the screen; the `xr-pointer` suites drive it.
 
 ## src/UI/Boards/ScreenPointer.cs
@@ -625,8 +880,8 @@ or the reading of the pointer that overrides it (`TheaterPointer.cs` under a hea
 the eye's size where the desktop cursor cannot reach). With no override every read is the mouse's,
 call for call, and every read is off the screen while the load screen stands (`Utils/LoadGate.cs`),
 `SecondaryPressed` (the right button) included. Its readers are `AuthoredPointer.cs`, `Screens/PauseBoard.cs`,
-`Screens/PausePreferences.cs` and seat 0's pointer in `Launch/ProcessMenu.cs`, which the Original
-presentation reads.
+`Screens/PausePreferences.cs`, `Screens/LoadBoard.cs`'s leave question (the override alone) and seat 0's
+pointer in `Launch/ProcessMenu.cs`, which the Original presentation reads.
 
 ## src/UI/Overlays/ObjectivesHud.cs
 The flown campaign mission's objectives readout, drawn on the pause screen and nowhere else: the
@@ -658,7 +913,7 @@ frame a golden hashes. The launcher builds it, drops it once `Finished`, and han
 own first-frame answer; `Tick` is public because a suite never yields a frame.
 
 ## src/UI/Labs/LiveryLab.cs
-The `--viewer` livery editor (key L): a squadron stepper that loads the whole squadron livery,
+The `--viewer` livery editor (key L): a stepper over the plane's patterns, then its paint jobs, that loads the whole livery,
 per-slot RGB sliders, decal steppers, a random livery and copy-CLI-args.
 
 ## src/UI/Overlays/NodeLabels.cs
@@ -901,7 +1156,7 @@ which lights the session sun, the Environment and every registered clone with it
 marked with a reset to the chapter's value. Save to chapter and Save to this mission write through `LightingTable.WithZone`
 and are off in an exported build. The sliders edit one layer, named under the title: `gi` while Global Illumination stands on, else `clouds` while Volumetric Clouds does, else the base block. That layer's blocks hold only what differs from the tune beneath them, and never a field that belongs in another layer (`god_rays` and `fog_far` in `clouds`, the GI fields in `gi`). A clouds field edited under the `gi` layer is saved to the chapter's `clouds` block (`LightingTable.WithLayerOwn`), and the save note names any other edit so left unsaved.
 `FollowLayer` re-reads the layer when either box flips, the panel opens or a Save starts, and drops any unsaved edit made over the other layer, so a Save never writes the wrong one. Entry off shows the untuned look. Night relights the mission as moonlit
-(`WeatherRig.SetMoonlit`) and either Save writes its flag. A parked plane, the anim lab's stage prop placed by `LabParking.cs`, turns on heading, pitch and bank sliders. `--debug-lighting` is the scripted twin.
+(`WeatherRig.SetMoonlit`) and either Save writes its flag; it is off over a generated biome's own sky, whose time decides night (`WeatherRig.TimedSky`). A parked plane, the anim lab's stage prop placed by `LabParking.cs`, turns on heading, pitch and bank sliders. `--debug-lighting` is the scripted twin.
 
 ## src/UI/Labs/LabParking.cs
 The ray the weapon lab's stand-off and the lighting lab's parked plane share: how far along a line from a point is
@@ -1064,6 +1319,11 @@ The host-owned registry of shared features, fetched by concrete type (`Get<T>`/`
 instance outliving every presentation switch. `DiscardTransient()` calls every feature's
 `Discard` and is the whole of what a switch discards, so anything a feature keeps past it is by
 definition persisted data.
+
+## src/UI/Menu/PaintVisit.cs
+What the hangar's paint tab and the career's refit page hand the paint editor: the plane, its pattern, colours, decals
+and paint job, and `Done`, which picks the job the editor was left on. `HangarFeature.PaintEditor` and
+`CareerFeature.PaintEditor` open it. Both are null in a headset and without a paint folder, and no button then shows.
 
 ## src/UI/Menu/MenuNoticeFeature.cs
 One notice the launcher posts for the player to read at the menu's next show: VR mode posts one
@@ -1526,10 +1786,14 @@ The geometry and strings, and how the page departs from the original: [../org/me
 
 ## src/UI/Menu/Original/OriginalLobbyScreen.cs
 The original's Multiplayer Lobby, one `IOriginalScreenModule` over the door's `DogfightLobby`, with its four tabs (Mission Options, Select Plane, Select Ammo, Game Scores) in the scripts' own placements and art.
-The host's option controls are live until it is Ready, a guest's are drawn greyed with the host's values, and all four types fly; Capture the Flag greys the two environments with no flags and the team count, and adds the own-flag-home box, Zeppelin vs Zeppelin greys the team count, and Stunt Race, the remake's fourth (no string table id for its name or its line under the box), greys a chapter with neither Danger Zones nor a course (Above the Clouds, unless it has one) and every Mission Option but the Time box. In a chapter with courses a Stunt Race shows the remake's Course box in the race description's place: the Danger Zones (greyed where the chapter ships none), then `NetPlayFeature.Courses` by title, a pick through `DogfightLobby.SetCourse`; a guest's box stands for the same races and reads its host's course, or the Danger Zones, greyed, and a guest whose lobby refused the host's course may not stand Ready (`DogfightLobby.RefusesCourse`), the refusal dialog naming why. A host picks a guest's row in the player list, and Boot removes that guest. The player list draws each team's row over its members; the team button creates (standing `OriginalTeamBox`), joins the picked team row or leaves, while its pilot is not Ready. Restrict Number of Teams and its count boxes are live on the host, the victory radios arm Time, Score or both, and a refused LAUNCH! raises the original's 10518 to 10520 or the remake's own line. The Lives box is live only while Limited Lives is ticked. Select... (View... on a guest) is live while Outlaw Components is ticked and stands `OriginalOutlawList` over the tab page with the tabs greyed. A toggle of Outlaw Components empties the list.
+The host's option controls are live until it is Ready, a guest's are drawn greyed with the host's values, and all four types fly; Capture the Flag greys the two environments with no flags and the team count, and adds the own-flag-home box, Zeppelin vs Zeppelin greys the team count, and Stunt Race, the remake's fourth (no string table id for its name or its line under the box), greys a chapter with neither Danger Zones nor a course (Above the Clouds, unless it has one) and every Mission Option but the Time box. In a chapter with courses a Stunt Race shows the remake's Course box in the race description's place: the Danger Zones (greyed where the chapter ships none), then `NetPlayFeature.Courses` by title, a pick through `DogfightLobby.SetCourse`; a guest's box stands for the same races and reads its host's course, or the Danger Zones, greyed, and a guest whose lobby refused the host's course may not stand Ready (`DogfightLobby.RefusesCourse`), the refusal dialog naming why. A host picks a guest's row in the player list, and Boot removes that guest. The player list draws each team's row over its members; the team button creates (standing `OriginalTeamBox`), joins the picked team row or leaves, while its pilot is not Ready. Restrict Number of Teams and its count boxes are live on the host, the victory radios arm Time, Score or both, and a refused LAUNCH! raises the original's 10518 to 10520 or the remake's own line. The Lives box is live only while Limited Lives is ticked. Plane Settings stands `OriginalPlaneSettings` over the tab page with the tabs greyed, on every end, and that page's Select... stands `OriginalOutlawList` over it. Closing either returns to the one under it.
 The bot controls are the remake's own, with no original layout: Add Bot, Fill to and its count box (2 to 16 pilots) stand on Mission Options under the type's description, greyed on a guest; every mission type takes bots. A host's press on a bot's row opens Select Plane on that bot in place of its own picker (callsign, plane with Random first, skill with its langui words capitalised, team, Remove and Accept) in the Mission Options dropdowns' face, and any tab press lets it go; a guest sees bot rows in the list only. A bot row carries `BotTag` in the Ready column in place of a mark, Game Scores tags a bot's line, and the list's header counts the people against the cap with the bots after it. Each row names its pilot's plane (`PlaneText`) in a column of the remake's own between the name and the Ready column. A row's name and plane, and a Game Scores line's name, scroll inside their column when wider (`Boards/BoardMarquee.cs`).
 Every player picks a stock plane or one of the host's plane mods (a row of `DogfightLobby.Mods`, named by its `name` over its parent's icon and ratings), or one of its saved custom planes while the host allows them (one on a mod only where the session holds it), and its ammunition, live at all times. Ready is live once the options have been heard and, in a team match, once its pilot is on a team; until then the box greys and its "Ready?" label reads `DogfightLobby.TeamFirstHint`. A refused Ready raises the original's langui 10517 dialog with each reason. `Land` stands a completed match's peers back here on Game Scores, which is greyed until then, a match's figures centred in `OriginalRaceTable`'s cells, an ended stunt race's with its table in `OriginalRaceTable`'s columns and grey rows. The page lists ten lines, and a longer match or race scrolls under `OriginalRaceTable.ScrollBar`: its arrows are rows in the cursor's walk, and the wheel and the thumb drag reach it through `Lists`. LAUNCH! is live on the host once every row is Ready, and hands the shell a `LaunchExit` in the type's mode (`DogfightLobby.LaunchMode`, a stunt launch for a Stunt Race) on the environment's chapter with the lobby's rules, its course (`DogfightLobby.LaunchCourse`, a guest's from its host's word) and the door's wire; `GuestLaunch` is a guest's same exit once its host has launched.
 Leave Game closes the door and lands on the games list. The chat pane shows the lines that fit under its pinned rows, and a longer chat scrolls under the pane's own control (`ChatBar`, `MULTIPLAYERLOBBY_CHAT.SCRIPT`'s `KG` at (757, 368), 175 tall, track 0xff202418) by the same arrow rows, wheel and thumb drag, following new lines at the bottom and holding once scrolled up. A host's chat carries `NetworkRows` pinned at its top, above the scrolled window (`CoopDoorText.HostLobbyLines`): the join code alone, the wait alone while the master server is still answering, else the address with why there is no code. Its first row is the COPY control's row, absent during the wait, so a click, a tap or a pad's Accept copies through the door. A guest that joined while its host flies a match reads `MatchInProgress` there under langui 10090's In Progress (`WaitsOnMatch`). The shell follows a Dogfight guest into this screen and out of it when the link ends. Geometry and strings: [../org/menu-inventory.md](../org/menu-inventory.md).
+
+## src/UI/Menu/Original/OriginalPlaneSettings.cs
+The lobby's Plane Settings page, the remake's own in the outlaw list's pane, which `OriginalLobbyScreen` builds, draws and answers while it is open: Allow Custom Planes, Outlaw Components with the outlaw list's Select... (View... on a guest) beside it, Allow Custom Decals and Allow Custom Paint.
+Each tick goes straight to `DogfightLobby`'s rules and a toggle of Outlaw Components empties the list, so the page keeps no state but whether it is open, and Back is its one way out. The boxes are live only on a host that is not Ready, and a Stunt Race greys the two original ones and Select.... Select... is live while Outlaw Components is ticked, on every end. Placement: [../org/menu-inventory.md](../org/menu-inventory.md).
 
 ## src/UI/Menu/Original/OriginalOutlawList.cs
 The lobby's outlaw list pane, which `OriginalLobbyScreen` builds, draws and answers while it is open, and `OutlawRows`, the pure map from each of its five sub-tabs' rows to a `NetPlaneRules` flag and the string naming it.
@@ -1892,13 +2156,13 @@ One logbook tab for `OriginalLogbookScreen`: its screen, whether it lies in the 
 The base of one sortie step on the logbook's table, beside `CareerLogbookPage`; the briefing, the flight check and the debrief (C33 to C36) derive from it and fill its document. `OriginalLogbookScreen` routes the shell's calls to it on the screens it `Shows` (its own by default: `CareerBriefing`, `CareerFlightCheck`; the debrief's `CareerDebrief` and `CareerSalvage`). `Compose` draws the strategic chart on the table through `CareerChartPage.Sheets`, then lays one page over it with `BoardLayers.AddPage`, so none of the chart's names show through: the soft veil below the rail (0.36, lighter than the open log's), the sheet's map window as bare paper, the step's `Map` picture stretched into the window, the `sortie_sheet` art, the `sortie_roll` at the sheet's right edge, the step's document, then as cards thrown on the sheet (`CareerLogbookChrome.Card`, each at a fixed tilt) the `sortie_title` block at the sheet's `title` rectangle, naming where the chart is in capitals like a map's cartouche (`Title`, the draft's `CareerSortieDraft.ChartName`; blank with none; on one line, or two for a name longer than the card) and the hub's own stopwatches (`CareerChartPage.ComposeWatches`, the career's heat and fame). Placement is the prototype's sortie screens at 1/1.2, except that the sheet stands just under the rail and the `Watches` lie side by side under its lower left, faces on the table and bows on its foot margin, so they cover none of its grid or letters: the sheet's body `Sheet` (30, 50, 584x434), its `MapWindow` (42, 62, 560x410), the `Document` column (637, 58, 403x534) for the step's document and plaques. `Map` gives a picture and the world rectangle (`EscapeRect`) it shows, null leaving the paper; with one, `ComposeMap` pins on the sheet over its frame through `Window`, the window as an `EscapeMap` over that rectangle. The rows are the rail's steps (`Rail`, by default the sortie's three `Steps`, `StepKey`, `Key`, `LB_STEP_<WORD>`: CHART, BRIEFING, FLIGHT CHECK; the debrief's DEBRIEF and SALVAGE), plates four of which would span the ten tabs, each live by `StepLive`, then the document's (`DocumentRows`). CHART opens the hub, BRIEFING and FLIGHT CHECK their screens with the cursor on their plate. LAUNCH is no step: it is the flight check's plaque under its board alone (the user's call). `Step` (the previous-tab and next-tab commands) walks Chart, Briefing and Flight check without wrapping. `StepSideways` is a step's sideways change on its focused row, none by default, and `StepVertical` an up or down press that scrolls its document under the focused row instead of moving the focus, none by default. Back on the briefing opens the Contracts spread, as the briefing board's does, and on a later step the briefing. `ActivateDocument`, `ComposeDocument`, `ComposeRow` and `Lists` are the step's, and `Go` takes a step's page to another step, first calling the step's `Leave`. On an unroll (`LogbookMotion`) the sheet's crop widens from its left edge with the roll riding at it, the map's marks and the title card waiting until the paper is out; then the pins and the stopwatches drop in turn, and the document with its rows comes in as one, with the unroll or on each step: the orders slip drops to land as the sheet is out, and a step whose `DocumentSlides` (the flight check's and the debrief's clipboards) comes in from the right edge on a curve over the whole unroll, landing with it (`LogbookMotion.DropDocument`). `RailStep` is the rail step that opens a screen.
 
 ## src/UI/Menu/Original/CareerSortieBriefing.cs
-The sortie's briefing on `CareerSortiePage`'s frame, over the `CareerSortieDraft` the router's sortie host holds (`OriginalLogbookScreen.Draft`). The map window shows `CareerSortieDraft.Window` at the window's shape: the chapter's own sheet, loaded from the game data at run time, or a generated world's chart, both cut to a band that centres the pins. `ComposeMap` draws a pencilled start mark on the sortie's start (`StartMark`, held inside the window's edge when the start lies past it) and a dashed pencil line from it to the first pinned objective, on a multi-site strike or a waypoint patrol running on from each site's or waypoint's pin to the next. Each objective gets a `pin_objective`, numbered by its objective, at the mean world position of its `Sites`, or one on each base pad its sites stand on (`CareerSortieDraft.PinGroups` over `MissionSpec.Pads`, which a chapter world never has); each clump of `Threats` (points within 1.5 pin rooms of a clump's first) one red `pin_threat` at its mean. A pin for several carries "x<count>" on a scrap of paper at its head's right. Every pin stands clear: the first objective's pin and the line to it are placed first, and a pin that would overlap a placed pin, a count, the start mark or the line tries a fixed ring of steps aside and hangs on a dashed pencil leader from its true point. The document is the typed orders slip (`orders_slip`), a card thrown at 0.7 degrees (`Slip`, 642, 63, 392x467): SORTIE ORDERS, THE JOB's head (`CareerContractsContent.JobHead`: a raid's AMBUSH or BASE DEFENCE with no fee, else the board head), "Employer: " and "Target: " with `CareerSortieDraft.Sides`' names (a base defence or ambush under no flag "Target: raiders under no flag", a side with no faction left out), the briefing's text, then from the slip's foot up OBJECTIVES, KNOWN THREATS and TERMS. OBJECTIVES lists each of the sortie's objectives, numbered as its pin, as "Primary: " or "Secondary: " and `CareerBriefing.Objective`, then the bonuses the radio revealed (`CareerContractsContent.Revealed`); the threats are the revealed ambush or double-cross, the weather ("Weather: " and the table's label) and the night; the terms are the four `TermText` lines. The text takes the room left between the job and the sections, a wrapped block the renderer shrinks to fit. FLIGHT CHECK (`GoToFlightCheck`, the briefing board's key) and BACK TO THE LOG (`ReturnToCabin`, onto the Contracts spread) stand under the slip. `ComposePins` is the map's drawing on its own, which the flight check's and the debrief's charts repeat; it answers where each pinned objective's head stands, which the debrief stamps. `Pencil` is its graphite stroke. Given a `LogbookMotion`, `ComposePins` lays each pin on a page of its own that drops after the unroll in its turn, and the line to the first marches; `Dashes` draws a marching pencil line, the Chart's route too. A Legends draft's map is its original briefing instead (`ComposeStory`), its slip the mission's name, OBJECTIVES and TERMS (`StoryTerms`). Where the draft's `LegendsBriefing.Playing` stands, the map draws that reveal as it stands and OBJECTIVES writes the lines it has revealed, so the briefing plays on the campaign briefing's timeline; a REPLAY plaque (`ReplayBriefing`) stands between the two, and the contents binding (P, the pad's X) presses it too (`OriginalShell`). The flight check and the debrief draw the end state.
+The sortie's briefing on `CareerSortiePage`'s frame, over the `CareerSortieDraft` the router's sortie host holds (`OriginalLogbookScreen.Draft`). The map window shows `CareerSortieDraft.Window` at the window's shape: the chapter's own sheet, loaded from the game data at run time, or a generated world's chart, both cut to a band that centres the pins. `ComposeMap` draws a pencilled start mark on the sortie's start (`StartMark`, held inside the window's edge when the start lies past it) and a dashed pencil line from it to the first pinned objective, on a multi-site strike or a waypoint patrol running on from each site's or waypoint's pin to the next. Each objective gets a `pin_objective`, numbered by its objective, at the mean world position of its `Sites`, or one on each base pad its sites stand on (`CareerSortieDraft.PinGroups` over `MissionSpec.Pads`, which a chapter world never has); each clump of `Threats` (points within 1.5 pin rooms of a clump's first) one red `pin_threat` at its mean. A pin for several carries "x<count>" on a scrap of paper at its head's right. Every pin stands clear: the first objective's pin and the line to it are placed first, and a pin that would overlap a placed pin, a count, the start mark or the line tries a fixed ring of steps aside and hangs on a dashed pencil leader from its true point. The document is the typed orders slip (`orders_slip`), a card thrown at 0.7 degrees (`Slip`, 642, 63, 392x467): SORTIE ORDERS, THE JOB's head (`CareerContractsContent.JobHead`: a raid's AMBUSH or BASE DEFENCE with no fee, else the board head), "Employer: " and "Target: " with `CareerSortieDraft.Sides`' names (a base defence or ambush under no flag "Target: raiders under no flag", a side with no faction left out), the briefing's text, then from the slip's foot up OBJECTIVES, KNOWN THREATS and TERMS. OBJECTIVES lists each of the sortie's objectives, numbered as its pin, as "Primary: " or "Secondary: " and `CareerBriefing.Objective`, then the bonuses the radio revealed (`CareerContractsContent.Revealed`); the threats are the revealed ambush or double-cross, the weather ("Weather: " and the table's label) and the night, or a generated world's dawn or dusk; the terms are the four `TermText` lines. The text takes the room left between the job and the sections, a wrapped block the renderer shrinks to fit. FLIGHT CHECK (`GoToFlightCheck`, the briefing board's key) and BACK TO THE LOG (`ReturnToCabin`, onto the Contracts spread) stand under the slip. `ComposePins` is the map's drawing on its own, which the flight check's and the debrief's charts repeat; it answers where each pinned objective's head stands, which the debrief stamps. `Pencil` is its graphite stroke. Given a `LogbookMotion`, `ComposePins` lays each pin on a page of its own that drops after the unroll in its turn, and the line to the first marches; `Dashes` draws a marching pencil line, the Chart's route too. A Legends draft's map is its original briefing instead (`ComposeStory`), its slip the mission's name, OBJECTIVES and TERMS (`StoryTerms`). Where the draft's `LegendsBriefing.Playing` stands, the map draws that reveal as it stands and OBJECTIVES writes the lines it has revealed, so the briefing plays on the campaign briefing's timeline; a REPLAY plaque (`ReplayBriefing`) stands between the two, and the contents binding (P, the pad's X) presses it too (`OriginalShell`). The flight check and the debrief draw the end state.
 
 ## src/UI/Menu/Original/CareerClipboard.cs
 A clipboard in a sortie step's document column, generic over the page's sheets (an enum whose default is the top sheet): the `clipboard` board with its body on `CareerSortiePage.Document`, a `sheet_blank` peeking 3 px out under the showing sheet, the showing sheet (`Sheet`, 383.3x441.7, in the slot the caller names, `sheet_chit` for the flight check's chit) and the `clipboard_clip` over their heads, laid as one page (`Compose`; `LayBoard` lays it with no sheet held), which answers the layers for the sheet's writing that the caller lays over it so its fills draw over the paper. `Plaque` puts plaques under the board, sharing its width, and `Heading` writes a sheet's heading with its count against the right. It holds the sheet showing (`Showing`) and whom it is for (`Subject`): `Lift` lifts the top sheet to another with a fresh list at its top, `Drop` puts it back. A lifted sheet's list is a `CareerLogbookChrome.Scroll` across the sheet's writing (`WritingX`, `WritingWidth`, `ListTop`, `ListFoot`). The flight check's roster is the first use; the debrief's report and salvage sheet (`CareerSortieDebrief`) the second. A `Lift` from the top sheet arrives as the motion's `Flip` and a `Drop` as a backward one; `Show` sets the sheet a screen of its own shows (the debrief's salvage), whose flip the router's arrival plays. `Lay` lays the page's writing, then the top sheet where the flip puts it (the `sheet_flip` strip, the plain paper of every top sheet), then the clip over it. A lifted sheet's top sheet lies turned up over the clip, under it, the strip's last frame. Turning up, the top sheet uncovers the lifted sheet's writing as it goes; turning down, it covers the lifted sheet's writing, kept from the last frame laid, as it goes, and the top sheet's writing appears as it lands. While the top sheet lies within about 20 degrees of flat (the strip's first two frames) its own writing rides it.
 
 ## src/UI/Menu/Original/ScenarioEditorScreen.cs
-The scenario editor (PLAN-career-scenarios D31, the prototype's layout C), a `Control` the launcher stands in the menu's place for `--scenario-editor[=<id>]`, over no career and no world. A `ComposedBoardView` draws the logbook's pieces with no career state: `CareerLogbookChrome.ComposeTable`, the sortie sheet (`CareerSortiePage.ComposeSheet` with no map, its title card the world's place from `CareerPorts`) and a still clipboard (`CareerClipboard.LayBoard`). The chart goes under the sheet's paper art, framed whole at its own aspect in `MapWindow`: a chapter's escape-dialog sheet (`EscapeDialog`, `CampaignSequence`, from the player's game files) cut to `CareerSortieDraft.ChartFrame`, or a biome's `GeneratedMap.MapOf` through `CareerSortieDraft.GeneratedChart`. A chapter with several sheets shows the one holding the most placed items, CHART n/m stepping through them. A generated map is solved and rendered in `_Process` a frame after it is asked for, one a frame, the last asked, and cached by biome and seed, so a reroll shows its seed at once and its map a frame later (the render itself still takes that frame). Markers and placed zeppelins are `CareerSortieBriefing.Pin`s (the enemy's `pin_threat`), the route `Dashes` through the waypoints, checkpoints and drop. The fields are Godot controls laid over the clipboard's sheet, under the chart and as plaques under the board, through the board's `BoardFit`, in a theme of the logbook's inks at the fit's scale. The list shows Yours, Shipped and Skipped from `ScenarioLibrary.Current`, the picked one's chart and figures, and OPEN (a player folder's alone), FLY, DUPLICATE, EXPORT and REMOVE (which asks). The order sheet edits a `Scenario` record: name, world, seed with REROLL, job, briefing, each side's flights (militia, plane by the militia's aircraft, count, tier or nine ratings; a hostile flight's wave, ace and its name, and its patrol: a ring with its radius, none, or a world net by its chart label N1, N2...), the enemy zeppelin and its type, the later waves' trigger and delay, the gang's seats and zeppelin, the allies; under the chart the placement and the marker tools, and the picked item's X, Z and STRIKE OFF. The marker tools are the kinds `Scenario.Reads` allows for the job (B15), so a marker left over from another job stands only as a loader reason; the first marker opens picked. A picked target or asset picks its id from `SiteCatalogue.TargetIds` (written null for the first), a start or entry takes a whole-number heading and height that may stay empty, and an entry picks its wave among those the hostile flights fly. The tools lie on the wood, so their labels are in the paper's colour and their fields on paper (`WoodTheme`). A click places the tool's marker (start and drop are held once and an entry once a wave, so another moves it; a new entry takes the first wave with none), a drag moves one, a right click strikes it off. An entry's pin reads E and its wave. SHOW NETS draws the world's nets (a chapter's harvested routes, a generated world's from `GeneratedSites.From` solved with no pins), cached by map and seed, faded and labelled, a patrolled net and each ringed flight's ring about its wave's entry and a later wave's with none about `Hub` (the placed enemy hull, else a placed scenario's marker centre) in the enemy's red, with each patrolling flight's engage range dashed and leash dotted (`Reach`), each labelled; the circle whose field has the pointer or keyboard is lit, SHOW NETS on or off. Every edit reads the scenario back through `Scenario.Read` with the loaded plane mods; the reasons, then the duel's own (no wingmen, no allies), are listed in red at the sheet's top, and SAVE and FLY grey while any stand. Names are drawn as plain text. SAVE writes through `ScenarioLibrary.Save`, IMPORT and EXPORT open the system's file dialog, and leaving unsaved edits asks first. Labels and refusals are in the sheet's words: a job by `CareerBriefing.Title`, a trigger spelt out, and a loader reason's field path named as the sheet names that field (`Plain`), `markers[n].heading` as `Marker n+1, heading`, and a job named in a reason by its title. Every button wears the career's plaque art (`CareerLogbookChrome.PlaqueLook`), and the table's compass moves along its plank beside the marker tools so it stands under no plaque. FLY opens the flight check (C21), also the start view for `--scenario-flight=<file>`: a row a seat, the captain the player and each wingman an AI pilot, a fixed plane shown loaned and an open seat a pick of `ScenarioTestFlight.Planes`, first the scenario's captain's plane, else `ScenarioTestFlight.OpenSeatPlane` (the Fury). A file that does not load lists its reasons and greys LAUNCH. LAUNCH calls `TestFlight` with the scenario and the picks; the launcher sets it, and null greys FLY and LAUNCH. Esc or BACK returns to the view the check was opened from.
+The scenario editor (PLAN-career-scenarios D31, the prototype's layout C), a `Control` the launcher stands in the menu's place for `--scenario-editor[=<id>]`, over no career and no world. A `ComposedBoardView` draws the logbook's pieces with no career state: `CareerLogbookChrome.ComposeTable`, the sortie sheet (`CareerSortiePage.ComposeSheet` with no map, its title card the world's place from `CareerPorts`) and a still clipboard (`CareerClipboard.LayBoard`). The chart goes under the sheet's paper art, framed whole at its own aspect in `MapWindow`: a chapter's escape-dialog sheet (`EscapeDialog`, `CampaignSequence`, from the player's game files) cut to `CareerSortieDraft.ChartFrame`, or a biome's `GeneratedMap.MapOf` through `CareerSortieDraft.GeneratedChart`. A chapter with several sheets shows the one holding the most placed items, CHART n/m stepping through them. A generated map is solved and rendered in `_Process` a frame after it is asked for, one a frame, the last asked, and cached by biome and seed, so a reroll shows its seed at once and its map a frame later (the render itself still takes that frame). Markers and placed zeppelins are `CareerSortieBriefing.Pin`s (the enemy's `pin_threat`), the route `Dashes` through the waypoints, checkpoints and drop. The fields are Godot controls laid over the clipboard's sheet, under the chart and as plaques under the board, through the board's `BoardFit`, in a theme of the logbook's inks at the fit's scale. The list shows Yours, Shipped and Skipped from `ScenarioLibrary.Current`, the picked one's chart and figures, and OPEN (a player folder's alone), FLY, DUPLICATE, EXPORT and REMOVE (which asks). The order sheet edits a `Scenario` record: name, world, seed with REROLL, a generated map's time (an option list of dawn, day, dusk and night, absent on a chapter, which resets it to day), job, briefing, each side's flights (militia, plane by the militia's aircraft, count, tier or nine ratings; a hostile flight's wave, ace and its name, and its patrol: a ring with its radius, none, or a world net by its chart label N1, N2...), the enemy zeppelin and its type, the later waves' trigger and delay, the gang's seats and zeppelin, the allies; under the chart the placement and the marker tools, and the picked item's X, Z and STRIKE OFF. The marker tools are the kinds `Scenario.Reads` allows for the job (B15), so a marker left over from another job stands only as a loader reason; the first marker opens picked. A picked target or asset picks its id from `SiteCatalogue.TargetIds` (written null for the first), a start or entry takes a whole-number heading and height that may stay empty, and an entry picks its wave among those the hostile flights fly. The tools lie on the wood, so their labels are in the paper's colour and their fields on paper (`WoodTheme`). A click places the tool's marker (start and drop are held once and an entry once a wave, so another moves it; a new entry takes the first wave with none), a drag moves one, a right click strikes it off. An entry's pin reads E and its wave. SHOW NETS draws the world's nets (a chapter's harvested routes, a generated world's from `GeneratedSites.From` solved with no pins), cached by map and seed, faded and labelled, a patrolled net and each ringed flight's ring about its wave's entry and a later wave's with none about `Hub` (the placed enemy hull, else a placed scenario's marker centre) in the enemy's red, with each patrolling flight's engage range dashed and leash dotted (`Reach`), each labelled; the circle whose field has the pointer or keyboard is lit, SHOW NETS on or off. Every edit reads the scenario back through `Scenario.Read` with the loaded plane mods; the reasons, then the duel's own (no wingmen, no allies), are listed in red at the sheet's top, and SAVE and FLY grey while any stand. Names are drawn as plain text. SAVE writes through `ScenarioLibrary.Save`, IMPORT and EXPORT open the system's file dialog, and leaving unsaved edits asks first. Labels and refusals are in the sheet's words: a job by `CareerBriefing.Title`, a trigger spelt out, and a loader reason's field path named as the sheet names that field (`Plain`), `markers[n].heading` as `Marker n+1, heading`, and a job named in a reason by its title. Every button wears the career's plaque art (`CareerLogbookChrome.PlaqueLook`), and the table's compass moves along its plank beside the marker tools so it stands under no plaque. FLY opens the flight check (C21), also the start view for `--scenario-flight=<file>`: a row a seat, the captain the player and each wingman an AI pilot, a fixed plane shown loaned and an open seat a pick of `ScenarioTestFlight.Planes`, first the scenario's captain's plane, else `ScenarioTestFlight.OpenSeatPlane` (the Fury). A file that does not load lists its reasons and greys LAUNCH. LAUNCH calls `TestFlight` with the scenario and the picks; the launcher sets it, and null greys FLY and LAUNCH. Esc or BACK returns to the view the check was opened from.
 
 ## src/UI/Menu/Original/CareerSortieFlightCheck.cs
 The sortie's flight check on `CareerSortiePage`'s frame, the chart showing the briefing's map and pins (`CareerSortieBriefing.ComposePins`), over the `CareerSortieDraft` the router's sortie host holds. The document is a `CareerClipboard` whose sheets are `FlightSheet`: the roster on top, then a seat's pilot list, plane list or armourer's chit. The roster heads FLIGHT ROSTER with "N of 4 seats fly" and PILOT, PLANE and LOAD, then four seat bands. A drafted seat has three cells: the pilot (name and the six stats in the crew page's words, "The captain flies seat 1." for the captain, "No pilot: this plane stays home." for an empty wingman seat), the plane (name, airframe, `CareerPlanePickContent.State`, red when it cannot fly) and the load (`CareerSortieDraft.LoadRows` in two columns, each gun's round and each hardpoint's rocket). A seat the draft does not fill reads "No seat". A launch the picks refuse writes `CareerSortieDraft.Order`'s refusal in red at the sheet's foot. The cells are rows: `PilotKeyPrefix` (`LB_PILOT_<seat>`, the captain's never live), and the original board's keys for the plane and load (`PlaneKey`, `LoadKey`: `ChangePlane`, `ChangePlane:<seat>`, `ChangeAmmo`...), the plane cell live only while another plane can fly, as CHANGE PLANE stands. LAUNCH (`FlyMission`, live while the order stands, leaving through `OriginalLogbookScreen.Launch`) and BRIEFING (`ReturnToBriefing`) stand under the board. A pilot or plane cell lifts its seat's list with the cursor on the seat's own entry, washed: no pilot then the crew's pilots in enlistment order (skills and traits; "this seat", another seat's, "free", or a hurt pilot's injury from `CareerCrewContent.ListLine`), or every gang plane (`CareerPlanePickContent.Row`'s airframe and state). An entry that cannot take the seat is faded with its reason in red (`CareerSortieDraft.CanSwapPilot`, `CanSeatPlane`). Entries (`PickKeyPrefix`) scroll at a 40 px pitch, nine to the sheet, with the bar; BACK TO THE ROSTER (`RosterKey`) and LAUNCH stand under the board. A pick seats through `SwapPilot` or `SeatPlane`, both swapping with a seat that holds it, and drops the list with the cursor on the cell; Back drops it too, and on the roster steps back to the briefing. The load cell lifts the seat's armourer's chit (`sheet_chit`) over a fresh working copy of the ammo board's content (`OriginalLogbookScreen.Ammo`, a `CareerAmmoPage` with `AmmoSeat` set), so the chit's keys, entries and greying are that board's: ARMOURER'S CHIT with the seat and plane, then one row per mount (`FIELD:<row>`, the board's field key: each gun group with a gun, then each pylon the plane has) with its load, count and cost (`CareerSortieDraft.Mount`). Under the rows, the focused mount's list of what the hold has (`ENTRY:<index>`, the board's list entry keys, which take no focus from the pointer): each type's armour and health damage a hit and a gun's fire rate or a rocket's blast radius from the game's `WeaponDef`, the stock `Left` once every flying plane is loaded ("no limit" for slug) and the catalogue price (a lot of 100 rounds, a rocket; slug "free"). A type the board's field greys stays listed, faded, with its count; a gun's round the hold alone holds no full load of greys even on a seat that stays home, and a mount whose load its field greys (a kept rack flying empty) writes its line faded. The focused mount follows the keys' and pad's focus; under the pointer only a click picks it, so a hover crossing the mounts on its way to the list leaves it. A press on a mount from the keys or pad puts the focus on its list at its load, and a pick or Back puts it back on the mount. On the pad the focused mount draws A before its name and the d-pad's left and right either side of its load. Left and right step the focused mount's load to the next type its field allows, skipping a greyed one; a pressed line takes it (`CareerAmmoPage.Take`); on a pylon, SAME ON EVERY HARDPOINT (`AllPylonsKey`) puts its rocket on every pylon whose field allows it (`RocketOnEveryPylon`). Each pick is live, as the roster's are: a step, a line or the action that changes the load writes it into the seat at once through the board's ACCEPT (`CareerAmmoPage.Commit`, which saves the plane's kept rockets). REARM (`RearmKey`, #462) stands beside BACK TO THE ROSTER (`RosterKey`) under the board, absent on a co-op guest: it reads "REARM $N", the cost of what `CareerSortieDraft.RearmLines` buys, and greys as plain REARM while it buys nothing (nothing short, every short line uncovered, or `Market.RearmRefusal` while raiders hold the trip). Its press is `CareerSortieDraft.Rearm` for every flying seat the machine edits (`CareerSortieHost.Edits`), then a fresh working copy. The chit's foot names in red the refusal, else each line REARM cannot buy and why. BACK TO THE ROSTER it and Back drop the chit with the loads kept, the cursor on the load cell. A new draft, or a step away (`Leave`), puts the roster back on top. The page draws every row itself into the clipboard's writing, the focus mark included, so nothing of it lies under the board.
