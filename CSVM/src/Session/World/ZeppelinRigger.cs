@@ -355,11 +355,11 @@ public static class ZeppelinRigger
     // The arcs the original's zeppelin turrets take at the same places (docs/formats/turrets.md), in the site's frame.
     // MSG_TUR_LEFT and RIGHT stand on a flank, MSG_TUR_NOSE at either end, MSG_TUR_TOP on the spine. A gondola's site hangs
     // upside down, which turns the top's elevations into MSG_TUR_BELLY's. An engine's top turret stops short of its own
-    // nacelle below and its propeller astern. A ball turret's site hangs upside down too. It fires from straight down to
-    // 30 degrees up all round, and its sight line keeps it off its nacelle and the hull.
+    // nacelle below and its propeller astern. A ball turret's site stands along its socket's axis, out of its mount. It
+    // reaches every way but a cone of BallCone back into the mount, and its sight line keeps it off the hull.
     private static Vector4 Arc(ZeppelinTurret mount, float x) => mount switch
     {
-        { Ball: true } => new(-30f, 90f, 0f, 0f),
+        { Ball: true } => new(BallCone - 90f, 90f, 0f, 0f),
         { Place: "engine" } => x > 0f ? new(-10f, 55f, -130f, 10f) : new(-10f, 55f, -10f, 130f),
         { Place: "outrigger" or "pod" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
         { Place: "nose" or "tail" } => new(-22.5f, 85f, -90f, 90f),
@@ -380,18 +380,22 @@ public static class ZeppelinRigger
         };
     }
 
+    // The half-angle of the cone back into its mount a ball turret cannot fire through. TUNE.
+    private const float BallCone = 40f;
+
     // Turret i as a gun site the chapter's AA gunner binds (GeneratedModels.GunSite's shape): aagun > healthy >
-    // turret > gun > firepoint. A ventral turret's site, its trunnions under its traverse pivot, hangs upside down, so its
-    // gunner elevates downward.
-    // A site faces where its barrels point at rest, so a tail turret rests looking aft.
+    // turret > gun > firepoint. A site's up runs from its traverse pivot to its trunnions: a ventral turret's hangs
+    // upside down and a ball's stands out of its socket. A site faces where its barrels point at rest.
     private static Node3D? GunSite(Node3D hull, string prefix, string i)
     {
         if (Part(hull, $"{prefix}turret{i}") is not { } cupola || Part(hull, $"{prefix}gun{i}") is not { } guns || Part(hull, $"{prefix}turret{i}_at") is not { } yaw
             || Part(hull, $"{prefix}gun{i}_at") is not { } pitch || Part(hull, $"{prefix}firepoint{i}") is not { } muzzle)
             return null;
 
+        var up = (pitch.Position - yaw.Position).Normalized();
         var aim = muzzle.Position - pitch.Position;
-        var facing = new Basis(Vector3.Up, Mathf.Atan2(-aim.X, -aim.Z)) * (pitch.Position.Y < yaw.Position.Y ? new Basis(Vector3.Back, Mathf.Pi) : Basis.Identity);
+        var back = -(aim - (up * aim.Dot(up))).Normalized();
+        var facing = new Basis(up.Cross(back), up, back);
         Node3D Under(Node3D parent, string name, Vector3 at)
         {
             var node = new Node3D { Name = name, Position = facing.Inverse() * at };

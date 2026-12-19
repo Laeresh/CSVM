@@ -736,7 +736,7 @@ def propeller(at, size="large"):
     m = Mesh()
     x, y, z = at
     zh = z + ENG_HALF
-    tube(m, x, y, zh, zh + 1.8, 1.4, 0.2, FS, 8, cap1=FS)
+    tube(m, x, y, zh, zh + 1.8, 1.4, 0.2, FS, 8, cap0=FS, cap1=FS)
     for i in range(3):
         b = Mesh()
         box(b, -0.55, 0.55, 0.9, 7.4, -0.12, 0.12, FS, top=True, bottom=True)
@@ -932,16 +932,42 @@ def dome(m):
 # and its band above the guns, in degrees up from straight ahead.
 GUNNER_BALL = (1.85, 9, 12)
 GUNNER_PORT = (0.75, 30.0, 70.0)
+SOCKET = (2.0, 2.4)   # a ball's bearing out from the socket's foot, and the ball's middle out from its bearing
+BALL_CONE = 40.0      # the half-angle of the cone into its mount a ball cannot fire through, as ZeppelinRigger.BallCone
 
 
-def gunner_ball(yoke, ball, g, barrels, mz):
-    """A ball turret about its foot, its axis up: a ring in the collar with two cheeks holding the ball's trunnions (yoke,
-    which traverses), and an armoured ball with a mantlet, a glazed port over it and the guns through it (ball, which
-    elevates whole about the trunnions, so the guns never leave their mantlet)."""
+def socket_frame(axis):
+    """What turns a turret drawn about its foot, axis up and barrels toward -Z, onto a socket whose free end points along
+    axis: barrels at rest toward -Z on an upright socket, else straight down."""
+    d = V(axis) / np.linalg.norm(axis)
+    z = V((0.0, 0.0, 1.0)) if abs(d[1]) > 0.9 else V((0.0, 1.0, 0.0))
+    return np.column_stack((np.cross(d, z), d, z))
+
+
+def gunner_ball(yoke, ball, barrels, mz):
+    """A ball turret in an open socket about its foot, its axis out of the socket: a flange and a pintle standing out of
+    the mount, a bearing on it with a fork whose cheeks hold the ball's trunnions and an open ring round the ball's back
+    (yoke, which traverses about the axis), and an armoured ball with a mantlet, a glazed port over it and the guns
+    through it (ball, which elevates whole about the trunnions). Only a cone back into the mount is out of its reach."""
     R, rows, cols = GUNNER_BALL
-    A.frustum(yoke, 0.0, 0.0, 2.55, 2.35, TURRET_AT, TURRET_AT + 0.35, 16, FS, top=FS)
+    b = SOCKET[0]
+    g = b + SOCKET[1]
+    A.frustum(yoke, 0.0, 0.0, 1.9, 1.6, -0.3, 0.3, 14, ST, top=ST)
+    A.frustum(yoke, 0.0, 0.0, 1.0, 0.85, 0.3, b, 12, FS)
+    A.frustum(yoke, 0.0, 0.0, 1.35, 1.25, b, b + 0.3, 14, ST, top=ST)
+    box(yoke, -(R + 0.5), R + 0.5, b + 0.15, b + 0.45, -0.55, 0.55, FS, top=True, bottom=True)
+    # The socket's lip: a collar hugging the ball's back, flaring open toward the free end, clear of its guns at the cone.
+    n, y0, y1 = 20, g - 1.3, g - 0.95
+    ring = lambda r, y: [V((r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n))) for i in range(n)]
+    lip = (ring(1.45, y0), ring(1.7, y1), ring(2.5, y1), ring(2.25, y0))
+    for (u, v), face in zip(zip(lip, lip[1:] + lip[:1]), (-1, "up", 1, "down")):
+        for i in range(n):
+            j = (i + 1) % n
+            q = [u[i], u[j], v[j], v[i]]
+            mid = sum(q) / 4
+            poly(yoke, q, ST, UP if face == "up" else -UP if face == "down" else face * V((mid[0], 0.0, mid[2])))
     for s in (-1, 1):
-        box(yoke, *sorted((s * (R + 0.15), s * (R + 0.5))), TURRET_AT + 0.35, g + 0.55, -0.7, 0.7, FS, top=True)
+        box(yoke, *sorted((s * (R + 0.15), s * (R + 0.5))), b + 0.15, g + 0.55, -0.7, 0.7, FS, top=True)
         box(yoke, *sorted((s * (R + 0.5), s * (R + 0.75))), g - 0.4, g + 0.4, -0.4, 0.4, ST, top=True, bottom=True)
     c = V((0.0, g, 0.0))
     xs = [R * math.sin(f) for f in np.linspace(-math.pi / 2, math.pi / 2, rows)]
@@ -985,11 +1011,27 @@ def turret_hull(flak, top):
     return m
 
 
-def turret_parts(at, flak, barrels, ventral, aft, rng, ball=False):
+def socket_hull():
+    """A ball turret's hull about its socket's foot: the pintle, and the ball in its lip."""
+    m, n, g, R = Mesh(), 12, sum(SOCKET), GUNNER_BALL[0]
+    rings = ((0.0, 1.9), (SOCKET[0], 1.3), (g - 1.3, 2.9), (g + 0.6, 2.9), (g + R, 0.6))
+    ring = lambda y, r: [V((r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n))) for i in range(n)]
+    for (ya, ra), (yb, rb) in zip(rings, rings[1:]):
+        a, b = ring(ya, ra), ring(yb, rb)
+        for i in range(n):
+            j = (i + 1) % n
+            poly(m, [a[i], a[j], b[j], b[i]], 0, ((a[i] + a[j])[0], ra - rb, (a[i] + a[j])[2]))
+    poly(m, ring(*rings[0]), 0, (0, -1, 0))
+    poly(m, ring(*rings[-1]), 0, (0, 1, 0))
+    return m
+
+
+def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None):
     """A turret on the seat at at: its cupola, its guns (a flak turret's rocket rack), the burnt cupola a dead one
-    leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points. A ball gun turret's cupola is its yoke
-    and its guns its whole ball (gunner_ball)."""
-    cupola, guns, R = Mesh(), Mesh(), turret_frame(ventral, aft)
+    leaves, its hull, and its marks (traverse pivot, trunnions, muzzle) as points. With axis, a ball gun turret in a socket
+    pointing along it: its cupola is its yoke and its guns its whole ball (gunner_ball)."""
+    ball = axis is not None
+    cupola, guns, R = Mesh(), Mesh(), socket_frame(axis) if ball else turret_frame(ventral, aft)
     g, mz = GUN_AT[flak], MUZZLE[flak]
     if flak:
         # A low drum with a yoke, holding a rack of six rockets.
@@ -1004,8 +1046,8 @@ def turret_parts(at, flak, barrels, ventral, aft, rng, ball=False):
         box(guns, -1.55, 1.55, g - 0.95, g + 0.95, -2.3, -1.9, FS, bottom=True)
         top = g + 1.0
     elif ball:
-        gunner_ball(cupola, guns, g, barrels, mz)
-        top = TURRET_AT + 2.8
+        gunner_ball(cupola, guns, barrels, mz)
+        g, top = sum(SOCKET), sum(SOCKET) + GUNNER_BALL[0]
     else:
         dome(cupola)
         for x in ((-0.6, 0.6) if barrels == 2 else (0.0,)):
@@ -1015,8 +1057,8 @@ def turret_parts(at, flak, barrels, ventral, aft, rng, ball=False):
         top = TURRET_AT + 2.8
     # A ball's wreck is the whole ball burnt, since its guns' node goes with the cupola's.
     wreck = A.charred(put(K.moved(cupola), guns) if ball and not flak else cupola, rng, 0.8)
-    col = K.moved(turret_hull(flak, top), R, at)
-    marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
+    col = K.moved(socket_hull() if ball else turret_hull(flak, top), R, at)
+    marks = [tuple(V(at) + R @ V(p)) for p in ((0.0, SOCKET[0] if ball else TURRET_AT, 0.0), (0.0, g, 0.0), (0.0, g, -mz))]
     return K.moved(cupola, R, at), K.moved(guns, R, at), K.moved(wreck, R, at), col, marks
 
 

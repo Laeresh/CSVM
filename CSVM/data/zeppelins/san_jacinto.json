@@ -10,7 +10,8 @@
     "lift_tons": [158, 276, 280],
     "armor": "Yes",
     "turrets": [
-      { "count": 8, "kind": "gun", "place": "engine", "calibre": ".50", "barrels": 2, "mount": "ball" },
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".50", "barrels": 2, "mount": "ball" },
+      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".50", "barrels": 2, "mount": "ball" },
       { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 },
       { "count": 1, "kind": "flak", "place": "nose" },
       { "count": 1, "kind": "flak", "place": "tail" }

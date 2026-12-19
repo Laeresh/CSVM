@@ -87,12 +87,12 @@ MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.
 NOSES = {"round": 0.5, "fair": 0.75, "pointed": 1.0}
-# A turret line's mount: on top of its engine's nacelle, outrigger platform or the tail's housing, or a ball hung under
-# the nacelle, the platform or the stern.
+# A turret line's mount: on top of its engine's nacelle, outrigger platform or the tail's housing, or a ball in an open
+# socket on the nacelle's back, at the platform's outer tip or at the stern's point.
 MOUNTS = ("top", "ball")
 BALL_PLACES = ("engine", "outrigger", "tail")
-BALL_ENGINE = (0.0, -3.0, 4.5)   # a ball turret's foot under a nacelle's middle, as drawn: inside the cowl, aft of the radiator
-BALL_TAIL = 0.4                  # a stern ball turret's foot under the axis, at the stern's end
+BALL_TAIL = 0.6                     # a stern ball's socket foot inside the stern's point
+OUTRIGGER_SOCKET = (2.2, -0.4, 0.0)  # an outrigger ball's socket foot off the platform's middle, outboard, in its rim
 # A floor door's leaf names after its stem, in the order of the kit's GALLERY_FLOOR: starboard, then port.
 DOOR_LEAVES = ("_door_r", "_door_l")
 # A plain car's floor door, over its floor's three points (starboard edge, middle, port edge): a leaf each side, hinged at
@@ -659,9 +659,18 @@ def seated(ship):
     return [(-1, n) for n in range((count + 1) // 2)] + [(1, n) for n in range(count // 2)]
 
 
-def decked(ship):
-    """The engine pods whose nacelle's back rises into a deck for a top turret; a ball turret's nacelle keeps its cowl."""
-    return [pod for pod, t in zip(seated(ship), [t for t in ship.turrets if t["place"] == "engine"]) if t.get("mount", "top") == "top"]
+def rigged(ship):
+    """The engine pods, as (side, n), whose nacelles carry an outrigger turret, one a turret: on each side the pods after
+    those seated() gives a turret, the first half of them on the port side."""
+    count, e = sum(1 for t in ship.turrets if t["place"] == "outrigger"), sum(1 for t in ship.turrets if t["place"] == "engine")
+    return [(-1, (e + 1) // 2 + n) for n in range((count + 1) // 2)] + [(1, e // 2 + n) for n in range(count // 2)]
+
+
+def socket(t, at):
+    """The way a ball turret's socket opens, out of its mount, or None for a turret on top of its mount."""
+    if t.get("mount") != "ball":
+        return None
+    return {"engine": (0.0, 1.0, 0.0), "tail": (0.0, 0.0, 1.0)}.get(t["place"], (math.copysign(1.0, at[0]), 0.0, 0.0))
 
 
 def housed(ship):
@@ -710,7 +719,7 @@ def mounts(ship):
     """Each turret's (node prefix, number, turret, seat, ventral, aft, foot) in the class file's order, foot(x, z) the
     surface its seat stands on (none under a gondola, whose floor is flat). Gun and flak turrets are numbered apart.
     engine: on the deck of a pod's nacelle, one each, in the rigger's pod order (leng1.., then reng1..); outrigger: on a
-    platform at the end of a gangway off a pod's nacelle, or a ball hung under it, one each in the same order; pod: on a gun pod
+    platform at the end of a gangway off a pod's nacelle, or a ball at its outer tip, one each on the pods after those (rigged); pod: on a gun pod
     of its own (gun_pods); nose: on the bow's back; tail: on the deck of the housing that closes the stern's point,
     looking aft; dorsal: spread along the spine; gondola: under the gondolas' straight stretch, dealt in turn and spread
     along each."""
@@ -720,6 +729,8 @@ def mounts(ship):
     for place, most in (("engine", len(pods)), ("outrigger", len(pods)), ("nose", 1), ("tail", 1), ("gondola", total["gondola"] if cars else 0)):
         if total[place] > most:
             refuse(ship.name + ".json", "journal.turrets", "%d %s turret(s), the hull has room for %d" % (total[place], place, most))
+    if max(n for _, n in rigged(ship) + [(0, -1)]) >= len(pods) // 2:
+        refuse(ship.name + ".json", "journal.turrets", "%d engine and %d outrigger turret(s), the hull has %d pods a side" % (total["engine"], total["outrigger"], len(pods) // 2))
     if housed(ship) and max(H.RX, H.RY) * ship.prof(H.L) > Z.TAIL_R:
         refuse(ship.name + ".json", "journal.turrets", "a tail turret stands on a stern that closes to under %g m, this one ends at %.1f m" % (Z.TAIL_R, H.RY * ship.prof(H.L)))
     envelope = lambda x, z: -H.under(x, z)
@@ -729,23 +740,21 @@ def mounts(ship):
         place, j = t["place"], seen[t["place"]]
         seen[place] += 1
         ventral, aft, foot, ball = False, False, None, t.get("mount") == "ball"
-        if place == "engine" and ball:
-            # Hung under the nacelle as drawn, its foot inside the cowl; build() brings it down with its engine.
-            at, ventral = ship.engine_at(*seated(ship)[j]) + V(BALL_ENGINE), True
-        elif place == "engine":
+        if place == "engine":
             # On the nacelle as drawn; build() brings the turret down with its engine (on_engine).
             at = ship.engine_at(*seated(ship)[j]) + V(Z.ENGINE_SEAT)
             foot = Z.nacelle_body(ship.engine_at(*seated(ship)[j])).top
         elif place == "outrigger":
-            at = Z.outrigger_at(ship.engine_at(*pods[j]), pods[j][0])
+            side = rigged(ship)[j][0]
+            at = Z.outrigger_at(ship.engine_at(*rigged(ship)[j]), side)
             if ball:
-                # Hung under the platform, so it fires down as well as up.
-                at, ventral = at - V((0.0, Z.OUTRIGGER_FLOOR, 0.0)), True
+                # In a socket at the platform's outer tip, so only a cone back into the platform is out of its reach.
+                at = at + V(OUTRIGGER_SOCKET) * V((side, 1.0, 1.0))
         elif place == "pod":
             at, foot = gun[j][0] + V((0.0, Z.POD_SEAT, 0.0)), Z.pod_body(gun[j][0]).top
         elif place == "tail" and ball:
-            # Hung at the stern's end in place of its point, looking aft, its collar inside the envelope.
-            at, ventral, aft = V((0.0, -BALL_TAIL, H.L)), True, True
+            # In a socket at the stern's point, opening aft.
+            at, aft = V((0.0, 0.0, H.L - BALL_TAIL)), True
         elif place == "tail":
             body, zt = ship.tail()
             at, aft, foot = V((0.0, Z.TAIL_SEAT, zt)), True, body.top
@@ -849,7 +858,7 @@ def build(ship):
         hull_set["envelope%d" % si] = H.envelope(si)
         hull_set["frame%d" % si] = H.frame(si)
     fit, marks = {}, {}
-    seats = decked(ship)
+    seats = seated(ship)
     for side in (-1, 1):
         for n in range(pods):
             name, at, seat, size = Z.engine_name(side, n), ship.engine_at(side, n), (side, n) in seats, ship.engine_size(n)
@@ -873,17 +882,17 @@ def build(ship):
         car = ship.car((at[2] + H.L) / (2 * H.L)) if t["place"] == "gondola" else None
         k = {"engine": Z.FS, "pod": PL, "outrigger": PL, "gondola": CV if car and "decks" in car else PL}.get(t["place"], CV)
         seat = Mesh()
-        # A stern ball turret's collar stands inside the envelope's end and an outrigger's in its platform, so neither takes a seat.
+        # A stern ball's socket stands in the envelope's point and an outrigger's in its platform, so neither takes a seat.
         if not (t["place"] in ("tail", "outrigger") and t.get("mount") == "ball"):
             Z.turret_seat(seat, at, ventral, aft, foot=foot, r=Z.SEAT if t["place"] in ("nose", "dorsal", "gondola") else Z.DECK_SEAT, k=k)
         name = "%sturret%d" % (prefix, i)
-        *parts, rig = Z.turret_parts(at, t["kind"] == "flak", t.get("barrels", 1), ventral, aft, Z.seeded(ship.name, "wreck" + name), t.get("mount") == "ball")
+        *parts, rig = Z.turret_parts(at, t["kind"] == "flak", t.get("barrels", 1), ventral, aft, Z.seeded(ship.name, "wreck" + name), socket(t, at))
         if t["place"] == "engine":
             fitted, point = on_engine(ship, engined)
             engined += 1
             seat, parts, rig = fitted(seat), [fitted(part) for part in parts], [point(p) for p in rig]
         elif t["place"] == "outrigger":
-            side, n = [(side, n) for side in (-1, 1) for n in range(len(ship.pods()))][walked]
+            side, n = rigged(ship)[walked]
             walked += 1
             small = (Z.OUTRIGGER_TURRET, Z.OUTRIGGER_TURRET)
             seat, parts, rig = Z.sized(seat, at, small), [Z.sized(part, at, small) for part in parts], [tuple(V(at) + (V(p) - at) * small[0]) for p in rig]
@@ -960,7 +969,9 @@ def build(ship):
         Z.pod_body((x, y, z)).mesh(pod, PL, ends=(0.8, 1.0))
     for prefix, i, t, (x, y, z), *_ in mounts(ship):
         if t["place"] == "outrigger":
-            s, y = math.copysign(1.0, x), y + (Z.OUTRIGGER_FLOOR if t.get("mount") == "ball" else 0.0)
+            s = math.copysign(1.0, x)
+            if t.get("mount") == "ball":
+                x, y = x - s * OUTRIGGER_SOCKET[0], y - OUTRIGGER_SOCKET[1]
             cols["collision%d" % len(cols)] = K.col_box(*sorted((x - s * (Z.OUTRIGGER - 2.0), x + s * Z.OUTRIGGER_DECK)), y - 0.8, y, z - 1.0, z + 1.0)
     if housed(ship):
         cols["collision%d" % len(cols)] = housing = Mesh()
@@ -1166,14 +1177,54 @@ def main():
         print("ZEPPELIN %s wire ring: %s" % (name, line))
     print("ZEPPELIN %s hangar bays: %s" % (name, ", ".join("%s (%s) floor %.1f, z %.1f" % (node, action, fy, z) for node, action, fy, z, *_ in hangars(ship)) or "none"))
     if args.render:
-        render(obj, ship, os.path.join(args.render, name + ("_" + args.fins if args.fins else "") + ("_flak" if args.flak else "")), args.out, sections)
+        render(obj, ship, os.path.join(args.render, name + ("_" + args.fins if args.fins else "") + ("_flak" if args.flak else "")), args.out, sections, marks)
 
 
 # Three flat test colours for the mask cells (sRGB), so each mask's three channels read apart.
 TEST = ((200, 40, 40), (40, 160, 60), (40, 70, 200))
 
 
-def render(obj, ship, out, model_dir, sections):
+def ball_pose(obj, marks, prefix, i, axis, w):
+    """Turns ball turret i to look along w as far as its arc lets it, as TurretController does in the site's frame, and
+    returns each moved object with its world matrix before."""
+    from mathutils import Matrix, Vector
+
+    R = Z.socket_frame(axis)
+    lx, ly, lz = R.T @ V(w)
+    pitch = max(math.asin(max(-1.0, min(1.0, ly))), -math.radians(90.0 - Z.BALL_CONE))
+    yaw = math.atan2(-lx, -lz) if abs(ly) < 0.999 else 0.0
+    ry = np.array(Matrix.Rotation(yaw, 3, "Y"))
+    rx = np.array(Matrix.Rotation(pitch, 3, "X"))
+    P = np.array(((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0)))   # the game's frame into Blender's
+    out = []
+    for name, turn, pivot in (("%sturret%d" % (prefix, i), ry, "%sturret%d_at" % (prefix, i)), ("%sgun%d" % (prefix, i), ry @ rx, "%sgun%d_at" % (prefix, i))):
+        o, p = obj[name], Vector(P @ V(marks[pivot]))
+        out.append((o, o.matrix_world.copy()))
+        o.matrix_world = Matrix.Translation(p) @ Matrix(P @ R @ turn @ R.T @ P.T).to_4x4() @ Matrix.Translation(-p) @ o.matrix_world
+    return out
+
+
+def ball_cone(c, axis, length=9.0):
+    """A red cone from the ball's middle c back along its socket's axis, the reach its arc leaves out, for the review."""
+    d, n = -V(axis) / np.linalg.norm(axis), 24
+    u = np.cross(d, (0.0, 1.0, 0.0) if abs(d[1]) < 0.9 else (1.0, 0.0, 0.0))
+    u /= np.linalg.norm(u)
+    v, r = np.cross(d, u), length * math.tan(math.radians(Z.BALL_CONE))
+    pts = [V(c)] + [V(c) + d * length + r * (math.cos(2 * math.pi * k / n) * u + math.sin(2 * math.pi * k / n) * v) for k in range(n)]
+    mesh = bpy.data.meshes.new("ball_cone")
+    mesh.from_pydata([(p[0], -p[2], p[1]) for p in pts], [], [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)] + [tuple(range(n, 0, -1))])
+    mat = bpy.data.materials.new("ball_cone")
+    mat.use_nodes = True
+    bsdf = next(x for x in mat.node_tree.nodes if x.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (0.9, 0.1, 0.1, 1.0)
+    bsdf.inputs["Alpha"].default_value = 0.45
+    mesh.materials.append(mat)
+    o = bpy.data.objects.new("ball_cone", mesh)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def render(obj, ship, out, model_dir, sections, marks):
     """Review cells: the hull from four sides, each turret place, each hook deployed and stowed, each bay door and
     hangar bay shut and open, and each owner kind's mask tinted in the test colours."""
     show, aim, shot = Z.review(obj, out)
@@ -1206,6 +1257,13 @@ def render(obj, ship, out, model_dir, sections):
     shot("fins__side")
     aim((0, -5, 0.96 * ship.H.L), (0.05, 0.15, 1.0), 9.0 * ship.H.RY)
     shot("fins__astern")
+    # The starboard engines and what they carry, three quarters from below and from above.
+    pods = [ship.engine_at(1, n) for n in range(len(ship.pods()))]
+    if pods:
+        mid, span = np.mean(pods, axis=0), max(p[2] for p in pods) - min(p[2] for p in pods)
+        for stem, d in (("below", (1.0, -0.6, -0.7)), ("above", (1.0, 0.6, -0.7))):
+            aim(tuple(mid), d, 1.3 * span + 90.0)
+            shot("engines__" + stem)
     # The first turret of each place, close, from outboard and ahead of where it looks.
     shown = set()
     for prefix, i, t, at, ventral, aft, _ in mounts(ship):
@@ -1216,11 +1274,19 @@ def render(obj, ship, out, model_dir, sections):
             if t.get("mount") == "ball":
                 aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, -0.15, 0.6 if aft else -0.3), 60)
                 shot("turret__%s_ball_far" % t["place"])
-                # The ball itself, close, from ahead and below, aimed at its drawn middle (Blender's frame is (x, -z, y)).
-                ball = obj["%sgun%d" % (prefix, i)]
-                c = np.mean([np.array(ball.matrix_world) @ np.array(tuple(p) + (1.0,)) for p in ball.bound_box], axis=0)
-                aim((c[0], c[2], -c[1]), (0.6 if at[0] >= 0 else -0.6, -0.45, 0.8 if aft else -1.0), 13)
+                # The ball itself, close, at rest and turned straight up, down, ahead and aft, then the cone it cannot reach.
+                c = marks["%sgun%d_at" % (prefix, i)]
+                view = {"engine": (math.copysign(1.0, c[0]), 0.35, -0.5), "tail": (1.0, 0.25, 0.5)}.get(t["place"], (math.copysign(0.5, c[0]), 0.3, -1.0))
+                aim(c, view, 18)
                 shot("turret__%s_ball_near" % t["place"])
+                for stem, w in (("up", (0, 1, 0)), ("down", (0, -1, 0)), ("ahead", (0, 0, -1)), ("aft", (0, 0, 1))):
+                    turned = ball_pose(obj, marks, prefix, i, socket(t, at), w)
+                    shot("turret__%s_ball_%s" % (t["place"], stem))
+                    for o, m in turned:
+                        o.matrix_world = m
+                cone = ball_cone(marks["%sgun%d_at" % (prefix, i)], socket(t, at))
+                shot("turret__%s_ball_cone" % t["place"])
+                bpy.data.objects.remove(cone)
             if t["place"] in ("tail", "engine", "outrigger", "pod"):
                 aim(tuple(at), (1.0 if at[0] >= 0 else -1.0, 0.08, 0.0), 30)
                 shot("turret__%s_side" % t["place"])
@@ -1303,9 +1369,14 @@ def render(obj, ship, out, model_dir, sections):
     if wreck:
         whole = wreck[:-len("_wreck")]
         side = 1 if whole[0] == "r" else -1
-        aim(tuple(ship.engine_at(side, int(whole[4:]) - 1)), (side * 1.0, -0.3, -0.5), 34)
+        at = tuple(ship.engine_at(side, int(whole[4:]) - 1))
+        aim(at, (side * 1.0, -0.3, -0.5), 34)
         shot("engine__whole")
+        aim(at, (side * 0.35, -0.1, 1.0), 30)
+        shot("engine__whole_aft")
         show([n for n in body if n not in (whole, whole + "_prop")] + [wreck])
+        shot("engine__wreck_aft")
+        aim(at, (side * 1.0, -0.3, -0.5), 34)
         shot("engine__wreck")
         show(body)
     show([n for n in body if n != "envelope1"] + ["frame1"])

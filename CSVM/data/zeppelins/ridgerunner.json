@@ -10,7 +10,10 @@
     "speed": "Fast",
     "lift_tons": 120,
     "armor": "Yes",
-    "turrets": [{"count": 6, "kind": "gun", "place": "engine", "calibre": ".30", "mount": "ball" }],
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".30", "mount": "ball" },
+      { "count": 2, "kind": "gun", "place": "outrigger", "calibre": ".30", "mount": "ball" }
+    ],
     "gondolas": 1,
     "aircraft": 18,
     "comfort": "Average"

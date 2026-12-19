@@ -9,7 +9,7 @@ using static CSVM.Mech3.ZeppelinRules;
 namespace CSVM.Mech3;
 
 /// <summary>One turret on a mount: its kind (<c>gun</c> or <c>flak</c>), where the journal places it, and the weapon
-/// it fires. A flak turret has no calibre and one barrel. A ball turret hangs below its mount, so it fires down.</summary>
+/// it fires. A flak turret has no calibre and one barrel. A ball turret sits in an open socket out of its mount, so it fires every way but back into it.</summary>
 public sealed record ZeppelinTurret(string Kind, string Place, string? Calibre, int Barrels, string Weapon, bool Ball = false);
 
 /// <summary>One hook the class's shape lists: its kind (a key of <see cref="ZeppelinRules.Hooks"/>) and its hook point's
@@ -359,7 +359,7 @@ public sealed record ZeppelinClass
                 throw Fail($"{here}.kind", $"names no turret kind \"{kind}\"");
             }
 
-            // Only an engine's nacelle, an outrigger's platform and the stern have room to hang a ball under them.
+            // Only an engine's nacelle, an outrigger's platform and the stern have room for a ball's socket.
             string mount = t.TryGetProperty("mount", out var mv) ? Text(mv, $"{here}.mount") : "top";
             if (mount is not ("top" or "ball") || (mount == "ball" && place is not ("engine" or "outrigger" or "tail")))
             {

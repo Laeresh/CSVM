@@ -11,7 +11,8 @@
     "lift_tons": 258,
     "armor": "Heavy",
     "turrets": [
-      { "count": 10, "kind": "gun", "place": "engine", "calibre": ".70", "mount": "ball" },
+      { "count": 6, "kind": "gun", "place": "engine", "calibre": ".70", "mount": "ball" },
+      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".70", "mount": "ball" },
       { "count": 2, "kind": "gun", "place": "gondola", "calibre": ".70" },
       { "count": 1, "kind": "flak", "place": "nose" },
       { "count": 2, "kind": "flak", "place": "pod" }

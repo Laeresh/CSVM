@@ -105,9 +105,9 @@ public sealed class ZeppelinClassTests
     {
         var echo = Shipped("echo");
         Assert.Equal(6, echo.Turrets.Count);
-        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place == "engine"), t));
+        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place is "engine" or "outrigger"), t));
         var stonewall = Shipped("stonewall");
-        Assert.Equal(16, stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"));
+        Assert.Equal((8, 8), (stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"), stonewall.Turrets.Count(t => t.Place == "outrigger")));
         Assert.Equal(new[] { "nose", "tail" }, stonewall.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));
         Assert.All(stonewall.Turrets.Where(t => t.Kind == "flak"), t => Assert.Equal(Rules.FlakWeapon, t.Weapon));
     }
@@ -136,7 +136,7 @@ public sealed class ZeppelinClassTests
         Assert.Equal(68 * 0.44704, frigate.MaxSpeed, 3);
         var destroyer = Shipped("kyritz");
         Assert.Equal((612, 5, 16, ArmorGrade.Average, 27f, 1, 3, 1f), ((int)Math.Round(destroyer.LengthM), destroyer.GasBags, destroyer.Engines, destroyer.ArmorGrade, destroyer.MaxSpeed, destroyer.BatteriesPerFlank, destroyer.BatteryGuns, destroyer.BatteryDamageFactor));
-        Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal(("engine", ".40", 2), (t.Place, t.Calibre, t.Barrels)));
+        Assert.All(destroyer.Turrets.Take(16), t => Assert.Equal((true, ".40", 2), (t.Place is "engine" or "outrigger", t.Calibre, t.Barrels)));
         Assert.Equal(new (string, string?)[] { ("nose", ".70"), ("tail", ".70") }, destroyer.Turrets.Skip(16).Select(t => (t.Place, t.Calibre)));
     }
 
@@ -155,7 +155,7 @@ public sealed class ZeppelinClassTests
 
     /// <summary>Liberty prints 84 mph, faster than any band. It prints no armor or aircraft. Its class file
     /// arms it as a warship, and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak and six a
-    /// flank. A ball turret hangs under each outrigger's platform and one at the stern. Its trapeze lowers through its bay doors.</summary>
+    /// flank. A ball turret sits at each outrigger platform's tip and one at the stern. Its trapeze lowers through its bay doors.</summary>
     [Fact]
     public void LibertyResolvesItsJournalFigures()
     {
@@ -167,13 +167,18 @@ public sealed class ZeppelinClassTests
         Assert.All(liberty.Turrets.Where(t => t.Ball), t => Assert.Contains(t.Place, new[] { "outrigger", "tail" }));
     }
 
-    /// <summary>A warship hangs its engine turrets as ball turrets; a cargo hull or a liner keeps them on top. A ball
-    /// turret keeps its line's gun.</summary>
+    /// <summary>A warship sets its engine turrets as ball turrets, some in sockets on its nacelles and the rest on
+    /// outriggers. A cargo hull or a liner keeps them on top. A ball turret keeps its line's gun.</summary>
     [Fact]
-    public void WarshipsHangBallTurretsUnderTheirEngines()
+    public void WarshipsSetBallTurretsOnNacellesAndOutriggers()
     {
-        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "san_jacinto", "sealth", "stonewall" },
-            name => Assert.All(Shipped(name).Turrets.Where(t => t.Place == "engine"), t => Assert.True(t.Ball, name)));
+        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "san_jacinto", "sealth", "stonewall" }, name =>
+        {
+            var engines = Shipped(name).Turrets.Where(t => t.Place is "engine" or "outrigger").ToList();
+            Assert.All(engines, t => Assert.True(t.Ball, name));
+            Assert.Contains(engines, t => t.Place == "engine");
+            Assert.Contains(engines, t => t.Place == "outrigger");
+        });
         Assert.DoesNotContain(CSVM.Session.World.ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Role is "Cargo" or "Luxury Passenger" && c.Name != "liberty"), c => c.Turrets.Any(t => t.Ball));
         Assert.Equal(("engine", ".50", 2, true), Shipped("echo").Turrets.Select(t => (t.Place, t.Calibre, t.Barrels, t.Ball)).First());
     }
