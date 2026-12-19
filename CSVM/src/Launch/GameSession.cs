@@ -3317,7 +3317,12 @@ public partial class GameSession : Node3D
         if (!_fullWorld || _plane == null || _worldScene == null || weather == null)
             return;
         var deck = _unplacedWatch?.CloudDeck;
-        bool cloudy = deck != null || _sky!.CloudField is { InstanceCount: > 0 } || _worldScene.PlacesClouds;
+        // A cloudless weather kind casts no cloud shadow, whatever the map places. One with more cover casts them over a
+        // map that places no cloud. A kind's deck shades the ground whole, so the heads over it cast none of their own.
+        bool cloudless = weather.Mission is { Cloudless: true };
+        bool decked = weather.Mission is { Overlaid.Deck: > 0f };
+        bool cloudy = !cloudless && !decked && (weather.Mission is { Overlaid.Cover: > 1f } || deck != null
+            || _sky!.CloudField is { InstanceCount: > 0 } || _worldScene.PlacesClouds);
         Vector2? ceiling = null;
         // The ceiling is the dome a camera below the band sees, zone_id 1, only where a deck stands.
         if (deck != null && weather.Mission is { HasCloudBand: true } mission && _rigs.Count > 0)
@@ -3333,7 +3338,8 @@ public partial class GameSession : Node3D
         var band = weather.Mission is { HasCloudBand: true } banded ? new Vector2(banded.CloudBottom, banded.CloudTop) : Vector2.Zero;
         _cloudShadow = Effects.CloudShadow.Create(authored, source, cloudy, weather.NightApplied,
             Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
-        _cloudShadow.PatternStands = weather.Mission?.CloudLayer != null;
+        _cloudShadow.PatternStands = !cloudless && (decked || weather.Mission?.CloudLayer != null);
+        _cloudShadow.Cover = weather.Mission?.Overlaid.Cover ?? 1f;
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
         Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");

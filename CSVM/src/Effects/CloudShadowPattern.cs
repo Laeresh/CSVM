@@ -46,6 +46,9 @@ public static class CloudShadowPattern
     /// through AO. Under SDFGI that dims the GI's bounce too.</summary>
     public const float DeckAmbientTaken = 0.6f;
 
+    /// <summary>TUNE: the coverage one step of a weather kind's cover adds to the sky's own (<see cref="Tune.Covered"/>).</summary>
+    public const float CoverStep = 0.1f;
+
     /// <summary>TUNE: the fastest drift a ceiling scroll gives, metres per second. The scroll's speed
     /// in metres rests on an estimate of the ceiling's height (<see cref="CeilingDrift"/>).</summary>
     public const float MaxCeilingDrift = 20f;
@@ -194,6 +197,11 @@ public static class CloudShadowPattern
 
         /// <summary>The noise band a shadow's edge ramps over, low then high.</summary>
         public Vector2 Edge => new(1f - Coverage - Softness, 1f - Coverage + Softness);
+
+        /// <summary>This tune under a weather kind's <paramref name="cover"/> (<c>WeatherState.Overlay.Cover</c>): each unit
+        /// past 1 adds <see cref="CoverStep"/> of coverage, so every sky thickens by the same step. At 1 it is this tune.</summary>
+        public Tune Covered(float cover) =>
+            cover == 1f ? this : this with { Coverage = Math.Clamp(Coverage + ((cover - 1f) * CoverStep), 0f, 1f) };
 
         /// <summary>Each set tune held to its <see cref="Field"/>'s range, the heading wrapped into a turn.</summary>
         public Tune Clamped()

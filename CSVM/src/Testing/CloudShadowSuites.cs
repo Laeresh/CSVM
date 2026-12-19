@@ -1,4 +1,7 @@
+using System;
 using CSVM.Effects;
+using CSVM.Mech3;
+using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
 
@@ -68,5 +71,34 @@ internal static class CloudShadowSuites
             GraphicsMode.Set(wasEnhanced);
             CloudShadowSetting.Lookup.Take(wasWord.Word == null ? CloudShadowSetting.FallbackFor(det: false) : wasWord);
         }
+    }
+
+    [Suite("weather-cloud-layer",
+        "the committed weather kinds over the plains day sky, over no world: clear leaves the volumetric clouds no layer and "
+        + "picks no look, no kind and light keep the sky's own layer under the scattered look, medium keeps both on more "
+        + "cover, and heavy keeps the layer under the deck look")]
+    internal static void WeatherCloudLayer(TestContext ctx)
+    {
+        var volumes = Array.Empty<FogVolumeBox>();
+        var own = WeatherState.Load(BiomeSky.Weather("plains", "day"))!;
+        var layer = VolumetricClouds.LayerOf(own, volumes);
+        ctx.Check(own.CloudLayer is { } named && layer == (named.Bottom, named.Top) && own.CloudLookOver(false) == WeatherState.CloudLook.Scattered,
+            $"no kind: the sky's own layer {layer.Bottom:0}-{layer.Top:0} m under the {own.CloudLookOver(false)} look");
+        foreach (var (kind, look, layered) in new[]
+        {
+            (BiomeProfile.WeatherKind.Clear, WeatherState.CloudLook.None, false), (BiomeProfile.WeatherKind.Light, WeatherState.CloudLook.Scattered, true),
+            (BiomeProfile.WeatherKind.Medium, WeatherState.CloudLook.Scattered, true), (BiomeProfile.WeatherKind.Heavy, WeatherState.CloudLook.Deck, true),
+        })
+        {
+            var sky = WeatherState.Load(BiomeSky.Weather("plains", "day"))!;
+            sky.ApplyOverlay(kind, WeatherState.Overlay.Of(kind), null);
+            var got = VolumetricClouds.LayerOf(sky, volumes);
+            ctx.Check(got == (layered ? layer : default) && sky.CloudLookOver(false) == look,
+                $"{BiomeProfile.NameOf(kind)}: layer {(got.Bottom is { } b ? $"{b:0}-{got.Top:0} m" : "none")}, look {sky.CloudLookOver(false)}, cover {sky.Overlaid.Cover}, deck {sky.Overlaid.Deck}");
+        }
+        var medium = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Medium);
+        var tune = CloudShadowPattern.Tune.Default;
+        ctx.Check(tune.Covered(medium.Cover).Coverage > tune.Coverage && tune.Covered(1f) == tune,
+            $"medium's cover {medium.Cover} lifts a tune's coverage {tune.Coverage} to {tune.Covered(medium.Cover).Coverage:0.###}, and light's leaves it");
     }
 }

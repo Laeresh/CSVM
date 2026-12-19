@@ -217,6 +217,7 @@ public static class SuiteCatalog
         "warhawk-torpedo-run",
         "weapon-selector-input",
         "weapons-fire",
+        "weather-cloud-layer",
         "weather-cockpit-whiteout",
         "wind-streaks",
         "world-lights-enhanced-budget",

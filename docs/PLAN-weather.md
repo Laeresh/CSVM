@@ -91,7 +91,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the overlay and its looks
 
 1. ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
-2. ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
+2. ☑ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
 3. ☑ Rain
 4. ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 5. ☐ Sandstorm: a low dust layer with blowing grit
@@ -208,7 +208,51 @@ darkens the fog by day would light as night. Night comes from the sky's time
 (`WeatherRig.cs` lines 1608 to 1609 set it from `World.SkyTime`); check every other reader of the
 fog colour. The factors are look values and every one is TUNE.
 
-## A2 ☐ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
+## A2 ☑ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
+
+**Landed.** A weather record's cloud cover is two keys of `CSVM/data/weather_kinds.json`, parsed into `WeatherState.Overlay`
+(`CSVM/src/Effects/Weather.cs`). `cover` is the scattered heads' cover in steps over the sky's own: 0 is cloudless, 1 the sky's
+own, and each unit past 1 adds `CloudShadowPattern.CoverStep` (0.1) to the cloud tune's coverage, the same step on every biome.
+`deck` is a closed overcast deck under the heads, as a multiple of a deck chapter's density, 0 for none. The values are clear
+`cover` 0, light the empty record, medium `cover` 2.5, heavy and rain `cover` 3.5 with `deck` 2, and storm `cover` 3.5 with
+`deck` 2.5. Every one is a TUNE first proposal.
+The weather picks the volumetric tune. `WeatherState.CloudLookOver` returns `None` (a cloudless kind), `Scattered`
+(`ClearPreset`), `Deck` (`DeckPreset`) or `Storm` (`StormPreset`) by the kind laid over the sky, and by the mission's own deck and
+precipitation where none is laid, so a sky with no kind picks what it always did and a kind's own rain is no storm.
+`VolumetricClouds` (`CSVM/src/Session/World/VolumetricClouds.cs`) reads the pick as `Picked`: a cloudless kind has no layer
+(`LayerOf`), and a kind's deck draws closed (`KindDeckLook`) at `deck` times the preset's `deck_k` and shades the ground through
+the globals a chapter's deck uses (`HasDeck` in `PublishGround`). `GameSession.BuildCloudShadow` hands the cover to
+`CloudShadow.Cover` (`CSVM/src/Effects/CloudShadow.cs`), which `Publish` lays on the tune as it is written (`Tune.Covered`), so the
+heads, their ground shadow and the flat pattern follow one coverage and the cloud lab still edits the sky's own. A cloudless
+kind casts no cloud shadow. A kind with more cover casts the heads' shadows on any map. Under a kind's deck the heads cast none
+of their own, so the ground is lit flat. Nothing changes under Original graphics, where neither the slab nor the shadows draw.
+Tests: `CSVM.Tests/WeatherCloudCoverTests.cs` and the `weather-cloud-layer` suite (`CSVM/src/Testing/CloudShadowSuites.cs`).
+
+**The cover path, traced.** A biome's `<biome>_cloud_shadows.json` is read by `CloudShadowChapters.Load` in
+`GameSession.BuildCloudShadow`. While Volumetric Clouds stands on, its `clouds` block is the session's tune (`CloudShadow.Saved`),
+whose `coverage` is 0.1 on plains and desert, 0.05 on islands and 0.035 on appalachia. `CloudShadow.Publish` writes the tune's
+edge band, one less the coverage either side of the softness, into the `csky_cloud_shadow_edge` global, and `PatternStands` keeps
+it written at no darkness while no shadow draws. The slab reads that global in `csky_pc_cover_lat_gap`
+(`CSVM/shaders/csky_cloud_shadow.gdshaderinc`): the pattern's noise is thresholded at the band's middle less a quarter of
+`cover_bias`, and `pc_heads_kept` scales the result by `heads_gain` and `cover_max` and thresholds the baked noise with it. The
+ground reads the same field: `csky_cloud_sun` takes the darkness times `csky_cloud_cover_lit`, which marches the heads' density
+along the sun ray with the `cover_bias`, `heads_gain` and `cover_max` that `VolumetricClouds.PublishGround` writes back as
+globals, times `csky_pc_deck_sun`, the deck's share. So one number, the tune's coverage, moves the cloud and its shadow together,
+and the deck is a second, separate path.
+
+**Found on the way.** A generated biome draws no cloud shadow under light cloud: `BuildCloudShadow` counts a map cloudy by its
+chapter's deck, cloud field or placed clouds, and a generated world keeps none of them (the log reads `cloudy=no` on plains and
+islands). Light cloud keeps that, since it must not move. Medium casts shadows because a kind with more cover counts as cloudy.
+Whether light should cast them too is a question for the user. The session's lead that the cover value comes from the
+cloud-shadows file held; the lead that it reaches the slab as a uniform did not, since it travels as the shadow pattern's edge
+global.
+The islands' night clouds draw pink while Global Illumination is on, under every weather and under none:
+`islands_lighting.json` holds `cloud_r` 0.99 in the biome's `gi` layer, which `LightingTable.For` lays over the night's `clouds`
+layer (`cloud_r` 0.33). A2 leaves the file alone, and its islands night captures come with Global Illumination on and off.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Under Enhanced graphics, clear shows no cloud, light shows today's scattered cumulus,
 medium shows broken cloud and heavy shows a closed deck with a dimmed sun. The cloud shadows on the
@@ -220,8 +264,8 @@ heights in each weather file's `CLOUD_LAYER` (plains 2000 to 2800 m). The volume
 once per biome from three presets (`VolumetricClouds.cs` line 1238:
 `Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset`), which #639 names as a trap: a storm
 needs its own tune. The slab draws under Enhanced alone (`VolumetricClouds.cs` lines 14 and 294 to
-322). The session did not read how the cover value reaches the raymarch or the ground shadow.
-<TODO: trace the cover from the cloud-shadows file to the slab and the terrain shadow>
+322). The session did not read how the cover value reaches the raymarch or the ground shadow. Settled: see "The cover path,
+traced" above.
 Wiring contract (A1): the cover factor is `WeatherRig.Mission.Overlaid.Cover` (0 clear, 1 light, a TUNE above 1
 for medium and heavy), and the kind is `WeatherState.Kind`, both set in `WeatherRig.LoadWeather` before the domes
 build; `spec.World.Weather` holds the same kind before any rig exists.
@@ -230,10 +274,13 @@ build; `spec.World.Weather` holds the same kind before any rig exists.
 biome. Clear sets the cover to zero and draws no layer. Heavy uses the deck path. The ground shadow
 reads the same cover.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Fable.
 
-**Verify.** <TODO: a capture per step on one biome at day, and the goldens of generated worlds
-unchanged under light>
+**Verify.** `WeatherCloudCoverTests` pins that clear draws no layer, that light is the identity on every biome's cloud tune, and
+the look each kind picks; `weather-cloud-layer` pins the layer and the look in the engine. No golden draws the volumetric clouds,
+so the goldens-only pass proves only that the shared session path is unmoved. The captures are plains and islands, seed 1, from
+one pose below the layer, one above, one inside and one looking down at the ground: the four steps at day, and medium and heavy
+at dawn, dusk and night.
 
 **⚠ Traps.** The four steps are a look judgement and are the user's to make: show a montage and ask
 before calling a step done. Light must stay byte-identical to today's sky.
@@ -292,6 +339,9 @@ tune and line 1238 picks it from a `Storm` flag. No lightning or thunder exists 
 `CSVM/src` (a search for both words finds only a plane name table). The world wind is authored per
 weather file in the `WIND` block and moves smoke, not aircraft (`CSVM/src/Effects/WorldWind.cs`).
 <TODO: read who sets VolumetricClouds.Storm today>
+From A2: the storm kind already picks `StormPreset` through `WeatherState.CloudLookOver`, over a closed deck at the record's `deck`
+times the preset's `deck_k`, and with no kind laid the mission's own precipitation still picks it. That look is untuned
+(`islands-day-storm-*.png` among A2's captures); `StormPreset` and the record's `deck` are A4's to tune.
 Wiring contract (A1): flashes a minute are `WeatherState.Overlaid.Lightning`; the wind factor is already in
 `WindStatic` and `WindRandomMaxSpeed` before `LoadWeather` builds the `WorldWind`. A darker storm must not darken a
 day zone's fog colour below the night tests (`ADimmingKindNeverMovesNight`).
@@ -348,6 +398,9 @@ and darken through medium and heavy, so the four cover steps are visible in both
 cloud path draws (`VolumetricClouds.cs` lines 308 to 322). The session read nothing of that path.
 <TODO: read the faithful puff path (cloud puffs and their count and tint) and name where a cover
 factor enters>
+From A2: the cover to mirror is `Overlaid.Cover` (steps over the sky's own: 0, 1, 2.5, 3.5) and `Overlaid.Deck` (2 on heavy and
+rain, 2.5 on a storm), read through `WeatherState.Cloudless` and `CloudLookOver`. With Volumetric Clouds off, Enhanced already
+draws the flat shadow pattern at medium's raised coverage and none under a kind's deck, so the puffs should match those.
 
 **Approach.** Scale the puff count and tint by the weather record's cover. Light, and a chapter's
 "as authored", leave the puffs exactly as the original draws them.

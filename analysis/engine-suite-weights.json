@@ -769,6 +769,7 @@
     "warhawk-torpedo-run": 0.216,
     "weapon-selector-input": 0.011,
     "weapons-fire": 0.055,
+    "weather-cloud-layer": 0.04,
     "weather-cockpit-whiteout": 0.043,
     "webrtc-left-before-link": 0.002,
     "webrtc-transport": 0.002,

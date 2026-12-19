@@ -62,6 +62,23 @@ public sealed class WeatherState
 
     public enum PrecipKind { Rain, Snow }
 
+    /// <summary>The volumetric clouds' look over a sky (<see cref="CloudLookOver"/>), each a preset of
+    /// <c>Session/World/VolumetricClouds.cs</c>.</summary>
+    public enum CloudLook
+    {
+        /// <summary>No cloud layer at all.</summary>
+        None,
+
+        /// <summary>Scattered cumulus under an open sky.</summary>
+        Scattered,
+
+        /// <summary>An overcast deck under the heads.</summary>
+        Deck,
+
+        /// <summary>A storm's tall dark heads.</summary>
+        Storm,
+    }
+
     /// <summary>The whiteout cloud band, metres of altitude. <see cref="CloudBottom"/>/<see
     /// cref="CloudTop"/> are where sight is clear; the fully-opaque core is <see
     /// cref="CloudThickness"/> deep and centred on the band's midpoint (see
@@ -147,6 +164,9 @@ public sealed class WeatherState
     /// <summary>The record <see cref="ApplyOverlay"/> laid over this sky, the identity until one is. Its fog, light and wind
     /// factors are already in the zones and the wind here; cover, rainfall, lightning and grit are read off it.</summary>
     public Overlay Overlaid { get; private set; } = Overlay.Identity;
+
+    /// <summary>Whether the weather kind laid over this sky clears it of every cloud and cloud shadow.</summary>
+    public bool Cloudless => Overlaid.Cover <= 0f;
 
     /// <summary>The zones this mission's weather.json actually defines, lowercased and in file
     /// order ("zone1", "zone2", or "zone1", "zone3" in C5). The <c>SW_*</c> software-renderer
@@ -345,7 +365,17 @@ public sealed class WeatherState
         }
         WindStatic *= overlay.Wind;
         WindRandomMaxSpeed *= overlay.Wind;
-        Log.Info("world", $"weather: {BiomeProfile.NameOf(kind)} over the sky, fog range x{overlay.FogRange:0.###}, fog band x{overlay.FogAltitude:0.###}, sun x{overlay.Sun:0.###}, ambient x{overlay.Ambient:0.###}, wind x{overlay.Wind:0.###}, cover x{overlay.Cover:0.###}, rain {overlay.Rain:0.###}, lightning {overlay.Lightning:0.###}, grit {overlay.Grit:0.###}{(overlay.Dust && dust is { } c ? $", dust {c.ToHtml(false)}" : string.Empty)}");
+        Log.Info("world", $"weather: {BiomeProfile.NameOf(kind)} over the sky, fog range x{overlay.FogRange:0.###}, fog band x{overlay.FogAltitude:0.###}, sun x{overlay.Sun:0.###}, ambient x{overlay.Ambient:0.###}, wind x{overlay.Wind:0.###}, cover {overlay.Cover:0.###}, deck {overlay.Deck:0.###}, rain {overlay.Rain:0.###}, lightning {overlay.Lightning:0.###}, grit {overlay.Grit:0.###}{(overlay.Dust && dust is { } c ? $", dust {c.ToHtml(false)}" : string.Empty)}");
+    }
+
+    /// <summary>The volumetric clouds' look over this sky, whose own mission draws a cloud <paramref name="deck"/> or none.
+    /// A kind laid over the sky picks it. With none laid, the mission's own precipitation is the storm.</summary>
+    public CloudLook CloudLookOver(bool deck)
+    {
+        if (Cloudless)
+            return CloudLook.None;
+        bool storm = Kind is BiomeProfile.WeatherKind.Authored or BiomeProfile.WeatherKind.Light ? Precip != null : Kind == BiomeProfile.WeatherKind.Storm;
+        return storm ? CloudLook.Storm : deck || Overlaid.Deck > 0f ? CloudLook.Deck : CloudLook.Scattered;
     }
 
     /// <summary>One zone's weather ("zone1"/"zone2"/"zone3"), fog, world light and sun bearing;
@@ -611,8 +641,13 @@ public sealed class WeatherState
         /// <summary>The record that changes nothing: light cloud on a biome, as authored on a chapter.</summary>
         public static Overlay Identity { get; } = new();
 
-        /// <summary>The cloud cover, a factor on the sky's own; 0 is cloudless.</summary>
+        /// <summary>The scattered clouds' cover in steps over the sky's own: 0 is cloudless and 1 the sky's own.
+        /// Each unit past 1 adds <see cref="CloudShadowPattern.CoverStep"/> of coverage (<see cref="CloudShadowPattern.Tune.Covered"/>).</summary>
         public float Cover { get; init; } = 1f;
+
+        /// <summary>A closed overcast deck under the scattered clouds, as a multiple of a deck chapter's density: 0 draws none.
+        /// A denser deck is darker from below, and any deck shades the ground whole.</summary>
+        public float Deck { get; init; }
 
         /// <summary>A factor on each zone's fog near and far.</summary>
         public float FogRange { get; init; } = 1f;
@@ -648,7 +683,7 @@ public sealed class WeatherState
         public Color Tint => new(SunTint[0], SunTint[1], SunTint[2]);
 
         /// <summary>Whether laying this record changes nothing.</summary>
-        public bool IsIdentity => Cover == 1f && FogRange == 1f && FogAltitude == 1f && Sun == 1f && Ambient == 1f && Wind == 1f
+        public bool IsIdentity => Cover == 1f && Deck == 0f && FogRange == 1f && FogAltitude == 1f && Sun == 1f && Ambient == 1f && Wind == 1f
             && Rain == 0f && Lightning == 0f && Grit == 0f && !Dust && SunTint.All(c => c == 1f);
 
         /// <summary>The committed table's record of <paramref name="kind"/>, read once; <see cref="Identity"/> for as authored.</summary>

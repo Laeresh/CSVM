@@ -27,6 +27,8 @@ internal sealed partial class VolumetricClouds : Node3D
     // A deck mission's preset over its look: the deck's cover and the share of it torn open. A deck
     // reads as a near-solid overcast with a few tall heads over it, and the sun falls through its rifts.
     private const string DeckLook = ";deck_cover=0.92;deck_gaps=0.35";
+    // A weather kind's deck over its look: closed, with no rift.
+    private const string KindDeckLook = ";deck_cover=1;deck_gaps=0";
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -44,7 +46,7 @@ internal sealed partial class VolumetricClouds : Node3D
     private const float SpriteBandMarginM = 1000f;
 
     // The look's presets, each a set of the march's uniforms, the last six those the ground shadow's
-    // globals read back (PublishGround). A clear day lights the heads hard from the sun.
+    // globals read back (PublishGround). The flown weather picks one (Picked): a clear day lights the heads hard from the sun.
     // A storm dims the sun, greys the ambient and lets fewer, taller heads stand, clear air between them.
     // Every look marches without dither. The search strides by the gap to the nearest surface.
     // The lit steps start at the bisected surface, capped at 8 m plus 1 % of the distance.
@@ -207,12 +209,22 @@ internal sealed partial class VolumetricClouds : Node3D
     // The zone tune's god rays scale it.
     private float ShaftGain => (_weather.Mission?.Precip != null ? RainShaftGain : HazeShaftGain) * _weather.GodRays;
 
-    private float CoverBias => _hasDeck ? -0.3f : 0.15f;
+    private float CoverBias => HasDeck ? -0.3f : 0.15f;
 
-    private bool Storm => _weather.Mission?.Precip != null;
+    // The look the flown weather picks: a kind laid over the sky, else the mission's own deck and precipitation.
+    private WeatherState.CloudLook Picked =>
+        _weather.Mission?.CloudLookOver(_hasDeck) ?? (_hasDeck ? WeatherState.CloudLook.Deck : WeatherState.CloudLook.Scattered);
+
+    private bool Storm => Picked == WeatherState.CloudLook.Storm;
+
+    // The flown weather kind's own deck, null where it lays none.
+    private WeatherState.Overlay? KindDeck => _weather.Mission?.Overlaid is { Deck: > 0f } overlay ? overlay : null;
+
+    // Whether an overcast deck stands under the heads: the mission's own, or the flown weather kind's.
+    private bool HasDeck => _hasDeck || KindDeck != null;
 
     // The heads' gain under the look: a deck chapter's stand fuller over the overcast.
-    private float BaseHeadsGain => _hasDeck ? 1.15f : 1f;
+    private float BaseHeadsGain => HasDeck ? 1.15f : 1f;
 
     /// <summary>The clouds over <paramref name="worldRoot"/>'s world. They hide the deck through
     /// <paramref name="weather"/>, the cloud <paramref name="field"/> and the sprites <paramref name="scene"/>
@@ -223,10 +235,12 @@ internal sealed partial class VolumetricClouds : Node3D
         SceneBuilder? scene, IReadOnlyList<FogVolumeBox> volumes, bool hasDeck, ZeppelinRuntime? zeppelins) =>
         new(worldRoot, weather, field, scene, volumes, hasDeck, zeppelins);
 
-    /// <summary>The layer's altitudes: the weather's own layer where it names one. Else the mission's cloud band
-    /// where it authors one, else the fvol volumes' vertical union, else none.</summary>
+    /// <summary>The layer's altitudes: none under a cloudless weather kind, else the weather's own layer where it names one.
+    /// Else the mission's cloud band where it authors one, else the fvol volumes' vertical union, else none.</summary>
     public static (float? Bottom, float? Top) LayerOf(WeatherState? mission, IReadOnlyList<FogVolumeBox> volumes)
     {
+        if (mission is { Cloudless: true })
+            return (null, null);
         if (mission?.CloudLayer is { } own)
             return (own.Bottom, own.Top);
         if (mission is { HasCloudBand: true })
@@ -1235,8 +1249,12 @@ internal sealed partial class VolumetricClouds : Node3D
         _lookValues.Clear();
         material.SetShaderParameter("shape_tex", CloudNoise.Shape);
         material.SetShaderParameter("detail_tex", CloudNoise.Detail);
-        string preset = (Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset) + (_hasDeck ? DeckLook : string.Empty);
+        var kind = KindDeck;
+        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook : _hasDeck ? DeckLook : string.Empty);
         ApplySet(preset, material);
+        // A kind's record scales the preset's deck density.
+        if (kind != null)
+            ApplySet(Pair("deck_k", Look("deck_k") * kind.Deck), material);
         _presetValues.Clear();
         foreach (var kv in _lookValues)
             _presetValues[kv.Key] = kv.Value;
@@ -1245,14 +1263,14 @@ internal sealed partial class VolumetricClouds : Node3D
         RenderingServer.GlobalShaderParameterSet(CloudShadow.ShapeTexParam, CloudNoise.Shape);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.WarpLatticeParam, CloudNoise.WarpLattice);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TopsLatticeParam, CloudNoise.TopsLattice);
-        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : _hasDeck ? "deck" : "clear")}, saved [{saved}]");
+        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : HasDeck ? "deck" : "clear")}, saved [{saved}]");
         _savedValues.Clear();
         foreach (var kv in _lookValues)
             _savedValues[kv.Key] = kv.Value;
         _savedTop = _top;
         ApplySet(LabSetText, material);
         // A chapter's saved deck is its deck missions'. One with no deck authored draws none.
-        if (!_hasDeck)
+        if (!HasDeck)
             ApplySet("deck_cover=0;deck_gaps=0", material);
     }
 
@@ -1725,7 +1743,7 @@ internal sealed partial class VolumetricClouds : Node3D
             return;
         }
         // The layer the effects drawn after the slab march their transmittance through (csky_pc_veil_at).
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, _hasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, HasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
         // The fog splits at the layer: the held lower zone below it, the upper zone's range above it.
         if (_weather.Mission is { } mission && !_fitted)
         {
@@ -1739,7 +1757,7 @@ internal sealed partial class VolumetricClouds : Node3D
         var sun = _weather.SunDirection;
         var tune = Tune;
         float deckY = bottom + DeckDepthM * 0.4f;
-        PublishedGround = new Vector4(deckY, _hasDeck ? tune.DeckSunTaken : 0f, _hasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
+        PublishedGround = new Vector4(deckY, HasDeck ? tune.DeckSunTaken : 0f, HasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundParam, PublishedGround);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundSunParam,
             new Vector4(sun.X, sun.Y, sun.Z, bottom + (top - bottom) * 0.3f));
@@ -1748,7 +1766,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // The slab's heads_gain and its density_gain default, so the ground marches its density, and the
         // ambient share the deck takes. In y, the bases' erosion (csky_pc_heads_body).
         RenderingServer.GlobalShaderParameterSet(CloudShadow.HeadsDensityParam,
-            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], _hasDeck ? tune.DeckAmbientTaken : 0f));
+            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], HasDeck ? tune.DeckAmbientTaken : 0f));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.PwParam,
             new Vector4(Look("shape_m"), Look("cover_max"), Look("base_rag"), Look("pw_density")));
         // The deck's shape tile and density gain (the shader's shape_m * deck_scale and deck_k), for the veil.
@@ -1761,7 +1779,7 @@ internal sealed partial class VolumetricClouds : Node3D
     // C5's fvols are ground fog banks, not a layer, so its fog field stays drawn (HideOriginals).
     private void FitLayerToSprites()
     {
-        if (_hasDeck || _weather.Mission?.CloudLayer != null)
+        if (_hasDeck || _weather.Mission?.CloudLayer != null || Picked == WeatherState.CloudLook.None)
             return;
         float lo = float.MaxValue, hi = float.MinValue;
         foreach (var (_, world) in _placedSprites)
