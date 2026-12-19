@@ -315,21 +315,26 @@ public static class GeneratedCoalTowns
             return x >= 1f ? 0f : Height * MathF.Pow(1f - x, 1.15f);
         }
 
-        /// <summary>The mesh quads (qx, qz) of <paramref name="g"/> the heap's foot reaches into, which its cut draws.</summary>
-        public IEnumerable<(int Qx, int Qz)> Quads(GeneratedWorld.Grid g)
+        /// <summary>The mesh quads (qx, qz) of <paramref name="g"/> the heap's foot reaches into, which its cut draws, or
+        /// those reached <paramref name="past"/> metres beyond the foot.</summary>
+        public IEnumerable<(int Qx, int Qz)> Quads(GeneratedWorld.Grid g, float past = 0f)
         {
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-            var b = new Rect2(A, Vector2.Zero).Expand(B).Grow(Radius);
+            var b = new Rect2(A, Vector2.Zero).Expand(B).Grow(Radius + past);
             for (int qz = (int)MathF.Floor((b.Position.Y - low.Y) / Q); qz <= (int)MathF.Floor((b.End.Y - low.Y) / Q); qz++)
             {
                 for (int qx = (int)MathF.Floor((b.Position.X - low.X) / Q); qx <= (int)MathF.Floor((b.End.X - low.X) / Q); qx++)
                 {
                     // Half a quad's diagonal past the foot from its middle: any part of it may lie inside.
-                    if (ToSegment(low + (new Vector2(qx + 0.5f, qz + 0.5f) * Q), A, B) < Radius + (0.7072f * Q))
+                    if (ToSegment(low + (new Vector2(qx + 0.5f, qz + 0.5f) * Q), A, B) < Radius + past + (0.7072f * Q))
                         yield return (qx, qz);
                 }
             }
         }
+
+        /// <summary>Metres a world point stands inside the heap's coal waste, which reaches a cell (<see cref="HeapCutMetres"/>)
+        /// past the foot; negative outside it.</summary>
+        public float Ring(Vector2 p) => Radius + HeapCutMetres - ToSegment(p, A, B);
 
         internal static float ToSegment(Vector2 p, Vector2 a, Vector2 b)
         {

@@ -193,13 +193,7 @@ public class GeneratedWorldTests
                             continue;
                         }
                         drawn++;
-                        Vector2 du = uv[1] - uv[0], dv = uv[2] - uv[0];
-                        Vector2 ddx = ((du * bz) - (dv * az)) / det, ddz = ((dv * ax) - (du * bx)) / det;
-                        // The uv map's smaller singular value, against u's own rate of one repeat per mesh quad's diagonal.
-                        float sum = ddx.LengthSquared() + ddz.LengthSquared(), d = MathF.Abs((ddx.X * ddz.Y) - (ddz.X * ddx.Y));
-                        float big = MathF.Sqrt((sum / 2f) + MathF.Sqrt(MathF.Max((sum * sum / 4f) - (d * d), 0f)));
-                        float stretch = MathF.Sqrt(2f) / GeneratedWorld.MeshMetres / MathF.Max(d / MathF.Max(big, 1e-9f), 1e-9f);
-                        stretched += stretch > 8f && MathF.Abs(det) > 100f ? MathF.Abs(det) / 2f : 0f;
+                        stretched += EdgeStretch(w, uv) > 8f && MathF.Abs(det) > 100f ? MathF.Abs(det) / 2f : 0f;
                     }
                 }
             }
@@ -1199,6 +1193,22 @@ public class GeneratedWorldTests
             on += (Math.Abs(ax - bx) <= 1 && OnLine(ax)) || (Math.Abs(az - bz) <= 1 && OnLine(az)) ? length : 0f;
         }
         return on / all;
+    }
+
+    // An edge overlay triangle's stretch: u's own rate of one repeat per mesh quad's diagonal over the uv map's smaller
+    // singular value, read top-down. A flat triangle reads 0.
+    internal static float EdgeStretch(Vector3[] w, Vector2[] uv)
+    {
+        float ax = w[1].X - w[0].X, az = w[1].Z - w[0].Z, bx = w[2].X - w[0].X, bz = w[2].Z - w[0].Z, det = (ax * bz) - (az * bx);
+        if (MathF.Abs(det) < 1e-3f)
+        {
+            return 0f;
+        }
+        Vector2 du = uv[1] - uv[0], dv = uv[2] - uv[0];
+        Vector2 ddx = ((du * bz) - (dv * az)) / det, ddz = ((dv * ax) - (du * bx)) / det;
+        float sum = ddx.LengthSquared() + ddz.LengthSquared(), d = MathF.Abs((ddx.X * ddz.Y) - (ddz.X * ddx.Y));
+        float big = MathF.Sqrt((sum / 2f) + MathF.Sqrt(MathF.Max((sum * sum / 4f) - (d * d), 0f)));
+        return MathF.Sqrt(2f) / GeneratedWorld.MeshMetres / MathF.Max(d / MathF.Max(big, 1e-9f), 1e-9f);
     }
 
     // C3's ground, sea, surf, shallows and crater materials, one polygon each, its world laid with `tiles` for `seed`.

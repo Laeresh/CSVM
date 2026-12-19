@@ -32,6 +32,56 @@ public class GeneratedCoalTownsTests
         Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.CoalTowns);
     }
 
+    /// <summary>Seed 1's coal waste edge overlay fades across its pieces, its patches round, all the way round each heap.
+    /// An opaque piece drew one row of its picture as streaks. A degenerate first triangle turned u onto the climb's
+    /// diagonal, which stretched it. The ring stopped where the heap's quads did. Release tier: a world costs about 7 s.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheWasteEdgeFadesAcrossItsPiecesAllRoundEachHeap()
+    {
+        var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(gz, 1, SeamTiles.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile));
+        var g = gz.Generated!;
+        var heaps = g.CoalTowns.SelectMany(t => t.Heaps).ToList();
+        Assert.NotEmpty(heaps);
+        int edge = gz.Materials.FindIndex(m => m.TextureName == "appalachia_culm_edge.tif"), waste = gz.Materials.FindIndex(m => m.TextureName == "appalachia_culm.tif");
+        float Ring(Vector3 v) => heaps.Max(h => h.Ring(new Vector2(v.X, v.Z)));
+        float stretched = 0f, opaque = 0f;
+        int drawn = 0, bare = 0;
+        // A far chunk's twin lays no overlay at all.
+        foreach (var mesh in gz.Meshes.Where(m => m.Polygons.Any(p => p.OverlayPasses != null)))
+        {
+            foreach (var p in mesh.Polygons.Where(p => p.VertexIndices.Count >= 3))
+            {
+                var pass = p.OverlayPasses?.FirstOrDefault(o => o.MaterialIndex == edge);
+                var corners = p.VertexIndices.Select(c => mesh.Vertices[c]).ToArray();
+                // A piece reaching well inside a heap's fade carries the overlay.
+                bare += pass == null && p.MaterialIndex != waste && corners.Max(Ring) > -12f ? 1 : 0;
+                if (pass == null)
+                    continue;
+                for (int k = 1; k + 1 < corners.Length; k++)
+                {
+                    var w = new[] { corners[0], corners[k], corners[k + 1] };
+                    var uv = new[] { pass.UvCoords![0], pass.UvCoords[k], pass.UvCoords[k + 1] };
+                    float ax = w[1].X - w[0].X, az = w[1].Z - w[0].Z, bx = w[2].X - w[0].X, bz = w[2].Z - w[0].Z, det = (ax * bz) - (az * bx);
+                    if (MathF.Abs(det) < 1e-3f)
+                        continue;
+                    // A track's piece over the works' waste takes the overlay whole, under its own; the heaps' ring holds none.
+                    opaque += uv.All(q => q.Y >= 0.999f) && Ring(w[0]) > -2f * GeneratedWorld.YardEdgeMetres ? MathF.Abs(det) / 2f : 0f;
+                    if (uv.All(q => q.Y <= 0.02f) || uv.All(q => q.Y >= 0.98f))
+                        continue;
+                    drawn++;
+                    stretched += GeneratedWorldTests.EdgeStretch(w, uv) > 8f && MathF.Abs(det) > 2f ? MathF.Abs(det) / 2f : 0f;
+                }
+            }
+        }
+        _out.WriteLine($"{drawn} partly drawn triangles, {stretched:0} m2 stretched, {opaque:0} m2 opaque by a heap, {bare} bare pieces in a ring");
+        Assert.True(drawn > 500, $"{drawn} partly drawn waste edge triangles");
+        Assert.True(stretched < 50f, $"{stretched:0} square metres of waste edge stretched past 8 times");
+        Assert.True(opaque < 5f, $"{opaque:0} square metres of waste edge drawn at one row by a heap");
+        Assert.Equal(0, bare);
+    }
+
     /// <summary>Each of seed 1's towns has a main street between its first two rows, joined to its road out and lined with lamps.
     /// No house stands among the works.</summary>
     [Fact]

@@ -63,6 +63,9 @@ public static class GeneratedWorld
     // along the edge, so 16 m keeps its patches round.
     internal const float YardEdgeMetres = 16f;
 
+    // How far past a spoil heap's foot its waste and the waste's edge overlay reach: the waste a cell past the foot, then the edge.
+    internal const float HeapRingMetres = GeneratedCoalTowns.HeapCutMetres + YardEdgeMetres;
+
     // The gravel outline's cells: the mesh is cut along them, so the field read over each cell's two triangles is exact.
     internal const float YardCell = 16f;
 
@@ -1245,17 +1248,39 @@ public static class GeneratedWorld
                     }
                 }
                 // A spoil heap's quad is cut finer with its corners on the heap. The drawn ground and its collider come to a
-                // point or crest. Coal waste draws inside the heap's foot, the quad's own ground round it.
+                // point or crest.
                 if (heaps != null)
                 {
-                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => Middle(mesh, p) is var m
-                        && heaps.Any(h => h.LiftAt(new Vector2(m.X, m.Z)) > 0f) ? (Piece: p, Material: palette.Waste, Ground: ground) : (Piece: p, Material: material, Ground: ground)).ToList();
+                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => (Piece: p, Material: material, Ground: ground)).ToList();
                 }
                 else if (t.PortalAt(qx, qz))
                 {
                     // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).SelectMany(p => Stepped(mesh, t, p)).Select(p => Steep(mesh, p)
                         ? (Piece: p, Material: palette.Rock, Ground: Ground.Rock) : (Piece: p, Material: material, Ground: ground)).ToList();
+                }
+                // Coal waste draws to a cell past a heap's foot. The ground is cut there and where the edge overlay ends, as a
+                // yard's outline is, so no piece holds the overlay clamped. A piece the ring reaches is cut to the heap's cells
+                // first, on which the distance reads near linear. The ring's quads reach past the heap's.
+                var rings = palette.Waste >= 0 ? t.RingsOn(qx, qz) : null;
+                float Ring(Vector3 v) => rings!.Max(h => h.Ring(new Vector2(v.X, v.Z)));
+                if (rings != null)
+                {
+                    const float Cell = GeneratedCoalTowns.HeapCutMetres;
+                    int cells = (int)(MeshMetres / Cell);
+                    var low = mesh.Vertices[corners[0]];
+                    var lines = (heaps != null ? Enumerable.Empty<Func<Vector3, float>>()
+                        : Enumerable.Range(1, cells - 1).SelectMany(k => new Func<Vector3, float>[] { v => v.X - low.X - (k * Cell), v => v.Z - low.Z - (k * Cell) })
+                            .Concat(Enumerable.Range(1 - cells, (2 * cells) - 1).Select(k => (Func<Vector3, float>)(v => v.X - v.Z - (low.X - low.Z) - (k * Cell)))))
+                        .Append(Ring).Append(v => Ring(v) + YardEdgeMetres);
+                    // No point of a piece lies farther from its middle than its farthest corner, and the ring's field changes no faster than distance.
+                    bool Reaches(int[] p) => Middle(mesh, p) is var m && Ring(m) + p.Max(c => mesh.Vertices[c].DistanceTo(m)) > -YardEdgeMetres;
+                    var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                    foreach (var line in lines)
+                    {
+                        cut = cut.SelectMany(p => (Reaches(p.Piece) ? CutBy(mesh, p.Piece, line) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                    }
+                    pieces = cut.Select(p => (p.Piece, Ring(Middle(mesh, p.Piece)) > 0f ? palette.Waste : p.Material, p.Ground)).ToList();
                 }
                 // A street lamp's ground is cut to a fine grid about it. The faithful point light is read at vertices alone, so
                 // a lamp lights a pool only where corners stand inside its reach. Cut before the outline and the lot's field are
@@ -1514,18 +1539,16 @@ public static class GeneratedWorld
                             // Over the natural edges and under the tracks, which run along a yard's side; a piece past its reach takes none.
                             AddFade(poly, mesh, yardEdge, c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz), YardEdgeMetres);
                         }
-                        if (heaps != null && palette.WasteEdge >= 0 && pieceMaterial != palette.Waste)
+                        if (rings != null && palette.WasteEdge >= 0 && pieceMaterial != palette.Waste)
                         {
-                            // The waste's frayed edge round a heap's foot, opaque past the cells' teeth, so the cut never shows. Its u
-                            // runs along whichever world diagonal lies nearer the foot here, so no stretch of the ring reads one texel.
-                            var (crestA, crestB) = (heaps[0].A, heaps[0].B);
+                            // The waste's frayed edge round a heap, opaque on the waste's cut. Its u runs along whichever world
+                            // diagonal lies nearer the foot here, so no stretch of the ring reads one texel.
+                            var (crestA, crestB) = (rings[0].A, rings[0].B);
                             var m2 = new Vector2(middle.X, middle.Z);
                             float onCrest = crestA == crestB ? 0f : Math.Clamp((m2 - crestA).Dot(crestB - crestA) / (crestB - crestA).LengthSquared(), 0f, 1f);
                             var round = m2 - crestA.Lerp(crestB, onCrest);
                             float sign = MathF.Abs(round.X + round.Y) > MathF.Abs(round.X - round.Y) ? -1f : 1f;
-                            AddFade(poly, mesh, palette.WasteEdge, c => heaps.Max(h => h.Radius + GeneratedCoalTowns.HeapCutMetres
-                                - GeneratedCoalTowns.Heap.ToSegment(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z), h.A, h.B)), YardEdgeMetres,
-                                c => (mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres);
+                            AddFade(poly, mesh, palette.WasteEdge, c => Ring(mesh.Vertices[c]), YardEdgeMetres, c => (mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres);
                         }
                     }
                     AddSurvey(poly, mesh, origin, t, qx, qz, palette);
@@ -1596,19 +1619,26 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
-    // The z sign of the diagonal a fade's u runs along, the one across the values' climb on the piece's first triangle.
-    // A flat triangle keeps x + z.
+    // The z sign of the diagonal a fade's u runs along, the one across the values' climb on the piece's largest fan
+    // triangle. A cut repeats a corner lying on its line; read flat, the first triangle kept x + z on any edge: stripes.
     private static float AcrossSign(GameZMesh mesh, IReadOnlyList<int> piece, IReadOnlyList<float> values)
     {
-        Vector3 a = mesh.Vertices[piece[0]], b = mesh.Vertices[piece[1]], c = mesh.Vertices[piece[2]];
-        float ax = b.X - a.X, az = b.Z - a.Z, bx = c.X - a.X, bz = c.Z - a.Z, det = (ax * bz) - (az * bx);
-        if (MathF.Abs(det) < 1e-3f)
+        Vector3 a = mesh.Vertices[piece[0]];
+        float sign = 1f, best = 1e-3f;
+        for (int k = 1; k + 1 < piece.Count; k++)
         {
-            return 1f;
+            Vector3 b = mesh.Vertices[piece[k]], c = mesh.Vertices[piece[k + 1]];
+            float ax = b.X - a.X, az = b.Z - a.Z, bx = c.X - a.X, bz = c.Z - a.Z, det = (ax * bz) - (az * bx);
+            if (MathF.Abs(det) < best)
+            {
+                continue;
+            }
+            best = MathF.Abs(det);
+            float du = values[k] - values[0], dv = values[k + 1] - values[0];
+            float gx = ((du * bz) - (dv * az)) / det, gz = ((dv * ax) - (du * bx)) / det;
+            sign = MathF.Abs(gx + gz) > MathF.Abs(gx - gz) ? -1f : 1f;
         }
-        float du = values[1] - values[0], dv = values[2] - values[0];
-        float gx = ((du * bz) - (dv * az)) / det, gz = ((dv * ax) - (du * bx)) / det;
-        return MathF.Abs(gx + gz) > MathF.Abs(gx - gz) ? -1f : 1f;
+        return sign;
     }
 
     // A piece cut where each of its fades begins and ends, so each part's ramp is linear and none is clamped at a corner.
@@ -2746,6 +2776,7 @@ public static class GeneratedWorld
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
         private Dictionary<int, GeneratedCoalTowns.Heap[]>? _heaps;
+        private Dictionary<int, GeneratedCoalTowns.Heap[]>? _rings;
 
         // The quads a built portal reshapes, drawn by the finer cut, and the quads over a built bore; null where none is.
         private HashSet<int>? _portalQuads, _boreQuads;
@@ -3052,6 +3083,11 @@ public static class GeneratedWorld
                     {
                         _heaps ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
                         _heaps[(qz * _quads) + qx] = _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on.Append(heap).ToArray() : new[] { heap };
+                    }
+                    foreach (var (qx, qz) in heap.Quads(this, HeapRingMetres))
+                    {
+                        _rings ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
+                        _rings[(qz * _quads) + qx] = _rings.TryGetValue((qz * _quads) + qx, out var on) ? on.Append(heap).ToArray() : new[] { heap };
                     }
                 }
             }
@@ -3777,6 +3813,10 @@ public static class GeneratedWorld
 
         /// <summary>The spoil heaps whose foot reaches into mesh quad (qx, qz), null on a quad no heap reaches.</summary>
         internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => _heaps != null && _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
+
+        /// <summary>The spoil heaps whose waste and its frayed edge (<see cref="HeapRingMetres"/>) reach into mesh quad (qx, qz),
+        /// null on a quad none reaches.</summary>
+        internal GeneratedCoalTowns.Heap[]? RingsOn(int qx, int qz) => _rings != null && _rings.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
         /// <summary>Whether a built portal reshapes mesh quad (qx, qz), which then draws by the finer cut.</summary>
         internal bool PortalAt(int qx, int qz) => _portalQuads != null && _portalQuads.Contains((qz * _quads) + qx);
