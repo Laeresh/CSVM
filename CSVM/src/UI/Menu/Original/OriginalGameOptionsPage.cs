@@ -39,6 +39,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's next-target checkbox.</summary>
     public const string NearestAfterKillKey = "NEARESTAFTERKILL";
 
+    /// <summary>The page's Target Ahead dropdown, a remake-only row.</summary>
+    public const string CrosshairPickKey = "CROSSHAIRPICK";
+
     /// <summary>The page's controller-rumble checkbox.</summary>
     public const string RumbleKey = "RUMBLE";
 
@@ -171,6 +174,11 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.NearestAfterKillOn ? 1 : 0,
             (c, i) => c.NearestAfterKill = i == 1),
+        new(CrosshairPickKey, "options.crosshair_pick",
+            _ => CSVM.Utils.CrosshairPickSetting.Lookup.Detail(false),
+            OriginalRowKind.Dropdown, _ => CSVM.Utils.CrosshairPickSetting.Labels,
+            c => c.At(CSVM.Utils.CrosshairPickSetting.Lookup),
+            (c, i) => c.Pick(CSVM.Utils.CrosshairPickSetting.Lookup, c.Offered(CSVM.Utils.CrosshairPickSetting.Lookup)[i])),
         new(RumbleKey, "options.rumble",
             _ => Lines.Text("options.rumble_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,

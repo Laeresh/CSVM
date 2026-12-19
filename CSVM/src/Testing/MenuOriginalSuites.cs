@@ -742,11 +742,12 @@ internal static class MenuOriginalSuites
         Press(host, seat, Accept);
         ctx.Check(shell.Options.GameOptions.NearestAfterKillChoice == true,
             $"Accept on the Next Target checkbox turns the targeting setting on ({shell.Options.GameOptions.NearestAfterKillChoice})");
-        // A walk off the window's last row scrolls Rumble, then the gun aids under it, into view.
+        // A walk off the window's last row scrolls Target Ahead, Rumble, then the gun aids, into view.
+        Press(host, seat, Down);
         Press(host, seat, Down);
         Press(host, seat, Down);
         bool assistShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.AimAssistKey) is { Visible: true };
-        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 2,
+        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 3,
             $"the walk off Next Target scrolls the window a row at a time onto Aim Assist ({shell.FocusedKey}, shown {assistShown}, top {shell.Options.GameOptions.Top})");
         WalkTo(host, seat, shell, OriginalGameOptionsPage.CancelKey);
         Press(host, seat, Accept);

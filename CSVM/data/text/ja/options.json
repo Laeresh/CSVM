@@ -3,6 +3,7 @@
   "default_view": "初期視点",
   "auto_head_turn": "自動首振り",
   "next_target": "次の目標",
+  "crosshair_pick": "前方の目標",
   "rumble": "振動",
   "aim_assist": "照準補助",
   "lead_marker": "見越し点",
