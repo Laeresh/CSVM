@@ -35,6 +35,7 @@ public static class GeneratedFences
 
     // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
     // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
+    // It takes a sandstorm's dust along the sight line and none of the zone's fog; with no dust the mix is by 0.
     private const string ShaderCode = """
         shader_type spatial;
         render_mode unshaded, cull_disabled;
@@ -48,6 +49,7 @@ public static class GeneratedFences
         void fragment() {
             vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
             ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
+            ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_dusted(0.0, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
         }
         """;
 
@@ -118,6 +120,17 @@ public static class GeneratedFences
         }
         Log.Info("world", $"farm fences: {steads.Count} farmstead(s), {spans} span(s), {pens} pen(s), {cattle} head of cattle");
         return root;
+    }
+
+    /// <summary>A fence part's material: <paramref name="texture"/> from the generated models' folder, else <paramref name="fallback"/>.</summary>
+    internal static ShaderMaterial Material(string texture, Color fallback)
+    {
+        var material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
+            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
+        else
+            material.SetShaderParameter("albedo", fallback);
+        return material;
     }
 
     /// <summary>Each farmstead's fence, pen and props on <paramref name="g"/>, clear of <paramref name="trees"/>. Pure:
@@ -342,16 +355,6 @@ public static class GeneratedFences
         float s = t * 4f;
         int side = Math.Min(3, (int)s);
         return Corner(side).Lerp(Corner((side + 1) % 4), s - side);
-    }
-
-    private static ShaderMaterial Material(string texture, Color fallback)
-    {
-        var material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
-        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
-            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
-        else
-            material.SetShaderParameter("albedo", fallback);
-        return material;
     }
 
     // A feed rack: a trough on the ground under a slatted frame, along one level unit way and across the other.

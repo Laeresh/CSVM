@@ -76,13 +76,15 @@ internal static class CloudShadowSuites
     [Suite("weather-sandstorm",
         "a sandstorm over the plains day sky, over no world: the rig builds one grit field and light cloud builds none. An eye "
         + "inside the dust layer is lit by the record's dimmed sun, an eye over the layer's top by the sky's own, and one between "
-        + "by a light between. The sun reaches the eye through the dust in a share that is whole over the top. The fog colour written stays the dust's")]
+        + "by a light between. The sun reaches the eye through the dust in a share that is whole over the top. The fog colour written stays the dust's. "
+        + "At night the fog colour written under Enhanced, whose night tune tints the sky, is the one Original writes")]
     internal static void WeatherSandstorm(TestContext ctx)
     {
         var savedClock = GameClock.Current;
         var camera = new Camera3D { Name = "sandstorm-eye" };
         var hud = new Node { Name = "sandstorm-hud" };
         var sun = new DirectionalLight3D { Name = "sandstorm-sun" };
+        bool wasEnhanced = GraphicsMode.Enhanced;
         var owned = new System.Collections.Generic.List<Node> { camera, hud, sun };
         foreach (var node in owned)
         {
@@ -92,7 +94,7 @@ internal static class CloudShadowSuites
         {
             var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
             var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
-            (WeatherRig Rig, Node3D Root) Fly(string? kind)
+            (WeatherRig Rig, Node3D Root) Fly(string? kind, string sky = "day")
             {
                 Rng.Rewind();
                 var root = new Node3D { Name = "sandstorm-root" };
@@ -101,8 +103,10 @@ internal static class CloudShadowSuites
                 var args = new System.Collections.Generic.List<string> { "--stage=generated:plains,1" };
                 if (kind != null)
                     args.Add($"--weather={kind}");
+                if (sky != "day")
+                    args.Add($"--sky={sky}");
                 var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
-                rig.Build(BiomeSky.Weather("plains", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
+                rig.Build(BiomeSky.Weather("plains", sky), rigs, Array.Empty<HorizonZone>(), _ => { });
                 return (rig, root);
             }
 
@@ -143,9 +147,19 @@ internal static class CloudShadowSuites
                 $"over the top the sun is the sky's own {over.SunDiffuse:0.###}, whole");
             ctx.Check(storm.FogGlobals.ColorLinear == dust && At(storm, layer.Bottom - 50f).AppliedZone == dusty,
                 $"the fog colour written stays the dust's {dust}, and an eye back inside is lit by the dimmed sun again");
+
+            // Enhanced first, so the Original flight after it writes the faithful light back.
+            GraphicsMode.Set(true);
+            var tuned = At(Fly("sandstorm", "night").Rig, 300f);
+            var (tint, tunedDust) = (tuned.ActiveTune, tuned.FogGlobals.ColorLinear);
+            GraphicsMode.Set(false);
+            var faithfulDust = At(Fly("sandstorm", "night").Rig, 300f).FogGlobals.ColorLinear;
+            ctx.Check(tunedDust == faithfulDust && (tint.SkyR != 1f || tint.SkyB != 1f),
+                $"at night Enhanced writes the dust {tunedDust} under a sky tint of {tint.SkyR:0.##}/{tint.SkyG:0.##}/{tint.SkyB:0.##}, Original {faithfulDust}");
         }
         finally
         {
+            GraphicsMode.Set(wasEnhanced);
             GameClock.Current = savedClock;
             RenderingServer.GlobalShaderParameterSet(WeatherRig.DustParam, Vector4.Zero);
             RenderingServer.GlobalShaderParameterSet(WeatherRig.DustClearParam, Vector4.Zero);

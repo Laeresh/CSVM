@@ -440,6 +440,12 @@ A zone's fog under dust is the profile's `sky.dust_colour`. A night zone takes t
 fog's luminance, in sRGB and in linear (`WeatherState.Dusted`), so it stays under both night tests; dawn and dusk
 take the day colour. The sky's own fog colour stays on `ZoneWeather.ClearFog`.
 
+Under Enhanced a night zone's dusted fog takes no sky tint from the zone's lighting tune (`WeatherRig.FogTinted`), so a
+night sandstorm is the dust's hue in both graphics modes on every biome, whatever tint the night tune gives its sky. The
+farm fences, pens and stock (`GeneratedFences`), which take none of the zone's fog, take the dust along the sight line
+(`csky_dusted`), so they fade into the murk with the ground beside them. The engine suites `weather-sandstorm` and
+`fog-per-view` pin the two.
+
 Settled against the code: `FOG_ALTITUDE` thins the fog by the fragment's height alone, over a ramp on horizontal
 distance, so a short `fog_range` hid every far surface from any height and left the sky clear from the ground. The
 precipitation field draws near-level streaks as it stands, since a streak lies along the fall velocity.
@@ -1241,11 +1247,6 @@ off. `--det` drops the saved options, so Cloud Shadows are off in every Enhanced
 | `islands-enhanced-volumetric-off.png`, `c1-enhanced-volumetric-off.png` | Enhanced with Volumetric Clouds off, which is the option's default and draws the cover as cloud cards, below and from the above pose | Only islands and C1 |
 
 Cells that look broken, not fixed:
-- `raw/plains-day-sandstorm-original/below.png` and `raw/plains-day-sandstorm-enhanced/below.png`: the farm's fence
-  lines about 1.5 km off draw crisp and dark through the dust, while the houses and the ground beside them are
-  veiled. The night cells show a mark at the same place.
-- `raw/plains-night-sandstorm-enhanced/below.png` and `dusttop.png`: the dust is olive grey (55, 55, 50) where the
-  plains under Original (60, 51, 38) and the desert in both modes (72, 58, 41 and 68, 54, 36) keep the dust's brown.
 - `raw/c1-storm-enhanced/above.png`: from inside C1's volumetric layer a storm is a near-black frame by day, where
   heavy and rain at the same pose are mid grey.
 

@@ -1941,6 +1941,11 @@ public sealed class WeatherRig
         SetupWhiteoutAndPrecip(rigs);
     }
 
+    // A tune's sky tint over a zone's fog colour. A night zone under dust keeps the hue WeatherState.Dusted gave it.
+    // The night tune's tint is the sky's own, and it turns the dust's brown grey.
+    private Color FogTinted(WeatherState.ZoneWeather fog, ZoneLighting tune) =>
+        _weather is { Overlaid.Dust: true } && fog.ClearFog != null && IsNightZone(fog) ? fog.FogColor : SkyTinted(fog.FogColor, tune);
+
     // The fog one zone writes for a view, before any FOG_STATE: colour, range, altitude and the
     // SUNLIGHT world dimming. Pure but for the mode and --no-fog, which a live switch re-reads
     // through Resolve.
@@ -1949,7 +1954,7 @@ public sealed class WeatherRig
         // FOG_COLOR is a DX7-era sRGB framebuffer value; the shader mixes ALBEDO in linear
         // space, so convert here. See docs/org/weather.md for the 176-gray measurement.
         var tune = Tuning(fog);
-        var fogLinear = SkyTinted(fog.FogColor, tune).SrgbToLinear();
+        var fogLinear = FogTinted(fog, tune).SrgbToLinear();
         // ⚠ Do not scale the authored fog ranges in the FAITHFUL path: VIEWING_RANGE ships
         // FOG_SCALE 1.0 at HIGH in every chapter and no screenshot residual licenses re-opening it
         // (docs/org/weather.md). FogRangeFor is identity there; only enhanced mode pushes them out.
@@ -2167,7 +2172,7 @@ public sealed class WeatherRig
         float sunSpecular = EnhancedSunSpecular(fog);
         var sunColor = fog.SunColorDiffuse * new Color(tune.SunR, tune.SunG, tune.SunB);
         var ambientColor = fog.SunColorAmbient * new Color(tune.AmbientR, tune.AmbientG, tune.AmbientB);
-        var skyColor = SkyTinted(fog.FogColor, tune);
+        var skyColor = FogTinted(fog, tune);
         // The dome takes the sky tint the fog colour does, or a far fogged surface stands out against it.
         SkyTint = LinearTint(tune.SkyR, tune.SkyG, tune.SkyB);
         CloudTint = LinearTint(tune.CloudR, tune.CloudG, tune.CloudB);

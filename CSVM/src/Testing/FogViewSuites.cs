@@ -79,7 +79,8 @@ internal static class FogViewSuites
     [Suite("fog-per-view",
         "two splitscreen panes either side of C3/MP1's cloud band each draw the fog of their own "
         + "camera's zone, a spyglass picture standing beside the other pane's camera draws its own "
-        + "pane's, and one pane alone draws the very bytes it draws beside the other")]
+        + "pane's, and one pane alone draws the very bytes it draws beside the other. A farm fence's "
+        + "material 1500 m off takes none of the zone's fog, and under a dust layer draws the fog colour")]
     internal static void FogPerView(TestContext ctx)
     {
         ZrdrSet zrdr = ctx.MissionZrdr(Chapter, Mission);
@@ -171,9 +172,19 @@ internal static class FogViewSuites
             ctx.Same(0, FogViewTable.Views.Count, $"one view publishes no table");
             byte[] single = Shot(paneA);
             ctx.Same(0L, Differing(a, single), $"pane A alone draws the bytes it drew beside pane B");
+
+            // A fence's material across pane A's view. The layer's top stands over the eye and 900 m is its sight.
+            var forward = -cameraA.Transform.Basis.Z;
+            paneA.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(600f, 600f) }, MaterialOverride = GeneratedFences.Material("wood", Colors.Magenta), Position = cameraA.Position + (forward * 1500f) });
+            var bare = Centre(Shot(paneA));
+            RenderingServer.GlobalShaderParameterSet(WeatherRig.DustParam, new Vector4(2000f, 1000f, 3f / 900f, 0f));
+            var dusted = Centre(Shot(paneA));
+            ctx.Check(!Near(bare, below.FogColor) && Near(dusted, below.FogColor),
+                $"a fence 1500 m off draws {bare} with no dust and {dusted} inside a dust layer, the fog being {Bytes(below.FogColor)}");
         }
         finally
         {
+            RenderingServer.GlobalShaderParameterSet(WeatherRig.DustParam, Vector4.Zero);
             FogViewTable.Clear();
             foreach (var node in owned)
             {
