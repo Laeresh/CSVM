@@ -2002,9 +2002,9 @@ public partial class GameSession : Node3D
                 SoundsOutliveBuild = state.SoundsOutliveBuild,
                 VoiceClipNames = voiceClips,
                 // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, which the anim
-                // program never references (D33). A class hull and a generated world's train come
-                // after the build, so their sounds are prewarmed too.
-                ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames,
+                // program never references (D33). A class hull, a generated model and a generated world's
+                // train come after the build, so their sounds are prewarmed too.
+                ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames, .. GeneratedModels.SoundNames,
                     .. state.Gamez.Generated == null ? [] : new[] { Session.Career.Train.RunningSound, Session.Career.Train.DerailSound }],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap

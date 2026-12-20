@@ -151,6 +151,33 @@ public class GeneratedEffectsTests
         Assert.Equal(GeneratedEffects.DebrisDust, mast.Landing);
         Assert.DoesNotContain(mast.Death, n => n.EndsWith("_blast", StringComparison.Ordinal));
     }
+
+    /// <summary>Every model that dies plays the original sounds of the chapter object closest to its class, at that
+    /// object's times. Each pop adds a crate's sound at the middle of the pop's draw.</summary>
+    [Fact]
+    public void EveryModelThatDiesPlaysItsClosestChapterObjectsSounds()
+    {
+        const string air = "air_mixed_exp_sg", ground = "ground_mixed_exp_sg";
+        Assert.All(GeneratedModels.Names.Where(n => !GeneratedModels.Stands(n)), n => Assert.NotEmpty(GeneratedModels.SoundsOf(n)));
+        void Same(string model, params (float At, string Name)[] want)
+        {
+            var got = GeneratedModels.SoundsOf(model);
+            Assert.Equal(want.Select(w => w.Name), got.Select(g => g.Name));
+            Assert.All(want.Zip(got), p => Assert.Equal(p.First.At, p.Second.At, 3));
+        }
+
+        Same("company_house", (0f, ground), (0f, air), (3.5f, air)); // C1 s_build, m_build
+        Same("tipple", (0.6f, air)); // C4 shaft, mineshack
+        Same("house", (0.6f, air)); // the mineshack, whose burst a building plays
+        Same("boxcar", (0f, ground)); // C1 crate, trcargo, C1B freight: box_gen_destroy
+        Same("log_deck", (0f, ground));
+        Same("crate", (0f, ground));
+        Same("locomotive", (0f, air), (0.5f, air), (1f, air)); // C4 train01, destroy_car01
+        Same("radio_mast", (0.6f, air)); // C1 ap_radiotwr
+        Same("fuel_dump", (0f, "plane_destroy_sg"), (0f, air), (3.5f, air), (0.6f, ground), (1.2f, ground), (1.8f, ground)); // C1 refuel
+        Same("flak_pit", (0f, ground), (0.6f, ground), (1.2f, ground), (1.8f, ground));
+        Assert.Equal(new[] { air, ground, "plane_destroy_sg" }.Order(), GeneratedModels.SoundNames.Order());
+    }
     /// <summary>A debris piece's fall is a function of the seed, the model and the piece: drawn twice it is the same
     /// arc at every step. It starts inside the body, never sinks under its rest height and lands without a jump.
     /// It rests exactly where the wreck lays it, inside the five seconds the in-engine suite waits.</summary>

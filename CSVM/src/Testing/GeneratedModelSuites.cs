@@ -16,8 +16,8 @@ internal static class GeneratedModelSuites
 
     [Suite("generated-models",
         "every generated model, intact and derelict, stands as a destructible with its hulls solid and its wreck hidden; "
-        + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
-        + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
+        + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model, "
+        + "swaps the colliders and fires each of its original sounds once at the model; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
         + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows "
         + "and every street lamp's glow and light, a day build none, and a death darkens both; the fly-through barn's passage meets no "
         + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; every chapter effect a model names is a bound world effect in C2's and C3's programs, and every effect of our own has its anchor root in the gamez; a stack and a stood heap smoke again every few seconds, and a dead model's stack stops; and two stages killed alike, a model of each class on them, throw their debris and pass their blasts alike")]
@@ -42,8 +42,15 @@ internal static class GeneratedModelSuites
         int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
         ctx.Same(builder.Stems.Count, loaded, $"model textures loaded");
         var stage = new Node3D { Name = "generated_models_stage" };
-        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true };
+        // A library of the models' own sound ids, each a silent clip, so every one-shot a death fires is heard by name.
+        var sounds = new WorldSounds(GeneratedModels.SoundNames.ToDictionary(n => n, n => new SoundDef { Name = n, WavName = n }))
+        {
+            Name = "generated_models_sounds",
+            Loader = (_, _) => new AudioStreamWav(),
+        };
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, Sounds = sounds };
         ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(sounds);
         ctx.Host.AddChild(runtime);
         // The standing range is measured from the current camera; one left by an earlier suite in the shard can stand anywhere.
         var before = ctx.Host.GetViewport()?.GetCamera3D();
@@ -94,6 +101,8 @@ internal static class GeneratedModelSuites
         finally
         {
             runtime.Free();
+            sounds.FlushOneShots();
+            sounds.Free();
             stage.Free();
             textures.Dispose();
             if (GodotObject.IsInstanceValid(before))
@@ -298,6 +307,13 @@ internal static class GeneratedModelSuites
         models.Step(5f);
         ctx.Check(flying && live.Debris.All(d => d.Node.Transform.IsEqualApprox(d.Pose)),
             $"{name}'s {live.Debris.Count} debris piece(s) fly and come to rest where the wreck lays them");
+
+        // Its death's sounds, the last 3.5 s in, each fired once at the model.
+        for (int i = 0; i < 240; i++)
+            runtime.Advance(1f / 60f);
+        var heard = runtime.Sounds!.OneShotSounds().Where(s => s.Host != null && anchor.IsAncestorOf(s.Host)).Select(s => s.Name).Order().ToList();
+        var want = GeneratedModels.SoundsOf(name).Select(s => s.Name).Order().ToList();
+        ctx.Check(want.Count > 0 && heard.SequenceEqual(want), $"{name}'s death plays [{string.Join(",", want)}] at the model, heard [{string.Join(",", heard)}]");
     }
 
     // Each stack smokes from the first step and again once its call has stopped emitting, as a stood heap does.

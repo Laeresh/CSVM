@@ -92,6 +92,12 @@ public sealed partial class GeneratedModels : Node
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
 
+    // Remake-only rule: set by the look. Seconds from a death to its first pop, between pops, and the spread each is drawn over.
+    private const float PopAt = 0.45f, PopEvery = 0.6f, PopSpread = 0.3f;
+
+    // The original's explosion sound groups a death plays.
+    private const string AirBoom = "air_mixed_exp_sg", GroundBoom = "ground_mixed_exp_sg", PlaneBoom = "plane_destroy_sg";
+
     // TUNE. A model at least this long burns at two places along it, and at three from the second length.
     private const float TwoSites = 24f, ThreeSites = 60f;
 
@@ -113,16 +119,19 @@ public sealed partial class GeneratedModels : Node
     // rest transform, its hinge. Filled by Read for a file that carries animations; ModelAnimations plays them.
     private static readonly Dictionary<string, (AnimationLibrary Library, Dictionary<string, Transform3D> Rests)> Animated = new(StringComparer.Ordinal);
 
-    // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
+    // The original's standard stage pair and the mineshack's death burst and sound (docs/formats/destructibles.md).
     private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
-        new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
+        new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" }, Sounds: new[] { (0.6f, AirBoom) });
 
-    private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" } };
+    // A crate's burst and the sound of its box_gen_destroy.
+    private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" }, Sounds = new[] { (0f, GroundBoom) } };
 
     // The baked models' deaths by class, in effects of our own (GeneratedEffects). The damage stages stay the
-    // original's. A house, a store or a barn burns as House, a mine's or a mill's building as Works.
+    // original's. A house, a store or a barn burns as House, a mine's or a mill's building as Works. Each class
+    // keeps the sounds of the chapter set it replaced unless a closer chapter object gives its own.
     private static readonly ModelEffects House = Ours(Building, GeneratedEffects.DebrisDust,
-        GeneratedEffects.HouseBlast, GeneratedEffects.HouseFire, GeneratedEffects.HouseSmoke);
+        GeneratedEffects.HouseBlast, GeneratedEffects.HouseFire, GeneratedEffects.HouseSmoke) with
+    { Sounds = new[] { (0f, GroundBoom), (0f, AirBoom), (3.5f, AirBoom) } };
 
     private static readonly ModelEffects Works = Ours(Building, GeneratedEffects.DebrisDust,
         GeneratedEffects.LargeBlast, GeneratedEffects.LargeFire, GeneratedEffects.LargeSmoke);
@@ -131,14 +140,16 @@ public sealed partial class GeneratedModels : Node
     private static readonly ModelEffects Small = Ours(Prop, GeneratedEffects.DebrisDust,
         GeneratedEffects.SmallBlast, GeneratedEffects.SmallFire, GeneratedEffects.SmallSmoke);
 
-    // A locomotive: its boiler bursts as a house does, and little of it burns.
+    // A locomotive: its boiler bursts as a house does, and little of it burns. It sounds as C4's train engine.
     private static readonly ModelEffects Engine = Ours(Building, GeneratedEffects.DebrisDust,
-        GeneratedEffects.HouseBlast, GeneratedEffects.SmallFire, GeneratedEffects.HouseSmoke);
+        GeneratedEffects.HouseBlast, GeneratedEffects.SmallFire, GeneratedEffects.HouseSmoke) with
+    { Sounds = new[] { (0f, AirBoom), (0.5f, AirBoom), (1f, AirBoom) } };
 
-    // Fuel and the still: an oil fire under black smoke, and drums going off after the first blast.
+    // Fuel and the still: an oil fire under black smoke, and drums going off after the first blast. It sounds as
+    // C1's refuel tanks.
     private static readonly ModelEffects Fuel = Ours(Building, GeneratedEffects.DebrisDust,
         GeneratedEffects.OilBlast, GeneratedEffects.OilFire, GeneratedEffects.OilSmoke) with
-    { Pops = 3 };
+    { Pops = 3, Sounds = new[] { (0f, PlaneBoom), (0f, AirBoom), (3.5f, AirBoom) } };
 
     // Ammunition: a small blast, then rounds cooking off.
     private static readonly ModelEffects Ammo = Small with { Pops = 3 };
@@ -157,8 +168,8 @@ public sealed partial class GeneratedModels : Node
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
 
-    // A mast or a tower tips over whole (StartTopple), throws dust where it lands and burns little.
-    private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true };
+    // A mast or a tower tips over whole (StartTopple), throws dust where it lands and burns little. It sounds as C1's radio tower.
+    private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true, Sounds = new[] { (0.6f, AirBoom) } };
 
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
@@ -310,6 +321,9 @@ public sealed partial class GeneratedModels : Node
         .Concat(Enumerable.Range(2, HouseNames - 1).Select(k => $"company_house_{k}"))
         .Append("farmhouse_2").ToArray();
 
+    /// <summary>Every sound a model's death plays, which a session prewarms: a model is wired after the world build.</summary>
+    public static IReadOnlyList<string> SoundNames { get; } = Names.SelectMany(SoundsOf).Select(s => s.Name).Distinct().ToArray();
+
     /// <summary>Each model wired here, in registration order.</summary>
     public IReadOnlyList<Live> Models => _live;
 
@@ -318,6 +332,17 @@ public sealed partial class GeneratedModels : Node
     {
         var fx = Specs[BaseOf(model)].Effects;
         return model.EndsWith(BorrowedSuffix, StringComparison.Ordinal) ? fx.Borrowed ?? fx : fx;
+    }
+
+    /// <summary>The original sound ids a model's death plays and when, in seconds: its class's
+    /// (<see cref="ModelEffects.Sounds"/>), and a crate's for each pop. A pop's place and time are drawn per model,
+    /// so its sound plays at the model's site at the middle of the draw.</summary>
+    public static IReadOnlyList<(float At, string Name)> SoundsOf(string model)
+    {
+        var fx = EffectsOf(model);
+        return (fx.Sounds ?? Array.Empty<(float, string)>())
+            // A pop draws a crate's small blast, so it plays the crate's sound (box_gen_destroy's).
+            .Concat(Enumerable.Range(0, fx.Pops).Select(p => (PopAt + (PopEvery * p) + (PopSpread / 2f), GroundBoom))).ToList();
     }
 
     /// <summary>The hit points a model is registered with.</summary>
@@ -621,9 +646,7 @@ public sealed partial class GeneratedModels : Node
         };
         damage.RemoveAll(e => e == null);
         string site = origin ?? (on.Count > 0 ? on[0] : off[0]);
-        // Sounds due at the death come first and later ones last, timed from the sequence's start, so neither
-        // delays the swap and the bursts.
-        var death = (sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At <= 0f).SelectMany(s => OneOf(s.OneOf, site, mid, 0f)).ToList();
+        var death = Sounds(sounds, site, mid, late: false).ToList();
         if (loop != null)
             death.Add(Event("SoundNode", new() { ["name"] = loop, ["active_state"] = true, ["translate"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["name"] = site, ["pos"] = mid } } }));
         death.AddRange(on.Select(n => (object?)Active(n, true)));
@@ -642,7 +665,7 @@ public sealed partial class GeneratedModels : Node
         death.Add(Call(Prop.Smoke, site, mid, 0.2f));
         if (fade > 0f)
             death.AddRange(off.Select(n => (object?)Active(n, false)));
-        death.AddRange((sounds ?? Array.Empty<(float At, string[] OneOf)>()).Where(s => s.At > 0f).OrderBy(s => s.At).SelectMany(s => OneOf(s.OneOf, site, mid, s.At)));
+        death.AddRange(Sounds(sounds, site, mid, late: true));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
@@ -1018,10 +1041,15 @@ public sealed partial class GeneratedModels : Node
         });
         var death = new List<object?> { Active(HealthyName, false), Active(DestroyedName, true) };
 
+        // The sounds play once a model, not once a burst site, so a street dying at once sounds as many chapter buildings would.
+        var sounds = SoundsOf(model).Select(s => (s.At, new[] { s.Name })).ToList();
+        death.AddRange(Sounds(sounds, SiteName, mid, late: false));
+
         // An effect of our own is called when the model dies, at each place it burns (OnDamaged).
         var calls = fx.Death.Where(n => !GeneratedEffects.Owns(n)).ToArray();
         for (int i = 0; i < calls.Length; i++)
             death.Add(Call(calls[i], SiteName, mid, i == 0 ? 0f : 0.1f));
+        death.AddRange(Sounds(sounds, SiteName, mid, late: true));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + model,
@@ -1059,6 +1087,12 @@ public sealed partial class GeneratedModels : Node
             ["name"] = name,
             ["parameters"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["node"] = node, ["position"] = at } },
         }, after);
+
+    // A death's SOUND events at the node. Those due at the death go before the bursts' waits. The late ones go last, in
+    // time order and timed from the sequence's start, so neither delays the rest.
+    private static IEnumerable<object?> Sounds(IEnumerable<(float At, string[] OneOf)>? sounds, string node, Dictionary<string, object?> at, bool late) =>
+        (sounds ?? Enumerable.Empty<(float At, string[] OneOf)>()).Where(s => (s.At > 0f) == late).OrderBy(s => s.At)
+            .SelectMany(s => OneOf(s.OneOf, node, at, late ? s.At : 0f));
 
     // A one-shot SOUND of one of the names at the node, `time` s into the sequence. Several go through the
     // original's own ladder of equal RANDOM_WEIGHTs (zep_engine_boom's and the gas bags' "sound" sequences).
@@ -1108,7 +1142,7 @@ public sealed partial class GeneratedModels : Node
 
     // A set of our own over the chapter set it replaces: the death's effects and the one a debris piece lands in.
     private static ModelEffects Ours(ModelEffects borrowed, string landing, params string[] death) =>
-        new(borrowed.Smoke, borrowed.Fire, death, landing, borrowed);
+        new(borrowed.Smoke, borrowed.Fire, death, landing, borrowed, Sounds: borrowed.Sounds);
 
     // Whether a copy of a landing effect is free. A piece landing past its pool goes without, since taking a
     // copy would end another piece's dust in mid air.
@@ -1182,7 +1216,7 @@ public sealed partial class GeneratedModels : Node
             {
                 float U(int k) => Unit(_seed, live.Placed.Index, 900 + (p * 4) + k);
                 var at = middle + new Vector3((U(0) - 0.5f) * box.Size.X, 0f, (U(1) - 0.5f) * box.Size.Z);
-                _later.Add((_clock + 0.45f + (0.6f * p) + (0.3f * U(2)), GeneratedEffects.SmallBlast, live.Anchor.GlobalTransform * at));
+                _later.Add((_clock + PopAt + (PopEvery * p) + (PopSpread * U(2)), GeneratedEffects.SmallBlast, live.Anchor.GlobalTransform * at));
             }
         }
 
@@ -1326,9 +1360,10 @@ public sealed partial class GeneratedModels : Node
     /// at 0.3, and the death burst at zero. With <paramref name="Landing"/> the debris falls under gravity
     /// (<see cref="Arc"/>) and each piece calls that effect where it lands. The chapter set a set of our own
     /// replaced is <paramref name="Borrowed"/>. With <paramref name="Topple"/> the model tips over whole from its
-    /// foot before its wreck shows. <paramref name="Pops"/> small blasts follow the death about the wreck.</summary>
+    /// foot before its wreck shows. <paramref name="Pops"/> small blasts follow the death about the wreck. The death
+    /// plays each of <paramref name="Sounds"/>, an original sound id that many seconds in, once for the model.</summary>
     public sealed record ModelEffects(string Smoke, string Fire, IReadOnlyList<string> Death, string? Landing = null, ModelEffects? Borrowed = null,
-        bool Topple = false, int Pops = 0);
+        bool Topple = false, int Pops = 0, IReadOnlyList<(float At, string Name)>? Sounds = null);
 
     /// <summary>One model a world placed: its name, the root node it was built as and its index among the world's
     /// objects, which seeds its throws.</summary>
