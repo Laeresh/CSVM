@@ -986,6 +986,12 @@ public static class GeneratedWorld
         return new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue));
     }
 
+    /// <summary>The ground's normal at a vertex from the heights one quad either way of it along x (<paramref name="west"/>,
+    /// <paramref name="east"/>) and z (<paramref name="south"/>, <paramref name="north"/>). The chunks' vertices and the track's
+    /// banks both read it, so a bank takes the shade of the ground it stands on.</summary>
+    internal static Vector3 GroundNormal(float west, float east, float south, float north) =>
+        new Vector3((west - east) / (2f * MeshMetres), 1f, (south - north) / (2f * MeshMetres)).Normalized();
+
     /// <summary>The world-scale tone at a point: the factor a vertex colour darkens by, and its warm hue shift. The hue
     /// keeps red, takes 0.4 of itself off green and all of itself off blue. The chunks and the map both read it.</summary>
     internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z)
@@ -1147,9 +1153,7 @@ public static class GeneratedWorld
                 int i = i0 + (a * stride);
                 int j = j0 + (b * stride);
                 mesh.Vertices.Add(new Vector3(t.Centre.X + (i * t.Spacing) - half, t.At(i, j), t.Centre.Y + (j * t.Spacing) - half));
-                float dx = (t.At(i + stride, j) - t.At(i - stride, j)) / (2f * MeshMetres);
-                float dz = (t.At(i, j + stride) - t.At(i, j - stride)) / (2f * MeshMetres);
-                mesh.Normals.Add(new Vector3(-dx, 1f, -dz).Normalized());
+                mesh.Normals.Add(GroundNormal(t.At(i - stride, j), t.At(i + stride, j), t.At(i, j - stride), t.At(i, j + stride)));
             }
         }
 
@@ -1207,7 +1211,8 @@ public static class GeneratedWorld
                 float edgeV = ((t.Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 var origin = mesh.Vertices[corners[0]];
                 var fall = face != null && face.RockWithin(qx, qz, 2) ? face.Fall(qx, qz) : Vector2.Zero;
-                // One map per quad, from its corners' smoothed normals, so the pieces a quad is cut into never seam.
+                // One map per quad, from its corners' smoothed normals, so the pieces a quad is cut into never seam. A portal's quad
+                // is the exception: its pieces map each on its own plane, and seam where their headings part.
                 var steepFall = SteepFall(mesh, corners);
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
                 var pieces = (shore ? AboveSea(mesh, corners) : new[] { corners }).Select(p => (Piece: p, Material: material, Ground: ground));
@@ -1231,6 +1236,7 @@ public static class GeneratedWorld
                     }).Where(p => p.Piece.Length >= 3);
                 }
                 var heaps = t.HeapsOn(qx, qz);
+                bool portalCut = heaps == null && t.PortalAt(qx, qz);
                 if (edges && vent == null && field == Field.None && !gravel && heaps == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
                     // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays, but for a blended beach's rock.
@@ -1253,7 +1259,7 @@ public static class GeneratedWorld
                 {
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => (Piece: p, Material: material, Ground: ground)).ToList();
                 }
-                else if (t.PortalAt(qx, qz))
+                else if (portalCut)
                 {
                     // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).SelectMany(p => Stepped(mesh, t, p)).Select(p => Steep(mesh, p)
@@ -1425,9 +1431,14 @@ public static class GeneratedWorld
                     float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
                     // A plot's picture runs its rows along the strip, unmirrored, and its tone darkens it.
                     var plot = Plotted(pieceMaterial) && Middle(mesh, piece) is var pm ? plots!.FirstOrDefault(p => p.Holds(pm.X, pm.Z)) : null;
-                    // A steep quad maps on its heading's tilted plane; mapped top-down it stretches into streaks down the slope. Rock
-                    // turned along a strike keeps its beds, and a face's reach its own maps.
-                    bool steep = steepFall != Vector2.Zero && fall == Vector2.Zero && !ledge && plot == null && vent == null && painted == null && !(rocky && turn != Vector2.Right);
+                    // A steep quad maps on its heading's tilted plane; mapped top-down it streaks down the slope. Turned rock keeps its
+                    // beds, and a face's reach its own maps. A portal's cut walls stand steep in gentle quads, so each piece there,
+                    // rock and a face's reach too, maps on its own plane.
+                    var pieceFall = portalCut ? SteepFall(mesh, piece) : steepFall;
+                    bool mapped = !ledge && plot == null && vent == null && painted == null;
+                    bool portalSteep = portalCut && pieceFall != Vector2.Zero && mapped;
+                    bool quadSteep = !portalCut && pieceFall != Vector2.Zero && mapped && fall == Vector2.Zero && !(rocky && turn != Vector2.Right);
+                    bool steep = portalSteep || quadSteep;
                     bool pieceFlipU = !rocky && !steep && plot == null && flipU0, pieceFlipV = !rocky && !steep && plot == null && flipV0;
                     var poly = new GameZPolygon
                     {
@@ -1448,7 +1459,7 @@ public static class GeneratedWorld
                         (rx, rz) = plot is { Road: not null } ? plot.Lane(new Vector2(v.X, v.Z))
                             : plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
                         // A face's ledges map on the plane tilted to face down the flank (RockFace.Map), one per heading.
-                        var tilted = ledge ? RockFace.Map(v, fall) : steep ? RockFace.Map(v, steepFall) : Vector2.Zero;
+                        var tilted = ledge ? RockFace.Map(v, fall) : steep ? RockFace.Map(v, pieceFall) : Vector2.Zero;
                         (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : steep ? (tilted.X, tilted.Y, pieceRepeat) : (rx, rz, pieceRepeat);
                         float su = (rx / pieceRepeat) + UvOffset.X, sv = (rz / pieceRepeat) + UvOffset.Y;
                         var plain = new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv);
@@ -1713,13 +1724,17 @@ public static class GeneratedWorld
     private static float FieldMetres(Grid t, Vector3 v, bool rock) =>
         t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade + (1.5f * MeshMetres));
 
-    // The world axis a quad steeper than 45 degrees faces down, from its corners' plane; zero on gentler ground. Past 45
-    // degrees the top-down map stretches over root 2 times without bound, the tilted plane (RockFace.Map) about 2.
+    // The world axis a quad or piece steeper than 45 degrees faces down, from its corners' plane; zero on gentler ground. Past
+    // 45 degrees the top-down map stretches over root 2 times without bound, the tilted plane (RockFace.Map) about 2.
     private static Vector2 SteepFall(GameZMesh mesh, int[] corners)
     {
         // About the first corner, as products of world coordinates lose the quad's metres in float rounding.
         Vector3 Edge(int k) => mesh.Vertices[corners[k]] - mesh.Vertices[corners[0]];
-        var n = Edge(1).Cross(Edge(2)) + Edge(2).Cross(Edge(3));
+        var n = Vector3.Zero;
+        for (int k = 1; k + 1 < corners.Length; k++)
+        {
+            n += Edge(k).Cross(Edge(k + 1));
+        }
         n = n.Y < 0f ? -n : n;
         return n.Y >= MathF.Sqrt((n.X * n.X) + (n.Z * n.Z)) ? Vector2.Zero
             : MathF.Abs(n.X) >= MathF.Abs(n.Z) ? new Vector2(MathF.Sign(n.X), 0f) : new Vector2(0f, MathF.Sign(n.Z));

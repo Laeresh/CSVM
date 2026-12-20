@@ -323,15 +323,22 @@ public sealed partial class GeneratedTrack : Node3D
             float h = r == 0f ? y : g < y ? Math.Max(g - Sunk, y - (r / 1.5f)) : Math.Min(g - Sunk, y + r);
             h = c == runs.Length - 1 ? Math.Min(h, g - Sunk - 0.2f) : h;
             var k = grid.Profile.Lines.RailSkirt;
-            // The ground's tone in sRGB, its sun term left to the shader, which reads the bank's own slope. The shoulder's
-            // profile colour is a linear factor, carried in sRGB the same way.
-            var tone = GeneratedWorld.Shade(grid, new Vector3(p.X, h, p.Y), Vector3.Up);
+            // The ground's own shade, sun term included, in sRGB, so a bank wears the colour of the ground it stands on. The
+            // shoulder's profile colour is a linear factor, carried in sRGB the same way.
+            var tone = GeneratedWorld.Shade(grid, new Vector3(p.X, h, p.Y), GroundNormal(grid, p.X, p.Y));
             int f = g > y + 0.5f ? 6 : 3;
             var tint = SkirtRuns[c] * stretch <= 2f ? new Color(Srgb(k[0]), Srgb(k[1]), Srgb(k[2])) : new Color(tone.R * k[f], tone.G * k[f + 1], tone.B * k[f + 2]);
             // The ground picture top-down at the ground's own metres, as the ground's UV is, so the bank's toe shows no seam.
             var uv = (p / GeneratedWorld.MetresPerRepeat) + GeneratedWorld.GroundUvOffset;
             pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, uv, new Vector2(1f, 0f), tint));
         }
+    }
+
+    // The ground's normal under a point, by the rule the ground's own vertices take (GeneratedWorld.GroundNormal).
+    private static Vector3 GroundNormal(GeneratedWorld.Grid grid, float x, float z)
+    {
+        const float D = GeneratedWorld.MeshMetres;
+        return GeneratedWorld.GroundNormal(grid.HeightAt(x - D, z), grid.HeightAt(x + D, z), grid.HeightAt(x, z - D), grid.HeightAt(x, z + D));
     }
 
     // A linear factor as the sRGB value the shader's 2.2 power turns back into it.
@@ -521,7 +528,6 @@ uniform sampler2D ground_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float rail_detail = 0.0;
 varying vec3 v_world;
-varying vec3 v_normal;
 {SceneBuilder.FineDetailFunction}
 
 void vertex() {{
@@ -536,9 +542,6 @@ void vertex() {{
         VERTEX.y += grow * (0.25 * abs(o) + 0.2);
     }}
     v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    // Every root, power and quotient here is guarded, so no input can draw a NaN pixel that the glow spreads.
-    vec3 n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
-    v_normal = n / max(length(n), 1e-6);
 }}
 
 void fragment() {{
@@ -565,11 +568,10 @@ void fragment() {{
         col = mix(col, vec3(0.6, 0.58, 0.55), rail);
         metal = max(metal, rail);
     }} else if (UV2.x < 1.5) {{
-        // UV is the ground's own (AddSkirt). The tone is the ground's, in sRGB as the ground's vertex colour is. The sun
-        // term the ground bakes per vertex (GeneratedWorld.Shade) is read here off the bank's own slope.
+        // UV is the ground's own (AddSkirt). The tone is the ground's shade in sRGB, as its vertex colour is, so the bank
+        // wears the meadow's colour. The light alone reads the bank's own slope.
         vec2 m = UV;
-        float sun = {F(GeneratedWorld.ShadeFloor)} + {F(1f - GeneratedWorld.ShadeFloor)} * clamp(dot(v_normal, vec3({F(GeneratedWorld.SunDir.X)}, {F(GeneratedWorld.SunDir.Y)}, {F(GeneratedWorld.SunDir.Z)})) / {F(GeneratedWorld.SunDir.Y)}, 0.0, 1.0);
-        col = texture(ground_tex, m).rgb * pow(tint * sun, vec3(2.2)) * csky_fine_detail(ground_tex, m, rail_detail, length(v_world - CAMERA_POSITION_WORLD));
+        col = texture(ground_tex, m).rgb * pow(tint, vec3(2.2)) * csky_fine_detail(ground_tex, m, rail_detail, length(v_world - CAMERA_POSITION_WORLD));
     }}
     ALBEDO = col;
     // The ground's normal map on the slopes, outside the branches as its screen derivatives need; other parts keep theirs.
