@@ -88,12 +88,12 @@ public sealed partial class TexturePrepareScreen : CanvasLayer
         _finished = true;
         if (_run.IsFaulted)
         {
-            Log.Error("bc", $"texture prepare failed: {_run.Exception?.GetBaseException().Message}");
+            Log.Error("world", $"texture prepare failed: {_run.Exception?.GetBaseException().Message}");
         }
         else
         {
             var (filled, skipped, took) = _run.Result;
-            Log.Info("bc", $"texture prepare: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s{(_cancel.IsCancellationRequested ? ", skipped" : string.Empty)}");
+            Log.Info("world", $"texture prepare: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s{(_cancel.IsCancellationRequested ? ", skipped" : string.Empty)}");
             TextureWarmup.MarkDone();
         }
 

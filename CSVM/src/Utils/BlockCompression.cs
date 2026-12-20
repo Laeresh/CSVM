@@ -69,7 +69,7 @@ public static class BlockCompression
         while (Volatile.Read(ref _inFlight) > 0 && watch.Elapsed.TotalSeconds < 30)
             Thread.Sleep(10);
         if (On && _textures > 0)
-            Log.Info("bc", $"{Summary()} at exit");
+            Log.Info("world", $"{Summary()} at exit");
     }
 
     private static string Folder => Path.Combine(UserData.Root, "cache", "bc");
@@ -147,7 +147,7 @@ public static class BlockCompression
         Interlocked.Add(ref _blockBytes, result.GetData().Length);
         if (Interlocked.Increment(ref _textures) % 100 == 0)
         {
-            Log.Info("bc", $"{Summary()}");
+            Log.Info("world", $"{Summary()}");
         }
         return result;
     }
@@ -204,7 +204,7 @@ public static class BlockCompression
                 Interlocked.Decrement(ref _inFlight);
                 Interlocked.Add(ref _ticks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
                 if (Interlocked.Increment(ref _textures) % 100 == 0)
-                    Log.Info("bc", $"{Summary()}");
+                    Log.Info("world", $"{Summary()}");
             }
         };
         return null;
