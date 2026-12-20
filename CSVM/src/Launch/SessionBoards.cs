@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -128,6 +129,8 @@ internal sealed class SessionBoards
         {
             _pauseOptions = pauseOptions;
             pauseOptions.Closed += ClosePauseOptions;
+            // Read at press time, as the sheet's PhotoMode is: the owner is whoever paused this time.
+            pauseOptions.EditHudLayout = () => EditHudLayout(pauseState.OwnerPlayerIndex);
             _boards.Add(pauseOptions);
             AddLayer(pauseOptions, "pause_options");
         }
@@ -588,6 +591,29 @@ internal sealed class SessionBoards
         // The seats go in so an accepted Controls page reaches the flight behind the leaf now, not
         // at the next restart. The pollers are local players in order, so the owner seat maps too.
         leaf.Open(pollers, Math.Max(0, LocalPlayerOf(owner)), flying);
+    }
+
+    // The leaf's Edit Custom: the layout editor over the pausing player's pane, the pause handed back
+    // to that player when it closes. The owner maps to this machine's player as the leaf's reader does.
+    // A --det run saves to no file.
+    private void EditHudLayout(int owner)
+    {
+        int local = LocalPlayerOf(owner);
+        var seats = new List<FlightController>();
+        FlightController? pilot = null;
+        foreach (var rig in _in.Rigs)
+        {
+            if (rig.Controller is { } controller)
+            {
+                seats.Add(controller);
+                pilot = controller.LocalPlayer == local ? controller : pilot;
+            }
+        }
+
+        if (pilot != null)
+        {
+            HudLayoutEditor.OpenFromPause(pilot, seats, _in.PauseState, _in.Spec.Det ? null : OptionsStore.UserOptions());
+        }
     }
 
     // The leaf's own door out, by RETURN TO MAIN MENU, Back or an accepted page. The sheet comes

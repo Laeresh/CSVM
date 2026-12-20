@@ -630,6 +630,7 @@
     "pause-board": 0.169,
     "pause-exit-pointer": 0.022,
     "pause-preferences": 0.123,
+    "pause-preferences-hud-layout": 0.17,
     "pause-preferences-live-options": 0.029,
     "pause-sheet": 0.23,
     "pause-sheet-ia": 0.201,

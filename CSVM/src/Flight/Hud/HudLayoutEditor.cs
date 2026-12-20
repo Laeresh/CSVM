@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
+using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
 
@@ -11,9 +12,10 @@ namespace CSVM.Flight.Hud;
 /// The HUD layout editor: the halted rendered view with the HUD over it. You drag each outlined
 /// element anywhere on the pane, out to its real edges. Opened over one seat's pane by
 /// <see cref="Bindings.InputAction.EditHudLayout"/>; every pane previews the draft through
-/// <see cref="Preview"/>. Enter saves the draft as the Custom layout, Escape drops it. Its keys are
-/// fixed, as photo mode's are, since it is modal and every seat's keys are silenced while it stands.
-/// It holds the clock with <see cref="HaltReason.Editing"/>. docs/architecture/Flight.md.
+/// <see cref="Preview"/>. Enter saves the draft as the Custom layout, Escape drops it, and the seat's
+/// pads read the menu bindings (<see cref="ApplyPad"/>). Its keys are fixed, as photo mode's are,
+/// since it is modal and every seat's keys are silenced while it stands. It holds the clock with
+/// <see cref="HaltReason.Editing"/>. docs/architecture/Flight.md.
 /// </summary>
 public sealed partial class HudLayoutEditor : Control
 {
@@ -45,8 +47,9 @@ public sealed partial class HudLayoutEditor : Control
 
     private readonly FlightHud _hud;
     private readonly IReadOnlyList<FlightController> _seats;
-    private readonly PauseState _pause;
+    private readonly PauseState? _pause;
     private readonly OptionsStore? _store;
+    private readonly MenuInput? _pad;
     private readonly Dictionary<Key, bool> _keyPrev = new();
 
     // Set by Open's Load, which measures the pane and so waits until the editor stands in it.
@@ -56,13 +59,14 @@ public sealed partial class HudLayoutEditor : Control
     private bool _mousePrev;
     private Vector2 _grab;
 
-    private HudLayoutEditor(FlightHud hud, IReadOnlyList<FlightController> seats, PauseState pause,
-        OptionsStore? store)
+    private HudLayoutEditor(FlightHud hud, IReadOnlyList<FlightController> seats, PauseState? pause,
+        OptionsStore? store, MenuInput? pad)
     {
         _hud = hud;
         _seats = seats;
         _pause = pause;
         _store = store;
+        _pad = pad;
         MouseFilter = MouseFilterEnum.Ignore;
         FocusMode = FocusModeEnum.None;
         Name = "hud_layout_editor";
@@ -105,7 +109,7 @@ public sealed partial class HudLayoutEditor : Control
         }
 
         var start = Active();
-        var editor = new HudLayoutEditor(pilot.PilotHud, seats, pause!, store);
+        var editor = new HudLayoutEditor(pilot.PilotHud, seats, pause!, store, PadsFor(pilot.LocalPlayer, pilot.Seat.PadDevices));
         pause!.Raise(HaltReason.Editing);
         foreach (var seat in seats)
         {
@@ -119,9 +123,53 @@ public sealed partial class HudLayoutEditor : Control
         return editor;
     }
 
+    /// <summary>Opens the editor from the pause's options over <paramref name="pilot"/>'s pane, the
+    /// pad's way in. The pause gives way to the Editing halt, so the clock never runs. It comes back to
+    /// its owner when the editor closes, or at once when it cannot open.</summary>
+    public static HudLayoutEditor? OpenFromPause(FlightController pilot, IReadOnlyList<FlightController> seats,
+        PauseState pause, OptionsStore? store)
+    {
+        ArgumentNullException.ThrowIfNull(pause);
+        int owner = pause.OwnerPlayerIndex;
+        pause.ForceResume();
+        var editor = Open(pilot, seats, pause, store);
+        if (editor == null)
+        {
+            pause.TryToggle(owner);
+            return null;
+        }
+
+        editor.Closed += _ => pause.TryToggle(owner);
+        return editor;
+    }
+
+    /// <summary>Opens the editor with no flight, over a bare HUD on <paramref name="canvas"/>, the
+    /// Options page's way in. <paramref name="pad"/> is the menu seat's pads. Nothing halts and no seat
+    /// is silenced; the caller takes the canvas down on <see cref="Closed"/>.</summary>
+    public static HudLayoutEditor OpenPreview(CanvasLayer canvas, OptionsStore? store, MenuInput? pad)
+    {
+        var hud = new FlightHud().AttachBare(canvas);
+        var editor = new HudLayoutEditor(hud, Array.Empty<FlightController>(), null, store, pad);
+        hud.OpenLayoutEditor(editor);
+        editor.Load(Active());
+        editor.PrimeKeys();
+        Log.Info("flight", $"hud layout editor: open over the options preview, from {editor.Draft.Format()}");
+        return editor;
+    }
+
     /// <summary>The layout the running process draws by: the open editor's draft, else the setting's.</summary>
     public static HudLayout? Active() =>
         Preview ?? HudLayoutPlacement.Resolve(HudLayoutSetting.Current, HudLayoutSetting.Custom);
+
+    /// <summary>The reader the editor takes a seat's pads through: <paramref name="localPlayer"/>'s
+    /// menu bindings over <paramref name="pads"/>. The keyboard is off, since the editor polls Enter
+    /// and Escape itself and each must act once.</summary>
+    public static MenuInput PadsFor(int localPlayer, int[]? pads)
+    {
+        var pad = MenuInput.ForSessionSeat(localPlayer, pads);
+        pad.Keyboard = false;
+        return pad;
+    }
 
     /// <summary>Picks up the element under <paramref name="at"/>, a pane point, the topmost first.
     /// False where none is.</summary>
@@ -155,7 +203,7 @@ public sealed partial class HudLayoutEditor : Control
 
         var (box, pane, scale) = Frame();
         var size = HudLayoutPlacement.Place(_selected, _draft, box, pane, scale).Size;
-        MoveSelected(new Rect2(at - _grab, size), box, pane, scale);
+        SetDraft(HudLayoutPlacement.MoveTo(_draft, _selected, new Rect2(at - _grab, size), box, pane, scale));
     }
 
     /// <summary>Lets the grabbed element go where it stands.</summary>
@@ -165,8 +213,36 @@ public sealed partial class HudLayoutEditor : Control
     public void Nudge(Vector2 referencePixels)
     {
         var (box, pane, scale) = Frame();
-        var rect = HudLayoutPlacement.Place(_selected, _draft, box, pane, scale);
-        MoveSelected(new Rect2(rect.Position + (referencePixels * scale), rect.Size), box, pane, scale);
+        SetDraft(HudLayoutPlacement.Nudge(_draft, _selected, referencePixels, box, pane, scale));
+    }
+
+    /// <summary>One frame of the pads, as <paramref name="input"/> read them. A stick or d-pad step
+    /// nudges the selected element by <see cref="NudgeStep"/>. A shoulder selects, Accept saves and
+    /// Back cancels.</summary>
+    public void ApplyPad(MenuInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Back)
+        {
+            Close(save: false);
+            return;
+        }
+
+        if (input.Accept)
+        {
+            Close(save: true);
+            return;
+        }
+
+        if (input.NextTab || input.PreviousTab)
+        {
+            SelectNext(backward: input.PreviousTab);
+        }
+
+        if (input.MoveX != 0 || input.Move != 0)
+        {
+            Nudge(new Vector2(input.MoveX, input.Move) * NudgeStep);
+        }
     }
 
     /// <summary>Selects the next element, or the previous one when <paramref name="backward"/>.</summary>
@@ -219,7 +295,7 @@ public sealed partial class HudLayoutEditor : Control
             }
         }
 
-        _pause.Clear(HaltReason.Editing);
+        _pause?.Clear(HaltReason.Editing);
         Log.Info("flight", $"hud layout editor: {(save ? "saved" : "cancelled")}");
         Closed?.Invoke(save);
         QueueFree();
@@ -234,6 +310,12 @@ public sealed partial class HudLayoutEditor : Control
 
         PollMouse();
         PollKeys();
+        if (IsOpen && _pad != null)
+        {
+            _pad.Poll((float)delta);
+            ApplyPad(_pad);
+        }
+
         QueueRedraw();
     }
 
@@ -274,12 +356,6 @@ public sealed partial class HudLayoutEditor : Control
     // The pane's reading box, size and HUD scale, the frame every placement is measured in.
     private (Rect2 Box, Vector2 Pane, float Scale) Frame() =>
         (HudMetrics.ReadingBox(this), GetViewportRect().Size, HudMetrics.Scale(this));
-
-    private void MoveSelected(Rect2 rect, Rect2 box, Vector2 pane, float scale)
-    {
-        var inside = HudLayoutPlacement.Inside(rect, pane);
-        SetDraft(_draft.With(_selected, HudLayoutPlacement.PlacementFor(inside, HudLayoutPlacement.FrameOf(_draft, box, pane), scale)));
-    }
 
     private void SetDraft(HudLayout layout)
     {
@@ -322,8 +398,8 @@ public sealed partial class HudLayoutEditor : Control
         _mousePrev = down;
     }
 
-    // ⚠ Prime before the first poll. The Shift+F2 that opened the editor is still down, and every key
-    // already held reads as no press until it is let go.
+    // ⚠ Prime before the first poll. The Shift+F2 or the A that opened the editor is still down. Every
+    // key or button already held reads as no press until it is let go.
     private void PrimeKeys()
     {
         foreach (var key in PolledKeys)
@@ -332,6 +408,7 @@ public sealed partial class HudLayoutEditor : Control
         }
 
         _mousePrev = Input.IsMouseButtonPressed(MouseButton.Left);
+        _pad?.Prime();
     }
 
     private bool Pressed(Key key)

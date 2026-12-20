@@ -6,6 +6,7 @@ using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
 
@@ -26,7 +27,11 @@ internal static class HudLayoutSuites
         + "the selected element and Tab selects the next; S loads Sides; Enter's save makes Custom the "
         + "running layout, writes hudLayout and hudLayoutCustom, posts 'HUD Layout: Custom' in every "
         + "pane, drops the halt and gives every seat its keys back; a second edit cancelled leaves the "
-        + "saved layout; a --det save writes no file; a halted, network or headset session opens no "
+        + "saved layout; the seat's pads nudge the selected element by the placement a nudge key takes, a "
+        + "shoulder selects, B cancels and A saves; opened from the pause it trades the pause for the "
+        + "Editing halt with every seat silenced and hands the pause back to its owner on the close, or at "
+        + "once where it cannot open; the Options page's preview opens over a bare HUD with no halt and its "
+        + "pad save writes Custom; a --det save writes no file; a halted, network or headset session opens no "
         + "editor; and on a 21:9 pane, a 32:9 pane and a 2P side-by-side pane of a 32:9 window the right "
         + "column drags out to the pane's real edge, past the reading box where the pane is wider than it";
 
@@ -78,37 +83,6 @@ internal static class HudLayoutSuites
         {
             root.Size = before;
         }
-    }
-
-    /// <summary>Bare HUD controls with no game data, for the HUD suites. They stand in for the textured
-    /// dials, tape, plate, pipper and marker HUD where a suite reads only placement or visibility.
-    /// Processing is off, so no bare control steps itself; a suite steps the one it reads.</summary>
-    internal static FlightHud AttachBare(FlightHud hud, CanvasLayer canvas)
-    {
-        hud.Compass = new CompassTape { ProcessMode = Node.ProcessModeEnum.Disabled };
-        hud.Tape = HeadingTape.Build();
-        if (hud.Tape != null)
-        {
-            hud.Tape.ProcessMode = Node.ProcessModeEnum.Disabled;
-        }
-
-        hud.Horizon = HorizonGauge.Build();
-        if (hud.Horizon != null)
-        {
-            hud.Horizon.ProcessMode = Node.ProcessModeEnum.Disabled;
-        }
-
-        hud.Gauges = new GaugeCluster { ProcessMode = Node.ProcessModeEnum.Disabled };
-        hud.ThrottlePlate = ThrottlePlate.Build();
-        if (hud.ThrottlePlate != null)
-        {
-            hud.ThrottlePlate.ProcessMode = Node.ProcessModeEnum.Disabled;
-        }
-
-        hud.Reticle = new ImpactReticle { ProcessMode = Node.ProcessModeEnum.Disabled };
-        hud.TargetHud = new TargetHud { ProcessMode = Node.ProcessModeEnum.Disabled };
-        hud.Attach(canvas, canvas, null, null);
-        return hud;
     }
 
     private static void Shapes(TestContext ctx, Vector2I window)
@@ -191,6 +165,9 @@ internal static class HudLayoutSuites
             Edit(ctx, editor, seats);
             Save(ctx, editor, seats, pause, store);
             Cancel(ctx, seats, pause, store);
+            Pad(ctx, seats, pause, store);
+            FromPause(ctx, seats);
+            Preview(ctx, store, made);
             Deterministic(ctx, seats, pause);
             Refusals(ctx, seats);
             WideDrags(ctx, made);
@@ -250,7 +227,7 @@ internal static class HudLayoutSuites
     {
         var canvas = new CanvasLayer();
         view.AddChild(canvas);
-        var hud = AttachBare(new FlightHud(), canvas);
+        var hud = new FlightHud().AttachBare(canvas);
         hud.SetThrottlePlateShown(true);
         return hud;
     }
@@ -279,7 +256,7 @@ internal static class HudLayoutSuites
         made.Add(rig);
         var canvas = new CanvasLayer();
         view.AddChild(canvas);
-        AttachBare(rig.PilotHud, canvas);
+        rig.PilotHud.AttachBare(canvas);
         return rig;
     }
 
@@ -389,6 +366,84 @@ internal static class HudLayoutSuites
         ctx.Check(HudLayoutSetting.Custom == saved && store.Load().HudLayoutCustom == saved!.Format()
             && seats.All(s => s.PilotHud.Layout == saved) && pause.Reasons == HaltReason.None,
             $"…and cancelled leaves the saved layout on every pane and in the file");
+    }
+
+    // The seat's pads, read as MenuInput fills them each frame.
+    private static void Pad(TestContext ctx, FlightController[] seats, PauseState pause, OptionsStore store)
+    {
+        var saved = HudLayoutSetting.Custom;
+        var editor = HudLayoutEditor.Open(seats[1], seats, pause, store);
+        ctx.Check(editor != null, $"the editor opens for the pad's turn");
+        if (editor == null)
+        {
+            return;
+        }
+
+        var (box, pane, scale) = Frame(editor);
+        var start = editor.Draft;
+        var want = HudLayoutPlacement.Nudge(start, editor.Selected, new Vector2(HudLayoutEditor.NudgeStep, 0f), box, pane, scale);
+        editor.ApplyPad(Pads(p => p.MoveX = 1));
+        ctx.Check(editor.Draft.Equals(want) && !editor.Draft.Equals(start),
+            $"a stick step right nudges {editor.Selected} by the placement a nudge key takes ({editor.Draft.Format()})");
+        var first = editor.Selected;
+        editor.ApplyPad(Pads(p => p.NextTab = true));
+        var next = editor.Selected;
+        editor.ApplyPad(Pads(p => p.PreviousTab = true));
+        ctx.Check(next != first && editor.Selected == first, $"…the right shoulder selects the next element ({next}) and the left one steps back ({editor.Selected})");
+        editor.ApplyPad(Pads(p => p.Back = true));
+        ctx.Check(!editor.IsOpen && HudLayoutSetting.Custom == saved && pause.Reasons == HaltReason.None && seats.All(s => !s.Pause.Silenced),
+            $"…B cancels, the saved layout kept and the halt dropped");
+
+        editor = HudLayoutEditor.Open(seats[1], seats, pause, store);
+        editor?.ApplyPad(Pads(p => p.Move = 1));
+        var draft = editor?.Draft;
+        editor?.ApplyPad(Pads(p => p.Accept = true));
+        ctx.Check(editor is { IsOpen: false } && HudLayoutSetting.Custom!.Equals(draft) && store.Load().HudLayoutCustom == draft!.Format()
+            && pause.Reasons == HaltReason.None,
+            $"…and A saves the pad's draft as Custom ({store.Load().HudLayoutCustom})");
+    }
+
+    // The pause's options door: the pause gives way to the Editing halt and comes back to its owner.
+    private static void FromPause(TestContext ctx, FlightController[] seats)
+    {
+        var pause = new PauseState();
+        pause.TryToggle(1);
+        var editor = HudLayoutEditor.OpenFromPause(seats[1], seats, pause, null);
+        ctx.Check(editor != null && pause.Reasons == HaltReason.Editing && pause.ClockHeld
+            && seats.All(s => s.Pause.Silenced) && seats[1].PilotHud.LayoutEditing,
+            $"opened from the pause the editor holds the Editing halt alone ({pause.Reasons}) with every seat silenced");
+        editor?.ApplyPad(Pads(p => p.Back = true));
+        ctx.Check(pause.Reasons == HaltReason.Paused && pause.OwnerPlayerIndex == 1 && seats.All(s => !s.Pause.Silenced),
+            $"…and its cancel hands the pause back to the player who paused ({pause.Reasons}, P{pause.OwnerPlayerIndex + 1})");
+        var network = new PauseState { Overlay = true };
+        network.TryToggle(0);
+        ctx.Check(HudLayoutEditor.OpenFromPause(seats[0], seats, network, null) == null
+            && network.Reasons == HaltReason.Paused && network.OwnerPlayerIndex == 0,
+            $"a network pause opens no editor and keeps its pause ({network.Reasons})");
+    }
+
+    // The Options page's door: a bare HUD on a canvas of its own, no flight and nothing halted.
+    private static void Preview(TestContext ctx, OptionsStore store, List<GodotObject> made)
+    {
+        var canvas = new CanvasLayer();
+        ctx.Host.AddChild(canvas);
+        made.Add(canvas);
+        var editor = HudLayoutEditor.OpenPreview(canvas, store, null);
+        ctx.Check(editor.IsOpen && editor.GetParent() == canvas && editor.Draft.Equals(HudLayoutEditor.Preview),
+            $"the Options page's preview opens the editor over a bare HUD with its draft previewed");
+        editor.ApplyPad(Pads(p => p.MoveX = -1));
+        var draft = editor.Draft;
+        editor.ApplyPad(Pads(p => p.Accept = true));
+        ctx.Check(!editor.IsOpen && HudLayoutSetting.Current == HudLayoutKind.Custom && store.Load().HudLayout == "custom"
+            && store.Load().HudLayoutCustom == draft.Format() && HudLayoutEditor.Preview == null,
+            $"…and its pad save makes the nudged draft the saved Custom layout ({store.Load().HudLayoutCustom})");
+    }
+
+    private static MenuInput Pads(Action<MenuInput> press)
+    {
+        var input = new MenuInput { Keyboard = false, Pads = Array.Empty<int>() };
+        press(input);
+        return input;
     }
 
     private static void Deterministic(TestContext ctx, FlightController[] seats, PauseState pause)

@@ -170,7 +170,7 @@ internal static class HudModeSuites
     // A pane with every part its canvas can hold, attached the way a flight attaches it.
     private static FlightHud Pane(CanvasLayer canvas)
     {
-        var hud = HudLayoutSuites.AttachBare(new FlightHud(), canvas);
+        var hud = new FlightHud().AttachBare(canvas);
         hud.SetThrottlePlateShown(true);
         return hud;
     }

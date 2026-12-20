@@ -660,8 +660,8 @@ both Options screens draw. Either pause board's PREFERENCES opens it, the pausin
 drives it, and every door out closes it onto the sheet with an `OptionsApplyExit` already applied;
 the halt is never touched. Its other features are throwaways and its `ControlsFeature` the menu's
 own, whose `Accepted` it hands to the flying seats `Open` was given (`ApplyProfile`), so a rebind
-or mouse scheme takes hold before the resume, as do the head turn and targeting switch it carries.
-`Build` answers null with no decoded layout. Decode: [../org/pause-screen.md](../org/pause-screen.md).
+or mouse scheme takes hold before the resume, as do the head turn and targeting switch it carries. The Game Options
+page's Edit Custom applies its staged edits (`Staged`) and closes it for `EditHudLayout`, the session's HUD layout editor. `Build` answers null with no decoded layout. Decode: [../org/pause-screen.md](../org/pause-screen.md).
 
 ## src/UI/Overlays/MissionMap.cs
 The one chart drawer every screen showing a mission's map shares, engine-free: the sheet as a
@@ -1626,6 +1626,8 @@ and the store field it reads and writes. The plate grows one whole 62-pixel band
 between its own seams so the border art survives, the two plaques moving down with it; a dropdown takes a band to itself and the checkbox rows pair
 from the top of their run where the canvas caps the growth, each checkbox title on its box's centre line, the descriptions spread evenly down their
 window, and a single tightened pitch is the fallback. It stages its five settings in the form's `OptionsChoices`, shows them as `*Choice`, and leaves through the form's `Apply`.
+Two open lists end in an item that names no value: Modding Folder's asks for the folder dialog (`TakeFolderRequest`) and HUD Layout's Edit Custom asks for the layout editor
+(`TakeEditRequest`, a saved edit staging Custom through `TakeSavedCustom`), which `OriginalPresentation.cs` opens over a flight-less preview and `Screens/PausePreferences.cs` over the flight.
 
 ## src/UI/Menu/Original/OriginalAudioPage.cs
 The AUDIO page: four slider rows over `Utils/AudioMix.cs`'s 0..100 on the authored pitches 58, 57, 53 and 53, Master taking the In-Game Music row

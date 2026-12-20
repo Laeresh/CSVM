@@ -462,6 +462,30 @@ public sealed class FlightHud
         return null;
     }
 
+    /// <summary>Builds the parts that need no game data and attaches them to <paramref name="canvas"/>,
+    /// the layout editor's flight-less preview and the HUD suites' panes. Nothing binds or steps them,
+    /// so each is processing-off and draws as built.</summary>
+    public FlightHud AttachBare(CanvasLayer canvas)
+    {
+        Compass = new CompassTape { ProcessMode = Node.ProcessModeEnum.Disabled };
+        Tape = HeadingTape.Build();
+        Horizon = HorizonGauge.Build();
+        Gauges = new GaugeCluster { ProcessMode = Node.ProcessModeEnum.Disabled };
+        ThrottlePlate = ThrottlePlate.Build();
+        Reticle = new ImpactReticle { ProcessMode = Node.ProcessModeEnum.Disabled };
+        TargetHud = new TargetHud { ProcessMode = Node.ProcessModeEnum.Disabled };
+        foreach (var part in new Control?[] { Tape, Horizon, ThrottlePlate })
+        {
+            if (part != null)
+            {
+                part.ProcessMode = Node.ProcessModeEnum.Disabled;
+            }
+        }
+
+        Attach(canvas, canvas, null, null);
+        return this;
+    }
+
     /// <summary>Builds the text block and parents every readout onto <paramref name="canvas"/> in
     /// the shipped draw order. The flight node still owns <paramref name="versusStatus"/> and
     /// <paramref name="scoreboard"/>, threaded through because their z-order slots sit INSIDE this

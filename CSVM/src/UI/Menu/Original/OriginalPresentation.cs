@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Flight;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -328,6 +329,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     private const float CoverPropellerX = 744f;
     private const float CoverPropellerY = 544f;
 
+    // TUNE: the HUD layout preview's plain sky, behind the white outlines and the gold selection.
+    private static readonly Color HudPreviewBackdrop = new(0.32f, 0.45f, 0.6f);
+
     // The campaign-hangar aid's tab argument, each the hub screen it opens on over the wallet.
     private static readonly IReadOnlyDictionary<string, OriginalScreen> CampaignHangarTabs =
         new Dictionary<string, OriginalScreen>(StringComparer.OrdinalIgnoreCase)
@@ -360,6 +364,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     // closes on, the seats' commands are dropped: its own B or Y would otherwise reach the page.
     private InstallPicker? _folderPicker;
     private bool _picking;
+    // The HUD Layout row's editor over its flight-less preview, null while none stands. Its seats'
+    // commands are dropped as the folder dialog's are.
+    private HudLayoutEditor? _hudEditor;
     // The hangar's live plane picture, built while the hub shows under Enhanced. The drag that
     // orbits it is where the pointer stood last frame while the drag holds.
     private HangarPreviewStage? _planePreview;
@@ -1048,8 +1055,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             return;
         }
 
-        bool picking = _picking || _folderPicker?.Visible == true;
-        _picking = _folderPicker?.Visible == true;
+        bool picking = _picking || _folderPicker?.Visible == true || _hudEditor != null;
+        _picking = _folderPicker?.Visible == true || _hudEditor != null;
 
         // Text capture is set before the poll: the name screen's letters must be text, not
         // cursor aliases, for the frame that reads them.
@@ -1123,6 +1130,11 @@ public sealed class OriginalPresentation : IMenuPresentation
         if (_shell.Options.GameOptions.TakeFolderRequest())
         {
             OpenFolderPicker();
+        }
+
+        if (_shell.Options.GameOptions.TakeEditRequest())
+        {
+            OpenHudEditor();
         }
 
         // Leaving the briefing this frame, by any door, ends its narration and lifts the duck.
@@ -1227,6 +1239,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         _shotViewer?.Close();
         _folderPicker?.Hide();
+        _hudEditor?.Close(save: false);
         ClosePlanePreview();
 
         // Off screen nothing types, so a seat left capturing on the name screen is released, and
@@ -2045,6 +2058,38 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         _folderPicker.Open(shell.Options.GameOptions.ModFolderChoice ?? _dataRoot);
+    }
+
+    // The layout editor over a bare HUD on a plain backdrop, a whole-window layer over the menu as
+    // the paint editor's is. The OS pointer shows for the drag, and the menu's pads drive it.
+    private void OpenHudEditor()
+    {
+        if (_hudEditor != null)
+        {
+            return;
+        }
+
+        var canvas = new CanvasLayer { Name = "hud_layout_preview", Layer = HudLayers.PaintEditor };
+        var backdrop = new ColorRect { Color = HudPreviewBackdrop, MouseFilter = Control.MouseFilterEnum.Ignore };
+        backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        canvas.AddChild(backdrop);
+        _parent.AddChild(canvas);
+        var mode = Input.MouseMode;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        _hudEditor = HudLayoutEditor.OpenPreview(canvas, OptionsStore.UserOptions(), HudLayoutEditor.PadsFor(0, _player1.Pads));
+        _hudEditor.Closed += saved =>
+        {
+            // A saved edit stages Custom, so an accept afterwards keeps it; a cancel leaves the row.
+            if (saved)
+            {
+                _shell?.Options.GameOptions.TakeSavedCustom();
+            }
+
+            Input.MouseMode = MouseCapture.Restorable(mode);
+            canvas.QueueFree();
+            _hudEditor = null;
+            Redraw();
+        };
     }
 
     private void Redraw()

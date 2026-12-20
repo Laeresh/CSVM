@@ -274,6 +274,33 @@ public class HudLayoutTests
         Assert.Equal(new HudPlacement(HudAnchor.Centre, HudAnchor.Centre, 0f, 0f), middle);
     }
 
+    // A nudge, the arrows' or a pad's, moves the element by the step and reads back through
+    // PlacementFor. A column nudged to a 16:9 pane's right edge anchors there. It then stands at every
+    // other pane's real edge, so a pad-set layout holds on another pane shape.
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void ANudgeMovesByTheStepAndAnchorsLikeADrop(string shape, float paneW, float paneH, float windowW, float windowH)
+    {
+        var (box, pane, scale) = Frame(paneW, paneH, windowW, windowH);
+        var layout = Custom();
+        var before = HudLayoutPlacement.Place(HudElement.ThrottlePlate, layout, box, pane, scale);
+        var nudged = HudLayoutPlacement.Nudge(layout, HudElement.ThrottlePlate, new Vector2(8f, 8f), box, pane, scale);
+        var after = HudLayoutPlacement.Place(HudElement.ThrottlePlate, nudged, box, pane, scale);
+        Assert.True((after.Position - before.Position - (new Vector2(8f, 8f) * scale)).Length() <= scale, $"{shape}: {before.Position} to {after.Position}");
+        Assert.Equal(layout[HudElement.LeftDials], nudged[HudElement.LeftDials]);
+
+        var (sb, sp, ss) = Frame(2560f, 1440f, 2560f, 1440f);
+        var right = HudLayoutPlacement.ToPane(null, sb, sp, ss);
+        for (int i = 0; i < 400; i++)
+        {
+            right = HudLayoutPlacement.Nudge(right, HudElement.RightDials, new Vector2(8f, 0f), sb, sp, ss);
+        }
+
+        Assert.Equal(HudAnchor.End, right[HudElement.RightDials].X);
+        var wide = HudLayoutPlacement.Place(HudElement.RightDials, right, box, pane, scale);
+        Assert.Equal(pane.X, wide.End.X, 1);
+    }
+
     [Fact]
     public void TheWordAndTheCustomPlacementRoundTripThroughTheFileAndTheOptionsRow()
     {

@@ -12,7 +12,7 @@
   "damage": "SCHADEN {0}",
   "paused": "⏸ PAUSE",
   "impact": "⚠ AUFPRALL {0} {1:0}%",
-  "layout_help": "HUD-ANORDNUNG   Instrument ziehen oder Tab und Pfeile   S Seiten   O Original   Eingabe speichern   Esc abbrechen",
+  "layout_help": "HUD-ANORDNUNG   Instrument ziehen oder Tab und Pfeile (Pad: Schultertasten und Stick)   S Seiten   O Original   Eingabe (Pad A) speichern   Esc (Pad B) abbrechen",
   "order_attack": "ANGRIFF",
   "order_cover": "DECKUNG",
   "order_rockets": "RAKETEN",

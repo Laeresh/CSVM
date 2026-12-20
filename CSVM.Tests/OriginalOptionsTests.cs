@@ -314,6 +314,38 @@ public class OriginalOptionsTests
     }
 
     [Fact]
+    public void EditCustomEndsTheHudLayoutListAsksForTheEditorOnceAndStagesCustomOnlyOnASave()
+    {
+        var host = Host();
+        host.Module.GameOptions.OpenOn(OriginalGameOptionsPage.HudLayoutKey);
+        StepX(host, 1);
+        Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
+
+        Accept(host);
+        Assert.Equal(new[] { "Original", "Sides", "Custom", OriginalGameOptionsPage.EditLayoutWord }, host.Rows.Select(r => r.Label));
+        Down(host);
+        Down(host);
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+        Accept(host);
+        Assert.Null(host.Module.GameOptions.OpenOption);
+        Assert.True(host.Module.GameOptions.TakeEditRequest());
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+
+        // The pick stages nothing, so a cancelled edit leaves the row and the staged exit on Sides.
+        Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
+        Assert.Equal("sides", host.Module.GameOptions.Staged().HudLayout);
+
+        // A saved edit stages Custom, which the exit then carries.
+        host.Module.GameOptions.TakeSavedCustom();
+        Assert.Equal("custom", host.Module.GameOptions.Staged().HudLayout);
+
+        // A sideways step wraps past the editor's item, which only the open list offers.
+        StepX(host, 1);
+        Assert.Equal("original", host.Module.GameOptions.HudLayoutChoice);
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+    }
+
+    [Fact]
     public void CancelChangesAndBackBothDropTheEditsAndReturnToPreferences()
     {
         var host = Host();

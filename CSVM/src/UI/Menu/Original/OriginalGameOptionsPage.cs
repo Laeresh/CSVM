@@ -212,9 +212,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             (c, i) => c.HudMode = CSVM.Utils.HudModeSetting.Words[Math.Clamp(i, 0, CSVM.Utils.HudModeSetting.Words.Count - 1)]),
         new(HudLayoutKey, "options.hud_layout",
             _ => Lines.Text("options.hud_layout_detail"),
-            OriginalRowKind.Dropdown, _ => CSVM.Utils.HudLayoutSetting.Labels(),
-            c => DisplaySettingRows.WordIndex(CSVM.Utils.HudLayoutSetting.Words, c.HudLayout, CSVM.Utils.HudLayoutSetting.Default),
-            (c, i) => c.HudLayout = CSVM.Utils.HudLayoutSetting.Words[Math.Clamp(i, 0, CSVM.Utils.HudLayoutSetting.Words.Count - 1)]),
+            OriginalRowKind.Dropdown, _ => HudLayoutSetting.Labels(),
+            c => DisplaySettingRows.WordIndex(HudLayoutSetting.Words, c.HudLayout, HudLayoutSetting.Default),
+            (c, i) => c.HudLayout = HudLayoutSetting.Words[Math.Clamp(i, 0, HudLayoutSetting.Words.Count - 1)]),
         new(InstrumentsKey, "options.instruments",
             _ => CSVM.Utils.InstrumentsSetting.Lookup.Detail(false),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.InstrumentsSetting.Labels,
@@ -283,6 +283,7 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
 
     private string? _open;
     private bool _folderAsked;
+    private bool _editAsked;
     private int _listTop;
     // The first option row the window shows.
     private int _top;
@@ -298,6 +299,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The Modding Folder list's last item, which asks for the folder picker rather than
     /// naming a folder. No sideways step lands on it.</summary>
     public static string ChooseFolderWord => Lines.Text("options.choose_folder");
+
+    /// <summary>The HUD Layout list's last item, which opens the layout editor rather than naming a
+    /// layout. No sideways step lands on it.</summary>
+    public static string EditLayoutWord => Lines.Text("options.edit_hud_layout");
 
     /// <summary>The page's open option list's key, or null when none is open.</summary>
     public string? OpenOption => _open;
@@ -415,6 +420,24 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         return asked;
     }
 
+    /// <summary>Whether <see cref="EditLayoutWord"/> was picked since the last call, which the host
+    /// answers with the HUD layout editor. The pick stages nothing: a cancelled edit leaves the row as
+    /// it stood.</summary>
+    public bool TakeEditRequest()
+    {
+        bool asked = _editAsked;
+        _editAsked = false;
+        return asked;
+    }
+
+    /// <summary>Stages Custom on the HUD Layout row, the host's answer to a saved edit, so an accept
+    /// afterwards keeps the layout the editor saved.</summary>
+    public void TakeSavedCustom() => _choices.HudLayout = HudLayoutSetting.WordOf(HudLayoutKind.Custom);
+
+    /// <summary>The apply exit carrying every staged setting, as ACCEPT CHANGES would leave with it. The
+    /// pause's options apply it before the editor takes the screen, so no staged edit is lost.</summary>
+    public OptionsApplyExit Staged() => _form.Apply();
+
     /// <summary>Stages the folder the dialog chose and offers it from then on. Returns a warning
     /// when it holds no unzbd output CSVM reads, the folder taken all the same.</summary>
     public string? TakeFolder(string folder)
@@ -528,6 +551,10 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             if (picked.Key == ModFolderKey && item == picked.Words(_choices).Count)
             {
                 _folderAsked = true;
+            }
+            else if (picked.Key == HudLayoutKey && item == picked.Words(_choices).Count)
+            {
+                _editAsked = true;
             }
             else
             {
@@ -812,8 +839,14 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             return null;
         }
 
-        // The Modding Folder list ends in the picker's item, which only the open list offers.
-        var words = key == ModFolderKey ? open.Words(_choices).Append(ChooseFolderWord).ToArray() : open.Words(_choices);
+        // The Modding Folder list ends in the picker's item and the HUD Layout list in the editor's,
+        // which only the open list offers.
+        var words = key switch
+        {
+            ModFolderKey => open.Words(_choices).Append(ChooseFolderWord).ToArray(),
+            HudLayoutKey => open.Words(_choices).Append(EditLayoutWord).ToArray(),
+            _ => open.Words(_choices),
+        };
         return OriginalOptionsChrome.DropList(key, screen.Widget(DropKey), words,
             ReadShape(screen).DropBoxFor(IndexOf(key) - _top));
     }

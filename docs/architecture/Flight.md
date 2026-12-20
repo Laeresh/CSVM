@@ -1800,13 +1800,15 @@ Where a HUD layout (`Utils/HudLayout.cs`) puts each element on a pane, engine-fr
 pane's edges for Sides and a custom layout), and `Shift` the difference, which `GaugeCluster`, `CompassTape`
 and `ThrottlePlate` add to what they draw; `HeadingTape` and `HorizonGauge` stand at `Place` itself. The
 tape's size and height follow the Instruments option, the gauge's size the Horizon Gauge option. It owns the `Sides` preset and the editor's drop
-(`PlacementFor`, `ToPane`). Read `HudLayoutEditor.cs` next.
+(`PlacementFor`, `ToPane`), with every drag and nudge, key or pad, read back through it (`MoveTo`, `Nudge`). Read `HudLayoutEditor.cs` next.
 
 ## src/Flight/Hud/HudLayoutEditor.cs
-The HUD layout editor over one seat's pane, opened by Edit HUD Layout (Shift+F2) through
-`Launch/GameSession.cs`: the halted view, each element dragged or nudged, Enter saving the Custom
-layout through `Utils/HudLayoutSetting.cs`. It owns the preview every pane draws while it stands
-(`Preview`, `Active`), the `HaltReason.Editing` halt and the seats' silence (`Modes/SeatPause.cs`).
+The HUD layout editor over one seat's pane, opened by Edit HUD Layout (Shift+F2) through `Launch/GameSession.cs`, or by the pause's
+Game Options page through `Launch/SessionBoards.cs` (`OpenFromPause`, which trades the pause for the Editing halt and hands it back to
+its owner on the close): the halted view, each element dragged or nudged, Enter saving the Custom layout through `Utils/HudLayoutSetting.cs`.
+The seat's pads read the menu bindings (`ApplyPad`): stick or d-pad nudges, a shoulder selects, A saves, B cancels. `OpenPreview` stands
+it with no flight over a bare HUD (`FlightHud.AttachBare`), the menu's Game Options page's way in. It owns the preview every pane draws
+while it stands (`Preview`, `Active`), the `HaltReason.Editing` halt and the seats' silence (`Modes/SeatPause.cs`).
 Read `HudLayoutPlacement.cs` for the pixels.
 
 ## src/Flight/Hangar/CustomPlaneDef.cs
