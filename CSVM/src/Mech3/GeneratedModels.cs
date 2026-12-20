@@ -151,6 +151,9 @@ public sealed partial class GeneratedModels : Node
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
     private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
 
+    // The machine-gun nest's rig (sortie.py's NEST_RIG). Its site binds the light AA gunner (ai.zrd MSG_TUR_AAA on maagun**, wep_30).
+    private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), "maagun");
+
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
 
@@ -233,6 +236,8 @@ public sealed partial class GeneratedModels : Node
         // A biome's sortie models (sortie.py, BiomeProfile.Sortie). The battery has the chapter AA gun's 30 hit points.
         // Each dump part keeps the numbers of the tent or crate it stands in for.
         ["flak_pit"] = new(30f, 0f, 0f, Ammo, Gun: BatteryRig),
+        // The light gun has C5's maagun01's 30 hit points (destroy_aagun01's health).
+        ["mg_nest"] = new(30f, 0f, 0f, Ammo, Gun: NestRig),
         ["dump_stack"] = new(10f, 20f, 12f, Ammo, Foot: Centred(2.5f, 1.65f)),
         ["dump_tarp"] = new(15f, 0f, 0f, Small, Foot: Centred(2.95f, 2.6f)),
         ["dump_drums"] = new(15f, 0f, 0f, Fuel, Foot: Centred(2.1f, 2.2f)),

@@ -1494,7 +1494,8 @@ internal static class CareerSuites
         + "range, and one off a day career (C3), a campaign launch and an Instant Action flight on C5 the 2000 m. On the night strike "
         + "every enemy and wingman flies 6000 m of Instant Action's 10000 m and every world gun and flak gun 60 % of its decoded "
         + "DETECTION_RANGE; on the C5 patrol every world gun the same, where an Instant Action flight of C5 keeps the decoded range. "
-        + "Over the night strike the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
+        + "Over the night strike the flak places stand Appalachia's flak pit and its machine-gun nest (Site.FlakModels), each awake on its own round; "
+        + "the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
     internal static void CareerNightSight(TestContext ctx)
     {
         string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
@@ -1520,6 +1521,7 @@ internal static class CareerSuites
         FlySortie(ctx, night.Seed, (c, session, career, captain) =>
         {
             NightRanges(c, session, career, 0.6f);
+            FlakMix(c, career, "appalachia");
             FindEachOther(c, session, career);
         }, Flying(night), appalachia);
         FlySortie(ctx, c5.Seed, (c, session, career, captain) => NightRanges(c, session, career, 0.6f), Flying(c5), NightWorld);
@@ -5823,6 +5825,21 @@ internal static class CareerSuites
         ctx.Check(career.Sight == sight && flown.Count > career.Opposition.Enemies.Count && flown.All(r => r == InstantActionRuntime.ActorVolumeRadiusM * sight),
             $"{world} at {time}: sight {career.Sight:0.0#}, {career.Opposition.Enemies.Count} enemies and {career.GangFlight.Gang.Count - 1} wingmen at {ranges} m");
         GunsSee(ctx, session, sight, $"the career sortie on {world}");
+    }
+
+    // A strike over a biome naming a light gun stands each flak place as Site.FlakModels says, a train's gun cars aside. Each
+    // is armed by its own ai.zrd entry. The battery fires the AA flak rocket, the light gun the 30-calibre slug.
+    private static void FlakMix(TestContext ctx, CareerDirector career, string biome)
+    {
+        var sortie = BiomeProfile.Named(biome)!.Sortie;
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && t.Copy.Name.ToString().EndsWith("_battery", StringComparison.Ordinal)).ToList();
+        var want = Site.FlakModels(career.Mission, sortie) ?? Array.Empty<string>();
+        string Round(string model) => model == sortie.Gun ? "wep_30" : "wep_27";
+        string seen = string.Join(", ", flak.Select(t => $"{t.Copy.Name} {string.Join("+", t.Guns.Select(g => g.Weapon.Id))}"));
+        ctx.Check(flak.Count == want.Count && want.Contains(sortie.Gun!) && want.Contains(sortie.Battery!)
+                && flak.Zip(want).All(p => p.First.Copy.Name == $"pm_{p.Second}_battery" && p.First.Guns.Count == 1
+                    && p.First.Guns[0].Weapon.Id == Round(p.Second) && p.First.Guns[0].Activated),
+            $"{biome}'s threat {career.Mission.Threat} strike stands {want.Count(w => w == sortie.Battery)} {sortie.Battery} and {want.Count(w => w == sortie.Gun)} {sortie.Gun}, each awake on its own round ({seen})");
     }
 
     // Every standalone gun of the session takes its own ai.zrd entry's DETECTION_RANGE times sight.

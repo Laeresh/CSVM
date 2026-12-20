@@ -267,10 +267,11 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a sky state has a name of its own, and a biome with any lists a day sky");
         }
-        if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.RigOf(battery) == null))
+        if (new[] { p.Sortie.Battery, p.Sortie.Gun }.Any(g => g != null && (!GeneratedModels.Names.Contains(g) || GeneratedModels.RigOf(g) == null))
+            || (p.Sortie.Gun != null && p.Sortie.Battery == null)
             || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
         {
-            throw new JsonException("a biome's sortie models are generated models, its battery one with a gun rig");
+            throw new JsonException("a biome's sortie models are generated models, its battery and light gun ones with a gun rig, a light gun beside a battery");
         }
 
         return p;
@@ -1584,11 +1585,14 @@ public sealed record BiomeProfile
         public SkyState? Default(SkyTime time) => States.FirstOrDefault(s => s.Time == time);
     }
 
-    /// <summary>The models a career sortie over the biome places in place of the shared ones (#470). The battery is a
-    /// generated model with a gun rig, null for none. The dump map renames a supply dump part to the biome's model.</summary>
+    /// <summary>The models a career sortie over the biome places in place of the shared ones. The battery is a
+    /// generated model with a gun rig, null for none. The light gun is another, standing in some of the battery's
+    /// places (<c>Site.Heavy</c>), null for none. The dump map renames a supply dump part to the biome's model.</summary>
     public sealed record SortieTune
     {
         public required string? Battery { get; init; }
+
+        public string? Gun { get; init; }
 
         public required IReadOnlyDictionary<string, string> Dump { get; init; }
 

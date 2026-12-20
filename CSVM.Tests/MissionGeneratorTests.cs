@@ -80,6 +80,23 @@ public class MissionGeneratorTests
         Assert.Empty(spec.Targets);
     }
 
+    /// <summary>A strike's briefing over a biome naming a light gun counts its batteries and light guns apart, as the site
+    /// will stand them. One naming none counts every flak place a battery.</summary>
+    [Fact]
+    public void StrikeBriefing_NamesTheLightGunsApart()
+    {
+        var spec = MissionGenerator.Generate(Contract(JobType.Strike, 3, 1), Catalogue(), 1)!;
+        var models = Site.FlakModels(spec, BiomeProfile.Named("appalachia")!.Sortie)!;
+        int guns = models.Count(m => m == "mg_nest");
+        Assert.InRange(guns, 1, models.Count - 1);
+        string own = string.Join(" ", CareerBriefing.Lines(spec, BiomeProfile.Named("appalachia")!.Sortie));
+        Assert.Contains($"{models.Count - guns} flak batter", own, StringComparison.Ordinal);
+        Assert.Contains($"{guns} light gun", own, StringComparison.Ordinal);
+        string shared = string.Join(" ", CareerBriefing.Lines(spec, BiomeProfile.Named("plains")!.Sortie));
+        Assert.Contains($"{models.Count} flak batteries", shared, StringComparison.Ordinal);
+        Assert.DoesNotContain("light gun", shared, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Strike_PlacesTargetsAndFlakNearOneAnother()
     {

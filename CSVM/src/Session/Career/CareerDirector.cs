@@ -558,7 +558,7 @@ public sealed class CareerDirector
         mission = CareerSorties.Lifted(mission, grid, ambush: false);
         string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
-        foreach (string line in CareerBriefing.Lines(mission))
+        foreach (string line in CareerBriefing.Lines(mission, spec.World.GeneratedBiome is { } biome ? BiomeProfile.Named(biome)?.Sortie : null))
         {
             Log.Info("core", $"career briefing: {line}");
         }

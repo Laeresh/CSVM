@@ -1171,12 +1171,13 @@ and an ammunition stack outside it) and the dump's three parts, `dump_stack`, `d
 `dump_drums`. The battery's file adds `turret0` (the mount that traverses) and `gun0` (the cradle
 and barrel along -Z, which elevate) beside `near0`, and three empties, `turret`, `gun` and
 `firepoint`, at the traverse pivot, the trunnions and the muzzle. Its `BATTERY_RIG` and
-`GeneratedModels`' rig hold the same points, which `CoalTownModelsTests` compares. The train's
-gun cars (#499) are there too, on `coal_town.py`'s trucks and couplers: `flak_car`, a flatcar with
+`GeneratedModels`' rig hold the same points, which `CoalTownModelsTests` compares. The train's gun
+cars (#499) are there too, on `coal_town.py`'s trucks and couplers: `flak_car`, a flatcar with
 armour sides carrying the battery's gun at `FLAK_SCALE`, and `quad_car`, an armoured wagon with a
-four-barrel mount turning in an open roof tub. Each file marks its rig as the battery's does
-(`FLAK_CAR_RIG`, `QUAD_CAR_RIG`). `--only` writes just the named models. `--render <folder>` writes
-each model's cells to `<folder>/sortie/`.
+four-barrel mount turning in an open roof tub. `mg_nest` is the light gun beside the battery: a
+sandbag ring with a twin machine gun behind a shield on a pintle post. Each file marks its rig as
+the battery's does (`FLAK_CAR_RIG`, `QUAD_CAR_RIG`, `NEST_RIG`). `--only` writes just the named
+models. `--render <folder>` writes each model's cells to `<folder>/sortie/`.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 

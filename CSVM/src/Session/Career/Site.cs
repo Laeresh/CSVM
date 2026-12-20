@@ -126,6 +126,10 @@ internal sealed class Site
     // A recon checkpoint's ground height under its middle, sampled once the world stands.
     private float[]? _floors;
 
+    // The biome's model for each flak place the placer stood, in order (FlakModels), and how many have been placed.
+    private IReadOnlyList<string> _flakModels = Array.Empty<string>();
+    private int _flakSlot;
+
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
@@ -227,6 +231,30 @@ internal sealed class Site
     // The sortie's train still under way: built, its locomotive alive, short of its run's end and the sortie not over.
     private bool TrainRunning => (ClientTrain ?? EnemyTrain) != null && TrainState?.Invoke() is { Arrived: false, Stopped: false } && _director.Ending == null;
 
+    /// <summary>Whether flak place <paramref name="slot"/> of <paramref name="slots"/> on a sortie of <paramref name="threat"/>
+    /// skulls stands the biome's battery rather than its light gun. Guns are the common defence. Batteries take a share
+    /// that grows with the threat, from none at one skull, spread evenly from the first place. It draws nothing.</summary>
+    internal static bool Heavy(int slot, int slots, int threat)
+    {
+        slots = Math.Max(1, slots);
+        int heavy = Math.Clamp(((slots * (threat - 1)) + 1) / 5, 0, slots);
+        return slot * heavy % slots < heavy;
+    }
+
+    /// <summary>The model each of <paramref name="spec"/>'s flak places stands as under <paramref name="sortie"/>, in the
+    /// spec's order: the biome's battery or, where <see cref="Heavy"/> says not, its light gun. Null where no light gun is
+    /// named, so every flak place is a battery.</summary>
+    internal static IReadOnlyList<string>? FlakModels(MissionSpec spec, BiomeProfile.SortieTune? sortie)
+    {
+        if (sortie is not { Battery: { } battery, Gun: { } gun })
+        {
+            return null;
+        }
+
+        int slots = spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        return Enumerable.Range(0, slots).Select(k => Heavy(k, slots, spec.Threat) ? battery : gun).ToList();
+    }
+
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius. A town's street lamp
     /// standing near a works is never one.</summary>
@@ -297,6 +325,12 @@ internal sealed class Site
         {
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
         }
+
+        // The placer keeps the spec's flak order, so a dropped place drops its model too.
+        var unplaced = placement.Dropped.ToList();
+        _flakModels = FlakModels(_director.Mission, gamez.Generated?.Profile.Sortie) is { } models
+            ? _director.Mission.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).Zip(models).Where(p => !unplaced.Remove(p.First)).Select(p => p.Second).ToList()
+            : Array.Empty<string>();
 
         // Our own dumps stand on one ground each, never across a yard's or a field's edge. On a chapter world they stand
         // clear of its painted rails, roads and water, and of the city's streets.
@@ -903,9 +937,10 @@ internal sealed class Site
             return dump;
         }
 
-        // #470: a generated biome that names its own battery places it; the chapter's AA gun is the fallback.
-        if (placed.Prefab == MissionGenerator.FlakPrefab && gamez.Generated?.Profile.Sortie.Battery is { } biomeBattery
-            && PlaceBattery(placed, team, world, parent, scene, gamez, guns, biomeBattery) is { } own)
+        // A generated biome's own battery, or its light gun (FlakModels). The chapter's AA gun is the fallback.
+        string? biomeGun = placed.Prefab != MissionGenerator.FlakPrefab ? null
+            : _flakSlot < _flakModels.Count ? _flakModels[_flakSlot++] : gamez.Generated?.Profile.Sortie.Battery;
+        if (biomeGun != null && PlaceBattery(placed, team, world, parent, scene, gamez, guns, biomeGun) is { } own)
         {
             return own;
         }
