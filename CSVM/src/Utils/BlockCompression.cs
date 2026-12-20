@@ -298,14 +298,36 @@ public static class BlockCompression
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 16);
     }
 
+    private static ReadOnlySpan<byte> Magic => "CSBC"u8;
+
+    /// <summary>The file form of a compressed <paramref name="image"/>: a 20-byte header, then its blocks with every mip level.</summary>
+    public static byte[] Pack(Image image)
+    {
+        var data = image.GetData();
+        var bytes = new byte[20 + data.Length];
+        Magic.CopyTo(bytes);
+        BitConverter.TryWriteBytes(bytes.AsSpan(4), (int)image.GetFormat());
+        BitConverter.TryWriteBytes(bytes.AsSpan(8), image.GetWidth());
+        BitConverter.TryWriteBytes(bytes.AsSpan(12), image.GetHeight());
+        bytes[16] = (byte)(image.HasMipmaps() ? 1 : 0);
+        data.CopyTo(bytes, 20);
+        return bytes;
+    }
+
+    /// <summary>The image <see cref="Pack"/> wrote into <paramref name="bytes"/>, null for any other file, a PNG included.</summary>
+    public static Image? Unpack(byte[] bytes)
+    {
+        if (bytes.Length < 20 || !bytes.AsSpan(0, 4).SequenceEqual(Magic))
+            return null;
+        int format = BitConverter.ToInt32(bytes, 4), w = BitConverter.ToInt32(bytes, 8), h = BitConverter.ToInt32(bytes, 12);
+        return Image.CreateFromData(w, h, bytes[16] != 0, (Image.Format)format, bytes.AsSpan(20).ToArray());
+    }
+
     private static Image? Read(string path)
     {
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            int format = BitConverter.ToInt32(bytes, 0), w = BitConverter.ToInt32(bytes, 4), h = BitConverter.ToInt32(bytes, 8);
-            bool mips = bytes[12] != 0;
-            return Image.CreateFromData(w, h, mips, (Image.Format)format, bytes.AsSpan(16).ToArray());
+            return Unpack(File.ReadAllBytes(path));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -318,13 +340,7 @@ public static class BlockCompression
         try
         {
             Directory.CreateDirectory(Folder);
-            var data = image.GetData();
-            var bytes = new byte[16 + data.Length];
-            BitConverter.TryWriteBytes(bytes.AsSpan(0), (int)image.GetFormat());
-            BitConverter.TryWriteBytes(bytes.AsSpan(4), image.GetWidth());
-            BitConverter.TryWriteBytes(bytes.AsSpan(8), image.GetHeight());
-            bytes[12] = (byte)(image.HasMipmaps() ? 1 : 0);
-            data.CopyTo(bytes, 16);
+            var bytes = Pack(image);
             string temp = $"{path}.{System.Environment.CurrentManagedThreadId}.tmp";
             File.WriteAllBytes(temp, bytes);
             try

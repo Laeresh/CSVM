@@ -180,9 +180,9 @@ public static class GeneratedMap
         string root = Path.Combine(OS.GetUserDataDir(), CacheFolder);
         bool hd = Extraction.HdTextures.Current.Count > 0;
         string folder = $"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}";
-        var files = GroundFiles(grid.Profile).Select(f => Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null).ToList();
+        var files = GroundFiles(grid.Profile).Select(f => GeneratedWorld.ReadPicture($"{folder}{f}.png.bin")).ToList();
         string textures = TexturesKey(hd, files);
-        var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null)).ToList();
+        var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: GeneratedWorld.ReadPicture($"{folder}{f}.png.bin"))).ToList();
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
@@ -421,13 +421,12 @@ public static class GeneratedMap
     /// paints. Null for bytes that do not decode or are wholly clear.</summary>
     internal static Color? MeanOf(byte[]? png)
     {
-        if (png == null || PngImage.Decode(png) is not { } image)
+        if (png == null || (PngImage.Decode(png)?.Rgba ?? Unpacked(png)) is not { } rgba)
         {
             return null;
         }
 
         double r = 0, g = 0, b = 0, a = 0;
-        var rgba = image.Rgba;
         for (int k = 0; k < rgba.Length; k += 4)
         {
             double alpha = rgba[k + 3];
@@ -438,6 +437,19 @@ public static class GeneratedMap
         }
 
         return a > 0 ? new Color((float)(r / a / 255), (float)(g / a / 255), (float)(b / a / 255)) : null;
+
+        // A release's packed copy (TexturePack), decompressed to RGBA.
+        static byte[]? Unpacked(byte[] bytes)
+        {
+            if (BlockCompression.Unpack(bytes) is not { } image)
+            {
+                return null;
+            }
+            image.Decompress();
+            image.ClearMipmaps();
+            image.Convert(Image.Format.Rgba8);
+            return image.GetData();
+        }
     }
 
     private static string TileFile(string root, string key) => Path.Combine(root, $"tile_{key}.png");
@@ -549,8 +561,7 @@ public static class GeneratedMap
         var sea = profile.Map.SeaColour;
         return files.Select(Material? (bytes, k) =>
         {
-            var image = new Image();
-            if (bytes == null || image.LoadPngFromBuffer(bytes) != Error.Ok)
+            if (GeneratedWorld.DecodePicture(bytes) is not { } image)
             {
                 Log.Warn("world", $"generated map: no readable {GroundFiles(profile)[k]}, its quads draw nothing");
                 return null;

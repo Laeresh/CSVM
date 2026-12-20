@@ -279,6 +279,13 @@ public partial class Launcher : Node3D
         // Missing/malformed file → in-code defaults (never throws); see src/Config.cs.
         Config.Load();
 
+        // The release build's texture step (ExportRelease.ps1): packs the shipped ground pictures into the folder named, then quits.
+        if (System.Environment.GetEnvironmentVariable("CSVM_TEXTURE_PACK") is { Length: > 0 } pack)
+        {
+            GetTree().Quit(Mech3.TexturePack.Run(pack) ? 0 : 1);
+            return;
+        }
+
         string repoRoot;
         if (OS.HasFeature("editor"))
         {
@@ -1060,6 +1067,9 @@ public partial class Launcher : Node3D
     // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
     public override void _ExitTree()
     {
+        // The texture pack quits before anything below was set up.
+        if (_instruments == null)
+            return;
         Log.WriteDirect();
         WindowResizeGuard.Remove();
         // A quit during a test flight finds the editor off the tree, where no one else frees it.
