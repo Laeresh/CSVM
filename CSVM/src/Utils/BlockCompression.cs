@@ -9,15 +9,25 @@ namespace CSVM.Utils;
 /// <summary>
 /// Prototype: block-compresses colour textures before upload, BC1 when opaque and BC7 with alpha.
 /// Each result is cached by its pixels' hash under the user folder, so a texture is compressed once.
-/// On with <c>CSVM_BC_TEXTURES=1</c>.
-/// shortcut: Image.Compress is editor-build only (ERR_UNAVAILABLE in an export), a release needs a managed encoder.
+/// On with <c>CSVM_BC_TEXTURES=1</c>. <c>CSVM_BC_ENCODER=managed</c> encodes with BCnEncoder.Net, which an export
+/// can run; Godot's own Image.Compress is editor-build only. <c>CSVM_BC_MEASURE=1</c> runs both, uncached, and logs time and PSNR.
 /// </summary>
 public static class BlockCompression
 {
     /// <summary>Whether colour textures are compressed.</summary>
     public static readonly bool On = System.Environment.GetEnvironmentVariable("CSVM_BC_TEXTURES") == "1";
 
+    /// <summary>Whether BCnEncoder.Net encodes in place of Godot's Image.Compress.</summary>
+    public static readonly bool Managed = System.Environment.GetEnvironmentVariable("CSVM_BC_ENCODER") == "managed";
+
+    private static readonly bool Measure = System.Environment.GetEnvironmentVariable("CSVM_BC_MEASURE") == "1";
+
     private static long _textures, _hits, _ticks, _rawBytes, _blockBytes;
+
+    // Measure mode's totals: each encoder's time, its summed PSNR, and the textures both encoded.
+    private static long _godotTicks, _managedTicks, _measured;
+    private static double _godotPsnr, _managedPsnr;
+    private static readonly object MeasureLock = new();
 
     private static string Folder => Path.Combine(UserData.Root, "cache", "bc");
 
@@ -43,7 +53,11 @@ public static class BlockCompression
         long raw = image.GetData().Length;
         string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
         Image result;
-        if (Read(path) is { } cached)
+        if (Measure)
+        {
+            result = Compare(image, mode) ?? image;
+        }
+        else if (Read(path) is { } cached)
         {
             Interlocked.Increment(ref _hits);
             image.Dispose();
@@ -51,12 +65,13 @@ public static class BlockCompression
         }
         else
         {
-            if (image.Compress(mode, Image.CompressSource.Generic) != Error.Ok)
+            if (Encode(image, mode, Managed) is not { } encoded)
             {
                 return image;
             }
-            Write(path, image);
-            result = image;
+            Write(path, encoded);
+            image.Dispose();
+            result = encoded;
         }
 
         Interlocked.Add(ref _ticks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
@@ -71,7 +86,90 @@ public static class BlockCompression
 
     /// <summary>The running totals: textures, cache hits, time, and bytes before and after.</summary>
     public static string Summary() =>
-        $"block compression: {_textures} textures ({_hits} cached) in {_ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB";
+        $"block compression ({(Managed ? "managed" : "godot")}): {_textures} textures ({_hits} cached) in {Ms(_ticks):0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB"
+        + (_measured == 0 ? "" : $"; measured {_measured}: godot {Ms(_godotTicks):0} ms PSNR {_godotPsnr / _measured:0.00} dB, managed {Ms(_managedTicks):0} ms PSNR {_managedPsnr / _measured:0.00} dB");
+
+    private static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+    // A compressed copy of image, or null where the encoder cannot run (Godot's in an export).
+    private static Image? Encode(Image image, Image.CompressMode mode, bool managed)
+    {
+        if (!managed)
+        {
+            var copy = (Image)image.Duplicate();
+            return copy.Compress(mode, Image.CompressSource.Generic) == Error.Ok ? copy : null;
+        }
+
+        var target = mode == Image.CompressMode.Bptc ? Image.Format.BptcRgba
+            : image.GetFormat() == Image.Format.Rgba8 ? Image.Format.Dxt5 : Image.Format.Dxt1;
+        var encoder = new BCnEncoder.Encoder.BcEncoder(target switch
+        {
+            Image.Format.BptcRgba => BCnEncoder.Shared.CompressionFormat.Bc7,
+            Image.Format.Dxt5 => BCnEncoder.Shared.CompressionFormat.Bc3,
+            _ => BCnEncoder.Shared.CompressionFormat.Bc1,
+        });
+        encoder.OutputOptions.GenerateMipMaps = false;
+        encoder.OutputOptions.Quality = System.Environment.GetEnvironmentVariable("CSVM_BC_QUALITY") == "fast"
+            ? BCnEncoder.Encoder.CompressionQuality.Fast : BCnEncoder.Encoder.CompressionQuality.Balanced;
+        using var rgba = (Image)image.Duplicate();
+        rgba.Convert(Image.Format.Rgba8);
+        byte[] data = rgba.GetData();
+        int w = rgba.GetWidth(), h = rgba.GetHeight(), levels = rgba.GetMipmapCount() + 1;
+        using var blocks = new MemoryStream();
+        // Godot's chain runs to 1x1, each level at least one block, as the encoder pads a level.
+        for (int i = 0; i < levels; i++)
+        {
+            int from = i == 0 ? 0 : (int)rgba.GetMipmapOffset(i), to = i + 1 < levels ? (int)rgba.GetMipmapOffset(i + 1) : data.Length;
+            byte[][] level = encoder.EncodeToRawBytes(data.AsSpan(from, to - from), Math.Max(1, w >> i), Math.Max(1, h >> i), BCnEncoder.Encoder.PixelFormat.Rgba32);
+            blocks.Write(level[0]);
+        }
+        return Image.CreateFromData(w, h, levels > 1, target, blocks.ToArray());
+    }
+
+    // Both encoders on image, timed and scored; returns the one this run uses.
+    private static Image? Compare(Image image, Image.CompressMode mode)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var godot = Encode(image, mode, managed: false);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var managed = Encode(image, mode, managed: true);
+        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (godot == null || managed == null)
+        {
+            return Managed ? managed : godot;
+        }
+
+        double pg = Psnr(image, godot), pm = Psnr(image, managed);
+        lock (MeasureLock)
+        {
+            _godotTicks += t1 - t0;
+            _managedTicks += t2 - t1;
+            _godotPsnr += pg;
+            _managedPsnr += pm;
+            _measured++;
+        }
+        return Managed ? managed : godot;
+    }
+
+    // PSNR of encoded's top level against source's, over every channel source carries; 99 dB when identical.
+    private static double Psnr(Image source, Image encoded)
+    {
+        using var a = (Image)source.Duplicate();
+        using var b = (Image)encoded.Duplicate();
+        a.ClearMipmaps();
+        b.ClearMipmaps();
+        b.Decompress();
+        b.Convert(a.GetFormat());
+        byte[] x = a.GetData(), y = b.GetData();
+        double sum = 0;
+        for (int i = 0; i < x.Length; i++)
+        {
+            int d = x[i] - y[i];
+            sum += d * d;
+        }
+        double mse = sum / x.Length;
+        return mse == 0 ? 99 : 10 * Math.Log10(255.0 * 255.0 / mse);
+    }
 
     private static string Key(Image image, Image.CompressMode mode)
     {
