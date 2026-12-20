@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Rain
 4. ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 5. ☑ Sandstorm: a low dust layer with blowing grit
-6. ☐ Original graphics: the cloud puffs follow the cover
+6. ☑ Original graphics: the cloud puffs follow the cover
 7. ☑ Chapters take the overlay on their authored weather
 18. ☑ Visible lightning bolts
 
@@ -480,15 +480,86 @@ dawn, dusk and night and under both graphics modes.
 **⚠ Traps.** The layer's top height is the "inside" ceiling C14 reads, so it must be one named
 value. The moving dust wall is #654; do not start it here.
 
-## A6 ☐ Original graphics: the cloud puffs follow the cover
+## A6 ☑ Original graphics: the cloud puffs follow the cover
+
+**Landed.** The lead was wrong about the path: there is no puff count to scale. A generated biome draws no cloud card
+under Original graphics (its sky is `BiomeSky`'s dome alone, with no fogvol volume and no cloud texture), and a chapter
+draws three authored populations (the fogvol card field, the deck tiles and the placed cloud sprites) besides the clouds
+painted in its dome. So the cover enters through one new node, `CoverPuffs`
+(`CSVM/src/Session/World/CoverPuffs.cs`), which `GameSession.BuildCoverPuffs` builds over a full weathered world only
+when the kind is cloudless or has more cover than the sky's own. Light cloud on a biome and "as authored" on a chapter
+build nothing, so every authored cloud draws as it did. It works wherever cloud cards draw the sky: Original graphics,
+and Enhanced with Volumetric Clouds off. While the volumetric slab stands it is hidden and the slab draws the cover (A2).
+
+- **Clear.** `Follow` hides the deck, the cloud field and the placed cloud sprites and holds the zone
+  (`WeatherRig.HideDeck`, `HoldZone`), as the slab does under clear: crossing the band switches no zone and whites
+  nothing out. A biome shows its dome, as it does under light. A chapter keeps every cloud painted in its dome: C1 shows
+  its upper zone's dawn sky with the painted cloud bank, C3 its painted bank and its three dome clouds.
+- **Medium.** A share of 0.21 of a lattice of world cells holds a puff (`Share`: 0.14 a cover step over the sky's own),
+  at the fog's own brightness under a paler crown.
+- **Heavy, rain and storm.** Every cell holds a puff (`Share` is 1 under a kind's deck), each at least 1.7 cells wide so
+  neighbours close the sky, and `Shade` darkens the bases under the fog colour: 0.63 on heavy and rain, 0.57 on a storm.
+  The fog colour is A4's greyed and dimmed one, so rain is darker than heavy and the storm is the darkest.
+
+The cards are the remake's far puff pool (`CloudPuffs.Far`) on camera-facing quads at the layer the volumetric clouds
+take (`VolumetricClouds.LayerOf`, and the shared `FittedLayer` and `PlacedClouds` lifted out of it), 0.8 of the layer's
+depth wide. The lattice is 40 by 40 cells of 500 m wrapped round each view's eye in the vertex stage, and a ring of 40
+by 40 cells of 1500 m stands past it, its cards three times as wide and half as tall. A cell holds a puff while its own
+hash is under the share, so no puff pops as the eye moves and more cover only adds puffs. A card past the camera's far
+plane draws on a shell inside it at the size it subtends, so the original's short clip still closes the sky down to the
+horizon. A puff's light is the view's fog colour: it greys under a deck, darkens at night, lifts in a flash and clears
+through `DeckClimb` with no code of its own. Under a biome's dome it adds the dome's glow round a flash (`csky_flash`), so
+the cloud in front of the dome lights toward the bolt as the dome did. A18's bolt draws over the puffs: on islands the
+first seeded flash shows its bolt from the cloud base to the ground. From over the layer a puff shows its pale crown
+alone, and where the mission's own deck or cloud field draws the cloud tops (C1) the puffs fade out as the eye climbs
+through its band.
+Under the layer the cards are the world's backdrop, drawn straight after a biome's dome. From over its floor they sort
+among the blended surfaces, over the ground's and under the eye's own plane.
+
+What closes the sky under a deck is the full lattice with its far ring, and the greyed dome behind it (A4's zenith on a
+biome, the painted dome below on a chapter). No ceiling card was added. The sun's flare drew through the closed sky, so
+both flare rigs now hide it from an eye under a kind's deck (`LensFlareRig.UnderDeck`) and show it again over the climb.
+A chapter with no cloud layer (no placed cloud under its band: C3, C5) gets no puff, as it gets no volumetric layer, and
+its greyed dome alone is the overcast.
+
+**The painted dome under a deck.** Under heavy, rain and storm a chapter's fog took `Clouded` while its painted dome kept
+its colours, so far ground stood as a dark slab against the sky in both graphics modes. `SkyStage.BuildDomes` builds each
+dome under such a kind with `SceneBuilder.SurfaceTint.SkyDecked`, whose text (`DeckSkyLines`) greys a texel by `fog_grey`
+and dims it by the factor `Clouded` puts on the flown zone's fog (`Overlay.SkyDim`, written to the `csky_deck_sky`
+global; the C# twin is `Overlay.CloudedSky`). A texel painted in the fog's colour lands on the fog's clouded colour, so
+the horizon band and the fog meet without an edge. No texel gets brighter, so a night dome stays night and a day dome
+is dimmed no further than its fog. The grey goes on under Enhanced's sky tint, as the fog's does. A lightning flash
+lifts the tinted texel (`DeckFlashLines`) by the lift `WeatherRig.TickSkyLight` puts on the fog, its night ceiling
+included, so the band stays level with the fog through a flash. An eye climbing out through `DeckClimb` gets the painted
+dome back. Under no kind, clear or medium the dome is built with the text it always had. The dome reads the two keys of A4's fog proposal, so
+deleting `fog_grey` and `fog_dim` from the heavy, rain and storm records rejects both. A biome's horizon shows no such
+slab: its dome's horizon already wears the fog colour.
+
+Enhanced with Volumetric Clouds off shows what Original shows. Clear hides a chapter's authored clouds, which stayed
+before. Medium adds the scattered puffs over the flat shadow pattern's raised coverage. Heavy, rain and storm draw the
+full layer, where a biome's sky was the greyed dome alone.
+
+Limits. The dome's dim is the flown zone's, so a chapter whose other zone has a darker fog shows an edge there under a
+storm. A dome's sun, moon and star cards grey and dim with it and are not hidden: C5's stars show at half brightness
+under a storm. A `FOG_STATE` colour written mid-flight does not move the dome. One camera's height decides the puffs'
+draw order for every pane, and from over the layer a far blended surface above it draws under the puffs. An eye
+inside the layer on a biome sees a lane of open horizon at its own height between the near puffs.
+
+Tests: `WeatherCloudCoverTests.ThePuffsFollowTheCover` and `APaintedSkyGreysWithItsFog`; the engine suite
+`weather-cloud-layer` flies each kind over the islands sky and checks the field, its share and shade, the hidden deck,
+which graphics states draw the field, and that the flare hides under a deck alone.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Under Original graphics the original's cloud puffs thin out to none at clear and thicken
 and darken through medium and heavy, so the four cover steps are visible in both graphics modes.
 
 **Evidence (confidence: lead-only).** Under Original graphics the slab is hidden and the faithful
 cloud path draws (`VolumetricClouds.cs` lines 308 to 322). The session read nothing of that path.
-<TODO: read the faithful puff path (cloud puffs and their count and tint) and name where a cover
-factor enters>
+Settled: the faithful path has no puff count that a factor could enter. A biome draws no cloud card and a chapter's
+three populations are authored placements, so the cover is a node of its own (see Landed).
 From A2: the cover to mirror is `Overlaid.Cover` (steps over the sky's own: 0, 1, 2.5, 3.5) and `Overlaid.Deck` (2 on heavy and
 rain, 2.5 on a storm), read through `WeatherState.Cloudless` and `CloudLookOver`. With Volumetric Clouds off, Enhanced already
 draws the flat shadow pattern at medium's raised coverage and none under a kind's deck, so the puffs should match those.
@@ -499,9 +570,11 @@ flash code. A biome's dome greys its zenith and veils its sun, moon and stars un
 **Approach.** Scale the puff count and tint by the weather record's cover. Light, and a chapter's
 "as authored", leave the puffs exactly as the original draws them.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Fable.
 
-**Verify.** <TODO: the cloud suites and goldens unchanged with no weather named; a capture per step>
+**Verify.** `weather-cloud-layer` and the unit tests pin the identity at light and "as authored", the steps and the
+clear case. The goldens-only pass shows no hash moves with no weather named. Contact sheets of islands and appalachia
+by kind, from below and above with the Enhanced frame beside each, and of C1, C3 and C5 before and after, show the looks.
 
 **⚠ Traps.** The faithful path reproduces the original. Any change must be the identity when no
 weather is named, or it is a fidelity regression on every chapter. A chapter's painted dome cannot
@@ -562,6 +635,10 @@ decides whether that ceiling should be the authored `CLOUD_COVER` band's top.
 Read from A3: an overlay with rain on a mission that authors its own precipitation keeps the authored block and
 band (`RainLaid` false), so no second field is built; a dry chapter under rain gets the synthesised block gated by
 its `CLOUD_COVER` band, or ungated where the chapter has none.
+
+Read from A6: under heavy, rain and storm a chapter's painted dome greys and dims with the flown zone's fog
+(`SurfaceTint.SkyDecked`) and lifts with it in a flash, and under clear the zone is held wherever cloud cards draw, so the
+band whites nothing out there.
 
 **Approach.** Apply the same record to a chapter's `WeatherState`, on every zone it authors. The
 factors multiply the authored fog and light, so rain on a fog mission thickens it. "As authored" is
@@ -1092,6 +1169,9 @@ field and the career's weather are documented for players.
 
 **Evidence (confidence: lead-only).** Look judgements are the user's. The flag belongs in
 `docs/cli.md` beside `--sky=`, and the scenario field in `docs/guides/scenario-editor.md`.
+Read from A6: both graphics modes draw every kind's cloud cover. Two player-facing differences stand: light cloud on a
+biome draws no cloud under Original graphics (the biome sky has none of its own there) while Enhanced draws scattered
+cumulus, and a chapter with no cloud layer (C3, C5) shows an overcast as its greyed dome alone.
 
 **Approach.** Capture a montage per biome of its kinds at day, plus night for rain, storm and
 sandstorm, and one chapter under both graphics modes. Ask the user for a verdict per kind and tune

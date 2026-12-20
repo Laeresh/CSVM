@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Session.World;
+using Godot;
 using Xunit;
 using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
 using Look = CSVM.Effects.WeatherState.CloudLook;
@@ -87,6 +88,55 @@ public class WeatherCloudCoverTests
         Assert.Equal(tune with { Coverage = tune.Covered(medium.Cover).Coverage }, tune.Covered(medium.Cover));
         Assert.Equal(1f, (tune with { Coverage = 0.95f }).Covered(9f).Coverage);
         Assert.True(tune.Covered(medium.Cover).Edge.X < tune.Edge.X);
+    }
+
+    /// <summary>The cover puffs where cloud cards draw: none under clear, light and a chapter's authored sky. Medium
+    /// fills a share of the lattice and a deck all of it. Their bases darken through heavy, rain and storm.</summary>
+    [Fact]
+    public void ThePuffsFollowTheCover()
+    {
+        var (clear, light, medium, heavy, rain, storm) = (Of(Kind.Clear), Of(Kind.Light), Of(Kind.Medium), Of(Kind.Heavy), Of(Kind.Rain), Of(Kind.Storm));
+        foreach (var same in new[] { WeatherState.Overlay.Identity, WeatherState.Overlay.Of(Kind.Authored), light })
+            Assert.Equal((0f, 1f), (CoverPuffs.Share(same), CoverPuffs.Shade(same)));
+        Assert.Equal(0f, CoverPuffs.Share(clear));
+        Assert.True(Sky("islands", "day", Kind.Clear).Cloudless);
+        Assert.InRange(CoverPuffs.Share(medium), 0.1f, 0.9f);
+        Assert.Equal((1f, 1f, 1f), (CoverPuffs.Share(heavy), CoverPuffs.Share(rain), CoverPuffs.Share(storm)));
+        Assert.Equal(1f, CoverPuffs.Shade(medium));
+        Assert.True(CoverPuffs.Shade(heavy) < 1f && CoverPuffs.Shade(rain) <= CoverPuffs.Shade(heavy) && CoverPuffs.Shade(storm) < CoverPuffs.Shade(rain));
+        // More cover never takes a puff away, with or without a deck.
+        for (float cover = 0f; cover < 6f; cover += 0.25f)
+            Assert.True(CoverPuffs.Share(light with { Cover = cover + 0.25f }) >= CoverPuffs.Share(light with { Cover = cover }));
+    }
+
+    /// <summary>A painted dome under a kind's deck: a texel in the fog's own colour takes the fog's clouded colour. No
+    /// texel gets brighter, and a kind with no fog key leaves every texel as painted.</summary>
+    [Fact]
+    public void APaintedSkyGreysWithItsFog()
+    {
+        var fogs = new[] { new Color(0.69f, 0.69f, 0.69f), new Color(0.75f, 0.83f, 0.91f), new Color(0.95f, 0.7f, 0.45f), new Color(0.04f, 0.06f, 0.13f) };
+        foreach (var kind in new[] { Kind.Heavy, Kind.Rain, Kind.Storm })
+        {
+            var o = Of(kind);
+            foreach (var fog in fogs)
+            {
+                Assert.Equal(o.Clouded(fog), o.CloudedSky(fog, fog));
+                Assert.InRange(o.SkyDim(fog), 0.01f, 1f);
+                for (int i = 0; i < 512; i++)
+                {
+                    var texel = new Color((i & 7) / 7f, ((i >> 3) & 7) / 7f, ((i >> 6) & 7) / 7f);
+                    var under = o.CloudedSky(texel, fog);
+                    Assert.True(WeatherState.Overlay.Luminance(under) <= WeatherState.Overlay.Luminance(texel) + 1e-5f);
+                    Assert.True(MathF.Max(under.R, MathF.Max(under.G, under.B)) <= MathF.Max(texel.R, MathF.Max(texel.G, texel.B)) + 1e-5f);
+                }
+            }
+        }
+        foreach (var kind in new[] { Kind.Clear, Kind.Light, Kind.Medium })
+        {
+            Assert.Equal((0f, 1f), (Of(kind).FogGrey, Of(kind).SkyDim(fogs[0])));
+            Assert.Equal(fogs[2], Of(kind).CloudedSky(fogs[2], fogs[0]));
+        }
+        Assert.Equal(fogs[2], WeatherState.Overlay.Identity.CloudedSky(fogs[2], fogs[0]));
     }
 
     private static WeatherState.Overlay Of(Kind kind) =>

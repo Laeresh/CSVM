@@ -867,10 +867,25 @@ public sealed class WeatherState
         {
             if (FogGrey == 0f && FogDim == 1f)
                 return colour;
-            float lum = Luminance(colour);
-            float dim = lum >= NightLuminance ? MathF.Max(FogDim, MathF.Min(DayFloor / lum, 1f)) : FogDim;
-            var grey = colour.Lerp(new Color(lum, lum, lum), FogGrey);
-            return new Color(grey.R * dim, grey.G * dim, grey.B * dim, colour.A);
+            return CloudedSky(colour, colour);
+        }
+
+        /// <summary>A painted sky's <paramref name="texel"/> (sRGB) under this kind's cloud, in a zone whose fog colour is
+        /// <paramref name="fog"/>. It is greyed by <see cref="FogGrey"/> and dimmed by <see cref="SkyDim"/> of that fog. So sky
+        /// painted in the fog's colour stays in it, and no texel gets brighter. The dome's shader twin is
+        /// <c>SceneBuilder.DeckSkyLines</c>.</summary>
+        public Color CloudedSky(Color texel, Color fog)
+        {
+            float lum = Luminance(texel), dim = SkyDim(fog);
+            var grey = texel.Lerp(new Color(lum, lum, lum), FogGrey);
+            return new Color(grey.R * dim, grey.G * dim, grey.B * dim, texel.A);
+        }
+
+        /// <summary>The factor <see cref="Clouded"/> puts on the brightness of <paramref name="fog"/> (sRGB), at most 1.</summary>
+        public float SkyDim(Color fog)
+        {
+            float lum = Luminance(fog);
+            return lum >= NightLuminance ? MathF.Max(FogDim, MathF.Min(DayFloor / lum, 1f)) : FogDim;
         }
     }
 }

@@ -325,6 +325,7 @@ public partial class GameSession : Node3D
     private Effects.TerrainShadow? _terrainShadow;
     private Effects.CloudShadow? _cloudShadow;
     private VolumetricClouds? _volumetricClouds;
+    private CoverPuffs? _coverPuffs;
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
@@ -968,6 +969,7 @@ public partial class GameSession : Node3D
         StartupProfile.Close("terrain_shadow", span);
         BuildCloudShadow();
         _labs!.BuildCloudLab(() => _cloudShadow, SetVolumetricCloudsForFlight);
+        BuildCoverPuffs();
         FollowVolumetricClouds();
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
@@ -1055,6 +1057,7 @@ public partial class GameSession : Node3D
         _sky?.CloudField?.FollowGraphicsMode();
         _sky?.FollowGraphicsMode();
         _volumetricClouds?.Follow(enhanced);
+        _coverPuffs?.Follow();
         SwitchProfile.Mark("cloudfield");
         _worldLights?.FollowGraphicsMode();
         Effects.InteriorFill.Follow(_interiorFill);
@@ -1414,17 +1417,19 @@ public partial class GameSession : Node3D
         // The cloud shadows' layer first, so a slab built now reads the clouds layer's shape.
         if (_cloudShadow != null && GodotObject.IsInstanceValid(_cloudShadow))
             _cloudShadow.FollowLayer();
-        if (VolumetricCloudsSetting.Enabled == (_volumetricClouds != null))
-            return;
-        if (_volumetricClouds == null)
+        if (VolumetricCloudsSetting.Enabled && _volumetricClouds == null)
         {
             BuildVolumetricClouds();
-            return;
         }
-        // Out of the tree here, so its exit restores the originals and zeroes the ground globals now.
-        Drop(_volumetricClouds);
-        _volumetricClouds = null;
-        Log.Info("world", $"volumetric clouds: removed, the originals restored");
+        else if (!VolumetricCloudsSetting.Enabled && _volumetricClouds != null)
+        {
+            // Out of the tree here, so its exit restores the originals and zeroes the ground globals now.
+            Drop(_volumetricClouds);
+            _volumetricClouds = null;
+            Log.Info("world", $"volumetric clouds: removed, the originals restored");
+        }
+        // After the clouds' restore, which shows every original a cloudless kind hides.
+        _coverPuffs?.Follow();
     }
 
     /// <summary>The Global Illumination word on the world's Environment, then the zone, whose flat ambient
@@ -3353,6 +3358,17 @@ public partial class GameSession : Node3D
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
         Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
+    }
+
+    // The weather kind's cover where cloud cards draw it, over a full weathered world alone. A sky under no kind or
+    // light cloud builds nothing.
+    private void BuildCoverPuffs()
+    {
+        var weather = _sky?.Weather;
+        if (!_fullWorld || _plane == null || weather?.Mission is not { } mission || (!mission.Cloudless && CoverPuffs.Share(mission.Overlaid) <= 0f))
+            return;
+        _coverPuffs = CoverPuffs.Create(_plane, weather, _sky!.CloudField, _worldScene, _unplacedWatch?.CloudDeck != null);
+        _plane.AddChild(_coverPuffs);
     }
 
     // The volumetric clouds, over a full weathered world alone. They hide the deck, the cloud field

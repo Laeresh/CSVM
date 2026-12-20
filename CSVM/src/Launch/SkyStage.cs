@@ -21,6 +21,9 @@ namespace CSVM.Launch;
 /// Module entry: docs/architecture/Launch.md on src/Launch/SkyStage.cs.</summary>
 internal sealed class SkyStage
 {
+    /// <summary>The shader global a chapter's dome greys by under a weather kind's deck (shaders/csky_atmosphere.gdshaderinc).</summary>
+    public const string DeckSkyParam = "csky_deck_sky";
+
     private const float HorizonScale = 2.5f;
 
     // The fraction of the camera's far plane the scaled skydome may reach. Past it the dome clips
@@ -228,12 +231,12 @@ internal sealed class SkyStage
             return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime) };
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime), Weather = Weather?.Mission };
             WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime) };
+            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime), Weather = Weather?.Mission };
             Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }
@@ -335,12 +338,23 @@ internal sealed class SkyStage
     {
         var zones = builder.HorizonZones();
         var domeZones = WorldBuilder.DomeZonesToBuild(zones, activeZone);
+        // Under a kind's deck the painted sky greys and dims as the flown zone's fog does, so far ground still fades into it.
+        // Shortcut: one dim for every dome, so a zone with darker fog than the flown one's shows an edge under a storm.
+        // Upgrade to a value per dome when a chapter shows one.
+        bool decked = false;
+        if (Weather?.Mission is { Overlaid: { FogGrey: > 0f } or { FogDim: < 1f } } sky)
+        {
+            decked = true;
+            var zone = sky.Zone(activeZone);
+            var climb = sky.DeckClimb ?? (1e8f, 1e9f);
+            RenderingServer.GlobalShaderParameterSet(DeckSkyParam, new Vector4(sky.Overlaid.FogGrey, sky.Overlaid.SkyDim(zone.ClearFog ?? zone.FogColor), climb.Bottom, climb.Top));
+        }
         foreach (var rig in _rigs)
         {
             var anchor = new Node3D { Name = "horizon" };
             foreach (string zoneName in domeZones)
             {
-                var dome = builder.BuildHorizon(zoneName);
+                var dome = builder.BuildHorizon(zoneName, decked);
                 if (dome == null)
                     continue;
                 dome.Name = $"dome_{zoneName}";

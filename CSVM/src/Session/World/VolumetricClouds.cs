@@ -340,6 +340,53 @@ internal sealed partial class VolumetricClouds : Node3D
         SetProcess(enhanced);
     }
 
+    /// <summary>The placed cloud sprites under <paramref name="root"/>, each with its world bounds: the meshes drawn
+    /// with one of <paramref name="scene"/>'s placed cloud materials. None with no scene.</summary>
+    internal static List<(MeshInstance3D Node, Aabb World)> PlacedClouds(Node root, SceneBuilder? scene)
+    {
+        var placed = new List<(MeshInstance3D Node, Aabb World)>();
+        if (scene is not { } builder)
+            return placed;
+        Walk(root);
+        return placed;
+
+        void Walk(Node node)
+        {
+            if (node is MeshInstance3D { Mesh: { } mesh } instance)
+            {
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    if ((instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is { } material && builder.IsPlacedCloudMaterial(material))
+                    {
+                        placed.Add((instance, instance.GlobalTransform * instance.GetAabb()));
+                        break;
+                    }
+                }
+            }
+            foreach (var child in node.GetChildren())
+                Walk(child);
+        }
+    }
+
+    /// <summary><see cref="LayerOf"/>'s <paramref name="layer"/> against the <paramref name="placed"/> cloud sprites. A
+    /// band standing far over them is not where the map's clouds are, so the layer is fitted to them. With none placed
+    /// there is no layer. Fitted is null where the layer stands as given: under a deck, a named layer or a cloudless kind.</summary>
+    internal static (float? Bottom, float? Top, bool? Fitted) FittedLayer((float? Bottom, float? Top) layer, WeatherState? mission,
+        bool hasDeck, IReadOnlyList<(MeshInstance3D Node, Aabb World)> placed)
+    {
+        if (hasDeck || mission?.CloudLayer != null || mission is { Cloudless: true })
+            return (layer.Bottom, layer.Top, null);
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var (_, world) in placed)
+        {
+            lo = Mathf.Min(lo, world.Position.Y);
+            hi = Mathf.Max(hi, world.End.Y);
+        }
+        if (layer.Bottom is { } b && b < hi + SpriteBandMarginM)
+            return (layer.Bottom, layer.Top, null);
+        return placed.Count == 0 ? (null, null, false) : (lo, Thickened(lo, hi), true);
+    }
+
     private static string Pair(string name, float value) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}={value:R}");
 
@@ -1633,30 +1680,7 @@ internal sealed partial class VolumetricClouds : Node3D
     private void CollectPlacedSprites()
     {
         _placedSprites.Clear();
-        if (_scene == null)
-            return;
-        Walk(_worldRoot);
-
-        void Walk(Node node)
-        {
-            if (node is MeshInstance3D instance && instance != _built && IsPlacedCloud(instance))
-                _placedSprites.Add((instance, instance.GlobalTransform * instance.GetAabb()));
-            foreach (var child in node.GetChildren())
-                Walk(child);
-        }
-    }
-
-    private bool IsPlacedCloud(MeshInstance3D instance)
-    {
-        if (instance.Mesh is not { } mesh)
-            return false;
-        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
-        {
-            var material = instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i);
-            if (material != null && _scene!.IsPlacedCloudMaterial(material))
-                return true;
-        }
-        return false;
+        _placedSprites.AddRange(PlacedClouds(_worldRoot, _scene));
     }
 
     private void HideOriginals()
@@ -1786,28 +1810,15 @@ internal sealed partial class VolumetricClouds : Node3D
     // C5's fvols are ground fog banks, not a layer, so its fog field stays drawn (HideOriginals).
     private void FitLayerToSprites()
     {
-        if (_hasDeck || _weather.Mission?.CloudLayer != null || Picked == WeatherState.CloudLook.None)
+        string at = _bottom is { } a ? $"at {a:0} m" : "absent";
+        var (bottom, top, fitted) = FittedLayer((_bottom, _top), _weather.Mission, _hasDeck, _placedSprites);
+        if (fitted is not { } fit)
             return;
-        float lo = float.MaxValue, hi = float.MinValue;
-        foreach (var (_, world) in _placedSprites)
-        {
-            lo = Mathf.Min(lo, world.Position.Y);
-            hi = Mathf.Max(hi, world.End.Y);
-        }
-        float? band = _bottom;
-        if (band is { } b && b < hi + SpriteBandMarginM)
-            return;
-        string at = band is { } a ? $"at {a:0} m" : "absent";
-        if (_placedSprites.Count == 0)
-        {
-            _bottom = _top = null;
+        (_bottom, _top, _fitted) = (bottom, top, fit);
+        if (fit)
+            Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {bottom:0}-{top:0} m");
+        else
             Log.Info("world", $"volumetric clouds: band {at} has no placed cloud under it, no layer drawn");
-            return;
-        }
-        _bottom = lo;
-        _top = Thickened(lo, hi);
-        _fitted = true;
-        Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {lo:0}-{_top:0} m");
     }
 
     // Rewrites the cloud tune's taper and the zone tune's god rays onto the slab's material when a lab

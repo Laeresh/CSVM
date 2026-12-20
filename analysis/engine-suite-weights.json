@@ -771,7 +771,7 @@
     "warhawk-torpedo-run": 0.216,
     "weapon-selector-input": 0.011,
     "weapons-fire": 0.055,
-    "weather-cloud-layer": 0.04,
+    "weather-cloud-layer": 0.9,
     "weather-cockpit-whiteout": 0.043,
     "weather-lightning": 0.5,
     "weather-sandstorm": 0.05,

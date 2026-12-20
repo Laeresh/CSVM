@@ -160,7 +160,10 @@ internal static class CloudShadowSuites
     [Suite("weather-cloud-layer",
         "the committed weather kinds over the plains day sky, over no world: clear leaves the volumetric clouds no layer and "
         + "picks no look, no kind and light keep the sky's own layer under the scattered look, medium keeps both on more "
-        + "cover, and heavy keeps the layer under the deck look")]
+        + "cover, and heavy keeps the layer under the deck look. Where cloud cards draw the cover, over the islands day sky: no kind, "
+        + "clear and light add no puff field and clear alone hides the deck, medium adds a field on a share of its lattice, heavy, "
+        + "rain and storm fill it with darker bases, and the field draws under Original and under Enhanced with Volumetric Clouds "
+        + "off and hides while the slab stands. The sun's flare is hidden from an eye under the deck of heavy, rain and storm alone")]
     internal static void WeatherCloudLayer(TestContext ctx)
     {
         var volumes = Array.Empty<FogVolumeBox>();
@@ -184,6 +187,7 @@ internal static class CloudShadowSuites
         var tune = CloudShadowPattern.Tune.Default;
         ctx.Check(tune.Covered(medium.Cover).Coverage > tune.Coverage && tune.Covered(1f) == tune,
             $"medium's cover {medium.Cover} lifts a tune's coverage {tune.Coverage} to {tune.Covered(medium.Cover).Coverage:0.###}, and light's leaves it");
+        CoverPuffsFollowTheKind(ctx);
     }
 
     [Suite("weather-lightning",
@@ -319,6 +323,66 @@ internal static class CloudShadowSuites
             {
                 node.QueueFree();
             }
+        }
+    }
+
+    // The graphics mode and the Volumetric Clouds word are put back in the finally.
+    private static void CoverPuffsFollowTheKind(TestContext ctx)
+    {
+        var camera = new Camera3D { Name = "cover-eye" };
+        var hud = new Node { Name = "cover-hud" };
+        var sun = new DirectionalLight3D { Name = "cover-sun" };
+        var root = new Node3D { Name = "cover-root" };
+        var owned = new Node[] { camera, hud, sun, root };
+        foreach (var node in owned)
+            ctx.Host.AddChild(node);
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        string wasClouds = VolumetricCloudsSetting.Word;
+        try
+        {
+            var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+            float lastShare = 0f, lastShade = 1f;
+            foreach (string? kind in new[] { null, "clear", "light", "medium", "heavy", "rain", "storm" })
+            {
+                var args = new System.Collections.Generic.List<string> { "--stage=generated:islands,1", "--sky=day" };
+                if (kind != null)
+                    args.Add($"--weather={kind}");
+                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                rig.Build(BiomeSky.Weather("islands", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
+                GraphicsMode.Set(false);
+                VolumetricCloudsSetting.TakeUnsaved(VolumetricCloudsSetting.Off);
+                var puffs = CoverPuffs.Create(root, rig, null, null, hasDeck: false);
+                root.AddChild(puffs);
+                var material = puffs.Field?.MaterialOverride as ShaderMaterial;
+                float share = material?.GetShaderParameter("share").AsSingle() ?? 0f, shade = material?.GetShaderParameter("shade").AsSingle() ?? 1f;
+                bool adds = kind is "medium" or "heavy" or "rain" or "storm", decked = kind is "heavy" or "rain" or "storm";
+                ctx.Check((puffs.Field != null) == adds && rig.HideDeck == (kind == "clear") && share >= lastShare && shade <= lastShade
+                    && (share >= 1f) == decked && (shade < 1f) == decked && (!adds || share > 0f)
+                    && LensFlareRig.UnderDeck(rig.Mission, 0f) == decked && !LensFlareRig.UnderDeck(rig.Mission, 1e5f),
+                    $"{kind ?? "no kind"}: {(puffs.Field == null ? "no puff field" : $"a puff field on share {share:0.##} of its lattice, base shade {shade:0.##}")}, deck {(rig.HideDeck ? "hidden" : "left")}");
+                (lastShare, lastShade) = (share, shade);
+                if (puffs.Field is { } field)
+                {
+                    bool original = field.Visible;
+                    GraphicsMode.Set(true);
+                    puffs.Follow();
+                    bool cards = field.Visible;
+                    VolumetricCloudsSetting.TakeUnsaved(VolumetricCloudsSetting.Half);
+                    puffs.Follow();
+                    ctx.Check(original && cards && !field.Visible,
+                        $"{kind}: the field draws under Original ({original}) and Enhanced with Volumetric Clouds off ({cards}), and not under the slab ({field.Visible})");
+                }
+                root.RemoveChild(puffs);
+                puffs.Free();
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(wasEnhanced);
+            VolumetricCloudsSetting.TakeUnsaved(wasClouds);
+            FogViewTable.Clear();
+            foreach (var node in owned)
+                node.QueueFree();
         }
     }
 }
