@@ -29,6 +29,9 @@ internal sealed partial class VolumetricClouds : Node3D
     private const string DeckLook = ";deck_cover=0.92;deck_gaps=0.35";
     // A weather kind's deck over its look: closed, with no rift.
     private const string KindDeckLook = ";deck_cover=1;deck_gaps=0";
+    // TUNE: a storm kind's deck over the storm preset. A dark underside whose thick parts stand darker, under broader,
+    // softer heads the sun lights harder. A mission's own rain keeps the preset as it is.
+    private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1";
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -468,6 +471,10 @@ internal sealed partial class VolumetricClouds : Node3D
             vec4 m = vec4(pc_colour(trace.xy, eye), trace.z);
             if (point_lights > 0 && csky_light_count > 0 && span.y >= 0.0) {
                 m.rgb += pc_point_glow(eye, dir, span.x, min(span.y, scene));
+            }
+            // A lightning flash, here per pixel for the point lights' reason.
+            if (csky_flash.w > 0.0 && span.y >= 0.0) {
+                m.rgb += csky_pc_flash_glow(eye, dir, span, trace.xyz);
             }
             float t0 = 0.0;
             if (span.y >= 0.0) {
@@ -1250,7 +1257,7 @@ internal sealed partial class VolumetricClouds : Node3D
         material.SetShaderParameter("shape_tex", CloudNoise.Shape);
         material.SetShaderParameter("detail_tex", CloudNoise.Detail);
         var kind = KindDeck;
-        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook : _hasDeck ? DeckLook : string.Empty);
+        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook + (Storm ? KindStormLook : string.Empty) : _hasDeck ? DeckLook : string.Empty);
         ApplySet(preset, material);
         // A kind's record scales the preset's deck density.
         if (kind != null)

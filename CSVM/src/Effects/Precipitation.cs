@@ -20,7 +20,7 @@ public sealed partial class Precipitation : Node3D
     private const float SnowBoxHalf = 30f;   // … and snow
     private const int PoolPerParticle = 40;  // MultiMesh instances per data PARTICLE (density)
     private const int DefaultParticles = 100; // SNOW carries no PARTICLES → use this (= rain's)
-    private const int MinCount = 800, MaxCount = 5000;
+    private const int MinCount = 800, MaxCount = 10000; // the original's rain and snow are 4000; a storm's overlay rain is more
     private const float FallScale = 5f;      // fall speed (m/s) = GRAVITY × this (rain 3→15, snow 1→5)
     private const float WindScale = 1f;      // horizontal drift (m/s) = WIND_VEL × this
     private const float FlakeSize = 0.32f;   // snow quad side (m; ×0.7–1.3 per-instance in-shader)
@@ -107,6 +107,9 @@ public sealed partial class Precipitation : Node3D
         }
         """;
 
+    // The unlit tint, which a field lit by the fog trades for the view's fog colour times its gain (CodeFor).
+    private const string UnlitTint = "ALBEDO = tint;";
+
     // A flat flake copies the camera's axes, which under a headset are the head's, so it would pivot
     // as the head turns. The stereo text faces each flake toward the eye instead.
     private const string FlatFlake = "offset = (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * sz;";
@@ -119,17 +122,17 @@ public sealed partial class Precipitation : Node3D
     /// <see cref="Display.HeadLockedQuads.RainOverSlabPriority"/> while the volumetric clouds stand. A field takes a change on its next frame.</summary>
     internal static int DrawPriority { get; set; }
 
-    /// <summary>Builds the field for a mission's precipitation, or null if there is none.
-    /// <paramref name="cloudBottom"/>/<paramref name="cloudTop"/> are the <c>CLOUD_COVER</c>
-    /// band (metres): the precipitation only shows *below* it (it falls from the cloud base,
-    /// none above the overcast). Pass an empty band (top ≤ bottom) to disable that gating.
-    /// Self-animating once added to the tree, no per-frame driving needed.</summary>
-    public static Precipitation? Create(WeatherState.PrecipData? precip, float cloudBottom, float cloudTop)
+    /// <summary>Builds the field for a mission's precipitation, or null if there is none. It shows only below the
+    /// <c>CLOUD_COVER</c> band <paramref name="cloudBottom"/> to <paramref name="cloudTop"/> (metres), and an empty band
+    /// (top ≤ bottom) disables that gating. Self-animating once added to the tree.
+    /// A <paramref name="fogLight"/> above 0 is a weather kind's rain: the view's fog colour times it colours the field
+    /// in place of the unlit <c>COLOR</c>.</summary>
+    public static Precipitation? Create(WeatherState.PrecipData? precip, float cloudBottom, float cloudTop, float fogLight = 0f)
     {
         if (precip is not { } p)
             return null;
         var field = new Precipitation();
-        field.Init(p, cloudBottom, cloudTop);
+        field.Init(p, cloudBottom, cloudTop, fogLight);
         return field;
     }
 
@@ -142,12 +145,20 @@ public sealed partial class Precipitation : Node3D
     }
 
     /// <summary>The shader text: the flat one, or under <paramref name="stereo"/> the same text with
-    /// each flake posed by <see cref="Mech3.StereoFacing"/>'s basis toward the eye.</summary>
-    internal static string CodeFor(bool stereo) => !stereo ? ShaderCode : ShaderCode
-        .Replace("#include \"res://shaders/csky_time.gdshaderinc\"",
-            "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.StereoFacing.Include)
-        .Replace(FlatFlake, "mat3 face = csky_facade_spherical(center, CAMERA_POSITION_WORLD);\n"
-            + "        offset = (face[0] * VERTEX.x + face[1] * VERTEX.y) * sz;");
+    /// each flake posed by <see cref="Mech3.StereoFacing"/>'s basis toward the eye.
+    /// Under <paramref name="fogLit"/> the view's fog colour times <c>fog_light</c> colours the field, so a lightning flash lifts it.
+    /// ⚠ The text with both off is a mission's own field's, which must draw as it always did.</summary>
+    internal static string CodeFor(bool stereo, bool fogLit = false)
+    {
+        string code = !stereo ? ShaderCode : ShaderCode
+            .Replace("#include \"res://shaders/csky_time.gdshaderinc\"",
+                "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.StereoFacing.Include)
+            .Replace(FlatFlake, "mat3 face = csky_facade_spherical(center, CAMERA_POSITION_WORLD);\n"
+                + "        offset = (face[0] * VERTEX.x + face[1] * VERTEX.y) * sz;");
+        return !fogLit ? code : code
+            .Replace("uniform vec3 tint = vec3(0.5);", Mech3.SceneBuilder.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
+            .Replace(UnlitTint, "ALBEDO = min(csky_fog_color_at(CAMERA_POSITION_WORLD) * fog_light, vec3(1.0));");
+    }
 
     // A soft round dot (white RGB, radial-falloff alpha): the snow flake.
     private static ImageTexture MakeFlakeTexture()
@@ -182,7 +193,7 @@ public sealed partial class Precipitation : Node3D
         return TextureUpload.Create(img);
     }
 
-    private void Init(WeatherState.PrecipData p, float cloudBottom, float cloudTop)
+    private void Init(WeatherState.PrecipData p, float cloudBottom, float cloudTop, float fogLight)
     {
         Name = "precipitation";
         bool rain = p.Kind == WeatherState.PrecipKind.Rain;
@@ -203,12 +214,14 @@ public sealed partial class Precipitation : Node3D
         var tint = p.Color.SrgbToLinear();
         float peakAlpha = p.AlphaGradient.X * OpacityTune;
 
-        string code = CodeFor(Mech3.StereoFacing.Live);
+        string code = CodeFor(Mech3.StereoFacing.Live, fogLight > 0f);
         ShaderCensus.Note(code);
         _priority = DrawPriority;
         var mat = _material = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = _priority };
         mat.SetShaderParameter("sprite", rain ? MakeStreakTexture() : MakeFlakeTexture());
         mat.SetShaderParameter("tint", new Vector3(tint.R, tint.G, tint.B));
+        if (fogLight > 0f)
+            mat.SetShaderParameter("fog_light", fogLight);
         mat.SetShaderParameter("box_half", new Vector3(boxHalf, boxHalf, boxHalf));
         mat.SetShaderParameter("fall_vel", fallVel);
         mat.SetShaderParameter("peak_alpha", peakAlpha);
@@ -252,6 +265,6 @@ public sealed partial class Precipitation : Node3D
             // custom AABB to never be frustum-culled. One draw call, always drawn: correct here.
             CustomAabb = new Aabb(new Vector3(-40000f, -40000f, -40000f), new Vector3(80000f, 80000f, 80000f)),
         });
-        Log.Info("world", $"precipitation: {p.Kind.ToString().ToLowerInvariant()}, {count} particles, fall {fallSpeed:0.0} m/s, tint {p.Color.R * 255:0}/{p.Color.G * 255:0}/{p.Color.B * 255:0}, alpha {peakAlpha:0.00}");
+        Log.Info("world", $"precipitation: {p.Kind.ToString().ToLowerInvariant()}, {count} particles, fall {fallSpeed:0.0} m/s, tint {(fogLight > 0f ? Log.Format($"the fog x{fogLight:0.##}") : Log.Format($"{p.Color.R * 255:0}/{p.Color.G * 255:0}/{p.Color.B * 255:0}"))}, alpha {peakAlpha:0.00}");
     }
 }

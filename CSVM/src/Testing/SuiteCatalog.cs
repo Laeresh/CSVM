@@ -219,6 +219,7 @@ public static class SuiteCatalog
         "weapons-fire",
         "weather-cloud-layer",
         "weather-cockpit-whiteout",
+        "weather-lightning",
         "wind-streaks",
         "world-lights-enhanced-budget",
         "world-lights-nearest-viewer",

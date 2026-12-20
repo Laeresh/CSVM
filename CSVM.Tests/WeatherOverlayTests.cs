@@ -17,6 +17,9 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class WeatherOverlayTests
 {
+    // The shaders' night cut on a fog colour's linear luminance (csky_night_fog).
+    private const float ShaderNightCut = 0.0508f;
+
     /// <summary>The committed table holds every kind but as authored, and light cloud's record is the empty one.</summary>
     [Fact]
     public void TheTableHoldsEveryKindAndLightChangesNothing()
@@ -73,27 +76,66 @@ public class WeatherOverlayTests
             Assert.Equal((b.FogNear * o.FogRange, b.FogFar * o.FogRange, b.FogLow * o.FogAltitude, b.FogHigh * o.FogAltitude), (a.FogNear, a.FogFar, a.FogLow, a.FogHigh));
             Assert.Equal((b.SunDiffuse * o.Sun, b.SunAmbient * o.Ambient), (a.SunDiffuse, a.SunAmbient));
             Assert.Equal(b.SunColorDiffuse * o.Tint, a.SunColorDiffuse);
-            Assert.Equal((b.SunOrientation, b.FogColor), (a.SunOrientation, a.FogColor));
+            Assert.Equal((b.SunOrientation, o.Clouded(b.FogColor)), (a.SunOrientation, a.FogColor));
             Assert.True(a.WorldLight <= b.WorldLight);
             Assert.Equal((before.WindStatic * o.Wind, before.WindRandomMaxSpeed * o.Wind), (after.WindStatic, after.WindRandomMaxSpeed));
             Assert.Same(o, after.Overlaid);
         }
     }
 
-    /// <summary>A storm by day stays day under a chapter zone's fog-colour rule and the shaders' own test. A night zone
-    /// stays night. A sandstorm's dust colours a day zone only.</summary>
+    /// <summary>A deck's fog over every biome sky, every zone. A day sky's stays day with room to spare under the fog-colour
+    /// rule and the shaders' own test, and is greyer and no brighter. A night sky's stays night and gets no brighter.
+    /// A sandstorm's dust colours a day zone only.</summary>
     [Fact]
     public void ADimmingKindNeverMovesNight()
     {
         foreach (var kind in new[] { Kind.Heavy, Kind.Rain, Kind.Storm })
         {
-            var day = Sky("islands", "day");
-            day.ApplyOverlay(kind, Of(kind), null);
-            Assert.False(WeatherRig.IsNightZone(day.Zone("zone1")));
-            Assert.True(ShaderLuminance(day.Zone("zone1").FogColor) >= 0.0508f);
-            var night = Sky("islands", "night");
-            night.ApplyOverlay(kind, Of(kind), null);
-            Assert.True(WeatherRig.IsNightZone(night.Zone("zone1")));
+            var o = Of(kind);
+            Assert.True(o.FogGrey > 0f && o.FogDim < 1f);
+            foreach (var (biome, state) in BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States.Select(s => (b, s.Name))))
+            {
+                var (own, laid) = (Sky(biome, state), Sky(biome, state));
+                laid.ApplyOverlay(kind, o, null);
+                foreach (string zone in own.ZoneNames)
+                {
+                    var (before, after) = (own.Zone(zone), laid.Zone(zone));
+                    float was = WeatherState.Overlay.Luminance(before.FogColor), now = WeatherState.Overlay.Luminance(after.FogColor);
+                    Assert.Equal(WeatherRig.IsNightZone(before with { Night = null }), WeatherRig.IsNightZone(after with { Night = null }));
+                    Assert.Equal(ShaderLuminance(before.FogColor) < ShaderNightCut, ShaderLuminance(after.FogColor) < ShaderNightCut);
+                    Assert.True(now <= was + 0.001f);
+                    Assert.Equal(before.FogColor, after.ClearFog);
+                    if (WeatherRig.IsNightZone(before with { Night = null }))
+                        continue;
+                    // A day fog keeps a luminance of 0.35 against the rule's 0.25, and 1.9 times the shaders' linear cut.
+                    Assert.True(now >= WeatherState.Overlay.DayFloor - 0.001f && WeatherState.Overlay.DayFloor >= 0.35f);
+                    Assert.True(ShaderLuminance(after.FogColor) >= ShaderNightCut * 1.9f);
+                    Assert.True(Chroma(after.FogColor) < Chroma(before.FogColor) || Chroma(before.FogColor) == 0f);
+                }
+            }
+        }
+
+        // No grey flips under any deck, whatever its luminance: the cut stands between the same two greys.
+        foreach (var kind in new[] { Kind.Heavy, Kind.Rain, Kind.Storm })
+        {
+            for (int i = 0; i <= 255; i++)
+            {
+                var grey = new WeatherState.ZoneWeather { FogColor = new Color(i / 255f, i / 255f, i / 255f) };
+                var under = grey with { FogColor = Of(kind).Clouded(grey.FogColor) };
+                Assert.Equal(WeatherRig.IsNightZone(grey), WeatherRig.IsNightZone(under));
+                Assert.Equal(ShaderLuminance(grey.FogColor) < ShaderNightCut, ShaderLuminance(under.FogColor) < ShaderNightCut);
+            }
+        }
+
+        // Clear, light and medium cloud carry no fog key: every zone's fog colour is the sky's own.
+        foreach (var kind in new[] { Kind.Clear, Kind.Light, Kind.Medium })
+        {
+            var (own, laid) = (Sky("islands", "dusk"), Sky("islands", "dusk"));
+            laid.ApplyOverlay(kind, Of(kind), null);
+            Assert.Equal(own.ZoneNames.Select(z => own.Zone(z).FogColor), laid.ZoneNames.Select(z => laid.Zone(z).FogColor));
+            Assert.All(laid.ZoneNames, z => Assert.Null(laid.Zone(z).ClearFog));
+            Assert.Equal((own.Zenith, (Color?)null), (laid.Zenith, laid.ClearZenith));
+            Assert.Equal(0f, Of(kind).RainLight);
         }
 
         var dust = new Color(176 / 255f, 150 / 255f, 112 / 255f);
@@ -179,10 +221,12 @@ public class WeatherOverlayTests
         var storm = Sky("appalachia", "night");
         storm.ApplyOverlay(Kind.Storm, Of(Kind.Storm), null);
         var r = rain.Precip!.Value;
-        Assert.Equal((WeatherState.PrecipKind.Rain, 128f / 255f, 0f, 0.8f, 3f, new Vector2(0.5f, 0f)), (r.Kind, r.Color.R, r.WindDir, r.WindVel, r.Gravity, r.AlphaGradient));
+        Assert.Equal((WeatherState.PrecipKind.Rain, 128f / 255f, 0f, 0.8f * Of(Kind.Rain).Wind, 3f, new Vector2(0.5f, 0f)), (r.Kind, r.Color.R, r.WindDir, r.WindVel, r.Gravity, r.AlphaGradient));
         Assert.Equal((int)MathF.Round(100 * Of(Kind.Rain).Rain), r.Particles);
-        Assert.Equal(100, storm.Precip!.Value.Particles);
-        Assert.True(r.Particles < storm.Precip!.Value.Particles);
+        Assert.Equal((int)MathF.Round(100 * Of(Kind.Storm).Rain), storm.Precip!.Value.Particles);
+        // A storm's rain is at least three times a rain's and slants further on its stronger wind.
+        Assert.True(r.Particles * 3 <= storm.Precip!.Value.Particles);
+        Assert.True(r.WindVel < storm.Precip!.Value.WindVel);
         Assert.Equal(rain.CloudLayer, rain.PrecipBand);
         Assert.Equal(rain.CloudLayer!.Value.Top, rain.RainCeiling);
         Assert.Equal(storm.CloudLayer!.Value.Top, storm.RainCeiling);
@@ -202,11 +246,31 @@ public class WeatherOverlayTests
         Assert.Equal((before.CloudBottom, before.CloudTop), after.PrecipBand);
     }
 
+    /// <summary>Only a storm names a flash rate, and only rain a kind lays takes the zone's light on its streaks.</summary>
+    [Fact]
+    public void OnlyAStormFlashesAndOnlyLaidRainIsLit()
+    {
+        var table = WeatherState.Overlay.Parse(TableText());
+        Assert.Equal(new[] { Kind.Storm }, table.Where(t => t.Value.Lightning > 0f).Select(t => t.Key));
+        Assert.Equal(new[] { Kind.Rain, Kind.Storm }, table.Where(t => t.Value.RainLight > 0f).Select(t => t.Key).Order());
+        Assert.Equal(0f, WeatherState.Overlay.Identity.RainLight);
+    }
+
+    /// <summary>A fog grey or dim outside 0 to 1 fails the read.</summary>
+    [Theory]
+    [InlineData("\"fog_grey\": 1.5")]
+    [InlineData("\"fog_dim\": 0")]
+    [InlineData("\"fog_dim\": 1.2")]
+    public void AFogKeyOutOfRangeFails(string key) =>
+        Assert.Throws<JsonException>(() => WeatherState.Overlay.Parse(TableText().Replace("\"clear\": {", "\"clear\": { " + key + ",", StringComparison.Ordinal)));
+
     private static string TableText() => File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "weather_kinds.json"));
 
     private static WeatherState.Overlay Of(Kind kind) => WeatherState.Overlay.Parse(TableText())[kind];
 
     private static WeatherState Sky(string biome, string state) => WeatherState.Load(BiomeSky.Weather(biome, state))!;
+
+    private static float Chroma(Color c) => MathF.Max(c.R, MathF.Max(c.G, c.B)) - MathF.Min(c.R, MathF.Min(c.G, c.B));
 
     private static float ShaderLuminance(Color srgb)
     {

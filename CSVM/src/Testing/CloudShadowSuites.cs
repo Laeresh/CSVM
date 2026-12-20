@@ -101,4 +101,118 @@ internal static class CloudShadowSuites
         ctx.Check(tune.Covered(medium.Cover).Coverage > tune.Coverage && tune.Covered(1f) == tune,
             $"medium's cover {medium.Cover} lifts a tune's coverage {tune.Coverage} to {tune.Covered(medium.Cover).Coverage:0.###}, and light's leaves it");
     }
+
+    [Suite("weather-lightning",
+        "a storm over the islands sky, over no world: the rig holds a lightning off its own stream, and a rain sky and an unnamed one "
+        + "hold none and draw nothing from that stream or the wind's. Two minutes of frames raise Flashed once per flash with the flash "
+        + "the lightning holds, and a rewound stream repeats their times. A flash lifts the written fog colour and the frame after it "
+        + "puts the zone's own back. At night the lifted fog stays under the shaders' night cut. An eye over the deck gets the sky's own fog colour")]
+    internal static void WeatherLightning(TestContext ctx)
+    {
+        const int Frames = 7200;
+        var savedClock = GameClock.Current;
+        var camera = new Camera3D { Name = "lightning-eye", Position = new Vector3(0f, 300f, 0f) };
+        var hud = new Node { Name = "lightning-hud" };
+        var sun = new DirectionalLight3D { Name = "lightning-sun" };
+        var root = new Node3D { Name = "lightning-root" };
+        var owned = new Node[] { camera, hud, sun, root };
+        foreach (var node in owned)
+        {
+            ctx.Host.AddChild(node);
+        }
+        try
+        {
+            var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
+            var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+            WeatherRig Fly(string sky, string? kind)
+            {
+                Rng.Rewind();
+                var args = new System.Collections.Generic.List<string> { "--stage=generated:islands,1", $"--sky={sky}" };
+                if (kind != null)
+                    args.Add($"--weather={kind}");
+                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                rig.Build(BiomeSky.Weather("islands", sky), rigs, Array.Empty<HorizonZone>(), _ => { });
+                return rig;
+            }
+
+            static float Luminance(Vector3 linear) => linear.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+
+            // A flown minute: every flash raised, and the brightest fog colour written.
+            (System.Collections.Generic.List<Lightning.Flash> Flashes, float Peak, bool Restored) Run(WeatherRig rig)
+            {
+                var flashes = new System.Collections.Generic.List<Lightning.Flash>();
+                bool held = true;
+                rig.Flashed += flash =>
+                {
+                    held &= rig.Lightning?.Last == flash;
+                    flashes.Add(flash);
+                };
+                float peak = 0f;
+                bool restored = true;
+                for (int i = 0; i < Frames; i++)
+                {
+                    clock.BeginFrame(GameClock.FixedDt);
+                    rig.Tick(rigs);
+                    peak = MathF.Max(peak, rig.LitFogColor is { } lit ? Luminance(lit) : 0f);
+                    restored &= rig.Lightning!.Intensity > 0f == (rig.LitFogColor != null);
+                }
+                ctx.Check(held, $"each flash raised is the one the lightning holds as its last");
+                return (flashes, peak, restored);
+            }
+
+            Rng.Rewind();
+            int freshFlash = Rng.NewIntSeed(Rng.Lightning);
+            Rng.Rewind();
+            foreach (string? kind in new[] { null, "rain" })
+            {
+                var calm = Fly("day", kind);
+                int wind = Rng.NewIntSeed(Rng.Wind);
+                ctx.Check(calm.Lightning == null && Rng.NewIntSeed(Rng.Lightning) == freshFlash,
+                    $"{kind ?? "no kind"}: no lightning, and the lightning stream is where a rewind leaves it");
+                var stormy = Fly("day", "storm");
+                ctx.Check(stormy.Lightning != null && Rng.NewIntSeed(Rng.Wind) == wind,
+                    $"a storm after {kind ?? "no kind"}: a lightning, and the wind's stream is where that sky left it");
+            }
+
+            var day = Fly("day", "storm");
+            float rest = Luminance(day.FogGlobals.ColorLinear);
+            var (flashes, peak, restored) = Run(day);
+            float rate = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Storm).Lightning;
+            ctx.Check(flashes.Count >= rate && flashes.Count <= rate * 3f,
+                $"two minutes of a storm at {rate} a minute raise {flashes.Count} flashes, the first at {(flashes.Count > 0 ? flashes[0].Time : -1f):0.00} s");
+            ctx.Check(peak > rest * 1.1f && peak < 1f && restored,
+                $"by day a flash lifts the fog's luminance from {rest:0.000} to at most {peak:0.000}, and only while it is lit");
+            var again = Run(Fly("day", "storm")).Flashes;
+            ctx.Check(flashes.Count > 0 && System.Linq.Enumerable.SequenceEqual(flashes, again), $"a rewound stream repeats the {again.Count} flashes");
+
+            var night = Fly("night", "storm");
+            float dark = Luminance(night.FogGlobals.ColorLinear);
+            var lifted = Run(night);
+            ctx.Check(lifted.Peak > dark && lifted.Peak < 0.0508f && lifted.Restored,
+                $"at night a flash lifts the fog's luminance from {dark:0.0000} to at most {lifted.Peak:0.0000}, under the shaders' night cut 0.0508");
+
+            // Over the deck: the sky's own fog colour, which the unnamed sky wears.
+            var own = Fly("day", null).FogGlobals.ColorLinear;
+            var over = Fly("day", "heavy");
+            camera.Position = new Vector3(0f, 9000f, 0f);
+            clock.BeginFrame(GameClock.FixedDt);
+            over.Tick(rigs);
+            ctx.Check(over.Lightning == null && over.LitFogColor is { } clear && clear.IsEqualApprox(own),
+                $"over a heavy deck the fog colour written is the sky's own {own}, got {over.LitFogColor}");
+            camera.Position = new Vector3(0f, 300f, 0f);
+            clock.BeginFrame(GameClock.FixedDt);
+            over.Tick(rigs);
+            ctx.Check(over.LitFogColor == null, $"and under it again the zone's grey stands");
+        }
+        finally
+        {
+            GameClock.Current = savedClock;
+            RenderingServer.GlobalShaderParameterSet(WeatherRig.FlashParam, Vector4.Zero);
+            FogViewTable.Clear();
+            foreach (var node in owned)
+            {
+                node.QueueFree();
+            }
+        }
+    }
 }

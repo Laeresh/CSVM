@@ -264,7 +264,8 @@ the data→look scale factors (fall m/s, particle count, box size, streak length
 `TUNE` there.
 
 A weather kind with a `rain` amount (`CSVM/data/weather_kinds.json`) laid over a sky that authors
-no block synthesises this RAIN block with the values above and `PARTICLES` = 100 × the amount, so a
-storm's amount of 1 is the original's field. On a biome it fades out through the `CLOUD_LAYER` band
+no block synthesises this RAIN block with the values above, `PARTICLES` = 100 × the amount (so an
+amount of 1 is the original's field) and `WIND_VEL` times the record's `wind`. Its streaks take the
+view's fog colour times the record's `rain_light` in place of the unlit `COLOR`. On a biome it fades out through the `CLOUD_LAYER` band
 instead of `CLOUD_COVER`, which a biome sky does not author; without that band the field would fall
 at every altitude.

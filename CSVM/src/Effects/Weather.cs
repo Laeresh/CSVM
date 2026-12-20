@@ -98,6 +98,9 @@ public sealed class WeatherState
     /// <summary>The sky's colour overhead on a biome's own dome (<c>BiomeSky</c>), under <see cref="ZenithKey"/>. Null in a shipped weather.json.</summary>
     public Color? Zenith { get; private set; }
 
+    /// <summary><see cref="Zenith"/> as the file authors it, where a weather kind's cloud greyed it. Null where none did.</summary>
+    public Color? ClearZenith { get; private set; }
+
     /// <summary>A biome's valley mist under <see cref="ValleyMistKey"/>, metres. X is its top over the river, Y the depth
     /// it thins over below that top. Z is the sight distance inside it, W how far the top wanders. Null in a shipped weather.json.</summary>
     public Vector4? ValleyMist { get; private set; }
@@ -176,6 +179,18 @@ public sealed class WeatherState
 
     /// <summary>Whether the weather kind laid over this sky clears it of every cloud and cloud shadow.</summary>
     public bool Cloudless => Overlaid.Cover <= 0f;
+
+    /// <summary>The altitudes an eye climbs out from under the kind's deck through, metres: the layer's floor and two
+    /// fifths of the way up it. Below, the fog and the dome wear the deck's grey (<see cref="Overlay.Clouded"/>). Above, the
+    /// sky's own colours. Null with no deck laid or no layer named.</summary>
+    public (float Bottom, float Top)? DeckClimb
+    {
+        get
+        {
+            var layer = CloudLayer ?? (HasCloudBand ? (CloudBottom, CloudTop) : ((float Bottom, float Top)?)null);
+            return Overlaid.Deck > 0f && layer is var (bottom, top) ? (bottom, bottom + ((top - bottom) * 0.4f)) : null;
+        }
+    }
 
     /// <summary>The zones this mission's weather.json actually defines, lowercased and in file
     /// order ("zone1", "zone2", or "zone1", "zone3" in C5). The <c>SW_*</c> software-renderer
@@ -338,7 +353,8 @@ public sealed class WeatherState
 
     /// <summary>Lays <paramref name="overlay"/>, <paramref name="kind"/>'s record, over every zone and the wind: the fog
     /// range and altitude band, the sun, the ambient and the wind multiply. A day zone under a dust record takes
-    /// <paramref name="dust"/> as its fog colour. ⚠ Do not darken a day zone's fog colour here; dark fog reads as night.</summary>
+    /// <paramref name="dust"/> as its fog colour. The fog and zenith colours grey and dim by <see cref="Overlay.Clouded"/>.
+    /// ⚠ Darken a fog colour through that alone: dark fog reads as night, and its floor keeps a day zone day.</summary>
     public void ApplyOverlay(BiomeProfile.WeatherKind kind, Overlay overlay, Color? dust)
     {
         ArgumentNullException.ThrowIfNull(overlay);
@@ -349,9 +365,12 @@ public sealed class WeatherState
         // A file that authors its own precipitation keeps it: one field only.
         if (overlay.Rain > 0f && Precip == null)
         {
-            Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain) };
+            // The fall drifts with the kind's wind, so a storm's rain slants.
+            Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain), WindVel = OriginalRain.WindVel * overlay.Wind };
             RainLaid = true;
         }
+        if (Zenith is { } zenith && overlay.Clouded(zenith) is var greyed && greyed != zenith)
+            (Zenith, ClearZenith) = (greyed, zenith);
         foreach (var name in new List<string>(_zones.Keys))
         {
             var z = _zones[name];
@@ -359,9 +378,11 @@ public sealed class WeatherState
             // The original's world light follows the same pair, so the faithful path dims by the same share.
             float before = z.SunAmbient + (z.SunDiffuse * SunIncidence);
             float light = before > 0f ? z.WorldLight * (ambient + (sun * SunIncidence)) / before : z.WorldLight;
+            var fog = overlay.Dust && dust is { } d && z.Night != true ? d : overlay.Clouded(z.FogColor);
             _zones[name] = z with
             {
-                FogColor = overlay.Dust && dust is { } d && z.Night != true ? d : z.FogColor,
+                FogColor = fog,
+                ClearFog = overlay.Dust || fog == z.FogColor ? null : z.FogColor,
                 FogNear = z.FogNear * overlay.FogRange,
                 FogFar = z.FogFar * overlay.FogRange,
                 FogLow = z.FogLow * overlay.FogAltitude,
@@ -616,10 +637,10 @@ public sealed class WeatherState
     /// <summary>One zone's fog, world light, uncollapsed SUNLIGHT pair, colours and sun bearing, which the
     /// original's zone-apply writes together (docs/formats/weather.md). <see cref="SunOrientation"/> is
     /// a <see cref="DirectionalLight3D"/> <c>Rotation</c> in radians. ⚠ It is the shading direction,
-    /// not the <c>sun</c> billboard's position. <see cref="SunBicolored"/> is <c>SUNLIGHT_BICOLORED</c>
-    /// (docs/org/vertexLighting.md). <see cref="Moonlit"/> is not authored (<see cref="SetMoonlit"/>), nor is
-    /// <see cref="Night"/> (<see cref="SetNight"/>).</summary>
-    public readonly record struct ZoneWeather(Color FogColor, float FogNear, float FogFar, float FogLow, float FogHigh, float ClipFar, float WorldLight, Vector3 SunOrientation, float SunDiffuse, float SunAmbient, Color SunColorDiffuse, Color SunColorAmbient, bool SunBicolored = false, bool Moonlit = false, bool? Night = null);
+    /// not the <c>sun</c> billboard's position. Docs: docs/org/vertexLighting.md on <see cref="SunBicolored"/>.
+    /// Not authored: <see cref="Moonlit"/> (<see cref="SetMoonlit"/>), <see cref="Night"/> (<see cref="SetNight"/>)
+    /// and <see cref="ClearFog"/>, the authored fog colour where a weather kind's cloud greyed <see cref="FogColor"/>.</summary>
+    public readonly record struct ZoneWeather(Color FogColor, float FogNear, float FogFar, float FogLow, float FogHigh, float ClipFar, float WorldLight, Vector3 SunOrientation, float SunDiffuse, float SunAmbient, Color SunColorDiffuse, Color SunColorAmbient, bool SunBicolored = false, bool Moonlit = false, bool? Night = null, Color? ClearFog = null);
 
     /// <summary>The mission's precipitation, from the bare-scalar block at the end of
     /// weather.json. Only some missions carry one; C1/C5 IA1 have none. Consumed by
@@ -638,6 +659,13 @@ public sealed class WeatherState
     {
         /// <summary>The committed table, read through Godot so it reaches the pck in an exported build.</summary>
         public const string DefaultPath = "res://data/weather_kinds.json";
+
+        /// <summary>The lowest luminance (sRGB) <see cref="Clouded"/> dims a brighter colour to. The night tests cut at
+        /// 0.25 (<c>WeatherRig.IsNightZone</c>) and at a linear 0.0508 (<c>csky_night_fog</c>), which a grey of 0.25 gives.</summary>
+        public const float DayFloor = 0.35f;
+
+        // The night tests' cut, WeatherRig's NightFogLuminance. A colour from here up to the floor is greyed and not dimmed.
+        private const float NightLuminance = 0.25f;
 
         private static readonly JsonSerializerOptions Json = new()
         {
@@ -679,6 +707,16 @@ public sealed class WeatherState
         /// <summary>Lightning flashes a minute, 0 for none.</summary>
         public float Lightning { get; init; }
 
+        /// <summary>The share of the fog and zenith colours greyed under the kind's cloud, 0 to 1 (<see cref="Clouded"/>).</summary>
+        public float FogGrey { get; init; }
+
+        /// <summary>A factor on the fog and zenith colours' brightness under the kind's cloud, at most 1 (<see cref="Clouded"/>).</summary>
+        public float FogDim { get; init; } = 1f;
+
+        /// <summary>The overlay rain's streak colour as a multiple of the fog colour, so the fall takes the zone's light.
+        /// 0 keeps the original's unlit grey. A mission's own rain never reads it.</summary>
+        public float RainLight { get; init; }
+
         /// <summary>Blowing grit, 0 for none, 1 for a sandstorm's.</summary>
         public float Grit { get; init; }
 
@@ -693,7 +731,11 @@ public sealed class WeatherState
 
         /// <summary>Whether laying this record changes nothing.</summary>
         public bool IsIdentity => Cover == 1f && Deck == 0f && FogRange == 1f && FogAltitude == 1f && Sun == 1f && Ambient == 1f && Wind == 1f
-            && Rain == 0f && Lightning == 0f && Grit == 0f && !Dust && SunTint.All(c => c == 1f);
+            && Rain == 0f && Lightning == 0f && Grit == 0f && !Dust && SunTint.All(c => c == 1f)
+            && FogGrey == 0f && FogDim == 1f && RainLight == 0f;
+
+        /// <summary>The luminance of an sRGB colour as the night tests weigh it.</summary>
+        public static float Luminance(Color srgb) => (0.2126f * srgb.R) + (0.7152f * srgb.G) + (0.0722f * srgb.B);
 
         /// <summary>The committed table's record of <paramref name="kind"/>, read once; <see cref="Identity"/> for as authored.</summary>
         public static Overlay Of(BiomeProfile.WeatherKind kind)
@@ -712,8 +754,11 @@ public sealed class WeatherState
             var table = new Dictionary<BiomeProfile.WeatherKind, Overlay>();
             foreach (var (name, record) in doc)
             {
-                if (BiomeProfile.KindNamed(name) is not { } kind || kind == BiomeProfile.WeatherKind.Authored || record.SunTint.Count != 3)
-                    throw new JsonException($"weather kinds: '{name}' is not a kind of weather with a sun tint of three");
+                if (BiomeProfile.KindNamed(name) is not { } kind || kind == BiomeProfile.WeatherKind.Authored || record.SunTint.Count != 3
+                    || record.FogGrey is < 0f or > 1f || record.FogDim is <= 0f or > 1f)
+                {
+                    throw new JsonException($"weather kinds: '{name}' is not a kind of weather with a sun tint of three, a fog grey from 0 to 1 and a fog dim over 0 up to 1");
+                }
                 table[kind] = record;
             }
             if (Enum.GetValues<BiomeProfile.WeatherKind>().Any(k => k != BiomeProfile.WeatherKind.Authored && !table.ContainsKey(k))
@@ -722,6 +767,19 @@ public sealed class WeatherState
                 throw new JsonException("weather kinds: every kind but authored has a record, and light cloud's changes nothing");
             }
             return table;
+        }
+
+        /// <summary><paramref name="colour"/> (sRGB) under this kind's cloud: greyed by <see cref="FogGrey"/> toward its own
+        /// luminance, then dimmed by <see cref="FogDim"/>. A day colour is dimmed no lower than <see cref="DayFloor"/>,
+        /// so a day fog stays day. No colour gets brighter, so a night fog stays night. Alpha is kept.</summary>
+        public Color Clouded(Color colour)
+        {
+            if (FogGrey == 0f && FogDim == 1f)
+                return colour;
+            float lum = Luminance(colour);
+            float dim = lum >= NightLuminance ? MathF.Max(FogDim, MathF.Min(DayFloor / lum, 1f)) : FogDim;
+            var grey = colour.Lerp(new Color(lum, lum, lum), FogGrey);
+            return new Color(grey.R * dim, grey.G * dim, grey.B * dim, colour.A);
         }
     }
 }

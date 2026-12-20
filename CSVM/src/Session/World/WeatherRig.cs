@@ -58,6 +58,9 @@ public sealed class WeatherRig
     /// clumps) multiplies its albedo by: <see cref="VegetationLightOf"/> of the primary view's zone.</summary>
     public const string VegetationLightParam = "csky_vegetation_light";
 
+    /// <summary>The shader global a lightning flash is drawn from (shaders/csky_atmosphere.gdshaderinc). Zero draws none.</summary>
+    public const string FlashParam = "csky_flash";
+
     /// <summary>The global (ambient, diffuse) pair the unshaded vegetation splits its light by. Enhanced writes
     /// <see cref="VegetationSunOf"/> of the primary view's zone, Original the authored pair.</summary>
     public const string VegetationSunParam = "csky_vegetation_sun";
@@ -115,6 +118,24 @@ public sealed class WeatherRig
     // to live in. The faithful path keeps the authored ranges exactly, per the prohibition in
     // ZoneFog.
     private const float EnhancedFogRangeScale = 2f;
+
+    // TUNE: a lightning flash at full strength beside the eye, which is also each one's cap (Lightning.PeakCap). The fog
+    // colour takes this share of the flash's colour, linear. The Enhanced ground takes this share times its albedo.
+    // The Original world light and aircraft ambient rise by this much, never past fullbright.
+    private const float FlashFogGain = 0.3f;
+    private const float FlashGroundGain = 0.7f;
+    private const float FlashWorldLightGain = 0.45f;
+
+    // A flash this far along the ground lights the eye's surroundings half as much.
+    private const float FlashHalfM = 4000f;
+
+    // A flash stands this far over the cloud layer's floor, or over the eye where the sky names no layer.
+    private const float FlashOverFloorM = 120f;
+    private const float FlashOverEyeM = 1200f;
+
+    // The shaders' night cut (csky_night_fog) and the linear luminance a night fog stays under through a flash.
+    private const float ShaderNightFogLuminance = 0.0508f;
+    private const float NightFlashFogCeiling = 0.045f;
 
     // The original's camera state inside an armed fog volume, which wears ZONE3. Rule: docs/org/weather.md,
     // "Precedence: 3 beats 2".
@@ -181,6 +202,9 @@ public sealed class WeatherRig
     // our 243, and C1C and C2B share C1's colourless CLOUD_COVER block. Do not "unify" it with the
     // zone FOG_COLOR: C1's fog is 0.69 = 176, which would darken a passing A/B by 70 units.
     private static readonly Color WhiteoutFallbackColor = new(0.95f, 0.95f, 0.96f);
+
+    // A lightning flash's colour, linear: the shaders' CSKY_FLASH_RGB.
+    private static readonly Vector3 FlashColour = new(0.7f, 0.8f, 1f);
 
     // Whether a zone tune's shadow or tonemap values sit on the session sun and Environment. Static,
     // since the launcher keeps both across sessions, so the next rig knows to put the defaults back.
@@ -299,6 +323,13 @@ public sealed class WeatherRig
     // mission that has none.
     private WorldWind _wind = WorldWind.Still();
 
+    // The storm's lightning, null while the flown weather kind names no flash rate, and where its last flash stands.
+    private Lightning? _lightning;
+    private Vector3 _flashAt;
+    // The GI fill as the last zone apply wrote it, which a flash adds to, and whether the last frame drew a flash.
+    private Vector3 _giFill;
+    private bool _flashLit;
+
     // Whether Build has written its zone yet, and the FOG_STATE received before it did. The
     // world's animations start inside the world build, ahead of this rig.
     private bool _zoneWritten;
@@ -325,6 +356,10 @@ public sealed class WeatherRig
         _ambience = ambience ?? new EffectAmbience();
         _viewers = viewers ?? new ViewerSet();
     }
+
+    /// <summary>Raised as each lightning flash begins, with its start on <see cref="Lightning"/>'s clock, its strength and
+    /// how far off it stands. Thunder is scheduled from it.</summary>
+    public event Action<Lightning.Flash>? Flashed;
 
     // Which of the four fog globals one write touches: a zone writes all four, a FOG_STATE only
     // the fields it carries.
@@ -353,6 +388,13 @@ public sealed class WeatherRig
     /// alone. No energy cap, the pushed fog, day glint, cloud shadows. Set while the volumetric clouds stand.
     /// A biome's own sky ignores it (<see cref="IsNightZone"/>).</summary>
     public static bool NightOff { get; set; }
+
+    /// <summary>The storm's lightning, stepped once a frame by <see cref="Tick"/>. Null while the flown weather kind names no flash rate.</summary>
+    public Lightning? Lightning => _lightning;
+
+    /// <summary>The fog colour (linear) the last <see cref="Tick"/> wrote over the primary zone's own, null while that stands.
+    /// A lightning flash lifts it, and an eye climbing out of a deck gets the sky's own.</summary>
+    public Vector3? LitFogColor { get; private set; }
 
     /// <summary>The fog this rig last wrote into the three <c>csky_fog_*</c> globals and
     /// <c>csky_world_light</c> (colour in linear, range and altitude in metres): the first rig's
@@ -467,6 +509,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
+        RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
         Effects.TerrainShadow.Strength = 1f;
         Effects.GlobalIllumination.Reset();
     }
@@ -645,6 +688,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterAdd(GiSelfLitParam, RenderingServer.GlobalShaderParameterType.Float, 0f);
         RenderingServer.GlobalShaderParameterAdd(VegetationLightParam, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.One);
         RenderingServer.GlobalShaderParameterAdd(VegetationSunParam, RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1f, 0f));
+        RenderingServer.GlobalShaderParameterAdd(FlashParam, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
     }
 
     /// <summary>What the unshaded Enhanced vegetation multiplies in under one zone. It is the linear light a level surface
@@ -1170,6 +1214,7 @@ public sealed class WeatherRig
             }
         }
         PublishViews(rigs);
+        TickSkyLight(rigs, frameDt);
     }
 
     // The resolved energies said out loud beside the world light, so a zone log says which
@@ -1246,13 +1291,14 @@ public sealed class WeatherRig
     // The two GI emission globals, zero unless SDFGI stands, so every other path draws as it did.
     // ⚠ SDFGI replaces the Environment's ambient inside its cascades rather than adding to it, so the
     // floor reaches the screen only through this fill.
-    private static void WriteGiGlobals(ZoneLighting tune, Color ambientColor, float ambientEnergy)
+    private static Vector3 WriteGiGlobals(ZoneLighting tune, Color ambientColor, float ambientEnergy)
     {
         bool live = Effects.GlobalIllumination.SkyLightLive;
         var linear = ambientColor.SrgbToLinear();
-        float fill = live ? ambientEnergy * tune.AmbientFloor : 0f;
-        RenderingServer.GlobalShaderParameterSet(GiAmbientFillParam, new Vector3(linear.R, linear.G, linear.B) * fill);
+        var fill = new Vector3(linear.R, linear.G, linear.B) * (live ? ambientEnergy * tune.AmbientFloor : 0f);
+        RenderingServer.GlobalShaderParameterSet(GiAmbientFillParam, fill);
         RenderingServer.GlobalShaderParameterSet(GiSelfLitParam, live ? tune.SelfLitEmission : 0f);
+        return fill;
     }
 
     // The night test without NightOff: what the zone authors, whatever the volumetric clouds hold. A biome's
@@ -1461,6 +1507,73 @@ public sealed class WeatherRig
         }
     }
 
+    // The light that moves frame by frame over the primary view's zone. The fog colour lifts to the sky's own as the eye
+    // climbs out through a weather kind's deck (WeatherState.DeckClimb). A lightning flash lifts the fog colour, the
+    // ground's light and, through csky_flash, the clouds and a biome's dome. A sky with neither writes nothing.
+    // shortcut: the plain globals only, so panes in disagreeing zones (FogViewTable) take neither.
+    // Upgrade when a chapter overlay needs them.
+    private void TickSkyLight(IReadOnlyList<PlayerRig> rigs, float frameDt)
+    {
+        if (_weather == null || rigs.Count == 0 || _appliedZone is not { } applied)
+            return;
+        var eye = rigs[0].SkyAnchor;
+        if (_lightning?.Step(frameDt) is { } flash)
+        {
+            float height = _weather.DeckClimb is var (floor, _) ? floor + FlashOverFloorM : eye.Y + FlashOverEyeM;
+            _flashAt = new Vector3(eye.X + (MathF.Sin(flash.Bearing) * flash.Distance), height, eye.Z + (MathF.Cos(flash.Bearing) * flash.Distance));
+            Log.Debug("world", $"lightning: flash at {flash.Time:0.00} s, strength {flash.Strength:0.00}, {flash.Distance:0} m off at {Mathf.RadToDeg(flash.Bearing):0} deg, {flash.Duration:0.00} s long");
+            Flashed?.Invoke(flash);
+        }
+
+        float glow = _lightning?.Intensity ?? 0f;
+        var view = PrimaryView();
+        float climbed = view is { Zone.ClearFog: not null, Over: null or { Color: null } } && _weather.DeckClimb is var (bottom, top)
+            ? Mathf.SmoothStep(bottom, top, eye.Y) : 0f;
+        bool lit = glow > 0f || climbed > 0f;
+        if (!lit && LitFogColor == null)
+            return;
+
+        var fog = FogOf(_primary);
+        var colour = fog.ColorLinear;
+        if (climbed > 0f && view.Zone is { ClearFog: { } clearFog } zone)
+        {
+            var clear = SkyTinted(clearFog, Tuning(zone)).SrgbToLinear();
+            colour = colour.Lerp(new Vector3(clear.R, clear.G, clear.B), climbed);
+        }
+        float reach = _lightning?.Last is { } last ? last.Distance / FlashHalfM : 0f;
+        var light = FlashColour * (glow / (1f + (reach * reach)));
+        var luminance = new Vector3(0.2126f, 0.7152f, 0.0722f);
+        float unlit = colour.Dot(luminance);
+        // A night zone's fog stays under the shaders' night cut through a flash, or its night shading would flicker off.
+        // Its gain is the one that takes a full flash to the ceiling, so the fog still rises and falls with the light.
+        float room = MathF.Max(NightFlashFogCeiling - unlit, 0f) / FlashColour.Dot(luminance);
+        // The clear air over the deck takes a fifth of the lift the air under it does.
+        colour += light * ((unlit < ShaderNightFogLuminance ? MathF.Min(FlashFogGain, room) : FlashFogGain) * (1f - (0.8f * climbed)));
+        // The frame after the last lit one writes the zone's own values back, once.
+        LitFogColor = lit ? colour : null;
+        WriteGlobals(fog with
+        {
+            ColorLinear = colour,
+            WorldLight = GraphicsMode.Enhanced ? fog.WorldLight : MathF.Min(fog.WorldLight + (light.Y * FlashWorldLightGain), MathF.Max(fog.WorldLight, 1f)),
+        }, FogField.Color | FogField.WorldLight);
+        // The flash's own globals move only through a flash and on the frame that puts them back.
+        if (glow == 0f && !_flashLit)
+            return;
+        _flashLit = glow > 0f;
+        RenderingServer.GlobalShaderParameterSet(FlashParam, new Vector4(_flashAt.X, _flashAt.Y, _flashAt.Z, glow));
+        if (GraphicsMode.Enhanced)
+        {
+            // The lit world adds the fill as emission times its albedo, and the unshaded vegetation multiplies its light in.
+            RenderingServer.GlobalShaderParameterSet(GiAmbientFillParam, _giFill + (light * FlashGroundGain));
+            RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight + (light * FlashGroundGain));
+            return;
+        }
+        // The faithful aircraft and lit cloud cards take the ambient half of the vertex light.
+        var sun = ZoneSun(applied);
+        RenderingServer.GlobalShaderParameterSet("csky_sun_light", sun.Light + new Vector2(light.Y * FlashWorldLightGain, 0f));
+        RenderingServer.GlobalShaderParameterSet("csky_sun_ambient_rgb", sun.AmbientRgb + (light * FlashWorldLightGain));
+    }
+
     // Hands the shaders' table every view drawing the world this frame, with its rig's fog and
     // vertex light. A view is a pane camera or a live spyglass picture.
     private void PublishViews(IReadOnlyList<PlayerRig> rigs)
@@ -1616,6 +1729,12 @@ public sealed class WeatherRig
                 ? new Color(r / 255f, g / 255f, b / 255f) : (Color?)null;
             _weather.ApplyOverlay(kind, WeatherState.Overlay.Of(kind), dust);
         }
+        // Its own stream, opened only under a kind with lightning, so no other sky draws from it.
+        _lightning = _weather is { Overlaid.Lightning: > 0f } stormy
+            ? new Lightning(stormy.Overlaid.Lightning, Rng.NewSystemRandom(Rng.Lightning)) : null;
+        LitFogColor = null;
+        _flashLit = false;
+        RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
             ApplySunTune(ZoneLighting.Default);
@@ -1919,7 +2038,7 @@ public sealed class WeatherRig
         CloudTint = LinearTint(tune.CloudR, tune.CloudG, tune.CloudB);
         RenderingServer.GlobalShaderParameterSet(SkyTintParam, SkyTint);
         RenderingServer.GlobalShaderParameterSet(CloudTintParam, CloudTint);
-        WriteGiGlobals(tune, ambientColor, ambientEnergy);
+        _giFill = WriteGiGlobals(tune, ambientColor, ambientEnergy);
         InteriorLiftWritten = InteriorLift(ambientColor, ambientEnergy);
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, InteriorLiftWritten);
         VegetationLight = VegetationLightOf(fog, tune);
@@ -1985,7 +2104,7 @@ public sealed class WeatherRig
     private void ApplyFaithfulLighting(WeatherState.ZoneWeather fog)
     {
         (float sunEnergy, float ambientEnergy) = FaithfulEnergies(fog);
-        WriteGiGlobals(ZoneLighting.Default, Colors.Black, 0f);
+        _giFill = WriteGiGlobals(ZoneLighting.Default, Colors.Black, 0f);
         VegetationLight = Vector3.One;
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(fog.SunAmbient, fog.SunDiffuse));
@@ -2035,7 +2154,8 @@ public sealed class WeatherRig
         // Rain/snow: a weather.json's TYPE block or the overlay's rain, shown below PrecipBand
         // only. Self-animating off csky_time, see this module's own docs/architecture.md entry.
         var (precipBottom, precipTop) = _weather.PrecipBand;
-        _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop);
+        // A weather kind's rain takes the zone's light; a mission's own keeps its unlit COLOR.
+        _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop, _weather.RainLaid ? _weather.Overlaid.RainLight : 0f);
         if (_precip != null)
             _worldRoot.AddChild(_precip);
     }

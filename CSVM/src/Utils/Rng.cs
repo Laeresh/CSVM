@@ -62,6 +62,9 @@ public static class Rng
     // Rng.Puffer is drawn per emitter at spawn, sharing one would make every puffer's scatter a
     // function of how many frames the wind had been blowing.
     public const string Wind = "wind";
+    // A storm's lightning flashes (Effects.Lightning). Its own stream, so no other stream moves under a storm.
+    // It opens only while a weather kind names a flash rate: a sky without lightning draws nothing here.
+    public const string Lightning = "lightning";
     // The plane wobble's random kick steps (PlaneShake's fire walk and its component blocks).
     // Its own stream, so a draw here never shifts what another subsystem rolls. Under --det it
     // is a pure function of the master, so the wobble replays exactly.

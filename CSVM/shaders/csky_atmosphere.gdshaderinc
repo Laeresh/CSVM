@@ -38,6 +38,13 @@ global uniform vec3 csky_vegetation_light = vec3(1.0);
 // Enhanced takes the tune's energies, as the lit ground does; Original the authored csky_sun_light.
 global uniform vec2 csky_vegetation_sun = vec2(1.0, 0.0);
 
+// A storm's lightning flash (Session/World/WeatherRig.cs): xyz = where it stands in the cloud, world metres; w = its
+// light now, 0 between flashes and at most 1. The rig lifts the fog colour and the ground's light itself; the clouds and
+// a biome's dome read this for the glow round the flash.
+// ⚠ w == 0 must leave every reader exactly as it was: add the flash only behind that test.
+global uniform vec4 csky_flash = vec4(0.0);
+const vec3 CSKY_FLASH_RGB = vec3(0.7, 0.8, 1.0);
+
 // The per-view fog table (Session/World/FogViewTable.cs). Splitscreen panes and spyglass pictures
 // each sit in their own camera weather state, so each wears its own zone's fog, world light and
 // vertex light.

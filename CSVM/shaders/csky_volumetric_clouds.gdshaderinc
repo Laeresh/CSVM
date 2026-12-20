@@ -173,6 +173,17 @@ vec3 csky_pc_cloud_light(vec2 w, vec3 cam, vec3 amb_top_rgb, float amb_fog_mix, 
     return (amb * w.x + sun * w.y) * csky_world_light_at(cam) * csky_tune_cloud_tint;
 }
 
+// A lightning flash's glow in the cloud along `dir`, from the march's weights `w` (ambient light, sun light, transmittance)
+// where the ray through the layer's `span` crosses the flash's height: a soft core at the flash over a wide faint sheet.
+// The thin, light parts of the cloud take more of it than the thick dark ones. Call it only in a flash.
+vec3 csky_pc_flash_glow(vec3 eye, vec3 dir, vec2 span, vec3 w) {
+    float t = abs(dir.y) > 1e-4 ? clamp((csky_flash.y - eye.y) / dir.y, span.x, span.y) : span.x;
+    vec2 off = (eye + dir * t).xz - csky_flash.xz;
+    float d2 = dot(off, off);
+    float near = 0.5 * exp(-d2 / (1500.0 * 1500.0)) + 0.14 * exp(-d2 / (5000.0 * 5000.0)) + 0.03;
+    return CSKY_FLASH_RGB * (csky_flash.w * near * (0.2 * (1.0 - w.z) + 3.0 * w.x));
+}
+
 // A march cut off inside the layer at `t1` leaves the rest of it to the fog, not the dome, by the layer
 // left unmarched. `m` is the lit cloud, premultiplied, over its transmittance. A ray leaving just past the cap takes little.
 vec4 csky_pc_unmarched(vec4 m, vec3 eye, vec3 dir, vec2 span, float scene, float t1, float haze_near_m, float far_m) {

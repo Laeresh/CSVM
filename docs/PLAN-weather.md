@@ -94,7 +94,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
 2. ☑ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
 3. ☑ Rain
-4. ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
+4. ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 5. ☐ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
 7. ☐ Chapters take the overlay on their authored weather
@@ -330,7 +330,46 @@ cloud layer by day and night (see Verified).
 **⚠ Traps.** Settled: rain would have fallen at every altitude. `Precipitation` gates on the `CLOUD_COVER` band, which
 no biome sky authors, so `WeatherState.PrecipBand` hands it the biome's `CLOUD_LAYER` under overlay rain.
 
-## A4 ☐ Storm: the darkest cloud, heavier rain, wind and lightning flashes
+## A4 ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
+
+**Landed.** The storm record (`CSVM/data/weather_kinds.json`) flies `sun` 0.25, `ambient` 0.55, `fog_range` 0.35,
+`rain` 2 and `lightning` 4. Under Enhanced the storm kind lays `KindStormLook` over `StormPreset`
+(`CSVM/src/Session/World/VolumetricClouds.cs`): a dark underside whose thick parts stand darker, under broader heads.
+A mission's own rain keeps `StormPreset` as it was, so no chapter's look moves. The rain amount is `PARTICLES` =
+100 x the amount: a storm's 2 is 8000 streaks against rain's 2400 (`Precipitation.MaxCount` is 10000), and a laid
+block's `WIND_VEL` is the original's 0.8 times the record's `wind`, so a storm's rain slants further. The wind reaches
+smoke through `WorldWind` as A1 left it and puts no force on aircraft.
+
+Lightning is `Effects.Lightning` (`CSVM/src/Effects/Lightning.cs`), engine-free: flashes at the record's rate (a
+minute) at gaps of 0.3 to 1.7 times the mean, each a first stroke and one or two weaker flickers 70 to 160 ms apart.
+`WeatherRig.LoadWeather` builds one off the `lightning` stream (`Rng.Lightning`) only while `Overlaid.Lightning` is
+above 0, so every other sky draws nothing from it. `WeatherRig.TickSkyLight` steps it once a frame and raises
+`Flashed` as a flash begins. While it is lit the rig lifts the plain fog colour, the ground's light
+(`csky_gi_ambient_fill` and `csky_vegetation_light` under Enhanced; `csky_world_light`, `csky_sun_light` and
+`csky_sun_ambient_rgb` under Original) and the new `csky_flash` global, which the volumetric clouds
+(`csky_pc_flash_glow`) and the biome dome read; a zero `csky_flash` leaves both as they were. No bolt is drawn and
+nothing is damaged. The limits are `Lightning`'s constants: light at most `PeakCap` (1), a stroke's rise over
+`RiseSeconds` (0.05 s, three frames at 60 a second), at most `MaxStrokes` (3) strokes a flash, and `MinGapSeconds`
+(2 s) between flashes, so no second holds more than three flashes. At full light beside the eye the fog colour
+rises by 0.3 of the flash's colour (linear), the Enhanced ground by 0.7 times its albedo, and the Original world
+light by 0.36, never past fullbright. A night zone's fog stays under the shaders' night cut through a flash.
+
+Two look proposals sit behind record keys. The fog under a deck: `fog_grey` and `fog_dim` on heavy (0.6, 0.85),
+rain (0.75, 0.7) and storm (0.9, 0.5) grey and dim every zone's fog colour and the zenith (`Overlay.Clouded`). A day
+colour is dimmed no lower than a luminance of 0.35 (`DayFloor`) and no colour gets brighter, so no zone moves between
+day and night. The sky's own colours stay on `ZoneWeather.ClearFog` and `ClearZenith`, and an eye climbing through
+the lowest two fifths of the layer (`DeckClimb`) gets them back, with the dome's sun, moon and stars. Deleting the
+two keys from the three records rejects it. The rain's light: `rain_light` 2.2 on rain and storm colours a laid
+rain's streaks by the view's fog colour times that factor (`Precipitation.CodeFor`'s `fogLit` text), so they dim at
+night and lift in a flash; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
+
+Tests: `LightningTests`; `WeatherOverlayTests.ADimmingKindNeverMovesNight`, `RainIsTheOriginalBlockScaledUnderTheLayer`,
+`OnlyAStormFlashesAndOnlyLaidRainIsLit`, `AFogKeyOutOfRangeFails`; the engine suites `weather-lightning` and
+`xr-sprite-facing`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A storm reads as a storm and not as more rain: the darkest cloud, heavier rain, stronger
 wind on smoke, and the sky and the cloud lit by flashes at irregular intervals.
@@ -339,7 +378,8 @@ wind on smoke, and the sky and the cloud lit by flashes at irregular intervals.
 tune and line 1238 picks it from a `Storm` flag. No lightning or thunder exists anywhere in
 `CSVM/src` (a search for both words finds only a plane name table). The world wind is authored per
 weather file in the `WIND` block and moves smoke, not aircraft (`CSVM/src/Effects/WorldWind.cs`).
-<TODO: read who sets VolumetricClouds.Storm today>
+Settled: `VolumetricClouds.Storm` is `Picked == CloudLook.Storm`, and `Picked` is `WeatherState.CloudLookOver`: the
+storm kind where a kind is laid, else the mission's own precipitation.
 From A2: the storm kind already picks `StormPreset` through `WeatherState.CloudLookOver`, over a closed deck at the record's `deck`
 times the preset's `deck_k`, and with no kind laid the mission's own precipitation still picks it. That look is untuned
 (`islands-day-storm-*.png` among A2's captures); `StormPreset` and the record's `deck` are A4's to tune.
@@ -354,10 +394,11 @@ full rain field (100 `PARTICLES`); a heavier fall is a larger amount or a scaled
 Add a flash: a short rise in the sky's and the cloud's light on a seeded timer. The flash publishes
 its time so B9 can delay the thunder after it. No bolt is drawn and nothing is damaged.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Fable.
 
-**Verify.** <TODO: a `--det` run that pins the flash times, and a capture of a flash at day and at
-night>
+**Verify.** `LightningTests` pins a seed's flash times and the rate; `weather-lightning` pins a rewound stream's
+flashes on the rig and that no other sky draws from the stream. A `--det` storm's first flash begins at 4.27 s. The
+goldens-only pass shows the identity, and the captures show a flash by day, at night and from above the deck.
 
 **⚠ Traps.** The flash timer needs its own seeded stream so `--det` reproduces it and goldens hold
 still. A storm by day is dark; see A1's night trap. The wind stays on smoke: a force on aircraft is
@@ -405,6 +446,9 @@ factor enters>
 From A2: the cover to mirror is `Overlaid.Cover` (steps over the sky's own: 0, 1, 2.5, 3.5) and `Overlaid.Deck` (2 on heavy and
 rain, 2.5 on a storm), read through `WeatherState.Cloudless` and `CloudLookOver`. With Volumetric Clouds off, Enhanced already
 draws the flat shadow pattern at medium's raised coverage and none under a kind's deck, so the puffs should match those.
+Read from A4: under Original graphics a storm already flies its greyed fog, its light, its rain and its flashes. A flash
+lifts `csky_world_light`, `csky_sun_light` and `csky_sun_ambient_rgb`, so the lit puff cards brighten with it and need no
+flash code. A biome's dome greys its zenith and veils its sun, moon and stars under a deck; the puffs' count and tint stay A6's.
 
 **Approach.** Scale the puff count and tint by the weather record's cover. Light, and a chapter's
 "as authored", leave the puffs exactly as the original draws them.
@@ -433,6 +477,11 @@ Wiring contract (A1): a chapter's weather.json (or a career job's rolled mission
 `WeatherRig.LoadWeather` (`SkyStage`'s else branch), so `--weather=` on a chapter already lays the overlay on every
 authored zone there; `WorldSpec.WeatherKinds` already refuses a sandstorm and the campaign. Still A7's: the whiteout
 band, `FOG_STATE` events writing fog over the overlay, and a mission that already rains.
+Read from A4: `Overlay.Clouded` greys and dims every authored zone's fog colour under heavy, rain and storm on a chapter
+too, and never moves a zone between day and night. `DeckClimb` takes the `CLOUD_COVER` band where no `CLOUD_LAYER` is named,
+so above two fifths of the band the eye gets the zone's authored fog colour back. A flash and that climb write the plain
+globals only: panes in disagreeing zones take neither, a `FOG_STATE` colour stops the climb, and a chapter's painted dome
+reads no flash. A mission's own rain keeps `StormPreset` and its unlit streaks.
 
 Read from C14: a chapter overlay cuts AI sight only on a career sortie and only where `WeatherState.WeatherCeiling` is
 not null, so rain or a storm over a mission authoring its own precipitation (`RainLaid` false) cuts nothing; A7
@@ -499,6 +548,12 @@ flag set or a shipped Ogg path, and a four-channel or FLAC original is converted
 
 Read from A3: rain falls when `WeatherState.Precip` is set; the overlay's own rain has `RainLaid` and stops at
 `RainCeiling`, the metres above which a pilot is out of the rain.
+
+Read from A4: thunder reads `WeatherRig.Flashed`, an `Action<Lightning.Flash>` event on the session's rig
+(`GameSession.Weather`) raised once as each flash begins. The flash carries `Time` (seconds on `WeatherRig.Lightning.Time`'s
+clock, which steps with the sim), `Strength` (0.55 to 1), `Distance` (800 to 6000 m from the first player's eye), `Bearing`
+and `Duration`; `WeatherRig.Lightning.Last` holds the same record. `WeatherRig.Lightning` is null under every kind but a
+storm. A delay drawn for the clap comes off B9's own stream, never `Rng.Lightning`, or the flash times move.
 
 **Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
 Schedule a clap after each flash with a seeded delay. The thunder is not positional.
@@ -796,6 +851,8 @@ guest, send the kind the way the overridden sky is sent, or report that it is no
 
 **⚠ Traps.** The flash timer of A4 is per machine unless seeded from shared state; decide whether
 guests must see the same flashes.
+Read from A4: the flash timer draws from the session's `lightning` stream, a function of that machine's master seed and
+frame count, so host and guest flash at different times and nothing is sent.
 <TODO: ask the user whether co-op flashes must match>
 
 ## D17 ☐ Look round and player documentation
