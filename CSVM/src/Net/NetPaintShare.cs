@@ -242,6 +242,8 @@ public sealed class NetPaintShare(NetLobby lobby)
         Serve(dt);
     }
 
+    private static byte[]? Result(Task<byte[]?>? task) => task is { IsCompletedSuccessfully: true } ? task.Result : null;
+
     // The job as it crosses a link, its pictures lossless WebP (PaintWire), packed off the game's thread.
     private async Task<byte[]?> Wire(string hash) =>
         await Store.Find(hash).ConfigureAwait(false) is { } zip ? await Task.Run(() => PaintWire.Shrink(zip)).ConfigureAwait(false) : null;
@@ -250,8 +252,6 @@ public sealed class NetPaintShare(NetLobby lobby)
     private async Task<bool> Take(string hash, byte[] wire) =>
         await Task.Run(() => PaintWire.Expand(wire, ReceivedPaint.MaxTexels)).ConfigureAwait(false) is { } zip
         && await Store.Take(hash, zip).ConfigureAwait(false);
-
-    private static byte[]? Result(Task<byte[]?>? task) => task is { IsCompletedSuccessfully: true } ? task.Result : null;
 
     // A dogfight in flight does not step the host's lobby board. A guest that joins meanwhile hears the
     // rules from here, and fetches the jobs before its first round.
