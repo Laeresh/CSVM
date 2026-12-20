@@ -37,6 +37,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 
 - `src/Mech3/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
 - `src/Mech3/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
+- `src/Mech3/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
 - `src/Mech3/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
@@ -92,6 +93,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
 - `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
 - `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
+- `src/Mech3/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
 - `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
 - `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.

@@ -441,7 +441,7 @@ public static class GeneratedMap
         // A release's packed copy (TexturePack), decompressed to RGBA.
         static byte[]? Unpacked(byte[] bytes)
         {
-            if (BlockCompression.Unpack(bytes) is not { } image)
+            if (TexturePack.Unpack(bytes) is not { } image)
             {
                 return null;
             }
