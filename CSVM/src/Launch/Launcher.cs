@@ -762,7 +762,7 @@ public partial class Launcher : Node3D
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             // Off the main thread, as the prepare screen runs it.
-            var (filled, skipped, took) = System.Threading.Tasks.Task.Run(() => Mech3.TextureWarmup.Run(_paths.Data, (chapter, _, _) => Log.Info("bc", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"))).GetAwaiter().GetResult();
+            var (filled, skipped, took) = System.Threading.Tasks.Task.Run(() => Session.World.TextureWarmup.Run(_paths.Data, (chapter, _, _) => Log.Info("bc", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"))).GetAwaiter().GetResult();
             Log.Info("bc", $"warm-up: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s on {System.Environment.ProcessorCount - 1} workers, {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0} s CPU");
             GetTree().Quit(0);
             return;
@@ -1939,7 +1939,7 @@ public partial class Launcher : Node3D
     private void EnterMenu()
     {
         // A new HD pack set or graphics mode: fill the texture cache once, before the menu, unless skipped.
-        if (!_prepareOffered && !_spec.IsScripted && !_spec.Det && Mech3.TextureWarmup.Owed())
+        if (!_prepareOffered && !_spec.IsScripted && !_spec.Det && Session.World.TextureWarmup.Owed())
         {
             _prepareOffered = true;
             ShowTexturePrepare(EnterMenu);

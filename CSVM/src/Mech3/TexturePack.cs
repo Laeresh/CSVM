@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -24,31 +25,6 @@ public static class TexturePack
     private const string Png = ".png.bin";
 
     private const string CityFolder = "res://data/city_models";
-
-    private static ReadOnlySpan<byte> Magic => "CSBC"u8;
-
-    /// <summary>The file form of a compressed <paramref name="image"/>: a 20-byte header, then its blocks with every mip level.</summary>
-    public static byte[] Pack(Image image)
-    {
-        var data = image.GetData();
-        var bytes = new byte[20 + data.Length];
-        Magic.CopyTo(bytes);
-        BitConverter.TryWriteBytes(bytes.AsSpan(4), (int)image.GetFormat());
-        BitConverter.TryWriteBytes(bytes.AsSpan(8), image.GetWidth());
-        BitConverter.TryWriteBytes(bytes.AsSpan(12), image.GetHeight());
-        bytes[16] = (byte)(image.HasMipmaps() ? 1 : 0);
-        data.CopyTo(bytes, 20);
-        return bytes;
-    }
-
-    /// <summary>The image <see cref="Pack"/> wrote into <paramref name="bytes"/>, null for any other file, a PNG included.</summary>
-    public static Image? Unpack(byte[] bytes)
-    {
-        if (bytes.Length < 20 || !bytes.AsSpan(0, 4).SequenceEqual(Magic))
-            return null;
-        int format = BitConverter.ToInt32(bytes, 4), w = BitConverter.ToInt32(bytes, 8), h = BitConverter.ToInt32(bytes, 12);
-        return Image.CreateFromData(w, h, bytes[16] != 0, (Image.Format)format, bytes.AsSpan(20).ToArray());
-    }
 
     /// <summary>The packed copy's path beside the picture <paramref name="pngPath"/> names.</summary>
     public static string PackedPath(string pngPath) =>
@@ -153,7 +129,7 @@ public static class TexturePack
             GD.PrintErr($"texture pack: {path} does not compress (an export build has no encoder)");
             return false;
         }
-        File.WriteAllBytes(target, Pack(image));
+        File.WriteAllBytes(target, BlockCompression.Pack(image));
         File.WriteAllLines(target + ".levels", used);
         return true;
     }

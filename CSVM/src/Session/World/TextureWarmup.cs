@@ -6,11 +6,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Extraction;
+using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Session.World;
 
 /// <summary>
 /// The prepare step that fills <see cref="BlockCompression"/>'s cache. It builds each chapter's archive as a flight
