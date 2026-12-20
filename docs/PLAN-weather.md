@@ -63,6 +63,7 @@ launches and every golden keep their sky.
 | 19 | Chapter job odds? | **Islands' weights per chapter in `career_weather.json`**, with "as authored" in light's place. A mission sky that already authors fog or rain rolls no overlay. |
 | 20 | What happens to a career in progress? | **Its open contracts gain a weather after the update**, since the new draw reads the existing seeds. Accepted. |
 | 21 | How does a co-op guest get the weather? | **From the contract seed or scenario it already receives.** Nothing new is sent. |
+| 22 | Do career air races roll bad weather? | **Yes, every kind their biome lists**, storms and sandstorms included. A race pays no hazard share, since a race contract is unpaid. |
 
 ## Ground rules
 
