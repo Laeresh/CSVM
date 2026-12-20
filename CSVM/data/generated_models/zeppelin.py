@@ -634,13 +634,16 @@ def gondola(m, ship, g):
     h = y1 - y0
     if g.get("form", "box") != "streamlined":
         (Z.macon_nose if front else Z.taper_windows)(m, x, y0, y1, za, z0, BOX_NOSE)
+    # Floors of panes along each wall, the band's and as many under it as clear the rail, a floor band between each two.
+    rows, (w, pitch) = Z.car_floors(h), Z.WINDOW
     for s in (-1, 1):
-        for z in np.arange(za + 3.0, zb - 1.0, 4.0):
-            if any(f == s and d0 - 1.7 < z < d1 + 1.7 for _, f, d0, d1, _, _ in walls):
+        for z in np.arange(za + 3.0, zb - 1.0, pitch):
+            if any(f == s and d0 - pitch / 2 < z < d1 + pitch / 2 for _, f, d0, d1, _, _ in walls):
                 continue
-            K.face_on(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.7, 1.7, -0.15, 0.3 * h + 0.15, ST, lift=0.02)
-            Z.window_rows(m, (s * x, y0 + 0.5 * h, z), (s, 0, 0), -1.5, 1.5, 0, 0.3 * h)
-        K.obox(m, (s * x, y0, (za + zb) / 2), (s, 0, 0), -(zb - za) / 2, (zb - za) / 2, 0, 0.6, 0, 0.4, ST)
+            Z.car_windows(m, (s * x, y0, z), (s, 0, 0), -w / 2, w / 2, rows)
+            for lo, hi in Z.ledges(rows):
+                K.obox(m, (s * x, y0, z), (s, 0, 0), -pitch / 2, pitch / 2, lo, hi, 0, Z.LEDGE[1], ST)
+        K.obox(m, (s * x, y0, (za + zb) / 2), (s, 0, 0), -(zb - za) / 2, (zb - za) / 2, 0, Z.CAR_RAIL, 0, 0.4, ST)
     for p, q, t in car_struts(ship, g):
         beam(m, p, q, ST, t)
     leaves = named(Z.hull_door(ship.floor_ring(g), a, b, BOX_FLOOR, (0.0, y0 + h / 2), PL) for _, a, b in floor)

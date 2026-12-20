@@ -49,6 +49,8 @@ MATS = F.MATS + [
     ("hull_bag", "dirty_concrete", 60.0, (1.0, 1.0, 1.0), (0.62, 0.55, 0.40), 0.85),
     # Scorched metal: a burnt part keeps its plates' grain under the soot, so a wreck still reads as structure.
     ("fit_burnt", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.17, 0.15, 0.14), 0.85),
+    # A gallery's wall: its floors of windows painted on the plate (gallery_skin), as the original's zep_russ_skin2 holds them.
+    ("hull_gallery", "GEN:gallery", 1.0, (1.0, 1.0, 1.0), None, 0.0),
 ]
 CLEAN = ("hull_canvas", "hull_tape")
 M = {name: i for i, (name, *_) in enumerate(MATS)}
@@ -58,6 +60,7 @@ CV, TP, PL, ST, GI, DK, GL = (M[k] for k in ("hull_canvas", "hull_tape", "hull_p
 DE, WH, CA, FS, FP, FG = (M[k] for k in ("hull_deck", "hull_white", "hull_cable", "fit_steel", "fit_plate", "fit_girder"))
 BAG = M["hull_bag"]
 BURNT = M["fit_burnt"]
+GW = M["hull_gallery"]
 
 
 def seeded(stem, name):
@@ -1685,12 +1688,20 @@ def open_doors(o, side):
 
 GALLERY = ((0.93, 0.0), (0.93, 0.2), (1.0, 0.47), (0.73, 0.81), (0.42, 0.94), (0.27, 1.0), (0.0, 1.0))
 GALLERY_STEP = 6.0     # the body's ring spacing along its full section, metres
+GALLERY_HEAD = 0.5     # how far the wall's head stands up into the envelope, out of sight
 # The original's windows in metres, set from its skins zep_russ_skin2 and zep_russ_skin3
 # (docs/formats/zeppelin-classes.md, "Evidence & limits").
 WINDOW = (1.5, 2.39)       # a gallery pane's width and its pitch along the wall
 WINDOW_ROW = (1.83, 0.75)  # the gallery's rows of glass: their pitch up the wall and the glass's height
+GALLERY_FLOORS = 4         # the floors of glass a gallery wall holds, as the Workers' Voyage's skin does; plate above
+GALLERY_SILL = 0.6         # the steel sill along a gallery wall's foot, the first floor's frame standing on it
+GALLERY_SKIN = 24.0        # metres up the wall gallery_skin paints, more than any gallery wall stands
 BRIDGE = (2.2, 1.0)        # the bow glass's rows: their pitch and the glass's height
 BRIDGE_ROWS = 2            # how many rows of glass the bow skin holds over the bridge's band
+BRIDGE_PANE = (2.5, 2.8)   # a bridge pane's width and its pitch across a face: the bow skin's pane, a frame either side
+# A floor band's height and how far it stands proud: the pirate gondola's floors step 0.5 m apart, here as a band
+# two frames tall, so a wall of windows reads as storeys.
+LEDGE = (0.3, 0.5)
 # Each end as (its length, a share of the gallery's, and (share of that length from the end, width share, depth share)
 # stations). The bow is measured off the original and closes to an edge under the envelope. The stern keeps the original's
 # curve from the full section and carries it on until it too closes to an edge under the envelope, where the original ends in
@@ -1716,17 +1727,16 @@ def gallery_ring(H, x, y1, h, z, fw=1.0, fd=1.0):
     for xs, d in GALLERY + tuple((-xs, d) for xs, d in GALLERY[-2::-1]):
         px = xs * x * fw
         depth = d * h if d <= wd else (wd + (d - wd) * (fd - wd) / (1.0 - wd)) * h
-        pts.append(V((px, H.under(px, z) + 0.5 if d == 0 else y1 - depth, z)))
+        pts.append(V((px, H.under(px, z) + GALLERY_HEAD if d == 0 else y1 - depth, z)))
     return pts
 
 
 def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
     """A gallery x either side of the middle, from its floor y0 to its top y1 and from z0 to z1, into m. decks are (z0, z1)
-    stretches whose wall carries two rows of windows; where one holds the bow, the bow's wall is glazed as its bridge.
+    stretches whose wall wears its floors of windows painted; where one holds the bow, the bow's wall is its bridge.
     doors are (z0, z1) stretches of the full section whose floor is left open; returns each one's hull_door leaves."""
     h = y1 - y0
     bow, stern = GALLERY_BOW[0] * (z1 - z0), GALLERY_STERN[0] * (z1 - z0)
-    wall = GALLERY[0][0] * x
 
     def form(z):
         """The section's (width, depth) shares at z, 1 between the ends."""
@@ -1757,14 +1767,24 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
             if i in shut and any(d0 <= zm <= d1 for d0, d1 in doors):
                 continue
             q = [a[i], a[i + 1], b[i + 1], b[i]]
-            wall = i in (0, n - 2) and on_deck(zm)
-            lit = bridge and wall or chin and i in GALLERY_CHIN[0]
-            k = PL if wall or lit else CV
+            plated = i in (0, n - 2) and on_deck(zm)
+            k = PL if plated or chin and i in GALLERY_CHIN[0] else CV
             mx, my = (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2
-            poly(m, q, k, V((mx - centre[0], my - cy, dz)))
-            if lit:
-                # The bow skin's band of glass across the wall, and one row on each face of the chin.
-                glass_rows(m, a[i], a[i + 1], b[i], b[i + 1], V((mx - centre[0], my - cy, dz)), BRIDGE_ROWS if wall else 1)
+            out = V((mx - centre[0], my - cy, dz))
+            foot, top = (1, 0) if i == 0 else (i, i + 1)
+            if plated:
+                # The deck's floors are painted on its wall, counted up from its foot, and carry on round the bow's and
+                # the stern's taper, where each face fits its own panes.
+                tall = min(np.linalg.norm(a[top] - a[foot]), np.linalg.norm(b[top] - b[foot])) - GALLERY_HEAD
+                straight = form(zm)[0] >= 0.98 and not bridge
+                anchor = V((0.0, 0.0, next(d0 for d0, d1 in decks if d0 <= zm <= d1))) if straight else None
+                floors = len(gallery_floors(tall))
+                if floors and gallery_wall(m, q, out, a[foot], floors, ((a[foot] + a[top]) / 2, (b[foot] + b[top]) / 2), anchor):
+                    continue
+            poly(m, q, k, out)
+            if chin and i in GALLERY_CHIN[0]:
+                # One row of the bow skin's glass on each face of the chin.
+                glass_rows(m, a[i], a[i + 1], b[i], b[i + 1], out, bridge_shares(np.linalg.norm(a[i + 1] - a[i]), 1), BRIDGE_PANE)
         if bridge and za > z0:
             # The bridge's mullions, one at each ring across the bow's wall.
             for i in (0, n - 1):
@@ -1775,10 +1795,10 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
     poly(m, rings[-1][k:] + rings[-1][:k], CV, (0, 0, 1))
     # Frames across the body under the wall and a stringer along each chamfer, in the canvas a tone darker, so a new
     # hull's one colour still shows its girders and the eye can judge its distance.
-    # They run on round the ends, each following the skin as it narrows, but not across the bridge's glass.
+    # They run on round the ends, each following the skin as it narrows, but not across the chin's glass.
     pitch, rw, proud = GALLERY_RIB
     lo, hi = 1, n - 2
-    glazed = lambda z: z < z0 + bow and on_deck(z)
+    glazed = lambda z: on_deck(z) and GALLERY_CHIN[1][0] < (z - z0) / bow < GALLERY_CHIN[1][1]
     mid_of = lambda z: V((centre[0], y1 - 0.4 * h * form(z)[1], 0.0))
     first = z0 + bow + pitch / 2 - pitch * math.ceil(bow / pitch)
     for z in np.arange(first, z1 - 1.0, pitch):
@@ -1806,21 +1826,6 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
                 o = o / np.linalg.norm(o)
                 side = np.cross(o, V((0, 0, 1))) * rw
                 poly(m, [pa + o * proud - side, pb + o * proud - side, pb + o * proud + side, pa + o * proud + side], TP, o)
-    yb = y1 - GALLERY[1][1] * h
-    for d0, d1 in decks:
-        for s in (-1, 1):
-            # The sill under the windows is painted on the straight wall, not built, so nothing runs past the ends.
-            a, b = max(d0, z0 + bow), min(d1, z1 - stern)
-            if a < b:
-                K.face_on(m, (s * wall, yb, (a + b) / 2), (s, 0, 0), -(b - a) / 2, (b - a) / 2, 0.0, 0.6, ST, lift=0.02)
-            (w, pitch), (row, glass) = WINDOW, WINDOW_ROW
-            for z in np.arange(d0 + pitch / 2, d1, pitch):
-                if form(z)[0] < 0.98:
-                    continue
-                # As many floors of windows as the wall holds between its sill and the envelope.
-                for v0 in np.arange(1.0, H.under(wall, z) - 1.0 - yb - glass, row):
-                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -w / 2 - 0.15, w / 2 + 0.15, v0 - 0.15, v0 + glass + 0.15, ST, lift=0.02)
-                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -w / 2, w / 2, v0, v0 + glass, GL, lift=0.04)
     return [hull_door(ring, d0, d1, GALLERY_FLOOR, centre) for d0, d1 in doors]
 
 
@@ -1946,11 +1951,12 @@ def wall_door(m, x, flank, door):
 
 CAR_BAND = (0.5, 0.8)   # the window band's foot and head, shares of the car's height over its floor
 CAR_FRAME = 0.15        # the steel frame showing round a pane
+CAR_RAIL = 0.6          # the rail along a car's walls at its floor, how high it stands
 
 
 def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
     """Panes round the forward taper taper_box draws from za to the end at z0, drawn in to f: along both slanted walls
-    and across the end, each on a steel frame, the band following the taper as it narrows."""
+    and across the end, in rows on a steel frame, the band following the taper as it narrows."""
     h, cy = y1 - y0, (y0 + y1) / 2
 
     def at(s, t, v):
@@ -1964,11 +1970,8 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
         slant = np.linalg.norm(at(s, 1, 0.65) - at(s, 0, 0.65))
         count = max(1, int(round(slant / pane)))
         for i in range(count):
-            t0, t1 = (i + 0.08) / count, (i + 0.92) / count
-            dt, dv = CAR_FRAME / slant, CAR_FRAME / h
-            for (a, b, c, d), k, lift in (((t0 - dt, t1 + dt, v0 - dv, v1 + dv), ST, 0.02), ((t0, t1, v0, v1), GL, 0.04)):
-                poly(m, [at(s, a, c) + n * lift, at(s, b, c) + n * lift, at(s, b, d) + n * lift, at(s, a, d) + n * lift], k, n)
-            strips(m, at(s, t0, v0), at(s, t0, v1), at(s, t1, v0), at(s, t1, v1), n, WINDOW_ROW)
+            a0, a1, b0, b1 = at(s, i / count, v0), at(s, i / count, v1), at(s, (i + 1) / count, v0), at(s, (i + 1) / count, v1)
+            glass_rows(m, a0, a1, b0, b1, n, bridge_shares(np.linalg.norm(a1 - a0), BRIDGE_ROWS), WINDOW)
     # Across the end: the band at the end's own height, split into panes by the frame.
     half = x * f[0]
     count = max(1, int(round(2 * half / pane)))
@@ -1979,28 +1982,117 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
         window_rows(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb)
 
 
-def strips(m, a0, a1, b0, b1, hint, row):
-    """Steel strips across a glazed face whose edges a0 to a1 and b0 to b1 run up it, facing hint, leaving rows of glass
-    row[1] tall at row[0]'s pitch, so a tall pane reads at the original's scale (WINDOW_ROW)."""
-    a0, a1, b0, b1 = (V(p) for p in (a0, a1, b0, b1))
-    n = np.cross(a1 - a0, b0 - a0)
-    n = n / np.linalg.norm(n) * (1 if np.dot(n, hint) > 0 else -1)
-    tall = np.linalg.norm(a1 - a0)
-    rows = max(1, int(round(tall / row[0])))
-    g = min(1.0, row[1] * rows / tall)
-    cuts = [0.0] + [t for r in range(rows) for t in ((r + (1 - g) / 2) / rows, (r + (1 + g) / 2) / rows)] + [1.0]
-    at = lambda e0, e1, t: e0 + (e1 - e0) * t + n * 0.06
-    for t0, t1 in zip(cuts[::2], cuts[1::2]):
-        if t1 - t0 > 1e-3:
-            poly(m, [at(a0, a1, t0), at(b0, b1, t0), at(b0, b1, t1), at(a0, a1, t1)], ST, n)
-
-
 def window_rows(m, c, out, u0, u1, v0, v1):
-    """A pane of glass on a wall face in its frame about c (as face_on), in rows at WINDOW's scale (strips)."""
-    K.face_on(m, c, out, u0, u1, v0, v1, GL, lift=0.04)
-    u, v, n = K.frame_of(out)
-    c = V(c)
-    strips(m, c + u * u0 + v * v0, c + u * u0 + v * v1, c + u * u1 + v * v0, c + u * u1 + v * v1, n, WINDOW_ROW)
+    """Floors of panes on a wall face about c (as face_on) over u0 to u1 and v0 to v1: bridge_rows' rows up it and
+    WINDOW's panes across it, each in its frame, with a floor band between floors."""
+    rows = [(v0 + g0, v0 + g1) for g0, g1 in bridge_rows(v1 - v0, BRIDGE_ROWS)]
+    u = K.frame_of(out)[0]
+    for p0, p1 in panes(u1 - u0, WINDOW):
+        car_windows(m, V(c) + u * (u0 + (p0 + p1) / 2), out, -(p1 - p0) / 2, (p1 - p0) / 2, rows)
+    for lo, hi in ledges(rows):
+        K.obox(m, c, out, u0, u1, lo, hi, 0, LEDGE[1], ST)
+
+
+def car_windows(m, c, out, u0, u1, rows):
+    """A column of panes on a flat wall about c (as face_on), u0 to u1 across, one at each of rows ((glass foot, glass
+    head) up the wall), each in a steel frame CAR_FRAME round it."""
+    for g0, g1 in rows:
+        K.face_on(m, c, out, u0 - CAR_FRAME, u1 + CAR_FRAME, g0 - CAR_FRAME, g1 + CAR_FRAME, ST, lift=0.02)
+        K.face_on(m, c, out, u0, u1, g0, g1, GL, lift=0.04)
+
+
+def car_floors(h):
+    """A car's floors of windows up its flat wall h tall, as (glass foot, glass head) over its floor, the top one first:
+    the band's row (bridge_rows) and under it as many more at BRIDGE's pitch as keep a floor band over the rail."""
+    v0, v1 = CAR_BAND[0] * h, CAR_BAND[1] * h
+    rows = [(v0 + g0, v0 + g1) for g0, g1 in bridge_rows(v1 - v0, 1)]
+    while rows[-1][0] - BRIDGE[0] - CAR_FRAME > CAR_RAIL + LEDGE[0]:
+        rows.append(tuple(g - BRIDGE[0] for g in rows[-1]))
+    return rows
+
+
+def gallery_floors(tall):
+    """Up a gallery's wall tall metres over its foot, its floors at WINDOW_ROW's pitch, as (glass foot, glass head):
+    the first framed on the sill, at most GALLERY_FLOORS of them and none nearer than 1 m to the head. Each counts from
+    the foot, which stands at one height on every ring, so the rows run level along a wall whose head follows the envelope."""
+    row, glass = WINDOW_ROW
+    return [(v, v + glass) for v in np.arange(GALLERY_SILL + CAR_FRAME, tall - 1.0 - glass, row)][:GALLERY_FLOORS]
+
+
+def gallery_skin(plate, steel, glass):
+    """hull_gallery's picture, linear, row 0 at the bottom: one WINDOW pitch across and GALLERY_SKIN metres up, once
+    for each count of floors from one to GALLERY_FLOORS, stacked from the bottom. Each holds that many of
+    gallery_floors' rows over the GALLERY_SILL, a pane in a CAR_FRAME steel frame centred across, and a LEDGE band
+    between two floors, on plain plate."""
+    (w, pitch), tall = WINDOW, GALLERY_SKIN
+    density = 40  # texels a metre: a frame 6 across, finer than the near atlas samples it
+    cols, lines = int(round(pitch * density)), int(round(tall * density))
+    across = np.abs((np.arange(cols) + 0.5) / cols - 0.5) * pitch
+    v = (np.arange(lines) + 0.5) / lines * tall
+    out = []
+    for count in range(1, GALLERY_FLOORS + 1):
+        rows = gallery_floors(tall)[:count]
+        img = np.ones((lines, cols, 3)) * plate
+        img[v <= GALLERY_SILL] = steel
+        for lo, hi in ledges(rows):
+            img[(v >= lo) & (v <= hi)] = steel
+        for g0, g1 in rows:
+            for half, (f0, f1), k in ((w / 2 + CAR_FRAME, (g0 - CAR_FRAME, g1 + CAR_FRAME), steel), (w / 2, (g0, g1), glass)):
+                img[np.ix_((v >= f0) & (v <= f1), across <= half)] = k
+        out.append(img)
+    return np.concatenate(out)
+
+
+def gallery_wall(m, q, out, foot, floors, edges, anchor=None):
+    """Face q of a gallery's wall in hull_gallery, facing out, with floors of its windows painted counted up from foot.
+    Along a deck's straight wall the panes keep WINDOW's pitch from anchor, the deck's start; round the bow each face
+    takes as many as panes fits between its two edges' middles. False, drawing nothing, where none fits."""
+    pts = [V(p) for p in q]
+    n = sum(np.cross(pts[j], pts[(j + 1) % 4]) for j in range(4))
+    n = n / np.linalg.norm(n) * (1 if np.dot(n, out) > 0 else -1)
+    u = np.cross(UP, n)
+    u = u / np.linalg.norm(u)
+    w = np.cross(n, u)
+    if anchor is None:
+        e0, e1 = sorted(float(np.dot(e, u)) for e in edges)
+        cols = panes(e1 - e0, WINDOW)
+        if not cols:
+            return False
+        ref, slot = e0, (e1 - e0) / len(cols)
+    else:
+        ref, slot = float(np.dot(anchor, u)), WINDOW[1]
+    # v picks the skin's stack with this face's count of floors, so none is cut by the envelope above it.
+    uvs = [((np.dot(p, u) - ref) / slot, (floors - 1 + np.dot(p - foot, w) / GALLERY_SKIN) / GALLERY_FLOORS) for p in pts]
+    m.face(pts, uvs, GW, n)
+    return True
+
+
+def ledges(rows, metre=1.0):
+    """The floor bands between rows of glass ((foot, head), in either order up a face, in units of metre metres): (foot,
+    head) of each, LEDGE[0] tall, midway between one row's frame and the next's."""
+    rows, half = sorted(rows), LEDGE[0] / 2 / metre
+    return [((h0 + l0) / 2 - half, (h0 + l0) / 2 + half) for (_, h0), (l0, _) in zip(rows, rows[1:])]
+
+
+def ledge(m, p0, p1, q0, q1, n):
+    """A floor band standing LEDGE[1] proud of a face, facing n: its front over the strip from p0 p1 (its foot) to q0 q1
+    (its head), and its top and underside back to the face."""
+    o, up = n * LEDGE[1], (q0 + q1) / 2 - (p0 + p1) / 2
+    poly(m, [p0 + o, p1 + o, q1 + o, q0 + o], ST, n)
+    poly(m, [q0, q1, q1 + o, q0 + o], ST, up)
+    poly(m, [p0, p1, p1 + o, p0 + o], ST, -up)
+
+
+def panes(width, pane):
+    """Across a face width metres, each pane's (start, end) of pane's (width, pitch): one to a slot of about the pitch,
+    centred, and never closer than two frames to the next; none where a slot is too narrow for one."""
+    w, pitch = pane
+    cols = max(1, int(round(width / pitch)))
+    slot = width / cols
+    g = min(w, slot - 2 * CAR_FRAME)
+    if g < 0.3:
+        return []
+    return [((c + 0.5) * slot - g / 2, (c + 0.5) * slot + g / 2) for c in range(cols)]
 
 
 # A front car's nose glazed after the Macon's control car: its panes' foot over the floor as a share of the car's height,
@@ -2010,41 +2102,60 @@ MACON = (0.1, 0.6)
 
 def glazing(m, P, n, ta, tb, va, vb, cols, count=BRIDGE_ROWS):
     """Panes in cols columns over the face P(t, v) from (ta, va) to (tb, vb), facing n: at most count rows of BRIDGE's
-    glass at its pitch, centred up the face, each row on a steel backing whose strips between the panes are mullions."""
+    glass at its pitch, centred up the face, each row on a steel backing whose strips between the panes are mullions,
+    and a floor band between rows."""
     q = lambda t, v, lift: P(t, v) + n * lift
-    for v0, v1, f0, f1 in bridge_rows(np.linalg.norm(P((ta + tb) / 2, vb) - P((ta + tb) / 2, va)), count):
-        f0, f1, v0, v1 = (va + (vb - va) * t for t in (f0, f1, v0, v1))
+    tall = np.linalg.norm(P((ta + tb) / 2, vb) - P((ta + tb) / 2, va))
+    rows = bridge_rows(tall, count)
+    share = lambda d: va + (vb - va) * d / tall
+    for g0, g1 in rows:
+        f0, f1, v0, v1 = (share(d) for d in (max(0.0, g0 - CAR_FRAME), min(tall, g1 + CAR_FRAME), g0, g1))
         poly(m, [q(ta, f0, 0.02), q(tb, f0, 0.02), q(tb, f1, 0.02), q(ta, f1, 0.02)], ST, n)
         for c in range(cols):
             t0, t1 = ta + (tb - ta) * (c + 0.07) / cols, ta + (tb - ta) * (c + 0.93) / cols
             poly(m, [q(t0, v0, 0.04), q(t1, v0, 0.04), q(t1, v1, 0.04), q(t0, v1, 0.04)], GL, n)
+    for lo, hi in ledges(rows):
+        ledge(m, q(ta, share(lo), 0), q(tb, share(lo), 0), q(ta, share(hi), 0), q(tb, share(hi), 0), n)
 
 
 def bridge_rows(tall, count):
-    """Up a face tall metres, at most count rows of BRIDGE's glass at its pitch, centred, as shares of the height:
-    (glass foot, glass head, frame foot, frame head) per row, the frame CAR_FRAME round the glass."""
+    """Up a face tall metres, at most count rows of BRIDGE's glass at its pitch, centred: (glass foot, glass head) in
+    metres up it."""
     pitch, glass = BRIDGE
     rows = max(1, min(count, int(tall // pitch)))
     step = min(pitch, tall / rows)
     glass, foot = min(glass, 0.6 * step), (tall - rows * step) / 2
-    out = []
-    for r in range(rows):
-        mid = foot + (r + 0.5) * step
-        g0, g1 = mid - glass / 2, mid + glass / 2
-        out.append(tuple(v / tall for v in (g0, g1, max(0.0, g0 - CAR_FRAME), min(tall, g1 + CAR_FRAME))))
-    return out
+    return [(foot + (r + 0.5) * step - glass / 2, foot + (r + 0.5) * step + glass / 2) for r in range(rows)]
 
 
-def glass_rows(m, a0, a1, b0, b1, hint, count):
-    """At most count rows of BRIDGE's glass across a face whose edges a0 to a1 and b0 to b1 run up it, facing hint, each
-    in a steel frame laid over the face's own plate (bridge_rows)."""
+def bridge_shares(tall, count):
+    """bridge_rows as shares of the face's height, so a row keeps its place up a face whose edges differ in length."""
+    return [(g0 / tall, g1 / tall) for g0, g1 in bridge_rows(tall, count)]
+
+
+def glass_rows(m, a0, a1, b0, b1, hint, rows, pane):
+    """Rows of glass across a face whose edges a0 to a1 and b0 to b1 run up it, facing hint: each row ((foot, head) as
+    shares of each edge) a steel frame laid over the face's own plate holding pane's panes across it, with a floor band
+    between rows."""
     a0, a1, b0, b1 = (V(p) for p in (a0, a1, b0, b1))
     n = np.cross(a1 - a0, b0 - a0)
     n = n / np.linalg.norm(n) * (1 if np.dot(n, hint) > 0 else -1)
-    at = lambda e0, e1, t, lift: e0 + (e1 - e0) * t + n * lift
-    for v0, v1, f0, f1 in bridge_rows(np.linalg.norm(a1 - a0), count):
-        for (t0, t1), k, lift in (((f0, f1), ST, 0.03), ((v0, v1), GL, 0.06)):
-            poly(m, [at(a0, a1, t0, lift), at(b0, b1, t0, lift), at(b0, b1, t1, lift), at(a0, a1, t1, lift)], k, n)
+    la, lb = np.linalg.norm(a1 - a0), np.linalg.norm(b1 - b0)
+
+    def at(d, t, lift):
+        pa, pb = a0 + (a1 - a0) * d, b0 + (b1 - b0) * d
+        return pa + (pb - pa) * t + n * lift
+
+    # The share of an edge a metre takes on average, a row's unit.
+    unit = 2.0 / (la + lb)
+    width = np.linalg.norm(at(0.5, 1, 0) - at(0.5, 0, 0))
+    frame = CAR_FRAME * unit
+    for g0, g1 in rows:
+        for (d0, d1), spans, k, lift in (((g0 - frame, g1 + frame), [(0.0, width)], ST, 0.03), ((g0, g1), panes(width, pane), GL, 0.06)):
+            for t0, t1 in spans:
+                poly(m, [at(d0, t0 / width, lift), at(d0, t1 / width, lift), at(d1, t1 / width, lift), at(d1, t0 / width, lift)], k, n)
+    for lo, hi in ledges(rows, 1.0 / unit):
+        ledge(m, at(lo, 0, 0), at(lo, 1, 0), at(hi, 0, 0), at(hi, 1, 0), n)
 
 
 def macon_nose(m, x, y0, y1, za, z0, f, pane=2.2):
@@ -2129,7 +2240,7 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
                 lit = glazed and (i in band or (i in keel and r0 <= r < r1))
                 poly(m, q, PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
                 if lit:
-                    glass_rows(m, a[i], a[j], b[i], b[j], V((mid[0], mid[1] - yc, 0.5 * dz)), BRIDGE_ROWS if i in band else 1)
+                    glass_rows(m, a[i], a[j], b[i], b[j], V((mid[0], mid[1] - yc, 0.5 * dz)), bridge_shares(np.linalg.norm(a[j] - a[i]), BRIDGE_ROWS if i in band else 1), BRIDGE_PANE)
         poly(m, rings[-1], PL, (0, 0, dz))
     # The band's frame: its head and foot along each wall, and a mullion at every ring of the nose.
     for i in band:
@@ -2184,9 +2295,8 @@ def freight_car_shell(m, x, y0, z0):
     freight_cab(m, w, yb, yt, za, zb, nose)
     macon_nose(m, w, yb, yt, za + nose, za, (0.6, 0.75))
     for s in (-1, 1):
-        for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
-            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
-            window_rows(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.05, 1.05, 0, (CAR_BAND[1] - CAR_BAND[0]) * h)
+        for z in np.arange(za + nose + WINDOW[1] / 2, zb - nose - 1.0, WINDOW[1]):
+            car_windows(m, (s * w, yb, z), (s, 0, 0), -WINDOW[0] / 2, WINDOW[0] / 2, car_floors(h))
 
 
 def tanks(a, b, x, top, y1):
@@ -2326,7 +2436,6 @@ def tiered(m, H, x, y0, y1, z0, z1, front=False):
                 # The bridge's nose: tall panes from near the floor, a rail across them at the band's foot.
                 glazing(m, lambda t, v, p=p, q=q: p + (q - p) * t + UP * v * h, out, 0.03, 0.97, MACON[0], 0.78, 1)
                 continue
-            K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half, half, -0.15, 0.36 * h + 0.15, ST, lift=0.02)
             window_rows(m, (p + q) / 2 + UP * 0.42 * h, out, -half + 0.2, half - 0.2, 0.0, 0.36 * h)
             beam(m, p + out * 0.2 + UP * 0.25, q + out * 0.2 + UP * 0.25, WH, 0.6)
             if i == 0:
@@ -2337,7 +2446,7 @@ def tiered(m, H, x, y0, y1, z0, z1, front=False):
 def plates(m):
     """Mesh m's plated, canvas and glazed faces, its hull: a solid part's hull is its own skin without its trim."""
     out = Mesh()
-    out.faces = [f for f in m.faces if f[2] in (PL, CV, GL)]
+    out.faces = [f for f in m.faces if f[2] in (PL, CV, GL, GW)]
     return out
 
 
@@ -2868,7 +2977,9 @@ def bake_hull(B, name, skin, stand, near, frames, canvas_faces, args, everything
     solid = [o for group in skin for o in group]
     B.bake(name, skin + [[o] for o in stand], args.hull_size, args.out, everything, look_clean, shrink=stand, seen=near)
     bake_canvas(B, solid + stand, canvas_faces, args.out, everything, name)
-    B.bake(name + "_near", [near], 2048, args.out, everything, look_clean, seen=skin[0])
+    # A gallery's painted panes, 1.5 m by 0.75 m, take twice the texels a side to stay panes up close.
+    painted = any(o.data.materials[p.material_index].name.startswith("hull_gallery") for o in near for p in o.data.polygons)
+    B.bake(name + "_near", [near], 4096 if painted else 2048, args.out, everything, look_clean, seen=skin[0])
     bake_canvas(B, near, canvas_faces, args.out, everything, name + "_near", size=1024)
     B.bake(name + "_frame", [frames], 2048, args.out, everything, look, gap=2.0)
 
@@ -2936,6 +3047,9 @@ def photos(folder):
             out.append(B.Photo(stem, F.rings(), None, tile))
         elif asset == "GEN:stack":
             out.append(B.Photo(stem, F.stack(), None, tile))
+        elif asset == "GEN:gallery":
+            glass = next(t for s, _, _, t, *_ in MATS if s == "hull_glass")
+            out.append(B.Photo(stem, gallery_skin(*(by[k].colour.mean(axis=(0, 1)) for k in ("hull_plate", "hull_steel")), glass), None, tile))
         else:
             base = os.path.join(folder, asset)
             colour = B.repaint(B.load_photo(os.path.join(base, "diff_1k.jpg")), tint, paint, cover)

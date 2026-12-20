@@ -319,17 +319,29 @@ deep, and the stern over its last fifth through a long curve to a thin edge, so 
 and `GALLERY_STERN`, the bow measured off the original's lower unit). Its body is canvas, so it takes the
 owner's paint through the masks' `gallery` colour. Frames every 12 m across its body under the wall and a stringer along
 each chamfer stand 0.06 m proud in the canvas a tone darker (`GALLERY_RIB`), so a new hull in one colour still shows its
-structure. They run on round both ends, following the skin as it narrows, but not across the bridge's glass. A wall stands along its upper flanks, from inside the envelope down a
-fifth of its height and to that depth into the ends; over each deck the wall is plated and holds as many floors of
-windows as fit between a painted sill and the envelope, and elsewhere it is canvas. The windows are set from the original's textures (Evidence & limits), rounded where a frame takes part of the painted glass: a deck's wall holds rows of panes 1.5 m
+structure. They run on round both ends, following the skin as it narrows, but not across the chin's glass. A wall stands along its upper flanks, from inside the envelope down a
+fifth of its height and to that depth into the ends; over each deck the wall is plated with four floors of windows
+painted on it, the first floor's frame standing on a painted 0.6 m steel sill along the foot (`GALLERY_FLOORS`,
+`GALLERY_SILL`), the Workers' Voyage's four rows, fewer where the envelope comes lower,
+with plain plate above them to the envelope, and elsewhere it is canvas. The windows are set from the original's textures (Evidence & limits), rounded where a frame takes part of the painted glass: a deck's wall holds rows of panes 1.5 m
 wide at a 2.39 m pitch, 0.75 m of glass in a steel frame at a 1.83 m row pitch (`WINDOW`, `WINDOW_ROW`), after the
-Workers' Voyage's gallery skin. Where a deck holds the bow, the bow's wall is plated as the bridge, with a mullion at
-each ring, and carries the bow skin's band across it: two rows of glass 1 m tall at a 2.2 m pitch (`BRIDGE`,
-`BRIDGE_ROWS`), each in a steel frame, and one row on each face of the glazed chin. A front car's glazed nose, a
-streamlined car's band and a tiered bridge carry the same rows, at most two up any face and one on a nose's underside,
-and the window band of a plain car's walls and nose falls into rows of the gallery's pitch. The panes are drawn faces, not a painted texture as in the original: a class hull
-draws from atlases baked once over its own unique UV, each face mapped once, with no tiling skin a window pattern could
-repeat in, and on Imperial the gallery shares one 2048 texel atlas with every car, seat and door. A bay door at a
+Workers' Voyage's gallery skin, each row a floor, with a steel band 0.3 m tall midway between each two floors
+(`LEDGE`). As in the original, which paints them into `zep_russ_skin2`, they are a picture and not faces: the wall
+wears `hull_gallery`, a skin one pane pitch wide holding the floors (`gallery_skin`), mapped in metres from the deck's
+start so the panes keep their pitch, and the bake copies it into the class's near atlas like any other material; that atlas is 4096 texels
+where it holds a painted gallery, so a pane stays a pane up close. The skin
+stacks one copy for each count of floors, and each face of the wall takes the copy its height holds, so the envelope
+never cuts a row. The floors count up from the wall's foot, which stands at one height on every ring, so they run
+level while the wall's head follows the envelope. Where a deck holds the bow, the bow's wall is plated as the bridge, with a mullion at each ring, and
+the deck's floors are painted on round it at the same heights, each face fitting a whole number of panes, as
+they do round the stern's taper where a deck reaches it. The glazed
+chin carries one row of the bow skin's glass on each face: 1 m tall (`BRIDGE`), in panes about 2.5 m wide
+(`BRIDGE_PANE`). A front car's glazed nose, a streamlined car's band and a tiered bridge carry the same rows in panes,
+at most two up any face (`BRIDGE_ROWS`) with a floor band 0.5 m proud between, and one on a nose's underside. A plain
+or streamlined car's walls carry the band's floor of panes at the gallery's pane size and pitch, and under it as many
+more at the bow skin's 2.2 m pitch as leave room for a floor band over the rail along the car's foot (`car_floors`): a
+car taller than about 5.8 m shows two floors or more, as the pirate gondola does, and a lower one one. The cars' and
+bridges' panes are drawn faces, each a frame and its glass. A bay door at a
 station over the gallery sits in its floor; a trapeze or a hangar bay sits behind a floor door, below. Imperial's
 gallery has two decks, the journal's two gondolas.
 
@@ -798,6 +810,11 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   stretch of the tile (texels 77 to 128) holds two of its rows of glass, texels 89–95 and 110–118 (0.73 and 0.94 m),
   at its 22 texel pitch (2.29 m), in panes 15 to 16 texels across (about 2.5 m at 10.5 m a tile). The Black Swan's
   control car (`zepwindow1`) shows panes about 0.88 × 0.75 m at a 1 m pitch.
+- The floors are read off the pirate zeppelin's gondola (C1's `piratezep`, the windowed car under its bow from z −105
+  to −75). It has two floors of windows, each one tile of `piratezep_cab01` (64 × 64 px) tall: the upper from y −38.34
+  to −41.04 (2.70 m), the lower from −41.04 to −43.29 (2.25 m), its wall stepped 0.51 m in at the floor between
+  (x 5.70 to 5.19). Along it a tile covers 2.96 m (eight tiles over 23.66 m), and the tile's window, glass with its
+  frame, is texels 17–47 across and 17–31 down: 1.43 m wide and 0.53 to 0.63 m tall, one a tile.
 - The side crane's span is the widest airframe a player flies, measured off `extracted/planes/` from each
   `player_<plane>` node's meshes with the destroyed, shadow, cockpit and wingtip flare and propeller nodes left out:
   the Balmoral's half-span 13.00 m (13.50 m to its flares, which are light sprites), then the Firebrand's 9.46 m and
