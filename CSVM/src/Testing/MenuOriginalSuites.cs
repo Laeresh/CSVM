@@ -1014,7 +1014,8 @@ internal static class MenuOriginalSuites
             OriginalVideoPage.ShadowQualityKey, OriginalVideoPage.ViewDistanceKey, OriginalVideoPage.VegetationQualityKey,
             OriginalVideoPage.VegetationModelsKey, OriginalVideoPage.GroundCoverKey, OriginalVideoPage.CloudShadowsKey, OriginalVideoPage.ShadowDistanceKey,
             OriginalVideoPage.PostProcessingKey, OriginalVideoPage.VolumetricCloudsKey, OriginalVideoPage.CloudGlowKey,
-            OriginalVideoPage.GlobalIlluminationKey, OriginalVideoPage.SpeedWispsKey,
+            OriginalVideoPage.GlobalIlluminationKey, OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.TextureCompressionKey,
+            OriginalVideoPage.PrepareTexturesKey,
         };
         if (System.OperatingSystem.IsWindows())
         {

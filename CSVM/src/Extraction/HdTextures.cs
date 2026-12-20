@@ -31,6 +31,9 @@ public sealed class HdTextures : IDisposable
     /// <summary>How many replacements the folder offers.</summary>
     public int Count => _index.Count;
 
+    /// <summary>The folder the packs were read from, or null when it is absent.</summary>
+    public string? Root => _index.Root;
+
     /// <summary>The replacements under <paramref name="folder"/>, relative to the data root unless
     /// rooted; empty when the folder is absent. Sources load in name order and a later one wins, so
     /// a small fix pack named after the main one overrides it.</summary>

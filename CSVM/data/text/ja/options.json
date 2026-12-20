@@ -105,5 +105,9 @@
   "difficulty_hardest": "最難関",
   "view_cockpit": "コックピット",
   "view_nose": "一人称",
-  "view_exterior": "外部"
+  "view_exterior": "外部",
+  "texture_compression": "テクスチャ圧縮",
+  "prepare_textures": "テクスチャの準備",
+  "prepare_textures_detail": "全チャプターのテクスチャを今すぐ圧縮し、フライトではキャッシュから読み込みます。HDパックがあると数分かかります。",
+  "prepare_textures_start": "開始"
 }

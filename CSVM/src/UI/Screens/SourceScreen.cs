@@ -24,19 +24,19 @@ public sealed partial class SourceScreen : CanvasLayer
 
     // Authored against the launchscreen's own 720p metrics, like the corner stamp's 15. The title
     // reads at a glance, the body a couple of points above it.
-    private const int TitleFontSize = 30;
-    private const int BodyFontSize = 17;
+    internal const int TitleFontSize = 30;
+    internal const int BodyFontSize = 17;
 
     // Held off the window edge on all four sides, so a long install path wraps inside the screen
     // rather than against the frame.
-    private const int EdgeMarginPx = 64;
+    internal const int EdgeMarginPx = 64;
 
     // A finger's width, so the buttons are touch targets on a handheld.
     private static readonly Vector2 ButtonSize = new(190, 46);
 
-    private static readonly Color TitleColour = new(0.93f, 0.83f, 0.55f);
-    private static readonly Color BodyColour = new(0.84f, 0.87f, 0.92f);
-    private static readonly Color DimColour = new(0.58f, 0.62f, 0.69f);
+    internal static readonly Color TitleColour = new(0.93f, 0.83f, 0.55f);
+    internal static readonly Color BodyColour = new(0.84f, 0.87f, 0.92f);
+    internal static readonly Color DimColour = new(0.58f, 0.62f, 0.69f);
     private static readonly Color NoticeColour = new(0.96f, 0.66f, 0.40f);
 
     private readonly List<Button> _buttons = new();
@@ -179,7 +179,7 @@ public sealed partial class SourceScreen : CanvasLayer
         return string.IsNullOrEmpty(dir) ? null : dir;
     }
 
-    private static Label Line(string text, int fontSize, Color colour)
+    internal static Label Line(string text, int fontSize, Color colour)
     {
         var label = new Label
         {
@@ -192,7 +192,7 @@ public sealed partial class SourceScreen : CanvasLayer
         return label;
     }
 
-    private static Button MakeButton(string text, Action pressed)
+    internal static Button MakeButton(string text, Action pressed)
     {
         var button = new Button { Text = text, CustomMinimumSize = ButtonSize };
         button.Pressed += pressed;
@@ -200,7 +200,7 @@ public sealed partial class SourceScreen : CanvasLayer
     }
 
     // One theme for the screen and its picker, so both read at the same size on a handheld.
-    private static Theme ScreenTheme()
+    internal static Theme ScreenTheme()
     {
         var theme = new Theme { DefaultFontSize = BodyFontSize };
         theme.SetStylebox("normal", "Button", Box(new Color(0.12f, 0.14f, 0.19f), new Color(0.32f, 0.36f, 0.44f), 1));

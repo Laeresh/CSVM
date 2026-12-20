@@ -9,16 +9,24 @@ namespace CSVM.Utils;
 /// <summary>
 /// Prototype: block-compresses colour textures before upload, BC1 when opaque and BC7 with alpha.
 /// Each result is cached by its pixels' hash under the user folder, so a texture is compressed once.
-/// On with <c>CSVM_BC_TEXTURES=1</c>. <c>CSVM_BC_ENCODER=managed</c> encodes with BCnEncoder.Net, which an export
-/// can run; Godot's own Image.Compress is editor-build only. <c>CSVM_BC_MEASURE=1</c> runs both, uncached, and logs time and PSNR.
+/// On by <see cref="TextureCompressionSetting"/>; <c>CSVM_BC_TEXTURES=1</c> or <c>0</c> beats it. An export encodes with
+/// BCnEncoder.Net, since Godot's own Image.Compress is editor-build only; <c>CSVM_BC_ENCODER=managed</c> takes it in the editor. <c>CSVM_BC_MEASURE=1</c> runs both, uncached, and logs time and PSNR.
 /// </summary>
 public static class BlockCompression
 {
     /// <summary>Whether colour textures are compressed.</summary>
-    public static readonly bool On = System.Environment.GetEnvironmentVariable("CSVM_BC_TEXTURES") == "1";
+    public static bool On => Forced ?? (!Suspended && TextureCompressionSetting.Word == TextureCompressionSetting.On);
+
+    /// <summary>Set by a test run, whose isolated user folder starts every run with an empty cache.</summary>
+    public static bool Suspended { get; set; }
 
     /// <summary>Whether BCnEncoder.Net encodes in place of Godot's Image.Compress.</summary>
-    public static readonly bool Managed = System.Environment.GetEnvironmentVariable("CSVM_BC_ENCODER") == "managed";
+    public static bool Managed => ManagedChoice.Value;
+
+    private static readonly bool? Forced = System.Environment.GetEnvironmentVariable("CSVM_BC_TEXTURES") switch { "1" => true, "0" => false, _ => null };
+
+    private static readonly Lazy<bool> ManagedChoice = new(static () =>
+        System.Environment.GetEnvironmentVariable("CSVM_BC_ENCODER") == "managed" || !OS.HasFeature("editor"));
 
     private static readonly bool Measure = System.Environment.GetEnvironmentVariable("CSVM_BC_MEASURE") == "1";
 
