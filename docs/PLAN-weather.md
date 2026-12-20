@@ -449,7 +449,7 @@ so the grit drifts on the block's own `WIND_DIR` 0, as the laid rain slants.
 Tests: `WeatherOverlayTests.ASandstormLaysGritInItsDustLayer`, `ADimmingKindNeverMovesNight`, `AFogKeyOutOfRangeFails`;
 the engine suites `weather-sandstorm` and `xr-sprite-facing`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -549,7 +549,7 @@ Tests: `WeatherCloudCoverTests.ThePuffsFollowTheCover` and `APaintedSkyGreysWith
 `weather-cloud-layer` flies each kind over the islands sky and checks the field, its share and shade, the hidden deck,
 which graphics states draw the field, and that the flare hides under a deck alone.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -604,7 +604,7 @@ the band unmoved, an authored block kept and the ceiling; `AStormOverAMissionsOw
 `AFogState_TakesTheKindsFactors_AndKeepsDayOrNight`), and the `fog-state` suite's storm case. Docs: the `Effects` and `Session`
 architecture entries, `docs/career-mode.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -693,7 +693,7 @@ holds a line this thin under full white, and it rings dark beside a core that en
 for. Captures: `.scratch/plan-weather/A18/sheets/`. Stills cannot show the flicker's rhythm, the bolt against a moving
 view, or how it sits with thunder.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -874,7 +874,7 @@ bonuses, fee and threat unmoved. `LaPushAndManhattan_StayNight_AtTheirFeeAndThre
 `career-weather-flown` suite flies a C1 patrol that rolls rain over a dry sky and checks the flown `WorldSpec.Weather`, the
 laid rain and `OverlayFlown`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
 
 **Original approach (kept for reference).**
 
