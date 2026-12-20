@@ -93,6 +93,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// the original game's saved planes copied into the store.</summary>
     public const string InventoryImportKey = "HA_B_IMPORTP";
 
+    /// <summary>The wallet-free inventory's Edit button, opening the picked plane in the hub. CSVM's
+    /// own, heading the paper column one button pitch above Delete.</summary>
+    public const string InventoryEditKey = "HA_B_EDITP";
+
     /// <summary>The inventory's Done button, back to the hub.</summary>
     public const string InventoryDoneKey = "HA_B_DONE";
 
@@ -504,7 +508,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // The paper buttons whose authored label colours are the page's black, not the tabs' white.
     private static bool IsPaperButton(string key) =>
-        key is PurchaseNowKey or InventorySellKey or InventoryExportKey or InventoryImportKey;
+        key is PurchaseNowKey or InventorySellKey or InventoryExportKey or InventoryImportKey or InventoryEditKey;
 
     // A list whose rows move the bill. The pricing is kept on the list, so the hub can show what a
     // row under the cursor would cost and weigh without taking it.
@@ -921,17 +925,27 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         ReturnFromHangar();
     }
 
-    // The commit. On success the roster every picker reads gains the plane at once, the
-    // scratch build is dropped and the entry screen comes back. A refusal stays with its reason.
+    // The commit. On success the roster every picker reads gains the plane at once, the scratch
+    // build is dropped and the entry screen comes back. An edited plane's picks follow it to its
+    // new name and airframe. A refusal stays with its reason.
     private void PurchaseNow()
     {
+        string? edited = _hangar?.EditingName;
         if (_hangar == null || !_hangar.Commit())
         {
             return;
         }
 
         _builtPlane = _hangar.BuiltPlaneName;
-        _host.RefreshRosterFromStore();
+        if (edited != null && _builtPlane != null)
+        {
+            _host.FollowEditedPlane(edited, _builtPlane);
+        }
+        else
+        {
+            _host.RefreshRosterFromStore();
+        }
+
         _hangar.Discard();
         ReturnFromHangar();
     }
@@ -1114,8 +1128,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 if (_hangar.Wallet == null)
                 {
                     // The export door commits with Export, as its own still shows; the shipped
-                    // table's only export button label is the inventory's.
-                    Relabel(rows, PurchaseNowKey, _hangar.Strings.Text(ExportLabelString, "Export"));
+                    // table's only export button label is the inventory's. An edited plane given
+                    // a new name says Rename, since its old name goes rather than staying as a copy.
+                    Relabel(rows, PurchaseNowKey, _hangar.Renames ? Lines.Text("hangar.rename") : _hangar.Strings.Text(ExportLabelString, "Export"));
                 }
             }
         }
@@ -1228,6 +1243,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             if (rows.Count > 0 && rows[^1].Key == InventoryExportKey)
             {
                 rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = Lines.Text("hangar.import") };
+                AddInventoryEdit(rows);
             }
         }
         else
@@ -1236,6 +1252,33 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         AddStrip(screen, rows, InventoryDoneKey, OriginalRowKind.Button, true, 0);
+    }
+
+    // Edit on Delete's strip, one Delete-to-Import pitch above it: clear of the plane line's box and
+    // of the weapons list under Import. Ahead of Delete in the focus walk, as it stands above it.
+    private void AddInventoryEdit(List<OriginalRow> rows)
+    {
+        int delete = rows.FindIndex(r => r.Key == InventorySellKey);
+        if (delete < 0)
+        {
+            return;
+        }
+
+        var row = rows[delete];
+        bool live = _inventoryIndex >= 0 && _inventoryIndex < _hangar!.Saved.Count && _hangar.CanEdit(_hangar.Saved[_inventoryIndex]);
+        rows.Insert(delete, row with { Key = InventoryEditKey, Label = Lines.Text("hangar.edit"), Y = row.Y - (rows[^1].Y - row.Y), Enabled = live });
+    }
+
+    // Edit opens the picked plane over the open build, as a copy until Export (StartFromSaved).
+    private void EditPicked()
+    {
+        if (_hangar == null || _inventoryIndex < 0 || _inventoryIndex >= _hangar.Saved.Count || !_hangar.CanEdit(_hangar.Saved[_inventoryIndex]))
+        {
+            return;
+        }
+
+        _hangar.StartFromSaved(_hangar.Saved[_inventoryIndex]);
+        ShowHangarScreen(OriginalScreen.HangarAirframe);
     }
 
     // An open list's rows. Every item is keyed <key>:<index> under the box, and the ones outside
@@ -1666,6 +1709,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 return null;
             case InventoryImportKey:
                 ImportOriginalPlanes();
+                return null;
+            case InventoryEditKey:
+                EditPicked();
                 return null;
             case InventoryDoneKey:
                 ShowHangarScreen(_hangarTab);
@@ -2148,7 +2194,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         var lines = layers.Lines;
         AddHangarText(screen, lines, "HA_T_TITLE", HubTitleFont, BoardInk.Heading);
         AddHangarText(screen, lines, "HA_T_PROMPT", HubLabelFont, BoardInk.Row,
-            hangar.Wallet == null ? Lines.Text("hangar.delete_prompt") : null);
+            hangar.Wallet == null ? Lines.Text("hangar.inventory_prompt") : null);
         if (_inventoryIndex >= 0 && _inventoryIndex < hangar.Saved.Count)
         {
             var plane = hangar.Saved[_inventoryIndex];

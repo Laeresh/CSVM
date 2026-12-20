@@ -630,7 +630,7 @@ public class OriginalHangarTests : IDisposable
         // Wallet-free the Export row is not built: Instant Action has nowhere to export to, and the
         // removal is a delete rather than a sale. The Export strip carries the import instead.
         Assert.Equal(
-            new[] { OriginalHangarScreen.InventoryPlanesKey, OriginalHangarScreen.InventorySellKey, OriginalHangarScreen.InventoryImportKey, OriginalHangarScreen.InventoryDoneKey },
+            new[] { OriginalHangarScreen.InventoryPlanesKey, OriginalHangarScreen.InventoryEditKey, OriginalHangarScreen.InventorySellKey, OriginalHangarScreen.InventoryImportKey, OriginalHangarScreen.InventoryDoneKey },
             host.Rows.Select(r => r.Key));
         Assert.Equal("Delete", Row(host, OriginalHangarScreen.InventorySellKey).Label);
         Assert.Equal("Old", host.Rows[0].Label);
@@ -664,6 +664,46 @@ public class OriginalHangarTests : IDisposable
 
         Click(host, OriginalHangarScreen.InventoryDoneKey);
         Assert.Equal(OriginalScreen.HangarAirframe, host.Screen);
+    }
+
+    /// <summary>The wallet-free inventory's Edit opens the picked plane in the hub. Export under a new
+    /// name reads Rename, moves the file and hands the old and new names to the host, whose pickers
+    /// follow the plane. A campaign's aircraft is offered no Edit.</summary>
+    [Fact]
+    public void TheInventorysEditOpensThePlaneAndARenamedExportMovesItAndItsPicks()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Old", Airframe = 2, Engine = 1 });
+        _store.Save(new CustomPlaneDef { Name = "Won", Airframe = 3, Engine = 1, AwaitingExport = true });
+        var host = Host(out var hangar);
+        OpenHub(host, "Ace");
+        Click(host, OriginalHangarScreen.SellPlanesKey);
+
+        var edit = Row(host, OriginalHangarScreen.InventoryEditKey);
+        var delete = Row(host, OriginalHangarScreen.InventorySellKey);
+        var import = Row(host, OriginalHangarScreen.InventoryImportKey);
+        Assert.Equal("Edit", edit.Label);
+        Assert.Equal((delete.X, delete.Y - (import.Y - delete.Y)), (edit.X, edit.Y));
+        Assert.True(edit.Enabled);
+        Right(host);
+        Assert.Equal("Won", host.Rows[0].Label);
+        Assert.False(Row(host, OriginalHangarScreen.InventoryEditKey).Enabled);
+        Right(host);
+
+        Assert.Equal("Old", host.Rows[0].Label);
+        Click(host, OriginalHangarScreen.InventoryEditKey);
+        Assert.Equal(OriginalScreen.HangarAirframe, host.Screen);
+        Assert.Equal(("Old", "Old", 2), (hangar.EditingName, hangar.Scratch.Name, hangar.Scratch.Airframe));
+
+        Click(host, OriginalHangarScreen.ReadyKey);
+        Assert.Equal("Export", Row(host, OriginalHangarScreen.PurchaseNowKey).Label);
+        hangar.Scratch.Name = "New";
+        Assert.Equal("Rename", Row(host, OriginalHangarScreen.PurchaseNowKey).Label);
+        Click(host, OriginalHangarScreen.PurchaseNowKey);
+
+        Assert.Null(_store.Load("Old"));
+        Assert.Equal(2, _store.Load("New")!.Airframe);
+        Assert.Equal(("Old", "New"), host.Followed);
+        Assert.Equal(0, host.RosterRefreshes);
     }
 
     /// <summary>The wallet-free inventory's Import copies the original install's saved planes into

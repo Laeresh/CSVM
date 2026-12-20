@@ -345,6 +345,18 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     public void RefreshRoster() =>
         _iaPilotRoster = OriginalRosters.Roster(_planes?.List() ?? Array.Empty<CustomPlaneDef>());
 
+    /// <summary>Re-reads the list after an edit saved build <paramref name="from"/> as
+    /// <paramref name="to"/>. A Pilot Plane pick on it is picked again under the new name, onto
+    /// the airframe the edit may have moved it to.</summary>
+    public void FollowEditedBuild(string from, string to)
+    {
+        RefreshRoster();
+        if (_iaPilotBuild == from)
+        {
+            SelectPilotRow(OriginalRosters.IndexOfBuild(_iaPilotRoster, to));
+        }
+    }
+
     /// <summary>Opens one of the screen's dropdowns as a press on it would, for a scripted pose.
     /// It answers false when the screen is not showing or the key names no dropdown.</summary>
     public bool OpenDropdownOn(string key)

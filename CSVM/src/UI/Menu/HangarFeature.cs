@@ -177,8 +177,8 @@ public sealed class HangarFeature : IMenuFeature
     public CustomPlaneDef Scratch { get; private set; } = new();
 
     /// <summary>The saved plane this build opened to edit, or null for a new build. The commit
-    /// writes over that file by design, so it is the one name a name screen must not warn about
-    /// overwriting.</summary>
+    /// writes over that file by design (<see cref="Renames"/> moves it), so it is the one name a
+    /// name screen must not warn about overwriting.</summary>
     public string? EditingName { get; private set; }
 
     /// <summary>Whether an airframe has been picked outright. A new plane starts false, so nothing
@@ -216,6 +216,11 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>The name the commit saved under, once one has; null while the build is open.</summary>
     public string? BuiltPlaneName { get; private set; }
+
+    /// <summary>Whether a commit would rename the plane this build opened to edit. Its old file goes,
+    /// so no copy is left under the old name.</summary>
+    public bool Renames =>
+        EditingName != null && !string.IsNullOrWhiteSpace(Scratch.Name) && !SameFile(Scratch.Name, EditingName);
 
     /// <summary>The scratch plane priced through the decoded economy, recomputed on demand.</summary>
     public HangarBill Bill => Price(Scratch);
@@ -481,6 +486,12 @@ public sealed class HangarFeature : IMenuFeature
         RememberAsOpened();
     }
 
+    /// <summary>Whether a wallet-free door may open <paramref name="saved"/> to edit. A campaign's aircraft
+    /// (waiting for EXPORT, or carrying the loadout EXPORT wrote) is refused. The campaign reads it by name,
+    /// and the wallet prices it.</summary>
+    public bool CanEdit(CustomPlaneDef saved) =>
+        Wallet == null && saved is { AwaitingExport: false, HasLoadout: false };
+
     /// <summary>Picks an airframe: one that is not already the pick switches to it and snaps the
     /// paint pattern onto one the airframe may wear, returning true. Picking the standing pick
     /// returns false, so a presentation can treat the second confirm as an advance. A new plane's
@@ -719,15 +730,22 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>One decal slot's texture index, or <see cref="CustomPlaneDef.KeepDecal"/>.</summary>
     public int Decal(int slot) => Decal(Scratch, slot);
 
-    /// <summary>Why a commit would be refused right now, in the original's own words, or null when
-    /// it would save: a name (langui 203), then the economy's verdict (1182 with 1227 OVERWEIGHT or
-    /// 1171 No Engine Selected), then over a wallet a full hangar (204), an unavailable airframe or
-    /// an unaffordable total (1226). Neither slots nor funds are checked on a wallet-free door.</summary>
+    /// <summary>Why a commit would be refused right now, or null when it would save. In order: no
+    /// name (langui 203); an edit renamed onto another saved plane; the economy's verdict (1182 with
+    /// 1227 OVERWEIGHT or 1171 No Engine Selected). Over a wallet only: a full hangar (204), an
+    /// unavailable airframe, an unaffordable total (1226).</summary>
     public string? Refusal()
     {
         if (string.IsNullOrWhiteSpace(Scratch.Name))
         {
             return Strings.Text(203, "You must enter a name for your new plane.");
+        }
+
+        // A rename onto another plane would save over it, then delete the edited one. Two planes
+        // would become one, and a campaign may read the lost name.
+        if (Renames && Overwrites())
+        {
+            return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " " + Lines.Text("hangar.name_taken");
         }
 
         var bill = Bill;
@@ -786,12 +804,20 @@ public sealed class HangarFeature : IMenuFeature
         }
 
         int cost = Bill.Total.Cost;
+        bool renames = Renames;
 
         // The door decides the crossing: a build funded by a campaign wallet waits for that
         // campaign's EXPORT before any picker lists it, a build from a wallet-free door is already
         // an Instant Action aeroplane and carries no marker at all.
         Scratch.AwaitingExport = Wallet != null;
         store.Save(Scratch);
+
+        // Saved before the old file goes, so a failed write never leaves the plane under neither name.
+        if (renames)
+        {
+            store.Delete(EditingName!);
+        }
+
         BuiltPlaneName = Scratch.Name;
         Message = string.Empty;
         Wallet?.Purchase(Scratch.Name, Scratch.Airframe, cost, Scratch.ModAirframe);
@@ -890,10 +916,7 @@ public sealed class HangarFeature : IMenuFeature
             return false;
         }
 
-        return !string.Equals(
-            CustomPlaneStore.FileKey(Scratch.Name),
-            CustomPlaneStore.FileKey(EditingName ?? string.Empty),
-            StringComparison.OrdinalIgnoreCase);
+        return !SameFile(Scratch.Name, EditingName ?? string.Empty);
     }
 
     /// <summary>The reward aircraft's own refusal, langui 704 with both of its arguments filled
@@ -1109,6 +1132,10 @@ public sealed class HangarFeature : IMenuFeature
         Message = string.Empty;
         StartNewPlane();
     }
+
+    // Two names are one plane when they persist to one file (CustomPlaneStore.FileKey).
+    private static bool SameFile(string a, string b) =>
+        string.Equals(CustomPlaneStore.FileKey(a), CustomPlaneStore.FileKey(b), StringComparison.OrdinalIgnoreCase);
 
     // The fields the original's changed-since test compares, as one vector: engine, both hardpoint
     // counts, the paint pattern with its three colours, shades and decals, the four armour zones,
