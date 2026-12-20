@@ -58,7 +58,10 @@ sandstorm on the plains and in the desert. A chapter offers as authored, which f
 own sky, then clear, cloudy, overcast, rain and storm. Light cloud on a generated world and as
 authored on a chapter change nothing. Changing the world keeps the weather when the new world has
 it, and otherwise goes back to the new world's default. A co-op guest flies the same weather, as
-long as it holds the same scenario file. **Job** is what the
+long as it holds the same scenario file. A storm flashes lightning. A sandstorm is a layer of dust
+near the ground with clear air over it. Inside rain, a storm or a sandstorm every pilot and gun notices
+a target from less far. The board does not name a scenario's weather, and the fee stays as you wrote
+it. **Job** is what the
 gang is hired to do.
 
 **2. Briefing.** The text the captain reads before the sortie, as you write it.

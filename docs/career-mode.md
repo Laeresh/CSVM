@@ -796,6 +796,26 @@ noticing a target stay as they are: activation and return ranges, the escort, co
 net's wake distance and leash, the zeppelin broadside's firing range, a smuggling run's ceiling and the career's
 staging distances. A career air race, the campaign, Instant Action and multiplayer keep the original's ranges.
 
+### Weather
+
+A contract over a generated world also rolls a weather kind, laid over the sky of its time: clear, light cloud, cloudy,
+overcast, then rain or a storm over Appalachia and the islands, or a sandstorm over the plains and the desert.
+`ContractModifiers.OverlayOf` rolls it from the contract's seed on a draw of its own, at the weights the biome's
+profile lists ([`generated-biomes.md`](generated-biomes.md), "A biome's weather"). Nothing is saved: every page, the
+session and a co-op guest compute the same kind from the seed. A contract over a chapter rolls its kind over its mission
+sky ([Procedural mission generation](#procedural-mission-generation), step 4).
+
+- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"), and the briefing lists it
+  among the known threats as "Weather: storm". Light cloud and a chapter's sky as authored are named by nothing.
+- **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %
+  (`CareerTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
+  night pays 25 % more. No kind adds a skull, and a cloud cover pays nothing. A kind the sortie does not fly, under a
+  `--weather=` override, pays nothing extra.
+- **Air races** roll every kind their world lists, a storm and a sandstorm included, named on the board. They pay
+  their purse alone, and their pilots keep their full sight.
+- **Scenarios** fly the weather their author set (`world.weather`). The board does not name it and it pays no share.
+- **Event sorties** (a pilot duel, a mutiny) and unique contracts roll no kind.
+
 A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
 `StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
 rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below

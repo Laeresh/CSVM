@@ -118,7 +118,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 15. ☑ The scenario editor's weather field
 16. ☑ A co-op guest flies the host's weather
-17. ☐ Look round and player documentation
+17. ◐ Look round and player documentation
 
 ## Dependency and parallelism notes
 
@@ -1205,7 +1205,108 @@ Read from A4: the flash timer draws from the session's `lightning` stream, a fun
 frame count, so host and guest flash at different times and nothing is sent.
 <TODO: ask the user whether co-op flashes must match>
 
-## D17 ☐ Look round and player documentation
+## D17 ◐ Look round and player documentation
+
+**Montage and documentation landed, verdicts owed.** No code and no value in `CSVM/data/weather_kinds.json` changed:
+the tuning waits for the answers below.
+
+Documentation, each value read from the code or the data it names:
+- `docs/cli.md`: the `--weather=` bullet names the storm's bolts, the sandstorm's dust layer and the fee share an
+  overridden kind does not pay, within the 600 character cap.
+- `docs/guides/scenario-editor.md`: the Weather row adds what a storm and a sandstorm are, the shorter AI sight, and
+  that the board neither names a scenario's weather nor adds to its fee.
+- `docs/generated-biomes.md`: a new section "A biome's weather" (`sky.weather`, `sky.dust_colour`, the default, the
+  weights, and that cover and rain stand in the state's `CLOUD_LAYER` and the dust in `ZONE1` `FOG_ALTITUDE` times
+  the record's `fog_altitude`). "A second sky in a time" no longer says weather joins a biome as states.
+- `docs/career-mode.md`: a new "Weather" heading under "Time of day" (the biome roll, the board and briefing labels,
+  rain 5 %, storm and sandstorm 10 %, air races, scenarios, event sorties) over the sight paragraph C14 wrote. The
+  repo has no career guide for players under `docs/guides/`; this page is the career's only documentation.
+
+The montage is in `.scratch\plan-weather\D17\sheets\` (copied to `Z:\CSVM\.scratch\plan-weather\D17\`, with the raw
+captures under `raw\<biome>-<time>-<kind>-<mode>\<pose>.png` and the scripts that took them). Every capture is a
+`--det --freecam` launch through `RunProbe.ps1` at 1280x720 on this tree, 92 launches, all exit 0. Every sheet has
+Enhanced on the left and Original on the right, and Enhanced means Volumetric Clouds at half unless the sheet says
+off. `--det` drops the saved options, so Cloud Shadows are off in every Enhanced cell.
+
+| Sheet | What it shows | What its pose cannot show |
+|---|---|---|
+| `islands-below.png`, `appalachia-below.png` | Six kinds by day, then rain and storm at night, from 400 m and 900 m, under the layer | Motion, the cockpit, a flash (the frames end before 4.27 s), dawn and dusk |
+| `plains-below.png`, `desert-below.png` | Four covers and the sandstorm by day from 290 m and 300 m, the sandstorm toward the sun, the sandstorm at night | The desert's sandstorm cells hold nothing but dust: nothing stands inside the 900 m sight at that pose |
+| `islands-above.png`, `appalachia-above.png` | Light, medium, heavy, rain and storm by day from 3200 m and 3400 m, over the layer | The climb through the layer, the layer at night |
+| `plains-above.png`, `desert-above.png` | Light, medium and heavy from over the layer, the sandstorm from 1040 m (60 m over its 980 m top) and from 3400 m and 3800 m, and from 1040 m at night | The climb through the dust's band, the top seen along the horizon at dawn or dusk |
+| `c1-below.png` | C1 as authored, clear, medium, heavy, rain and storm from 500 m | Other chapters; C3 and C5 have no cloud layer and were not captured again |
+| `c1-above.png` | The same kinds but clear from 2300 m, over Enhanced's layer (970 to 1870 m) and Original's deck (970 to 1124 m) | Original's fog hides most of its deck from that height |
+| `c1-1400m.png` | The same from 1400 m: inside the layer under Enhanced, over the deck under Original | It is not an above view under Enhanced |
+| `flash-islands.png` | The first seeded flash, frames 257, 258, 260, 268 and 278, bolt 1880 m off, by day from under the deck | One flash at one distance, by day; no thunder |
+| `islands-enhanced-volumetric-off.png`, `c1-enhanced-volumetric-off.png` | Enhanced with Volumetric Clouds off, which is the option's default and draws the cover as cloud cards, below and from the above pose | Only islands and C1 |
+
+Cells that look broken, not fixed:
+- `raw/plains-day-sandstorm-original/below.png` and `raw/plains-day-sandstorm-enhanced/below.png`: the farm's fence
+  lines about 1.5 km off draw crisp and dark through the dust, while the houses and the ground beside them are
+  veiled. The night cells show a mark at the same place.
+- `raw/plains-night-sandstorm-enhanced/below.png` and `dusttop.png`: the dust is olive grey (55, 55, 50) where the
+  plains under Original (60, 51, 38) and the desert in both modes (72, 58, 41 and 68, 54, 36) keep the dust's brown.
+- `raw/c1-storm-enhanced/above.png`: from inside C1's volumetric layer a storm is a near-black frame by day, where
+  heavy and rain at the same pose are mid grey.
+
+**Owed verdicts.** Each is asked of the sheet named, and the answer tunes `weather_kinds.json` or files an issue.
+
+Biomes from below (`<biome>-below.png`):
+1. Clear, all four biomes: is a cloudless sky right for the most common roll? Under Original graphics clear and light
+   cloud are the same picture on every biome, since light draws no cloud there. Accept that, or should light draw a
+   few puffs under Original?
+2. Medium, Enhanced, all four biomes: broad flat-based clouds with dark bases. Is that enough of a step from light?
+3. Medium, Original, all four biomes: round soft puffs, large and blurred near the eye, pale blue on the islands and
+   the plains and cream over the desert. Accept the puffs' size and tint?
+4. Heavy, Enhanced: a grey deck with darker patches that ends in a line above the horizon, with a paler band of fog
+   between it and the land (strongest over Appalachia and the islands). Accept the band, or must the deck reach the
+   horizon?
+5. Heavy, Original: a lumpy pale ceiling with one faint level seam above the horizon. Accept?
+6. Rain, islands and Appalachia: is the fall's density right, and are the streaks nearest the eye too long? Under
+   Enhanced the islands' ground stays bright green under the rain deck. Should it darken?
+7. Storm by day, islands and Appalachia: Enhanced draws a near-black deck over a lit ground with a bright fog band
+   at the horizon, and Original draws one even dark grey. Which is the storm, and should the Enhanced ground
+   darken?
+8. Rain and storm at night, islands and Appalachia: the frames are nearly black but for the streaks. Is a stormy night
+   too dark to fly?
+9. Sandstorm by day, plains and desert: sight is about 900 m and the desert pose shows only dust. Is it dense enough,
+   or too dense for a sortie that starts inside it? The grit is brighter and more orange under Original than under
+   Enhanced. Which colour is right?
+10. Sandstorm toward the sun: a small dim orange disc with no glare. Accept?
+11. Sandstorm at night, plains and desert: dark brown murk. Accept, once the plains' grey cell is explained?
+
+Biomes from over the layer (`<biome>-above.png`):
+12. Heavy and rain, Enhanced: one white rolling deck, the same picture for both. Accept?
+13. Storm, Enhanced, islands and Appalachia: grey towers on a flat grey floor, with the cloud in shadow near black.
+    Is that a storm's top, or does the floor need relief and the shadow more light?
+14. Heavy, rain and storm, Original: the same white puff field under a blue sky for all three, so a storm looks fair
+    from above. Accept?
+15. Sandstorm from over its top, both modes: a flat tan floor with no structure and a soft level edge, hiding the
+    ground. Accept, or does the top need relief?
+
+C1 (`c1-below.png`, `c1-above.png`, `c1-1400m.png`):
+16. Clear: the painted dome's navy zenith and pink band show, which reads as dusk in both modes. Is that C1's clear?
+17. Medium: under Enhanced it is the authored sky unchanged, from below and from above. Under Original it draws orange
+    puffs where the authored sky has an orange band. Accept both?
+18. Heavy, rain and storm, Enhanced: a dark deck with a few small white patches in it. Accept the patches?
+19. Heavy, rain and storm, Original: the fog closes to a few hundred metres and the frame is grey but for the near
+    ground. Is a C1 storm flyable under Original?
+
+The flash and Volumetric Clouds off:
+20. `flash-islands.png`: the bolt forks from the deck to the ground and fades over about 20 frames. Under Original the
+    whole frame turns pale blue-white at the peak, and under Enhanced the deck lifts by a step. Are the bolt's
+    width and the flash's strength right in each mode?
+21. `islands-enhanced-volumetric-off.png`: the storm's deck is mid grey over a bright ground, far lighter than with
+    the volumetric clouds on. Should the three ways a storm draws (volumetric, cards under Enhanced, Original) agree
+    in darkness?
+
+Owed at the controls, as one batch once the answers above are in, since no still shows them: the rain and the grit
+in motion from the cockpit, the climb out through a deck and through the dust's top, a storm's flashes over a
+minute of flight, and each of those in the headset.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The user has judged every kind on every map that lists it, and the flag, the scenario
 field and the career's weather are documented for players.
@@ -1221,7 +1322,8 @@ sandstorm, and one chapter under both graphics modes. Ask the user for a verdict
 the table. Update `docs/cli.md`, the scenario editor guide and `docs/generated-biomes.md` (a new
 biome's weather weights and dust colour).
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Fable. The item is captures read by eye and player documentation checked against the code,
+with no code change.
 
 Read from A5: a sandstorm's dust tops out at 980 m on plains and desert, and a biome sortie spawns at 600 m, inside
 it. Over the top a pilot is in the sky's own light with full sight, and the ground is hidden under the tan floor.

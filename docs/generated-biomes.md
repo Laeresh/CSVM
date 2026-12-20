@@ -22,7 +22,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), the shared features, plants, stones, map, its sky states (a name and a time each) | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), the shared features, plants, stones, map, its sky states (a name and a time each), its weather kinds and their weights | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
@@ -98,11 +98,13 @@ weather file:
 
 A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The cloud tune is the
 biome's, the same for every state. Where the volumetric clouds do not draw (Original
-graphics, or Volumetric Clouds off), the sky is clear: the dome draws no clouds of its own.
+graphics, or Volumetric Clouds off), the sky is clear until a weather kind lays cover
+([A biome's weather](#a-biomes-weather)): the dome draws no clouds of its own.
 
 ### A second sky in a time
 
-Weather joins a biome as further states of a time (#639), an overcast day or a stormy dusk beside the clear one.
+A time may hold more than one state, a misty dawn beside a clear one. Cloud, rain and dust are not states: they are
+weather kinds laid over whichever state flies ([A biome's weather](#a-biomes-weather)).
 
 1. Append `{ "name": "<state>", "time": "<time>" }` to `sky.states`, after the time's present state. The first state
    of a time stays its default: a stage flies the day's default and a scenario its time's, so a state listed ahead of
@@ -113,14 +115,54 @@ Weather joins a biome as further states of a time (#639), an overcast day or a s
 
 The career rolls the time on its own draw and then picks evenly among that time's states on a second
 (`ContractModifiers.SkyOf`), so a new state moves no contract's time. Offers of that time split between its states,
-an open offer included. The board and the briefing name the time and never the state, and the fee and skull read only
-a rolled night and a chapter's weather, so a weather state pays nothing until `ContractModifiers.Fee` and `Threat`
-learn it.
+an open offer included. The board and the briefing name the time and never the state, and the fee and skull read a rolled
+night, a chapter's weather and the weather kind, so a second state pays nothing of its own.
 
 A dark day state breaks two rules. Its fog colour would fall under the night key, and the shaders' own night test
 (`csky_night_fog` in `shaders/csky_atmosphere.gdshaderinc`) reads the fog colour alone: under Enhanced it darkens the
 fog volume cards, the C5 city models and the chapter clutter's night fog. The rig decides night by the time mark, so
 such a state needs that mark fed to the shaders (a global parameter) before it can ship.
+
+### A biome's weather
+
+A weather kind is laid over the state that flies, at any time of day and in both graphics modes. The kinds are
+`clear`, `light`, `medium`, `heavy`, `rain`, `storm` and `sandstorm`. What each does to the fog, the light, the cloud
+cover, the wind and the fall is one record per kind in `CSVM/data/weather_kinds.json`, shared by every biome
+(`WeatherState.Overlay` reads it). A biome's author sets three things, all in the profile's `sky` group.
+
+| Key | What it does |
+|---|---|
+| `sky.weather` | The kinds the biome has, each with its weight in a career contract's roll. The list is what `--weather=`, the scenario editor and the career choose from, in file order |
+| `sky.dust_colour` | The sandstorm's dust, red, green and blue from 0 to 255. `null` on a biome that lists no sandstorm |
+| A state file's `CLOUD_LAYER` and `ZONE1` `FOG_ALTITUDE` | Where the cover, the rain and the dust stand, below |
+
+`Parse` refuses a `sky.weather` that names a word that is no kind or names `authored` (a chapter's default), that
+leaves out `light`, that holds a weight below zero, or that lists `sandstorm` beside a `dust_colour` that is not three
+numbers. Both keys are required, as every profile key is.
+
+- **The default is `light`** and no key moves it. `light` is the state as its files author it, so its record is empty
+  and a sortie that names no weather looks as the state does alone. Under `light` the volumetric clouds draw the cloud
+  tune's scattered clouds, and where they do not draw the sky has no cloud.
+- **The weights** are whole numbers and need not sum to anything. A contract's seed draws a number under their sum and
+  walks the list in file order (`ContractModifiers.OverlayOf`), so a changed weight, a new kind or a new order moves
+  what an open contract rolls. A kind weighing 0 is never rolled and still flies from the flag and the scenario
+  editor. Appalachia and the islands weigh clear 35, light 20, medium 15, heavy 10, rain 13 and storm 7. The plains
+  and the desert weigh the same four covers and sandstorm 20.
+- **Cloud cover, rain and a storm stand in the state's `CLOUD_LAYER`.** `clear` draws no cloud. `medium` thickens the
+  scattered clouds, and `heavy`, `rain` and `storm` close a deck over the layer. Where the volumetric clouds do not
+  draw, every kind over `light` draws its cover as cloud cards in the same layer (`CoverPuffs`). Rain falls under the
+  layer, fades out through it and is gone at its top, which is also the height under which rain and a storm shorten
+  AI sight (`WeatherState.WeatherCeiling`). A storm's bolt drops from 120 m over the layer's floor.
+- **A sandstorm stands in the state's fog band.** The dust is full below the bottom of `ZONE1` `FOG_ALTITUDE` and gone
+  at its top, both times the record's `fog_altitude` (`WeatherState.DustLayer`). The plains' 700 to 1400 m at 0.7 is a
+  layer from 490 to 980 m, and the desert's 600 to 1400 m one from 420 to 980 m. A sortie that starts under the top
+  starts in the dust, and a pilot over it is in the state's own light with full sight. To move the layer, move the
+  band in every state file of the biome, which also moves where that state's own haze thins.
+- **The dust colour** is the fog colour inside the layer by day, at dawn and at dusk. A night state takes the dust's
+  hue no brighter than its own fog, so it stays under the night key.
+
+A kind pays, shortens sight and is named on the board as [`career-mode.md`](career-mode.md) describes under "Weather";
+none of that is set per biome.
 
 ## Shared features
 
@@ -439,8 +481,8 @@ at its own distance.
 1. **Agree the reference** (below) with the user before any landform work.
 2. **Ground pictures and palette first.** Write `<biome>_ground.py` and show its contact sheet. A wrong palette is
    cheap to fix here and costly once every later shot carries it.
-3. **Profile and tiles.** Copy the nearest profile, set its chapter, ground kinds and four sky states
-   ([A biome's sky](#a-biomes-sky)), write `<biome>_tiles.py`, and
+3. **Profile and tiles.** Copy the nearest profile, set its chapter, ground kinds, four sky states
+   ([A biome's sky](#a-biomes-sky)) and weather kinds ([A biome's weather](#a-biomes-weather)), write `<biome>_tiles.py`, and
    launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
    multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
    rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
