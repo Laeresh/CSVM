@@ -18,7 +18,12 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class TexturePack
 {
+    /// <summary>The cloud puff pictures' folder.</summary>
+    public const string CloudFolder = "res://data/cloud_puffs";
+
     private const string Png = ".png.bin";
+
+    private const string CityFolder = "res://data/city_models";
 
     private static ReadOnlySpan<byte> Magic => "CSBC"u8;
 
@@ -84,11 +89,6 @@ public static class TexturePack
         GD.Print($"texture pack: {packed} packed, {kept} kept as PNG, {failed} failed, {pngBytes / 1048576.0:0.0} MB of PNG -> {bcBytes / 1048576.0:0.0} MB in {watch.Elapsed.TotalSeconds:0.0} s");
         return failed == 0;
     }
-
-    /// <summary>The cloud puff pictures' folder.</summary>
-    public const string CloudFolder = "res://data/cloud_puffs";
-
-    private const string CityFolder = "res://data/city_models";
 
     /// <summary>Makes <paramref name="images"/> one format, for a texture array: where packed and PNG layers or opaque and
     /// alpha layers meet, the compressed ones are decompressed to RGBA8, as the PNGs decode.</summary>
