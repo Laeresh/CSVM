@@ -796,7 +796,7 @@ Owed to the user: whether the rain and the sandstorm's wind should fade above th
 band's top, the dust's wind to a fifth), how the provisional files sound, whether the loop seams are heard, and whether
 the levels sit in the mix.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `4c19ebcef`, with every item of the plan landed, passes: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run. The run took 518.0 s while other programs held memory, so it gives no reading against the 300 s landing limit.
 
 **Original approach (kept for reference).**
 
@@ -1304,7 +1304,7 @@ Owed at the controls, as one batch once the answers above are in, since no still
 in motion from the cockpit, the climb out through a deck and through the dust's top, a storm's flashes over a
 minute of flight, and each of those in the headset.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `4c19ebcef`, with every item of the plan landed, passes: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run. The run took 518.0 s while other programs held memory, so it gives no reading against the 300 s landing limit.
 
 **Original approach (kept for reference).**
 
