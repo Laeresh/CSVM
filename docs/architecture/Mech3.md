@@ -408,6 +408,9 @@ thread, one job at a time. ⚠ Every byte is a stranger's, and only a hash names
 `PaintJobs.Current`, so no list, editor or export shows them. Limits:
 [../formats/paint-jobs.md](../formats/paint-jobs.md#evidence--limits). Tests: `CSVM.Tests/NetPaintShareTests.cs`.
 
+
+## src/Mech3/PaintWire.cs
+A paint job zip as it crosses a link. `Shrink` stores each picture as lossless WebP where that is smaller and this build writes its PNG back byte for byte, so the picture's name, the SHA-256 of that PNG, still proves it; any other picture stays PNG. `Expand` reads each WebP's size off its VP8L header, holds the total to `ReceivedPaint.MaxTexels` before a decode, and writes the exact PNG back, so `ReceivedPaint` checks the job unchanged. Saved jobs, the cache and mods stay PNG. `NetPaintShare` shrinks a job off the game's thread before it offers it and expands one before the store takes it.
 ## src/Mech3/DecalPixels.cs
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
 for the wire and the saved plane, cached per array. `TryInflate` refuses anything over `MaxDeflated`

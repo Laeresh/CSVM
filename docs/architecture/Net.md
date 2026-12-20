@@ -449,9 +449,6 @@ which the start waits on, and `InFlight` (set by `Launch/SessionNet.cs`, cleared
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, the
 `net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites.
 
-## src/Net/PaintWire.cs
-A paint job zip as it crosses a link. `Shrink` stores each picture as lossless WebP where that is smaller and this build writes its PNG back byte for byte, so the picture's name, the SHA-256 of that PNG, still proves it; any other picture stays PNG. `Expand` reads each WebP's size off its VP8L header, holds the total to `ReceivedPaint.MaxTexels` before a decode, and writes the exact PNG back, so `ReceivedPaint` checks the job unchanged. Saved jobs, the cache and mods stay PNG. `NetPaintShare` shrinks a job off the game's thread before it offers it and expands one before the store takes it.
-
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns
 and paint as the saved record holds them, and `PlaneBuildMessage` carries one: a guest seat's pick under

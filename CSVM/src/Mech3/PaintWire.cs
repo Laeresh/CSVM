@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using CSVM.Extraction;
-using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Net;
+namespace CSVM.Mech3;
 
 /// <summary>
 /// A paint job zip as it crosses a link: each picture as lossless WebP where that is smaller, about 40% of the PNG.
