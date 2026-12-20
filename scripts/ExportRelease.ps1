@@ -96,6 +96,9 @@ $TemplateDir = Join-Path $env:APPDATA "Godot\export_templates\4.7.stable.mono"
 $ExportDir   = Join-Path $RepoRoot ".scratch\export"
 $ExportExe   = Join-Path $ExportDir "CSVM.exe"
 $ProjectGodot = Join-Path $ProjectDir "project.godot"
+$ExportPresets = Join-Path $ProjectDir "export_presets.cfg"
+# CSVM's own ground pictures, block-compressed by TexturePack.cs; a copy newer than its sources is kept between runs.
+$PackDir = Join-Path $RepoRoot ".scratch\bc-pack"
 $ThirdPartyNotices = Join-Path $RepoRoot "packaging\LICENSE-thirdparty.txt"
 # The tarball's notice, shipped under the same name: its runtime pack is the Linux payload's own
 # (packaging\BuildThirdPartyNotices.ps1 -Linux).
@@ -388,6 +391,20 @@ if ($LASTEXITCODE -ne 0) {
     throw "Godot import failed (exit $LASTEXITCODE)."
 }
 
+# The release ships the ground pictures block-compressed in place of their PNGs: a smaller download, and a flight
+# uploads them without a decode. Godot's encoder runs in the editor binary only, so the pack runs here.
+Write-Host "Packing textures..." -ForegroundColor Cyan
+$env:CSVM_TEXTURE_PACK = $PackDir
+try {
+    & $GodotExe --path $ProjectDir --headless
+    $packExit = $LASTEXITCODE
+} finally {
+    $env:CSVM_TEXTURE_PACK = $null
+}
+if ($packExit -ne 0) {
+    throw "Texture pack failed (exit $packExit)."
+}
+
 # NOT --headless, unlike the import above: the preset's Shader Baker compiles the pipeline
 # variants into the pack, and it needs a live rendering device on the renderer the target will
 # use. Headless has a dummy one, so the bake is skipped in silence and the export still reports
@@ -404,6 +421,17 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
     Write-Host "Exporting release build to $OutFile..." -ForegroundColor Cyan
     $backup = Join-Path $env:TEMP "csvm-project-godot-$PID.bak"
     Copy-Item $script:ProjectGodot $backup -Force
+    # The packed copies go into data\ for this export alone, and the PNGs they replace into the exclude filter.
+    $presetsBackup = Join-Path $env:TEMP "csvm-export-presets-$PID.bak"
+    Copy-Item $script:ExportPresets $presetsBackup -Force
+    $staged = @(Get-ChildItem $script:PackDir -Recurse -Filter *.bc.bin | ForEach-Object {
+        $target = Join-Path $script:ProjectDir $_.FullName.Substring($script:PackDir.Length + 1)
+        Copy-Item $_.FullName $target -Force
+        $target
+    })
+    $replaced = (Get-Content (Join-Path $script:PackDir "replaced.txt")) -join ", "
+    $presets = [IO.File]::ReadAllText($script:ExportPresets).Replace('exclude_filter="config.json"', "exclude_filter=""config.json, $replaced""")
+    [IO.File]::WriteAllText($script:ExportPresets, $presets)
 
     $log = Join-Path $stagingDir "export.log"
     try {
@@ -416,6 +444,9 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
         # In a finally so a failed or interrupted export cannot leave the stripped file behind.
         Copy-Item $backup $script:ProjectGodot -Force
         Remove-Item $backup -Force
+        Copy-Item $presetsBackup $script:ExportPresets -Force
+        Remove-Item $presetsBackup -Force
+        $staged | Remove-Item -Force
     }
     if ($exportExit -ne 0) {
         throw "Godot export of '$Preset' failed (exit $exportExit)."
