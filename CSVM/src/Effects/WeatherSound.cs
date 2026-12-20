@@ -14,22 +14,22 @@ public static class WeatherSound
     /// <summary>TUNE: the rain amount at which the rain loop is at <see cref="RainGain"/>, a storm's.</summary>
     public const float RainFull = 2f;
 
-    /// <summary>TUNE: the rain loop's level at <see cref="RainFull"/>. Over 1 because the shipped loop is a quiet recording:
-    /// at 0.5 it measured 25 dB under the wind loop.</summary>
-    public const float RainGain = 4f;
+    /// <summary>TUNE: the rain loop's level at <see cref="RainFull"/>. Far over 1 because the shipped loop is a quiet recording.
+    /// Set with the wind and the clap to be heard beside a cockpit's engine.</summary>
+    public const float RainGain = 32f;
 
     /// <summary>TUNE: the record's wind factor at and under which no wind loop plays (rain's), and the one at which it is
     /// at <see cref="WindGain"/> (a sandstorm's).</summary>
     public const float WindQuiet = 2f, WindFull = 5f;
 
     /// <summary>TUNE: the wind loop's level at <see cref="WindFull"/>.</summary>
-    public const float WindGain = 0.5f;
+    public const float WindGain = 3f;
 
     /// <summary>TUNE: the share of a sandstorm's wind left to an eye over its dust layer's top.</summary>
     public const float DustFloor = 0.2f;
 
     /// <summary>TUNE: a clap's level at full strength from a flash at <see cref="Lightning.NearM"/>.</summary>
-    public const float ThunderGain = 1f;
+    public const float ThunderGain = 3f;
 
     /// <summary>TUNE: the least and most seconds from a flash to its clap.</summary>
     public const float ClapLeastS = 1f, ClapMostS = 18f;

@@ -295,7 +295,8 @@ before calling a step done. Light must stay byte-identical to today's sky.
 `WIND_DIR` 0, `WIND_VEL` 0.8, `GRAVITY` 3, `ALPHA_GRADIENT` [0.5, 0], from C4/M05 and every RAIN mission) with
 `PARTICLES` = 100 x the amount, so the storm's 1.0 is the original's field (4000 streaks) and rain's 0.6 is 2400.
 `RainLaid` marks it. `PrecipBand` is the band the field fades out through: the `CLOUD_COVER` band as before, or
-under overlay rain on a sky with none, the biome's `CLOUD_LAYER`. `RainCeiling` is that band's top (islands 2500 m,
+under overlay rain on a sky with none, the lowest 150 m of the biome's `CLOUD_LAYER` (`RainIntoCloudM`, the cloud
+deck's depth), so no rain shows between the heads over the deck. `RainCeiling` is the layer's top (islands 2500 m,
 appalachia 2700 m), the one named value C14 and B9 read; it is null when no overlay rain falls.
 `WeatherRig.SetupWhiteoutAndPrecip` (`CSVM/src/Session/World/WeatherRig.cs`) passes `PrecipBand` to the unchanged
 `Precipitation.Create`. A file that authors its own block (a chapter rain or snow mission) keeps it and its band, and
@@ -791,11 +792,12 @@ player. The sounds are shipped MP3s, `CSVM/data/sounds/weather_rain`, `weather_w
 loops; `AddShipped` loads through it too. They are the user's picks (B8).
 
 The levels and timing are `CSVM/src/Effects/WeatherSound.cs`, engine-free, every value a TUNE constant. The rain loop
-plays at `RainGain` (4, over 1 because the picked loop is a quiet recording) times the root of the record's `rain` over
-`RainFull` (2, a storm's): a storm 4, rain 2.2.
+plays at `RainGain` (32, far over 1 because the picked loop is a quiet recording) times the root of the record's `rain`
+over `RainFull` (2, a storm's): a storm 32, rain 17.5.
 It fades out through `WeatherState.PrecipBand`, the band the rain field itself fades through, so it is silent over the
 rain's ceiling. The wind loop plays by the record's `wind` between `WindQuiet` (2, rain's, silent) and `WindFull` (5, a
-sandstorm's), up to `WindGain` (0.5): a storm 0.33, a sandstorm 0.5. `WorldWind` has no height term (its gust is
+sandstorm's), up to `WindGain` (3): a storm 2, a sandstorm 3. A clap's `ThunderGain` is 3. The three gains are set
+against a cockpit's engine, which measured -15 dBFS. `WorldWind` has no height term (its gust is
 horizontal and the same everywhere), so a storm's wind plays at every height. A sandstorm's falls by
 `smoothstep(Bottom, Top, eye height)` of its `DustLayer` to `DustFloor` (0.2) over the top. A clap is due at the flash's
 `Time` plus its `Distance` over 343 m/s, clamped to 1 to 18 s, at the flash's `Strength` times the root of `NearM` over

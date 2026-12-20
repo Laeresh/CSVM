@@ -32,6 +32,10 @@ public sealed class WeatherState
     /// <summary>The remake's own weather key: a cloud layer's bottom and top, metres, with no whiteout band.</summary>
     public const string CloudLayerKey = "CLOUD_LAYER";
 
+    /// <summary>TUNE: metres over the <see cref="CloudLayer"/>'s floor that overlay rain is drawn and heard through, the cloud
+    /// deck's depth. Rain falls from the deck, so none shows in the clear air between the heads over it.</summary>
+    public const float RainIntoCloudM = 150f;
+
     /// <summary>The remake's own weather key: the sky's colour overhead on a biome's own dome.</summary>
     public const string ZenithKey = "SKY_ZENITH";
 
@@ -177,22 +181,23 @@ public sealed class WeatherState
         }
     }
 
-    /// <summary>The band precipitation fades out through, bottom to top in metres: the <c>CLOUD_COVER</c> band, or under
-    /// overlay rain on a sky with none, the <see cref="CloudLayer"/>. An empty band (top at or under bottom) gates nothing.</summary>
+    /// <summary>The band precipitation fades out through, bottom to top in metres: the <c>CLOUD_COVER</c> band. Overlay rain on
+    /// a sky with none takes the lowest <see cref="RainIntoCloudM"/> of the <see cref="CloudLayer"/>. An empty band
+    /// (top at or under bottom) gates nothing.</summary>
     public (float Bottom, float Top) PrecipBand =>
-        !HasCloudBand && RainLaid && CloudLayer is { } layer ? layer : (CloudBottom, CloudTop);
+        LaidLayer() && CloudLayer is { } layer ? (layer.Bottom, MathF.Min(layer.Bottom + RainIntoCloudM, layer.Top)) : (CloudBottom, CloudTop);
 
     /// <summary>The top of overlay rain, metres: a pilot above it is out of the weather. Null when no overlay rain falls
     /// or the sky names no band to stop it.</summary>
-    public float? RainCeiling => RainLaid && PrecipBand is var (bottom, top) && top > bottom ? top : null;
+    public float? RainCeiling => RainLaid && WeatherBand() is var (bottom, top) && top > bottom ? top : null;
 
     /// <summary>The top of the weather <see cref="Kind"/> lays, metres, below which AI sight is cut. Rain and a storm stop at
-    /// the top of <see cref="PrecipBand"/>, the mission's own or the laid one. With no band the fall reaches every height,
+    /// the top of the mission's own band or of the laid cloud layer. With no band the fall reaches every height,
     /// so the ceiling is infinite. A sandstorm stops at its dust layer's top (the highest zone's <c>FogHigh</c>). Null otherwise.</summary>
     public float? WeatherCeiling => Kind switch
     {
         BiomeProfile.WeatherKind.Rain or BiomeProfile.WeatherKind.Storm when Precip != null =>
-            PrecipBand is var (bottom, top) && top > bottom ? top : float.PositiveInfinity,
+            WeatherBand() is var (bottom, top) && top > bottom ? top : float.PositiveInfinity,
         BiomeProfile.WeatherKind.Sandstorm when _zones.Count > 0 => _zones.Values.Max(z => z.FogHigh),
         _ => null,
     };
@@ -687,6 +692,12 @@ public sealed class WeatherState
         float scale = r > 1f || g > 1f || b > 1f ? 1f / 255f : 1f;
         return new Color(r * scale, g * scale, b * scale);
     }
+
+    // Whether overlay rain falls from the cloud layer, the sky naming no band of its own.
+    private bool LaidLayer() => !HasCloudBand && RainLaid && CloudLayer != null;
+
+    // The band the weather stands in: PrecipBand, but a laid cloud layer whole, heads included.
+    private (float Bottom, float Top) WeatherBand() => LaidLayer() ? CloudLayer!.Value : (CloudBottom, CloudTop);
 
     // The precipitation block (TYPE SNOW|RAIN, COLOR, WIND_DIR, WIND_VEL, GRAVITY, [PARTICLES],
     // ALPHA_GRADIENT) sits at the END of the root dict, after SHADOW_ANGLES, as bare-scalar

@@ -151,8 +151,9 @@ numbers. Both keys are required, as every profile key is.
 - **Cloud cover, rain and a storm stand in the state's `CLOUD_LAYER`.** `clear` draws no cloud. `medium` thickens the
   scattered clouds, and `heavy`, `rain` and `storm` close a deck over the layer. Where the volumetric clouds do not
   draw, every kind over `light` draws its cover as cloud cards in the same layer (`CoverPuffs`). Rain falls under the
-  layer, fades out through it and is gone at its top, which is also the height under which rain and a storm shorten
-  AI sight (`WeatherState.WeatherCeiling`). A storm's bolt drops from 120 m over the layer's floor.
+  layer and ends in the deck at its floor, gone 150 m over it (`WeatherState.RainIntoCloudM`), so none shows between
+  the heads. The layer's top is the height under which rain and a storm shorten AI sight
+  (`WeatherState.WeatherCeiling`). A storm's bolt drops from 120 m over the layer's floor.
 - **A sandstorm stands in the state's fog band.** The dust is full below the bottom of `ZONE1` `FOG_ALTITUDE` and gone
   at its top, both times the record's `fog_altitude` (`WeatherState.DustLayer`). The plains' 700 to 1400 m at 0.7 is a
   layer from 490 to 980 m, and the desert's 600 to 1400 m one from 420 to 980 m. A sortie that starts under the top

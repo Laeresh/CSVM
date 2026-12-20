@@ -304,7 +304,8 @@ public class WeatherOverlayTests
         // A storm's rain is at least three times a rain's and slants further on its stronger wind.
         Assert.True(r.Particles * 3 <= storm.Precip!.Value.Particles);
         Assert.True(r.WindVel < storm.Precip!.Value.WindVel);
-        Assert.Equal(rain.CloudLayer, rain.PrecipBand);
+        // The rain ends in the deck at the layer's floor; the weather's ceiling stays the layer's top.
+        Assert.Equal((rain.CloudLayer!.Value.Bottom, rain.CloudLayer!.Value.Bottom + WeatherState.RainIntoCloudM), rain.PrecipBand);
         Assert.Equal(rain.CloudLayer!.Value.Top, rain.RainCeiling);
         Assert.Equal(storm.CloudLayer!.Value.Top, storm.RainCeiling);
     }
