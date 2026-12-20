@@ -212,6 +212,31 @@ internal static class CareerContractsContent
             _ => Lines.Format("career_contracts.less_heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 
+    /// <summary>The weather a contract flies, in board order: its world's weather variant, then the kind laid over its sky.
+    /// Light cloud and the authored sky name nothing.</summary>
+    public static IEnumerable<string> WeatherLabels(ContractModifiers m)
+    {
+        if (m.Weather is { } w)
+        {
+            yield return w.Label;
+        }
+
+        string? kind = m.Overlay switch
+        {
+            Mech3.BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
+            Mech3.BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
+            Mech3.BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
+            Mech3.BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
+            Mech3.BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
+            Mech3.BiomeProfile.WeatherKind.Sandstorm => Lines.Text("career_contracts.weather_sandstorm"),
+            _ => null,
+        };
+        if (kind != null)
+        {
+            yield return kind;
+        }
+    }
+
     // What the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.
     private static IEnumerable<string> StandingTerms(CareerState state, Contract c)
     {
@@ -248,7 +273,7 @@ internal static class CareerContractsContent
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
+        return string.Concat(WeatherLabels(m).Select(l => "; " + l)) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
             : string.Empty);

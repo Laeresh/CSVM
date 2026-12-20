@@ -8,6 +8,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Session.Career;
 using CSVM.Spec;
+using CSVM.UI.Menu.Original;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -39,7 +40,7 @@ public class CareerWeatherRollTests
                     text.Append(biome).Append(job).Append(seed).Append(m.Sky?.Name).Append(m.Time).Append(m.Weather?.Mission).Append(m.Night)
                         .Append(m.Ambush).Append(m.DoubleCross).Append(m.Unpaid)
                         .Append(string.Join(",", m.Bonuses.Select(b => $"{b.Kind}/{b.Pay}/{b.Seconds}/{b.Weapon}")))
-                        .Append(m.Fee(c.Fee, Tunes)).Append(m.Threat(c.Threat, CareerTunes.RevealAll, Tunes)).Append('\n');
+                        .Append((m with { Overlay = null }).Fee(c.Fee, Tunes)).Append(m.Threat(c.Threat, CareerTunes.RevealAll, Tunes)).Append('\n');
                 }
             }
         }
@@ -110,6 +111,68 @@ public class CareerWeatherRollTests
         Assert.All(Contracts("islands", JobType.Duel).Take(50), c => Assert.Null(ContractModifiers.Roll(c with { Event = EventSortieKind.PilotDuel }, Committed, Tunes).Overlay));
         Assert.Equal(BiomeProfile.WeatherKind.Authored,
             SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), chapter, CareerSorties.SortieOf(contract with { Generated = null }, 0), new[] { "player_bhawk" }).World.Weather);
+    }
+
+    [Fact]
+    public void TheBoardNamesTheKind_TheSortieFlies()
+    {
+        var contract = Contracts("islands", JobType.Patrol).First(c => ContractModifiers.OverlayOf(c) == BiomeProfile.WeatherKind.Storm);
+        var state = CareerState.New("Weather Gang", 7, new[] { new CustomPlaneDef { Name = "Plane", Airframe = 5, Engine = 1 } }, Tunes);
+        Assert.Contains("; storm", CareerContractsContent.BoardTerms(state, contract, Committed), StringComparison.Ordinal);
+        Assert.Equal(BiomeProfile.WeatherKind.Storm,
+            SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 0), new[] { "player_bhawk" }).World.Weather);
+
+        string Labels(BiomeProfile.WeatherKind? kind) =>
+            string.Join("|", CareerContractsContent.WeatherLabels(new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Overlay: kind)));
+        Assert.Equal(
+            new[] { "clear", string.Empty, "cloudy", "overcast", "rain", "storm", "sandstorm", string.Empty, string.Empty },
+            new BiomeProfile.WeatherKind?[]
+            {
+                BiomeProfile.WeatherKind.Clear, BiomeProfile.WeatherKind.Light, BiomeProfile.WeatherKind.Medium, BiomeProfile.WeatherKind.Heavy,
+                BiomeProfile.WeatherKind.Rain, BiomeProfile.WeatherKind.Storm, BiomeProfile.WeatherKind.Sandstorm, BiomeProfile.WeatherKind.Authored, null,
+            }.Select(Labels));
+    }
+
+    [Theory]
+    [InlineData(BiomeProfile.WeatherKind.Rain, false, false, false, 2100)]
+    [InlineData(BiomeProfile.WeatherKind.Storm, false, false, false, 2200)]
+    [InlineData(BiomeProfile.WeatherKind.Sandstorm, false, false, false, 2200)]
+    [InlineData(BiomeProfile.WeatherKind.Heavy, false, false, false, 2000)]
+    [InlineData(BiomeProfile.WeatherKind.Clear, false, false, false, 2000)]
+    [InlineData(BiomeProfile.WeatherKind.Storm, true, false, false, 2500)]
+    [InlineData(BiomeProfile.WeatherKind.Storm, false, true, false, 2000)]
+    [InlineData(BiomeProfile.WeatherKind.Storm, true, true, false, 2300)]
+    [InlineData(BiomeProfile.WeatherKind.Storm, false, false, true, 2000)]
+    public void ABadWeather_PaysItsShare_OnTopOfTheNights_NoSkull(BiomeProfile.WeatherKind kind, bool night, bool overridden, bool unpaid, int fee)
+    {
+        var m = new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(),
+            Sky: night ? new BiomeProfile.SkyState { Name = "moon", Time = BiomeProfile.SkyTime.Night } : null, Unpaid: unpaid, Overlay: kind, OverlayOverridden: overridden);
+        Assert.Equal(fee, m.Fee(2000, Tunes));
+        Assert.Equal(night && !unpaid ? 4 : 3, m.Threat(3, 0, Tunes));
+    }
+
+    [Fact]
+    public void AnAirRacesKind_PaysNothing()
+    {
+        var race = Contracts("islands", JobType.AirRace).Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).First(r => r.m.Overlay == BiomeProfile.WeatherKind.Storm);
+        Assert.True(race.m.Unpaid);
+        Assert.Equal(race.c.Fee, race.m.Fee(race.c.Fee, Tunes));
+    }
+
+    [Fact]
+    public void ASortieFlyingTheRolledStorm_IsPaidTheBoardsFee()
+    {
+        var storm = Contracts("islands", JobType.Patrol).Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes)))
+            .First(r => r.m.Overlay == BiomeProfile.WeatherKind.Storm && !r.m.RolledNight && r.m.Bonuses.Count == 0);
+        int Paid(bool flown)
+        {
+            var state = CareerState.New("Weather Gang", 7, new[] { new CustomPlaneDef { Name = "Plane", Airframe = 5, Engine = 1 } }, Tunes);
+            state.Jobs.ActiveContract = storm.c;
+            return state.CompleteSortie(new SortieResult { PrimaryMet = true, OverlayFlown = flown }).Fee;
+        }
+
+        Assert.Equal(storm.m.Fee(storm.c.Fee, Tunes), Paid(true));
+        Assert.Equal(storm.c.Fee, Paid(false));
     }
 
     private static IEnumerable<Contract> Contracts(string biome, JobType job) =>

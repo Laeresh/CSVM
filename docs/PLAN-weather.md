@@ -108,8 +108,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 10. ☑ Biome contracts roll a weather on their seed
 11. ☐ Chapter jobs roll the overlay on top of their mission sky
-12. ☐ The board and the briefing name the weather
-13. ☐ Hazard fee shares
+12. ☑ The board and the briefing name the weather
+13. ☑ Hazard fee shares
 14. ☐ AI sight is cut inside the weather
 
 ### Wave D, authoring and close
@@ -570,6 +570,13 @@ Read from C10: the rolled kind is `ContractModifiers.Overlay`, null on a chapter
 `CareerCoop.Read`'s `OverlayOf(CareerSortieSpec)` derive it only for a sortie with a generated stage, so a chapter kind
 needs both widened.
 
+Read from C12 and C13: the board and the slip name the overlay through `CareerContractsContent.WeatherLabels`, which
+already yields the chapter variant's label first and then `Overlay`'s, so a chapter kind joins as a second label
+("clear; storm") with no change there; `Authored` names nothing. The fee pays `WeatherFeeShare` for the variant and
+`OverlayShare` for the kind as separate terms, both on the base fee, and `CareerDirector` sets `MissionSpec.OverlayFlown`
+from `Overlay` and `OverlayOverridden`, so a chapter kind pays once it is on `Overlay` and the director's override check
+compares it with the flown `WorldSpec.Weather`.
+
 **Approach.** Add a weight list per chapter to `career_weather.json`, islands' values with "as
 authored" in light's place: clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7. Mark
 the mission skies that author fog or rain so they roll no overlay. Reuse C10's draw.
@@ -582,7 +589,25 @@ job's mission sky is unchanged by the new roll>
 **⚠ Traps.** `career_weather.json` may be generated from the install.
 <TODO: confirm whether the file is hand-edited or written by a script before adding keys>
 
-## C12 ☐ The board and the briefing name the weather
+## C12 ☑ The board and the briefing name the weather
+
+**Landed.** `CareerContractsContent.WeatherLabels` (`CSVM/src/UI/Menu/Original/CareerContractsContent.cs`) yields a
+contract's weather labels in board order: its world's variant label (`ContractModifiers.Weather`), then the rolled kind's
+line from `data/text/en/career_contracts.json` (`weather_clear` "clear", `weather_medium` "cloudy", `weather_heavy`
+"overcast", `weather_rain` "rain", `weather_storm` "storm", `weather_sandstorm` "sandstorm"). Light cloud, "as authored"
+and no kind name nothing, so a chapter, unique or scenario contract prints what it printed before. The board's terms line
+prints each label as a "; label" clause before the night, dawn or dusk clause (an islands patrol reads "...; storm; Night"),
+and the orders slip (`CareerSortieBriefing.Sections`) lists each as its own "Weather: label" threat above the night. The
+board reads `ContractModifiers.Roll(...).Overlay`, the value `CareerSorties.SortieOf` hands the sortie, so the label is the
+kind flown. Tests: `CareerWeatherRollTests.TheBoardNamesTheKind_TheSortieFlies` finds an islands patrol whose seed rolls a
+storm, asserts its board terms carry "; storm" and that `SessionSpec.FromCareer` flies `Storm` for it, and pins the label of
+every kind (none for light, authored and null). Captures through `RunProbe.ps1 --menu=career:<pose>` show the labels on
+`contracts-waimea` ("rain", "cloudy", "clear"), `contracts-night` ("overcast" beside Dawn) and `briefing-night` ("Weather: clear"
+above "Night"); a long terms line already clipped at the page's edge clips one clause sooner.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The contracts board and the sortie briefing name the rolled weather, and name both the
 mission sky and the overlay on a chapter job.
@@ -598,14 +623,42 @@ Read from C10: the board's kind is `ContractModifiers.Roll(...).Overlay`, the sa
 **Approach.** Add one text line per kind and print it where the time clause is printed. Light cloud
 and "as authored" print nothing.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: the career board suite asserting the line for a fixed seed>
+**Verify.** `CareerWeatherRollTests.TheBoardNamesTheKind_TheSortieFlies`: the board's "; storm" for the first islands
+patrol seed that rolls a storm, the flown spec's `Storm` for the same contract, and each kind's label.
 
 **⚠ Traps.** No hint lines on career screens: the weather is a label, not a sentence explaining what
 it does.
 
-## C13 ☐ Hazard fee shares
+## C13 ☑ Hazard fee shares
+
+**Landed.** `CareerTunes.RainFeeShare` (0.05), `StormFeeShare` (0.10) and `SandstormFeeShare` (0.10)
+(`CSVM/src/Session/Career/CareerTunes.cs`) are read by `ContractModifiers.OverlayShare`, which gives none for a cloud
+cover, an `Unpaid` contract (an air race, a unique or scenario contract) or an `OverlayOverridden` one.
+`ContractModifiers.Fee` adds the base fee times the sum of `WeatherFeeShare` (when the chapter weather or a rolled night
+applies) and `OverlayShare`, rounded once, so a stormy night pays 25 % more; `Threat` is unchanged, so no kind adds a
+skull. The paid fee follows the board's: `CareerDirector` sets the new `MissionSpec.OverlayFlown` when the contract rolled
+a kind and no flag overrode it, carries it to the new `SortieResult.OverlayFlown`, and `CareerState.CompleteSortie` adds
+`OverlayShare` to the night's share on the same base. `WeatherFeeShare` covers exactly two things, settled by reading
+its readers (`ContractModifiers.Fee`, `ContractModifiers.Threat` with `WeatherThreatShift`, and `CareerState.CompleteSortie`
+line 415 on `SortieResult.WeatherFlown || NightFlown`): a chapter contract's rolled weather variant and a biome contract's
+rolled night. The two never meet on one contract, since a generated contract rolls no variant and a chapter contract has
+no rolled sky, and the "or" pays one share at most. The overlay's share sits beside it under its own tunes and its own
+result flag, so nothing is paid twice. Tests: `CareerWeatherRollTests.ABadWeather_PaysItsShare_OnTopOfTheNights_NoSkull`
+(rain 2100, storm and sandstorm 2200, heavy and clear 2000, a stormy night 2500 with one skull, an overridden storm 2000
+and 2300 at night, an unpaid storm 2000 on a 2000 base), `AnAirRacesKind_PaysNothing`, and
+`ASortieFlyingTheRolledStorm_IsPaidTheBoardsFee` (the debrief pays the board's fee with `OverlayFlown`, the base without).
+The `career-weather-flown` suite's islands rain patrol also checks `MissionSpec.OverlayFlown`. Pinned fees that moved on
+purpose: `CareerWeatherRollTests.BiomeContracts_KeepEveryOtherModifier` hashes the fee without the kind
+(`m with { Overlay = null }`), since it pins every modifier but the weather and its hash stays the one taken before the
+roll; `CareerTimeRollTests.ARolledNight_PaysTheWeathersShare_AndAddsASkull` picks the first appalachia night that rolled
+no paying kind, since its first night rolled a storm and now pays 2500, not 2300. No engine suite pins a biome contract's
+fee.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract that rolled rain pays 5 % more, and one that rolled a storm or a sandstorm pays
 10 % more, added to night's 15 %. A weather set by the flag pays no share.
@@ -623,14 +676,14 @@ Read from C10: the rolled kind is `ContractModifiers.Overlay`, and `OverlayOverr
 **Approach.** Add three fee-share tunes and add the rolled kind's share where night's is added. Add
 no threat shift. An overridden weather sets the modifiers unpaid for the weather share.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a unit test of the fee for rain, storm, sandstorm, a stormy night and an
-overridden storm>
+**Verify.** `CareerWeatherRollTests.ABadWeather_PaysItsShare_OnTopOfTheNights_NoSkull`, `AnAirRacesKind_PaysNothing`
+and `ASortieFlyingTheRolledStorm_IsPaidTheBoardsFee`.
 
-**⚠ Traps.** `WeatherFeeShare` is the existing night and chapter-weather share despite its name.
-<TODO: read what else adds WeatherFeeShare, so a chapter job's "rain, fog" sky and an overlay do not
-pay twice by accident>
+**⚠ Traps.** `WeatherFeeShare` is the existing night and chapter-weather share despite its name. Settled: it is added
+once for a chapter variant or a rolled night (`ContractModifiers.Fee`, `CareerState.CompleteSortie`), and the overlay's
+share is a separate term, so a chapter job's "rain, fog" sky and an overlay cannot pay one share twice.
 
 ## C14 ☐ AI sight is cut inside the weather
 

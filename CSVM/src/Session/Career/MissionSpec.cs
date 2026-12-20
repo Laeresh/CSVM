@@ -291,6 +291,10 @@ public sealed record MissionSpec
     /// as a weather does.</summary>
     public bool RolledNight { get; init; }
 
+    /// <summary>Whether the sortie flies the weather kind its contract rolled (<see cref="ContractModifiers.Overlay"/>), not one a
+    /// flag named, which pays the kind's share.</summary>
+    public bool OverlayFlown { get; init; }
+
     /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
     /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is
     /// settled at the ending.</summary>

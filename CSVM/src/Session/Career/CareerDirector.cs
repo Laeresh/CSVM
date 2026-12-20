@@ -534,6 +534,7 @@ public sealed class CareerDirector
             WeatherMission = modifiers.Weather?.Mission,
             // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
             RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
+            OverlayFlown = modifiers.Overlay != null && !modifiers.OverlayOverridden,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
@@ -1475,6 +1476,7 @@ public sealed class CareerDirector
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
             NightFlown = Mission.RolledNight,
+            OverlayFlown = Mission.OverlayFlown,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
             ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),

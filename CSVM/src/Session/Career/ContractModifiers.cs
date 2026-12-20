@@ -322,9 +322,20 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     public IReadOnlyList<BonusObjective> BonusesShown(int shown) =>
         Bonuses.Take(Math.Max(0, shown - (Ambush || DoubleCross ? 1 : 0))).ToList();
 
-    /// <summary>The fee with the weather's or rolled night's share added, what the board shows and a won sortie pays.</summary>
+    /// <summary>The share of the base fee the rolled kind adds, by its tune. A cloud cover, an <see cref="Unpaid"/> contract
+    /// and a kind a flag overrode add none.</summary>
+    public double OverlayShare(CareerTunes tunes) => Unpaid || OverlayOverridden ? 0.0 : Overlay switch
+    {
+        Mech3.BiomeProfile.WeatherKind.Rain => tunes.RainFeeShare,
+        Mech3.BiomeProfile.WeatherKind.Storm => tunes.StormFeeShare,
+        Mech3.BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormFeeShare,
+        _ => 0.0,
+    };
+
+    /// <summary>The fee with the shares added: the chapter weather's or rolled night's <see cref="CareerTunes.WeatherFeeShare"/>
+    /// and the rolled kind's <see cref="OverlayShare"/>. What the board shows and a won sortie pays.</summary>
     public int Fee(int baseFee, CareerTunes tunes) =>
-        Weather == null && !RolledNight ? baseFee : baseFee + (int)Math.Round(baseFee * tunes.WeatherFeeShare, MidpointRounding.AwayFromZero);
+        baseFee + (int)Math.Round(baseFee * ((Weather == null && !RolledNight ? 0.0 : tunes.WeatherFeeShare) + OverlayShare(tunes)), MidpointRounding.AwayFromZero);
 
     /// <summary>The threat shown with <paramref name="shown"/> items revealed, capped at the top fee
     /// band. The weather's or rolled night's shift counts always, the ambush's only once shown.

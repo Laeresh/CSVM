@@ -1480,7 +1480,8 @@ internal static class CareerSuites
         + "stands inert above the flight's start until half the first wave is down, then flies in with AMBUSH! on the HUD; with every "
         + "objective met the sortie flies on while the ambush flies, and the ambush down wins it. Its result records where the ambush came "
         + "in and where each enemy fell, for the debrief's chart. A patrol over generated Islands whose contract rolls rain flies rain: "
-        + "its spec's weather and the sky's laid kind are the contract's, and the overlay's rain falls")]
+        + "its spec's weather and the sky's laid kind are the contract's, the overlay's rain falls, and the mission flies the rolled kind, "
+        + "which pays its share")]
     internal static void CareerWeatherFlown(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
@@ -1495,8 +1496,8 @@ internal static class CareerSuites
         FlySortie(ctx, wet.Seed, (c, session, career, captain) =>
         {
             var laid = session.Weather?.Mission;
-            c.Check(session.Spec.World.Weather == BiomeProfile.WeatherKind.Rain && laid?.Kind == BiomeProfile.WeatherKind.Rain && laid.RainLaid,
-                $"seed {wet.Seed}'s islands patrol rolls rain and flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, its sky laid with {(laid == null ? "nothing" : BiomeProfile.NameOf(laid.Kind))}{(laid?.RainLaid == true ? " and rain falling" : ", no rain")}");
+            c.Check(session.Spec.World.Weather == BiomeProfile.WeatherKind.Rain && laid?.Kind == BiomeProfile.WeatherKind.Rain && laid.RainLaid && career.Mission.OverlayFlown,
+                $"seed {wet.Seed}'s islands patrol rolls rain and flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, its sky laid with {(laid == null ? "nothing" : BiomeProfile.NameOf(laid.Kind))}{(laid?.RainLaid == true ? " and rain falling" : ", no rain")}, the rolled kind {(career.Mission.OverlayFlown ? "flown" : "not flown")} for its share");
         }, Flying(wet), islands);
     }
 

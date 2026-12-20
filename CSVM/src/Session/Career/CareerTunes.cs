@@ -377,6 +377,14 @@ public sealed record CareerTunes
 
     public double WeatherFeeShare { get; init; } = 0.15;
 
+    /// <summary>TUNE. The share of the base fee a biome contract's rolled rain, storm or sandstorm adds on top of
+    /// <see cref="WeatherFeeShare"/>, with no threat shift (<see cref="ContractModifiers.OverlayShare"/>).</summary>
+    public double RainFeeShare { get; init; } = 0.05;
+
+    public double StormFeeShare { get; init; } = 0.10;
+
+    public double SandstormFeeShare { get; init; } = 0.10;
+
     /// <summary>The odds of each time a contract over a generated world rolls, summing to 1 (#493 decision 7). The list's
     /// order fixes which slice of the draw each time takes, so reordering it moves every contract's time.
     /// A rolled night adds <see cref="WeatherThreatShift"/> and <see cref="WeatherFeeShare"/>.</summary>

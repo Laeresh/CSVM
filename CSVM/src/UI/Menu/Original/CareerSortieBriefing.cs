@@ -562,10 +562,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             .Concat(CareerContractsContent.RevealedBonuses(state, job, weather).Select(l => char.ToUpperInvariant(l[0]) + l[1..])).ToList();
         var m = CareerContractsContent.Modifiers(state, job, weather);
         var threats = CareerContractsContent.RevealedThreats(state, job, weather);
-        if (m.Weather is { } w)
-        {
-            threats.Add(Lines.Format("career_sortie.weather", w.Label));
-        }
+        threats.AddRange(CareerContractsContent.WeatherLabels(m).Select(l => Lines.Format("career_sortie.weather", l)));
 
         if (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night)
         {

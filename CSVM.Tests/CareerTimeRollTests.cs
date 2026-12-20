@@ -84,7 +84,7 @@ public class CareerTimeRollTests
     public void ARolledNight_PaysTheWeathersShare_AndAddsASkull()
     {
         var contracts = Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia").Take(200).ToList();
-        var night = contracts.Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).First(x => x.m.RolledNight);
+        var night = contracts.Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).First(x => x.m.RolledNight && x.m.OverlayShare(Tunes) == 0);
         var dusk = contracts.Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).First(x => x.m.Time == BiomeProfile.SkyTime.Dusk);
         Assert.Equal((2300, 4), (night.m.Fee(2000, Tunes), night.m.Threat(3, 0, Tunes)));
         Assert.Equal((2000, 3), (dusk.m.Fee(2000, Tunes), dusk.m.Threat(3, 0, Tunes)));
