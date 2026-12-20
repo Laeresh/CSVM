@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, sound
 
 8. ◐ CC0 rain, wind and thunder candidates, picked by ear
-9. ☐ The rain loop, the wind loop and thunder after each flash
+9. ☑ The rain loop, the wind loop and thunder after each flash
 
 ### Wave C, career
 
@@ -737,6 +737,8 @@ originals of the picks. Nobody has listened to any of them. A shipped sound is a
 file under `CSVM/data/sounds/` (the export presets include `data/*.bin`, and the suffix keeps
 Godot's importer off it) with its credit in `CSVM/data/sounds/credits.txt`, in the format the
 zeppelin crash sound's entry uses.
+Shipped provisionally for B9, as previews until the pick: rain 2 (richwise 584945, marked loopable), wind 1
+(felix.blume 167684) and thunder 1, 3 and 4 (BlueDelta 446753, Dave Welsh 194364, jzielke011 338088).
 
 **Goal.** The user has picked one rain loop, one wind loop and a few thunder claps, all CC0, and the
 files and their sources are recorded.
@@ -755,7 +757,48 @@ keep the picks. Record each pick's source and licence in `CSVM/data/sounds/credi
 **⚠ Traps.** A sound whose page says CC BY or "free for personal use" is out, whatever it sounds
 like. The loops must loop without a seam.
 
-## B9 ☐ The rain loop, the wind loop and thunder after each flash
+## B9 ☑ The rain loop, the wind loop and thunder after each flash
+
+**Landed.** `WeatherAudio` (`CSVM/src/Session/World/WeatherAudio.cs`) plays the flown kind's sound, non-positional on
+the Effects bus, through `FlightAudio.UpdateLoop` and `PlayOneShot` (now internal): a rain loop while the kind's rain
+falls, a wind loop under a strong wind and three thunder claps under lightning. `GameSession.BuildWeatherAudio` builds
+it over a full world, never under `--mute`, and ticks it after the weather rig at the first player's eye height.
+`Create` returns null for a kind with none of them, so no kind, clear, light, medium and heavy build no node and no
+player. The sounds are shipped MP3s, `CSVM/data/sounds/weather_rain`, `weather_wind` and `weather_thunder1` to `3`
+(`.mp3.bin`), credited in `credits.txt` and loaded by `WorldSounds.Shipped`, which sets the MP3's loop flag for the two
+loops; `AddShipped` loads through it too. They are B8's candidate previews, shipped provisionally (see B8), so the
+user's pick is a file swap.
+
+The levels and timing are `CSVM/src/Effects/WeatherSound.cs`, engine-free, every value a TUNE constant. The rain loop
+plays at `RainGain` (0.5) times the root of the record's `rain` over `RainFull` (2, a storm's): a storm 0.5, rain 0.27.
+It fades out through `WeatherState.PrecipBand`, the band the rain field itself fades through, so it is silent over the
+rain's ceiling. The wind loop plays by the record's `wind` between `WindQuiet` (2, rain's, silent) and `WindFull` (5, a
+sandstorm's), up to `WindGain` (0.5): a storm 0.33, a sandstorm 0.5. `WorldWind` has no height term (its gust is
+horizontal and the same everywhere), so a storm's wind plays at every height. A sandstorm's falls by
+`smoothstep(Bottom, Top, eye height)` of its `DustLayer` to `DustFloor` (0.2) over the top. A clap is due at the flash's
+`Time` plus its `Distance` over 343 m/s, clamped to 1 to 18 s, at the flash's `Strength` times the root of `NearM` over
+its distance (a line source). It plays once `WeatherRig.Lightning.Time`, the sim's clock, passes that time, so a paused
+sortie claps nothing. Which of the three plays comes from the flash's own `Time` and `Distance` bits; nothing is drawn
+from `Rng.Lightning` or any other stream.
+
+Limits: one mix per machine at the first player's eye, so a second pane hears the first player's height. A chapter
+mission's own rain with no kind laid is not heard, since only a kind's record sounds. The wind loop's seam and the
+claps' tails are the previews' own, uncut. Tests: the engine suite `weather-sound` (`CSVM/src/Testing/WeatherSoundSuites.cs`).
+
+Measured: a `--det` freecam storm on islands at 300 m, recorded through `RunProbe.ps1` with `--write-movie` at
+`--volume=1.0`, holds the loops from the first second (about -45 to -35 dBFS) where the same recording with no kind is
+digital silence for all 25 s. The first flash at 4.27 s, 1880 m off, logs its clap at 9.75 s (4.27 + 1880 / 343), and the
+recording's level jumps 14 dB at 10.0 to 10.1 s. A rise at 4.4 s is the wind recording's own gust: a sandstorm, which has no
+lightning, shows it at the same time. The recordings, their level readouts and the script are in
+`.scratch/plan-weather/B9/`. Nobody has listened to them.
+
+Owed to the user: whether the rain and the sandstorm's wind should fade above the weather as built (rain silent over the
+band's top, the dust's wind to a fifth), how the provisional files sound, whether the loop seams are heard, and whether
+the levels sit in the mix.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Rain is heard while it falls, wind is heard in a storm and a sandstorm, and each lightning
 flash is followed by a thunder clap after a delay.
@@ -785,13 +828,13 @@ the share `WeatherRig.TickDustLight` lights each view by, to a quiet level above
 **Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
 Schedule a clap after each flash with a seeded delay. The thunder is not positional.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a `--write-movie` recording at `--volume=1.0` of a storm, checked for the loops
-and a clap after a flash>
+**Verify.** A `--write-movie` recording at `--volume=1.0` of a `--det` storm, its level read over time for the loops
+and a clap after the first flash, against the same recording with no kind; the engine suite `weather-sound`.
 
-**⚠ Traps.** Whether the loops fade above the weather's ceiling was not decided.
-<TODO: ask the user whether rain and wind go quiet above the layer>
+**⚠ Traps.** Whether the loops fade above the weather's ceiling was not decided; B9 builds the fades and the
+question is owed to the user (see Landed).
 
 # Wave C, career
 

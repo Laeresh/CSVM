@@ -508,6 +508,7 @@ rows).
 - `src/Effects/OceanWakeTrack.cs`, one hull's sim-clock track, which the wave ocean draws its procedural Kelvin wake and foam trail from.
 - `src/Effects/SeaState.cs`, one chapter's sea: every tunable of the wave ocean with its default, range and lab group, clamped to the fold limit.
 - `src/Effects/Lightning.cs`, a storm's lightning: seeded flash times, each flash's light and its bolt's shape, with no damage.
+- `src/Effects/WeatherSound.cs`, a weather kind's rain and wind loop levels by height and each lightning flash's thunder clap time and level.
 - `src/Effects/LightningBolt.cs`, the drawn bolt of one lightning flash: view-facing additive ribbons with a hot core, a glow and a halo.
 - `src/Effects/Precipitation.cs`, weather.json rain/snow: one camera-following MultiMesh of flakes or streaks, self-animating on the GPU.
 - `src/Effects/ScorchField.cs`, the enhanced presentation's scorch marks: a capped pool of decals with one procedural burn texture, laid over the crater carve.
@@ -1111,6 +1112,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 **`Session.World`**, the simulation step and the non-aeroplane things in the world.
 
 - `src/Session/World/SessionSimulation.cs`, the plain-C# owner of one haltable, ordered session-simulation step; `GameSession` maps its named phases to their owners.
+- `src/Session/World/WeatherAudio.cs`, the weather kind's rain loop, wind loop and thunder after each flash, non-positional on the Effects bus.
 - `src/Session/World/WeatherRig.cs`, loads the mission's weather and drives the per-rig skydome, whiteout, deck and zone gate each frame.
 - `src/Session/World/BiomeSky.cs`, a generated biome's own weather state: its weather file as the reader, and the dome, the chapter sky's code takes.
 - `src/Session/World/VolumetricClouds.cs`, the raymarched cloud slab in place of the deck, the cloud field and the placed cloud sprites (the Volumetric Clouds option), with rifts in a deck and light shafts under them.

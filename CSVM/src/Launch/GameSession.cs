@@ -326,6 +326,7 @@ public partial class GameSession : Node3D
     private Effects.CloudShadow? _cloudShadow;
     private VolumetricClouds? _volumetricClouds;
     private CoverPuffs? _coverPuffs;
+    private WeatherAudio? _weatherAudio;
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
@@ -970,6 +971,7 @@ public partial class GameSession : Node3D
         BuildCloudShadow();
         _labs!.BuildCloudLab(() => _cloudShadow, SetVolumetricCloudsForFlight);
         BuildCoverPuffs();
+        BuildWeatherAudio();
         FollowVolumetricClouds();
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
@@ -1291,6 +1293,8 @@ public partial class GameSession : Node3D
         // player, one per pane in splitscreen (each on that player's own visual layer). See
         // src/Session/World/WeatherRig.cs's Tick.
         _sky?.Weather?.Tick(_rigs);
+        if (_rigs.Count > 0)
+            _weatherAudio?.Tick(_rigs[0].SkyAnchor.Y);
         // After the weather tick: that is where each rig's dome is re-centred on its camera, and
         // the flare reads the sun node inside it.
         _sky?.TickFlares(delta);
@@ -3358,6 +3362,16 @@ public partial class GameSession : Node3D
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
         Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
+    }
+
+    // The weather kind's rain, wind and thunder, over a full world that loads sound. A kind with none builds nothing.
+    private void BuildWeatherAudio()
+    {
+        if (!_fullWorld || _plane == null || _spec.Host.Mute || _sky?.Weather is not { } weather || WeatherAudio.Create(weather) is not { } audio)
+            return;
+        _weatherAudio = audio;
+        _plane.AddChild(audio);
+        Log.Info("sound", $"weather sound: {weather.Mission!.Kind}, {audio.Players.Count()} players");
     }
 
     // The weather kind's cover where cloud cards draw it, over a full weathered world alone. A sky under no kind or

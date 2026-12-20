@@ -596,7 +596,8 @@ public partial class FlightAudio : Node
         Log.Info("sound", $"engine stop: snd_propstop MixGain={MixGain:0.00} vol={gain:0.000}");
     }
 
-    private static void PlayOneShot(AudioStreamPlayer? player, float volume)
+    // The weather's loops and claps (WeatherAudio) play through these two as well.
+    internal static void PlayOneShot(AudioStreamPlayer? player, float volume)
     {
         if (player == null)
             return;
@@ -604,7 +605,7 @@ public partial class FlightAudio : Node
         player.Play();
     }
 
-    private static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
+    internal static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
     {
         if (player == null)
             return;

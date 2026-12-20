@@ -775,6 +775,7 @@
     "weather-cockpit-whiteout": 0.043,
     "weather-lightning": 0.5,
     "weather-sandstorm": 0.05,
+    "weather-sound": 0.12,
     "webrtc-left-before-link": 0.002,
     "webrtc-transport": 0.002,
     "wind-streaks": 0.025,
