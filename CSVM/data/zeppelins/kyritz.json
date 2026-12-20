@@ -13,7 +13,7 @@
       { "count": 8, "kind": "gun", "place": "engine", "calibre": ".40", "barrels": 2 },
       { "count": 8, "kind": "gun", "place": "outrigger", "calibre": ".40", "barrels": 2, "mount": "ball" },
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
-      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" }
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70", "mount": "ball" }
     ],
     "siege_guns": { "sets": 1, "calibre": "4in", "guns": 3 },
     "gondolas": 2,

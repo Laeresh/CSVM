@@ -360,7 +360,16 @@ def turret_parts(i):
 
 # ---- the fittings
 
-HOOK_SIDE = (85.1, -73.0, 46.3)       # cargozep2's own hookpoint
+def turret_reach(i):
+    """How far turret i's drum and rack reach from its traverse pivot, the bound of their sweep as they turn about it."""
+    p = turret_seats()[i][0]
+    return max(np.linalg.norm(V(q) - p) for mesh in turret_parts(i)[:2] for pts, _, _ in mesh.faces for q in pts)
+
+
+# The side hook at cargozep2's own hookpoint's height and station, out only as far as a hung plane clears the car, the
+# starboard engines' propellers and the turrets' sweep (zeppelin_kit.side_out); cargozep2's own stands 85.1 m out.
+HOOK_SIDE = (Z.side_out(GAL["x"], [(*engine_at(1, n), Z.disc()) for n in range(4)] + [(*turret_seats()[i][0], turret_reach(i)) for i in range(4)],
+                        -73.0, 46.3), -73.0, 46.3)
 HOOK_TRAPEZE = (0.0, GAL["y0"] - 13.5, 0.0)
 HOOK_STERN = (0.0, -28.2, 375.0)
 DECK_Y, DECK_Z0, DECK_Z1, DECK_X = 52.0, -90.0, 110.0, 15.0

@@ -84,7 +84,7 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 | `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
-| `mount` | `top` or `ball` | how an `outrigger` or `tail` turret is hung: on top of its platform or the tail's housing, or as a ball turret in an open socket at the platform's outer tip or at the stern's point; default `top`, and any other place takes `top` alone |
+| `mount` | `top` or `ball` | how an `outrigger` or `tail` turret is hung: on top of its gangway's platform, or as a ball turret in an open socket at the gangway's end; default `top`, and any other place takes `top` alone |
 | `part` | a kit design | the part the mount takes from the part kit (below), in place of the class default its kind, barrels and mount give |
 
 A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
@@ -123,10 +123,10 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | Place | On the model |
 |---|---|
 | `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
-| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, 11.5 m out from its middle, one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret takes no platform: the gangway runs on to within 0.1 m of its socket's ring, and girder arms off the gangway's edges and underside hold the ring and ball out past its end, the upper pair a handhold, its axis outboard 0.4 m under the gangway's deck (`socket_base`'s bracket, `BRACKET_DECK`). The kit's drum and sponson bases stand off a platform instead |
+| `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, out from its middle only as far as its guns' line of fire, swung as far inboard of dead astern as its arcs reach, passes 1 m outside the propeller's disc in the disc's plane (`outrigger_out`; 5.6 m for a single ball and 6.0 m for a double on a `medium` engine), one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret takes no platform: the gangway runs on to within 0.1 m of its socket's ring, and girder arms off the gangway's edges and underside hold the ring and ball out past its end, the upper pair a handhold, its axis outboard 0.4 m under the gangway's deck (`socket_base`'s bracket, `BRACKET_DECK`). The kit's drum and sponson bases stand off a platform instead |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
-| `tail` | in the deck of a housing that closes the stern's point, looking aft; one at most, refused on a stern that does not close to a point. A ball turret sits in a socket at the stern's point instead, its foot 0.6 m inside it and its axis astern, with no housing (Liberty) |
+| `tail` | as an outrigger's turned aft: a railed gangway leaves a doorway in a small plated housing on the stern cone, where the cone falls inside the housing's top 2.7 m over the axis, and runs aft along the axis to a platform, or for a ball to the outrigger's bracket with the socket's axis astern on the hull's axis, at 0.6 of the other mounts' size. The platform stands at least its radius past the stern's point and as near it as keeps the guns' sweep 1 m off every fin and rudder face within the arcs, and the turret's body 1 m off them everywhere (`tail_platform`): 2.7 to 3.9 m past the point on most tails, 19.7 m on Scimitar's and 21.4 m on Sealth's, whose fins run that far past the stern with their roots 2.4 to 2.9 m off the axis all the way, so no station nearer the point clears them. The stern closes on its own taper. One at most; refused on a class that also has a stern crane |
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length, or at `shape.dorsal`'s stations |
 | `gondola` | hanging under the gondolas' flat floors, dealt to each in turn and spread evenly along the floor left once each bay door, hangar bay and trapeze door or folded boom is kept 5.8 m clear of; refused on a hull with none or a car with no floor left |
 
@@ -158,7 +158,7 @@ dead part shows its kit wreck. The class default is the kind's design, and a mou
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
 radius and 0.25 m over the traverse pivot, on a plinth that fairs from the surface under it in to the collar. The plinth
 is of what it stands on: the envelope's canvas, so the owner's paint runs onto it and it reads as the hull swelling up
-to the turret, the tail housing's canvas, a gallery's canvas, a plain car's plate, a gun pod's plate or an engine
+to the turret, a gallery's canvas, a plain car's plate, a gun pod's plate or an engine
 nacelle's steel. The plinth's foot reaches 0.3 m into that surface and each of its rings follows the surface under it,
 so on a curve it neither floats nor sinks. A ring point that would stand less than 0.25 m over the surface, as where a
 bow rises behind the seat, goes 0.3 m under it instead, and a band with all four corners under is left out, so no
@@ -166,17 +166,11 @@ plinth face lies along the skin it would flicker against. On the envelope (`nose
 reaches out to 4.8 m, and further where the collar stands more than 2.5 m over the surface at the plinth's foot, 0.6 m
 for each metre more, to at most 8.2 m, so down a steep bow it fairs in rather than standing as a skirt. On the envelope the
 turret is raised only as far as leaves 0.2 m of the level collar over the canvas where it rises behind the seat, as on
-a steep bow. An `engine`, `pod` or `tail` turret's seat is set in a deck: the part's back flattens into a deck 0.3 m
+a steep bow. An `engine` or `pod` turret's seat is set in a deck, and a top turret on an outrigger's or the tail's platform stands in one at the turret's size: the part's back flattens into a deck 0.3 m
 under the pivot, and the collar stands out of it with next to no plinth. An engine nacelle with a turret widens behind its exhaust into
 the deck and falls away under the seat's back to the propeller's hub; one without keeps its round cowl. A gun pod is a
 plated body with no engine, 26 m long and 5.2 m in radius, round-nosed and closing to a point aft, its middle 60% of the
-half-height under the waist and as far out as an engine's nacelle, on the same outrigger, with a collision hull of its own. The tail's housing is the stern itself
-carried on in its canvas, painted with it: it leaves the envelope flush where the stern's radius is 5.2 m and, holding
-the envelope inside it, eases with no step into a deck 3.7 m in half-width and level with that over the axis, over the
-length the stern's own slope takes to fall 3 m or on to where the seat's plinth stands 1 m aft of the fins' trailing
-edge at their root, whichever is further aft. The turret's foot is 2.4 m over the axis, 3.6 m aft of the deck's start.
-Under the deck the keel rises to 80% of the half-width, and the housing closes aft in a rounded cap that holds any tip
-the envelope draws.
+half-height under the waist and as far out as an engine's nacelle, on the same outrigger, with a collision hull of its own.
 
 ### Siege guns
 
@@ -261,7 +255,7 @@ later, as a dead gas bag takes its section. A turret on an outrigger platform be
 `<engine>_wreck` is the nacelle scorched: its metal a dark burnt steel that keeps the plates' grain, three faces in ten
 char, its glass and openings as they were (`scorched` in the kit).
 
-**What is solid.** An engine, a gondola, a gun pod, a mast and the tail's housing are solid as they are drawn, struts up to
+**What is solid.** An engine, a gondola, a gun pod, a mast and each outrigger's and the tail's gangway are solid as they are drawn, struts up to
 the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its
 A-frames' legs. A fin is solid without its rudder's slot, a turret without its guns and the same from every side, and a
 crane's jib as a closed girder. A hangar bay's hull stands 0.5 m under its floor, so a shot at the shut door reaches it.
@@ -326,9 +320,16 @@ and `GALLERY_STERN`, the bow measured off the original's lower unit). Its body i
 owner's paint through the masks' `gallery` colour. Frames every 12 m across its body under the wall and a stringer along
 each chamfer stand 0.06 m proud in the canvas a tone darker (`GALLERY_RIB`), so a new hull in one colour still shows its
 structure. They run on round both ends, following the skin as it narrows, but not across the bridge's glass. A wall stands along its upper flanks, from inside the envelope down a
-fifth of its height and to that depth into the ends; over each deck the wall is plated and holds two rows of windows, a
-tall promenade row over a cabin row, with a painted sill under them, and elsewhere it is canvas. Where a deck holds the
-bow, the bow's wall is glazed with mullions as the bridge, its windows facing forward round the nose. A bay door at a
+fifth of its height and to that depth into the ends; over each deck the wall is plated and holds as many floors of
+windows as fit between a painted sill and the envelope, and elsewhere it is canvas. The windows are set from the original's textures (Evidence & limits), rounded where a frame takes part of the painted glass: a deck's wall holds rows of panes 1.5 m
+wide at a 2.39 m pitch, 0.75 m of glass in a steel frame at a 1.83 m row pitch (`WINDOW`, `WINDOW_ROW`), after the
+Workers' Voyage's gallery skin. Where a deck holds the bow, the bow's wall is plated as the bridge, with a mullion at
+each ring, and carries the bow skin's band across it: two rows of glass 1 m tall at a 2.2 m pitch (`BRIDGE`,
+`BRIDGE_ROWS`), each in a steel frame, and one row on each face of the glazed chin. A front car's glazed nose, a
+streamlined car's band and a tiered bridge carry the same rows, at most two up any face and one on a nose's underside,
+and the window band of a plain car's walls and nose falls into rows of the gallery's pitch. The panes are drawn faces, not a painted texture as in the original: a class hull
+draws from atlases baked once over its own unique UV, each face mapped once, with no tiling skin a window pattern could
+repeat in, and on Imperial the gallery shares one 2048 texel atlas with every car, seat and door. A bay door at a
 station over the gallery sits in its floor; a trapeze or a hangar bay sits behind a floor door, below. Imperial's
 gallery has two decks, the journal's two gondolas.
 
@@ -414,8 +415,7 @@ draws `count` rectangles inside the area's stations and between its edges' first
 stations and `height` tall in degrees, both drawn from their `[least, most]` range, in the two `colours` in turn, each
 over the ones before. The draws are seeded by the class, the mask and the area's place in the list, so a rebake paints
 the same blocks. The pattern lives in the mask, the colours never do: the game tints colour 1, 2 and 3 with
-the owning faction's colours. A turret seat's canvas plinth takes the colour of the canvas under it, and a tail
-housing, though it stands past the stern's point and clear of its radius, takes the stern's colours and never the fins'.
+the owning faction's colours. A turret seat's canvas plinth takes the colour of the canvas under it.
 
 **Wear.** `<class>_wear.jpg.bin` and `<class>_near_wear.jpg.bin` hold how a hull ages (`wear()` in the kit): red the dirt, as soot
 trailing aft of each engine, rain streaks down the flanks and a grimy belly; green how soon the paint goes, in flakes or a whole patched panel; blue how far the sun
@@ -492,7 +492,7 @@ Each entry of `shape.hooks` is one hook the generator builds from the shared kit
 | `trapeze` at a hangar bay's own station | the same boom, 13.5 m under the bay's opening, between two guide beams across it, its ladder leading into the hangar (Legacy, San Jacinto) | raised 14.3 m into the hull over 3 s, the bay's own leaves then shut over 1.5 s |
 | `trapeze` at a bay door's station | the same boom through the bay door's opening, between guide beams across the car (Liberty) | raised 14.3 m into the hull over 3 s, the bay door's leaves then shut over 1.5 s, in the crane's action as well as `bay_doors` |
 | `trapeze` under a freight deck's shed | as over a gallery, behind a door in the deck under the shed, its well rising into the shed (Lorain) | folded aft up into the shed, and the door then shuts over 1.5 s |
-| `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 72 m off the car's flank and 11 m under its floor; a rope ladder beside the cable leads up to a railed gangway in the jib, and that to a door in the well's back wall | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
+| `side` | a lattice jib out from a mast standing 2.5 m inside the wall of the plain car under its station, the jib's top 1.2 m under the car's roof, through a door in the wall; a hoist with a triangular hoop hangs from its tip, the hook point 11 m under its floor and out only as far as a hung plane of 13 m half-span (the Balmoral's, the widest airframe a player flies; Evidence & limits) keeps 2 m off the car's wall and off each engine, propeller disc and outrigger or pod turret's sweep on its flank within 13 m of the hook's height, from 13 m ahead of the hook aft (`side_out`): on Chicago and Liberty the car's wall binds, 15 m off it, since their engines and outriggers ride above that band, and the cargo zeppelin's hook stands 28 m out from its middle where the original's `cargozep2` hooks at 85.1 m; a rope ladder beside the cable leads up to a railed gangway in the jib, and that to a door in the well's back wall | the hoist reeled up to the tip over 1 s, the jib swung aft into the car, 90 degrees about the mast, over 4 s, and the door then shuts over 1.5 s |
 | `stern` | a lattice boom out of the tail cone, the hook point 75 m aft of the boom's root; a ladder beside the cable leads to a platform and a railed gangway along the boom, and that to a doorway in a plated housing where it meets the cone. A hull whose spine fin reaches within 2 m of that doorway is refused | drawn 75 m forward into the hull, over 5 s |
 
 The generator names the first hook of a kind `crane_<kind>` and the next `crane_<kind>1` and so on.
@@ -597,7 +597,7 @@ has none, and the three nearest parts.
 | `machiavellie` | five | the first, second and fourth at the seam; the third slid 9 m aft, clear of a turret (the last meets the fins within its reach) | the fore gondola, 27.9 m; `leng2_shell`, 8.0 m; `gun4`, 2.2 m; `leng5_prop`, 7.9 m |
 | `scimitar` | 0.5 | at the seam | `gun1`, 9.3 m |
 | `sentinel` | 1/3, 2/3 | the first slid 11 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.9 m; `leng3_prop`, 7.5 m |
-| `cargo_hull` | z −194, −64, 64, 194 | −194 at the seam; −64 slid 32 m forward, clear of the deck; 194 slid 1 m forward, clear of the side crane's swing and the fins (64 crosses the deck within its reach) | `gun0`, 32.4 m; the deck, 2.6 m; the side crane's swing, 2.5 m |
+| `cargo_hull` | z −194, −64, 64, 194 | −194 at the seam; −64 slid 32 m forward, clear of the deck; 194 slid 1 m forward, clear of the fins (64 crosses the deck within its reach) | `gun0`, 32.4 m; the deck, 2.6 m; the fins, 2.8 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth) and its owner strings them, or where
 the caller asks for them, as the career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
@@ -786,6 +786,24 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
 
 ## Evidence & limits
 
+- The windows' scale is read off the Workers' Voyage (C5's `workersvoyagezep`, its model `underneath/windows`, gamez
+  model 2738) and its textures in `extracted/C5/rtexture14/`. Its gallery wall polygon from z −132.2 to −200.8
+  (68.6 m) runs u 0.512 to 7.707 (7.195 tiles) and from y −23.8 to −36.7 (12.9 m) runs v 0.809 to 2.160 (1.351 tiles),
+  so one tile of `zep_russ_skin2` (128 × 128 px) covers 9.53 × 9.55 m, 0.0745 m a texel. Taking texels under 0.55 of
+  the tile's mean luminance as glass, it holds four rows at texels 23–33, 47–57, 72–82 and 96–106 down the tile:
+  11 texels (0.82 m, the glass with its dark inner frame) at a 24.3 texel pitch (1.81 m). Across, its second row
+  holds four panes of 21 to 23 texels (1.57 to 1.71 m), four to the tile (2.39 m apart); the first holds eight of 7
+  to 8 texels, the third two of 51 and the fourth one band. The bow's polygons 25 to 27 wear `zep_russ_skin3`
+  (64 × 128 px) from y −31.1 to −36.1 (5.0 m) over v 0.605 to 0.98, 13.3 m a tile tall and 0.104 m a texel; that
+  stretch of the tile (texels 77 to 128) holds two of its rows of glass, texels 89–95 and 110–118 (0.73 and 0.94 m),
+  at its 22 texel pitch (2.29 m), in panes 15 to 16 texels across (about 2.5 m at 10.5 m a tile). The Black Swan's
+  control car (`zepwindow1`) shows panes about 0.88 × 0.75 m at a 1 m pitch.
+- The side crane's span is the widest airframe a player flies, measured off `extracted/planes/` from each
+  `player_<plane>` node's meshes with the destroyed, shadow, cockpit and wingtip flare and propeller nodes left out:
+  the Balmoral's half-span 13.00 m (13.50 m to its flares, which are light sprites), then the Firebrand's 9.46 m and
+  the Warhawk's 9.23 m; the Kestrel 7.37, the Peacemaker 7.21, the Hellhound (`player_avenger`) 7.13, the Brigand
+  5.94, the Bloodhawk 5.80, the Fury and the Devastator (`player_pfighter`) 5.46 and the Hoplite (`player_autogyro`)
+  2.82 m.
 - The reader is `Mech3/ZeppelinClass.cs` and `Mech3/ZeppelinRules.cs`, covered by
   `CSVM.Tests/ZeppelinClassTests.cs`: every shipped class resolves, one test per derivation uses the
   journal's own figure, and each refusal is checked.
@@ -814,8 +832,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the trapeze lowers through the bay door, under cover, where the picture draws it under the bow. Its weapons are the
   Pandora's, read off the original's hull, a light gun on an outrigger at each engine, three under the car, flak at the
   nose and on the spine, and six broadside guns a flank, two to a gas bag, with the outriggers' guns as ball turrets
-  at their platforms' tips, the user's choice, so they fire down as well as up. A light ball turret at the stern's point, which the Pandora lacks, replaces the picture's
-  pointed tail, so the stern ends 2.9 m round (`stern_tip` 0.08).
+  at their platforms' tips, the user's choice, so they fire down as well as up. A light ball turret on a gangway past the stern, which the Pandora lacks, stands
+  off the picture's pointed tail, which ends 2.9 m round (`stern_tip` 0.08).
   Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) splits
   its engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
   tips of outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
