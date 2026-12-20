@@ -15,7 +15,7 @@ editor, or named with a `--weather=` flag. The four generated biomes and the ori
 outside the campaign take it.
 
 Out of scope: the campaign's skies, which stay as authored; snow; rain on the canopy glass;
-turbulence or any other force on aircraft; lightning bolts and lightning damage; a weather choice in
+turbulence or any other force on aircraft; lightning damage; a weather choice in
 the multiplayer or free-flight host menu; a weather lab. The sandstorm as a moving dust wall is #654
 and is not part of this plan.
 
@@ -63,6 +63,7 @@ launches and every golden keep their sky.
 | 19 | Chapter job odds? | **Islands' weights per chapter in `career_weather.json`**, with "as authored" in light's place. A mission sky that already authors fog or rain rolls no overlay. |
 | 20 | What happens to a career in progress? | **Its open contracts gain a weather after the update**, since the new draw reads the existing seeds. Accepted. |
 | 21 | How does a co-op guest get the weather? | **From the contract seed or scenario it already receives.** Nothing new is sent. |
+| 23 | Does a storm draw lightning bolts? | **Yes, a visible bolt with each flash**, between the deck and the ground at the flash's bearing and distance. This replaces decision 4's "no bolt geometry". A bolt damages nothing. |
 | 22 | Do career air races roll bad weather? | **Yes, every kind their biome lists**, storms and sandstorms included. A race pays no hazard share, since a race contract is unpaid. |
 
 ## Ground rules
@@ -98,6 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☐ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
 7. ☐ Chapters take the overlay on their authored weather
+18. ☐ Visible lightning bolts
 
 ### Wave B, sound
 
@@ -502,6 +504,32 @@ the identity and is the default. The campaign's launch path never sets a kind.
 
 **⚠ Traps.** A mission that already rains must not get two precipitation fields. A night chapter
 stays night under every overlay.
+
+## A18 ☐ Visible lightning bolts
+
+**Goal.** Each lightning flash shows a bolt: a bright, branching line between the storm deck and the
+ground or the sea, at the flash's bearing and distance, for the length of its strokes. It damages
+nothing.
+
+**Evidence (confidence: lead-only).** A4's flash already carries where it is: `Lightning.Flash` holds
+`Time`, `Strength`, `Bearing`, `Distance` and `Duration` (`CSVM/src/Effects/Lightning.cs`), raised
+once per flash by `WeatherRig.Flashed`, and the shader global `csky_flash` drives the cloud glow and
+the dome's flash lobe. Nothing draws a bolt. The session that added this item read none of that code.
+<TODO: read Lightning.cs, the flash's tick in WeatherRig and the two shaders' flash terms>
+
+**Approach.** Draw one bolt per flash where the flash says it is, from the deck's underside to the
+surface, shaped from the flash's own seeded stream so a deterministic run reproduces it, and lit by
+the flash's stroke curve so it flickers with the light. Both graphics modes, day and night. Publish
+nothing new: thunder still reads `WeatherRig.Flashed`.
+
+**Model recommendation.** Fable.
+
+**Verify.** <TODO: a `--det` capture of a bolt at its peak by day and by night from below the deck, one
+from above it, and one under Original graphics; goldens unchanged with no storm flying>
+
+**⚠ Traps.** The bolt's shape must draw from the lightning stream alone, and nothing may be drawn
+or built when no storm flies. A bolt is the brightest thing on screen: keep it a thin line with a
+soft glow and keep A4's cap on the frame's brightness. Lightning damage stays out of scope.
 
 # Wave B, sound
 
