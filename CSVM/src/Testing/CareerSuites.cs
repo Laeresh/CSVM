@@ -7329,7 +7329,13 @@ internal static class CareerSuites
         FlyLive(session, 1f);
         ctx.Check(hulls.EnginesDead(def.Node) && hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("BOARD UNDER"),
             $"every engine dead strikes the target's colours and the sortie flies on ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending}): {HudLines(captain)}");
-        FlyLive(session, 20f);
+        // With its engines dead the hull sheds speed at a fifth of its acceleration, so the wait depends on its speed at the
+        // surrender. A rolled storm lengthens the fight before it and leaves the hull faster.
+        for (int i = 0; i < 90 && hulls.MotionFor(def.Node)?.Speed > career.Tunes.HullDriftSpeed + 0.05f; i++)
+        {
+            FlyLive(session, 1f);
+        }
+
         var struck = hulls.HullPositionAt(index)!.Value;
         FlyLive(session, 1f);
         float drifted = hulls.HullPositionAt(index)!.Value.DistanceTo(struck);
