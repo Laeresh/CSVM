@@ -369,7 +369,7 @@ Tests: `LightningTests`; `WeatherOverlayTests.ADimmingKindNeverMovesNight`, `Rai
 `OnlyAStormFlashesAndOnlyLaidRainIsLit`, `AFogKeyOutOfRangeFails`; the engine suites `weather-lightning` and
 `xr-sprite-facing`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -695,7 +695,7 @@ every kind (none for light, authored and null). Captures through `RunProbe.ps1 -
 `contracts-waimea` ("rain", "cloudy", "clear"), `contracts-night` ("overcast" beside Dawn) and `briefing-night` ("Weather: clear"
 above "Night"); a long terms line already clipped at the page's edge clips one clause sooner.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -746,7 +746,7 @@ roll; `CareerTimeRollTests.ARolledNight_PaysTheWeathersShare_AndAddsASkull` pick
 no paying kind, since its first night rolled a storm and now pays 2500, not 2300. No engine suite pins a biome contract's
 fee.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -797,7 +797,7 @@ rolls no rain or storm, since its first night strike rolls a storm and its wingm
 60 s. Docs: `docs/career-mode.md`, the `Flight`, `Session`
 and `Effects` architecture entries.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -855,7 +855,7 @@ applies as on any career sortie. Docs: `docs/guides/scenario-editor.md`, `docs/f
 `Scenario.cs`, `ScenarioTestFlight.cs` and `ScenarioEditorScreen.cs` entries. Tests: `CSVM.Tests/ScenarioTests.cs`,
 `ScenarioTestFlightTests.cs`, the `scenario-editor-weather-row` suite (`CSVM/src/Testing/ScenarioEditorSuites.cs`).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
@@ -896,7 +896,7 @@ different kinds; `docs/cli.md`'s `--weather=` bullet says so. The AI sight cut f
 `CareerDirector.WeatherSightOf` reads only the spec's `World.Career`, `CareerRace` and `World.Weather`, and the test
 asserts host and guest specs of a storm scenario give the same share. No wire change.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
 **Original approach (kept for reference).**
 
