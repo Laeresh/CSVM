@@ -675,7 +675,7 @@ internal static class NetCoopCareerSuites
             var captain = hostEnd.Session.Rigs[0].Controller!;
             var own = guestEnd.Session.Rigs[0].Controller!;
             captain.Held = true;
-            for (int i = 0; i < GoalRounds * SettleSteps && !host.Site.OnTheCrane; i++)
+            for (int i = 0; i < GoalRounds * SettleSteps && !host.Site.OnTheDock; i++)
             {
                 foreach (var aircraft in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
                 {

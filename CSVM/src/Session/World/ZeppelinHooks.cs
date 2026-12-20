@@ -91,10 +91,10 @@ public sealed class ZeppelinHooks
     }
 
     /// <summary>A plane's pose <paramref name="t"/> sim seconds after a hook took it at <paramref name="from"/>, eased
-    /// onto <paramref name="hung"/>. Also whether it hangs there yet.</summary>
-    public static (Transform3D Pose, bool Hung) Reel(Transform3D from, Transform3D hung, float t)
+    /// onto <paramref name="hung"/> over <paramref name="seconds"/>. Also whether it hangs there yet.</summary>
+    public static (Transform3D Pose, bool Hung) Reel(Transform3D from, Transform3D hung, float t, float seconds = ReelSeconds)
     {
-        float s = Mathf.Clamp(t / ReelSeconds, 0f, 1f);
+        float s = Mathf.Clamp(t / seconds, 0f, 1f);
         float eased = 1f - ((1f - s) * (1f - s) * (1f - s));
         var basis = new Basis(from.Basis.Orthonormalized().GetRotationQuaternion().Slerp(hung.Basis.Orthonormalized().GetRotationQuaternion(), eased));
         return (new Transform3D(basis, from.Origin.Lerp(hung.Origin, eased)), s >= 1f);
