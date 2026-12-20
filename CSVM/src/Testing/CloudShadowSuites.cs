@@ -177,7 +177,8 @@ internal static class CloudShadowSuites
         + "cover, and heavy keeps the layer under the deck look. Where cloud cards draw the cover, over the islands day sky: no kind, "
         + "clear and light add no puff field and clear alone hides the deck, medium adds a field on a share of its lattice, heavy, "
         + "rain and storm fill it with darker bases, and the field draws under Original and under Enhanced with Volumetric Clouds "
-        + "off and hides while the slab stands. The sun's flare is hidden from an eye under the deck of heavy, rain and storm alone")]
+        + "off and hides while the slab stands. The sun's flare is hidden from an eye under the deck of heavy, rain and storm alone. "
+        + "The storm kind's look keeps more of the ambient light for an eye in its layer's shadow than its occlusion leaves, and the march's default keeps none")]
     internal static void WeatherCloudLayer(TestContext ctx)
     {
         var volumes = Array.Empty<FogVolumeBox>();
@@ -201,6 +202,10 @@ internal static class CloudShadowSuites
         var tune = CloudShadowPattern.Tune.Default;
         ctx.Check(tune.Covered(medium.Cover).Coverage > tune.Coverage && tune.Covered(1f) == tune,
             $"medium's cover {medium.Cover} lifts a tune's coverage {tune.Coverage} to {tune.Covered(medium.Cover).Coverage:0.###}, and light's leaves it");
+        // Without the floor the storm look's occlusion draws an eye under its cloud's shadow a black frame by day.
+        float murk = VolumetricClouds.StormKindValue("amb_murk"), occluded = 1f - VolumetricClouds.StormKindValue("amb_occ");
+        ctx.Check(VolumetricClouds.UniformDefaults["amb_murk"] == 0f && murk > occluded && murk <= 1f,
+            $"storm: an eye in its layer's shadow keeps {murk} of the ambient light where the sun's depth leaves {occluded:0.##}, and every other look takes the march's default {VolumetricClouds.UniformDefaults["amb_murk"]}");
         CoverPuffsFollowTheKind(ctx);
     }
 

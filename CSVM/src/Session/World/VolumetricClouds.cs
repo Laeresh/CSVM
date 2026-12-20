@@ -29,9 +29,12 @@ internal sealed partial class VolumetricClouds : Node3D
     private const string DeckLook = ";deck_cover=0.92;deck_gaps=0.35";
     // A weather kind's deck over its look: closed, with no rift.
     private const string KindDeckLook = ";deck_cover=1;deck_gaps=0";
+    // TUNE: the share of its ambient light shadowed cloud keeps for an eye in a storm kind's layer (the shader's amb_murk).
+    // The eye stands in that shadow itself. The look's occlusion leaves a tenth, which draws that eye a black frame by day.
+    private const string StormMurk = "0.8";
     // TUNE: a storm kind's deck over the storm preset. A dark underside whose thick parts stand darker, under broader,
     // softer heads the sun lights harder. A mission's own rain keeps the preset as it is.
-    private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1";
+    private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1;amb_murk=" + StormMurk;
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -385,6 +388,19 @@ internal sealed partial class VolumetricClouds : Node3D
         if (layer.Bottom is { } b && b < hi + SpriteBandMarginM)
             return (layer.Bottom, layer.Top, null);
         return placed.Count == 0 ? (null, null, false) : (lo, Thickened(lo, hi), true);
+    }
+
+    /// <summary>A float uniform as the storm kind's look leaves it: the last value its text sets, else the shader's default.</summary>
+    internal static float StormKindValue(string name)
+    {
+        float value = UniformDefaults[name];
+        foreach (string pair in (StormPreset + KindDeckLook + KindStormLook).Split(';'))
+        {
+            if (pair.StartsWith(name + "=", StringComparison.Ordinal))
+                value = float.Parse(pair[(name.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return value;
     }
 
     private static string Pair(string name, float value) =>
@@ -839,6 +855,9 @@ internal sealed partial class VolumetricClouds : Node3D
         uniform float deck_erode = 0.0;
         uniform float amb_occ = 0.0;
         uniform float amb_od_k = 0.25;
+        // The occlusion's floor for an eye inside the layer, by the share of the sun the cloud hides from that eye.
+        // At 0 the occlusion is amb_occ's alone.
+        uniform float amb_murk = 0.0;
         uniform float dither_k = 1.0;
         // The dither's golden-ratio step, one per drawn frame (FollowCamera). TIME at 60 Hz
         // would hold it over several frames above 60 fps, which TAA reads as a pulse.
@@ -1147,6 +1166,13 @@ internal sealed partial class VolumetricClouds : Node3D
             vec2 w = vec2(0.0);
             float trans = 1.0;
             float cos_theta = dot(dir, csky_sun_dir);
+            // An eye in the layer under the cloud's shadow sees shadowed cloud alone. Light scattered many times lights
+            // that cloud, which the depth toward the sun does not hold. The floor fades in over the layer's first metres.
+            float murk = 0.0;
+            if (amb_murk > 0.0 && t0 <= 0.0) {
+                float shade = 1.0 - exp(-(pc_sun_od_pw(eye, bottom, top) + pc_deck_od(eye, bottom)) * amb_od_k);
+                murk = amb_murk * shade * clamp((eye.y - bottom) / light_step_m, 0.0, 1.0);
+            }
             if (od_step > 0.0) {
                 float prev_dt = max(cloud_min_m, hit * pix_k);
                 // Every ray takes a sample at `entry`, a share of a step inside the eroded surface, so
@@ -1199,7 +1225,7 @@ internal sealed partial class VolumetricClouds : Node3D
                         if (!lit || l_acc >= light_every_a) {
                             l_acc = 0.0;
                             float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
-                            l_ao = mix(1.0, exp(-od * amb_od_k), amb_occ);
+                            l_ao = max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                             l_sun = pc_sun_ms(od, cos_theta);
                             lit = true;
                         }
@@ -1231,7 +1257,7 @@ internal sealed partial class VolumetricClouds : Node3D
                     float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
                     float h = clamp((p.y - bottom) / max(top - bottom, 1.0), 0.0, 1.0);
                     float powder = mix(1.0, 1.0 - exp(-d * density_gain * 60.0), powder_k);
-                    float amb = mix(amb_floor, 1.0, h) * mix(1.0, exp(-od * amb_od_k), amb_occ);
+                    float amb = mix(amb_floor, 1.0, h) * max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                     w += trans * a * vec2(amb, pc_sun_ms(od, cos_theta) * powder);
                     trans *= 1.0 - a;
                 }

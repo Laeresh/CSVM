@@ -337,7 +337,12 @@ no biome sky authors, so `WeatherState.PrecipBand` hands it the biome's `CLOUD_L
 **Landed.** The storm record (`CSVM/data/weather_kinds.json`) flies `sun` 0.25, `ambient` 0.55, `fog_range` 0.35,
 `rain` 2 and `lightning` 4. Under Enhanced the storm kind lays `KindStormLook` over `StormPreset`
 (`CSVM/src/Session/World/VolumetricClouds.cs`): a dark underside whose thick parts stand darker, under broader heads.
-A mission's own rain keeps `StormPreset` as it was, so no chapter's look moves. The rain amount is `PARTICLES` =
+A mission's own rain keeps `StormPreset` as it was, so no chapter's look moves. An eye inside the storm kind's layer
+that stands in the cloud's shadow itself (in the deck, in a head, or in clear air under the heads) sees the shadowed
+cloud keep `StormMurk` (0.8, a tune) of its ambient light, so the inside of a storm by day is dark grey murk; the
+look's occlusion alone leaves a tenth, which is a near-black frame (the march's `amb_murk`, 0 under every other look;
+`weather-cloud-layer` pins it). An eye under the layer, over it, or in the sun between the heads sees the look as it
+was tuned. The rain amount is `PARTICLES` =
 100 x the amount: a storm's 2 is 8000 streaks against rain's 2400 (`Precipitation.MaxCount` is 10000), and a laid
 block's `WIND_VEL` is the original's 0.8 times the record's `wind`, so a storm's rain slants further. The wind reaches
 smoke through `WorldWind` as A1 left it and puts no force on aircraft.
@@ -1245,10 +1250,6 @@ off. `--det` drops the saved options, so Cloud Shadows are off in every Enhanced
 | `c1-1400m.png` | The same from 1400 m: inside the layer under Enhanced, over the deck under Original | It is not an above view under Enhanced |
 | `flash-islands.png` | The first seeded flash, frames 257, 258, 260, 268 and 278, bolt 1880 m off, by day from under the deck | One flash at one distance, by day; no thunder |
 | `islands-enhanced-volumetric-off.png`, `c1-enhanced-volumetric-off.png` | Enhanced with Volumetric Clouds off, which is the option's default and draws the cover as cloud cards, below and from the above pose | Only islands and C1 |
-
-Cells that look broken, not fixed:
-- `raw/c1-storm-enhanced/above.png`: from inside C1's volumetric layer a storm is a near-black frame by day, where
-  heavy and rain at the same pose are mid grey.
 
 **Owed verdicts.** Each is asked of the sheet named, and the answer tunes `weather_kinds.json` or files an issue.
 
