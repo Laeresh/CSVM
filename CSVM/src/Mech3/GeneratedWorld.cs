@@ -25,6 +25,10 @@ public static class GeneratedWorld
     /// mesa side can stand steep.</summary>
     public const float MeshMetres = 64f;
 
+    /// <summary>The metres of open ground kept round an airfield's paving, where no vegetation grows
+    /// (<see cref="Grid.AirfieldClearing"/>).</summary>
+    public const float AirfieldClearM = 200f;
+
     /// <summary>The open-sea tile a coastal world's -z border strip holds, which the map edge repeats.</summary>
     public const string OpenSea = "SS-SS-SS-SS";
 
@@ -3347,6 +3351,11 @@ public static class GeneratedWorld
                 }
             }
         }
+
+        /// <summary>The open ground round the airfield that no vegetation grows on: each of <see cref="PavedOutlines"/> grown
+        /// by <see cref="AirfieldClearM"/>, in world XZ, counter-clockwise. Empty where nothing is paved.</summary>
+        public IEnumerable<Vector2[]> AirfieldClearing() =>
+            PavedOutlines().Select(o => HangarFootprints.Grow(o, AirfieldClearM));
 
         /// <summary>Whether a paved quad (an airfield's runway, taxiway or apron) meets the circle of
         /// <paramref name="radius"/> round a world point.</summary>
