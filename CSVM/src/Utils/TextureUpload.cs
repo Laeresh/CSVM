@@ -38,7 +38,35 @@ public static class TextureUpload
 
     /// <summary>A colour texture as <see cref="Create(Image, bool)"/> makes it, block-compressed when
     /// <see cref="BlockCompression.On"/>. Never for a data map (ids, masks) or a picture repainted in place.</summary>
-    public static ImageTexture CreateColor(Image image, bool fine = false) => Create(BlockCompression.Apply(image, fine: fine));
+    public static ImageTexture CreateColor(Image image, bool fine = false)
+    {
+        if (BlockCompression.Lookup(image, fine, out var later) is { } cached)
+            return Create(cached);
+        var texture = Create(image);
+        // A miss flies uncompressed until its encode, off this thread, swaps the picture in place.
+        if (later != null)
+        {
+            BlockCompression.Defer(() =>
+            {
+                if (later() is { } compressed)
+                    Callable.From(() => Swap(texture, compressed)).CallDeferred();
+            });
+        }
+        return texture;
+    }
+
+    // Replaces texture's picture with one of another format; materials holding it keep it.
+    private static void Swap(ImageTexture texture, Image image)
+    {
+        if (!GodotObject.IsInstanceValid(texture))
+        {
+            image.Dispose();
+            return;
+        }
+        Release();
+        Park(image, keep: false);
+        texture.SetImage(image);
+    }
 
     /// <summary>A texture as <see cref="Create(Image, bool)"/> makes it, whose picture
     /// <see cref="ReadBack"/> copies on this thread. The image is kept for the texture's lifetime.

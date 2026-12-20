@@ -1086,6 +1086,7 @@ public partial class Launcher : Node3D
             Log.Error("core", $"net: closing the open transports at quit failed: {e}");
         }
 
+        BlockCompression.Stop();
         DrainLowPriorityTasks();
         _instruments.Exit();
         _audio.Exit();

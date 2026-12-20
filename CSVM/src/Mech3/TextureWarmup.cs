@@ -12,7 +12,7 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// Prototype: the install step's pass that fills <see cref="BlockCompression"/>'s cache. It builds each chapter's
-/// archive and the 2D art as a flight does.
+/// archive as a flight does. The 2D art stays uncompressed, as Godot's own 2D import leaves it.
 /// Shortcut: only the current graphics mode and HD pack. A switch of either leaves its pictures to the flight.
 /// </summary>
 public static class TextureWarmup
@@ -37,11 +37,6 @@ public static class TextureWarmup
 
         try
         {
-            progress?.Invoke("rimage");
-            foreach (var art in data.Rimage.Images)
-            {
-                queue.Add(HdArt.Decode(HdTextures.Current.ForRimage(art.Key)) ?? TextureArchive.ImageOf(art), cancel);
-            }
             foreach (var (chapter, _, missions) in ZbdManifest.Chapters)
             {
                 progress?.Invoke(chapter);

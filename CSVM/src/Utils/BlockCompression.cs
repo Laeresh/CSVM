@@ -29,6 +29,39 @@ public static class BlockCompression
     private static double _godotPsnr, _managedPsnr;
     private static readonly object MeasureLock = new();
 
+    // A flight's misses encode on threads of their own, a quarter of the cores, so the pool the build loads on stays free.
+    private static readonly System.Collections.Concurrent.BlockingCollection<Action> Queue = StartWorkers();
+
+    private static System.Collections.Concurrent.BlockingCollection<Action> StartWorkers()
+    {
+        var queue = new System.Collections.Concurrent.BlockingCollection<Action>();
+        for (int i = 0; i < Math.Max(1, System.Environment.ProcessorCount / 4); i++)
+        {
+            new Thread(() =>
+            {
+                foreach (var job in queue.GetConsumingEnumerable())
+                    job();
+            }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "bc-encode" }.Start();
+        }
+        return queue;
+    }
+
+    /// <summary>Runs <paramref name="job"/> on an encode thread.</summary>
+    public static void Defer(Action job) => Queue.Add(job);
+
+    private static volatile bool _stopping;
+    private static int _inFlight;
+
+    /// <summary>At exit: drops the misses still queued and waits for those encoding, which hold Godot images the
+    /// engine's teardown would free under them.</summary>
+    public static void Stop()
+    {
+        _stopping = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (Volatile.Read(ref _inFlight) > 0 && watch.Elapsed.TotalSeconds < 30)
+            Thread.Sleep(10);
+    }
+
     private static string Folder => Path.Combine(UserData.Root, "cache", "bc");
 
     /// <summary>True for the formats <see cref="Apply"/> produces.</summary>
@@ -84,6 +117,64 @@ public static class BlockCompression
         return result;
     }
 
+    /// <summary>The cached compression of <paramref name="image"/>, else null with <paramref name="later"/> set to the
+    /// job that encodes and stores it off this thread. Both null where the image stays uncompressed. A hit disposes the image.</summary>
+    public static Image? Lookup(Image image, bool fine, out Func<Image?>? later)
+    {
+        later = null;
+        if (Measure)
+            return Apply(image, fine: fine);
+        var format = image.GetFormat();
+        if (!On || format is not (Image.Format.Rgb8 or Image.Format.Rgba8) || image.GetWidth() < 4 || image.GetHeight() < 4)
+            return null;
+        bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+        var mode = alpha || fine ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
+        image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+        string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
+        long raw = image.GetData().Length;
+        if (Read(path) is { } cached)
+        {
+            Interlocked.Increment(ref _hits);
+            Interlocked.Increment(ref _textures);
+            Interlocked.Add(ref _rawBytes, raw);
+            Interlocked.Add(ref _blockBytes, cached.GetData().Length);
+            image.Dispose();
+            return cached;
+        }
+
+        var copy = (Image)image.Duplicate();
+        later = () =>
+        {
+            // Past Stop the engine may be tearing down: touch no Godot object, the copy included.
+            if (_stopping)
+                return null;
+            Interlocked.Increment(ref _inFlight);
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (_stopping)
+                    return null;
+                var encoded = Encode(copy, mode, Managed);
+                if (encoded != null)
+                {
+                    Write(path, encoded);
+                    Interlocked.Add(ref _rawBytes, raw);
+                    Interlocked.Add(ref _blockBytes, encoded.GetData().Length);
+                }
+                return encoded;
+            }
+            finally
+            {
+                copy.Dispose();
+                Interlocked.Decrement(ref _inFlight);
+                Interlocked.Add(ref _ticks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
+                if (Interlocked.Increment(ref _textures) % 100 == 0)
+                    Log.Info("bc", $"{Summary()}");
+            }
+        };
+        return null;
+    }
+
     /// <summary>Fills the cache with <paramref name="image"/> as <see cref="Apply"/> would compress it, on any thread.
     /// False when Apply leaves it uncompressed or the cache holds it. Disposes the image.</summary>
     public static bool Fill(Image image, bool fine = false)
@@ -134,7 +225,8 @@ public static class BlockCompression
             _ => BCnEncoder.Shared.CompressionFormat.Bc1,
         });
         encoder.OutputOptions.GenerateMipMaps = false;
-        encoder.Options.IsParallel = System.Environment.GetEnvironmentVariable("CSVM_BC_INNER_PARALLEL") != "0";
+        // Every caller already runs many encodes side by side.
+        encoder.Options.IsParallel = false;
         encoder.OutputOptions.Quality = System.Environment.GetEnvironmentVariable("CSVM_BC_QUALITY") == "fast"
             ? BCnEncoder.Encoder.CompressionQuality.Fast : BCnEncoder.Encoder.CompressionQuality.Balanced;
         using var rgba = (Image)image.Duplicate();
