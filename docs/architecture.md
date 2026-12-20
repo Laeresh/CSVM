@@ -1387,6 +1387,7 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Net/NetMessages.cs`, the message vocabulary: one struct per message, each declaring its type word and reliability class, over a shared four-byte header.
 - `src/Net/NetPaintMessages.cs`, the five messages paint jobs cross in, and the content hash on the wire.
 - `src/Net/NetPaintShare.cs`, moves paint jobs between the machines of a lobby: offers, asks, parts at a limited rate, and the limits on a stranger.
+- `src/Net/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
 - `src/Net/NetDecalMessages.cs`, a seat's own decal picture in up to five parts, and the inbox that takes them in order and hands a whole picture to that seat's build.
 - `src/Net/NetWorldMessages.cs`, the host-owned world's messages: an AI's pose, fire and hit claim, a generator launch, a zeppelin's and a surface vehicle's path sample, and the world event.
 - `src/Net/NetCoopMessages.cs`, the co-op boards' lobby messages: the host's flow one guest follows (screen, mission, round, Ready mask, hangar, result), the host's campaign films, its hangar with each plane's holder, and a guest's plane pick and Ready under a round.
