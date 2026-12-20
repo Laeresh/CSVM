@@ -21,12 +21,13 @@ internal sealed partial class WeatherAudio : Node
     /// <inheritdoc cref="RainFile"/>
     public const string WindFile = "res://data/sounds/weather_wind.mp3.bin";
 
+    /// <summary>Seconds of quiet the shipped clap holds before its strike, skipped so the strike lands on the clap's time.</summary>
+    public const float ThunderLeadS = 1.1f;
+
     /// <inheritdoc cref="RainFile"/>
     public static readonly string[] ThunderFiles =
     {
-        "res://data/sounds/weather_thunder1.mp3.bin",
-        "res://data/sounds/weather_thunder2.mp3.bin",
-        "res://data/sounds/weather_thunder3.mp3.bin",
+        "res://data/sounds/weather_thunder.mp3.bin",
     };
 
     private readonly WeatherRig _rig;
@@ -79,7 +80,7 @@ internal sealed partial class WeatherAudio : Node
         {
             if (_due[i].At > now)
                 continue;
-            FlightAudio.PlayOneShot(_claps[_due[i].Clap], _due[i].Level);
+            FlightAudio.PlayOneShot(_claps[_due[i].Clap], _due[i].Level, ThunderLeadS);
             Log.Debug("sound", $"weather sound: thunder clap {_due[i].Clap + 1} at {now:0.00} s, level {_due[i].Level:0.00}");
             _due.RemoveAt(i);
         }

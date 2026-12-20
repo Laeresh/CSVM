@@ -597,12 +597,12 @@ public partial class FlightAudio : Node
     }
 
     // The weather's loops and claps (WeatherAudio) play through these two as well.
-    internal static void PlayOneShot(AudioStreamPlayer? player, float volume)
+    internal static void PlayOneShot(AudioStreamPlayer? player, float volume, float from = 0f)
     {
         if (player == null)
             return;
         player.VolumeDb = Mathf.LinearToDb(Mathf.Max(SilenceThreshold, volume));
-        player.Play();
+        player.Play(from);
     }
 
     internal static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)

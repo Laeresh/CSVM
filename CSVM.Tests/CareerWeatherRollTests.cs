@@ -238,6 +238,21 @@ public class CareerWeatherRollTests
     }
 
     [Fact]
+    public void ABoardScenariosOwnKind_IsNamedAndPaid_ItsNightIsNot()
+    {
+        var m = ContractModifiers.Authored(null) with
+        {
+            Sky = new BiomeProfile.SkyState { Name = "moon", Time = BiomeProfile.SkyTime.Night },
+            Overlay = BiomeProfile.WeatherKind.Storm,
+        };
+        Assert.True(m.Unpaid);
+        Assert.False(m.RolledNight);
+        Assert.Equal(2200, m.Fee(2000, Tunes));
+        Assert.Equal(2000, (m with { OverlayOverridden = true }).Fee(2000, Tunes));
+        Assert.Null(ContractModifiers.Authored(null).Overlay);
+    }
+
+    [Fact]
     public void AnAirRacesKind_PaysNothing()
     {
         var race = Contracts("islands", JobType.AirRace).Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).First(r => r.m.Overlay == BiomeProfile.WeatherKind.Storm);

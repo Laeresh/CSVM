@@ -301,18 +301,22 @@ public sealed partial class ScenarioEditorScreen : Control
     // A world net's label on the chart and in a flight's patrol pick.
     private static string NetLabel(int k) => "N" + (k + 1).ToString(CultureInfo.InvariantCulture);
 
-    // A weather kind in the picker: the board's word where it names one, else the editor's own.
-    private static string WeatherName(BiomeProfile.WeatherKind kind) => kind switch
+    // A weather kind in the picker, capitalised as the Time row is: the board's word where it names one, else the editor's own.
+    private static string WeatherName(BiomeProfile.WeatherKind kind)
     {
-        BiomeProfile.WeatherKind.Authored => "as authored",
-        BiomeProfile.WeatherKind.Light => "light cloud",
-        BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
-        BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
-        BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
-        BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
-        BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
-        _ => Lines.Text("career_contracts.weather_sandstorm"),
-    };
+        string name = kind switch
+        {
+            BiomeProfile.WeatherKind.Authored => "as authored",
+            BiomeProfile.WeatherKind.Light => "light cloud",
+            BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
+            BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
+            BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
+            BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
+            BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
+            _ => Lines.Text("career_contracts.weather_sandstorm"),
+        };
+        return char.ToUpper(name[0], CultureInfo.CurrentCulture) + name[1..];
+    }
 
     private static bool IsBiome(string map) => BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
 

@@ -15,7 +15,7 @@ internal static class WeatherSoundSuites
 {
     [Suite("weather-sound",
         "every weather kind's sound over no world: no kind, clear, light, medium and heavy build no player, rain builds the rain "
-        + "loop, a storm the rain and wind loops and three claps, a sandstorm the wind loop, each off its shipped file with the "
+        + "loop, a storm the rain and wind loops and the clap, a sandstorm the wind loop, each off its shipped file with the "
         + "loops looping. Rain fades out through the rain's band, a storm's wind is the same at every height, and a sandstorm's "
         + "falls to its floor over the dust's top. A rewound storm's first flash schedules its clap at its distance over the "
         + "speed of sound, and the clap plays on the frame the lightning's clock passes it")]
@@ -66,7 +66,7 @@ internal static class WeatherSoundSuites
             var (rainRig, rain) = Fly("islands", "rain");
             ctx.Check(Built(rain, 1, 0) && rain!.Levels == (0f, 0f), $"rain: one looping player, {(rain == null ? "none" : Describe(rain))}");
             var (stormRig, storm) = Fly("islands", "storm");
-            ctx.Check(Built(storm, 2, 3), $"a storm: two looping players and three claps, {(storm == null ? "none" : Describe(storm))}");
+            ctx.Check(Built(storm, 2, 1), $"a storm: two looping players and the clap, {(storm == null ? "none" : Describe(storm))}");
             var (dustRig, dust) = Fly("plains", "sandstorm");
             ctx.Check(Built(dust, 1, 0), $"a sandstorm: one looping player, {(dust == null ? "none" : Describe(dust))}");
             if (rain == null || storm == null || dust == null)

@@ -186,7 +186,8 @@ public sealed class CareerWeather
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
-    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false, Mech3.BiomeProfile.WeatherKind? Overlay = null, bool OverlayOverridden = false)
+    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false, Mech3.BiomeProfile.WeatherKind? Overlay = null, bool OverlayOverridden = false,
+    bool OverlayAuthored = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
@@ -315,13 +316,19 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         return OverlayOf(sortie.Seed, chapter, variant, CareerWeather.Shipped) is { } kind ? Mech3.BiomeProfile.NameOf(kind) : null;
     }
 
+    /// <summary>A unique contract's modifiers, <paramref name="scenario"/> its board scenario or null for a preset: flown as set up,
+    /// its time unpaid. A scenario's own weather kind is named and paid as a rolled one is.</summary>
+    public static ContractModifiers Authored(Scenario? scenario) =>
+        new(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario?.Sky, Unpaid: true,
+            Overlay: scenario == null ? null : Scenario.WeatherOn(scenario.Map, scenario.Weather), OverlayAuthored: true);
+
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
-        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus. A scenario flies its author's time.
+        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus. A scenario flies its author's time and weather.
         if (contract.Unique)
         {
-            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: UniqueContracts.ScenarioOf(contract)?.Sky, Unpaid: true);
+            return Authored(UniqueContracts.ScenarioOf(contract));
         }
 
         // A fight within the gang carries nothing beside it. An air race carries only its time, which pays nothing.
@@ -384,9 +391,9 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     public IReadOnlyList<BonusObjective> BonusesShown(int shown) =>
         Bonuses.Take(Math.Max(0, shown - (Ambush || DoubleCross ? 1 : 0))).ToList();
 
-    /// <summary>The share of the base fee the rolled kind adds, by its tune. A cloud cover, an <see cref="Unpaid"/> contract
+    /// <summary>The share of the base fee the kind adds, by its tune. A cloud cover, an <see cref="Unpaid"/> contract's rolled kind
     /// and a kind a flag overrode add none.</summary>
-    public double OverlayShare(CareerTunes tunes) => Unpaid || OverlayOverridden ? 0.0 : Overlay switch
+    public double OverlayShare(CareerTunes tunes) => (Unpaid && !OverlayAuthored) || OverlayOverridden ? 0.0 : Overlay switch
     {
         Mech3.BiomeProfile.WeatherKind.Rain => tunes.RainFeeShare,
         Mech3.BiomeProfile.WeatherKind.Storm => tunes.StormFeeShare,

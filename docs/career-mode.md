@@ -813,7 +813,8 @@ sky ([Procedural mission generation](#procedural-mission-generation), step 4).
   `--weather=` override, pays nothing extra.
 - **Air races** roll every kind their world lists, a storm and a sandstorm included, named on the board. They pay
   their purse alone, and their pilots keep their full sight.
-- **Scenarios** fly the weather their author set (`world.weather`). The board does not name it and it pays no share.
+- **Scenarios** fly the weather their author set (`world.weather`). The board names it and it pays its share, as a
+  rolled kind does.
 - **Event sorties** (a pilot duel, a mutiny) and unique contracts roll no kind.
 
 A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,

@@ -302,7 +302,7 @@ public class ScenarioContractsTests
     }
 
     [Fact]
-    public void ABoardScenariosTime_IsNamedAndFlown_BySoloAndGuest_AndPaysNoNightShare()
+    public void ABoardScenariosTimeAndWeather_AreNamedAndFlown_BySoloAndGuest_AndOnlyTheWeatherPays()
     {
         var was = ScenarioLibrary.Current;
         try
@@ -343,7 +343,11 @@ public class ScenarioContractsTests
             Assert.Equal(BiomeProfile.WeatherKind.Storm, guest.World.Weather);
             Assert.Equal(Tunes.StormSight, CareerDirector.WeatherSightOf(solo));
             Assert.Equal(CareerDirector.WeatherSightOf(solo), CareerDirector.WeatherSightOf(guest));
-            Assert.Null(ContractModifiers.Roll(offer, CareerWeather.None, Tunes).Overlay);
+            // The board names the file's storm and pays its share; the night beside it still pays nothing.
+            m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
+            Assert.Equal(BiomeProfile.WeatherKind.Storm, m.Overlay);
+            Assert.False(m.RolledNight);
+            Assert.Equal(offer.Fee + (int)Math.Round(offer.Fee * Tunes.StormFeeShare, MidpointRounding.AwayFromZero), m.Fee(offer.Fee, Tunes));
 
             // The same file with no time flies by day.
             Folder(root, "night", night.Replace(", \"time\": \"night\"", string.Empty, StringComparison.Ordinal));

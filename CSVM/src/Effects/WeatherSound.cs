@@ -14,8 +14,9 @@ public static class WeatherSound
     /// <summary>TUNE: the rain amount at which the rain loop is at <see cref="RainGain"/>, a storm's.</summary>
     public const float RainFull = 2f;
 
-    /// <summary>TUNE: the rain loop's level at <see cref="RainFull"/>.</summary>
-    public const float RainGain = 0.5f;
+    /// <summary>TUNE: the rain loop's level at <see cref="RainFull"/>. Over 1 because the shipped loop is a quiet recording:
+    /// at 0.5 it measured 25 dB under the wind loop.</summary>
+    public const float RainGain = 4f;
 
     /// <summary>TUNE: the record's wind factor at and under which no wind loop plays (rain's), and the one at which it is
     /// at <see cref="WindGain"/> (a sandstorm's).</summary>

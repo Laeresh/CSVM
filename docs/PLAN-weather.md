@@ -103,7 +103,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, sound
 
-8. ◐ CC0 rain, wind and thunder candidates, picked by ear
+8. ☑ CC0 rain, wind and thunder candidates, picked by ear
 9. ☑ The rain loop, the wind loop and thunder after each flash
 
 ### Wave C, career
@@ -738,18 +738,29 @@ soft glow and keep A4's cap on the frame's brightness. Lightning damage stays ou
 
 # Wave B, sound
 
-## B8 ◐ CC0 rain, wind and thunder candidates, picked by ear
+## B8 ☑ CC0 rain, wind and thunder candidates, picked by ear
 
-**Gathered, pick owed.** Five rain, five wind and ten thunder candidates sit in
-`Z:\CSVM\tmp\weather-sounds\` (git-ignored) with `CANDIDATES.md` beside them. All are from
-freesound.org and each sound's own page states Creative Commons 0. The saved files are 128 kbps
-preview MP3s for audition only: a freesound original needs a login, so the user downloads the
-originals of the picks. Nobody has listened to any of them. A shipped sound is a `.bin`-suffixed
-file under `CSVM/data/sounds/` (the export presets include `data/*.bin`, and the suffix keeps
-Godot's importer off it) with its credit in `CSVM/data/sounds/credits.txt`, in the format the
-zeppelin crash sound's entry uses.
-Shipped provisionally for B9, as previews until the pick: rain 2 (richwise 584945, marked loopable), wind 1
-(felix.blume 167684) and thunder 1, 3 and 4 (BlueDelta 446753, Dave Welsh 194364, jzielke011 338088).
+**Landed.** The user picked by ear from five rain, five wind and ten thunder candidates, all from freesound.org, each
+sound's own page stating Creative Commons 0: the rain loop "Rain Indoor Cabin (loop)" (PhilllChabbb 232731), the wind loop
+"Polar Wind" (Fission9 521820) and one thunder clap, "Heavy Thunder Strike, no Rain" (BlueDelta 446753). They ship as
+`CSVM/data/sounds/weather_rain`, `weather_wind` and `weather_thunder` (`.mp3.bin`, 3.2 MB together), each credited in
+`CSVM/data/sounds/credits.txt` with its page, licence and SHA-256. The shipped bytes are freesound's 128 kbps preview
+MP3s, unedited; a sound's original needs a freesound login, so an original is a later file swap. The picked rain loop is
+a quiet recording, so `WeatherSound.RainGain` is 4 (see B9). The candidates not picked stay in
+`Z:\CSVM\tmp\weather-sounds\` (git-ignored) with `CANDIDATES.md`.
+
+**Verified.** Each pick's freesound page states Creative Commons 0 (read when the candidates were gathered), and each shipped
+file's SHA-256 equals its preview's in the candidates folder. Recorded off screen through `RunProbe.ps1` with
+`--write-movie` at `--volume=1.0`, `--det` freecam: rain on islands at 300 m holds -45.2 dBFS with no level dip and no
+sample jump above the recording's own spread at either wrap of its 16.3 s loop; a plains sandstorm at 150 m holds about
+-38 dBFS with no dip at the wind loop's 61.6 s wrap and one small sample jump there (13 times the local median, the
+largest elsewhere 12); a storm's clap due at 9.75 s lands its strike at 9.80 s, the file's 1.1 s of quiet before the
+strike skipped (`WeatherAudio.ThunderLeadS`). Before the gain change the rain loop played at -63 dBFS, 25 dB under the
+wind. The complete battery on that tree passes: 11449 unit tests, 618 in-engine suites with engine errors clean, and 13
+goldens hash-identical against baseline `ec5062557`; the release tier did not run. It took 828.1 s beside another
+session's battery, so it gives no reading against the 300 s landing limit. Nobody has listened to the picks in flight.
+
+**Original approach (kept for reference).**
 
 **Goal.** The user has picked one rain loop, one wind loop and a few thunder claps, all CC0, and the
 files and their sources are recorded.
@@ -772,16 +783,16 @@ like. The loops must loop without a seam.
 
 **Landed.** `WeatherAudio` (`CSVM/src/Session/World/WeatherAudio.cs`) plays the flown kind's sound, non-positional on
 the Effects bus, through `FlightAudio.UpdateLoop` and `PlayOneShot` (now internal): a rain loop while the kind's rain
-falls, a wind loop under a strong wind and three thunder claps under lightning. `GameSession.BuildWeatherAudio` builds
+falls, a wind loop under a strong wind and a thunder clap under lightning. `GameSession.BuildWeatherAudio` builds
 it over a full world, never under `--mute`, and ticks it after the weather rig at the first player's eye height.
 `Create` returns null for a kind with none of them, so no kind, clear, light, medium and heavy build no node and no
-player. The sounds are shipped MP3s, `CSVM/data/sounds/weather_rain`, `weather_wind` and `weather_thunder1` to `3`
+player. The sounds are shipped MP3s, `CSVM/data/sounds/weather_rain`, `weather_wind` and `weather_thunder`
 (`.mp3.bin`), credited in `credits.txt` and loaded by `WorldSounds.Shipped`, which sets the MP3's loop flag for the two
-loops; `AddShipped` loads through it too. They are B8's candidate previews, shipped provisionally (see B8), so the
-user's pick is a file swap.
+loops; `AddShipped` loads through it too. They are the user's picks (B8).
 
 The levels and timing are `CSVM/src/Effects/WeatherSound.cs`, engine-free, every value a TUNE constant. The rain loop
-plays at `RainGain` (0.5) times the root of the record's `rain` over `RainFull` (2, a storm's): a storm 0.5, rain 0.27.
+plays at `RainGain` (4, over 1 because the picked loop is a quiet recording) times the root of the record's `rain` over
+`RainFull` (2, a storm's): a storm 4, rain 2.2.
 It fades out through `WeatherState.PrecipBand`, the band the rain field itself fades through, so it is silent over the
 rain's ceiling. The wind loop plays by the record's `wind` between `WindQuiet` (2, rain's, silent) and `WindFull` (5, a
 sandstorm's), up to `WindGain` (0.5): a storm 0.33, a sandstorm 0.5. `WorldWind` has no height term (its gust is
@@ -789,14 +800,14 @@ horizontal and the same everywhere), so a storm's wind plays at every height. A 
 `smoothstep(Bottom, Top, eye height)` of its `DustLayer` to `DustFloor` (0.2) over the top. A clap is due at the flash's
 `Time` plus its `Distance` over 343 m/s, clamped to 1 to 18 s, at the flash's `Strength` times the root of `NearM` over
 its distance (a line source). It plays once `WeatherRig.Lightning.Time`, the sim's clock, passes that time, so a paused
-sortie claps nothing. Which of the three plays comes from the flash's own `Time` and `Distance` bits; nothing is drawn
-from `Rng.Lightning` or any other stream.
+sortie claps nothing. One clap ships; `ClapPick` chooses among several from the flash's own `Time` and `Distance` bits, so
+nothing is drawn from `Rng.Lightning` or any other stream.
 
 Limits: one mix per machine at the first player's eye, so a second pane hears the first player's height. A chapter
 mission's own rain with no kind laid is not heard, since only a kind's record sounds. The wind loop's seam and the
-claps' tails are the previews' own, uncut. Tests: the engine suite `weather-sound` (`CSVM/src/Testing/WeatherSoundSuites.cs`).
+clap's tail are the previews' own, uncut. Tests: the engine suite `weather-sound` (`CSVM/src/Testing/WeatherSoundSuites.cs`).
 
-Measured: a `--det` freecam storm on islands at 300 m, recorded through `RunProbe.ps1` with `--write-movie` at
+Measured with the files shipped before the pick (B8 holds the picked files' readings): a `--det` freecam storm on islands at 300 m, recorded through `RunProbe.ps1` with `--write-movie` at
 `--volume=1.0`, holds the loops from the first second (about -45 to -35 dBFS) where the same recording with no kind is
 digital silence for all 25 s. The first flash at 4.27 s, 1880 m off, logs its clap at 9.75 s (4.27 + 1880 / 343), and the
 recording's level jumps 14 dB at 10.0 to 10.1 s. A rise at 4.4 s is the wind recording's own gust: a sandstorm, which has no
@@ -804,8 +815,8 @@ lightning, shows it at the same time. The recordings, their level readouts and t
 `.scratch/plan-weather/B9/`. Nobody has listened to them.
 
 Owed to the user: whether the rain and the sandstorm's wind should fade above the weather as built (rain silent over the
-band's top, the dust's wind to a fifth), how the provisional files sound, whether the loop seams are heard, and whether
-the levels sit in the mix.
+band's top, the dust's wind to a fifth), whether the loop seams are heard in flight, and whether the levels sit in the
+mix.
 
 **Verified.** The complete battery on the merged tree at `4c19ebcef`, with every item of the plan landed, passes: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run. The run took 518.0 s while other programs held memory, so it gives no reading against the 300 s landing limit.
 
@@ -1127,15 +1138,16 @@ word that is no kind (`world.weather: unknown weather "fog"`) and a kind the map
 (`world.weather: plains has no rain weather`), as it refuses a bad time or a time on a chapter; the default named outright
 reads as none. The editor (`ScenarioEditorScreen.cs`) has a Weather row under Time, an option list of the map's kinds
 with the saved one picked, live on a chapter as on a biome, named by the board's words from `career_contracts.weather_*`
-(clear, cloudy, overcast, rain, storm, sandstorm) and the editor's own "light cloud" and "as authored" (the editor's text
-is English in code, as its neighbours are). A map change runs the weather through `WeatherOn`, so a kind the new map lists
+(clear, cloudy, overcast, rain, storm, sandstorm) and the editor's own "light cloud" and "as authored", each capitalised
+as the Time row's are (the editor's text is English in code, as its neighbours are). A map change runs the weather through `WeatherOn`, so a kind the new map lists
 stays and any other goes back to its default. A refusal on `world.weather` is headed Weather. A flown scenario reaches
 `WorldSpec.Weather` through `CareerSortieSpec.Weather`: a test flight from `ScenarioTestFlight.SpecOf`, a board scenario
 from `CareerSorties.SortieOf` through the new `CareerSorties.ScenarioWeather` (the library's file by id and hash,
 `UniqueContracts.ScenarioOf(string?, string?)`). Precedence: `--weather=` first, then the sortie's kind, then the
 default. The sortie's kind is either a contract's roll or a scenario's field, never both, since a scenario contract rolls
-no `Overlay`; so a board scenario's weather names nothing on the board and pays no hazard share, and the AI sight cut
-applies as on any career sortie. Docs: `docs/guides/scenario-editor.md`, `docs/formats/scenarios.md`, the
+none: `ContractModifiers.Authored` carries the file's kind as its `Overlay` (`OverlayAuthored`), so the board and the
+orders slip name it and it pays its hazard share as a rolled kind does, while the scenario's night still pays nothing.
+The AI sight cut applies as on any career sortie. A file naming a kind its map lacks is refused on load. Docs: `docs/guides/scenario-editor.md`, `docs/formats/scenarios.md`, the
 `Scenario.cs`, `ScenarioTestFlight.cs` and `ScenarioEditorScreen.cs` entries. Tests: `CSVM.Tests/ScenarioTests.cs`,
 `ScenarioTestFlightTests.cs`, the `scenario-editor-weather-row` suite (`CSVM/src/Testing/ScenarioEditorSuites.cs`).
 

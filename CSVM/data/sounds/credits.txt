@@ -15,35 +15,34 @@ Edits:    none. The bytes are the downloaded file's; only the name differs, and 
 
 weather_rain.mp3.bin
 
-The rain loop a weather kind with rain plays while it falls. Provisional: the user's pick by ear
-is owed, and the file is freesound's preview, not the original.
+The rain loop a weather kind with rain plays while it falls.
 
-Title:    Rain Loop 1
-Uploader: richwise
-Page:     https://freesound.org/people/richwise/sounds/584945/
+Title:    Rain Indoor Cabin (loop)
+Uploader: PhilllChabbb
+Page:     https://freesound.org/people/PhilllChabbb/sounds/232731/
 Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
-Uploader's description: "Loopable rain"
+Uploader's description: "This clip loops on itself"
 Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
-SHA-256:  af46b0a51d7ab3c19857c68493fc7822c37347fb71274aabbe1f4a4872675e36
-Format:   MP3 preview, 128 kbps, 1734480 bytes; the original is WAV, 1:12.760, 48 kHz stereo
+SHA-256:  848727a21b2868f51f19c97dbcf5e0c45697887200eb10ba3d2c423f99fb09cc
+Format:   MP3 preview, 128 kbps, 367914 bytes; the original is WAV, 0:16.285, 44.1 kHz stereo
 Edits:    none. The bytes are the preview's; only the name differs.
 
 weather_wind.mp3.bin
 
-The wind loop a storm and a sandstorm play. Provisional, as the rain loop.
+The wind loop a storm and a sandstorm play.
 
-Title:    Strong wind blowing in the plain in Anatolia
-Uploader: felix.blume
-Page:     https://freesound.org/people/felix.blume/sounds/167684/
+Title:    Polar Wind
+Uploader: Fission9
+Page:     https://freesound.org/people/Fission9/sounds/521820/
 Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
 Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
-SHA-256:  4b42f0f37de6e6d4ae199edef24fc10e34c15dfaf3bff80214a07b30aa101eac
-Format:   MP3 preview, 128 kbps, 4200960 bytes; the original is WAV, 3:01.000, 96 kHz stereo
+SHA-256:  fae6285207720a732f249048e093772d75a0bbdcc160746f0010aeb32c69af6f
+Format:   MP3 preview, 128 kbps, 1404480 bytes; the original is WAV, 1:01.638, 48 kHz stereo
 Edits:    none. Not marked as a loop by its author, so its seam is uncut.
 
-weather_thunder1.mp3.bin
+weather_thunder.mp3.bin
 
-A thunder clap after a lightning flash, one of three. Provisional, as the rain loop.
+The thunder clap after a lightning flash.
 
 Title:    Heavy Thunder Strike, no Rain
 Uploader: BlueDelta
@@ -53,30 +52,3 @@ Fetched:  2026-12-19, the page's high-quality preview (the original needs a logi
 SHA-256:  343c8e7a6d24b7f71fd65117cb0120bb01460127cbfdf00668c42a0b69ad9c00
 Format:   MP3 preview, 128 kbps stereo, 1435584 bytes; the original is WAV, 1:02.001, 48 kHz, 4 channels
 Edits:    none. The tail is untrimmed.
-
-weather_thunder2.mp3.bin
-
-A thunder clap after a lightning flash, one of three. Provisional, as the rain loop.
-
-Title:    Thunder Clap OWB KY
-Uploader: Dave Welsh
-Page:     https://freesound.org/people/Dave%20Welsh/sounds/194364/
-Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
-Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
-SHA-256:  eccec72a7155f7002a62d6926393eeb600337efb5c738be7ac9c0c11d6296c0f
-Format:   MP3 preview, 128 kbps, 1706206 bytes; the original is WAV, 1:16.072, 44.1 kHz stereo
-Edits:    none. The clap is not cut out of the long file.
-
-weather_thunder3.mp3.bin
-
-A thunder clap after a lightning flash, one of three. Provisional, as the rain loop.
-
-Title:    Thunder Clap 4
-Uploader: jzielke011
-Page:     https://freesound.org/people/jzielke011/sounds/338088/
-Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
-Uploader's description: "Single thunder clap"
-Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
-SHA-256:  5ec3228099bb1079e94736bd6311034859a707ba4e22fc601cde9ab402b76932
-Format:   MP3 preview, 128 kbps, 294379 bytes; the original is MP3, 0:14.329, 44.1 kHz stereo
-Edits:    none.
