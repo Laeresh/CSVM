@@ -748,6 +748,15 @@ public partial class Launcher : Node3D
             GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
             return;
         }
+        // Prototype: CSVM_BC_WARM=1 runs the install step's texture pass alone and quits.
+        if (System.Environment.GetEnvironmentVariable("CSVM_BC_WARM") == "1")
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var (filled, skipped, took) = Mech3.TextureWarmup.Run(_paths.Data, chapter => Log.Info("bc", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"));
+            Log.Info("bc", $"warm-up: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s on {System.Environment.ProcessorCount - 1} workers, {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0} s CPU");
+            GetTree().Quit(0);
+            return;
+        }
         // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
         // the authored levels they should be, the before/after instrument for --mips=.
         if (_spec.Probes.DumpMips)

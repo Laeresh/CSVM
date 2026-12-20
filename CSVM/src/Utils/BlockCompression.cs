@@ -84,6 +84,31 @@ public static class BlockCompression
         return result;
     }
 
+    /// <summary>Fills the cache with <paramref name="image"/> as <see cref="Apply"/> would compress it, on any thread.
+    /// False when Apply leaves it uncompressed or the cache holds it. Disposes the image.</summary>
+    public static bool Fill(Image image, bool fine = false)
+    {
+        try
+        {
+            var format = image.GetFormat();
+            if (format is not (Image.Format.Rgb8 or Image.Format.Rgba8) || image.GetWidth() < 4 || image.GetHeight() < 4)
+                return false;
+            bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+            var mode = alpha || fine ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
+            image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+            string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
+            if (File.Exists(path) || Encode(image, mode, Managed) is not { } encoded)
+                return false;
+            Write(path, encoded);
+            encoded.Dispose();
+            return true;
+        }
+        finally
+        {
+            image.Dispose();
+        }
+    }
+
     /// <summary>The running totals: textures, cache hits, time, and bytes before and after.</summary>
     public static string Summary() =>
         $"block compression ({(Managed ? "managed" : "godot")}): {_textures} textures ({_hits} cached) in {Ms(_ticks):0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB"
@@ -109,6 +134,7 @@ public static class BlockCompression
             _ => BCnEncoder.Shared.CompressionFormat.Bc1,
         });
         encoder.OutputOptions.GenerateMipMaps = false;
+        encoder.Options.IsParallel = System.Environment.GetEnvironmentVariable("CSVM_BC_INNER_PARALLEL") != "0";
         encoder.OutputOptions.Quality = System.Environment.GetEnvironmentVariable("CSVM_BC_QUALITY") == "fast"
             ? BCnEncoder.Encoder.CompressionQuality.Fast : BCnEncoder.Encoder.CompressionQuality.Balanced;
         using var rgba = (Image)image.Duplicate();
@@ -209,9 +235,17 @@ public static class BlockCompression
             data.CopyTo(bytes, 16);
             string temp = $"{path}.{System.Environment.CurrentManagedThreadId}.tmp";
             File.WriteAllBytes(temp, bytes);
-            File.Move(temp, path, overwrite: true);
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
         }
-        catch (IOException)
+        // Two writers of one picture race to the same name; either copy serves.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // An unwritable cache only costs the next run a compress.
         }

@@ -1015,6 +1015,21 @@ public sealed class TextureArchive : IDisposable
     public bool TruncatesAlpha(string materialTextureName) =>
         !GraphicsMode.Enhanced && UploadsFourBitAlpha(materialTextureName);
 
+    /// <summary>Each picture <see cref="Find"/> would upload through <see cref="TextureUpload.CreateColor"/>,
+    /// built as Find builds it: every base record outside the soft-alpha ones Find keeps readable.</summary>
+    public IEnumerable<Image> ColorPictures()
+    {
+        foreach (var name in new List<string>(_byBaseName.Keys))
+        {
+            if (MipLevelOf(name) is > 0 || Build(name, out _, out _) is not { } img)
+                continue;
+            if (LastHadAlpha && LastAlphaIsSoft)
+                img.Dispose();
+            else
+                yield return img;
+        }
+    }
+
     public ImageTexture? Find(string materialTextureName)
     {
         var baseName = Path.GetFileNameWithoutExtension(materialTextureName);
