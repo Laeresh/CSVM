@@ -232,7 +232,7 @@ public sealed class NetPaintShare(NetLobby lobby)
         {
             if (!_ready.ContainsKey(hash))
             {
-                _ready[hash] = Store.Find(hash);
+                _ready[hash] = Wire(hash);
             }
         }
 
@@ -241,6 +241,15 @@ public sealed class NetPaintShare(NetLobby lobby)
         Offer();
         Serve(dt);
     }
+
+    // The job as it crosses a link, its pictures lossless WebP (PaintWire), packed off the game's thread.
+    private async Task<byte[]?> Wire(string hash) =>
+        await Store.Find(hash).ConfigureAwait(false) is { } zip ? await Task.Run(() => PaintWire.Shrink(zip)).ConfigureAwait(false) : null;
+
+    // A received job's pictures back to the PNGs their names hash, then the store's checks.
+    private async Task<bool> Take(string hash, byte[] wire) =>
+        await Task.Run(() => PaintWire.Expand(wire, ReceivedPaint.MaxTexels)).ConfigureAwait(false) is { } zip
+        && await Store.Take(hash, zip).ConfigureAwait(false);
 
     private static byte[]? Result(Task<byte[]?>? task) => task is { IsCompletedSuccessfully: true } ? task.Result : null;
 
@@ -388,7 +397,7 @@ public sealed class NetPaintShare(NetLobby lobby)
         if (download.Data.Length == download.Bytes)
         {
             _downloads.Remove(peer);
-            _checks.Add((peer, download.Hash, Store.Take(download.Hash, download.Data.ToArray())));
+            _checks.Add((peer, download.Hash, Take(download.Hash, download.Data.ToArray())));
         }
     }
 
