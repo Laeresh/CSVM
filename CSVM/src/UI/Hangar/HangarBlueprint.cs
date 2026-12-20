@@ -90,8 +90,8 @@ public static class HangarBlueprint
 
     // TUNE: how much of the picture the plane's larger side fills, and the camera's height over the model. A pose's
     // render is given up after Tries.
+    internal const float Clearance = 10f;
     private const float Fill = 0.92f;
-    private const float Clearance = 10f;
     private const int Tries = 3;
 
     // Opaque and unlit, so every surface shows. Red and green are its view-space facing, blue its depth below the model's
@@ -265,6 +265,77 @@ public static class HangarBlueprint
         }
     }
 
+    /// <summary><paramref name="model"/>'s line drawing, <paramref name="width"/> by <paramref name="height"/>, and the data
+    /// pass under it, from a camera <paramref name="aim"/> places once the model stands in its viewport. Aim answers the
+    /// model's depth from the camera's near face, which stands <see cref="Clearance"/> from the camera. The model is freed
+    /// with the viewport. Null, with a warning naming <paramref name="what"/>, where the render reads back nothing.</summary>
+    internal static (Image Picture, byte[] Pass)? Draw(Node host, Node3D model, int width, int height, string what, Func<Camera3D, float> aim)
+    {
+        var camera = new Camera3D
+        {
+            Projection = Camera3D.ProjectionType.Orthogonal,
+            Current = true,
+            Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor },
+        };
+        var view = new SubViewport
+        {
+            Size = new Vector2I(width * PassScale, height * PassScale),
+            TransparentBg = true,
+            OwnWorld3D = true,
+            Msaa3D = Viewport.Msaa.Disabled,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        view.AddChild(camera);
+        view.AddChild(model);
+        host.AddChild(view);
+        try
+        {
+            float span = aim(camera);
+            var material = new ShaderMaterial { Shader = new Shader { Code = DataPass } };
+            material.SetShaderParameter("top", Clearance);
+            material.SetShaderParameter("span", Math.Max(span, 0.1f));
+            foreach (var mesh in Meshes(model, visibleOnly: false))
+            {
+                mesh.MaterialOverride = material;
+            }
+
+            // A render outside the frame loop reaches no transform flush, so every pose is pushed first.
+            Settle(view);
+            view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = view.GetTexture()?.GetImage();
+            image?.Convert(Image.Format.Rgba8);
+            byte[]? pass = image is { } read && !read.IsEmpty() ? read.GetData() : null;
+            if (pass == null || !pass.Where((_, i) => i % 4 == 3).Any(a => a != 0))
+            {
+                Log.Warn("ui", $"blueprint: {what} read back nothing, so it draws no picture");
+                return null;
+            }
+
+            return (Image.CreateFromData(width, height, false, Image.Format.Rgba8, Edges(pass, width * PassScale, height * PassScale, PassScale)), pass);
+        }
+        finally
+        {
+            host.RemoveChild(view);
+            view.Free();
+        }
+    }
+
+    /// <summary>The visible meshes' box in the model's frame, which stands at the viewport's origin; with
+    /// <paramref name="under"/>, only those of the parts it picks.</summary>
+    internal static Aabb Bounds(Node3D model, Func<MeshInstance3D, bool>? under = null)
+    {
+        Aabb? box = null;
+        foreach (var mesh in Meshes(model, visibleOnly: true).Where(m => under?.Invoke(m) ?? true))
+        {
+            var local = mesh.GlobalTransform * mesh.GetAabb();
+            box = box is { } b ? b.Merge(local) : local;
+        }
+
+        return box ?? new Aabb(-Vector3.One, Vector3.One * 2f);
+    }
+
     // The drawing reads no paint, so a repaint keeps its picture rather than the page's stand-in until a render lands.
     private static HangarPreviewPose Unpainted(HangarPreviewPose pose) =>
         pose with { Pattern = 0, Colour1 = default, Colour2 = default, Colour3 = default, NoseDecal = 0, TailDecal = 0, WingDecal = 0, NoseOwn = null, TailOwn = null, WingOwn = null, Job = null };
@@ -292,87 +363,37 @@ public static class HangarBlueprint
             return null;
         }
 
-        var camera = new Camera3D
-        {
-            Projection = Camera3D.ProjectionType.Orthogonal,
-            Current = true,
-            Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor },
-        };
-        var view = new SubViewport
-        {
-            Size = new Vector2I(Width * PassScale, Height * PassScale),
-            TransparentBg = true,
-            OwnWorld3D = true,
-            Msaa3D = Viewport.Msaa.Disabled,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-        };
-        view.AddChild(camera);
-        view.AddChild(model);
-        host.AddChild(view);
-        try
+        Dictionary<string, Vector3> markers = new();
+        var (bounds, mid, perMetre) = (default(Aabb), Vector3.Zero, 1f);
+        var drawn = Draw(host, model, Width, Height, $"the top view of {pose.Node}", camera =>
         {
             HangarPreviewStage.HangRockets(model, parts.RocketScene, parts.Rocket, pose.LeftHardpoints, pose.RightHardpoints);
-            var markers = Loadout.CollectMarkers(model).ToDictionary(m => m.Key, m => m.Value.GlobalTransform.Origin, StringComparer.OrdinalIgnoreCase);
-            var bounds = Bounds(model);
+            markers = Loadout.CollectMarkers(model).ToDictionary(m => m.Key, m => m.Value.GlobalTransform.Origin, StringComparer.OrdinalIgnoreCase);
+            bounds = Bounds(model);
 
             // Framed round the markers too: a nose gun's muzzle can stand ahead of the nose.
             var frame = markers.Values.Aggregate(bounds, (box, at) => box.Expand(at));
-            var mid = frame.GetCenter();
-            float perMetre = Fill * Math.Min(Width / Math.Max(frame.Size.X, 0.1f), Height / Math.Max(frame.Size.Z, 0.1f));
+            mid = frame.GetCenter();
+            perMetre = Fill * Math.Min(Width / Math.Max(frame.Size.X, 0.1f), Height / Math.Max(frame.Size.Z, 0.1f));
             camera.Size = Height / perMetre;
             camera.Near = Clearance / 2f;
             camera.Far = Clearance + bounds.Size.Y + 1f;
             camera.LookAtFromPosition(new Vector3(mid.X, bounds.End.Y + Clearance, mid.Z), new Vector3(mid.X, bounds.Position.Y, mid.Z), Vector3.Forward);
-            var material = new ShaderMaterial { Shader = new Shader { Code = DataPass } };
-            material.SetShaderParameter("top", Clearance);
-            material.SetShaderParameter("span", Math.Max(bounds.Size.Y, 0.1f));
-            foreach (var mesh in Meshes(model, visibleOnly: false))
-            {
-                mesh.MaterialOverride = material;
-            }
-
-            // A render outside the frame loop reaches no transform flush, so every pose is pushed first.
-            Settle(view);
-            view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
-            RenderingServer.ForceDraw();
-            RenderingServer.ForceDraw();
-            var image = view.GetTexture()?.GetImage();
-            image?.Convert(Image.Format.Rgba8);
-            byte[]? pass = image is { } read && !read.IsEmpty() ? read.GetData() : null;
-            if (pass == null || !pass.Where((_, i) => i % 4 == 3).Any(a => a != 0))
-            {
-                Log.Warn("ui", $"hangar blueprint: the top view of {pose.Node} read back nothing, so it draws no picture");
-                return null;
-            }
-
-            var lines = Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, Edges(pass, Width * PassScale, Height * PassScale, PassScale));
-            Log.Info("ui", $"hangar blueprint: drew {pose.Node}'s top view, {bounds.Size.X:0.0} by {bounds.Size.Z:0.0} m at {perMetre:0.0} px/m");
-            return new Blueprint(lines, new BlueprintView(mid.X, mid.Z, perMetre, Width, Height), markers, bounds, PlaneEngines.Shipped.For(pose.Node, ModPlanes.Current));
-        }
-        finally
+            return bounds.Size.Y;
+        });
+        if (drawn is not { } lines)
         {
-            host.RemoveChild(view);
-            view.Free();
+            return null;
         }
+
+        Log.Info("ui", $"hangar blueprint: drew {pose.Node}'s top view, {bounds.Size.X:0.0} by {bounds.Size.Z:0.0} m at {perMetre:0.0} px/m");
+        return new Blueprint(lines.Picture, new BlueprintView(mid.X, mid.Z, perMetre, Width, Height), markers, bounds, PlaneEngines.Shipped.For(pose.Node, ModPlanes.Current));
     }
 
     private static (TextureArchive Textures, SceneBuilder? RocketScene, GameZNode? Rocket) Parts(GameData data)
     {
         var (textures, scene, rocket, _) = HangarPreviewStage.Parts(data);
         return (textures, scene, rocket);
-    }
-
-    // The visible meshes' box in the model's frame, which stands at the viewport's origin.
-    private static Aabb Bounds(Node3D model)
-    {
-        Aabb? box = null;
-        foreach (var mesh in Meshes(model, visibleOnly: true))
-        {
-            var local = mesh.GlobalTransform * mesh.GetAabb();
-            box = box is { } b ? b.Merge(local) : local;
-        }
-
-        return box ?? new Aabb(-Vector3.One, Vector3.One * 2f);
     }
 
     private static IEnumerable<MeshInstance3D> Meshes(Node node, bool visibleOnly)
