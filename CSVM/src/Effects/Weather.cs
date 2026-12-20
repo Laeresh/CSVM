@@ -57,10 +57,18 @@ public sealed class WeatherState
     private static readonly PrecipData OriginalRain = new(PrecipKind.Rain, new Color(128 / 255f, 128 / 255f, 128 / 255f),
         WindDir: 0f, WindVel: 0.8f, Gravity: 3f, Particles: 100, AlphaGradient: new Vector2(0.5f, 0f));
 
+    // TUNE: a sandstorm's grit at amount 1 under a wind factor of 1. Its streaks blow near level along +z, the way the
+    // laid rain slants, sinking slowly. PARTICLES scales by the record's amount and WIND_VEL by its wind.
+    private static readonly PrecipData BaseGrit = new(PrecipKind.Grit, Colors.White,
+        WindDir: 0f, WindVel: 5f, Gravity: 0.3f, Particles: 100, AlphaGradient: new Vector2(0.4f, 0f));
+
     private readonly Dictionary<string, ZoneWeather> _zones = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _zoneNames = new(); // file order, ResolveZone's fallback order
 
-    public enum PrecipKind { Rain, Snow }
+    // Each zone as the file authors it, kept where a dust record dimmed its light (Climbed).
+    private readonly Dictionary<string, ZoneWeather> _clearZones = new(StringComparer.OrdinalIgnoreCase);
+
+    public enum PrecipKind { Rain, Snow, Grit }
 
     /// <summary>The volumetric clouds' look over a sky (<see cref="CloudLookOver"/>), each a preset of
     /// <c>Session/World/VolumetricClouds.cs</c>.</summary>
@@ -151,6 +159,23 @@ public sealed class WeatherState
 
     /// <summary>Whether <see cref="Precip"/> is the overlay's rain rather than the file's own block.</summary>
     public bool RainLaid { get; private set; }
+
+    /// <summary>A sandstorm's blowing grit, laid by <see cref="ApplyOverlay"/> from the record's <c>grit</c> amount: a second
+    /// field beside <see cref="Precip"/>, drawn inside <see cref="DustLayer"/> alone. Null without one.</summary>
+    public PrecipData? Grit { get; private set; }
+
+    /// <summary>A sandstorm's dust layer, metres: full below <c>Bottom</c> and thinning to nothing at <c>Top</c>, which is
+    /// <see cref="WeatherCeiling"/>. Both are the overlaid fog band of the zone whose band reaches highest.
+    /// <c>Sight</c> is how far a pilot sees inside it, the record's <c>dust_sight</c>. Null without a dust record.</summary>
+    public (float Bottom, float Top, float Sight)? DustLayer
+    {
+        get
+        {
+            if (!Overlaid.Dust || Kind != BiomeProfile.WeatherKind.Sandstorm || WeatherCeiling is not { } top)
+                return null;
+            return (_zones.Values.First(z => z.FogHigh == top).FogLow, top, Overlaid.DustSight);
+        }
+    }
 
     /// <summary>The band precipitation fades out through, bottom to top in metres: the <c>CLOUD_COVER</c> band, or under
     /// overlay rain on a sky with none, the <see cref="CloudLayer"/>. An empty band (top at or under bottom) gates nothing.</summary>
@@ -354,8 +379,8 @@ public sealed class WeatherState
     }
 
     /// <summary>Lays <paramref name="overlay"/>, <paramref name="kind"/>'s record, over every zone and the wind: the fog
-    /// range and altitude band, the sun, the ambient and the wind multiply. A day zone under a dust record takes
-    /// <paramref name="dust"/> as its fog colour. The fog and zenith colours grey and dim by <see cref="Overlay.Clouded"/>.
+    /// range and altitude band, the sun, the ambient and the wind multiply. A zone under a dust record takes
+    /// <paramref name="dust"/> as its fog colour, darkened to its own luminance at night. The fog and zenith colours grey and dim by <see cref="Overlay.Clouded"/>.
     /// ⚠ Darken a fog colour through that alone: dark fog reads as night, and its floor keeps a day zone day.</summary>
     public void ApplyOverlay(BiomeProfile.WeatherKind kind, Overlay overlay, Color? dust)
     {
@@ -371,6 +396,8 @@ public sealed class WeatherState
             Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain), WindVel = OriginalRain.WindVel * overlay.Wind };
             RainLaid = true;
         }
+        if (overlay.Grit > 0f)
+            Grit = BaseGrit with { Color = dust ?? BaseGrit.Color, Particles = (int)MathF.Round(BaseGrit.Particles * overlay.Grit), WindVel = BaseGrit.WindVel * overlay.Wind };
         if (Zenith is { } zenith && overlay.Clouded(zenith) is var greyed && greyed != zenith)
             (Zenith, ClearZenith) = (greyed, zenith);
         foreach (var name in new List<string>(_zones.Keys))
@@ -380,11 +407,13 @@ public sealed class WeatherState
             // The original's world light follows the same pair, so the faithful path dims by the same share.
             float before = z.SunAmbient + (z.SunDiffuse * SunIncidence);
             float light = before > 0f ? z.WorldLight * (ambient + (sun * SunIncidence)) / before : z.WorldLight;
-            var fog = overlay.Dust && dust is { } d && z.Night != true ? d : overlay.Clouded(z.FogColor);
+            var fog = overlay.Dust && dust is { } d ? Dusted(z, d) : overlay.Clouded(z.FogColor);
+            if (overlay.Dust)
+                _clearZones[name] = z;
             _zones[name] = z with
             {
                 FogColor = fog,
-                ClearFog = overlay.Dust || fog == z.FogColor ? null : z.FogColor,
+                ClearFog = fog == z.FogColor ? null : z.FogColor,
                 FogNear = z.FogNear * overlay.FogRange,
                 FogFar = z.FogFar * overlay.FogRange,
                 FogLow = z.FogLow * overlay.FogAltitude,
@@ -398,6 +427,37 @@ public sealed class WeatherState
         WindStatic *= overlay.Wind;
         WindRandomMaxSpeed *= overlay.Wind;
         Log.Info("world", $"weather: {BiomeProfile.NameOf(kind)} over the sky, fog range x{overlay.FogRange:0.###}, fog band x{overlay.FogAltitude:0.###}, sun x{overlay.Sun:0.###}, ambient x{overlay.Ambient:0.###}, wind x{overlay.Wind:0.###}, cover {overlay.Cover:0.###}, deck {overlay.Deck:0.###}, rain {overlay.Rain:0.###}, lightning {overlay.Lightning:0.###}, grit {overlay.Grit:0.###}{(overlay.Dust && dust is { } c ? $", dust {c.ToHtml(false)}" : string.Empty)}");
+    }
+
+    /// <summary><paramref name="zone"/>'s record for an eye a share <paramref name="climbed"/> of the way out through the top
+    /// of the dust layer. The sun, the ambient and the world light run from the dust's dimmed, tinted ones at 0 to the
+    /// sky's own at 1. The fog stays the dust's. Without a dust record it is the zone itself.</summary>
+    public ZoneWeather Climbed(string zone, float climbed)
+    {
+        var dusty = Zone(zone);
+        if (climbed <= 0f || !_clearZones.TryGetValue(zone, out var own))
+            return dusty;
+        // From the sky's own, so an eye over the layer gets it to the bit.
+        float inside = 1f - MathF.Min(climbed, 1f);
+        return dusty with
+        {
+            SunDiffuse = Mathf.Lerp(own.SunDiffuse, dusty.SunDiffuse, inside),
+            SunAmbient = Mathf.Lerp(own.SunAmbient, dusty.SunAmbient, inside),
+            SunColorDiffuse = own.SunColorDiffuse.Lerp(dusty.SunColorDiffuse, inside),
+            WorldLight = Mathf.Lerp(own.WorldLight, dusty.WorldLight, inside),
+        };
+    }
+
+    /// <summary>The share of the sun's light reaching an eye at <paramref name="height"/> metres through the dust layer,
+    /// for a sun <paramref name="elevation"/> radians up. The dust is summed upward from the eye as the shaders sum it
+    /// (<c>csky_mist_above</c>), along the slant. It is 1 over the layer and with none.</summary>
+    public float SunThroughDust(float height, float elevation)
+    {
+        if (DustLayer is not var (bottom, top, sight))
+            return 1f;
+        float depth = MathF.Max(top - bottom, 1f), thin = Math.Clamp(top - height, 0f, depth);
+        float above = MathF.Max(top - depth - height, 0f) + (thin * thin / (2f * depth));
+        return MathF.Exp(-3f / sight * above / MathF.Max(MathF.Sin(elevation), 0.05f));
     }
 
     /// <summary>The volumetric clouds' look over this sky, whose own mission draws a cloud <paramref name="deck"/> or none.
@@ -498,6 +558,21 @@ public sealed class WeatherState
         }
 
         return ObjectZone(span.Position.Y, span.Position.Y + span.Size.Y);
+    }
+
+    // A zone's fog colour under a sandstorm's dust. A day zone takes the dust colour. A night zone takes its hue at no
+    // more than the night fog's own luminance, in sRGB and in linear. Both night tests then read it as they did.
+    private static Color Dusted(ZoneWeather zone, Color dust)
+    {
+        if (zone.Night != true)
+            return dust;
+        static float Linear(Color c) => Overlay.Luminance(c.SrgbToLinear());
+        float scale = MathF.Min(1f, Overlay.Luminance(zone.FogColor) / MathF.Max(Overlay.Luminance(dust), 1e-4f));
+        var dark = new Color(dust.R * scale, dust.G * scale, dust.B * scale, zone.FogColor.A);
+        // sRGB to linear is convex, so a hue darkened to equal sRGB luminance can still read brighter in linear.
+        while (Linear(dark) > Linear(zone.FogColor))
+            dark = new Color(dark.R * 0.97f, dark.G * 0.97f, dark.B * 0.97f, dark.A);
+        return dark;
     }
 
     private static float WorldLightFactor(ZrdrDict zone)
@@ -722,8 +797,12 @@ public sealed class WeatherState
         /// <summary>Blowing grit, 0 for none, 1 for a sandstorm's.</summary>
         public float Grit { get; init; }
 
-        /// <summary>Whether a day zone's fog takes the biome's dust colour (<see cref="BiomeProfile.SkyTune.DustColour"/>).</summary>
-        public bool Dust { get; init; }
+        /// <summary>How far a pilot sees inside the kind's dust layer, metres: 95 % of the light is gone at it. 0 lays no
+        /// dust. The layer stands in the zone's overlaid fog band (<see cref="DustLayer"/>).</summary>
+        public float DustSight { get; init; }
+
+        /// <summary>Whether the kind lays dust: a zone's fog takes the biome's dust colour (<see cref="BiomeProfile.SkyTune.DustColour"/>).</summary>
+        public bool Dust => DustSight > 0f;
 
         /// <summary>A factor on the sun's colour, three channels.</summary>
         public IReadOnlyList<float> SunTint { get; init; } = new[] { 1f, 1f, 1f };
@@ -757,9 +836,9 @@ public sealed class WeatherState
             foreach (var (name, record) in doc)
             {
                 if (BiomeProfile.KindNamed(name) is not { } kind || kind == BiomeProfile.WeatherKind.Authored || record.SunTint.Count != 3
-                    || record.FogGrey is < 0f or > 1f || record.FogDim is <= 0f or > 1f)
+                    || record.FogGrey is < 0f or > 1f || record.FogDim is <= 0f or > 1f || record.DustSight < 0f)
                 {
-                    throw new JsonException($"weather kinds: '{name}' is not a kind of weather with a sun tint of three, a fog grey from 0 to 1 and a fog dim over 0 up to 1");
+                    throw new JsonException($"weather kinds: '{name}' is not a kind of weather with a sun tint of three, a fog grey from 0 to 1, a fog dim over 0 up to 1 and no negative dust sight");
                 }
                 table[kind] = record;
             }

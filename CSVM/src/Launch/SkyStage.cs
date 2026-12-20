@@ -28,6 +28,9 @@ internal sealed class SkyStage
     // See HorizonScaleFor.
     private const float HorizonFarFraction = 0.9f;
 
+    // TUNE: the power of the sun's share through a sandstorm's dust the lens flare keeps, the dome's own for the disc's blue.
+    private const float DustFlareFade = 2.6f;
+
     private static readonly string[] InstanceShaderParams =
         { "node_bias", "csky_fog_on", "csky_light_fade", SceneBuilder.OpacityParam };
 
@@ -95,6 +98,22 @@ internal sealed class SkyStage
     /// chapter. A biome's dusk and dawn suns stand low in view, and the full wash would bleach every look toward them.</summary>
     public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
         time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
+
+    /// <summary>Steps whichever flare rig stands. Under a sandstorm its glare first takes the share of the sun reaching
+    /// the first eye through the dust (<see cref="WeatherRig.SunThroughDust"/>). The murk then draws no flare.</summary>
+    public void TickFlares(double delta)
+    {
+        if (Weather?.SunThroughDust is { } through)
+        {
+            float glare = GlareOf(_spec.World.SkyTime) * MathF.Pow(through, DustFlareFade);
+            if (Flare != null)
+                Flare.Glare = glare;
+            if (WorldFlare != null)
+                WorldFlare.Glare = glare;
+        }
+        Flare?.Tick(delta);
+        WorldFlare?.Tick(delta);
+    }
 
     /// <summary>Follow a live graphics-mode switch. When the mode now asks for the other flare rig,
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>

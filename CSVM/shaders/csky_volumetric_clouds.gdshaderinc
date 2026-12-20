@@ -168,7 +168,7 @@ float csky_pc_slab_scene(float raw, vec2 screen_uv, mat4 inv_projection, vec3 ey
 // are the same along a ray, so they apply once per pixel. The sun's phase is in w.y already.
 // The mission's SUNLIGHT dims the body and the zone tune tints it.
 vec3 csky_pc_cloud_light(vec2 w, vec3 cam, vec3 amb_top_rgb, float amb_fog_mix, float amb_gain, vec3 sun_rgb, float sun_gain) {
-    vec3 amb = mix(amb_top_rgb, csky_fog_color_at(cam), amb_fog_mix) * amb_gain;
+    vec3 amb = mix(amb_top_rgb, csky_sky_fog_color_at(cam), amb_fog_mix) * amb_gain;
     vec3 sun = sun_rgb * max(csky_sun_light.y, 0.35) * sun_gain;
     return (amb * w.x + sun * w.y) * csky_world_light_at(cam) * csky_tune_cloud_tint;
 }
@@ -191,7 +191,7 @@ vec4 csky_pc_unmarched(vec4 m, vec3 eye, vec3 dir, vec2 span, float scene, float
     if (unmarched > 1.0) {
         float rest = max(csky_fog_amount(eye + dir * t1, eye), smoothstep(haze_near_m, far_m, t1))
             * (1.0 - exp(-unmarched / 5000.0));
-        m.rgb += m.a * rest * csky_fog_color_at(eye);
+        m.rgb += m.a * rest * csky_sky_fog_color_at(eye);
         m.a *= 1.0 - rest;
     }
     return m;
@@ -201,14 +201,16 @@ vec4 csky_pc_unmarched(vec4 m, vec3 eye, vec3 dir, vec2 span, float scene, float
 vec3 csky_pc_shaft_colour(float light, vec3 eye, vec3 dir, vec3 sun_rgb, float shaft_gain) {
     float phase = csky_pc_phase(dot(dir, csky_sun_dir), 0.5) * 4.0 * 3.14159265;
     vec3 sun = sun_rgb * max(csky_sun_light.y, 0.35) * csky_world_light_at(eye);
-    return sun * light * shaft_gain * 0.00006 * phase;
+    // A sandstorm's dust along the ray takes the shafts as it takes the sky.
+    return sun * light * shaft_gain * 0.00006 * phase * csky_dust_through(eye + dir * 20000.0, eye);
 }
 
 // The lit cloud `rgb` of coverage `a`, fogged at its entry point as the slab writes it. `cloud_fog` thins
 // the zone's fog alone: the cloud's own haze stays whole, so a far cloud too small to resolve dissolves.
 vec3 csky_pc_cloud_fogged(vec3 rgb, float a, vec3 entry, vec3 cam, float haze_near_m, float far_m, float cloud_fog) {
     float fog = max(csky_fog_amount(entry, cam) * cloud_fog, smoothstep(haze_near_m, far_m, distance(entry, cam)));
-    return mix(rgb, csky_fog_color_at(cam) * a, fog);
+    // A sandstorm's dust between the eye and the cloud paints it out in the dust's colour, whatever `cloud_fog` thins.
+    return mix(mix(rgb, csky_sky_fog_color_at(cam) * a, fog), csky_fog_color_at(cam) * a, 1.0 - csky_dust_through(entry, cam));
 }
 
 #endif

@@ -73,6 +73,90 @@ internal static class CloudShadowSuites
         }
     }
 
+    [Suite("weather-sandstorm",
+        "a sandstorm over the plains day sky, over no world: the rig builds one grit field and light cloud builds none. An eye "
+        + "inside the dust layer is lit by the record's dimmed sun, an eye over the layer's top by the sky's own, and one between "
+        + "by a light between. The sun reaches the eye through the dust in a share that is whole over the top. The fog colour written stays the dust's")]
+    internal static void WeatherSandstorm(TestContext ctx)
+    {
+        var savedClock = GameClock.Current;
+        var camera = new Camera3D { Name = "sandstorm-eye" };
+        var hud = new Node { Name = "sandstorm-hud" };
+        var sun = new DirectionalLight3D { Name = "sandstorm-sun" };
+        var owned = new System.Collections.Generic.List<Node> { camera, hud, sun };
+        foreach (var node in owned)
+        {
+            ctx.Host.AddChild(node);
+        }
+        try
+        {
+            var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
+            var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+            (WeatherRig Rig, Node3D Root) Fly(string? kind)
+            {
+                Rng.Rewind();
+                var root = new Node3D { Name = "sandstorm-root" };
+                ctx.Host.AddChild(root);
+                owned.Add(root);
+                var args = new System.Collections.Generic.List<string> { "--stage=generated:plains,1" };
+                if (kind != null)
+                    args.Add($"--weather={kind}");
+                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                rig.Build(BiomeSky.Weather("plains", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
+                return (rig, root);
+            }
+
+            WeatherRig At(WeatherRig rig, float height)
+            {
+                camera.Position = new Vector3(0f, height, 0f);
+                clock.BeginFrame(GameClock.FixedDt);
+                rig.Tick(rigs);
+                return rig;
+            }
+
+            static Precipitation[] Fields(Node3D root) => System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<Precipitation>(root.GetChildren()));
+
+            var (calm, calmRoot) = Fly(null);
+            At(calm, 300f);
+            ctx.Check(Fields(calmRoot).Length == 0 && calm.Mission!.Grit == null && calm.SunThroughDust == null,
+                $"light cloud: {Fields(calmRoot).Length} precipitation fields, no grit and no dust between the eye and the sun");
+            var own = calm.AppliedZone!.Value;
+
+            var (storm, stormRoot) = Fly("sandstorm");
+            var layer = storm.Mission!.DustLayer!.Value;
+            var fields = Fields(stormRoot);
+            ctx.Check(fields.Length == 1 && fields[0].Name == "grit" && storm.Mission.Grit is { Kind: WeatherState.PrecipKind.Grit },
+                $"a sandstorm: {fields.Length} field named '{(fields.Length > 0 ? fields[0].Name : "none")}', in the dust layer {layer.Bottom:0}-{layer.Top:0} m at {layer.Sight:0} m sight");
+            ctx.Check(layer.Top == storm.Mission.WeatherCeiling, $"the layer's top {layer.Top:0} m is the weather's ceiling {storm.Mission.WeatherCeiling:0} m");
+
+            var dusty = storm.Mission.Zone("zone1");
+            var dust = storm.FogGlobals.ColorLinear;
+            var inside = At(storm, layer.Bottom - 50f).AppliedZone!.Value;
+            float deep = storm.SunThroughDust ?? -1f;
+            ctx.Check(inside.SunDiffuse == dusty.SunDiffuse && inside.SunDiffuse < own.SunDiffuse && deep > 0f && deep < 0.5f,
+                $"inside the layer the sun is the record's {inside.SunDiffuse:0.###} against the sky's own {own.SunDiffuse:0.###}, and {deep:0.###} of it reaches the eye");
+            var between = At(storm, (layer.Bottom + layer.Top) / 2f).AppliedZone!.Value;
+            ctx.Check(between.SunDiffuse > inside.SunDiffuse && between.SunDiffuse < own.SunDiffuse && storm.SunThroughDust > deep,
+                $"half way up the thinning top the sun is {between.SunDiffuse:0.###} and {storm.SunThroughDust:0.###} of it reaches the eye");
+            var over = At(storm, layer.Top + 100f).AppliedZone!.Value;
+            ctx.Check(over.SunDiffuse == own.SunDiffuse && over.SunAmbient == own.SunAmbient && over.SunColorDiffuse == own.SunColorDiffuse && storm.SunThroughDust == 1f,
+                $"over the top the sun is the sky's own {over.SunDiffuse:0.###}, whole");
+            ctx.Check(storm.FogGlobals.ColorLinear == dust && At(storm, layer.Bottom - 50f).AppliedZone == dusty,
+                $"the fog colour written stays the dust's {dust}, and an eye back inside is lit by the dimmed sun again");
+        }
+        finally
+        {
+            GameClock.Current = savedClock;
+            RenderingServer.GlobalShaderParameterSet(WeatherRig.DustParam, Vector4.Zero);
+            RenderingServer.GlobalShaderParameterSet(WeatherRig.DustClearParam, Vector4.Zero);
+            FogViewTable.Clear();
+            foreach (var node in owned)
+            {
+                node.QueueFree();
+            }
+        }
+    }
+
     [Suite("weather-cloud-layer",
         "the committed weather kinds over the plains day sky, over no world: clear leaves the volumetric clouds no layer and "
         + "picks no look, no kind and light keep the sky's own layer under the scattered look, medium keeps both on more "

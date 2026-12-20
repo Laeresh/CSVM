@@ -85,7 +85,7 @@ public class WeatherOverlayTests
 
     /// <summary>A deck's fog over every biome sky, every zone. A day sky's stays day with room to spare under the fog-colour
     /// rule and the shaders' own test, and is greyer and no brighter. A night sky's stays night and gets no brighter.
-    /// A sandstorm's dust colours a day zone only.</summary>
+    /// A sandstorm's dust colours a day zone, and a night zone at no more than its own luminance.</summary>
     [Fact]
     public void ADimmingKindNeverMovesNight()
     {
@@ -148,8 +148,85 @@ public class WeatherOverlayTests
         var authored = sandNight.Zone("zone1").FogColor;
         sandNight.SetNight(true);
         sandNight.ApplyOverlay(Kind.Sandstorm, Of(Kind.Sandstorm), dust);
-        Assert.Equal(authored, sandNight.Zone("zone1").FogColor);
+        var murk = sandNight.Zone("zone1").FogColor;
+        Assert.True(murk.R > murk.B && authored.R < authored.B);
+        Assert.True(WeatherState.Overlay.Luminance(murk) <= WeatherState.Overlay.Luminance(authored) + 0.001f);
+        Assert.True(ShaderLuminance(murk) <= ShaderLuminance(authored));
         Assert.True(WeatherRig.IsNightZone(sandNight.Zone("zone1") with { Night = null }));
+    }
+
+    /// <summary>A sandstorm over every plains and desert sky. The dust layer is the zone's overlaid fog band at the record's
+    /// sight, and its top is the one ceiling. The grit block comes from the record. A night sky stays night and a day sky
+    /// day, by the mark, by the fog colour alone and under the shaders' cut. The light runs back to the sky's own as an eye
+    /// climbs out. A kind without grit lays none of it.</summary>
+    [Fact]
+    public void ASandstormLaysGritInItsDustLayer()
+    {
+        var o = Of(Kind.Sandstorm);
+        foreach (string biome in new[] { "plains", "desert" })
+        {
+            var profile = BiomeProfile.Named(biome)!;
+            var rgb = profile.Sky.DustColour!;
+            var dust = new Color(rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f);
+            foreach (var state in profile.Sky.States)
+            {
+                bool night = state.Time == BiomeProfile.SkyTime.Night;
+                var (own, laid) = (Sky(biome, state.Name), Sky(biome, state.Name));
+                own.SetNight(night);
+                laid.SetNight(night);
+                laid.ApplyOverlay(Kind.Sandstorm, o, dust);
+                var (before, after) = (own.Zone("zone1"), laid.Zone("zone1"));
+
+                var layer = laid.DustLayer!.Value;
+                Assert.Equal((before.FogLow * o.FogAltitude, before.FogHigh * o.FogAltitude, o.DustSight), layer);
+                Assert.Equal(layer.Top, laid.WeatherCeiling);
+                Assert.True(layer.Bottom < layer.Top && layer.Sight > 0f);
+
+                var grit = laid.Grit!.Value;
+                Assert.Equal((WeatherState.PrecipKind.Grit, (int)MathF.Round(100 * o.Grit), 0f), (grit.Kind, grit.Particles, grit.WindDir));
+                // Near level: the drift along the wind is many times the sink.
+                Assert.True(grit.WindVel > 0f && grit.Gravity > 0f && o.Wind > 1f && grit.WindVel / o.Wind * 2f > grit.Gravity * 5f);
+                Assert.Null(laid.Precip);
+                Assert.False(laid.RainLaid);
+
+                Assert.Equal(night, WeatherRig.IsNightZone(after));
+                Assert.Equal(night, WeatherRig.IsNightZone(after with { Night = null }));
+                Assert.Equal(night, ShaderLuminance(after.FogColor) < ShaderNightCut);
+                Assert.Equal(before.FogColor, after.ClearFog);
+                if (night)
+                {
+                    Assert.True(WeatherState.Overlay.Luminance(after.FogColor) <= WeatherState.Overlay.Luminance(before.FogColor) + 0.001f);
+                    Assert.True(ShaderLuminance(after.FogColor) <= ShaderLuminance(before.FogColor));
+                }
+                else
+                {
+                    Assert.Equal(dust, after.FogColor);
+                }
+
+                Assert.Equal(after, laid.Climbed("zone1", 0f));
+                var over = laid.Climbed("zone1", 1f);
+                Assert.Equal((before.SunDiffuse, before.SunAmbient, before.SunColorDiffuse, before.WorldLight), (over.SunDiffuse, over.SunAmbient, over.SunColorDiffuse, over.WorldLight));
+                Assert.Equal((after.FogColor, after.FogHigh), (over.FogColor, over.FogHigh));
+                var half = laid.Climbed("zone1", 0.5f);
+                Assert.True(half.SunDiffuse > after.SunDiffuse && half.SunDiffuse < over.SunDiffuse);
+
+                // The sun through the dust: whole over the layer, less the deeper the eye and the lower the sun.
+                Assert.Equal(1f, laid.SunThroughDust(layer.Top, 0.5f));
+                float mid = laid.SunThroughDust((layer.Bottom + layer.Top) / 2f, 0.5f), deep = laid.SunThroughDust(layer.Bottom - 100f, 0.5f);
+                Assert.True(deep < mid && mid < 1f && laid.SunThroughDust(layer.Bottom - 100f, 0.1f) < deep);
+            }
+        }
+
+        foreach (var kind in Enum.GetValues<Kind>().Where(k => k is not (Kind.Sandstorm or Kind.Authored)))
+        {
+            var sky = Sky("plains", "day");
+            sky.ApplyOverlay(kind, Of(kind), new Color(1f, 0f, 0f));
+            Assert.Equal(0f, Of(kind).Grit);
+            Assert.Null(sky.Grit);
+            Assert.Null(sky.DustLayer);
+            Assert.Equal(1f, sky.SunThroughDust(0f, 0.5f));
+            Assert.Equal(sky.Zone("zone1"), sky.Climbed("zone1", 1f));
+        }
     }
 
     /// <summary>Each biome weighs its kinds with the start values. The wet biomes have rain and storm, the dry ones a
@@ -256,11 +333,12 @@ public class WeatherOverlayTests
         Assert.Equal(0f, WeatherState.Overlay.Identity.RainLight);
     }
 
-    /// <summary>A fog grey or dim outside 0 to 1 fails the read.</summary>
+    /// <summary>A fog grey or dim outside 0 to 1, or a negative dust sight, fails the read.</summary>
     [Theory]
     [InlineData("\"fog_grey\": 1.5")]
     [InlineData("\"fog_dim\": 0")]
     [InlineData("\"fog_dim\": 1.2")]
+    [InlineData("\"dust_sight\": -1")]
     public void AFogKeyOutOfRangeFails(string key) =>
         Assert.Throws<JsonException>(() => WeatherState.Overlay.Parse(TableText().Replace("\"clear\": {", "\"clear\": { " + key + ",", StringComparison.Ordinal)));
 

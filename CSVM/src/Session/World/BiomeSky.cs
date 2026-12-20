@@ -96,7 +96,7 @@ void vertex() {{
 void fragment() {{
     vec3 d = normalize(v_dir);
     float up = clamp(d.y, 0.0, 1.0);
-    vec3 haze = csky_fog_color_at(CAMERA_POSITION_WORLD);
+    vec3 haze = csky_sky_fog_color_at(CAMERA_POSITION_WORLD);
     vec3 overhead = zenith;
     float shown = 1.0;
     float clear = 0.0;
@@ -106,6 +106,7 @@ void fragment() {{
         shown = 1.0 - overcast * (1.0 - clear);
     }}
     vec3 col = mix(haze, overhead, 1.0 - pow(1.0 - up, 4.0));
+    vec3 air = col;
     float toward = max(dot(d, sun_dir), 0.0);
     // Taken before any branch: a pixel's width in radians, which the stars are drawn no narrower than.
     float px = length(fwidth(d));
@@ -129,6 +130,13 @@ void fragment() {{
     if (csky_flash.w > 0.0) {{
         vec3 to = normalize(csky_flash.xyz - CAMERA_POSITION_WORLD);
         col += CSKY_FLASH_RGB * (csky_flash.w * (1.0 - 0.8 * clear) * (0.04 + 0.3 * pow(max(dot(d, to), 0.0), 3.0)));
+    }}
+    // A sandstorm's dust veils the sky by the dust along the ray, as it veils the ground. The sky's lights dim through it
+    // and redden, green and blue going out before red. From inside the layer the sun is a dim orange disc.
+    // Seen from over the layer the dust floor's far edge feathers up into the sky (csky_dust_through).
+    if (csky_dust.z > 0.0) {{
+        float through = csky_dust_through(CAMERA_POSITION_WORLD + d * 20000.0, CAMERA_POSITION_WORLD);
+        col = mix(csky_fog_color_at(CAMERA_POSITION_WORLD), air, through) + (col - air) * pow(vec3(through), vec3(1.0, 1.7, 2.6));
     }}
     // From inside the valley mist the sky whitens by the mist along the ray, as the ground does. The top stays level here:
     // its wander read 20 km out changes from one pixel to the next.
@@ -237,7 +245,8 @@ void fragment() {{
         var z = weather.Zone(zone);
         var sun = SunDirection(z);
         material.SetShaderParameter("zenith", weather.Zenith ?? z.FogColor);
-        material.SetShaderParameter("sun_colour", z.SunColorDiffuse);
+        // The sky's own sun over a dust layer, whose tint is the light's inside it: the dome reddens its disc itself.
+        material.SetShaderParameter("sun_colour", weather.Climbed(zone, 1f).SunColorDiffuse);
         material.SetShaderParameter("sun_dir", sun);
         bool night = z.Night == true;
         material.SetShaderParameter("night", night);

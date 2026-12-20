@@ -96,7 +96,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ Cloud cover steps under Enhanced graphics: clear, light, medium, heavy
 3. ☑ Rain
 4. ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
-5. ☐ Sandstorm: a low dust layer with blowing grit
+5. ☑ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
 7. ☑ Chapters take the overlay on their authored weather
 18. ☑ Visible lightning bolts
@@ -150,8 +150,8 @@ in parallel worktrees without a stated file boundary. C10 to C13 all edit `Contr
 with decision 7's start values, and `sky.dust_colour` is the sandstorm's dust (plains and desert; null on the wet
 biomes). `CSVM/data/weather_kinds.json` holds one flat record per kind but `authored`, parsed into
 `WeatherState.Overlay` (`CSVM/src/Effects/Weather.cs`): `cover`, `fog_range`, `fog_altitude`, `sun`, `ambient`,
-`wind` and `sun_tint` are factors on the flown sky, `rain`, `lightning` and `grit` are amounts (0 none), and `dust`
-says a day zone's fog takes the biome's dust colour. A key left out keeps the sky, so `light` is `{}`, and `Parse`
+`wind` and `sun_tint` are factors on the flown sky, `rain`, `lightning` and `grit` are amounts (0 none), and `dust_sight`
+(A5's, in place of the `dust` flag this item landed) says a zone's fog takes the biome's dust colour. A key left out keeps the sky, so `light` is `{}`, and `Parse`
 refuses a table where it is not the identity. `WeatherState.ApplyOverlay` lays a record over every zone and the
 wind and records `Kind` and `Overlaid`. The one application point is `WeatherRig.LoadWeather`
 (`CSVM/src/Session/World/WeatherRig.cs`), right after `SetNight`: every zone apply, fog write, dome and the wind
@@ -406,7 +406,52 @@ goldens-only pass shows the identity, and the captures show a flash by day, at n
 still. A storm by day is dark; see A1's night trap. The wind stays on smoke: a force on aircraft is
 out of scope.
 
-## A5 ☐ Sandstorm: a low dust layer with blowing grit
+## A5 ☑ Sandstorm: a low dust layer with blowing grit
+
+**Landed.** The sandstorm record (`CSVM/data/weather_kinds.json`) flies `fog_altitude` 0.7, `dust_sight` 900, `sun` 0.45,
+`ambient` 0.95, `wind` 5, `grit` 2.5 and `sun_tint` [1, 0.8, 0.6]. `dust_sight` replaces A1's `dust` flag, and the
+record names no `fog_range`: the haze keeps the sky's own range and the dust is a layer of its own.
+
+The layer is `WeatherState.DustLayer`: the zone's `FOG_ALTITUDE` band times `fog_altitude` (plains 490 to 980 m,
+desert 420 to 980 m), full below the low height and thinning to nothing at the high one, with 95 % of the light gone
+over `dust_sight` metres of full dust. Its top is the zone's `FogHigh`, which `WeatherCeiling` returns, so C14's
+ceiling and the dust's top are one value. `WeatherRig.WriteDust` hands it to the shaders as `csky_dust`, and
+`csky_haze_amount` (`CSVM/shaders/csky_atmosphere.gdshaderinc`) lays the dust a sight line crosses over the zone's
+haze, with the valley mist's own height sum (`csky_mist_mean`). An eye inside sees a short way, and an eye over the
+top sees a tan floor. The biome dome is veiled by the dust along each ray, its sun dimming green and blue first, so
+from the ground the sun is a dim orange disc; the volumetric clouds and their shafts take the same veil. Over the
+layer the sky and the clouds wear the sky's own fog colour (`csky_dust_clear`, `csky_sky_fog_color_at`), and the
+floor's far edge feathers up into the sky across about 5 degrees (`CSKY_DUST_FEATHER`) in place of a ruled horizon.
+
+The grit is a second precipitation field (`WeatherState.Grit`, `PrecipKind.Grit`) on the rain's streak path:
+`PARTICLES` = 100 x the amount, 10000 streaks at 2.5 (`Precipitation.MaxCount`), each 0.09 m by 1.5 m in a 36 m
+box, drifting at 25 m/s along +z (`WIND_VEL` 5 times the record's `wind`) and sinking 1.5 m/s. Each takes the view's
+fog colour, the dust's, at its own shade from 0.55 to 1.6, at an opacity of 0.4, so it dims at night with the fog.
+The field fades out through the layer's band and draws nothing above its top.
+
+The record's dimmed and tinted sun is the light inside the layer alone. `WeatherRig.TickDustLight` steps each view's
+zone from that light to the sky's own as its eye climbs from the layer's low height to its top
+(`WeatherState.Climbed`, in 32 steps), and the first view's step re-applies the scene sun and ambient. The lens flare
+takes the sun's share through the dust over the first eye (`WeatherState.SunThroughDust`, to the power 2.6), and the
+cloud shadows' darkness takes the share itself (`CloudShadow.SunShare`), so inside the murk no flare draws and the
+shadows fade.
+
+A zone's fog under dust is the profile's `sky.dust_colour`. A night zone takes the dust's hue at no more than its own
+fog's luminance, in sRGB and in linear (`WeatherState.Dusted`), so it stays under both night tests; dawn and dusk
+take the day colour. The sky's own fog colour stays on `ZoneWeather.ClearFog`.
+
+Settled against the code: `FOG_ALTITUDE` thins the fog by the fragment's height alone, over a ramp on horizontal
+distance, so a short `fog_range` hid every far surface from any height and left the sky clear from the ground. The
+precipitation field draws near-level streaks as it stands, since a streak lies along the fall velocity.
+`WorldWind` has no prevailing horizontal direction (its static velocity is vertical and its gust walks at random),
+so the grit drifts on the block's own `WIND_DIR` 0, as the laid rain slants.
+
+Tests: `WeatherOverlayTests.ASandstormLaysGritInItsDustLayer`, `ADimmingKindNeverMovesNight`, `AFogKeyOutOfRangeFails`;
+the engine suites `weather-sandstorm` and `xr-sprite-facing`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On plains and desert a sandstorm fills the air near the ground with sand-coloured murk and
 sideways-streaking grit under a dimmed orange sun, and a pilot who climbs comes out into clear air.
@@ -416,8 +461,6 @@ sideways-streaking grit under a dimmed orange sun, and a pilot who climbs comes 
 field with its wind drift (`Precipitation.cs`, `WIND_DIR` and `WIND_VEL` per
 `WorldWind.cs`'s header), and the sun's strength and colour. The session read none of the fog or
 particle code.
-<TODO: read how FOG_ALTITUDE thins the fog, and whether the precipitation field can draw near-level
-streaks>
 Wiring contract (A1): the dust layer is already on every zone after `LoadWeather`: fog range x`fog_range`,
 `FogLow`/`FogHigh` x`fog_altitude` (the layer's top, C14's ceiling, is the zone's `FogHigh`), sun x`sun` tinted by
 `sun_tint`, and a day zone's fog colour the profile's `sky.dust_colour`. Grit is `WeatherState.Overlaid.Grit`.
@@ -429,9 +472,10 @@ Read from C14: AI sight under a sandstorm is cut below `WeatherState.WeatherCeil
 colour, a dimmed and warmed sun, a strong `WIND`, and a grit block for the precipitation field. The
 dust colour is the one value set per biome, in its profile. No new renderer.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Fable
 
-**Verify.** <TODO: a capture at ground level, at the layer's top and above it, on both biomes>
+**Verify.** Captures at ground level, in the layer, under its top, over it and well above, on both biomes at day,
+dawn, dusk and night and under both graphics modes.
 
 **⚠ Traps.** The layer's top height is the "inside" ceiling C14 reads, so it must be one named
 value. The moving dust wall is #654; do not start it here.
@@ -655,6 +699,11 @@ Read from A4: thunder reads `WeatherRig.Flashed`, an `Action<Lightning.Flash>` e
 clock, which steps with the sim), `Strength` (0.55 to 1), `Distance` (800 to 6000 m from the first player's eye), `Bearing`
 and `Duration`; `WeatherRig.Lightning.Last` holds the same record. `WeatherRig.Lightning` is null under every kind but a
 storm. A delay drawn for the clap comes off B9's own stream, never `Rng.Lightning`, or the flash times move.
+
+Read from A5: a sandstorm's dust is `WeatherState.DustLayer` (`Bottom`, `Top`, `Sight`), null under every other kind, and
+its record's `wind` is 5. The air is full dust below `Bottom`, thins to `Top` and is the sky's own above it, where the
+grit stops too. The wind loop is loudest below `Bottom` and should fall with `1 - smoothstep(Bottom, Top, eye height)`,
+the share `WeatherRig.TickDustLight` lights each view by, to a quiet level above the top.
 
 **Approach.** Play the rain and wind loops while their kind flies, at a level set by the record.
 Schedule a clap after each flash with a seeded delay. The thunder is not positional.
@@ -1050,6 +1099,9 @@ the table. Update `docs/cli.md`, the scenario editor guide and `docs/generated-b
 biome's weather weights and dust colour).
 
 **Model recommendation.** <TODO: not settled in the session>
+
+Read from A5: a sandstorm's dust tops out at 980 m on plains and desert, and a biome sortie spawns at 600 m, inside
+it. Over the top a pilot is in the sky's own light with full sight, and the ground is hidden under the tan floor.
 
 **Verify.** The user's verdicts. `CheckDocEntries.ps1` passes on the `docs/cli.md` bullet.
 

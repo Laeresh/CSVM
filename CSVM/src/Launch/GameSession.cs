@@ -1290,8 +1290,9 @@ public partial class GameSession : Node3D
         _sky?.Weather?.Tick(_rigs);
         // After the weather tick: that is where each rig's dome is re-centred on its camera, and
         // the flare reads the sun node inside it.
-        _sky?.Flare?.Tick(delta);
-        _sky?.WorldFlare?.Tick(delta);
+        _sky?.TickFlares(delta);
+        if (_cloudShadow != null && GodotObject.IsInstanceValid(_cloudShadow) && _sky?.Weather?.SunThroughDust is { } sunShare)
+            _cloudShadow.SunShare = sunShare;
 
         // One mirrored-tile window serves every pane (the union of the rings around each player),
         // so two players at opposite edges both get continued terrain. A no-op until one of them

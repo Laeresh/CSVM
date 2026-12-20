@@ -29,6 +29,7 @@ internal static class XrSpriteSuites
             ("heat shimmer", HeatShimmer.CodeFor(stereo: false), HeatShimmer.CodeFor(stereo: true)),
             ("precipitation", Precipitation.CodeFor(stereo: false), Precipitation.CodeFor(stereo: true)),
             ("precipitation in the zone's light", Precipitation.CodeFor(stereo: false, fogLit: true), Precipitation.CodeFor(stereo: true, fogLit: true)),
+            ("a sandstorm's grit", Precipitation.CodeFor(stereo: false, fogLit: true, grit: true), Precipitation.CodeFor(stereo: true, fogLit: true, grit: true)),
         };
         foreach (bool mix in new[] { false, true })
         {

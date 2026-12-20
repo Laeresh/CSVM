@@ -73,7 +73,7 @@ public sealed class LensFlareRig
 
     /// <summary>The share of the decoded flare and wash this rig draws. One but over a biome's low sun
     /// (<c>SkyStage.GlareOf</c>).</summary>
-    public float Glare { get; init; } = 1f;
+    public float Glare { get; set; } = 1f;
 
     /// <summary>Reads the chapter's <c>LensFlareTexture</c> slot registrations out of the boot
     /// scripts, returning the texture name per slot in slot order. Empty when the chapter

@@ -220,6 +220,7 @@ public static class SuiteCatalog
         "weather-cloud-layer",
         "weather-cockpit-whiteout",
         "weather-lightning",
+        "weather-sandstorm",
         "wind-streaks",
         "world-lights-enhanced-budget",
         "world-lights-nearest-viewer",

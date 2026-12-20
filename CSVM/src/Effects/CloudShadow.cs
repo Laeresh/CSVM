@@ -132,6 +132,10 @@ internal sealed partial class CloudShadow : Node
     /// is published. The cloud lab still edits and saves the sky's own, which 1 keeps.</summary>
     public float Cover { get; set; } = 1f;
 
+    /// <summary>The share of the sun reaching the first eye through a sandstorm's dust. The shadows' darkness is published
+    /// times it, since inside the murk little sun is left to shade. 1 everywhere else.</summary>
+    public float SunShare { get; set; } = 1f;
+
     /// <summary>The cloud lab's tint, the light added under a shadow's core. Black adds nothing.</summary>
     public Vector3 Tint { get; set; }
 
@@ -371,6 +375,6 @@ internal sealed partial class CloudShadow : Node
                 Write(OffValue, CloudShadowPattern.Edge, Vector3.Zero, 0f, _band);
             return;
         }
-        Write(new Vector4(offset.X, offset.Y, 1f / tunes.PatternSize, tunes.Darkness), tunes.Edge, Tint, tunes.Ambient, _band);
+        Write(new Vector4(offset.X, offset.Y, 1f / tunes.PatternSize, tunes.Darkness * SunShare), tunes.Edge, Tint, tunes.Ambient * SunShare, _band);
     }
 }

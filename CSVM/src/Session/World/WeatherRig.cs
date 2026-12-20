@@ -65,6 +65,13 @@ public sealed class WeatherRig
     /// <see cref="VegetationSunOf"/> of the primary view's zone, Original the authored pair.</summary>
     public const string VegetationSunParam = "csky_vegetation_sun";
 
+    /// <summary>The shader global a sandstorm's dust layer is drawn from (shaders/csky_atmosphere.gdshaderinc): its top,
+    /// the depth it thins over and its extinction (<see cref="WeatherState.DustLayer"/>). Zero draws none.</summary>
+    public const string DustParam = "csky_dust";
+
+    /// <summary>The shader global holding the sky's own fog colour over a dust layer, linear, with 1 in alpha while one stands.</summary>
+    public const string DustClearParam = "csky_dust_clear";
+
     /// <summary>TUNE, Enhanced only. How much brighter than the level ground's light the unshaded vegetation draws. It
     /// puts CM08's trees against the ground under them where C1's day trees stand against theirs, measured in a render
     /// (docs/org/weather.md). A white day light clamps to one at it.</summary>
@@ -142,6 +149,9 @@ public sealed class WeatherRig
     // The shaders' night cut (csky_night_fog) and the linear luminance a night fog stays under through a flash.
     private const float ShaderNightFogLuminance = 0.0508f;
     private const float NightFlashFogCeiling = 0.045f;
+
+    // The steps the light takes from the dust's to the sky's own as an eye climbs out, so level flight writes nothing.
+    private const float DustLightSteps = 32f;
 
     // The original's camera state inside an armed fog volume, which wears ZONE3. Rule: docs/org/weather.md,
     // "Precedence: 3 beats 2".
@@ -411,6 +421,13 @@ public sealed class WeatherRig
     /// A lightning flash lifts it, and an eye climbing out of a deck gets the sky's own.</summary>
     public Vector3? LitFogColor { get; private set; }
 
+    /// <summary>The share of the sun reaching the first eye through a sandstorm's dust, as the last <see cref="Tick"/>
+    /// found it; null with no dust layer. The lens flare's glare takes it.</summary>
+    public float? SunThroughDust { get; private set; }
+
+    /// <summary>The zone the last zone apply lit the session with, null until one has.</summary>
+    public WeatherState.ZoneWeather? AppliedZone => _appliedZone;
+
     /// <summary>The fog this rig last wrote into the three <c>csky_fog_*</c> globals and
     /// <c>csky_world_light</c> (colour in linear, range and altitude in metres): the first rig's
     /// own. A mirror, because the renderer refuses to read a global back outside the editor; it is
@@ -525,6 +542,8 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
         RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(DustParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(DustClearParam, Vector4.Zero);
         Effects.TerrainShadow.Strength = 1f;
         Effects.GlobalIllumination.Reset();
     }
@@ -693,6 +712,8 @@ public sealed class WeatherRig
     /// nothing.</summary>
     public static void RegisterGlobals()
     {
+        RenderingServer.GlobalShaderParameterAdd(DustParam, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd(DustClearParam, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
         RenderingServer.GlobalShaderParameterAdd(VolumeFogDataParam,
             RenderingServer.GlobalShaderParameterType.Sampler2D, default);
         RenderingServer.GlobalShaderParameterAdd(VolumeFogCountParam,
@@ -932,6 +953,7 @@ public sealed class WeatherRig
         _tuned.Clear();
         if (_appliedZone is { } fog)
             ApplyZone(fog);
+        WriteDust();
         Resolve(_baseFog);
         foreach (var view in _views.Values)
             Resolve(view);
@@ -1232,6 +1254,7 @@ public sealed class WeatherRig
                 WriteGlobals(FogOf(_primary), FogField.All);
             }
         }
+        TickDustLight(rigs);
         PublishViews(rigs);
         TickSkyLight(rigs, frameDt);
     }
@@ -1376,6 +1399,7 @@ public sealed class WeatherRig
             return;
         var fog = weather.Zone(change.Zone);
         view.Zone = fog;
+        view.DustClimbed = 0f;
         view.Over = null;
         view.Fog = ZoneFog(fog);
         view.Sun = ZoneSun(fog);
@@ -1523,6 +1547,49 @@ public sealed class WeatherRig
                 geometry.SetInstanceShaderParameter(SceneBuilder.TintParam, veil);
             foreach (var child in node.GetChildren())
                 Veil(child);
+        }
+    }
+
+    // A sandstorm's dust layer into its two globals. One is the layer, for every fogged surface and the dome. The other is
+    // the sky's own fog colour, for the sky over it. Zero with no dust layer and under --no-fog.
+    private void WriteDust()
+    {
+        var (dust, clear) = (Vector4.Zero, Vector4.Zero);
+        if (_weather?.DustLayer is var (bottom, top, sight) && !_spec.Look.NoFog)
+        {
+            // 3 over the sight distance, as the valley mist's: 95 % of the light is gone where a pilot loses sight.
+            dust = new Vector4(top, MathF.Max(top - bottom, 1f), 3f / sight, 0f);
+            var zone = _weather.Zone(_activeZone);
+            var own = SkyTinted(zone.ClearFog ?? zone.FogColor, Tuning(zone)).SrgbToLinear();
+            clear = new Vector4(own.R, own.G, own.B, 1f);
+        }
+        RenderingServer.GlobalShaderParameterSet(DustParam, dust);
+        RenderingServer.GlobalShaderParameterSet(DustClearParam, clear);
+    }
+
+    // A sandstorm dims and warms the light inside its dust layer alone. Each view's zone runs to the sky's own light as
+    // its eye climbs out through the layer's thinning top (WeatherState.Climbed). A sky with no dust layer writes nothing.
+    // shortcut: one scene sun per session, so the first eye's height lights every pane.
+    // Upgrade with a light per pane.
+    private void TickDustLight(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (_weather?.DustLayer is not var (bottom, top, _) || _forcedZone != null || rigs.Count == 0)
+            return;
+        SunThroughDust = _weather.SunThroughDust(rigs[0].SkyAnchor.Y, -_weather.Zone(_activeZone).SunOrientation.X);
+        foreach (var rig in rigs)
+        {
+            var view = ViewOf(rig.Index);
+            float climbed = MathF.Round(Mathf.SmoothStep(bottom, top, rig.SkyAnchor.Y) * DustLightSteps) / DustLightSteps;
+            if (climbed == view.DustClimbed)
+                continue;
+            view.DustClimbed = climbed;
+            var zone = _weather.Climbed(view.Trigger.Zone, climbed);
+            view.Zone = zone;
+            view.Sun = ZoneSun(zone);
+            if (rig.Index != _primary)
+                continue;
+            ApplyZone(zone);
+            WriteGlobals(FogOf(_primary), FogField.WorldLight);
         }
     }
 
@@ -1799,6 +1866,7 @@ public sealed class WeatherRig
         _lightning = _weather is { Overlaid.Lightning: > 0f } stormy
             ? new Lightning(stormy.Overlaid.Lightning, Rng.NewSystemRandom(Rng.Lightning)) : null;
         LitFogColor = null;
+        SunThroughDust = null;
         _flashLit = false;
         RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
@@ -1850,6 +1918,7 @@ public sealed class WeatherRig
     private void SetupWeather(IReadOnlyList<PlayerRig> rigs)
     {
         PublishVolumeFog();
+        WriteDust();
         if (_weather == null)
             return;
         var fog = _weather.Zone(_activeZone);
@@ -2224,6 +2293,9 @@ public sealed class WeatherRig
         _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop, _weather.RainLaid ? _weather.Overlaid.RainLight : 0f);
         if (_precip != null)
             _worldRoot.AddChild(_precip);
+        // A sandstorm's grit: a second field, lit by the fog colour, thinning out through the dust layer's top.
+        if (_weather.DustLayer is var (dustBottom, dustTop, _) && Precipitation.Create(_weather.Grit, dustBottom, dustTop, 1f) is { } grit)
+            _worldRoot.AddChild(grit);
     }
 
     /// <summary>One view's fog as the shaders read it (<see cref="FogGlobals"/>,
@@ -2430,6 +2502,9 @@ public sealed class WeatherRig
 
         // The approach weight this view's zone-3 dome was last veiled at (ShowVolumeDome).
         public float VeilWeight { get; set; }
+
+        // How far out of a dust layer this view's zone was last lit for (TickDustLight), 0 inside it.
+        public float DustClimbed { get; set; }
 
         public SunWritten Sun { get; set; }
     }

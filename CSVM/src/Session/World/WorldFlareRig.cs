@@ -58,7 +58,7 @@ public sealed class WorldFlareRig
     public int InstanceCount => _instances.Count;
 
     /// <summary><see cref="LensFlareRig.Glare"/>, for this rig.</summary>
-    public float Glare { get; init; } = 1f;
+    public float Glare { get; set; } = 1f;
 
     /// <summary>Whether this rig places its elements for the stereo head rather than a flat camera.</summary>
     public bool Stereo => _xrHead != null;

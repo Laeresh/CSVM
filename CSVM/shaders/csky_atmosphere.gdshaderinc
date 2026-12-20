@@ -344,6 +344,55 @@ float csky_mist_amount(vec3 fog_world, vec3 camera_world) {
     return csky_mist_cover(mean / float(SEGMENTS), lo, hi, dist);
 }
 
+// A sandstorm's dust layer (Session/World/WeatherRig.cs WriteDust): x = its top, world metres; y = the depth below the
+// top over which it thins to nothing; z = extinction per metre. It veils a sight line by the dust the line crosses, so
+// an eye over it sees a floor with a soft top and an eye inside it a short view.
+// ⚠ z == 0, every sky's value but a sandstorm's, must leave csky_haze_amount exactly as it was.
+global uniform vec4 csky_dust;
+// The sky's own fog colour over the dust, linear; a = 1 under a dust layer and 0 with none.
+global uniform vec4 csky_dust_clear;
+
+// `haze` with the dust along the sight line laid over it.
+float csky_dusted(float haze, vec3 fog_world, vec3 camera_world) {
+    if (csky_dust.z <= 0.0) {
+        return haze;
+    }
+    float lo = min(fog_world.y, camera_world.y);
+    float hi = max(fog_world.y, camera_world.y);
+    float mean = csky_mist_mean(lo, hi, csky_dust.x, csky_dust.y);
+    return 1.0 - (1.0 - haze) * exp(-csky_dust.z * distance(fog_world, camera_world) * mean);
+}
+
+// TUNE: the sine of the angle over the horizon the dust layer's far edge feathers up into the sky across, about 5 degrees.
+const float CSKY_DUST_FEATHER = 0.08;
+
+// The share of the light from `world` reaching `camera_world` through the dust: the dust along the line, and for a far
+// point low over the horizon the layer's far edge, which feathers up into the sky in place of a ruled line. 1 with none.
+float csky_dust_through(vec3 world, vec3 camera_world) {
+    if (csky_dust.z <= 0.0) {
+        return 1.0;
+    }
+    vec3 to = world - camera_world;
+    float dist = max(length(to), 1.0);
+    float feather = mix(1.0, smoothstep(0.0, CSKY_DUST_FEATHER, to.y / dist), smoothstep(5000.0, 15000.0, dist));
+    return (1.0 - csky_dusted(0.0, world, camera_world)) * feather;
+}
+
+// How far the eye at `camera_world` has climbed out through the dust layer's thinning top: 0 inside, 1 over it or with none.
+float csky_dust_climbed(vec3 camera_world) {
+    return csky_dust.z > 0.0 ? smoothstep(csky_dust.x - csky_dust.y, csky_dust.x, camera_world.y) : 1.0;
+}
+
+// The fog colour the sky and the clouds wear from `camera_world`: the view's own, and over a dust layer the sky's own
+// as the eye climbs out, while the ground under the dust keeps csky_fog_color_at.
+vec3 csky_sky_fog_color_at(vec3 camera_world) {
+    vec3 fog = csky_fog_color_at(camera_world);
+    if (csky_dust_clear.a > 0.0) {
+        fog = mix(fog, csky_dust_clear.rgb, csky_dust_climbed(camera_world));
+    }
+    return fog;
+}
+
 // The weather's own fog, csky_fog_amount without the valley mist.
 float csky_haze_amount(vec3 fog_world, vec3 camera_world) {
     vec2 fog_range = csky_fog_range;
@@ -368,10 +417,10 @@ float csky_haze_amount(vec3 fog_world, vec3 camera_world) {
     float ramp = clamp((d * (1.0 - above) - fog_range.x) / span, 0.0, 1.0);
     float below_fog = ramp * (1.0 - smoothstep(fog_alt.x, fog_alt.y, min(fog_world.y, csky_pc_fog.x > 0.0 ? csky_pc_fog.x - 1.0 : fog_world.y)));
     if (above <= 0.0) {
-        return below_fog;
+        return csky_dusted(below_fog, fog_world, camera_world);
     }
     float upper = clamp((d * above - csky_pc_fog.y) / max(csky_pc_fog.z - csky_pc_fog.y, 0.001), 0.0, 1.0);
-    return 1.0 - (1.0 - below_fog) * (1.0 - upper);
+    return csky_dusted(1.0 - (1.0 - below_fog) * (1.0 - upper), fog_world, camera_world);
 }
 
 float csky_fog_amount(vec3 fog_world, vec3 camera_world) {
