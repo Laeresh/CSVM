@@ -60,6 +60,8 @@ public static class BlockCompression
         var watch = System.Diagnostics.Stopwatch.StartNew();
         while (Volatile.Read(ref _inFlight) > 0 && watch.Elapsed.TotalSeconds < 30)
             Thread.Sleep(10);
+        if (On && _textures > 0)
+            Log.Info("bc", $"{Summary()} at exit");
     }
 
     private static string Folder => Path.Combine(UserData.Root, "cache", "bc");

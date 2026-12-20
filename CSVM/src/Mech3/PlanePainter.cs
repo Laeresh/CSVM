@@ -321,7 +321,7 @@ public sealed class PlanePainter
         {
             var own = Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, pixels);
             own.GenerateMipmaps();
-            return TextureUpload.CreateColor(own);
+            return TextureUpload.Create(own);
         }
 
         if (DecalTextureName(slot) is not { } texName)
@@ -330,7 +330,7 @@ public sealed class PlanePainter
         lock (made)
         {
             if (!made.TryGetValue(texName, out var texture))
-                made[texName] = texture = DecalImage(texName) is { } img ? TextureUpload.CreateColor(img) : null;
+                made[texName] = texture = DecalImage(texName) is { } img ? TextureUpload.Create(img) : null;
             return texture;
         }
     }
@@ -358,7 +358,7 @@ public sealed class PlanePainter
         if (SkinImage(baseName, original, surface) is not { } img)
             return null;
         PaintedSkins++;
-        return TextureUpload.CreateColor(img);
+        return TextureUpload.Create(img);
     }
 
     // A mod surface's base texture tinted through its mask and detail map. Null without a base texture,
@@ -379,7 +379,7 @@ public sealed class PlanePainter
         img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
         img.GenerateMipmaps();
         PaintedSkins++;
-        return TextureUpload.CreateColor(img);
+        return TextureUpload.Create(img);
     }
 
     // The airframe's tint for a surface with no .BM of its own for this pattern. A tinted surface's UVs
