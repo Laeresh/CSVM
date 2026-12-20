@@ -4761,9 +4761,13 @@ public static class GeneratedWorld
                     _h[(j * Samples) + i] = Mathf.Lerp(_h[(j * Samples) + i], level, w);
                 }
             }
-            for (int qz = 0; qz < _quads; qz++)
+            // Only quads within the rim's widest reach can turn, so the rim's noise is not drawn over the whole map.
+            float reach = (1.3f * metres) + MeshMetres;
+            int qx0 = Math.Max(0, (int)MathF.Floor((x - reach - Centre.X + HalfExtent) / MeshMetres)), qx1 = Math.Min(_quads - 1, (int)MathF.Ceiling((x + reach - Centre.X + HalfExtent) / MeshMetres));
+            int qz0 = Math.Max(0, (int)MathF.Floor((z - reach - Centre.Y + HalfExtent) / MeshMetres)), qz1 = Math.Min(_quads - 1, (int)MathF.Ceiling((z + reach - Centre.Y + HalfExtent) / MeshMetres));
+            for (int qz = qz0; qz <= qz1; qz++)
             {
-                for (int qx = 0; qx < _quads; qx++)
+                for (int qx = qx0; qx <= qx1; qx++)
                 {
                     float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
                     if (new Vector2(mx - x, mz - z).Length() < Rim(mx, mz) && _ground[(qz * _quads) + qx] == (byte)Ground.Scrub)
