@@ -374,7 +374,7 @@ Tests: `LightningTests`; `WeatherOverlayTests.ADimmingKindNeverMovesNight`, `Rai
 `OnlyAStormFlashesAndOnlyLaidRainIsLit`, `AFogKeyOutOfRangeFails`; the engine suites `weather-lightning` and
 `xr-sprite-facing`.
 
-**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
+**Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run. The complete battery on the tree at `bd59defa2`, with the later fix to this item, passes as well: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -460,7 +460,7 @@ so the grit drifts on the block's own `WIND_DIR` 0, as the laid rain slants.
 Tests: `WeatherOverlayTests.ASandstormLaysGritInItsDustLayer`, `ADimmingKindNeverMovesNight`, `AFogKeyOutOfRangeFails`;
 the engine suites `weather-sandstorm` and `xr-sprite-facing`.
 
-**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run.
+**Verified.** The complete battery on the merged tree at `9f846e704`: 617 in-engine suites pass with engine errors clean, 13 goldens are hash-identical against baseline `ec5062557`, and 11447 unit tests pass with one failure, `PaintPlaneToolTests.AStrokeAcrossTheSeamPaintsACopyOfBothSkinsAndUndoesInOneStep`, which ran for 61 s while other sessions' games held the machine and passes when its class runs alone (14 of 14). The plan changes no paint code. The release tier did not run. The complete battery on the tree at `bd59defa2`, with the later fix to this item, passes as well: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical.
 
 **Original approach (kept for reference).**
 
