@@ -53,14 +53,16 @@ public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Second
 }
 
 /// <summary>A weather a world's missions ship beside its Instant Action one. A sortie would fly
-/// the <c>weather.json</c> of <see cref="Mission"/>; the label is derived from how it differs.</summary>
-public readonly record struct WeatherVariant(string Mission, string Label);
+/// the <c>weather.json</c> of <see cref="Mission"/>; the label is derived from how it differs.
+/// <see cref="Wet"/> marks one authoring precipitation or a nearer fog. No weather kind is rolled over it.</summary>
+public readonly record struct WeatherVariant(string Mission, string Label, bool Wet = false);
 
 /// <summary>
 /// Each world's day or night and its weather variants, measured from the install by the
 /// <c>career-weather</c> suite. It is committed in <c>CSVM/data/career_weather.json</c>, folder
-/// names and derived labels only. The board reads it before any world is built. A world the file does
+/// names and derived labels only. The board reads it before any world is built, and a world it does
 /// not list flies by day with no variant. How the labels are derived: the suite's comments.
+/// A world's unmeasured <c>kinds</c> weigh the weather kinds laid over its mission sky; the suite keeps the committed ones.
 /// </summary>
 public sealed class CareerWeather
 {
@@ -68,6 +70,8 @@ public sealed class CareerWeather
     public const string DefaultPath = "res://data/career_weather.json";
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+
+    private static CareerWeather? _shipped;
 
     private readonly Dictionary<string, World> _worlds;
 
@@ -79,13 +83,26 @@ public sealed class CareerWeather
     /// <summary>Nothing measured: every world by day, none with a variant.</summary>
     public static CareerWeather None { get; } = new(new Dictionary<string, World>(StringComparer.OrdinalIgnoreCase));
 
-    /// <summary>The file's text: per world, its night flag and variants in campaign order.</summary>
-    public static string Write(IReadOnlyDictionary<string, (bool Night, IReadOnlyList<WeatherVariant> Variants)> worlds)
+    /// <summary>The committed file, read once. The test assembly binds the repository's file, since <c>res://</c> needs the engine.</summary>
+    public static CareerWeather Shipped => _shipped ??= Load(ShippedPath);
+
+    /// <summary>Where <see cref="Shipped"/> reads from.</summary>
+    internal static string ShippedPath { get; set; } = DefaultPath;
+
+    /// <summary>The file's text: per world, its night flag, variants in campaign order and the weather kinds' weights
+    /// <paramref name="kept"/> holds for it.</summary>
+    public static string Write(IReadOnlyDictionary<string, (bool Night, bool Wet, IReadOnlyList<WeatherVariant> Variants)> worlds, CareerWeather? kept = null)
     {
         var doc = new SortedDictionary<string, World>(StringComparer.Ordinal);
-        foreach (var (chapter, (night, variants)) in worlds)
+        foreach (var (chapter, (night, wet, variants)) in worlds)
         {
-            doc[chapter] = new World { Night = night, Weather = variants.Select(v => new Variant { Mission = v.Mission, Label = v.Label }).ToList() };
+            doc[chapter] = new World
+            {
+                Night = night,
+                Wet = wet,
+                Weather = variants.Select(v => new Variant { Mission = v.Mission, Label = v.Label, Wet = v.Wet }).ToList(),
+                Kinds = kept != null && kept._worlds.TryGetValue(chapter, out var old) ? old.Kinds : null,
+            };
         }
 
         return JsonSerializer.Serialize(doc, Json).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
@@ -121,17 +138,31 @@ public sealed class CareerWeather
     /// <summary>Whether <paramref name="chapter"/> is a night world, as its own weather has it.</summary>
     public bool Night(string chapter) => _worlds.TryGetValue(chapter, out var w) && w.Night;
 
+    /// <summary>Whether <paramref name="chapter"/>'s own weather authors precipitation, so no weather kind is rolled over it.</summary>
+    public bool Wet(string chapter) => _worlds.TryGetValue(chapter, out var w) && w.Wet;
+
     /// <summary>The weathers a contract on <paramref name="chapter"/> can roll, none for a one-weather world.</summary>
     public IReadOnlyList<WeatherVariant> Variants(string chapter) =>
         _worlds.TryGetValue(chapter, out var w) && w.Weather != null
-            ? w.Weather.Select(v => new WeatherVariant(v.Mission ?? string.Empty, v.Label ?? string.Empty)).Where(v => v.Mission.Length > 0).ToList()
+            ? w.Weather.Select(v => new WeatherVariant(v.Mission ?? string.Empty, v.Label ?? string.Empty, v.Wet)).Where(v => v.Mission.Length > 0).ToList()
             : Array.Empty<WeatherVariant>();
+
+    /// <summary>The weather kinds a contract on <paramref name="chapter"/> lays over its mission sky, by name, each with its weight
+    /// in file order. Empty for a world the file gives none.</summary>
+    public IReadOnlyDictionary<string, int> Kinds(string chapter) =>
+        _worlds.TryGetValue(chapter, out var w) && w.Kinds != null ? w.Kinds : new Dictionary<string, int>();
 
     private sealed class World
     {
         public bool Night { get; set; }
 
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Wet { get; set; }
+
         public List<Variant>? Weather { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, int>? Kinds { get; set; }
     }
 
     private sealed class Variant
@@ -139,6 +170,9 @@ public sealed class CareerWeather
         public string? Mission { get; set; }
 
         public string? Label { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Wet { get; set; }
     }
 }
 
@@ -228,30 +262,58 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
 
     /// <summary><see cref="OverlayOf(Contract)"/> on contract seed <paramref name="seed"/> over <paramref name="sky"/>. A list
     /// weighing nothing flies light cloud.</summary>
-    public static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, Mech3.BiomeProfile.SkyTune sky)
-    {
-        int total = sky.Weather.Values.Sum();
-        int at = total > 0 ? CareerDice.For(seed, Stream).Range(OverlayDraw, 0, total - 1) : 0;
-        foreach (var (name, weight) in sky.Weather)
-        {
-            if ((at -= weight) < 0)
-            {
-                return Mech3.BiomeProfile.KindNamed(name)!.Value;
-            }
-        }
+    public static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, Mech3.BiomeProfile.SkyTune sky) =>
+        OverlayOf(seed, sky.Weather, Mech3.BiomeProfile.WeatherKind.Light);
 
-        return Mech3.BiomeProfile.WeatherKind.Light;
+    /// <summary>The weather kind a contract seeded <paramref name="seed"/> on <paramref name="chapter"/> lays over the mission sky
+    /// it rolled, <paramref name="variant"/> (null for the world's own), on the world's weights in <paramref name="weather"/>.
+    /// Null over a wet sky (<see cref="WeatherVariant.Wet"/>, or <see cref="CareerWeather.Wet"/> for the world's own) or a world weighing none. On the draw a biome's kind takes, which a chapter
+    /// contract never drew, so no other roll moves.</summary>
+    public static Mech3.BiomeProfile.WeatherKind? OverlayOf(ulong seed, string chapter, WeatherVariant? variant, CareerWeather weather) =>
+        (variant is { } sky ? sky.Wet : weather.Wet(chapter)) || weather.Kinds(chapter) is not { Count: > 0 } kinds
+            ? null
+            : OverlayOf(seed, kinds, Mech3.BiomeProfile.WeatherKind.Authored);
+
+    /// <summary>The chapter weather a contract seeded <paramref name="seed"/> on <paramref name="chapter"/> flies, null for the
+    /// world's own: <see cref="CareerTunes.WeatherChance"/> of contracts roll one of its variants.</summary>
+    public static WeatherVariant? VariantOf(ulong seed, string chapter, CareerWeather weather, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(weather);
+        ArgumentNullException.ThrowIfNull(tunes);
+        var variants = weather.Variants(chapter);
+        var dice = CareerDice.For(seed, Stream);
+        return variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
+            ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
+            : null;
     }
 
-    /// <summary>The weather kind a co-op guest's <paramref name="sortie"/> flies, by name, derived from the seed and the world
-    /// it is sent, as the host's <see cref="Roll"/> rolls it. Only a sortie or race with a rolled sky rolls one. A board scenario
-    /// flies its file's (<see cref="CareerSorties.ScenarioWeather"/>).</summary>
-    public static string? OverlayOf(Spec.CareerSortieSpec sortie) =>
-        CareerSorties.ScenarioWeather(sortie.Scenario, sortie.ScenarioHash) is { } authored ? Mech3.BiomeProfile.NameOf(authored)
-        : sortie.Sky != null && sortie.Preset == null && sortie.Scenario == null && sortie.ScenarioText == null
-            && sortie.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
-            ? Mech3.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
-            : null;
+    /// <summary>The weather kind a co-op guest's <paramref name="sortie"/> on <paramref name="chapter"/> flies, by name, derived from
+    /// the seed and the world it is sent, as the host's <see cref="Roll"/> rolls it. A chapter's reads the shipped table. A board scenario flies its file's (<see cref="CareerSorties.ScenarioWeather"/>).</summary>
+    public static string? OverlayOf(Spec.CareerSortieSpec sortie, string chapter)
+    {
+        ArgumentNullException.ThrowIfNull(sortie);
+        if (CareerSorties.ScenarioWeather(sortie.Scenario, sortie.ScenarioHash) is { } authored)
+        {
+            return Mech3.BiomeProfile.NameOf(authored);
+        }
+
+        if (sortie.Preset != null || sortie.Scenario != null || sortie.ScenarioText != null
+            || (EventSortieKind?)sortie.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
+        {
+            return null;
+        }
+
+        if (sortie.Generated is { } stage)
+        {
+            return sortie.Sky != null && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+                ? Mech3.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
+                : null;
+        }
+
+        // shortcut: the default tunes' weather chance, which no career option moves; carry the tunes once one can.
+        var variant = sortie.Job == (int)JobType.AirRace ? null : VariantOf(sortie.Seed, chapter, CareerWeather.Shipped, CareerTunes.Default);
+        return OverlayOf(sortie.Seed, chapter, variant, CareerWeather.Shipped) is { } kind ? Mech3.BiomeProfile.NameOf(kind) : null;
+    }
 
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
@@ -267,15 +329,12 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         {
             bool race = contract.Job == JobType.AirRace;
             return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>(), Sky: race ? SkyOf(contract, tunes) : null, Unpaid: race,
-                Overlay: race ? OverlayOf(contract) : null);
+                Overlay: !race ? null : contract.Generated != null ? OverlayOf(contract) : OverlayOf(contract.Seed, contract.Chapter, null, weather));
         }
 
         var dice = CareerDice.For(contract.Seed, Stream);
         // A generated world flies its biome's sky, never its borrowed chapter's weather.
-        var variants = contract.Generated == null ? weather.Variants(contract.Chapter) : Array.Empty<WeatherVariant>();
-        WeatherVariant? rolled = variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
-            ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
-            : null;
+        var rolled = contract.Generated == null ? VariantOf(contract.Seed, contract.Chapter, weather, tunes) : null;
         // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
         bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
         bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
@@ -296,7 +355,8 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }
 
-        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes), Overlay: OverlayOf(contract));
+        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes),
+            Overlay: contract.Generated != null ? OverlayOf(contract) : OverlayOf(contract.Seed, contract.Chapter, rolled, weather));
     }
 
     /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (living-sky B13 and decision 9), from its employer's
@@ -346,4 +406,20 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         baseThreat + (Weather == null && !RolledNight ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
         1,
         tunes.FeeBands.Count);
+
+    // The kind a seed rolls on weights walked in file order; none weighing anything flies the default.
+    private static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, IReadOnlyDictionary<string, int> weights, Mech3.BiomeProfile.WeatherKind none)
+    {
+        int total = weights.Values.Sum();
+        int at = total > 0 ? CareerDice.For(seed, Stream).Range(OverlayDraw, 0, total - 1) : 0;
+        foreach (var (name, weight) in weights)
+        {
+            if ((at -= weight) < 0)
+            {
+                return Mech3.BiomeProfile.KindNamed(name) ?? none;
+            }
+        }
+
+        return none;
+    }
 }

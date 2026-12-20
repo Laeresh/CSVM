@@ -41,7 +41,7 @@ public class CareerTimeRollTests
                     Assert.Null(m.Sky);
                     text.Append(chapter).Append(job).Append(seed).Append(m.Weather?.Mission).Append(m.Night).Append(m.Ambush).Append(m.DoubleCross)
                         .Append(string.Join(",", m.Bonuses.Select(b => $"{b.Kind}/{b.Pay}/{b.Seconds}/{b.Weapon}")))
-                        .Append(m.Fee(c.Fee, Tunes)).Append(m.Threat(c.Threat, CareerTunes.RevealAll, Tunes)).Append('\n');
+                        .Append((m with { Overlay = null }).Fee(c.Fee, Tunes)).Append(m.Threat(c.Threat, CareerTunes.RevealAll, Tunes)).Append('\n');
                 }
             }
         }
@@ -59,7 +59,8 @@ public class CareerTimeRollTests
                 var m = ContractModifiers.Roll(c, Committed, Tunes);
                 Assert.True(m.Night);
                 Assert.False(m.RolledNight);
-                Assert.Equal(m.Weather == null ? c.Fee : c.Fee + 300, m.Fee(c.Fee, Tunes));
+                // The weather kind laid over the night pays its own share, apart from the night's.
+                Assert.Equal(m.Weather == null ? c.Fee : c.Fee + 300, (m with { Overlay = null }).Fee(c.Fee, Tunes));
             });
             Assert.Contains(Contracts(world, null).Take(400), c => ContractModifiers.Roll(c, Committed, Tunes) is { Weather: null } m
                 && m.Fee(c.Fee, Tunes) == c.Fee && m.Threat(c.Threat, 0, Tunes) == c.Threat);

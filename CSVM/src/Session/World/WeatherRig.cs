@@ -954,7 +954,8 @@ public sealed class WeatherRig
     /// view's fog. Each view's next camera-state edge writes its zone back over them, the original's
     /// own last-writer order (both go through one fog record, decoded in docs/org/weather.md).
     /// Before <see cref="Build"/> the event is held and applied after the zone. <c>--no-fog</c>
-    /// keeps the range out of reach, as it does for the zone.</summary>
+    /// keeps the range out of reach, as it does for the zone. The flown weather kind's factors apply to it
+    /// (<see cref="WeatherState.Overlay.Over"/>).</summary>
     public void ApplyFogState(AnimRuntime.FogStateChange fog)
     {
         if (!_zoneWritten)
@@ -962,6 +963,9 @@ public sealed class WeatherRig
             _pendingFogState = fog;
             return;
         }
+        // A weather kind lays on the event's fog what it laid on the zone's, or the event would wipe it mid-flight.
+        if (_weather != null)
+            fog = _weather.Overlaid.Over(fog);
         // The event is the world's, so every view takes it; each view's own next edge writes its
         // zone back over it.
         _baseFog.Over = fog;

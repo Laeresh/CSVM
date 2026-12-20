@@ -104,6 +104,9 @@ internal static class CareerSuites
     // A C4 patrol whose contract rolls M05's rain and fog (B17), pinned in CareerModifiersTests.
     private const ulong WeatherSeed = 3;
     private const string WeatherWorld = "C4";
+
+    // A world whose own weather authors no precipitation, so its jobs roll a weather kind.
+    private const string DryWeatherWorld = "C1";
     private const string RolledWeather = "M05";
 
     // A C3 patrol whose contract rolls an ambush (B17), pinned in CareerAmbushTests.
@@ -1481,7 +1484,7 @@ internal static class CareerSuites
         + "objective met the sortie flies on while the ambush flies, and the ambush down wins it. Its result records where the ambush came "
         + "in and where each enemy fell, for the debrief's chart. A patrol over generated Islands whose contract rolls rain flies rain: "
         + "its spec's weather and the sky's laid kind are the contract's, the overlay's rain falls, and the mission flies the rolled kind, "
-        + "which pays its share")]
+        + "which pays its share. A " + DryWeatherWorld + " patrol whose contract rolls rain over a dry mission sky flies it the same way")]
     internal static void CareerWeatherFlown(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
@@ -1499,6 +1502,17 @@ internal static class CareerSuites
             c.Check(session.Spec.World.Weather == BiomeProfile.WeatherKind.Rain && laid?.Kind == BiomeProfile.WeatherKind.Rain && laid.RainLaid && career.Mission.OverlayFlown,
                 $"seed {wet.Seed}'s islands patrol rolls rain and flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, its sky laid with {(laid == null ? "nothing" : BiomeProfile.NameOf(laid.Kind))}{(laid?.RainLaid == true ? " and rain falling" : ", no rain")}, the rolled kind {(career.Mission.OverlayFlown ? "flown" : "not flown")} for its share");
         }, Flying(wet), islands);
+
+        // A chapter job lays its rolled kind over the mission sky it flies, on a dry world.
+        ctx.RequireData(ctx.ChapterGamez(DryWeatherWorld), $"{DryWeatherWorld}'s world");
+        var chapterWet = Enumerable.Range(1, 400).Select(s => Job(JobType.Patrol, (ulong)s, DryWeatherWorld))
+            .First(c => ContractModifiers.Roll(c, CareerWeather.Shipped, CareerTunes.Default).Overlay == BiomeProfile.WeatherKind.Rain);
+        FlySortie(ctx, chapterWet.Seed, (c, session, career, captain) =>
+        {
+            var laid = session.Weather?.Mission;
+            c.Check(session.Spec.World.Weather == BiomeProfile.WeatherKind.Rain && laid?.Kind == BiomeProfile.WeatherKind.Rain && laid.RainLaid && career.Mission.OverlayFlown,
+                $"seed {chapterWet.Seed}'s {DryWeatherWorld} patrol rolls rain over {career.Mission.WeatherMission ?? "the world's own"} sky and flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, its sky laid with {(laid == null ? "nothing" : BiomeProfile.NameOf(laid.Kind))}{(laid?.RainLaid == true ? " and rain falling" : ", no rain")}, the rolled kind {(career.Mission.OverlayFlown ? "flown" : "not flown")} for its share");
+        }, Flying(chapterWet), DryWeatherWorld);
     }
 
     [Suite("career-night-sight",

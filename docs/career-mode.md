@@ -756,7 +756,10 @@ Action from an `InstantActionDef`. The generator works in five steps.
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
    mission's fog, cloud band, wind and precipitation over the world's `IA1`. A chapter world keeps
-   its own day or night (C1B and C5 are night). A contract over a generated world rolls no chapter
+   its own day or night (C1B and C5 are night). Over that mission sky a chapter contract also rolls a
+   weather kind (clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7, the world's `kinds`
+   in the same file); a sky that authors its own precipitation or a nearer fog rolls none, which is
+   every sky of C1C and C2B (rain) and C4 (snow and rain), and the board names both. A contract over a generated world rolls no chapter
    weather and rolls its time of day instead ([Time of day](#time-of-day)). An ambush is one skull's worth
    of planes on top of the budget, waiting above where the flight started; it comes in once half the
    first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
@@ -795,7 +798,8 @@ staging distances. A career air race, the campaign, Instant Action and multiplay
 
 A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
 `StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
-rain or a storm, below the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
+rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below
+the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
 night's, so a stormy night inside the weather notices at 36 %. It follows the kind that flies, rolled or named with
 `--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
 

@@ -220,8 +220,9 @@ public static class CareerCoop
                 Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"));
             // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
-            sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie) };
-            return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
+            string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;
+            sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie, chapter) };
+            return new CareerCoopWord(chapter,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)

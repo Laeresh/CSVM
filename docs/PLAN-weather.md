@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 5. ☐ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
-7. ☐ Chapters take the overlay on their authored weather
+7. ☑ Chapters take the overlay on their authored weather
 18. ☐ Visible lightning bolts
 
 ### Wave B, sound
@@ -109,7 +109,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, career
 
 10. ☑ Biome contracts roll a weather on their seed
-11. ☐ Chapter jobs roll the overlay on top of their mission sky
+11. ☑ Chapter jobs roll the overlay on top of their mission sky
 12. ☑ The board and the briefing name the weather
 13. ☑ Hazard fee shares
 14. ☑ AI sight is cut inside the weather
@@ -463,7 +463,33 @@ flash code. A biome's dome greys its zenith and veils its sun, moon and stars un
 weather is named, or it is a fidelity regression on every chapter. A chapter's painted dome cannot
 change cover; say in the item's landing record what clear looks like there.
 
-## A7 ☐ Chapters take the overlay on their authored weather
+## A7 ☑ Chapters take the overlay on their authored weather
+
+**Landed.** A chapter flies every chapter kind over every zone it authors through `WeatherRig.LoadWeather`, as A1 left it; A7
+settles the five open rules.
+- **`FOG_STATE` events.** `WeatherState.Overlay.Over` (`CSVM/src/Effects/Weather.cs`) lays a kind's fog range and altitude
+  factors and `Clouded` on the fields an event carries, and `WeatherRig.ApplyFogState` applies it before writing, so a mission
+  script that writes fog mid-flight keeps the weather. `Clouded` never moves a colour across either night test, so a written
+  day fog stays day and a night one night. No dust is laid on an event, since no chapter flies a sandstorm.
+- **The whiteout band.** The mission's `CLOUD_COVER` band stays where it was authored; no kind adds a second band or moves it.
+  A chapter with no `CLOUD_COVER` band gets no whiteout under any kind, and its kind's rain falls ungated (A3).
+- **Authored precipitation.** A mission that rains or snows keeps its own block and band under every kind: one field, never
+  two. A storm over it leaves the authored field as it is (no stronger fall); the storm's light, fog, wind and flashes still lay.
+- **The sight ceiling.** `WeatherState.WeatherCeiling` under rain or a storm is the top of `PrecipBand`, the laid band or the
+  mission's own `CLOUD_COVER` band over its own rain or snow, so a wet chapter cuts sight like a wet biome. Where no band stops
+  the fall it is infinite: the rain reaches every height, so every watcher is inside it. `RainCeiling` is unchanged.
+- **Night.** No kind moves a chapter zone between day and night (`ChapterWeatherTests`, below).
+The campaign ignoring `--weather=` and a sandstorm named on a chapter being reported and not flown were already pinned by
+`WeatherOverlayTests` (`Fly("--campaign=probe:3", "--weather=storm")`, `Fly("--chapter=C4", "--weather=sandstorm")`).
+Tests: `CSVM.Tests/ChapterWeatherTests.cs` (`EveryChapterMission_KeepsItsNightAndItsOnePrecipitationField`, one theory per
+chapter kind over every shipped chapter mission's `weather.json` through `CSVM_DATA_ROOT`, checking both night tests per zone,
+the band unmoved, an authored block kept and the ceiling; `AStormOverAMissionsOwnRain_CutsSightToItsBand`;
+`AFogState_TakesTheKindsFactors_AndKeepsDayOrNight`), and the `fog-state` suite's storm case. Docs: the `Effects` and `Session`
+architecture entries, `docs/career-mode.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A chapter map outside the campaign flies clear, medium, heavy, rain or storm when one is
 named, on top of the mission's authored weather, and flies as authored when none is. The campaign
@@ -474,7 +500,7 @@ ignores weather. A sandstorm named on a chapter is reported and not flown.
 whiteout a biome's `CLOUD_LAYER` does not have. Chapter missions already author fog, rain and night
 (`CSVM/data/career_weather.json`: C4 "fog" and "rain, fog"; C1B and C5 are night). The session did
 not read how a chapter's weather is loaded for a scenario or a career job.
-<TODO: read the chapter weather load path and the whiteout band>
+Settled: a chapter's `weather.json` loads through `WeatherRig.LoadWeather` (`SkyStage`'s else branch, or the folder `MissionSpec.WeatherMission` names on a career job), and the whiteout band is `WeatherState.CloudBottom`/`CloudTop`/`CloudThickness` from `CLOUD_COVER`, built in `SetupWhiteoutAndPrecip`.
 Wiring contract (A1): a chapter's weather.json (or a career job's rolled mission's) also loads through
 `WeatherRig.LoadWeather` (`SkyStage`'s else branch), so `--weather=` on a chapter already lays the overlay on every
 authored zone there; `WorldSpec.WeatherKinds` already refuses a sandstorm and the campaign. Still A7's: the whiteout
@@ -497,10 +523,10 @@ its `CLOUD_COVER` band, or ungated where the chapter has none.
 factors multiply the authored fog and light, so rain on a fog mission thickens it. "As authored" is
 the identity and is the default. The campaign's launch path never sets a kind.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
 **Verify.** The ground rules' 8-chapter `--freecam` regression with no weather named, unchanged.
-<TODO: a capture of one overlay on a chapter with two zones>
+Settled: C1 (`ZONE1` below its deck, `ZONE2` above) under authored, heavy, rain and storm by both graphics modes, plus C5 and C4/M05 (see Landed).
 
 **⚠ Traps.** A mission that already rains must not get two precipitation fields. A night chapter
 stays night under every overlay.
@@ -645,7 +671,39 @@ from the unchanged code) and `TheKind_RollsAtTheProfilesWeights_AndNeverAKindThe
 career in progress sees its open contracts gain a weather (decision 20); that is accepted and needs
 no migration.
 
-## C11 ☐ Chapter jobs roll the overlay on top of their mission sky
+## C11 ☑ Chapter jobs roll the overlay on top of their mission sky
+
+**Landed.** `CSVM/data/career_weather.json` is generated: the release tier's `career-weather` suite
+(`CSVM/src/Testing/CareerWeatherSuites.cs`) measures it from the install and writes it with `CareerWeather.Write`. Each world
+now holds `kinds`, the chapter weights (clear 35, authored 20, medium 15, heavy 10, rain 13, storm 7, the same for every world,
+per world because the file is keyed by world); they are no measurement, so `Write` carries the committed ones into the file it
+writes and they are edited in place. The suite also marks `wet`, from the weather files and not the label text, a world whose
+`IA1` authors precipitation and a variant that authors precipitation or a nearer fog than `IA1`'s. **Disproof:** the lead that
+only C4's "fog" and "rain, fog" skies are wet is wrong. C1C's and C2B's `IA1` rain and C4's snows, so every sky of those three
+worlds is wet (their variants' labels say "bright" or "fog" because a label names only what differs from `IA1`), and their
+jobs roll no kind; C1, C1B, C2, C3 and C5 roll one. `CareerWeather.Kinds`, `CareerWeather.Wet` and `WeatherVariant.Wet` read
+them (`CSVM/src/Session/Career/ContractModifiers.cs`).
+`ContractModifiers.Roll` rolls a chapter contract's kind with `OverlayOf(seed, chapter, variant, weather)` on C10's draw 1002,
+which no chapter contract drew before, over the mission sky it rolled (`VariantOf`, the old draws 0 and 1); a wet sky rolls none.
+A chapter air race rolls one over its world's own sky and, being `Unpaid`, pays no share (decision 22); a pilot duel, a mutiny
+and a unique contract roll none. The kind lands on `ContractModifiers.Overlay`, so the board's second label, `OverlayShare` and
+the sight cut follow unchanged. `CareerSorties.SortieOf` and `CareerState.CompleteSortie` now roll on `CareerWeather.Shipped`
+(the committed file, read once; the test assembly binds the repository's copy) instead of `CareerWeather.None`, since the chapter
+kind needs the table. `ContractModifiers.OverlayOf(CareerSortieSpec, chapter)` re-rolls a guest's variant and kind from the
+seed and the word's chapter (`CareerCoop.Read`), so the wire is unchanged. Tests (`CSVM.Tests/CareerWeatherRollTests.cs`):
+`TheChapterWeights_AreIslandsWithAsAuthored_AndOnlyTheWetWorldsSkiesAreMarked`,
+`AChapterJob_RollsItsKind_OverItsMissionSky_AndNoneOverAWetOne` (shares within 2 points over 6000 seeds per world, none over a
+wet sky), `AChapterJobsKind_IsFlownByTheSoloPlayerAndACoopGuest_AndNamedAndPaidOnTheBoard` (sortie and race, host and guest
+specs equal, every chapter kind flown, "; <variant>; storm" on the board and the storm's share paid);
+`CareerTimeRollTests.ChapterContracts_KeepEveryModifier` keeps its hash from before the time roll over 60 seeds of every job on
+every world, hashing the fee without the kind (`m with { Overlay = null }`), which proves the mission sky, night, ambush,
+bonuses, fee and threat unmoved. `LaPushAndManhattan_StayNight_AtTheirFeeAndThreat` reads the night's fee the same way. The
+`career-weather-flown` suite flies a C1 patrol that rolls rain over a dry sky and checks the flown `WorldSpec.Weather`, the
+laid rain and `OverlayFlown`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career job on a chapter map rolls an overlay by its chapter's weights on top of the
 mission sky it already rolls. A mission sky that authors fog or rain rolls none.
@@ -653,7 +711,7 @@ mission sky it already rolls. A mission sky that authors fog or rain rolls none.
 **Evidence (confidence: lead-only).** `CSVM/data/career_weather.json` lists each chapter's mission
 skies with a label ("clear", "bright", "fog", "rain, fog") and a night flag. The session did not
 read the code that rolls among them.
-<TODO: read the chapter weather roll (CareerWeatherSuites and its subject)>
+Settled: `ContractModifiers.Roll` draws the variant on the `"modifiers"` stream (draw 0 at `CareerTunes.WeatherChance`, draw 1 the pick) from `CareerWeather.Variants`; the `career-weather` suite measures the table.
 
 Read from C10: the rolled kind is `ContractModifiers.Overlay`, null on a chapter contract today; `Roll` sets it from
 `OverlayOf` on draw 1002 (`OverlayDraw`), which a chapter roll can reuse. `CareerSortieSpec.Weather` and
@@ -671,13 +729,12 @@ compares it with the flown `WorldSpec.Weather`.
 authored" in light's place: clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7. Mark
 the mission skies that author fog or rain so they roll no overlay. Reuse C10's draw.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a unit test that C4's two wet skies never carry an overlay, and that a chapter
-job's mission sky is unchanged by the new roll>
+**Verify.** Settled: see Landed.
 
 **⚠ Traps.** `career_weather.json` may be generated from the install.
-<TODO: confirm whether the file is hand-edited or written by a script before adding keys>
+Settled: it is generated by the `career-weather` suite (`CareerWeather.Write`), which now keeps the committed weights.
 
 ## C12 ☑ The board and the briefing name the weather
 

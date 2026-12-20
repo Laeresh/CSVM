@@ -162,10 +162,12 @@ public sealed class WeatherState
     public float? RainCeiling => RainLaid && PrecipBand is var (bottom, top) && top > bottom ? top : null;
 
     /// <summary>The top of the weather <see cref="Kind"/> lays, metres, below which AI sight is cut. Rain and a storm stop at
-    /// <see cref="RainCeiling"/>, a sandstorm at its dust layer's top (the highest zone's <c>FogHigh</c>). Null otherwise.</summary>
+    /// the top of <see cref="PrecipBand"/>, the mission's own or the laid one. With no band the fall reaches every height,
+    /// so the ceiling is infinite. A sandstorm stops at its dust layer's top (the highest zone's <c>FogHigh</c>). Null otherwise.</summary>
     public float? WeatherCeiling => Kind switch
     {
-        BiomeProfile.WeatherKind.Rain or BiomeProfile.WeatherKind.Storm => RainCeiling,
+        BiomeProfile.WeatherKind.Rain or BiomeProfile.WeatherKind.Storm when Precip != null =>
+            PrecipBand is var (bottom, top) && top > bottom ? top : float.PositiveInfinity,
         BiomeProfile.WeatherKind.Sandstorm when _zones.Count > 0 => _zones.Values.Max(z => z.FogHigh),
         _ => null,
     };
@@ -768,6 +770,16 @@ public sealed class WeatherState
             }
             return table;
         }
+
+        /// <summary><paramref name="fog"/>, a mission's <c>FOG_STATE</c>, under this kind: the factors
+        /// <see cref="ApplyOverlay"/> lays on a zone, on the fields the event carries. Its colour goes through
+        /// <see cref="Clouded"/>, so a written day fog stays day and a night one night. No dust is laid, since no chapter flies a sandstorm.</summary>
+        public AnimRuntime.FogStateChange Over(AnimRuntime.FogStateChange fog) => IsIdentity ? fog : fog with
+        {
+            Color = fog.Color is { } c ? Clouded(c) : null,
+            Range = fog.Range * FogRange,
+            Altitude = fog.Altitude * FogAltitude,
+        };
 
         /// <summary><paramref name="colour"/> (sRGB) under this kind's cloud: greyed by <see cref="FogGrey"/> toward its own
         /// luminance, then dimmed by <see cref="FogDim"/>. A day colour is dimmed no lower than <see cref="DayFloor"/>,

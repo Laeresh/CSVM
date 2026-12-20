@@ -324,7 +324,7 @@ public static class CareerSorties
     /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky and weather kind the contract rolled.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null)
     {
-        var rolled = ContractModifiers.Roll(contract, CareerWeather.None, tunes ?? CareerTunes.Default);
+        var rolled = ContractModifiers.Roll(contract, CareerWeather.Shipped, tunes ?? CareerTunes.Default);
         return new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
             Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
