@@ -177,11 +177,13 @@ public sealed class GunnerAcquisition
         return null;
     }
 
+    private static float Sq(float x) => x * x;
+
     // Whether this tick keeps the standing target. The decoded hold: a picked target is re-scored
     // every tick and kept while it scores valid. Once the hold runs out the pool is swept whole
     // (docs/org/aiPilot.md). A target written straight onto AiGunner.Target carries no rank
     // snapshot and keeps to the simpler rule that alive is enough. An assigned primary_target is
-    // kept while it is inside the attack radius.
+    // kept while it is inside the attack radius, which the weather cuts as it does the sweep's.
     private bool Holds(AiGunner gunner, in AcquiringShooter shooter, out Vector3 pos, out Vector3 vel,
         out Vector3 fwd)
     {
@@ -192,7 +194,7 @@ public sealed class GunnerAcquisition
         // The assigned target is re-scored every tick in the original (FUN_0041fe10's primary arm),
         // so it stays only inside the attack volume. This is the range the promotion does not read.
         if (gunner.AutoTarget && gunner.IsPrimaryTarget(gunner.Target))
-            return shooter.Position.DistanceSquaredTo(pos) <= attack * attack;
+            return shooter.Position.DistanceSquaredTo(pos) <= Sq(WeatherSight.Range(attack, shooter.Position.Y, pos.Y));
         if (!gunner.AutoTarget || !ReferenceEquals(gunner.TargetRankFor, gunner.Target))
             return true;
         if ((GameClock.Current?.Time ?? 0.0) >= gunner.TargetHoldUntil)
@@ -224,7 +226,7 @@ public sealed class GunnerAcquisition
             if (!c.Live || c.Source is not FlightController fc || ReferenceEquals(fc, _self))
                 continue;
             if (!AimAssist.Hostile(shooter.Team, c.Team)
-                || ownPos.DistanceSquaredTo(c.Position) > attack * attack)
+                || ownPos.DistanceSquaredTo(c.Position) > Sq(WeatherSight.Range(attack, ownPos.Y, c.Position.Y)))
                 continue;
             float bias = AiTargetRanking.ObjectiveBiasFor(
                 fc.IsHumanPiloted ? AiTargetRanking.PlayerRole : BiasNameOf(c.Source, gunner),
@@ -277,7 +279,7 @@ public sealed class GunnerAcquisition
             // FlightController, so the terms that belong to an aeroplane do not apply to it.
             var fc = c.Source as FlightController;
             if (gunner.PrimaryTargetName is { Length: > 0 } wanted
-                && ownPos.DistanceSquaredTo(c.Position) <= attack * attack)
+                && ownPos.DistanceSquaredTo(c.Position) <= Sq(WeatherSight.Range(attack, ownPos.Y, c.Position.Y)))
             {
                 if (primary == null
                     && string.Equals(TargetPool.NameOf(c.Source), wanted, StringComparison.OrdinalIgnoreCase))

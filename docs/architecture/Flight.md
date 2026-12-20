@@ -727,6 +727,9 @@ ordnance gate. `AcquiringShooter` is the shooter's view the host answers once pe
 leaves the pick on `AiGunner.Target`, or drops it for a `Disengaged` gunner, and `RankedSources`/`ScannedStructureCount` expose the last
 sweep. `ReadyGasbagPylon` names the pylon that gate passes. `FlightController` owns one as `Acquisition`. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
+## src/Flight/Ai/WeatherSight.cs
+The launch's weather cut to every AI notice range, a static set once per session by `GameSession` (`CareerDirector.WeatherSightOf` and the sky's `WeatherState.WeatherCeiling`) and cleared at its end. `Range` gives a range its share when the watcher or the target is below the ceiling and the whole range when both are above, two comparisons per check. Its readers are the jet scorer's gate in `AiTargetRanking.Score`, the assigned-target and withdrawal gates of `GunnerAcquisition`, `TurretController`'s detection gate, `ZvzBotObjective`'s pursuer gate and a career leashed plane's default engage test (`Opposition.StepLeashes`; an authored engage range is cut by neither night nor weather). A surface hull's guns keep their radius, as they do at night. Pinned by `WeatherSightTests` and the `career-weather-sight` suite.
+
 ## src/Flight/Ai/ZvzBotObjective.cs
 A Zeppelin vs Zeppelin bot's target, a remake-only rule decided each step and engine-free: an enemy
 shooting at the bot's own hull, then an enemy on its tail inside its attack radius

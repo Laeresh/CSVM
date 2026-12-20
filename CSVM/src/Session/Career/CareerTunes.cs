@@ -400,6 +400,14 @@ public sealed record CareerTunes
     /// (<see cref="CareerDirector.SightOf"/>). The decoded ranges themselves never change.</summary>
     public float NightSight { get; init; } = 0.6f;
 
+    /// <summary>TUNE. The share of its range an AI notices a target at in a career rain, storm or sandstorm. It applies when
+    /// either is inside the weather (<see cref="CareerDirector.WeatherSightOf"/>) and multiplies with <see cref="NightSight"/>.</summary>
+    public float RainSight { get; init; } = 0.8f;
+
+    public float StormSight { get; init; } = 0.6f;
+
+    public float SandstormSight { get; init; } = 0.5f;
+
     /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
     /// Provisional, the user to confirm.</summary>
     public double ContractAmbushChance { get; init; } = 0.20;

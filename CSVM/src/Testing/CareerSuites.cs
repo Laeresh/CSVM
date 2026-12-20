@@ -1503,7 +1503,7 @@ internal static class CareerSuites
 
     [Suite("career-night-sight",
         "a career night shortens every notice range to CareerTunes.NightSight, and nothing else does: an AI off a career night's roster "
-        + "(a strike on generated Appalachia whose contract rolls night, a patrol on C5) takes 1200 m of its airframe's 2000 m attack "
+        + "(a strike on generated Appalachia whose contract rolls night and no rain or storm, a patrol on C5) takes 1200 m of its airframe's 2000 m attack "
         + "range, and one off a day career (C3), a campaign launch and an Instant Action flight on C5 the 2000 m. On the night strike "
         + "every enemy and wingman flies 6000 m of Instant Action's 10000 m and every world gun and flak gun 60 % of its decoded "
         + "DETECTION_RANGE; on the C5 patrol every world gun the same, where an Instant Action flight of C5 keeps the decoded range. "
@@ -1516,7 +1516,7 @@ internal static class CareerSuites
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
         var night = Enumerable.Range(1, 400).Select(s => Job(JobType.Strike, (ulong)s, appalachia) with { Generated = new GeneratedStage("appalachia", 1, false) })
-            .First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night);
+            .First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night && CareerDirector.WeatherSightOf(Flying(c)(cli)) == 1f);
         var c5 = Job(JobType.Patrol, WorldSeed, NightWorld);
         foreach (var (label, spec, sight) in new[]
         {
@@ -1538,6 +1538,34 @@ internal static class CareerSuites
         FlySortie(ctx, c5.Seed, (c, session, career, captain) => NightRanges(c, session, career, 0.6f), Flying(c5), NightWorld);
         WithSession(ctx, SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads", $"--chapter={NightWorld}", "--mission=IA1" }),
             session => GunsSee(ctx, session, 1f, $"an Instant Action flight of {NightWorld}"));
+    }
+
+    [Suite("career-weather-sight",
+        "a career sortie's rain, storm or sandstorm cuts every notice range while the watcher or the target is inside the weather: "
+        + "over generated Islands a strike rolling a stormy night flies its storm under the cloud layer's top, and an enemy pilot's "
+        + "night attack range (6000 m) ranks a target at 36 % of the decoded 10000 m in every case but neither ranks one between that "
+        + "and 6000 m while either is below the ceiling, where both above rank it; every world gun's live gate takes the storm's "
+        + "60 % of its range with either below the ceiling and all of it with both above. Over generated Plains a strike rolling a sandstorm cuts the same way, by half, "
+        + "under its dust layer's top. Each sortie's end clears the cut")]
+    internal static void CareerWeatherSight(TestContext ctx)
+    {
+        string islands = BiomeProfile.Named("islands")!.Chapter, plains = BiomeProfile.Named("plains")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(islands), $"{islands}'s world");
+        ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        Contract Rolling(string biome, string chapter, BiomeProfile.WeatherKind kind, bool night) =>
+            Enumerable.Range(1, 4000).Select(s => Job(JobType.Strike, (ulong)s, chapter) with { Generated = new GeneratedStage(biome, 1, false) })
+                .First(c => ContractModifiers.OverlayOf(c) == kind && (ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night) == night);
+        var tunes = CareerTunes.Default;
+        foreach (var (contract, chapter, kind, night, share) in new[]
+        {
+            (Rolling("islands", islands, BiomeProfile.WeatherKind.Storm, true), islands, BiomeProfile.WeatherKind.Storm, tunes.NightSight, tunes.StormSight),
+            (Rolling("plains", plains, BiomeProfile.WeatherKind.Sandstorm, false), plains, BiomeProfile.WeatherKind.Sandstorm, 1f, tunes.SandstormSight),
+        })
+        {
+            FlySortie(ctx, contract.Seed, (c, session, career, captain) => SeesInsideTheWeather(c, session, career, kind, night, share), Flying(contract), chapter);
+            ctx.Check(WeatherSight.Share == 1f && WeatherSight.Ceiling == null, $"the {BiomeProfile.NameOf(kind)} sortie's end clears the cut (share {WeatherSight.Share:0.##}, ceiling {WeatherSight.Ceiling})");
+        }
     }
 
     [Suite("career-zeppelin-assault",
@@ -5848,6 +5876,44 @@ internal static class CareerSuites
         string wrong = string.Join(", ", off.Select(g => g.Def.Title));
         ctx.Note($"{label}: {guns.Count} world guns at {seen}");
         ctx.Check(guns.Count > 0 && off.Count == 0, $"{label}: {guns.Count} world guns, each at {sight * 100f:0} % of its decoded range ({seen}; off: {wrong})");
+    }
+
+    // The four placements about the ceiling, for an enemy pilot through the live ranking and for every world gun through its live gate.
+    private static void SeesInsideTheWeather(TestContext ctx, GameSession session, CareerDirector career, BiomeProfile.WeatherKind kind, float night, float share)
+    {
+        var laid = session.Weather?.Mission;
+        string name = BiomeProfile.NameOf(kind);
+        ctx.Check(session.Spec.World.Weather == kind && laid?.Kind == kind && career.Sight == night && WeatherSight.Share == share
+            && laid.WeatherCeiling is { } top && WeatherSight.Ceiling == top && top > 0f,
+            $"the {name} sortie flies {BiomeProfile.NameOf(session.Spec.World.Weather)}, night share {career.Sight:0.##}, cut {WeatherSight.Share:0.##} under {WeatherSight.Ceiling:0} m (its sky's {laid?.WeatherCeiling:0})");
+        if (WeatherSight.Ceiling is not { } ceiling || career.Opposition.Enemies.Select(e => e.Aircraft.Pilot?.Machine).FirstOrDefault(m => m != null) is not { } machine)
+        {
+            ctx.Check(false, $"the {name} sortie has a ceiling and an enemy pilot");
+            return;
+        }
+
+        float attack = machine.AttackRange, below = ceiling - 200f, above = ceiling + 200f;
+        ctx.Check(attack == InstantActionRuntime.ActorVolumeRadiusM * night, $"the {name} sortie's enemy attacks at {attack:0} m");
+        bool Ranks(float watcherY, float targetY, float d)
+        {
+            float flat = MathF.Sqrt((d * d) - ((targetY - watcherY) * (targetY - watcherY)));
+            var target = new RankedTargetCandidate { Position = new Vector3(flat, targetY, 0f) };
+            return AiTargetRanking.Score(new Vector3(0f, watcherY, 0f), Vector3.Forward, attack, AiScorer.Jet, target).Rank < AiTargetRanking.NotRanked;
+        }
+
+        float between = attack * (1f + share) / 2f, inside = attack * share * 0.95f;
+        var cases = new[] { (below, below), (below, above), (above, below), (above, above) };
+        string seen = string.Join(", ", cases.Select(p => $"{p.Item1:0}/{p.Item2:0} m: {(Ranks(p.Item1, p.Item2, between) ? "ranks" : "not")}"));
+        ctx.Note($"{name}: attack {attack:0} m, a target {between:0} m off, {seen}");
+        ctx.Check(!Ranks(below, below, between) && !Ranks(below, above, between) && !Ranks(above, below, between) && Ranks(above, above, between)
+            && cases.All(p => Ranks(p.Item1, p.Item2, inside)),
+            $"{name}: an enemy pilot ranks a target {between:0} m off only with both above {ceiling:0} m ({seen}), and one {inside:0} m off in all four");
+
+        var guns = session.Emplacements;
+        var off = guns.Where(g => g.Def.DetectionRange > 0f && !(WeatherSight.Range(g.Def.DetectionRange, below, above) == g.Def.DetectionRange * share
+            && WeatherSight.Range(g.Def.DetectionRange, above, below) == g.Def.DetectionRange * share
+            && WeatherSight.Range(g.Def.DetectionRange, above, above) == g.Def.DetectionRange)).ToList();
+        ctx.Check(guns.Count > 0 && off.Count == 0, $"{name}: every one of {guns.Count} world guns sees {share * 100f:0} % of its {night * 100f:0} % range with either below the ceiling, all of it above (off: {string.Join(", ", off.Select(g => g.Def.Title))})");
     }
 
     // The freed wingmen and the enemies take one another as targets and fire, and a quit ends the night cleanly.

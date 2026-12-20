@@ -1,0 +1,108 @@
+using System;
+using System.IO;
+using System.Linq;
+using CSVM.Effects;
+using CSVM.Flight.Ai;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Session.World;
+using CSVM.Spec;
+using Xunit;
+using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
+
+namespace CSVM.Tests;
+
+/// <summary>A career rain, storm or sandstorm cuts every AI notice range to its tune while the watcher or the target is below
+/// the weather's ceiling. The cut multiplies with night's. Cloud covers, no weather and every launch outside the career cut nothing.</summary>
+[Trait("Tier", "Quick")]
+public class WeatherSightTests
+{
+    /// <summary>The four cases about a 2500 m ceiling: either below cuts, both above keep the range exactly.</summary>
+    [Fact]
+    public void EitherInsideCuts_BothAboveKeepTheRange()
+    {
+        Assert.Equal(1600f, WeatherSight.Cut(2000f, 500f, 800f, 0.8f, 2500f));
+        Assert.Equal(1600f, WeatherSight.Cut(2000f, 500f, 3000f, 0.8f, 2500f));
+        Assert.Equal(1600f, WeatherSight.Cut(2000f, 3000f, 500f, 0.8f, 2500f));
+        Assert.Equal(2000f, WeatherSight.Cut(2000f, 3000f, 2600f, 0.8f, 2500f));
+        Assert.Equal(2000f, WeatherSight.Cut(2000f, 500f, 500f, 1f, 2500f));
+        Assert.Equal(2000f, WeatherSight.Cut(2000f, 500f, 500f, 0.5f, null));
+    }
+
+    /// <summary>A stormy night inside the weather notices at 36 % of the decoded range: night's share is in the range already.</summary>
+    [Fact]
+    public void AStormyNight_SeesTheProduct()
+    {
+        var tunes = CareerTunes.Default;
+        Assert.Equal(10000f * 0.36f, WeatherSight.Cut(10000f * tunes.NightSight, 100f, 100f, tunes.StormSight, 2700f), 1e-2f);
+    }
+
+    /// <summary>Rain, storm and sandstorm take their tunes in a career sortie, rolled or named with the flag; every other kind cuts nothing.</summary>
+    [Fact]
+    public void EachKindTakesItsTune_InTheCareer()
+    {
+        Assert.Equal((0.8f, 0.6f, 0.5f), (CareerTunes.Default.RainSight, CareerTunes.Default.StormSight, CareerTunes.Default.SandstormSight));
+        foreach (var (biome, kind, share) in new[]
+        {
+            ("appalachia", Kind.Rain, 0.8f), ("islands", Kind.Storm, 0.6f), ("plains", Kind.Sandstorm, 0.5f), ("desert", Kind.Sandstorm, 0.5f),
+            ("appalachia", Kind.Clear, 1f), ("islands", Kind.Light, 1f), ("plains", Kind.Medium, 1f), ("desert", Kind.Heavy, 1f),
+        })
+        {
+            var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}");
+            Assert.Equal(kind, spec.World.Weather);
+            Assert.Equal(share, CareerDirector.WeatherSightOf(spec));
+        }
+
+        var rolled = Enumerable.Range(1, 400).Select(s => Contract("islands", (ulong)s)).First(c => ContractModifiers.OverlayOf(c) == Kind.Storm);
+        Assert.Equal(0.6f, CareerDirector.WeatherSightOf(SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(rolled), CareerSorties.SortieOf(rolled, 1), new[] { "player_bhawk" })));
+    }
+
+    /// <summary>Night's share applies in a career sortie but a race, so the weather's does too: a free flight, Instant Action and a race cut nothing.</summary>
+    [Fact]
+    public void OutsideTheCareer_NoKindCuts()
+    {
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--weather=storm" })));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--weather=sandstorm" })));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--chapter=C4", "--mission=IA1", "--weather=storm" })));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(Career("islands", "--weather=storm").WithCareerRace(true)));
+    }
+
+    /// <summary>The ceiling is the rain's top under rain and a storm, the dust layer's top under a sandstorm, and none under a cover.</summary>
+    [Fact]
+    public void TheCeilingFollowsTheKind()
+    {
+        var table = WeatherState.Overlay.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "weather_kinds.json")));
+        foreach (var kind in new[] { Kind.Clear, Kind.Light, Kind.Medium, Kind.Heavy })
+        {
+            var cover = Sky("islands");
+            cover.ApplyOverlay(kind, table[kind], null);
+            Assert.Null(cover.WeatherCeiling);
+        }
+
+        Assert.Null(Sky("islands").WeatherCeiling);
+        foreach (var kind in new[] { Kind.Rain, Kind.Storm })
+        {
+            var wet = Sky("islands");
+            wet.ApplyOverlay(kind, table[kind], null);
+            Assert.Equal(wet.RainCeiling, wet.WeatherCeiling);
+            Assert.Equal(wet.CloudLayer!.Value.Top, wet.WeatherCeiling);
+        }
+
+        var before = Sky("plains");
+        var dust = Sky("plains");
+        dust.ApplyOverlay(Kind.Sandstorm, table[Kind.Sandstorm], null);
+        Assert.Equal(before.ZoneNames.Max(z => before.Zone(z).FogHigh) * table[Kind.Sandstorm].FogAltitude, dust.WeatherCeiling!.Value, 1e-3f);
+        Assert.True(dust.WeatherCeiling > 0f);
+    }
+
+    private static WeatherState Sky(string biome) => WeatherState.Load(BiomeSky.Weather(biome, "day"))!;
+
+    private static Contract Contract(string biome, ulong seed) =>
+        new(1, JobType.Patrol, EmployerKind.Broker, 3, 2000, 1, 5, seed, BiomeProfile.Named(biome)!.Chapter, Generated: new GeneratedStage(biome, 1, false));
+
+    private static SessionSpec Career(string biome, params string[] cli)
+    {
+        var contract = Contract(biome, 17UL);
+        return SessionSpec.FromCareer(SessionSpec.Parse(cli), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 1), new[] { "player_bhawk" });
+    }
+}

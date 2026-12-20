@@ -793,6 +793,12 @@ noticing a target stay as they are: activation and return ranges, the escort, co
 net's wake distance and leash, the zeppelin broadside's firing range, a smuggling run's ceiling and the career's
 staging distances. A career air race, the campaign, Instant Action and multiplayer keep the original's ranges.
 
+A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
+`StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
+rain or a storm, below the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
+night's, so a stormy night inside the weather notices at 36 %. It follows the kind that flies, rolled or named with
+`--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
+
 ### Added ground targets
 
 A generated sortie may place **new objects into the original's worlds**: depots, fuel tanks, flak

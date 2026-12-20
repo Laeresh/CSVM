@@ -158,6 +158,15 @@ public sealed class WeatherState
     /// or the sky names no band to stop it.</summary>
     public float? RainCeiling => RainLaid && PrecipBand is var (bottom, top) && top > bottom ? top : null;
 
+    /// <summary>The top of the weather <see cref="Kind"/> lays, metres, below which AI sight is cut. Rain and a storm stop at
+    /// <see cref="RainCeiling"/>, a sandstorm at its dust layer's top (the highest zone's <c>FogHigh</c>). Null otherwise.</summary>
+    public float? WeatherCeiling => Kind switch
+    {
+        BiomeProfile.WeatherKind.Rain or BiomeProfile.WeatherKind.Storm => RainCeiling,
+        BiomeProfile.WeatherKind.Sandstorm when _zones.Count > 0 => _zones.Values.Max(z => z.FogHigh),
+        _ => null,
+    };
+
     /// <summary>The weather kind laid over this sky by <see cref="ApplyOverlay"/>, <see cref="BiomeProfile.WeatherKind.Authored"/> until one is.</summary>
     public BiomeProfile.WeatherKind Kind { get; private set; }
 

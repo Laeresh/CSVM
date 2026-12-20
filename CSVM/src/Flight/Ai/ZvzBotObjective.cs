@@ -71,7 +71,8 @@ public static class ZvzBotObjective
 
         foreach (var enemy in enemies)
         {
-            Closer(position.DistanceSquaredTo(enemy.Position) <= attackRange * attackRange
+            float reach = WeatherSight.Range(attackRange, position.Y, enemy.Position.Y);
+            Closer(position.DistanceSquaredTo(enemy.Position) <= reach * reach
                 && AiModeMachine.IsPursuedBy(nose, position, enemy.Position, enemy.Velocity), enemy.Source, enemy.Position);
         }
 

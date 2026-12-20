@@ -110,7 +110,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☐ Chapter jobs roll the overlay on top of their mission sky
 12. ☑ The board and the briefing name the weather
 13. ☑ Hazard fee shares
-14. ☐ AI sight is cut inside the weather
+14. ☑ AI sight is cut inside the weather
 
 ### Wave D, authoring and close
 
@@ -379,6 +379,9 @@ Wiring contract (A1): the dust layer is already on every zone after `LoadWeather
 `FogLow`/`FogHigh` x`fog_altitude` (the layer's top, C14's ceiling, is the zone's `FogHigh`), sun x`sun` tinted by
 `sun_tint`, and a day zone's fog colour the profile's `sky.dust_colour`. Grit is `WeatherState.Overlaid.Grit`.
 
+Read from C14: AI sight under a sandstorm is cut below `WeatherState.WeatherCeiling`, which is the highest zone's
+`FogHigh` after the overlay; A5 owns that value and changes it there if the dust layer's top is another height.
+
 **Approach.** The sandstorm record sets a short fog range, a low fog altitude band, the biome's dust
 colour, a dimmed and warmed sun, a strong `WIND`, and a grit block for the precipitation field. The
 dust colour is the one value set per biome, in its profile. No new renderer.
@@ -430,6 +433,10 @@ Wiring contract (A1): a chapter's weather.json (or a career job's rolled mission
 `WeatherRig.LoadWeather` (`SkyStage`'s else branch), so `--weather=` on a chapter already lays the overlay on every
 authored zone there; `WorldSpec.WeatherKinds` already refuses a sandstorm and the campaign. Still A7's: the whiteout
 band, `FOG_STATE` events writing fog over the overlay, and a mission that already rains.
+
+Read from C14: a chapter overlay cuts AI sight only on a career sortie and only where `WeatherState.WeatherCeiling` is
+not null, so rain or a storm over a mission authoring its own precipitation (`RainLaid` false) cuts nothing; A7
+decides whether that ceiling should be the authored `CLOUD_COVER` band's top.
 
 Read from A3: an overlay with rain on a mission that authors its own precipitation keeps the authored block and
 band (`RainLaid` false), so no second field is built; a dry chapter under rain gets the synthesised block gated by
@@ -685,7 +692,31 @@ and `ASortieFlyingTheRolledStorm_IsPaidTheBoardsFee`.
 once for a chapter variant or a rolled night (`ContractModifiers.Fee`, `CareerState.CompleteSortie`), and the overlay's
 share is a separate term, so a chapter job's "rain, fog" sky and an overlay cannot pay one share twice.
 
-## C14 ☐ AI sight is cut inside the weather
+## C14 ☑ AI sight is cut inside the weather
+
+**Landed.** `CareerTunes.RainSight` 0.8, `StormSight` 0.6 and `SandstormSight` 0.5 (`CSVM/src/Session/Career/CareerTunes.cs`)
+are TUNE. `CareerDirector.WeatherSightOf` gives the share for the kind that flies (`spec.World.Weather`, so a
+`--weather=` over a contract cuts as a rolled kind does), on the sorties `SightOf` gives night's: a career sortie that is
+not an air race. A cloud cover, no weather, a free flight with `--weather=`, Instant Action, the campaign and
+multiplayer get 1. The one named ceiling is `WeatherState.WeatherCeiling` (`CSVM/src/Effects/Weather.cs`): `RainCeiling`
+under rain and storm, the highest zone's `FogHigh` after the overlay under a sandstorm, null otherwise. Night's share is
+baked into the stored ranges once, so the weather's, which depends on where each plane flies, is a launch-scoped static,
+`CSVM/src/Flight/Ai/WeatherSight.cs`, set in `GameSession.BuildFlightRigs` beside `ScaleDetection` and cleared at the
+session's exit. `WeatherSight.Range` cuts a range when the watcher or the target is below the ceiling and leaves it
+exact when both are above. Its readers: the jet scorer's gate in `AiTargetRanking.Score`, `GunnerAcquisition`'s
+assigned-target and withdrawal gates, `TurretController.AcquireTarget` and `OfferPass`, `ZvzBotObjective.Pick`'s pursuer
+gate, and `Opposition.StepLeashes` for a default engage range (an authored one is cut by neither). A surface hull's guns
+(`SurfaceGunner`, the `Other` scorer) keep their radius, as at night. Both sides' AI are cut; the player's view is not.
+The share multiplies with night's, since night's is already in the range handed in (a stormy night inside: 0.36). No
+distance sleep or skip was added; the test is two comparisons. Tests: `CSVM.Tests/WeatherSightTests.cs`, the
+`career-weather-sight` suite (`CSVM/src/Testing/CareerSuites.cs`); `career-night-sight` now picks a night strike that
+rolls no rain or storm, since its first night strike rolls a storm and its wingmen then fire nothing in the suite's
+60 s. Docs: `docs/career-mode.md`, the `Flight`, `Session`
+and `Effects` architecture entries.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A pilot, turret or flak gun notices a target at 80 % of its range in rain, 60 % in a storm
 and 50 % in a sandstorm, when the watcher or the target is inside the weather. Above it both see at
@@ -693,8 +724,11 @@ full range. The share multiplies with night's.
 
 **Evidence (confidence: lead-only).** `CareerTunes.NightSight` is 0.6, "the share of its range a
 pilot, turret or flak gun of either side notices a target at on a career night" (`CareerTunes.cs`
-lines 391 to 393). The session did not read where it is applied.
-<TODO: read every reader of NightSight and name the notice check the share enters>
+lines 391 to 393). Settled: night's share is applied once, sortie-wide, to the stored ranges (`TurretDefs.ScaleDetection` in
+`GameSession.BuildFlightRigs`, the pilots' `AiModeMachine.AttackRange` through `FlightRosterPolicy.Sight` and
+`InstantActionRuntime.ApplyActorVolumes`, and a leashed plane's default engage range, `Opposition.EngageOf`). The checks
+that read those ranges are `AiTargetRanking.Score`, `GunnerAcquisition`'s three direct gates, `TurretController`'s two
+detection gates, `ZvzBotObjective`'s pursuer gate and `Opposition.StepLeashes`.
 
 Read from A3: the rain and storm ceiling is `WeatherState.RainCeiling` (the biome's `CLOUD_LAYER` top, islands
 2500 m, appalachia 2700 m), null when no overlay rain falls.
@@ -703,15 +737,14 @@ Read from A3: the rain and storm ceiling is `WeatherState.RainCeiling` (the biom
 when the watcher's or the target's altitude is below the weather's ceiling: the dust layer's top for
 a sandstorm, the cloud layer's top for rain and storm.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: a suite with a watcher and a target placed below and above the ceiling, asserting
-the notice range in each of the four cases>
+**Verify.** `WeatherSightTests` and the `career-weather-sight` suite (see Landed).
 
 **⚠ Traps.** Night's share is sortie-wide and weather's is by altitude, so the two cannot share one
 precomputed factor. Whether the cut applies outside the career (a scenario or a flag launch) follows
-whatever night's does today.
-<TODO: confirm night's sight share outside the career and match it>
+whatever night's does today. Settled: night's applies on a career sortie only (`spec.World.Career`, not a career air
+race), a career-launched scenario and a co-op guest's career spec included; the weather's applies on exactly those.
 
 # Wave D, authoring and close
 
@@ -744,6 +777,10 @@ sent.
 **Evidence (confidence: lead-only).** The decision rests on the guest deriving the weather from the
 contract seed or the scenario it already receives. The session did not read the co-op launch path.
 <TODO: read how a guest builds its spec, and whether a host's --weather= override reaches it>
+
+Read from C14: the guest computes the same cut, since `CareerDirector.WeatherSightOf` reads its spec's
+`World.Career` and `World.Weather` and the ceiling comes from its own laid sky; a host's `--weather=` override does not
+reach it, so there host and guest cut differently until D16 sends the kind.
 
 Read from C10: the guest builds its spec from `CareerCoop.Read`, which receives the rolled sky's name (`sky` key) but not
 the kind; it rolls the kind again from the seed and stage (`ContractModifiers.OverlayOf(CareerSortieSpec)`), so nothing new

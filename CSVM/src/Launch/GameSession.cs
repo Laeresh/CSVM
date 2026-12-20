@@ -1125,6 +1125,7 @@ public partial class GameSession : Node3D
             // A static pointer, not a child: null it so a node outliving this teardown falls back
             // to its raw frame delta. The menu relaunch is a frame later, so the two never race.
             GameClock.Current = null;
+            WeatherSight.Clear();
             // Beside the clock, and for the same reason: a static book of this world's nodes would
             // otherwise be the next session's starting membership.
             RenderPoses.Clear();
@@ -2427,6 +2428,14 @@ public partial class GameSession : Node3D
         var shakeDefs = ShakeDefs.Load(state.Zrdr);
         // The ai.zrd turret table. A missing/broken file costs the gunners, not the session.
         TurretDefs? turretDefs = null;
+        // The weather's cut, unlike night's, depends on where each watcher and target fly, so every notice check reads it live.
+        float weatherSight = CareerDirector.WeatherSightOf(_spec);
+        WeatherSight.Set(weatherSight, Weather?.Mission?.WeatherCeiling);
+        if (weatherSight != 1f && WeatherSight.Ceiling is { } ceiling)
+        {
+            Log.Info("core", $"career: {BiomeProfile.NameOf(_spec.World.Weather)}, every pilot, turret and flak gun under {ceiling:0} m or watching one there notices at {weatherSight * 100f:0} % of its range");
+        }
+
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);

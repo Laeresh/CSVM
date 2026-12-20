@@ -664,6 +664,25 @@ public sealed class CareerDirector
         return night ? TunesOf(spec).NightSight : 1f;
     }
 
+    /// <summary>The share of their ranges <paramref name="spec"/>'s AI notice a target at inside the weather it flies, wherever
+    /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.</summary>
+    internal static float WeatherSightOf(SessionSpec spec)
+    {
+        if (!spec.World.Career || spec.World.CareerRace != null)
+        {
+            return 1f;
+        }
+
+        var tunes = TunesOf(spec);
+        return spec.World.Weather switch
+        {
+            BiomeProfile.WeatherKind.Rain => tunes.RainSight,
+            BiomeProfile.WeatherKind.Storm => tunes.StormSight,
+            BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormSight,
+            _ => 1f,
+        };
+    }
+
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
     /// Every hull turns no faster than <see cref="CareerTunes.HullTurnRate"/>.</summary>
