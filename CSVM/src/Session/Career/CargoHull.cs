@@ -187,6 +187,19 @@ internal static class CargoHull
         return (crane, deck, crane == "stern" && tail == "fins_long" ? "fins_swept" : tail);
     }
 
+    /// <summary>The lowest fin tip of the tail <paramref name="hull"/> wears, in its frame: of its drawn meshes and of its
+    /// collision hulls apart. Null where it shows no tail.</summary>
+    internal static (float Drawn, float Solid)? FinFloor(Node3D hull)
+    {
+        if (Tails.Append("fins_h").Select(t => hull.FindChild(t, recursive: false, owned: false)).OfType<Node3D>().FirstOrDefault(t => t.Visible) is not { } tail)
+            return null;
+        var inHull = hull.GlobalTransform.AffineInverse();
+        var meshes = tail.FindChildren("*", nameof(MeshInstance3D), true, false).Append(tail).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
+        float Floor(bool solid) => meshes.Where(m => m.GetParent().Name.ToString().StartsWith("pm_collision_", StringComparison.Ordinal) == solid)
+            .Select(m => (inHull * m.GlobalTransform * m.Mesh.GetAabb()).Position.Y).DefaultIfEmpty(float.MaxValue).Min();
+        return (Floor(false), Floor(true));
+    }
+
     /// <summary>The mask and paint job <paramref name="cls"/>'s hull <paramref name="node"/> wears under <paramref name="owner"/>.
     /// That is the owner's kind's job named <paramref name="paint"/>, else the first listing the owner among its owners.
     /// Else it is drawn from the owner's id and the node, the same on every peer and after a load; unseeded, the kind's first.</summary>

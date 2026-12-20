@@ -36,6 +36,9 @@ public sealed class ZeppelinHooks
     // How far a plane let go off a hook falls before it flies on, under the open bay doors. TUNE.
     private const float DropM = 6f;
 
+    // How far under a fin tip the top of a plane let go passes. A remake-only value.
+    private const float FinClearM = 2f;
+
     // Sim seconds a hook takes to reel a plane from where it hooked on to where it hangs. TUNE.
     private const float ReelSeconds = 1.2f;
 
@@ -110,6 +113,10 @@ public sealed class ZeppelinHooks
         float g = PhysicsConstants.NomGravity;
         return (from + (leave * (t * share * share / 3f)) + (Vector3.Down * (0.5f * g * t * t)), (leave * share * share) + (Vector3.Down * (g * t)));
     }
+
+    /// <summary>How far under a hook point a plane is let go: <paramref name="least"/>, or deeper to pass under a fin tip.
+    /// The tip hangs <paramref name="tipUnder"/> under the hook point; the plane's top stands <paramref name="planeTop"/> over its origin.</summary>
+    public static float ReleaseDepth(float least, float tipUnder, float planeTop) => Mathf.Max(least, tipUnder + planeTop + FinClearM);
 
     /// <summary>The frame <paramref name="hook"/>'s hook-on volume (<see cref="CSVM.Session.Career.Boarding.Approach"/>) and
     /// its approach hang in, from where its hook point stands deployed.</summary>
