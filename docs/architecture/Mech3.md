@@ -374,8 +374,8 @@ It refuses a git working tree, since the files hold original texels. `LeftOut` n
 ## src/Mech3/PaintOutside.cs
 One copy of a skin's layers in a folder, for another paint program. `Write` makes it, `Look` finds and compares what was saved since,
 and `Answer` says whether the job took it. It polls times and sizes, since a watcher misses a save that replaces the file. A
-file that does not read yet is tried again for `Patience`. ⚠ It never writes a file again: the other program would not see that, and
-its next save would undo it. `Delete` and `Sweep` remove the files. Rules:
+file that does not read yet is tried again until it has been unreadable and unchanged for `Patience`. ⚠ It never writes a file
+again: the other program would not see that, and its next save would undo it. `Delete` and `Sweep` remove the files. Rules:
 [../formats/paint-jobs.md](../formats/paint-jobs.md), "Layers edited in another program". Tests: `CSVM.Tests/PaintOutsideTests.cs`.
 
 ## src/Mech3/PaintCoat.cs
