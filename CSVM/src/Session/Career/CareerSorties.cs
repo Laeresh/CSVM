@@ -328,8 +328,13 @@ public static class CareerSorties
         return new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
             Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
-            Sky: rolled.Sky?.Name, Weather: rolled.Overlay is { } kind ? BiomeProfile.NameOf(kind) : null);
+            Sky: rolled.Sky?.Name, Weather: (rolled.Overlay ?? ScenarioWeather(contract.Scenario, contract.ScenarioHash)) is { } kind ? BiomeProfile.NameOf(kind) : null);
     }
+
+    /// <summary>The weather a board scenario's file names, null for its map's default or no scenario. A scenario contract rolls
+    /// none, so this is its only kind. A co-op guest reads it from its own copy of the file, as it reads the mission.</summary>
+    public static BiomeProfile.WeatherKind? ScenarioWeather(string? id, string? hash) =>
+        UniqueContracts.ScenarioOf(id, hash) is { } scenario ? Scenario.WeatherOn(scenario.Map, scenario.Weather) : null;
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After

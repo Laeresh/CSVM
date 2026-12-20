@@ -116,8 +116,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, authoring and close
 
-15. ☐ The scenario editor's weather field
-16. ☐ A co-op guest flies the host's weather
+15. ☑ The scenario editor's weather field
+16. ☑ A co-op guest flies the host's weather
 17. ☐ Look round and player documentation
 
 ## Dependency and parallelism notes
@@ -831,7 +831,34 @@ race), a career-launched scenario and a co-op guest's career spec included; the 
 
 # Wave D, authoring and close
 
-## D15 ☐ The scenario editor's weather field
+## D15 ☑ The scenario editor's weather field
+
+**Landed.** `Scenario.Weather` (`CSVM/src/Session/Career/Scenario.cs`) is a nullable `BiomeProfile.WeatherKind` beside
+`Time`, null meaning the map's default. The file holds it as `world.weather`, the kind's lower-case name, written only
+when it is not the map's default (`DefaultWeather`: `light` on a biome, `authored` on a chapter), so a file without it,
+which is every file saved before the field, reads with none and writes back byte for byte. `WeatherKinds(map)` is what a
+map offers (a biome's profile kinds, none for a biome with no sky of its own, a chapter's `BiomeProfile.ChapterKinds`),
+and `WeatherOn(map, kind)` normalises a kind to a map: null for the default or a kind the map lacks. The reader refuses a
+word that is no kind (`world.weather: unknown weather "fog"`) and a kind the map does not offer
+(`world.weather: plains has no rain weather`), as it refuses a bad time or a time on a chapter; the default named outright
+reads as none. The editor (`ScenarioEditorScreen.cs`) has a Weather row under Time, an option list of the map's kinds
+with the saved one picked, live on a chapter as on a biome, named by the board's words from `career_contracts.weather_*`
+(clear, cloudy, overcast, rain, storm, sandstorm) and the editor's own "light cloud" and "as authored" (the editor's text
+is English in code, as its neighbours are). A map change runs the weather through `WeatherOn`, so a kind the new map lists
+stays and any other goes back to its default. A refusal on `world.weather` is headed Weather. A flown scenario reaches
+`WorldSpec.Weather` through `CareerSortieSpec.Weather`: a test flight from `ScenarioTestFlight.SpecOf`, a board scenario
+from `CareerSorties.SortieOf` through the new `CareerSorties.ScenarioWeather` (the library's file by id and hash,
+`UniqueContracts.ScenarioOf(string?, string?)`). Precedence: `--weather=` first, then the sortie's kind, then the
+default. The sortie's kind is either a contract's roll or a scenario's field, never both, since a scenario contract rolls
+no `Overlay`; so a board scenario's weather names nothing on the board and pays no hazard share, and the AI sight cut
+applies as on any career sortie. Docs: `docs/guides/scenario-editor.md`, `docs/formats/scenarios.md`, the
+`Scenario.cs`, `ScenarioTestFlight.cs` and `ScenarioEditorScreen.cs` entries. Tests: `CSVM.Tests/ScenarioTests.cs`,
+`ScenarioTestFlightTests.cs`, the `scenario-editor-weather-row` suite (`CSVM/src/Testing/ScenarioEditorSuites.cs`).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
 
 **Goal.** A scenario saves a weather, the editor offers the kinds its map lists, and a scenario
 saved before the field existed loads and flies as before.
@@ -845,21 +872,41 @@ default, read as optional). The editor offers the time on a biome and forces `Da
 optional. The editor lists the map's kinds: a biome's from its profile, a chapter's fixed set with
 "as authored" first. Unlike the time field, the weather field is live on a chapter.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
 **Verify.** <TODO: a scenario round-trip test with and without the field, and an old scenario file
 loading unchanged>
 
 **⚠ Traps.** Changing the map in the editor must reset a weather the new map does not list.
 
-## D16 ☐ A co-op guest flies the host's weather
+## D16 ☑ A co-op guest flies the host's weather
+
+**Landed.** How a guest builds its spec, by path. (a) A career contract: `CareerCoop.Read` rebuilds the sortie from the
+word and rolls the kind again from the seed and stage (`ContractModifiers.OverlayOf(CareerSortieSpec)`), as C10 left it;
+`GuestSpec` stages it through `FromCareerGuest`, or `WithCareerRace` for a race. The guest flies the host's kind.
+(b) A career-launched (board) scenario: the word carries the scenario's id and file hash (`scenario`, `scenarioHash`), never
+its text, and the guest flies the mission from its own library's copy (`UniqueContracts.ScenarioOf`). `OverlayOf` now reads
+the weather from that same copy (`CareerSorties.ScenarioWeather`), so the guest flies the host's kind with no wire change,
+the precondition being the one the mission already has: the guest holds the same file. A scenario test flight
+(`ScenarioText`) is not sent in the word, so it carries no scenario to a guest at all. (c) Every other co-op launch: a
+Legends act and the campaign co-op fly the campaign, which takes no weather (`WorldSpec.WeatherKinds` is empty), and
+multiplayer and free flight have no weather choice (decision 2). No other co-op path carries a sky. Host flag overrides:
+`--sky=` does not reach a guest, so `--weather=` is left alone too, and under a host's `--weather=` host and guest fly
+different kinds; `docs/cli.md`'s `--weather=` bullet says so. The AI sight cut follows the flown kind:
+`CareerDirector.WeatherSightOf` reads only the spec's `World.Career`, `CareerRace` and `World.Weather`, and the test
+asserts host and guest specs of a storm scenario give the same share. No wire change.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
 
 **Goal.** In a co-op career sortie or scenario the guest sees the host's weather, with nothing new
 sent.
 
 **Evidence (confidence: lead-only).** The decision rests on the guest deriving the weather from the
 contract seed or the scenario it already receives. The session did not read the co-op launch path.
-<TODO: read how a guest builds its spec, and whether a host's --weather= override reaches it>
+Settled, see Landed.
 
 Read from C14: the guest computes the same cut, since `CareerDirector.WeatherSightOf` reads its spec's
 `World.Career` and `World.Weather` and the ceiling comes from its own laid sky; a host's `--weather=` override does not
@@ -873,9 +920,11 @@ weather needs its own path to the guest.
 **Approach.** Confirm the derivation and add a test. If a host's flag override does not reach the
 guest, send the kind the way the overridden sky is sent, or report that it is not.
 
-**Model recommendation.** <TODO: not settled in the session>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO: the co-op suite asserting host and guest specs carry the same kind>
+**Verify.** `ScenarioContractsTests.ABoardScenariosTime_IsNamedAndFlown_BySoloAndGuest_AndPaysNoNightShare` (a board
+scenario's storm, solo and guest, with the same sight share) and `CareerWeatherRollTests` (a contract's rolled kind, solo
+and guest, sortie and race).
 
 **⚠ Traps.** The flash timer of A4 is per machine unless seeded from shared state; decide whether
 guests must see the same flashes.

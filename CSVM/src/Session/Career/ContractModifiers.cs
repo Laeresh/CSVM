@@ -244,9 +244,11 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     }
 
     /// <summary>The weather kind a co-op guest's <paramref name="sortie"/> flies, by name, derived from the seed and the world
-    /// it is sent, as the host's <see cref="Roll"/> rolls it. Only a sortie or race with a rolled sky rolls one.</summary>
+    /// it is sent, as the host's <see cref="Roll"/> rolls it. Only a sortie or race with a rolled sky rolls one. A board scenario
+    /// flies its file's (<see cref="CareerSorties.ScenarioWeather"/>).</summary>
     public static string? OverlayOf(Spec.CareerSortieSpec sortie) =>
-        sortie.Sky != null && sortie.Preset == null && sortie.Scenario == null && sortie.ScenarioText == null
+        CareerSorties.ScenarioWeather(sortie.Scenario, sortie.ScenarioHash) is { } authored ? Mech3.BiomeProfile.NameOf(authored)
+        : sortie.Sky != null && sortie.Preset == null && sortie.Scenario == null && sortie.ScenarioText == null
             && sortie.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
             ? Mech3.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
             : null;

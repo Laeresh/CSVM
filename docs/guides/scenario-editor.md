@@ -51,7 +51,14 @@ The chart is on the left, the order sheet on the right.
 ground or a generated biome. A chapter with more than one chart has a **Chart** button that steps
 through them. A generated world has a seed field and **Reroll**, and its map draws a moment after
 the seed changes. A generated world also has **Time**: dawn, day, dusk or night. The scenario
-flies at that time in a test flight, on a career board and for a co-op guest. A chapter flies its own sky and has no Time. **Job** is what the
+flies at that time in a test flight, on a career board and for a co-op guest. A chapter flies its own sky and has no Time.
+**Weather** lays clouds, rain or dust over the sky. A generated world offers the kinds its biome has:
+clear, light cloud, cloudy and overcast everywhere, rain and storm in Appalachia and the islands,
+sandstorm on the plains and in the desert. A chapter offers as authored, which flies the mission's
+own sky, then clear, cloudy, overcast, rain and storm. Light cloud on a generated world and as
+authored on a chapter change nothing. Changing the world keeps the weather when the new world has
+it, and otherwise goes back to the new world's default. A co-op guest flies the same weather, as
+long as it holds the same scenario file. **Job** is what the
 gang is hired to do.
 
 **2. Briefing.** The text the captain reads before the sortie, as you write it.

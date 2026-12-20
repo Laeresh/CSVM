@@ -29,7 +29,8 @@ public class ScenarioTests
         },
         ReserveTrigger.TimeElapsed, 90, new ScenarioZeppelin("stonewall", (-7000, 900)),
         new[] { new ScenarioFlight("Peacemaker", 2, "British", 1, SkillTier.Ace, null) }, new ScenarioZeppelin(null, null),
-        new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) }, BiomeProfile.SkyTime.Night);
+        new ScenarioZeppelin(null, (-6000, 800)), new[] { new ScenarioWave(3, WaveJoinWhen.WaveAllDown, AfterWave: 2) }, BiomeProfile.SkyTime.Night,
+        BiomeProfile.WeatherKind.Sandstorm);
 
     public static IEnumerable<object[]> Faults() => new (string Fault, Action<JsonObject> Edit)[]
     {
@@ -72,6 +73,11 @@ public class ScenarioTests
         ("world.seed: a chapter's world takes no seed", o => o["world"] = new JsonObject { ["map"] = "C2", ["seed"] = 4 }),
         ("world.time: unknown time \"noon\"", o => o["world"]!["time"] = "noon"),
         ("world.time: a chapter's world takes no time", o => o["world"] = new JsonObject { ["map"] = "C2", ["time"] = "day" }),
+        ("world.weather: unknown weather \"fog\"", o => o["world"]!["weather"] = "fog"),
+        ("world.weather: plains has no rain weather", o => o["world"]!["weather"] = "rain"),
+        ("world.weather: plains has no authored weather", o => o["world"]!["weather"] = "authored"),
+        ("world.weather: C2 has no sandstorm weather", o => o["world"] = new JsonObject { ["map"] = "C2", ["weather"] = "sandstorm" }),
+        ("world.weather: C2 has no light weather", o => o["world"] = new JsonObject { ["map"] = "C2", ["weather"] = "light" }),
         ("enemies.delaySeconds: a delay only goes with TimeElapsed", o => o["enemies"]!["laterWavesJoinWhen"] = "HalfFirstWaveDown"),
         ("enemies.delaySeconds: TimeElapsed needs a delay", o => ((JsonObject)o["enemies"]!).Remove("delaySeconds")),
         ("enemies.zeppelin.type: unknown zeppelin class \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
@@ -134,7 +140,7 @@ public class ScenarioTests
     [Fact]
     public void AWrittenScenario_ReadsBackTheSame()
     {
-        var chapter = Full with { Map = "C1B", Seed = null, Time = BiomeProfile.SkyTime.Day, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
+        var chapter = Full with { Map = "C1B", Seed = null, Time = BiomeProfile.SkyTime.Day, Weather = BiomeProfile.WeatherKind.Storm, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
         foreach (var scenario in new[] { Full, chapter })
         {
             string written = scenario.Write();
@@ -142,7 +148,61 @@ public class ScenarioTests
             Assert.Empty(read.Reasons);
             Assert.Equal(written, read.Scenario!.Write());
             Assert.Equal(scenario.Name, read.Scenario.Name);
+            Assert.Equal(scenario.Weather, read.Scenario.Weather);
         }
+    }
+
+    [Fact]
+    public void AFileWithNoWeather_FliesTheMapsDefault_AndWritesBackTheSameBytes()
+    {
+        var o = Json();
+        ((JsonObject)o["world"]!).Remove("weather");
+        string file = o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var read = Scenario.Read(file);
+        Assert.Empty(read.Reasons);
+        Assert.Null(read.Scenario!.Weather);
+        Assert.Equal(file, read.Scenario.Write());
+
+        // The map's default named outright reads as none, so it writes back without the key.
+        o["world"]!["weather"] = "light";
+        Assert.Null(Scenario.Read(o.ToJsonString()).Scenario!.Weather);
+        Assert.Equal(file, Scenario.Read(o.ToJsonString()).Scenario!.Write());
+    }
+
+    [Fact]
+    public void EveryShippedScenario_SavedBeforeTheWeather_ReadsWithNone_AndRoundTrips()
+    {
+        var files = System.IO.Directory.GetFiles(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "scenarios"), "*.json");
+        Assert.NotEmpty(files);
+        foreach (string path in files)
+        {
+            var read = Scenario.Read(System.IO.File.ReadAllText(path));
+            Assert.True(read.Reasons.Count == 0, $"{path}: {string.Join("; ", read.Reasons)}");
+            Assert.Null(read.Scenario!.Weather);
+            string written = read.Scenario.Write();
+            Assert.DoesNotContain("\"weather\"", written, StringComparison.Ordinal);
+            Assert.Equal(written, Scenario.Read(written).Scenario!.Write());
+        }
+    }
+
+    [Fact]
+    public void EachMap_OffersItsKinds_AndAKindItLacksFallsToItsDefault()
+    {
+        Assert.Equal(new[] { "clear", "light", "medium", "heavy", "rain", "storm" }, Scenario.WeatherKinds("appalachia").Select(BiomeProfile.NameOf));
+        Assert.Equal(new[] { "clear", "light", "medium", "heavy", "sandstorm" }, Scenario.WeatherKinds("plains").Select(BiomeProfile.NameOf));
+        Assert.Equal(new[] { "authored", "clear", "medium", "heavy", "rain", "storm" }, Scenario.WeatherKinds("C2").Select(BiomeProfile.NameOf));
+        foreach (string map in Scenario.Maps)
+        {
+            Assert.Contains(Scenario.DefaultWeather(map), Scenario.WeatherKinds(map));
+        }
+
+        // The editor's map change keeps a kind the new map lists and drops one it lacks.
+        Assert.Equal(BiomeProfile.WeatherKind.Rain, Scenario.WeatherOn("islands", BiomeProfile.WeatherKind.Rain));
+        Assert.Equal(BiomeProfile.WeatherKind.Rain, Scenario.WeatherOn("C2", BiomeProfile.WeatherKind.Rain));
+        Assert.Null(Scenario.WeatherOn("plains", BiomeProfile.WeatherKind.Rain));
+        Assert.Null(Scenario.WeatherOn("C2", BiomeProfile.WeatherKind.Sandstorm));
+        Assert.Null(Scenario.WeatherOn("appalachia", BiomeProfile.WeatherKind.Light));
+        Assert.Null(Scenario.WeatherOn("C2", BiomeProfile.WeatherKind.Authored));
     }
 
     [Fact]

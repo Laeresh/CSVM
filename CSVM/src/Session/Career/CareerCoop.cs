@@ -219,7 +219,7 @@ public static class CareerCoop
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
                 Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"));
-            // The weather kind is not sent: the guest rolls it from the seed and world, as the host did.
+            // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
             sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie) };
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));

@@ -301,6 +301,19 @@ public sealed partial class ScenarioEditorScreen : Control
     // A world net's label on the chart and in a flight's patrol pick.
     private static string NetLabel(int k) => "N" + (k + 1).ToString(CultureInfo.InvariantCulture);
 
+    // A weather kind in the picker: the board's word where it names one, else the editor's own.
+    private static string WeatherName(BiomeProfile.WeatherKind kind) => kind switch
+    {
+        BiomeProfile.WeatherKind.Authored => "as authored",
+        BiomeProfile.WeatherKind.Light => "light cloud",
+        BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
+        BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
+        BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
+        BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
+        BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
+        _ => Lines.Text("career_contracts.weather_sandstorm"),
+    };
+
     private static bool IsBiome(string map) => BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
 
     // The place a world is: its biome's port's, or the port flying the chapter, else the map's own name.
@@ -485,6 +498,7 @@ public sealed partial class ScenarioEditorScreen : Control
             "world" or "world.map" => "World",
             "world.seed" => "Seed",
             "world.time" => "Time",
+            "world.weather" => "Weather",
             "job" => "Job",
             "briefing" => "Briefing",
             "placement" => "Placement",
@@ -1065,6 +1079,7 @@ public sealed partial class ScenarioEditorScreen : Control
                 Map = maps[i],
                 Seed = IsBiome(maps[i]) ? _s.Seed ?? 1 : null,
                 Time = IsBiome(maps[i]) ? _s.Time : BiomeProfile.SkyTime.Day,
+                Weather = Scenario.WeatherOn(maps[i], _s.Weather),
                 Job = Scenario.CanHost(maps[i], _s.Job) ? _s.Job : JobType.Patrol,
             }, true);
         });
@@ -1097,6 +1112,15 @@ public sealed partial class ScenarioEditorScreen : Control
             var time = Pick(times.Select(t => t.ToString()).ToList(), Array.IndexOf(times, _s.Time), i => Set(_s with { Time = times[i] }, true));
             time.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _doc.AddChild(Row(Heading("Time"), time));
+        }
+
+        var kinds = Scenario.WeatherKinds(_s.Map);
+        if (kinds.Count > 0)
+        {
+            var weather = Pick(kinds.Select(WeatherName).ToList(), kinds.ToList().IndexOf(Scenario.WeatherOn(_s.Map, _s.Weather) ?? Scenario.DefaultWeather(_s.Map)),
+                i => Set(_s with { Weather = Scenario.WeatherOn(_s.Map, kinds[i]) }, true));
+            weather.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _doc.AddChild(Row(Heading("Weather"), weather));
         }
 
         var jobs = Scenario.Jobs.Where(j => Scenario.CanHost(_s.Map, j)).ToList();
