@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
@@ -223,6 +226,10 @@ public sealed class FlightHud
     private const string AutoLandClickKey = "MSG_CLICK_AUTOLAND";  // the mouse-button wording
     private const float DamageFlashTime = 2.5f;        // s the text block shows the impact line
     private const float AglRayLength = 1000f;          // m the altimeter's down ray reaches
+    // Remake-only display stand-ins, not decoded. The layout preview's dials read them with no plane
+    // flying: about 1,000 ft and 200 mph, so both needles stand on their faces.
+    private const float PreviewAltitudeM = 300f;
+    private const float PreviewSpeedMps = 90f;
 
     private static readonly Vector2 TextMargin = new(16, 10);
 
@@ -267,6 +274,20 @@ public sealed class FlightHud
     /// <c>--hud-text</c> are its two sources, both read once at boot. Minimal shows the block
     /// whatever this says, and None hides it.</summary>
     public static bool TextBlockEnabled { get; set; }
+
+    /// <summary>What the layout editor's preview draws with no plane flying: level flight due north at
+    /// <see cref="PreviewAltitudeM"/> and <see cref="PreviewSpeedMps"/>, half throttle, nitro charged.</summary>
+    public static FlightHudState PreviewState => new()
+    {
+        Position = new Vector3(0f, PreviewAltitudeM, 0f),
+        SpeedMps = PreviewSpeedMps,
+        ThrottleCommand = 0.5f,
+        AvailableLoadFactor = GaugeCluster.StallWarnLoadFactor,
+        Attitude = Basis.Identity,
+        RenderPose = Transform3D.Identity,
+        NitroInstalled = true,
+        NitroChargeFrac = 1f,
+    };
 
     /// <summary>Whether the caller should compute a pipper feed at all. Resolving the selected
     /// group's muzzle midpoint reads a world transform per barrel, which an aircraft drawing no
@@ -483,6 +504,44 @@ public sealed class FlightHud
         }
 
         Attach(canvas, canvas, null, null);
+        return this;
+    }
+
+    /// <summary>One pilot pane's compass, heading tape, horizon gauge, dial cluster and throttle plate,
+    /// built from <paramref name="planeName"/>'s gauges subtree in <paramref name="planes"/> and the
+    /// chapter's HUD textures. A flight and the layout editor's preview build them here alike.</summary>
+    public void BuildReadouts(GameZ planes, TextureArchive textures, string planeName, IReadOnlyList<DestroyablePart> parts)
+    {
+        Compass = CompassTape.Build(textures);
+        Tape = HeadingTape.Build();
+        Horizon = HorizonGauge.Build();
+        Gauges = GaugeCluster.Build(planes, planeName, textures, parts);
+        ThrottlePlate = ThrottlePlate.Build();
+    }
+
+    /// <summary>Builds the parts the layout editor's flight-less preview places, attaches them to
+    /// <paramref name="canvas"/> and draws <see cref="PreviewState"/>. With <paramref name="plane"/>
+    /// the instruments build as a flight builds them, the weapon gauges reading its stock fit full.
+    /// Without it, or where its data fails, the compass and dials are blank. Every part steps
+    /// itself, so it stands in the slot <see cref="SetHudLayout"/> gives it.</summary>
+    public FlightHud AttachPreview(CanvasLayer canvas, PreviewPlane? plane)
+    {
+        if (plane == null || !BuildPreviewReadouts(plane))
+        {
+            Tape = HeadingTape.Build();
+            Horizon = HorizonGauge.Build();
+            ThrottlePlate = ThrottlePlate.Build();
+        }
+
+        // ⚠ Do not let a bare compass or cluster step, where the data built none. Neither has art, and
+        // a stepped bare tape draws from null textures.
+        Compass ??= new CompassTape { ProcessMode = Node.ProcessModeEnum.Disabled };
+        Gauges ??= new GaugeCluster { ProcessMode = Node.ProcessModeEnum.Disabled };
+
+        Reticle = new ImpactReticle { ProcessMode = Node.ProcessModeEnum.Disabled };
+        TargetHud = new TargetHud { ProcessMode = Node.ProcessModeEnum.Disabled };
+        Attach(canvas, canvas, null, null);
+        Draw(PreviewState);
         return this;
     }
 
@@ -962,6 +1021,67 @@ public sealed class FlightHud
         _canvas.MoveChild(text, Mathf.Min(_textSlot, _canvas.GetChildCount() - 1));
     }
 
+    // The preview's instruments from the plane's data, false with a warning where it falls short. Only
+    // the plane's own data is guarded: a failure there leaves the preview blank, never broken.
+    private bool BuildPreviewReadouts(PreviewPlane plane)
+    {
+        if (plane.Planes.FindByName(plane.Name) == null)
+        {
+            Log.Warn("flight", $"hud layout preview: no '{plane.Name}' in the planes, so the dials stay blank");
+            return false;
+        }
+
+        try
+        {
+            var parts = PlaneStats.Load(plane.Zrdr, plane.Name).DestroyableParts;
+            var fit = StockLoadouts.Load().ForModel(plane.Name);
+            var weapons = WeaponDefs.Load(plane.Zrdr);
+            BuildReadouts(plane.Planes, plane.Textures, plane.Name, parts);
+            if (fit != null)
+            {
+                FillPreviewGauges(fit, weapons);
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException
+            or System.Text.Json.JsonException or FormatException or ArgumentException)
+        {
+            Log.Warn("flight", $"hud layout preview: '{plane.Name}' did not build ({e.Message}), so the dials stay blank");
+            DiscardUnattached(freeNow: true);
+            return false;
+        }
+    }
+
+    // The weapon gauges as a flight shows the stock fit full, with the first gun group and the first
+    // fitted pylon selected. The belt lists are filled as ComputeGunGauge and ComputeMissileGauge fill them.
+    private void FillPreviewGauges(LoadoutDef fit, WeaponDefs weapons)
+    {
+        var guns = fit.Guns.Where(g => !g.Turret).ToList();
+        var hp = fit.Hardpoints;
+        var pylons = Enumerable.Range(0, hp?.Count ?? 0)
+            .Where(i => !string.Equals(hp!.Stock[i], LoadoutChoice.None, StringComparison.OrdinalIgnoreCase)).ToList();
+        BindWeaponGauges(guns.Count, pylons.Count);
+        if (_gunGauge != null && weapons.Get(guns[0].WeaponId ?? StockLoadouts.GunWeaponId(guns[0].Caliber, guns[0].Ammo)) is { } gun)
+        {
+            _gunGauge.Type = gun.Name;
+            _gunGauge.Count = Loadout.GunCapacity(guns[0], gun);
+            _gunGaugeSlots.AddRange(guns.Select(_ => 1f));
+        }
+
+        if (_missileGauge != null && weapons.Get(hp!.Stock[pylons[0]]) is { } rocket)
+        {
+            _missileGauge.Selected = Loadout.PylonFillOrder[pylons[0]] - 1;
+            _missileGauge.Type = rocket.Name;
+            _missileGauge.Count = Loadout.PylonRounds(hp, pylons[0], rocket);
+            _missileGaugeSlots.AddRange(Enumerable.Repeat(0f, GaugeCluster.HardpointRingSize));
+            foreach (int i in pylons)
+            {
+                _missileGaugeSlots[Loadout.PylonFillOrder[i] - 1] = 1f;
+            }
+        }
+    }
+
     // The switches composed onto each node. The cockpit view takes the overlay off and the spectate
     // switch the instruments. The spectator's view takes all but the run HUD and a leave offer's auto-dock line, and the session-level
     // hide takes everything. The HUD mode thins the overlay and the markers outside the cockpit only.
@@ -1153,4 +1273,8 @@ public sealed class FlightHud
 
         public string Type { get; }
     }
+
+    /// <summary>A plane whose data the layout editor's preview builds its instruments from. Its stats and
+    /// weapons load from <c>Zrdr</c>, its dials from <c>Planes</c> and a chapter's <c>Textures</c>.</summary>
+    public sealed record PreviewPlane(GameZ Planes, TextureArchive Textures, ZrdrSet Zrdr, string Name);
 }

@@ -403,6 +403,17 @@ public sealed class Loadout
         return false;
     }
 
+    /// <summary>A gun slot's full load: its authored rounds, else the weapon's cluster, half for a single barrel.</summary>
+    public static int GunCapacity(GunSpec spec, WeaponDef weapon)
+    {
+        int cluster = weapon.ClusterSize ?? 0;
+        return spec.Rounds ?? (spec.Single ? (int)(cluster * 0.5f) : cluster);
+    }
+
+    /// <summary>The <paramref name="i"/>th stock pylon's rounds: its authored count, else the weapon's cluster.</summary>
+    public static int PylonRounds(HardpointSpec fit, int i, WeaponDef weapon) =>
+        fit.Rounds is { } rounds && i < rounds.Length ? rounds[i] : weapon.ClusterSize ?? 0;
+
     /// <summary>Binds an authored loadout to a built plane and the weapon catalogue. Throws if a
     /// named marker is absent on the model or a resolved <c>wep_*</c> id is missing.</summary>
     public static Loadout Bind(LoadoutDef def, Node3D plane, WeaponDefs weapons)
@@ -422,8 +433,7 @@ public sealed class Loadout
             {
                 muzzles.Add(Resolve(markerNodes, name, def, $"slot {spec.Slot} ({spec.Mount})"));
             }
-            int cluster = weapon.ClusterSize ?? 0;
-            int capacity = spec.Rounds ?? (spec.Single ? (int)(cluster * 0.5f) : cluster);
+            int capacity = GunCapacity(spec, weapon);
             guns.Add(new GunGroup
             {
                 Slot = spec.Slot,
@@ -457,9 +467,7 @@ public sealed class Loadout
                 var weapon = weapons.Get(stockId)
                     ?? throw new InvalidOperationException(
                         $"loadout {def.Def}: hardpoint stock {i + 1} '{stockId}' not in weapons.json");
-                int perPylon = hp.Rounds is { } rounds && i < rounds.Length
-                    ? rounds[i]
-                    : weapon.ClusterSize ?? 0;
+                int perPylon = PylonRounds(hp, i, weapon);
                 int pylonNumber = PylonFillOrder[i];
                 var pylon = Resolve(markerNodes, $"pylon{pylonNumber}", def, "hardpoint");
                 hardpoints.Add(new Hardpoint

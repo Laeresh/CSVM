@@ -6,6 +6,7 @@ using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -30,8 +31,8 @@ internal static class HudLayoutSuites
         + "saved layout; the seat's pads nudge the selected element by the placement a nudge key takes, a "
         + "shoulder selects, B cancels and A saves; opened from the pause it trades the pause for the "
         + "Editing halt with every seat silenced and hands the pause back to its owner on the close, or at "
-        + "once where it cannot open; the Options page's preview opens over a bare HUD with no halt and its "
-        + "pad save writes Custom; a --det save writes no file; a halted, network or headset session opens no "
+        + "once where it cannot open; the Options page's preview opens over a bare HUD with no halt, its "
+        + "parts take every nudge of the draft and the tape steps into its nudged slot, and its pad save writes Custom; a --det save writes no file; a halted, network or headset session opens no "
         + "editor; and on a 21:9 pane, a 32:9 pane and a 2P side-by-side pane of a 32:9 window the right "
         + "column drags out to the pane's real edge, past the reading box where the pane is wider than it";
 
@@ -428,15 +429,68 @@ internal static class HudLayoutSuites
         var canvas = new CanvasLayer();
         ctx.Host.AddChild(canvas);
         made.Add(canvas);
-        var editor = HudLayoutEditor.OpenPreview(canvas, store, null);
+        // The menu's door with the run's data, as the Options page opens it; blank parts without one.
+        var textures = ctx.Data.Planes != null ? new TextureArchive(ctx.ChapterTextures("C1")) : null;
+        var plane = ctx.Data.Planes is { } planes
+            ? new FlightHud.PreviewPlane(planes, textures!, ctx.Data.Zrdr, Spec.AircraftSpec.DefaultPlane)
+            : null;
+        var editor = HudLayoutEditor.OpenPreview(canvas, store, null, plane);
+        textures?.Dispose();
         ctx.Check(editor.IsOpen && editor.GetParent() == canvas && editor.Draft.Equals(HudLayoutEditor.Preview),
             $"the Options page's preview opens the editor over a bare HUD with its draft previewed");
         editor.ApplyPad(Pads(p => p.MoveX = -1));
+        editor.ApplyPad(Pads(p => p.NextTab = true));
+        editor.ApplyPad(Pads(p => p.NextTab = true));
+        editor.ApplyPad(Pads(p => p.Move = 1));
+        PreviewParts(ctx, canvas, editor, plane != null && !ctx.SyntheticData);
         var draft = editor.Draft;
         editor.ApplyPad(Pads(p => p.Accept = true));
         ctx.Check(!editor.IsOpen && HudLayoutSetting.Current == HudLayoutKind.Custom && store.Load().HudLayout == "custom"
             && store.Load().HudLayoutCustom == draft.Format() && HudLayoutEditor.Preview == null,
             $"…and its pad save makes the nudged draft the saved Custom layout ({store.Load().HudLayoutCustom})");
+    }
+
+    // The preview's parts take every move of the draft and step themselves into its slots, the tape
+    // and the plate where their nudged slots stand. With an install's data the dials, weapon gauges and
+    // compass draw as in flight; the synthetic plane carries no gauges.
+    private static void PreviewParts(TestContext ctx, CanvasLayer canvas, HudLayoutEditor editor, bool installData)
+    {
+        var gauges = canvas.GetChildren().OfType<GaugeCluster>().Single();
+        var plate = canvas.GetChildren().OfType<ThrottlePlate>().SingleOrDefault();
+        var tape = canvas.GetChildren().OfType<HeadingTape>().Single();
+        var horizon = canvas.GetChildren().OfType<HorizonGauge>().Single();
+        var compass = canvas.GetChildren().OfType<CompassTape>().Single();
+        ctx.Check(editor.Selected == HudElement.CompassTape
+            && gauges.Layout == editor.Draft && tape.Layout == editor.Draft && horizon.Layout == editor.Draft
+            && compass.Layout == editor.Draft && (plate == null || plate.Layout == editor.Draft),
+            $"…every preview part takes the nudged draft, as a flight's controller hands it over");
+        var at = HudLayoutPlacement.Place(HudElement.CompassTape, editor.Draft, HudMetrics.ReadingBox(tape),
+            tape.GetViewportRect().Size, HudMetrics.Scale(tape)).Position;
+        ctx.Check(tape.CanProcess() && horizon.CanProcess() && (plate == null || plate.CanProcess()),
+            $"…the tape, the gauge and the plate step in the preview, which is how they reach their slots");
+        tape._Process(0.0);
+        ctx.Check(tape.Position.IsEqualApprox(at), $"…and the stepped tape stands in its nudged slot ({tape.Position} vs {at})");
+        if (plate != null)
+        {
+            // The plate draws where Placed says, so a nudge of its slot must carry that corner with it. The
+            // nudge re-anchors the slot, which may settle the other axis by up to a reference pixel.
+            editor.ApplyPad(Pads(p => p.NextTab = true));
+            var before = plate.Placed().Origin;
+            editor.ApplyPad(Pads(p => p.MoveX = -1));
+            var after = plate.Placed().Origin;
+            float step = HudLayoutEditor.NudgeStep * HudMetrics.Scale(plate);
+            var slot = HudLayoutPlacement.Place(HudElement.ThrottlePlate, editor.Draft, HudMetrics.ReadingBox(plate),
+                plate.GetViewportRect().Size, HudMetrics.Scale(plate));
+            ctx.Check(editor.Selected == HudElement.ThrottlePlate && Mathf.Abs(before.X - after.X - step) <= 0.01f
+                && Mathf.Abs(after.Y - before.Y) <= HudMetrics.Scale(plate) && after.DistanceTo(slot.Position) <= 0.01f,
+                $"…and a nudge of the plate's slot ({editor.Selected}) moves the plate from {before} to {after}, {step:0.00} px, onto its slot's corner {slot.Position}");
+        }
+
+        if (installData)
+        {
+            ctx.Check(gauges.Glyph('0') != null && compass.GetChildCount() > 0 && gauges.ProcessMode != Node.ProcessModeEnum.Disabled,
+                $"…with the data the dials, the weapon gauges and the compass build from {Spec.AircraftSpec.DefaultPlane}'s own art");
+        }
     }
 
     private static MenuInput Pads(Action<MenuInput> press)

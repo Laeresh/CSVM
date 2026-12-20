@@ -65,6 +65,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// <summary>The Game Options aid's argument that opens the Modding Folder row's folder dialog.</summary>
     public const string GameOptionsChooseAid = "choose";
 
+    /// <summary>The Game Options aid's argument that opens the HUD layout editor over its preview.</summary>
+    public const string GameOptionsHudLayoutAid = "hud-layout";
+
     /// <summary>The aid value that opens the AUDIO page behind the Preferences page's second door.</summary>
     public const string AudioAid = "audio";
 
@@ -328,6 +331,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     // TUNE: the hangar cover's propeller, its top left in the 800x600 dialog space, at the lower right.
     private const float CoverPropellerX = 744f;
     private const float CoverPropellerY = 544f;
+
+    // The chapter whose archive the HUD layout preview's compass and dials take their art from.
+    private const string HudPreviewChapter = "C1";
 
     // TUNE: the HUD layout preview's plain sky, behind the white outlines and the gold selection.
     private static readonly Color HudPreviewBackdrop = new(0.32f, 0.45f, 0.6f);
@@ -720,6 +726,10 @@ public sealed class OriginalPresentation : IMenuPresentation
                 case GameOptionsAid + ":" + GameOptionsChooseAid:
                     _shell.Options.GameOptions.OpenOn(OriginalGameOptionsPage.ModFolderKey);
                     OpenFolderPicker();
+                    break;
+                case GameOptionsAid + ":" + GameOptionsHudLayoutAid:
+                    _shell.Options.GameOptions.Open();
+                    OpenHudEditor();
                     break;
                 case AudioAid:
                     _shell.Options.Audio.Open();
@@ -2060,7 +2070,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         _folderPicker.Open(shell.Options.GameOptions.ModFolderChoice ?? _dataRoot);
     }
 
-    // The layout editor over a bare HUD on a plain backdrop, a whole-window layer over the menu as
+    // The layout editor over a preview HUD on a plain backdrop, a whole-window layer over the menu as
     // the paint editor's is. The OS pointer shows for the drag, and the menu's pads drive it.
     private void OpenHudEditor()
     {
@@ -2069,6 +2079,10 @@ public sealed class OriginalPresentation : IMenuPresentation
             return;
         }
 
+        // The HUD art ships in every chapter's archive. The built parts keep their textures once it closes,
+        // and ReadChapterTextures leaves the chapter GameData holds where it is.
+        using var textures = Data.Planes != null ? new TextureArchive(Data.ReadChapterTextures(HudPreviewChapter)) : null;
+        var plane = Data.Planes is { } planes ? new FlightHud.PreviewPlane(planes, textures!, Data.Zrdr, Spec.AircraftSpec.DefaultPlane) : null;
         var canvas = new CanvasLayer { Name = "hud_layout_preview", Layer = HudLayers.PaintEditor };
         var backdrop = new ColorRect { Color = HudPreviewBackdrop, MouseFilter = Control.MouseFilterEnum.Ignore };
         backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -2076,7 +2090,19 @@ public sealed class OriginalPresentation : IMenuPresentation
         _parent.AddChild(canvas);
         var mode = Input.MouseMode;
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        _hudEditor = HudLayoutEditor.OpenPreview(canvas, OptionsStore.UserOptions(), HudLayoutEditor.PadsFor(0, _player1.Pads));
+        try
+        {
+            _hudEditor = HudLayoutEditor.OpenPreview(canvas, OptionsStore.UserOptions(), HudLayoutEditor.PadsFor(0, _player1.Pads), plane);
+        }
+        catch
+        {
+            // ⚠ Never leave the backdrop up or the pointer freed on a failed open. The menu would stand
+            // behind a sky no key closes.
+            Input.MouseMode = MouseCapture.Restorable(mode);
+            canvas.QueueFree();
+            throw;
+        }
+
         _hudEditor.Closed += saved =>
         {
             // A saved edit stages Custom, so an accept afterwards keeps it; a cancel leaves the row.

@@ -87,15 +87,22 @@ public sealed partial class ThrottlePlate : Control
             QueueRedraw();
     }
 
-    public override void _Draw()
+    /// <summary>Where this pane draws the plate: its top-left corner under <see cref="Layout"/> and its
+    /// scale in px per SVG unit.</summary>
+    public (Vector2 Origin, float Unit) Placed()
     {
         var box = HudMetrics.ReadingBox(this);
         float scale = HudMetrics.Scale(this);
         var (origin, unit) = Placement(box, scale);
+        // A null layout shifts by exactly zero, which keeps the original's place.
+        return (origin + HudLayoutPlacement.Shift(HudElement.ThrottlePlate, Layout, box, GetViewportRect().Size, scale), unit);
+    }
+
+    public override void _Draw()
+    {
+        var (origin, unit) = Placed();
         if (unit <= 0f)
             return;
-        // A null layout shifts by exactly zero, which keeps the original's place.
-        origin += HudLayoutPlacement.Shift(HudElement.ThrottlePlate, Layout, box, GetViewportRect().Size, scale);
         if (_plate.At(unit) is not { } plate || _knob.At(unit) is not { } knob)
             return;
 

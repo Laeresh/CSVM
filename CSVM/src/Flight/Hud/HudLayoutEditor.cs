@@ -143,12 +143,14 @@ public sealed partial class HudLayoutEditor : Control
         return editor;
     }
 
-    /// <summary>Opens the editor with no flight, over a bare HUD on <paramref name="canvas"/>, the
-    /// Options page's way in. <paramref name="pad"/> is the menu seat's pads. Nothing halts and no seat
-    /// is silenced; the caller takes the canvas down on <see cref="Closed"/>.</summary>
-    public static HudLayoutEditor OpenPreview(CanvasLayer canvas, OptionsStore? store, MenuInput? pad)
+    /// <summary>Opens the editor with no flight, over a preview HUD on <paramref name="canvas"/>, the
+    /// Options page's way in, driven by the menu seat's <paramref name="pad"/>. The instruments build
+    /// from <paramref name="plane"/> (<see cref="FlightHud.AttachPreview"/>). Nothing halts and no seat is
+    /// silenced; the caller takes the canvas down on <see cref="Closed"/>.</summary>
+    public static HudLayoutEditor OpenPreview(CanvasLayer canvas, OptionsStore? store, MenuInput? pad,
+        FlightHud.PreviewPlane? plane = null)
     {
-        var hud = new FlightHud().AttachBare(canvas);
+        var hud = new FlightHud().AttachPreview(canvas, plane);
         var editor = new HudLayoutEditor(hud, Array.Empty<FlightController>(), null, store, pad);
         hud.OpenLayoutEditor(editor);
         editor.Load(Active());
@@ -357,10 +359,13 @@ public sealed partial class HudLayoutEditor : Control
     private (Rect2 Box, Vector2 Pane, float Scale) Frame() =>
         (HudMetrics.ReadingBox(this), GetViewportRect().Size, HudMetrics.Scale(this));
 
+    // ⚠ Never leave the pane's own SetHudLayout to a controller. A flight's controller follows Preview
+    // every frame, but the options preview has none, and its parts would stay where they opened.
     private void SetDraft(HudLayout layout)
     {
         _draft = layout;
         Preview = layout;
+        _hud.SetHudLayout(layout);
     }
 
     // The window's pointer in this pane's own pixels. A splitscreen pane is a SubViewport drawn by a

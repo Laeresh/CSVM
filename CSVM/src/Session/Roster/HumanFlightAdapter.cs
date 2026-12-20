@@ -808,20 +808,11 @@ internal sealed class HumanFlightAdapter
     private void BuildPaneReadouts(PlayerRig rig, FlightController controller, string planeName, PlaneStats stats, bool verbose)
     {
         var pilotHud = controller.PilotHud;
-        // The original's heading tape, rebuilt from the chapter's own HUD
-        // textures (compassticks2/compasstxt ship in every chapter's archive).
-        pilotHud.Compass = CompassTape.Build(_aircraft.Textures);
+        // Every pilot pane builds every readout, so the Instruments, Horizon Gauge and Throttle Plate
+        // options switch them mid-flight.
+        pilotHud.BuildReadouts(_aircraft.PlanesGamez, _aircraft.Textures, planeName, stats.DestroyableParts);
         if (verbose && pilotHud.Compass != null)
             Log.Info("flight", $"compass: heading tape from compassticks2/compasstxt");
-        // Built for every pilot pane, so the Instruments and Horizon Gauge options switch them mid-flight.
-        pilotHud.Tape = HeadingTape.Build();
-        pilotHud.Horizon = HorizonGauge.Build();
-
-        // The cockpit dials (altimeter / speedometer / damage display), rebuilt
-        // from the plane's own gauges subtree in planes.zbd + the chapter's
-        // HUD textures (needle/lowalt/stall/<plane>_damage/hilite/hatchptrn).
-        pilotHud.Gauges = GaugeCluster.Build(_aircraft.PlanesGamez, planeName, _aircraft.Textures,
-            stats.DestroyableParts);
         if (pilotHud.Gauges is { } gauges)
         {
             var damage = controller.Damage;
@@ -832,8 +823,6 @@ internal sealed class HumanFlightAdapter
                 Log.Info("flight", $"gauges: altimeter/speedometer/damage dial from the plane's gauges subtree");
         }
 
-        // Built for every pilot pane so the Game Options box can show it mid-flight.
-        pilotHud.ThrottlePlate = ThrottlePlate.Build();
         pilotHud.SetThrottlePlateShown(_policy.ThrottlePlate);
 
         // The bitmap-font proof overlay: draw the sample string on this pane so a 1P view
