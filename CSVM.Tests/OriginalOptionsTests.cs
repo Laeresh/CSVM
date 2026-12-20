@@ -99,7 +99,14 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
 
-        // The fifth row is the rumble toggle, which reads ON while nothing is saved, so its first
+        // The remake-only Target Ahead dropdown, the decoded range rule while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.CrosshairPickKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(CSVM.Utils.CrosshairPickSetting.Lookup));
+        StepX(host, 1);
+        Assert.Equal(CSVM.Utils.CrosshairPickSetting.Angle, host.Module.GameOptions.Choice(CSVM.Utils.CrosshairPickSetting.Lookup));
+
+        // The next row is the rumble toggle, which reads ON while nothing is saved, so its first
         // press is the one that turns it off.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.RumbleKey, host.FocusedKey);
@@ -322,6 +329,7 @@ public class OriginalOptionsTests
         Down(host);
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
+        Down(host);
         Down(host);
         StepX(host, 1);
         Assert.False(host.Module.GameOptions.RumbleChoice);
@@ -1137,7 +1145,7 @@ public class OriginalOptionsTests
             new[]
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey, OriginalGameOptionsPage.AutoHeadTurnKey,
-                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
+                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
@@ -1802,7 +1810,7 @@ public class OriginalOptionsTests
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey,
                 OriginalGameOptionsPage.AutoHeadTurnKey,
-                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
+                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,

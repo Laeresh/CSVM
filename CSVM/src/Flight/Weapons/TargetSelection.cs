@@ -263,9 +263,15 @@ public sealed class TargetSelection
     /// from what it found. ⚠ It scores against the NOSE, not the gun pipper, which is a separate
     /// velocity-derived point nothing in this path reads.</summary>
     /// <returns>False when nothing is in the cone, in which case the selection is left alone.</returns>
-    public bool NearestCrosshairs(Vector3 position, Basis basis)
+    public bool NearestCrosshairs(Vector3 position, Basis basis) =>
+        NearestCrosshairs(position, basis, CrosshairPickSetting.ByAngle);
+
+    /// <summary><see cref="NearestCrosshairs(Vector3, Basis)"/> with the ranking named:
+    /// <paramref name="byAngle"/> takes the one nearest the nose, still inside the cone and range.</summary>
+    public bool NearestCrosshairs(Vector3 position, Basis basis, bool byAngle)
     {
         float best = CrosshairMaxRange;
+        float bestCos = CrosshairConeCos;
         TargetRef? winner = null;
         foreach (var cls in new[] { TargetClass.Enemy, TargetClass.Ally, TargetClass.NonAircraft })
         {
@@ -273,12 +279,20 @@ public sealed class TargetSelection
             {
                 var v = t.Position - position;
                 float d = v.Length();
-                if (d <= 0f || v.Dot(basis.Z) > d * -CrosshairConeCos || d >= best)
+                if (d <= 0f || d >= CrosshairMaxRange || v.Dot(basis.Z) > d * -CrosshairConeCos)
+                {
+                    continue;
+                }
+
+                // basis.Z is the backward axis, so the cosine off the nose is the negated dot.
+                float cos = -v.Dot(basis.Z) / d;
+                if (byAngle ? cos <= bestCos && winner != null : d >= best)
                 {
                     continue;
                 }
 
                 best = d;
+                bestCos = cos;
                 winner = t;
             }
         }

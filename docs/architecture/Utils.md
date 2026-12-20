@@ -487,6 +487,13 @@ hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash 
 `Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. The
 GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
 
+## src/Utils/CrosshairPickSetting.cs
+How Select Target Nearest Crosshairs ranks what stands in its 15° nose cone: `range`, the decoded slant-range rule, or
+`angle`, a remake departure that takes the target nearest the nose. It resolves as `ReduceFlashingSetting` does:
+`--crosshair-pick=`, the saved `crosshairPick` word, the `targeting.crosshairPick` key, then `range`. It has no live-apply
+hook: `Flight/Weapons/TargetSelection.NearestCrosshairs` reads `ByAngle` at each press. The GAME OPTIONS page shows it as
+the Target Ahead dropdown under Next Target.
+
 ## src/Utils/HeadTrackingSetting.cs
 The Head Tracking option: `off` or `on`. It resolves as `ReduceFlashingSetting` does: `--head-tracking=`, the saved
 `headTracking` word, the `headLook.tracking` key, then `off`. It also names `headLook.trackingPort` (4242), the loopback port
