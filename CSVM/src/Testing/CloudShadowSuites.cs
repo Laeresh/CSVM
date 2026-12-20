@@ -106,7 +106,9 @@ internal static class CloudShadowSuites
         "a storm over the islands sky, over no world: the rig holds a lightning off its own stream, and a rain sky and an unnamed one "
         + "hold none and draw nothing from that stream or the wind's. Two minutes of frames raise Flashed once per flash with the flash "
         + "the lightning holds, and a rewound stream repeats their times. A flash lifts the written fog colour and the frame after it "
-        + "puts the zone's own back. At night the lifted fog stays under the shaders' night cut. An eye over the deck gets the sky's own fog colour")]
+        + "puts the zone's own back. At night the lifted fog stays under the shaders' night cut. An eye over the deck gets the sky's own fog colour. "
+        + "A flash within the bolt's sight through the fog hangs one bolt under the world root, from its place in the cloud down to the surface, "
+        + "for the flash's length; no bolt stands between flashes, past that sight, or under a sky with no lightning")]
     internal static void WeatherLightning(TestContext ctx)
     {
         const int Frames = 7200;
@@ -141,22 +143,36 @@ internal static class CloudShadowSuites
             (System.Collections.Generic.List<Lightning.Flash> Flashes, float Peak, bool Restored) Run(WeatherRig rig)
             {
                 var flashes = new System.Collections.Generic.List<Lightning.Flash>();
-                bool held = true;
+                bool held = true, hung = true;
+                int bolts = 0;
+                float sight = rig.FogGlobals.Range.Y * LightningBolt.SightScale;
+                float cloud = rig.Mission!.DeckClimb!.Value.Bottom;
                 rig.Flashed += flash =>
                 {
                     held &= rig.Lightning?.Last == flash;
                     flashes.Add(flash);
+                    if (rig.Bolt is not { } bolt)
+                        return;
+                    // No ground hook and no collider stand here, so the bolt runs down to height 0.
+                    var box = bolt.Mesh.GetAabb();
+                    bolts++;
+                    hung &= bolt.GetParent() == root && bolt.Name == LightningBolt.NodeName && bolt.Position.Y > cloud
+                        && MathF.Abs(box.End.Y) < 0.01f && MathF.Abs(bolt.Position.Y + box.Position.Y) < 0.01f;
                 };
                 float peak = 0f;
-                bool restored = true;
+                bool restored = true, timed = true;
                 for (int i = 0; i < Frames; i++)
                 {
                     clock.BeginFrame(GameClock.FixedDt);
                     rig.Tick(rigs);
                     peak = MathF.Max(peak, rig.LitFogColor is { } lit ? Luminance(lit) : 0f);
                     restored &= rig.Lightning!.Intensity > 0f == (rig.LitFogColor != null);
+                    timed &= rig.Bolt != null == (rig.Lightning.Last is { } last && last.Distance < sight && rig.Lightning.Time <= last.Time + last.Duration);
                 }
                 ctx.Check(held, $"each flash raised is the one the lightning holds as its last");
+                int near = System.Linq.Enumerable.Count(flashes, f => f.Distance < sight);
+                ctx.Check(bolts > 0 && bolts == near && hung && timed,
+                    $"{bolts} of {flashes.Count} flashes hang a bolt, the {near} within {sight:0} m, from over the cloud's floor at {cloud:0} m to the surface, each for its flash's length alone");
                 return (flashes, peak, restored);
             }
 
@@ -169,6 +185,12 @@ internal static class CloudShadowSuites
                 int wind = Rng.NewIntSeed(Rng.Wind);
                 ctx.Check(calm.Lightning == null && Rng.NewIntSeed(Rng.Lightning) == freshFlash,
                     $"{kind ?? "no kind"}: no lightning, and the lightning stream is where a rewind leaves it");
+                for (int i = 0; i < 600; i++)
+                {
+                    clock.BeginFrame(GameClock.FixedDt);
+                    calm.Tick(rigs);
+                }
+                ctx.Check(calm.Bolt == null && root.FindChild(LightningBolt.NodeName, true, false) == null, $"{kind ?? "no kind"}: ten seconds of frames build no bolt");
                 var stormy = Fly("day", "storm");
                 ctx.Check(stormy.Lightning != null && Rng.NewIntSeed(Rng.Wind) == wind,
                     $"a storm after {kind ?? "no kind"}: a lightning, and the wind's stream is where that sky left it");

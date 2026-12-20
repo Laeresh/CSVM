@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
+using Godot;
 
 namespace CSVM.Effects;
 
 /// <summary>A storm's lightning: flashes on a seeded timer, each a short rise in light with one or two flickers and a
-/// decay. It draws no bolt and damages nothing. <c>WeatherRig</c> steps one per session off
+/// decay. It damages nothing. <c>WeatherRig</c> steps one per session off
 /// <see cref="CSVM.Utils.Rng.Lightning"/> while the flown weather kind names a flash rate.
-/// The rig lights the fog, the ground, the clouds and the dome by <see cref="Intensity"/>. Engine-free.
+/// The rig lights the fog, the ground, the clouds and the dome by <see cref="Intensity"/>, and draws
+/// <see cref="Bolt"/>'s channels through <see cref="LightningBolt"/>. Engine-free.
 /// ⚠ Photosensitivity: a stroke rises over <see cref="RiseSeconds"/>, never in one frame, a flash holds at most
 /// <see cref="MaxStrokes"/> strokes, and two flashes stand at least <see cref="MinGapSeconds"/> apart.</summary>
 public sealed class Lightning
@@ -25,6 +27,17 @@ public sealed class Lightning
 
     /// <summary>The nearest and farthest a flash stands from the eye, metres along the ground.</summary>
     public const float NearM = 800f, FarM = 6000f;
+
+    /// <summary>The farthest any point of a bolt stands from the vertical under its top, as a share of its drop.</summary>
+    public const float BoltSpread = 0.75f;
+
+    // TUNE: a bolt's shape. A piece's middle moves aside by up to a share of the piece's length, and each half's again.
+    // Pieces under BoltKinkM take the larger share, so the channel wanders at large and kinks sharply up close.
+    private const float BoltSway = 0.14f;
+    private const float BoltKink = 0.26f;
+    private const float BoltKinkM = 150f;
+    private const int MainLevels = 6;
+    private const int ForkLevels = 4;
 
     // A stroke is dark again once its light falls under this.
     private const float Dark = 0.01f;
@@ -71,6 +84,48 @@ public sealed class Lightning
         return peak * MathF.Exp(-(since - RiseSeconds) / decay);
     }
 
+    /// <summary>The bolt of <paramref name="flash"/>: its main channel first, from the origin down <paramref name="drop"/>
+    /// metres. Two to four forks and their twigs follow, which end in the air. Every point lies within
+    /// <see cref="BoltSpread"/> times the drop of the vertical under the origin, and none below the main channel's foot.
+    /// The shape is a function of the flash alone, so it takes no draw from the flash's own stream.</summary>
+    public static List<Channel> Bolt(Flash flash, float drop)
+    {
+        var rng = new Random(unchecked((BitConverter.SingleToInt32Bits(flash.Time) * 31)
+            ^ (BitConverter.SingleToInt32Bits(flash.Bearing) * 397) ^ BitConverter.SingleToInt32Bits(flash.Distance)));
+        float Roll(float from, float to) => from + ((to - from) * (float)rng.NextDouble());
+        var foot = new Vector3(Roll(-0.1f, 0.1f) * drop, -drop, Roll(-0.1f, 0.1f) * drop);
+        var main = Jagged(rng, Vector3.Zero, foot, MainLevels);
+        var channels = new List<Channel> { new(main, 1f) };
+        int forks = rng.Next(2, 5);
+        for (int i = 0; i < forks; i++)
+        {
+            // A fork leaves the upper three quarters of the channel and runs down and outward over part of the height left.
+            var fork = Fork(main[rng.Next(main.Length / 10, main.Length * 3 / 4)], Roll(0.3f, 0.6f), ForkLevels);
+            channels.Add(new Channel(fork, Roll(0.35f, 0.6f)));
+            if (rng.Next(2) == 0)
+                channels.Add(new Channel(Fork(fork[rng.Next(4, 12)], Roll(0.15f, 0.3f), ForkLevels - 1), Roll(0.2f, 0.35f)));
+        }
+        // The rare fork that strays past the spread is pulled back onto it.
+        foreach (var channel in channels)
+        {
+            for (int i = 0; i < channel.Points.Length; i++)
+            {
+                var p = channel.Points[i];
+                float over = MathF.Sqrt((p.X * p.X) + (p.Z * p.Z)) / (BoltSpread * drop);
+                if (over > 1f)
+                    channel.Points[i] = new Vector3(p.X / over, p.Y, p.Z / over);
+            }
+        }
+        return channels;
+
+        Vector3[] Fork(Vector3 from, float share, int levels)
+        {
+            float length = (drop + from.Y) * share, tilt = Roll(0.35f, 0.75f), turn = Roll(0f, MathF.Tau);
+            var along = new Vector3(MathF.Sin(tilt) * MathF.Cos(turn), -MathF.Cos(tilt), MathF.Sin(tilt) * MathF.Sin(turn));
+            return Jagged(rng, from, from + (along * length), levels);
+        }
+    }
+
     /// <summary>Advances the clock by <paramref name="dt"/> seconds and returns the flash that began in the step, else null.</summary>
     public Flash? Step(float dt)
     {
@@ -86,6 +141,25 @@ public sealed class Lightning
             light = MathF.Max(light, Stroke((float)(_clock - at), peak, decay));
         Intensity = light < Dark ? 0f : MathF.Min(light, PeakCap);
         return begun;
+    }
+
+    // A channel from `from` to `to` in 2^levels pieces, each piece's middle moved level by its share of the piece's length.
+    private static Vector3[] Jagged(Random rng, Vector3 from, Vector3 to, int levels)
+    {
+        var points = new Vector3[(1 << levels) + 1];
+        points[0] = from;
+        points[^1] = to;
+        for (int step = points.Length - 1; step > 1; step /= 2)
+        {
+            for (int i = step / 2; i < points.Length; i += step)
+            {
+                var (a, b) = (points[i - (step / 2)], points[i + (step / 2)]);
+                float length = (b - a).Length(), turn = MathF.Tau * (float)rng.NextDouble();
+                float reach = (length < BoltKinkM ? BoltKink : BoltSway) * length * MathF.Sqrt((float)rng.NextDouble());
+                points[i] = ((a + b) * 0.5f) + new Vector3(MathF.Cos(turn) * reach, 0f, MathF.Sin(turn) * reach);
+            }
+        }
+        return points;
     }
 
     // One flash at `time`: its strength, where it stands, and its strokes. Every draw of a flash is made here, in this order.
@@ -111,6 +185,10 @@ public sealed class Lightning
     }
 
     private float Draw(float from, float to) => from + ((to - from) * (float)_rng.NextDouble());
+
+    /// <summary>One channel of a bolt: its points from the cloud end down, in metres from the bolt's top.
+    /// Its light is a share of the main channel's.</summary>
+    public readonly record struct Channel(Vector3[] Points, float Light);
 
     /// <summary>One flash. <see cref="Time"/> is its start on <see cref="Lightning.Time"/>'s clock, <see cref="Strength"/>
     /// its first stroke's peak, at most <see cref="PeakCap"/>. <see cref="Bearing"/> (radians from +Z toward +X) and <see cref="Distance"/>

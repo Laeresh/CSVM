@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
 
 /// <summary>A storm's lightning (<see cref="Lightning"/>): its seeded flash times, its rate, the shape of a flash's light
-/// and the limits that keep it soft.</summary>
+/// and the limits that keep it soft. The bolt's shape is here too.</summary>
 [Trait("Tier", "Quick")]
 public class LightningTests
 {
@@ -92,6 +93,45 @@ public class LightningTests
         Assert.InRange(Lightning.Stroke(Lightning.RiseSeconds * 0.5f, 1f, 0.06f), 0.45f, 0.55f);
         Assert.Equal(0.8f, Lightning.Stroke(Lightning.RiseSeconds, 0.8f, 0.06f), 3);
         Assert.True(Lightning.Stroke(0.25f, 1f, 0.09f) < 0.12f);
+    }
+
+    /// <summary>A bolt is its flash's shape: the same flash gives the same channels and another flash gives others.
+    /// The main channel runs from the origin down the drop handed in. Each fork leaves an earlier channel, descends
+    /// and ends in the air. No point strays past the spread or below the foot.</summary>
+    [Fact]
+    public void ABoltIsItsFlashesShape()
+    {
+        var flashes = Run(4f, 5, 3600f).Flashes;
+        Assert.True(flashes.Count > 100);
+        foreach (var flash in flashes)
+        {
+            float drop = 300f + (flash.Distance % 1700f);
+            var bolt = Lightning.Bolt(flash, drop);
+            var again = Lightning.Bolt(flash, drop);
+            Assert.Equal(bolt.Select(c => c.Light), again.Select(c => c.Light));
+            Assert.Equal(bolt.SelectMany(c => c.Points), again.SelectMany(c => c.Points));
+
+            var main = bolt[0].Points;
+            Assert.Equal(Vector3.Zero, main[0]);
+            Assert.Equal(-drop, main[^1].Y, 3);
+            Assert.Equal(1f, bolt[0].Light);
+            Assert.InRange(bolt.Count, 3, 9);
+            for (int i = 1; i < bolt.Count; i++)
+            {
+                var fork = bolt[i];
+                Assert.Contains(fork.Points[0], bolt.Take(i).SelectMany(c => c.Points));
+                Assert.InRange(fork.Light, 0.2f, 0.6f);
+                Assert.True(fork.Points[^1].Y > -drop + 1f);
+            }
+
+            foreach (var channel in bolt)
+            {
+                Assert.All(channel.Points.Zip(channel.Points.Skip(1), (a, b) => b.Y - a.Y), fall => Assert.True(fall < 0f));
+                Assert.All(channel.Points, p => Assert.InRange(MathF.Sqrt((p.X * p.X) + (p.Z * p.Z)), 0f, Lightning.BoltSpread * drop * 1.0001f));
+            }
+        }
+
+        Assert.NotEqual(Lightning.Bolt(flashes[0], 1000f)[0].Points, Lightning.Bolt(flashes[1], 1000f)[0].Points);
     }
 
     // A run of frames: its flashes, and each frame's light beside the lightning's clock.

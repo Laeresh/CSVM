@@ -133,6 +133,12 @@ public sealed class WeatherRig
     private const float FlashOverFloorM = 120f;
     private const float FlashOverEyeM = 1200f;
 
+    // TUNE: a bolt's forks fade over this long after its flash begins, so the flickers light the main channel alone.
+    private const float BoltForkSeconds = 0.09f;
+    // The least drop a bolt is drawn over, and how far down the ground is looked for where no ground hook answers.
+    private const float BoltLeastDropM = 100f;
+    private const float BoltGroundRayM = 4000f;
+
     // The shaders' night cut (csky_night_fog) and the linear luminance a night fog stays under through a flash.
     private const float ShaderNightFogLuminance = 0.0508f;
     private const float NightFlashFogCeiling = 0.045f;
@@ -326,6 +332,7 @@ public sealed class WeatherRig
     // The storm's lightning, null while the flown weather kind names no flash rate, and where its last flash stands.
     private Lightning? _lightning;
     private Vector3 _flashAt;
+    private MeshInstance3D? _bolt;
     // The GI fill as the last zone apply wrote it, which a flash adds to, and whether the last frame drew a flash.
     private Vector3 _giFill;
     private bool _flashLit;
@@ -391,6 +398,14 @@ public sealed class WeatherRig
 
     /// <summary>The storm's lightning, stepped once a frame by <see cref="Tick"/>. Null while the flown weather kind names no flash rate.</summary>
     public Lightning? Lightning => _lightning;
+
+    /// <summary>The drawn bolt of the flash now lit (<see cref="LightningBolt"/>), null between flashes and for a flash
+    /// past the bolt's sight through the fog.</summary>
+    public MeshInstance3D? Bolt => _bolt;
+
+    /// <summary>Gets or sets the height of the ground or the sea under a world x and z, where a bolt ends. Unset, the
+    /// world's colliders are asked.</summary>
+    public Func<float, float, float>? GroundAt { get; set; }
 
     /// <summary>The fog colour (linear) the last <see cref="Tick"/> wrote over the primary zone's own, null while that stands.
     /// A lightning flash lifts it, and an eye climbing out of a deck gets the sky's own.</summary>
@@ -1526,10 +1541,23 @@ public sealed class WeatherRig
             float height = _weather.DeckClimb is var (floor, _) ? floor + FlashOverFloorM : eye.Y + FlashOverEyeM;
             _flashAt = new Vector3(eye.X + (MathF.Sin(flash.Bearing) * flash.Distance), height, eye.Z + (MathF.Cos(flash.Bearing) * flash.Distance));
             Log.Debug("world", $"lightning: flash at {flash.Time:0.00} s, strength {flash.Strength:0.00}, {flash.Distance:0} m off at {Mathf.RadToDeg(flash.Bearing):0} deg, {flash.Duration:0.00} s long");
+            ShowBolt(flash);
             Flashed?.Invoke(flash);
         }
 
         float glow = _lightning?.Intensity ?? 0f;
+        if (_bolt != null)
+        {
+            if (_lightning is { Last: { } shown } && _lightning.Time <= shown.Time + shown.Duration)
+            {
+                LightningBolt.Light(_bolt, glow, MathF.Exp(-(_lightning.Time - shown.Time) / BoltForkSeconds));
+            }
+            else
+            {
+                _bolt.Free();
+                _bolt = null;
+            }
+        }
         var view = PrimaryView();
         float climbed = view is { Zone.ClearFog: not null, Over: null or { Color: null } } && _weather.DeckClimb is var (bottom, top)
             ? Mathf.SmoothStep(bottom, top, eye.Y) : 0f;
@@ -1576,6 +1604,40 @@ public sealed class WeatherRig
         var sun = ZoneSun(applied);
         RenderingServer.GlobalShaderParameterSet("csky_sun_light", sun.Light + new Vector2(light.Y * FlashWorldLightGain, 0f));
         RenderingServer.GlobalShaderParameterSet("csky_sun_ambient_rgb", sun.AmbientRgb + (light * FlashWorldLightGain));
+    }
+
+    // Hangs the flash's bolt from where it stands in the cloud (_flashAt) down to the surface under it. A flash past
+    // the bolt's sight through the primary view's fog draws none and stays sheet lightning in the cloud.
+    private void ShowBolt(Lightning.Flash flash)
+    {
+        _bolt?.Free();
+        _bolt = null;
+        float sight = FogOf(_primary).Range.Y * LightningBolt.SightScale;
+        if (flash.Distance >= sight)
+        {
+            Log.Debug("world", $"lightning: no bolt, the flash stands past the {sight:0} m a bolt shows through this fog");
+            return;
+        }
+        // shortcut: height 0 with neither a ground hook nor a collider under the flash, as over a chapter in --freecam.
+        // Upgrade when such a view matters; the terrain's depth already cuts a bolt that runs under it.
+        float ground = 0f;
+        if (GroundAt is { } hook)
+        {
+            ground = hook(_flashAt.X, _flashAt.Z);
+        }
+        else if (_worldRoot.IsInsideTree())
+        {
+            var ray = PhysicsRayQueryParameters3D.Create(_flashAt, _flashAt + (Vector3.Down * BoltGroundRayM), CollisionLayers.World);
+            using var hit = _worldRoot.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            if (hit.Count > 0)
+                ground = ((Vector3)hit["position"]).Y;
+        }
+        if (_flashAt.Y - ground < BoltLeastDropM)
+            return;
+        var channels = Lightning.Bolt(flash, _flashAt.Y - ground);
+        _bolt = LightningBolt.Build(channels, _flashAt, _weather!.DeckClimb);
+        _worldRoot.AddChild(_bolt);
+        Log.Debug("world", $"lightning: bolt from {_flashAt.Y:0} m down to {ground:0} m, {channels.Count - 1} forks");
     }
 
     // Hands the shaders' table every view drawing the world this frame, with its rig's fog and

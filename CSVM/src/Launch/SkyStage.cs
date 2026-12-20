@@ -253,6 +253,9 @@ internal sealed class SkyStage
         // the viewer set carries each pane's camera pose for the puffer distance fade.
         var weather = new WeatherRig(_spec, _worldRoot, _sun, _ambience, _viewers, _env);
         Weather = weather;
+        // A lightning bolt ends on a generated world's ground, or on its sea at height 0.
+        if (state.Gamez?.Generated is { } generated)
+            weather.GroundAt = (x, z) => MathF.Max(generated.HeightAt(x, z), 0f);
         // The deck's own zone_id, the one gated population that cannot ride a visual layer (it
         // is a per-rig camera-anchored copy, see WeatherRig.SetDeckZoneId).
         weather.SetDeckZoneId(builder.CloudDeckZoneId);

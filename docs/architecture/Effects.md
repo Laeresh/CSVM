@@ -217,8 +217,14 @@ sea level over the world's own sea-level water and meshes within 2 m of it; one 
 `Ocean` once it shows. `Nearest` picks the zones when more hulls float than there are slots. `OceanMoversTests`.
 
 ## src/Effects/Lightning.cs
-A storm's lightning, engine-free: flashes on a seeded timer at the weather record's `lightning` rate (flashes a minute), at uneven gaps round the mean. `Step` advances its clock and returns the `Flash` that began in the step (its start on that clock, strength, bearing and distance from the eye, and length), `Last` holds it, and `Intensity` is the light now: each stroke a smooth rise over `RiseSeconds` and an exponential decay, the first followed by one or two weaker flickers. It draws no bolt and damages nothing.
-The limits that keep it soft are its constants: `PeakCap`, `RiseSeconds`, `MaxStrokes` and `MinGapSeconds`. `Session/World/WeatherRig.cs` builds one per session off `Utils/Rng.cs`'s `Lightning` stream while the flown kind names a rate, and lights the air, the ground, the clouds and the dome by it. `LightningTests`.
+A storm's lightning, engine-free: flashes on a seeded timer at the weather record's `lightning` rate (flashes a minute), at uneven gaps round the mean. `Step` advances its clock and returns the `Flash` that began in the step (its start on that clock, strength, bearing and distance from the eye, and length), `Last` holds it, and `Intensity` is the light now: each stroke a smooth rise over `RiseSeconds` and an exponential decay, the first followed by one or two weaker flickers. It damages nothing.
+`Bolt` is a flash's shape, a function of the flash alone, so it draws nothing from the flash's stream: a jagged main channel from the origin down the drop handed in, then two to four forks and their twigs that end in the air, every point within `BoltSpread` of the drop from the vertical.
+The limits that keep it soft are its constants: `PeakCap`, `RiseSeconds`, `MaxStrokes` and `MinGapSeconds`. `Session/World/WeatherRig.cs` builds one per session off `Utils/Rng.cs`'s `Lightning` stream while the flown kind names a rate, and lights the air, the ground, the clouds and the dome by it. Read `LightningBolt.cs` next. `LightningTests`.
+
+## src/Effects/LightningBolt.cs
+The drawn bolt of one lightning flash, a plain `MeshInstance3D` with no script: `Build` turns `Lightning.Bolt`'s channels into ribbons the shader turns toward each view, a hot core in a soft glow along every channel and a wide faint halo along every fourth point of it, and `Light` sets the flash's light and the forks' share of it.
+The shader is unlit and additive in both graphics modes and needs no bloom. The core keeps a pixel's width at any distance. The bolt fades with the view's fog range out to `SightScale` times its far end, over its top 120 m into the cloud, and for an eye climbing through the deck's band; the Enhanced text also dims each vertex by the volumetric clouds (`csky_pc_veil_at`).
+It draws among the puffers (`EmitterRenderer.cs`'s `DrawPriority`), is depth-tested and writes no depth, and collides with nothing. `Session/World/WeatherRig.cs` builds one per flash in sight and frees it as the flash ends.
 
 ## src/Effects/Precipitation.cs
 Rain and snow from `weather.json`'s precipitation block (`WeatherState.PrecipData`): ONE MultiMesh

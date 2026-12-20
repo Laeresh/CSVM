@@ -773,7 +773,7 @@
     "weapons-fire": 0.055,
     "weather-cloud-layer": 0.04,
     "weather-cockpit-whiteout": 0.043,
-    "weather-lightning": 0.1,
+    "weather-lightning": 0.5,
     "webrtc-left-before-link": 0.002,
     "webrtc-transport": 0.002,
     "wind-streaks": 0.025,

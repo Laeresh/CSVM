@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☐ Sandstorm: a low dust layer with blowing grit
 6. ☐ Original graphics: the cloud puffs follow the cover
 7. ☑ Chapters take the overlay on their authored weather
-18. ☐ Visible lightning bolts
+18. ☑ Visible lightning bolts
 
 ### Wave B, sound
 
@@ -349,7 +349,7 @@ above 0, so every other sky draws nothing from it. `WeatherRig.TickSkyLight` ste
 `Flashed` as a flash begins. While it is lit the rig lifts the plain fog colour, the ground's light
 (`csky_gi_ambient_fill` and `csky_vegetation_light` under Enhanced; `csky_world_light`, `csky_sun_light` and
 `csky_sun_ambient_rgb` under Original) and the new `csky_flash` global, which the volumetric clouds
-(`csky_pc_flash_glow`) and the biome dome read; a zero `csky_flash` leaves both as they were. No bolt is drawn and
+(`csky_pc_flash_glow`) and the biome dome read; a zero `csky_flash` leaves both as they were. The bolt is A18's and
 nothing is damaged. The limits are `Lightning`'s constants: light at most `PeakCap` (1), a stroke's rise over
 `RiseSeconds` (0.05 s, three frames at 60 a second), at most `MaxStrokes` (3) strokes a flash, and `MinGapSeconds`
 (2 s) between flashes, so no second holds more than three flashes. At full light beside the eye the fog colour
@@ -531,7 +531,50 @@ Settled: C1 (`ZONE1` below its deck, `ZONE2` above) under authored, heavy, rain 
 **⚠ Traps.** A mission that already rains must not get two precipitation fields. A night chapter
 stays night under every overlay.
 
-## A18 ☐ Visible lightning bolts
+## A18 ☑ Visible lightning bolts
+
+**Landed.** A flash within sight hangs one bolt under the world root (`WeatherRig.ShowBolt`, node `lightning_bolt`)
+from where the flash stands in the cloud, 120 m over the deck's floor (`WeatherState.DeckClimb`, a biome's layer or
+a chapter's `CLOUD_COVER` band), down to the surface under it. The surface is a generated world's `HeightAt`, never
+under its sea (`WeatherRig.GroundAt`, set by `SkyStage`), else the first `CollisionLayers.World` collider under the
+flash, else height 0. The bolt stands for the flash's `Duration` and is freed on the frame after it. Nothing is
+built, drawn or ticked under a sky with no lightning, and nothing is damaged, pushed or collided with.
+
+The shape is `Lightning.Bolt(flash, drop)` (`CSVM/src/Effects/Lightning.cs`), engine-free: a main channel of 64
+pieces by midpoint displacement, 2 to 4 forks leaving it at 0.35 to 0.75 rad from straight down for 0.3 to 0.6 of the
+drop left under them, and one finer twig on about half the forks, so 3 to 9 channels. No point strays further aside
+than `BoltSpread` (0.75) of the drop. Its seed is the flash's own `Time`, `Bearing` and `Distance` bits, so the
+shape draws nothing more from `Rng.Lightning`: A4's flash sequence, the `Flash` record and the distance roll are as
+they were, and B9 reads nothing new.
+
+The drawing is `LightningBolt` (`CSVM/src/Effects/LightningBolt.cs`): one mesh of view-facing ribbons under one
+additive, unshaded shader in both graphics modes, with no dependence on bloom. A channel is a core 2.4 m wide (never
+under 1.5 pixels) with a short skirt, in a blue glow 16 m wide (never under 8 pixels), under a faint halo 90 m wide
+along every fourth point. Its light is the flash's stroke curve (`Lightning.Intensity`), so it flickers with the
+ground and the cloud, and the forks decay over `BoltForkSeconds` (0.09 s): a flicker relights the main channel
+alone. It fades over 120 m into the cloud at its top, and for an eye climbing through `DeckClimb`, so from over the
+deck no bolt shows and the cloud's own glow carries the flash. Under Enhanced the volumetric clouds dim it as they
+dim the puffers (`csky_pc_veil_at`), and it draws over the cloud slab at the puffers' priority.
+
+The fog rule: a flash draws a bolt while its `Distance` is under 1.5 times the far fog distance of the primary view's
+zone (`LightningBolt.SightScale`), and the bolt fades linearly from the fog's near distance out to that limit. A flash
+past it stays sheet lightning in the cloud. A bolt under 100 m long draws none. With the roll uniform over 800 to
+6000 m, the share of flashes with a bolt under a storm is: islands by day 55 % under Original graphics (fog to
+2450 m) and all under Enhanced (4900 m), islands by night 75 % (3150 m), appalachia by day 65 % under Original
+(2800 m) and all under Enhanced. On chapter C1 under Original graphics a storm's fog ends at 612 m, so 2 % draw a
+bolt; under Enhanced there a flash 3448 m off drew one.
+
+Measured at the first flash's peak on islands, 1880 m off, same eye and frame with and without the bolt (Rec. 709
+luma of the frame's bytes, 0 to 255): Enhanced day mean 92.4 to 93.1 and brightest pixel 164 to 236; Enhanced night
+62.3 to 63.1 and 114 to 231; Original day 154.1 to 154.6 and 206 to 255; Original night 103.6 to 104.4 and 156 to
+255. The frames before the flash are pixel-equal with and without. Under Enhanced the default temporal anti-aliasing
+holds a line this thin under full white, and it rings dark beside a core that ends within a pixel, which the skirt is
+for. Captures: `.scratch/plan-weather/A18/sheets/`. Stills cannot show the flicker's rhythm, the bolt against a moving
+view, or how it sits with thunder.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Each lightning flash shows a bolt: a bright, branching line between the storm deck and the
 ground or the sea, at the flash's bearing and distance, for the length of its strokes. It damages
@@ -540,8 +583,10 @@ nothing.
 **Evidence (confidence: lead-only).** A4's flash already carries where it is: `Lightning.Flash` holds
 `Time`, `Strength`, `Bearing`, `Distance` and `Duration` (`CSVM/src/Effects/Lightning.cs`), raised
 once per flash by `WeatherRig.Flashed`, and the shader global `csky_flash` drives the cloud glow and
-the dome's flash lobe. Nothing draws a bolt. The session that added this item read none of that code.
-<TODO: read Lightning.cs, the flash's tick in WeatherRig and the two shaders' flash terms>
+the dome's flash lobe. Nothing draws a bolt. Read for this item: `Lightning.Strike` rolls a flash's distance and
+bearing and nothing else of its shape; `WeatherRig.TickSkyLight` places the flash from the first player's eye at
+120 m over the deck's floor and writes `csky_flash` (place and light); the clouds' `csky_pc_flash_glow` and the
+dome's lobe read that global and need nothing from a bolt.
 
 **Approach.** Draw one bolt per flash where the flash says it is, from the deck's underside to the
 surface, shaped from the flash's own seeded stream so a deterministic run reproduces it, and lit by
@@ -550,8 +595,10 @@ nothing new: thunder still reads `WeatherRig.Flashed`.
 
 **Model recommendation.** Fable.
 
-**Verify.** <TODO: a `--det` capture of a bolt at its peak by day and by night from below the deck, one
-from above it, and one under Original graphics; goldens unchanged with no storm flying>
+**Verify.** `--det` captures of a bolt at its peak by day, dusk and night from below the deck at 1880 m and
+3448 m on islands and appalachia, one flash frame by frame, from above the deck, under Original graphics, and flown
+on a chapter, in the cockpit, in two panes and in the stand-in headset; the frame's mean and brightest pixel with
+and without the bolt; goldens unchanged with no storm flying.
 
 **⚠ Traps.** The bolt's shape must draw from the lightning stream alone, and nothing may be drawn
 or built when no storm flies. A bolt is the brightest thing on screen: keep it a thin line with a
