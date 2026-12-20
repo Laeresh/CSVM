@@ -10,10 +10,10 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The release build's step that block-compresses CSVM's own ground pictures. The release ships those in place of their PNGs,
-/// and a flight uploads them without a decode. Each opaque picture becomes a <c>.bc.bin</c> beside its <c>.png.bin</c>.
+/// The release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures. The release ships
+/// those in place of their PNGs, and a flight uploads them without a decode. Each becomes a <c>.bc.bin</c> beside its <c>.png.bin</c>.
 /// It holds the mip chain with authored levels 1 and 2 in place, as <see cref="TextureArchive.AddGenerated"/> builds it.
-/// The edge overlays keep their PNG, because the world reads their alpha.
+/// The generated ground's edge overlays keep their PNG, because the world reads their alpha. Elsewhere alpha takes BC7.
 /// ⚠ Godot's encoder runs in an editor build only, so ExportRelease.ps1 runs this before the export.
 /// </summary>
 public static class TexturePack
@@ -57,7 +57,9 @@ public static class TexturePack
         var replaced = new ConcurrentBag<string>();
         int packed = 0, kept = 0, failed = 0;
         long pngBytes = 0, bcBytes = 0;
-        foreach (string folder in new[] { GeneratedWorld.TextureFolder, $"{GeneratedWorld.TextureFolder}/hd" })
+        var folders = new[] { (GeneratedWorld.TextureFolder, false), ($"{GeneratedWorld.TextureFolder}/hd", false), (CloudFolder, true) }
+            .Concat(DirAccess.GetDirectoriesAt(CityFolder).Select(c => ($"{CityFolder}/{c}/ground", true)));
+        foreach (var (folder, alphaToo) in folders)
         {
             var files = DirAccess.GetFilesAt(folder).Where(f => f.EndsWith(Png, StringComparison.Ordinal)).ToHashSet();
             Parallel.ForEach(files.Where(f => !IsLevel(f, files)), file =>
@@ -65,7 +67,7 @@ public static class TexturePack
                 string stem = file[..^Png.Length], path = $"{folder}/{file}";
                 var levels = new[] { 1, 2 }.Select(l => $"{stem}_{l}{Png}").Where(files.Contains).Select(l => $"{folder}/{l}").ToList();
                 string target = Path.Combine(outDir, PackedPath(path)["res://".Length..]);
-                if (!Fresh(target, levels.Append(path)) && !Pack(path, levels, target))
+                if (!Fresh(target, levels.Append(path)) && !Pack(path, levels, target, alphaToo))
                 {
                     Interlocked.Increment(ref File.Exists(target + ".alpha") ? ref kept : ref failed);
                     return;
@@ -83,6 +85,25 @@ public static class TexturePack
         return failed == 0;
     }
 
+    /// <summary>The cloud puff pictures' folder.</summary>
+    public const string CloudFolder = "res://data/cloud_puffs";
+
+    private const string CityFolder = "res://data/city_models";
+
+    /// <summary>Makes <paramref name="images"/> one format, for a texture array: where packed and PNG layers or opaque and
+    /// alpha layers meet, the compressed ones are decompressed to RGBA8, as the PNGs decode.</summary>
+    public static void Uniform(IReadOnlyList<Image> images)
+    {
+        if (images.Select(i => i.GetFormat()).Distinct().Count() <= 1)
+            return;
+        foreach (var image in images)
+        {
+            if (image.IsCompressed())
+                image.Decompress();
+            image.Convert(Image.Format.Rgba8);
+        }
+    }
+
     // stem_1 / stem_2 beside a stem: a drawn mip level, packed into its base.
     private static bool IsLevel(string file, HashSet<string> files)
     {
@@ -95,7 +116,7 @@ public static class TexturePack
         && sources.All(s => File.GetLastWriteTimeUtc(ProjectSettings.GlobalizePath(s)) < File.GetLastWriteTimeUtc(target));
 
     // Builds and writes one packed copy and its .levels list, the drawn levels it took in. False where it stays PNG or failed.
-    private static bool Pack(string path, List<string> levels, string target)
+    private static bool Pack(string path, List<string> levels, string target, bool alphaToo)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (GeneratedWorld.ReadPng(path) is not { } image)
@@ -103,12 +124,14 @@ public static class TexturePack
             GD.PrintErr($"texture pack: {path} does not decode");
             return false;
         }
-        if (image.DetectAlpha() != Image.AlphaMode.None)
+        bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+        if (alpha && !alphaToo)
         {
             File.WriteAllText(target + ".alpha", string.Empty);
             return false;
         }
-        image.Convert(Image.Format.Rgb8);
+        var format = alpha ? Image.Format.Rgba8 : Image.Format.Rgb8;
+        image.Convert(format);
         image.GenerateMipmaps();
         byte[] data = image.GetData();
         var used = new List<string>();
@@ -118,13 +141,13 @@ public static class TexturePack
             // A level of any other size is not this picture's; the box filter's stays, as AddGenerated keeps it.
             if (GeneratedWorld.ReadPng(levelPath) is not { } drawn || drawn.GetWidth() != image.GetWidth() >> level || drawn.GetHeight() != image.GetHeight() >> level)
                 continue;
-            drawn.Convert(Image.Format.Rgb8);
+            drawn.Convert(format);
             drawn.GetData().CopyTo(data, image.GetMipmapOffset(level));
             used.Add(levelPath);
         }
-        image.SetData(image.GetWidth(), image.GetHeight(), true, Image.Format.Rgb8, data);
-        // Normal maps take BC7, as the runtime cache encodes them; the colour BC1.
-        var mode = path.EndsWith("_normal" + Png, StringComparison.Ordinal) ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
+        image.SetData(image.GetWidth(), image.GetHeight(), true, format, data);
+        // Normal maps and alpha take BC7, as the runtime cache encodes them; opaque colour BC1.
+        var mode = alpha || path.EndsWith("_normal" + Png, StringComparison.Ordinal) ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
         if (image.Compress(mode, Image.CompressSource.Generic) != Error.Ok)
         {
             GD.PrintErr($"texture pack: {path} does not compress (an export build has no encoder)");
