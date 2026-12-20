@@ -365,8 +365,7 @@ public sealed partial class GeneratedForest : Node3D
     // A cut-over's ground pales instead. The leaves let go past 650 m, where the canopy surface closes over the ground.
     private Material GroundMaterial()
     {
-        var image = new Image();
-        image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{GeneratedWorld.TextureFolder}/{_t.Floor}.png.bin"));
+        var image = GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{_t.Floor}.png.bin") ?? new Image();
         image.Convert(Image.Format.Rgba8);
         var mean = VegetationModels.MeanLinear(image.GetData(), image.GetWidth(), image.GetHeight()) ?? Vector3.One;
         image.GenerateMipmaps();

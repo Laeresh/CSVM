@@ -211,7 +211,7 @@ public sealed class CityGround
                 var listed = new List<string>();
                 foreach (string file in index.TryGetValue($"{paint}-{set}", out var named) ? named : new List<string>())
                 {
-                    if (FileAccess.FileExists($"{dir}/{file}"))
+                    if (FileAccess.FileExists($"{dir}/{file}") || FileAccess.FileExists(TexturePack.PackedPath($"{dir}/{file}")))
                         listed.Add($"{dir}/{file}");
                     else
                         Log.Warn("world", $"city ground {dir}/{file}: no such file, left out");
@@ -282,6 +282,8 @@ public sealed class CityGround
                 }
                 layers.Add(image);
             }
+            TexturePack.Uniform(layers);
+            alpha |= layers.Any(l => l.GetFormat() == Image.Format.Rgba8);
             foreach (var image in layers)
             {
                 if (alpha)
@@ -622,9 +624,11 @@ public sealed class CityGround
     }
 
     // One floor file, a PNG, as an sRGB image with mipmaps: RGB8, or RGBA8 where it holds a transparent texel, which
-    // keeps the paint. Null where it does not read.
+    // keeps the paint. A release's packed copy as shipped, BC1 or BC7 (TexturePack). Null where it does not read.
     private static Image? ReadImage(string path)
     {
+        if (GeneratedWorld.ReadPacked(path) is { } packed)
+            return packed;
         var image = new Image();
         if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
             return null;
