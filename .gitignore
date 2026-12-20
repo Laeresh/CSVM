@@ -126,3 +126,6 @@ analysis/capture-rigs/*-log.txt
 
 # A probe path split at its drive colon (--screenshot=Z:\...) writes the capture here: game art.
 /CSVM/Z
+
+# Release-only packed textures (TexturePack.cs), staged into CSVM/data by ExportRelease.ps1 for an export.
+*.bc.bin
