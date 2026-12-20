@@ -272,7 +272,7 @@ public static class GeneratedWorld
     /// that chapter's world through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules,
     /// and a <paramref name="solved"/> one of these arguments as given. The <paramref name="debugModels"/> stand in a row at the first pad,
     /// for <c>--debug-models</c>. Only <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>).
-    /// <paramref name="lit"/> lights the houses' windows and the street lamps. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// <paramref name="lit"/> lights the houses' windows, the street and camp lamps and the runway edge lights. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
         Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null,
         IEnumerable<string>? placed = null, Grid? solved = null, bool lit = false)
@@ -452,7 +452,8 @@ public static class GeneratedWorld
         var debugRow = debugModels is { Count: > 0 } names
             ? GeneratedModels.Row(names, at, 4f, terrain.HeightAt) : new List<PlacedObject>();
         // The street lamps come last, so no other object's index moves.
-        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(lamps), lit);
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(lamps), lit,
+            lit ? GeneratedSettlements.RunwayLights(terrain) : Array.Empty<Vector3>());
         terrain.Borrowed = donors.Textures;
         // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
         for (int k = shipped; k < gamez.Nodes.Count; k++)
@@ -2437,7 +2438,7 @@ public static class GeneratedWorld
     // drops the source's own transform, so a node authored in world coordinates stands where the tile says. A model
     // object stands one of our generated models, built as its own nodes (GeneratedModels).
     private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors,
-        IEnumerable<PlacedObject> extra, bool lit)
+        IEnumerable<PlacedObject> extra, bool lit, IEnumerable<Vector3> glows)
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var models = new GeneratedModels.Builder(gamez) { Lit = lit };
@@ -2478,6 +2479,18 @@ public static class GeneratedWorld
             Log.Info("world", $"generated world: tile object {o.Chapter ?? grid.Profile.Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
+        // A runway's edge lights are glow points alone, built only lit; nothing stands there by day.
+        int lights = 0;
+        foreach (var p in glows)
+        {
+            if (models.Glow(p) is { } glow)
+            {
+                cells[CellOf(p)].Add(glow);
+                if (lights++ == 0)
+                    Log.Info("world", $"generated world: runway edge lights from ({p.X:0},{p.Y:0.0},{p.Z:0})");
+            }
+        }
+
         // #470: a career sortie stands the biome's own models after the build, so the build stages the effects they call.
         if (grid.Profile.Sortie.Battery != null || grid.Profile.Sortie.Dump.Count > 0)
         {
@@ -2493,13 +2506,15 @@ public static class GeneratedWorld
 
         void Cell(int node, PlacedObject o)
         {
-            int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
-            int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
-            cells[(row * ChunksPerSide) + col].Add(node);
+            cells[CellOf(o.Position)].Add(node);
             if (!SetPieceKit.IsWork(o.Name))
                 stood.Add(node);
             placed++;
         }
+
+        int CellOf(Vector3 p) =>
+            (Math.Clamp((int)MathF.Floor((highZ - p.Z) / ChunkMetres), 0, ChunksPerSide - 1) * ChunksPerSide)
+            + Math.Clamp((int)MathF.Floor((p.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
     }
 
     // The subtree's vertices in the node's own frame, its own transform left out. Null where it has no geometry.

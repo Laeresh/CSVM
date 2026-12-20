@@ -71,6 +71,9 @@ public sealed partial class GeneratedModels : Node
     // A lit street lamp's glass and glow point, drawn at every distance under the healthy group, so a death puts it out.
     private const string LampName = "pm_lamp";
 
+    // A runway edge light's node (Builder.Glow).
+    private const string GlowName = "pm_glow";
+
     // TUNE. A lamp's glow colour over its light's, and its glass prism's sides.
     private const float LampGlowGain = 0.6f;
     private const int LampSides = 6;
@@ -1528,6 +1531,29 @@ public sealed partial class GeneratedModels : Node
             return Group(name, true, children.ToArray());
         }
 
+        /// <summary>Appends a runway edge light at a world point as a root node and returns its index. It is a lamp's glow
+        /// point, with no glass and no light on the ground. Null unless <see cref="Lit"/>. One mesh, shared by every glow.</summary>
+        public int? Glow(Vector3 at)
+        {
+            if (!Lit)
+                return null;
+            var key = (string.Empty, GlowName, false);
+            if (!_meshes.TryGetValue(key, out var built))
+            {
+                var mesh = new GameZMesh { Lighting = false };
+                mesh.Lights.Add(LampGlow(Vector3.Zero));
+                _gamez.Meshes.Add(mesh);
+                _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
+            }
+            var node = new GameZNode { Kind = "Object3d", Name = GlowName, MeshIndex = built.Mesh, Index = _gamez.Nodes.Count, Appended = true, Local = new Transform3D(Basis.Identity, at) };
+            _gamez.Nodes.Add(node);
+            return node.Index;
+        }
+
+        // A lamp's glow point, which a lit street lamp and a runway edge light share.
+        private static GameZLight LampGlow(Vector3 at) =>
+            new() { Position = at, Color = WorldLights.LampColor * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade };
+
         // ⚠ Every node here is Appended. A kit's own gamez counts from 0, world1's compiled index, so an unmarked part
         // takes the chapter's pointers once its copy is indexed.
         private int Group(string name, bool active, params int?[] children)
@@ -1648,7 +1674,7 @@ public sealed partial class GeneratedModels : Node
                         mesh.Polygons.Add(poly);
                     }
                 }
-                mesh.Lights.Add(new GameZLight { Position = at, Color = WorldLights.LampColor * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade });
+                mesh.Lights.Add(LampGlow(at));
                 _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }

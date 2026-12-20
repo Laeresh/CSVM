@@ -479,6 +479,35 @@ public class GeneratedSitesTests
         }
     }
 
+    /// <summary>A struck airfield's runway stands edge lights 64 m apart down both its sides, none at the taxiway's mouth and
+    /// none on the apron. A seed of each turn's axis.</summary>
+    [Fact]
+    public void ARunwayStandsEdgeLights()
+    {
+        var tiles = SeamTiles.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "desert.json")), BiomeProfile.Named("desert"));
+        // tile_core.py's AIRFIELD_PAVED runway: quads 14 to 34 along its x.
+        const int runway = 34 - 14;
+        Contract Strike(int seed) => new(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
+        // The first seed whose airfield's runway runs along x, and the first along z.
+        var seeds = Enumerable.Range(1, 40).GroupBy(s => GeneratedSites.PinsFor(Strike(s), tiles, world: s)[0].Rotation % 2).Select(t => t.First()).ToList();
+        Assert.Equal(2, seeds.Count);
+        foreach (int seed in seeds)
+        {
+            var pins = GeneratedSites.PinsFor(Strike(seed), tiles, world: seed);
+            var g = GeneratedWorld.Solve(tiles, seed, pins)!;
+            var lights = GeneratedSettlements.RunwayLights(g);
+            var xz = lights.Select(l => new Vector2(l.X, l.Z)).ToList();
+            var box = xz.Aggregate(new Rect2(xz[0], Vector2.Zero), (r, p) => r.Expand(p));
+            // A light a runway quad a side, less the taxiway's mouth; the two rows 64 m less twice the 3 m inset apart.
+            Assert.True(lights.Count == (2 * runway) - 1, $"seed {seed} turn {pins[0].Rotation}: {lights.Count} light(s)");
+            Assert.Equal(58f, MathF.Min(box.Size.X, box.Size.Y), 0.01f);
+            Assert.Equal((runway - 1) * 64f, MathF.Max(box.Size.X, box.Size.Y), 0.01f);
+            Assert.All(xz, p => Assert.True(g.PavedNear(p.X, p.Y, 0f), $"seed {seed}: a light off the paving at {p}"));
+            Assert.All(xz, p => Assert.Contains(xz, o => MathF.Abs(o.DistanceTo(p) - 64f) < 0.01f));
+            Assert.All(lights, l => Assert.Equal(g.HeightAt(l.X, l.Z) + 0.5f, l.Y, 0.01f));
+        }
+    }
+
     /// <summary>On a generated stage no sortie starts the player or spawns any aircraft under <see cref="LaneClearance"/>
     /// over its ground, across seeds and worlds. The ambush still waits above the start. Every zeppelin, the base defences' and
     /// the hunt's navy hull among them, clears its ground within <see cref="GeneratedSites.HullLook"/>.</summary>

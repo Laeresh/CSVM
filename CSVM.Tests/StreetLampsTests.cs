@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>The towns' street lamps (<see cref="GeneratedSettlements.Lamps"/>). Engine-free.</summary>
+/// <summary>The towns' and camps' lamps (<see cref="GeneratedSettlements.Lamps"/>). Engine-free.</summary>
 [Trait("Tier", "Quick")]
 public class StreetLampsTests
 {
@@ -39,6 +39,24 @@ public class StreetLampsTests
         var lamps = GeneratedSettlements.Lamps(gz.Generated!);
         Assert.NotEmpty(lamps);
         Assert.All(lamps, l => Assert.Contains(corners, v => MathF.Abs(v.X - l.Position.X) < 0.01f && MathF.Abs(v.Z - l.Position.Z) < 0.01f));
+    }
+
+    /// <summary>Every Appalachia lumber camp and hideout of seed 1 and every Plains pirate base of seed 1 stands one pole lamp
+    /// by its buildings.</summary>
+    [Fact]
+    public void EveryCampStandsOneLamp()
+    {
+        var ridges = ParallelRidgesTests.SeedOne.Value;
+        var plains = GeneratedWorld.Solve(Plains, 1)!;
+        var camps = ridges.Camps.Select(c => (Grid: ridges, Box: c.Bounds, c.Kind))
+            .Concat(plains.Settlements.Where(s => s.Kind == GeneratedSettlements.Base).Select(s => (Grid: plains, Box: s.Area, s.Kind))).ToList();
+        _out.WriteLine(string.Join(", ", camps.GroupBy(c => c.Kind).Select(k => $"{k.Count()} {k.Key}")));
+        Assert.Contains(camps, c => c.Kind == GeneratedCamps.Hideout);
+        Assert.Contains(camps, c => c.Kind == GeneratedCamps.Lumber);
+        Assert.Contains(camps, c => c.Kind == GeneratedSettlements.Base);
+        var lamps = new[] { ridges, plains }.ToDictionary(g => g, g => GeneratedSettlements.Lamps(g).Where(l => l.Name == "pole_lamp").ToList());
+        // A camp's buildings' reach, and a lamp 3 m past it.
+        Assert.All(camps, c => Assert.Single(lamps[c.Grid], l => c.Box.Grow(4f).HasPoint(new Vector2(l.Position.X, l.Position.Z))));
     }
 
     private void Check(GeneratedWorld.Grid g, Func<GeneratedWorld.Grid> again, string model)

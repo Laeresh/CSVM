@@ -71,8 +71,10 @@ lamps along a Plains town's and a coal town's main street, and in a coal town's 
 by day too, and under a `dusk` or `night` state their glass glows a pale electric yellow and each lights a pool of
 ground about it, a pool that fades out between 350 and 650 m from the nearest viewer while the glow carries on. The
 ground within 24 m of a lamp is cut to an 8 m grid with a corner under the lamp (`GeneratedWorld.LampCell`), since
-Original graphics reads a point light at the ground's corners alone. The
-desert and the islands lay no towns, so nothing on their ground lights. A race course over a generated world holds
+Original graphics reads a point light at the ground's corners alone. Each
+Appalachia lumber camp and hideout and each Plains pirate base stands one such pole lamp by its tents or cookhouse. A
+struck airfield's runway shows a row of edge light glow points down each side, 64 m apart, under a `dusk` or `night`
+state only; they light no ground. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
 its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
 by day.
 
