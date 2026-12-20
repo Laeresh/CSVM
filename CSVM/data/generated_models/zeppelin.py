@@ -1002,7 +1002,7 @@ def build(ship):
     for i, spec in enumerate(Z.fin_specs(form, ship.sz, ship.sr)):
         cols["col_fins%d" % i] = Mesh()
         Z.fin(cols["col_fins%d" % i], spec, 0, sec=Z.SLAB if form in Z.TAILS else Z.SECTION)
-    strung, wire_cols, ship.wire_log = Z.wires(H, wire_fouls(ship, hull_set, fit, logos))
+    strung, wire_cols, ship.wire_log = Z.wires(H, wire_fouls(ship, hull_set, {**fit, **kit_fit}, logos))
     if wire_cols:
         fit["wires"] = strung
         cols.update(wire_cols)
@@ -1070,7 +1070,8 @@ def write_mounts(path, placed):
 def wire_fouls(ship, hull_set, fit, logos):
     """What a strafe wire ring must stand clear of: the fins, each pod and its propeller, each turret's guns over their
     traverse, the gondolas, each crane and its swing, each hangar bay's launch, each battery's casemate and line of fire
-    (the broadside's 45 degree cone), the gun pods and the logos."""
+    (the broadside's 45 degree cone), the gun pods and the logos. fit holds the placed kit parts (nacelles, propellers,
+    turret guns) beside the hull's own."""
     out = [Z.foul_mesh("fins", hull_set["fins"], 3.0)]
     out += [Z.foul_mesh(n, fit[n], 3.0) for n in fit if n[1:4] == "eng" and not n.endswith("_wreck")]
     # A gun's barrels sweep round its pivot, so its bounds grow by their reach.

@@ -555,14 +555,16 @@ model reader builds into colliders under `wires` as it builds any part's `col_` 
 no wires.
 
 **The rings.** The kit's `wires` strings the Pandora's ring, below, at each of the class's gas bag seams, each ring
-leaning 12° aft, its top behind its foot. Its offsets off the envelope scale with the envelope's mean radius at the
+standing square across the hull, in the plane across its long axis at its station. Its offsets off the envelope scale with the envelope's mean radius at the
 seam over the Pandora's 38.8 m: five posts at 30°, 90°, 150°, 210° and 330° round from starboard toward the spine,
 reaching 18.3 m out, and a flat cable 6.5 m and another 14.2 m out between each pair of neighbouring posts from 330°
 over the spine to 210°, so the bottom stays open and nothing runs along the hull. A post is 0.5 m square and a cable
-0.6 m wide along the hull and 0.12 m thick, all scaled with the ring. Each run's hull is a box 1.5 m along the hull
-and 1.0 m across. A plane's contact sweep casts its airframe along its whole motion, so its speed sets no thickness;
-the wire moves with its hull, at most 34 m/s, 1.13 m over the two 1/60 s steps a sweep covers, and the hull is wider
-than that.
+0.2 m wide along the hull and 0.12 m thick, all scaled with the ring. Each run's hull is its drawn bar, so a plane strikes a wire only where it
+meets the drawn cable or post. A plane's contact sweep runs every second 1/60 s step and tests its motion against the
+wire where it stands then, and a wire moves with its hull up to 1.52 m along it between sweeps (Liberty at 37.6 m/s,
+turning and pitching at full rate). The player's airframe is metres deep along that motion, so a moving wire cannot
+pass through it unseen. An AI plane sweeps a single ray, which strikes only a face it enters, so a wire coming
+head-on can pass it between two sweeps however thick the wire's hull is; a still wire it always strikes.
 
 **Where a ring stands.** The generator measures each ring against the hull's parts and strings it only where
 every run stands at least 2 m clear of each: the fins (grown 3 m), each engine pod and its propeller disc (3 m), each
@@ -576,26 +578,26 @@ has none, and the three nearest parts.
 
 | Model | Seams | Strung | Nearest part to a strung ring |
 |---|---|---|---|
-| `echo` | 0.5 | 0.5 | the logos, 4.1 m |
-| `chicago` | 0.25, 0.5, 0.75 | 0.25 at the seam; 0.5 slid 2 m aft, clear of the logo; 0.75 slid 4 m aft, clear of an engine pod | `leng2_prop`, 12.6 m; the logos, 2.1 m; `leng7_prop`, 2.9 m |
-| `stonewall` | 0.25, 0.5, 0.75 | 0.5 and 0.75 at the seam (0.25 crosses an engine pod within its reach) | the middle siege guns' line of fire, 7.2 m; `leng8_prop`, 10.7 m |
-| `imperial` | eight | the first slid 1 m aft, clear of a turret; the third, fourth, fifth and seventh slid 3 to 19 m forward and the sixth 10 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.9 m; `leng3`, 2.4 m; `leng4`, 2.5 m; `leng5`, 2.6 m; `leng6_prop`, 2.9 m; `leng7`, 2.8 m |
-| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 3 m and 0.6 slid 8 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2`, 2.6 m; the first siege guns' line of fire, 13.3 m; `leng4`, 2.2 m |
-| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 22 m aft and 0.6 slid 1 m aft, between its engine pods; 0.8 slid 16 m forward, clear of the fins | `leng1_prop`, 2.7 m; `leng5`, 9.0 m; `leng8_prop`, 2.7 m; the fins, 2.6 m |
-| `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 15.2 m; `leng5_prop`, 13.8 m |
-| `legacy` | six | the first three slid 1 to 14 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1`, 2.1 m; `leng3_prop`, 2.8 m; `leng5_prop`, 2.2 m; `leng7_prop`, 8.3 m; `leng9_prop`, 15.5 m |
-| `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.0 m and 7.7 m |
-| `ridgerunner` | 0.5 | at the seam | `leng3`, 5.5 m |
-| `altsoba` | 0.5 | slid 14 m forward, clear of a spine turret | `gun9`, 2.9 m |
-| `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 14 m, 12 m, 8 m and 4 m aft, clear of the engines and the broadside's casemates | `leng1_prop`, 2.4 m; `lbroad3`'s line of fire, 2.6 m; `leng4_prop`, 2.7 m; `lbroad6`, 2.5 m |
-| `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m; `leng3_prop`, 16.9 m; `leng5_prop`, 4.3 m |
-| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam (0.8 meets the spine mast and the fins within its reach) | the keel mast, 34.9 m; `leng1`, 14.2 m; `leng3`, 14.2 m |
-| `cleveland` | five | the first three at the seam; the fourth slid 5 m forward, clear of the logos; the last slid 14 m aft, clear of an engine pod | `leng1_prop`, 2.1 m; `leng2`, 8.0 m; the gondola, 24.2 m; the logos, 2.2 m; `leng4_prop`, 2.9 m |
-| `hercules` | 0.25, 0.5, 0.75 | 0.25 slid 11 m and 0.5 slid 16 m forward, each clear of an engine pod; 0.75 at the seam | `leng1`, 2.3 m; `leng2`, 2.5 m; the fins, 22.9 m |
-| `machiavellie` | five | all but the last at the seam, the third slid 1 m aft (the last meets the fins within its reach) | the fore gondola, 30.0 m; `leng2`, 9.0 m; `gun4`, 2.1 m; `leng5_prop`, 8.6 m |
-| `scimitar` | 0.5 | at the seam | `gun1`, 16.8 m |
-| `sentinel` | 1/3, 2/3 | the first slid 19 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.8 m; `leng3_prop`, 7.3 m |
-| `cargo_hull` | z −194, −64, 64, 194 | −194 (−64 and 64 cross the deck, 194 the fins, within their reach) | `gun0`, 16.4 m |
+| `echo` | 0.5 | at the seam | the logos, 5.9 m |
+| `chicago` | 0.25, 0.5, 0.75 | all at the seam | `leng2_prop`, 17.7 m; the logos, 2.5 m; `leng7_prop`, 3.7 m |
+| `stonewall` | 0.25, 0.5, 0.75 | 0.25 slid 6 m forward, clear of an engine pod; 0.5 and 0.75 at the seam | `leng1_shell`, 2.9 m; the middle siege guns' line of fire, 8.3 m; the aft siege guns' line of fire, 16.3 m |
+| `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 16 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_shell`, 2.4 m; `leng4_shell`, 2.5 m; `leng5_shell`, 2.6 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.9 m |
+| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m and 0.6 slid 10 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.6 m; the first siege guns' line of fire, 12.7 m; `leng4_shell`, 2.2 m |
+| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.3 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
+| `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 17.3 m; `leng5_prop`, 15.9 m |
+| `legacy` | six | the first three slid 5 to 13 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1_shell`, 2.1 m; `leng3_prop`, 2.6 m; `leng5_prop`, 3.0 m; `leng7_prop`, 4.3 m; `leng9_prop`, 11.6 m |
+| `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.5 m and 7.8 m |
+| `ridgerunner` | 0.5 | at the seam | `leng3_shell`, 6.9 m |
+| `altsoba` | 0.5 | slid 5 m forward, clear of a spine turret | `gun9`, 3.0 m |
+| `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 13 m forward, then 10 m, 7 m and 1 m aft, clear of the engines and the broadside's casemates | `leng1_shell`, 2.8 m; `lbroad3`'s line of fire, 2.4 m; `leng4_prop`, 2.9 m; `lbroad6`, 2.4 m |
+| `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m from both of the first two, as it runs under both; `leng5_prop`, 9.0 m |
+| `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 20 m forward, clear of the spine mast | the keel mast, 34.9 m; `leng1_shell`, 18.1 m; `leng3_shell`, 18.1 m; the spine mast, 2.0 m |
+| `cleveland` | five | the first four at the seam; the last slid 11 m aft, clear of an engine pod | `leng1_prop`, 4.7 m; `leng2_shell`, 10.4 m; `gun0`, 21.4 m; the logos, 2.9 m; `leng4_prop`, 2.5 m |
+| `hercules` | 0.25, 0.5, 0.75 | 0.25 slid 9 m and 0.5 slid 14 m forward, each clear of an engine pod; 0.75 at the seam | `leng1_shell`, 2.3 m; `leng2_shell`, 2.5 m; the fins, 34.9 m |
+| `machiavellie` | five | the first, second and fourth at the seam; the third slid 9 m aft, clear of a turret (the last meets the fins within its reach) | the fore gondola, 27.9 m; `leng2_shell`, 8.0 m; `gun4`, 2.2 m; `leng5_prop`, 7.9 m |
+| `scimitar` | 0.5 | at the seam | `gun1`, 9.3 m |
+| `sentinel` | 1/3, 2/3 | the first slid 11 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.9 m; `leng3_prop`, 7.5 m |
+| `cargo_hull` | z −194, −64, 64, 194 | −194 at the seam; −64 slid 32 m forward, clear of the deck; 194 slid 1 m forward, clear of the side crane's swing and the fins (64 crosses the deck within its reach) | `gun0`, 32.4 m; the deck, 2.6 m; the side crane's swing, 2.5 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth) and its owner strings them, or where
 the caller asks for them, as the career does for the gang's own hull when the save has bought them ([career-mode.md](../career-mode.md)). Otherwise
@@ -872,7 +874,7 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
 - The strafe wires are covered by `ZeppelinModelTests`, which checks that every class model holds `wires` and
   `col_wire0`, and by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
-  its own ring twice: asked for, the node shows, the player's own hulls swept along the spine through the ring's
+  its own ring twice: asked for, the node shows, its hulls span no more than a post's side along the hull; in each of 24 phases spread over one sweep's closing distance, the player's hulls strike a drawn cable of the ring moving head-on at the fleet's longest wire travel a sweep and never 0.3 m clear over the post's top, and the AI's ray strikes a still ring's spine and flank cables and nothing 0.3 m outside the drawn ring; the player's own hulls swept along the spine through the ring's
   top post strike it and swept 12 m over the post pass clear; not asked, the node is hidden and neither sweep
   strikes. It also builds Imperial for the Russian nation with its wires asked for, its slid rings shown and solid,
   wearing the `worker` paint job. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m

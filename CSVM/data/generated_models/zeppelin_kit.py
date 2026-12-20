@@ -2343,18 +2343,14 @@ def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
     action(gun, name, "location", [(0.0, (0.0, 0.0, 0.0)), (g0, (0.0, 0.0, 0.0)), (g1, (side * GUN_RUN, 0.0, 0.0))])
 
 
-# ---- the strafe wires, after the Pandora's: a ring at a gas bag seam raked aft, five posts out from the envelope's top
-# and sides and two rings of four cables between their tops, open across the bottom. The Pandora's offsets off its 38.8 m
-# envelope scale with the envelope's radius at the seam.
+# ---- the strafe wires, after the Pandora's: a ring at a gas bag seam, square across the hull, five posts out from the
+# envelope's top and sides and two rings of four cables between their tops, open across the bottom. The Pandora's
+# offsets off its 38.8 m envelope scale with the envelope's radius at the seam.
 
 WIRE_R = 38.8                  # the Pandora's envelope radius its offsets are measured off
-WIRE_RAKE = 12.0               # degrees a ring leans aft, its top behind its foot
 WIRE_POSTS = (330.0, 30.0, 90.0, 150.0, 210.0)   # degrees round from starboard toward the spine; 210 to 330 is open
 WIRE_REACH = (18.3, 6.5, 14.2)                   # a post's top, the inner and the outer cable, metres off the Pandora's
-WIRE_SIZE = (0.5, 0.6, 0.12)   # a post's side, a cable's width along the hull and its thickness, scaled with the ring
-# A wire's hull, along the hull and across it: wider than the cable, as the hull itself moves up to 1.13 m (34 m/s) between
-# the two physics steps a contact sweep covers, and a plane's own sweep is continuous whatever its speed.
-WIRE_HULL = (1.5, 1.0)
+WIRE_SIZE = (0.5, 0.2, 0.12)   # a post's side, a cable's width along the hull and its thickness, scaled with the ring
 
 
 def strap(m, p, q, along, w, t, k):
@@ -2369,26 +2365,25 @@ def strap(m, p, q, along, w, t, k):
 
 
 def wire_ring(H, z):
-    """One ring at the seam z: its drawn mesh, its hull and its runs as (from, to) pairs, posts first. Each point is
-    pushed aft by its height, so the ring leans WIRE_RAKE aft."""
+    """One ring at the station z, in the plane across the hull there: its drawn mesh, its hull and its runs as (from, to)
+    pairs, posts first."""
     s = (H.RX + H.RY) / 2 * H.prof(z) / WIRE_R
-    tilt = math.tan(math.radians(WIRE_RAKE))
-    at = lambda deg, off: (lambda p: V((p[0], p[1], z + p[1] * tilt)))(H.hull(math.radians(deg), z, off=off * s))
+    at = lambda deg, off: H.hull(math.radians(deg), z, off=off * s)
     post, inner, outer = WIRE_REACH
     runs = [(at(a, -1.0 / s), at(a, post)) for a in WIRE_POSTS]
     runs += [(at(a, d), at(b, d)) for d in (inner, outer) for a, b in zip(WIRE_POSTS, WIRE_POSTS[1:])]
-    axis = V((0.0, -math.sin(math.radians(WIRE_RAKE)), math.cos(math.radians(WIRE_RAKE))))
+    axis = V((0.0, 0.0, 1.0))
     m, col = Mesh(), Mesh()
     side, w, t = (v * s for v in WIRE_SIZE)
     for i, (p, q) in enumerate(runs):
-        if i < len(WIRE_POSTS):
-            strap(m, p, q, axis, side, side, FS)
-        else:
-            strap(m, p, q, axis, w, t, CA)
+        rw, rt, k = (side, side, FS) if i < len(WIRE_POSTS) else (w, t, CA)
+        strap(m, p, q, axis, rw, rt, k)
+        # A run's hull is its drawn bar. A player's airframe is metres deep, so a wire moving between two contact sweeps
+        # cannot pass through it; an AI plane's ray strikes only a face it enters, so a thicker hull would not catch it.
         L = float(np.linalg.norm(q - p))
         x = (q - p) / L
         y = np.cross(axis, x)
-        K.put(col, K.col_box(0, L, -WIRE_HULL[1] / 2, WIRE_HULL[1] / 2, -WIRE_HULL[0] / 2, WIRE_HULL[0] / 2), np.column_stack((x, y / np.linalg.norm(y), axis)), p)
+        K.put(col, K.col_box(0, L, -rt / 2, rt / 2, -rw / 2, rw / 2), np.column_stack((x, y / np.linalg.norm(y), axis)), p)
     return m, col, runs
 
 

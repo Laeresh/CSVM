@@ -24,6 +24,12 @@ internal static class ZeppelinSuites
     // The rigged hulls' parts before turrets and nacelles were placed parts (MatchesBaseline).
     private const string BaselineFile = "res://data/generated_models/zeppelin_baseline.json";
 
+    // A wire post's side at the Pandora's scale (zeppelin_kit.WIRE_SIZE), the widest a ring's hulls run along the hull.
+    private const float WirePostM = 0.5f;
+
+    // The farthest any class's wire travels along its hull between two contact sweeps (1/30 s), at top speed and full turn.
+    private const float WireTravelM = 1.52f;
+
     // The owner --zeppelin= paints a hull for when it names none.
     private const string FlagOwner = "black-hat";
 
@@ -1897,7 +1903,9 @@ internal static class ZeppelinSuites
 
     [Suite("zeppelin-strafe-wires",
         "Echo's model with its own wire ring at its gas bag seam, built twice in C1's free flight: asked for wires, the node "
-        + "shows, its hulls are solid, the player's own hulls swept along the spine through the ring's top post strike it and "
+        + "shows, its hulls are solid and span no more than a post's side along the hull, the player's hulls strike a drawn cable of "
+        + "the ring moving head-on at the fleet's longest wire travel a sweep in every phase and never 0.3 m clear over the post, the AI's "
+        + "ray strikes a still ring's cables in every phase and nothing 0.3 m outside it, the player's own hulls swept along the spine through the ring's top post strike it and "
         + "swept 12 m over the post's top pass clear; not asked, the node is hidden, its hulls disabled, and neither sweep strikes. "
         + "Imperial, whose seams all foul an engine pod, is built for the Russian nation with its wires asked for: its rings, slid off "
         + "the seams, show with their hulls solid, and it wears the Worker paint job that owner always wears, its mask read")]
@@ -1932,16 +1940,28 @@ internal static class ZeppelinSuites
                         continue;
                     }
 
-                    foreach (var body in hull.FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>())
-                        PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+                    var bodies = hull.FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>().ToList();
+                    void Sync()
+                    {
+                        foreach (var body in bodies)
+                            PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+                    }
+                    Sync();
 
                     // The ring's highest point is its top post's tip over the spine, read off the hulls in the hull's frame.
                     var local = hull.GlobalTransform.AffineInverse();
-                    float top = shapes.Where(s => s.Shape is ConcavePolygonShape3D).SelectMany(s => ((ConcavePolygonShape3D)s.Shape).GetFaces().Select(v => (local * s.GlobalTransform * v).Y)).DefaultIfEmpty(0f).Max();
+                    var corners = shapes.Where(s => s.Shape is ConcavePolygonShape3D).SelectMany(s => ((ConcavePolygonShape3D)s.Shape).GetFaces().Select(v => local * s.GlobalTransform * v)).ToList();
+                    float top = corners.Count > 0 ? corners.Max(v => v.Y) : 0f;
+
+                    // A ring square across the hull spans along it only its widest bar, a post, plus float slack.
+                    float along = corners.Count > 0 ? corners.Max(v => v.Z) - corners.Min(v => v.Z) : 0f;
+                    ctx.Check(along < WirePostM + 0.05f, $"echo's ring stands square across the hull, its hulls {along:0.00} m along it");
                     bool Sweep(float y) => player.WorldBlocksHulls(hull.GlobalTransform * new Vector3(0f, y, -span), hull.GlobalTransform * new Vector3(0f, y, span), hull.GlobalBasis);
                     bool into = Sweep(top - 3f), over = Sweep(top + 12f);
                     ctx.Check(wires.IsVisibleInTree() == asked && shapes.All(s => s.Disabled != asked) && top > 0f && into == asked && !over,
                         $"{(asked ? "asked for" : "not asked for")} wires, the node is shown {wires.IsVisibleInTree()}, its {shapes.Count} hull shape(s) disabled [{string.Join(",", shapes.Select(s => s.Disabled))}], the post's top at y {top:0.0}; swept through the post the plane {(into ? "strikes" : "passes")}, swept over it {(over ? "strikes" : "passes")}");
+                    if (asked)
+                        MovingWireStrikes(ctx, player, hull, wires, top, Sync);
                     stand.QueueFree();
                 }
 
@@ -2257,6 +2277,90 @@ internal static class ZeppelinSuites
             return;
         var want = kept.EnumerateArray().Select(e => e.GetString()!).ToList();
         ctx.Check(want.SequenceEqual(seen), $"{cls.Name}'s rigged parts match the baseline: missing [{string.Join("; ", want.Except(seen))}], new [{string.Join("; ", seen.Except(want))}]");
+    }
+
+    // A plane flies through Echo's ring at 160 m/s, sweep by sweep, from 24 phases over one sweep's closing distance.
+    // The player's hulls meet the ring moving toward them by the fleet's longest wire travel a sweep. They strike the
+    // drawn cable in every phase, and 0.3 m clear over the post's top in none. The AI's ray strikes a still cable in
+    // every phase and nothing 0.3 m outside the drawn ring. A moving cable it can pass between sweeps, which is reported.
+    private static void MovingWireStrikes(TestContext ctx, FlightController player, Node3D hull, Node3D wires, float top, System.Action sync)
+    {
+        const int Phases = 24;
+        const float PlaneStep = 160f / 30f, Run = 80f, Clear = 0.3f;
+        var local = hull.GlobalTransform.AffineInverse();
+        var drawn = wires.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).Append(wires).OfType<MeshInstance3D>()
+            .SelectMany(m => m.Mesh.GetFaces().Select(v => local * m.GlobalTransform * v)).ToArray();
+
+        // Where a ray in the hull's frame first meets the drawn wire, or null.
+        Vector3? Drawn(Vector3 from, Vector3 dir)
+        {
+            Vector3? best = null;
+            for (int i = 0; i + 2 < drawn.Length; i += 3)
+            {
+                var hit = Geometry3D.RayIntersectsTriangle(from, dir, drawn[i], drawn[i + 1], drawn[i + 2]);
+                if (hit.VariantType == Variant.Type.Vector3 && (best == null || from.DistanceTo(hit.AsVector3()) < from.DistanceTo(best.Value)))
+                    best = hit.AsVector3();
+            }
+            return best;
+        }
+
+        // How many phases strike the wire first, flying along `heading` from Run/2 before `at`. The hull drifts by `travel`
+        // a sweep along `drift`. The phases span one sweep's closing distance. All vectors are in the hull's frame.
+        int Strikes(Vector3 at, Vector3 heading, Vector3 drift, float travel, bool ray)
+        {
+            var home = hull.GlobalPosition;
+            var frame = hull.GlobalTransform;
+            var step = frame.Basis.Orthonormalized() * heading * PlaneStep;
+            var moved = frame.Basis.Orthonormalized() * drift * travel;
+            int struck = 0;
+            for (int phase = 0; phase < Phases; phase++)
+            {
+                var from = frame * (at - (heading * Run / 2f) + (heading * (PlaneStep + travel) * phase / Phases));
+                for (float flown = 0f; flown < Run; flown += PlaneStep)
+                {
+                    var to = from + step;
+                    if (ray && player.WorldStruckAlong(from, to) is { } hit)
+                    {
+                        struck += wires.IsAncestorOf(hit.Body) ? 1 : 0;
+                        break;
+                    }
+                    if (!ray && player.WorldBlocksHulls(from, to, frame.Basis.Orthonormalized()))
+                    {
+                        struck++;
+                        break;
+                    }
+                    from = to;
+                    hull.GlobalPosition += moved;
+                    sync();
+                }
+                hull.GlobalPosition = home;
+                sync();
+            }
+            return struck;
+        }
+
+        // The outer cable 3 m off the spine, met from above, and the starboard cable at mid-height, met from outboard.
+        var spine = Drawn(new Vector3(3f, top + 5f, 0f), Vector3.Down);
+        var flank = Drawn(new Vector3(200f, 0f, 0f), Vector3.Left);
+        if (spine is not { } s || flank is not { } f)
+        {
+            ctx.Check(false, $"echo's drawn ring has a cable 3 m off the spine ({spine != null}) and one on the starboard flank ({flank != null})");
+            return;
+        }
+
+        float lowest = player.Collider?.Parts.SelectMany(p => p.Hull.Points.Select(v => (p.Local * v).Y)).Min() ?? 0f;
+        float edge = drawn.Max(v => v.Z);
+        var onSpine = s + (Vector3.Down * 0.03f);
+        var onFlank = f + (Vector3.Left * 0.03f);
+        int hullsIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
+        int hullsOut = Strikes(new Vector3(onSpine.X, top - lowest + Clear, 0f), Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
+        int rayIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, 0f, ray: true);
+        int rayOut = Strikes(s + (Vector3.Up * Clear), Vector3.Back, Vector3.Forward, 0f, ray: true);
+        int sideIn = Strikes(onFlank, Vector3.Left, Vector3.Right, 0f, ray: true);
+        int sideOut = Strikes(new Vector3(onFlank.X, onFlank.Y, edge + Clear), Vector3.Left, Vector3.Right, 0f, ray: true);
+        int rayMoving = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: true);
+        ctx.Check(hullsIn == Phases && hullsOut == 0 && rayIn == Phases && rayOut == 0 && sideIn == Phases && sideOut == 0,
+            $"echo's ring struck in {Phases} phases: moving head-on at the fleet's top wire speed, by the player's hulls {hullsIn} through the cable and {hullsOut} clear over the post; still, by the AI's ray {rayIn} through the spine cable and {rayOut} {Clear} m over it, {sideIn} through the flank cable and {sideOut} {Clear} m beside the ring; moving, by the AI's ray {rayMoving} through the spine cable");
     }
 
     // The cell of HullSlackM a point lies in.
