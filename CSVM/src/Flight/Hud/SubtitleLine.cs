@@ -14,17 +14,26 @@ namespace CSVM.Flight.Hud;
 public sealed partial class SubtitleLine : Control
 {
     // TUNE: remake layout, nothing to decode. The last line sits at 86 % of the pane height and
-    // wraps at 70 % of its width. The font is the respawn prompt's 16 px cell less a fifth.
-    // Under High the first line's top sits at 8 % of the height. That is under the compass tape
-    // (35 to 75 of 1440) and above the kill messages at 20 %.
+    // wraps at 70 % of its width. The font is the respawn prompt's 16 px cell less a fifth. Under
+    // High the first line hangs RefTopGap below the status line, in the HUD's own scale, so a split
+    // pane keeps the gap. Where it meets the kill lines is in docs/architecture/Flight.md.
     private const float BaseFraction = 0.86f;
-    private const float TopFraction = 0.08f;
+    private const float RefTopGap = 12f;
     private const float WidthFraction = 0.7f;
     private const int RefFontSize = 40;
     private const int RefOutline = 6;
 
-    // The prompt line's pale yellow for the name, so a speaker reads as HUD chrome.
+    // The status line's size, which the High placement hangs below.
+    private static readonly float RefStatusFont =
+        Display.ChromeType.InReference(Display.ChromeSize.Readout, HudMetrics.ReferenceHeight);
+
+    // The prompt line's pale yellow for an untagged name, so a speaker reads as HUD chrome.
+    // Remake-only: a tagged name takes its allegiance's colour, light enough to read on the outline.
+    // Neutral is a deeper gold than the untagged yellow so the two stay apart.
     private static readonly Color SpeakerColor = new(1f, 1f, 64f / 255f);
+    private static readonly Color FriendColor = new(0.45f, 0.7f, 1f);
+    private static readonly Color EnemyColor = new(1f, 0.35f, 0.3f);
+    private static readonly Color NeutralColor = new(1f, 0.8f, 0.15f);
     private static readonly Color TextColor = new(1f, 1f, 1f);
     private static readonly Color OutlineColor = new(0f, 0f, 0f, 0.85f);
 
@@ -70,6 +79,25 @@ public sealed partial class SubtitleLine : Control
     /// <summary>One line as it reads: the speaker's name and a colon before the words.</summary>
     public static string Compose(Subtitles.Line line) =>
         line.Speaker is { } who ? $"{who}: {line.Text}" : line.Text;
+
+    /// <summary>The colour a speaker's name is drawn in: its allegiance's, or the HUD's pale yellow
+    /// untagged.</summary>
+    public static Color NameColor(Subtitles.Allegiance? allegiance) => allegiance switch
+    {
+        Subtitles.Allegiance.Friend => FriendColor,
+        Subtitles.Allegiance.Enemy => EnemyColor,
+        Subtitles.Allegiance.Neutral => NeutralColor,
+        _ => SpeakerColor,
+    };
+
+    /// <summary>The first line's baseline at HUD scale <paramref name="s"/>. At the top the block
+    /// hangs <c>RefTopGap</c> below the status line, <paramref name="statusHeight"/> tall, and grows
+    /// down. Otherwise the last of <paramref name="lines"/> lines sits on
+    /// <paramref name="areaBottom"/> and the block grows up.</summary>
+    public static float FirstBaseline(bool top, float s, float statusHeight, float areaBottom, int lines, float pitch,
+        float ascent) =>
+        top ? ((HudMetrics.StatusLineTop + RefTopGap) * s) + statusHeight + ascent
+            : areaBottom - ((lines - 1) * pitch);
 
     /// <summary>Splits <paramref name="text"/> at spaces, and between Japanese characters, into lines no wider than
     /// <paramref name="maxWidth"/> by <paramref name="width"/>. A word wider than that keeps a line
@@ -138,8 +166,9 @@ public sealed partial class SubtitleLine : Control
             ?? new Rect2(Size.X * (1f - WidthFraction) / 2f, 0f, Size.X * WidthFraction, Size.Y * BaseFraction);
         var lines = Wrap(Compose(line), area.Size.X, Width);
         float pitch = font.GetHeight(size);
-        // Low ends on the area's bottom edge and grows up; High hangs from TopFraction and grows down.
-        float y = _top ? (Size.Y * TopFraction) + font.GetAscent(size) : area.End.Y - ((lines.Count - 1) * pitch);
+        int statusSize = Mathf.Max(1, Mathf.RoundToInt(RefStatusFont * s * HudMetrics.StatusTextScale));
+        float y = FirstBaseline(_top, s, font.GetHeight(statusSize), area.End.Y, lines.Count, pitch,
+            font.GetAscent(size));
         float middle = area.Position.X + (area.Size.X / 2f);
         string head = line.Speaker is { } who ? who + ":" : string.Empty;
         for (int i = 0; i < lines.Count; i++, y += pitch)
@@ -150,7 +179,7 @@ public sealed partial class SubtitleLine : Control
             // The name colours only where the wrap left it whole at the head of the first line.
             if (i == 0 && head.Length > 0 && text.StartsWith(head, StringComparison.Ordinal))
             {
-                DrawString(font, at, head, HorizontalAlignment.Left, -1, size, SpeakerColor);
+                DrawString(font, at, head, HorizontalAlignment.Left, -1, size, NameColor(line.Allegiance));
                 DrawString(font, at + new Vector2(Width(head), 0f), text[head.Length..],
                     HorizontalAlignment.Left, -1, size, TextColor);
                 continue;

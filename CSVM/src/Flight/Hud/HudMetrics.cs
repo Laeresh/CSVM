@@ -16,6 +16,10 @@ public static class HudMetrics
     /// <summary>The reference viewport height every HUD metric was measured at (HUD.png).</summary>
     public const float ReferenceHeight = 1440f;
 
+    /// <summary>The top of the race and Dogfight status line, just under the compass tape, in
+    /// reference pixels. A High subtitle hangs below it.</summary>
+    public const float StatusLineTop = 100f;
+
     /// <summary>The aspect the reference frame was measured at: HUD.png is 2556x1440, 16:9 to
     /// within its own bezel scans, and every edge-anchored constant is an offset from its edges.</summary>
     public const float ReferenceAspect = 16f / 9f;

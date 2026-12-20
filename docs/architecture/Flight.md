@@ -1204,14 +1204,13 @@ centres its own. `Prompt` is a `Display/ControlLine.cs`, not a string, so a pad 
 glyph where the words go; `Line` is still the words. Decode: [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md) "The prompt's own placement".
 
 ## src/Flight/Hud/SubtitleLine.cs
-A voice subtitle, remake-only: the words of the clip sounding, from `Extraction/Subtitles.cs`, the
-speaker's name in the prompt line's yellow, hidden while silent. It reads the voice's own player,
-so it ends with the voice while a cutscene holds the sim clock. In flight, `Launch/SessionVoices.cs`
-puts one per pane over `Mech3/MissionRadio.cs` on `HudLayers.Subtitles` under the pane's chrome
-parent: a cutscene leaves it up and a headset shows it on the HUD panel. `Launch/MenuAudioService.cs`
-puts one over the briefing narration on `HudLayers.BriefingSubtitles`, laid out over the map.
-`Wrap` and `Compose` are static, so a test asserts the wording with no `Control`. Coverage:
-`CSVM.Tests/SubtitlesTests.cs`.
+A voice subtitle, remake-only: the clip's words from `Extraction/Subtitles.cs`, the speaker's name
+in its allegiance's colour, else the prompt line's yellow, hidden while silent. It reads the voice's
+own player, so it ends with the voice under a cutscene. `Launch/SessionVoices.cs` puts one per pane
+under its chrome parent (a headset's HUD panel), `Launch/MenuAudioService.cs` one over the briefing
+map. High hangs below the status line in the HUD's scale: two lines clear the kill lines full screen
+up to 1.25x status text, one line in a 2P or 4P pane. `Wrap`, `Compose`, `NameColor` and
+`FirstBaseline` are static, for tests with no `Control`. Coverage: `CSVM.Tests/SubtitlesTests.cs`.
 
 ## src/Flight/Hud/FlightChat.cs
 One machine's in-flight chat in a network match, engine-free: the original's chat panel of five

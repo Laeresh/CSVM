@@ -16,10 +16,8 @@ public sealed partial class VersusStatusLine : Control
     /// <summary>Which pane this draws in (0-based), whose own K/D the line reads.</summary>
     public int PlayerIndex;
 
-    // The 1440p reference, scaled by HudMetrics: the same slot as StuntRunHud's run-status line.
-    private const float RefStatusY = 100f;
-
-    // The line's size, a chrome type scale rung in the same reference.
+    // The line's size, a chrome type scale rung in the 1440p reference, at HudMetrics.StatusLineTop:
+    // the same slot as StuntRunHud's run-status line.
     private static readonly float RefStatusFont = ChromeType.InReference(ChromeSize.Readout, HudMetrics.ReferenceHeight);
 
     private static readonly Color HudBlue = new(0.55f, 0.78f, 1f);
@@ -82,7 +80,7 @@ public sealed partial class VersusStatusLine : Control
             return;
         var font = ChromeType.Face(this);
         int statusFont = Mathf.Max(1, Mathf.RoundToInt(RefStatusFont * s * HudMetrics.StatusTextScale));
-        DrawCentered(font, new Vector2(Size.X / 2f, RefStatusY * s), StatusLine(match), statusFont, HudBlue);
+        DrawCentered(font, new Vector2(Size.X / 2f, HudMetrics.StatusLineTop * s), StatusLine(match), statusFont, HudBlue);
     }
 
     private static string FormatTime(float seconds)
