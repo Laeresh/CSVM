@@ -1304,7 +1304,7 @@ Owed at the controls, as one batch once the answers above are in, since no still
 in motion from the cockpit, the climb out through a deck and through the dust's top, a storm's flashes over a
 minute of flight, and each of those in the headset.
 
-**Verified.** The complete battery on the merged tree at `4c19ebcef`, with every item of the plan landed, passes: 11448 unit tests, 618 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run. The run took 518.0 s while other programs held memory, so it gives no reading against the 300 s landing limit.
+**Verified.** Not yet: the user's verdicts on the sheets are owed. `CheckDocEntries.ps1`, `CheckEncoding.ps1`, `CheckItemIds.ps1` and `CheckCommentCaps.ps1` pass on the documentation, and the item changes no code.
 
 **Original approach (kept for reference).**
 
