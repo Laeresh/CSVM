@@ -1029,7 +1029,7 @@ public sealed class TextureArchive : IDisposable
         var img = Build(baseName, out bool resolved, out _);
         // A soft-alpha texture is the one the builders edge-fill, so it keeps its picture for that copy.
         ImageTexture? tex = img == null ? null
-            : LastHadAlpha && LastAlphaIsSoft ? TextureUpload.CreateReadable(img) : TextureUpload.Create(img);
+            : LastHadAlpha && LastAlphaIsSoft ? TextureUpload.CreateReadable(img) : TextureUpload.CreateColor(img);
         if (tex != null && _hdSizes.TryGetValue(baseName, out var authored))
         {
             tex.SetSizeOverride(authored);
@@ -1236,7 +1236,7 @@ public sealed class TextureArchive : IDisposable
                 }
             }
             normal.SetData(normal.GetWidth(), normal.GetHeight(), true, Image.Format.Rgb8, data);
-            _normals[name] = TextureUpload.Create(normal);
+            _normals[name] = TextureUpload.CreateColor(normal, fine: true);
         }
     }
 

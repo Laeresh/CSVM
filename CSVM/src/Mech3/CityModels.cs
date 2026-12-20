@@ -479,7 +479,7 @@ public static class CityModels
         bool rolled = FileAccess.FileExists(roofsPath) && roofs.LoadPngFromBuffer(FileAccess.GetFileAsBytes(roofsPath)) == Error.Ok;
         if (rolled)
             Log.Info("world", $"city facade {folder}: roofs rolled from {roofs.GetWidth()} slot(s) in {roofs.GetHeight()} row(s)");
-        return new Facade(TextureUpload.Create(atlas), TextureUpload.Create(ids), new Vector2(LandPosters + land, PortPosters + port), lit, rolled ? TextureUpload.Create(roofs) : null);
+        return new Facade(TextureUpload.CreateColor(atlas), TextureUpload.Create(ids), new Vector2(LandPosters + land, PortPosters + port), lit, rolled ? TextureUpload.CreateColor(roofs) : null);
     }
 
     // A poster stretched to a strip cell's w x h tile at (x, y), its edge texels repeated into the gutter as ours are.

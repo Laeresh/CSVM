@@ -58,12 +58,12 @@ public static class HdArt
     {
         if (hd == null)
         {
-            return TextureUpload.Create(original);
+            return TextureUpload.CreateColor(original);
         }
 
         var size = original.GetSize();
         original.Dispose();
-        var texture = TextureUpload.Create(hd);
+        var texture = TextureUpload.CreateColor(hd);
         texture.SetSizeOverride(size);
         return texture;
     }

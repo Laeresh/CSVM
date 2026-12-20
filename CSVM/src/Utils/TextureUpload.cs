@@ -36,6 +36,10 @@ public static class TextureUpload
         return ImageTexture.CreateFromImage(image);
     }
 
+    /// <summary>A colour texture as <see cref="Create(Image, bool)"/> makes it, block-compressed when
+    /// <see cref="BlockCompression.On"/>. Never for a data map (ids, masks) or a picture repainted in place.</summary>
+    public static ImageTexture CreateColor(Image image, bool fine = false) => Create(BlockCompression.Apply(image, fine: fine));
+
     /// <summary>A texture as <see cref="Create(Image, bool)"/> makes it, whose picture
     /// <see cref="ReadBack"/> copies on this thread. The image is kept for the texture's lifetime.
     /// ⚠ Hand over a fresh Image and never change it.</summary>
@@ -49,10 +53,16 @@ public static class TextureUpload
     /// <summary>A fresh copy of <paramref name="texture"/>'s picture, mip chain included. A texture from
     /// <see cref="CreateReadable"/> copies its kept image; any other is read back from the server,
     /// which waits on the render thread.</summary>
-    public static Image ReadBack(Texture2D texture) =>
-        texture is ImageTexture image && Sources.TryGetValue(image, out var source)
+    public static Image ReadBack(Texture2D texture)
+    {
+        var copy = texture is ImageTexture image && Sources.TryGetValue(image, out var source)
             ? (Image)source.Duplicate()
             : (Image)texture.GetImage().Duplicate();
+        // A block-compressed texture's readers edit texels, so they get them decoded.
+        if (copy.IsCompressed())
+            copy.Decompress();
+        return copy;
+    }
 
     /// <summary>A cube texture <paramref name="size"/> texels a side, one of <paramref name="slices"/> per
     /// depth. Every slice's Image is held here as a 2D upload's is.</summary>
@@ -86,6 +96,9 @@ public static class TextureUpload
     public static void Replace(ImageTexture texture, Image image)
     {
         Release();
+        // A compressed texture keeps its format, so a repaint compresses to match.
+        if (texture.GetFormat() is var format && format != image.GetFormat() && BlockCompression.IsBlock(format))
+            image = BlockCompression.Apply(image, like: format);
         bool readable = Sources.TryGetValue(texture, out _);
         Park(image, keep: readable);
         if (readable)
