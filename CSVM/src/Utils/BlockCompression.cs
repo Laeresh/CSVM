@@ -278,6 +278,11 @@ public static class BlockCompression
             Image.Format.Dxt5 => BCnEncoder.Shared.CompressionFormat.Bc3,
             _ => BCnEncoder.Shared.CompressionFormat.Bc1,
         });
+        if (NativeEncoder.Value is { } native)
+        {
+            return EncodeNative(native, image, target);
+        }
+
         encoder.OutputOptions.GenerateMipMaps = false;
         // Every caller already runs many encodes side by side.
         encoder.Options.IsParallel = false;
@@ -295,6 +300,56 @@ public static class BlockCompression
             byte[][] level = encoder.EncodeToRawBytes(data.AsSpan(from, to - from), Math.Max(1, w >> i), Math.Max(1, h >> i), BCnEncoder.Encoder.PixelFormat.Rgba32);
             blocks.Write(level[0]);
         }
+        return Image.CreateFromData(w, h, levels > 1, target, blocks.ToArray());
+    }
+
+    [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    private delegate int NativeEncode(int format, int level, byte[] rgba, int w, int h, byte[] output);
+
+    // shortcut: bc7enc_rdo through csvm_bc beside the executable or at CSVM_BC_NATIVE, prototype only; ship it like SDL2 if it stays.
+    private static readonly Lazy<NativeEncode?> NativeEncoder = new(static () =>
+    {
+        if (System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE") is "0")
+        {
+            return null;
+        }
+
+        string file = OperatingSystem.IsWindows() ? "csvm_bc.dll" : "libcsvm_bc.so";
+        foreach (string? path in new[] { System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE"), Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? "", file) })
+        {
+            if (!string.IsNullOrEmpty(path) && System.Runtime.InteropServices.NativeLibrary.TryLoad(path, out IntPtr lib)
+                && System.Runtime.InteropServices.NativeLibrary.TryGetExport(lib, "csvm_bc_encode", out IntPtr fn))
+            {
+                Log.Info("world", $"block compression: native encoder {path}");
+                return System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer<NativeEncode>(fn);
+            }
+        }
+
+        return null;
+    });
+
+    private static readonly int Bc1Level = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC1_LEVEL"), out int l1) ? l1 : 10;
+    private static readonly int Bc7Uber = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC7_UBER"), out int u) ? u : 0;
+
+    private static Image EncodeNative(NativeEncode native, Image image, Image.Format target)
+    {
+        using var rgba = (Image)image.Duplicate();
+        rgba.Convert(Image.Format.Rgba8);
+        byte[] data = rgba.GetData();
+        int w = rgba.GetWidth(), h = rgba.GetHeight(), levels = rgba.GetMipmapCount() + 1;
+        int format = target switch { Image.Format.BptcRgba => 7, Image.Format.Dxt5 => 3, _ => 1 };
+        int blockBytes = format == 1 ? 8 : 16;
+        using var blocks = new MemoryStream();
+        for (int i = 0; i < levels; i++)
+        {
+            int lw = Math.Max(1, w >> i), lh = Math.Max(1, h >> i);
+            int from = i == 0 ? 0 : (int)rgba.GetMipmapOffset(i);
+            byte[] level = data.AsSpan(from, lw * lh * 4).ToArray();
+            byte[] output = new byte[((lw + 3) / 4) * ((lh + 3) / 4) * blockBytes];
+            native(format, format == 7 ? Bc7Uber : Bc1Level, level, lw, lh, output);
+            blocks.Write(output);
+        }
+
         return Image.CreateFromData(w, h, levels > 1, target, blocks.ToArray());
     }
 
