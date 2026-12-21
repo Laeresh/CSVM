@@ -2181,7 +2181,8 @@ internal static class CareerSuites
             $"a raider 150 m over the client's top turret is taken as a target: {string.Join(", ", turrets.Select(t => $"{t.Label} {t.Gate} on {TargetPool.TargetLabel(t.TargetSource)}"))}");
     }
 
-    private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+    // The contract --career-contract-seed= flies for the same job, seed and world.
+    private static Contract Job(JobType job, ulong seed, string chapter) => CareerSorties.DirectContract(job, seed, chapter);
 
     // A career race's draft has a chart whose window holds the course's start. Its orders board rides the launch to the load
     // and pause screens. A lobby race given the same exit takes none.

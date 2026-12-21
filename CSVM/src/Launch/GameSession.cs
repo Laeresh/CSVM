@@ -2909,7 +2909,8 @@ public partial class GameSession : Node3D
             var owner = gang ? Session.Career.CargoHull.Wearing(_spec.World.CareerSortie?.ZeppelinLivery)
                 : factions.Of(flier) is { } flies ? flies with { Paint = factions.PaintOf(flier) } : null;
             var parent = hullWorld.WorldRoot ?? _worldRoot;
-            _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures, _career.Contract.Seed)
+            _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures,
+                Session.Career.CargoHull.FittedSeed(_career.Contract.Seed, _spec.World.CareerSortie?.HullFitting))
                 : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node,
                     wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true, paint: gang ? _spec.World.CareerSortie?.ZeppelinPaint : null, seeded: !gang, wear: gang ? Session.Career.CargoHull.GangWear : null);
         }

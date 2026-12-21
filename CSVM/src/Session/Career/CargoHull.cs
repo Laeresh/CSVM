@@ -228,6 +228,22 @@ internal static class CargoHull
     internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
         hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
 
+
+    /// <summary>Whether <paramref name="fitting"/> names one of the hull's cranes or its deck.</summary>
+    internal static bool Fits(string fitting) => fitting == "deck" || Cranes.Contains(fitting);
+
+    /// <summary>The first seed from <paramref name="seed"/> up whose <see cref="Fittings"/> show <paramref name="fitting"/>: the deck, or that
+    /// crane with no deck. <paramref name="seed"/> itself where the fitting is null or no <see cref="Fits"/> name.</summary>
+    internal static ulong FittedSeed(ulong seed, string? fitting)
+    {
+        if (fitting == null || !Fits(fitting))
+            return seed;
+        ulong at = seed;
+        while (Fittings(at) is var f && !(fitting == "deck" ? f.Deck : !f.Deck && f.Crane == fitting))
+            at++;
+        return at;
+    }
+
     /// <summary>The lowest fin tip of the tail <paramref name="hull"/> wears, in its frame: of its drawn meshes and of its
     /// collision hulls apart. Null where it shows no tail.</summary>
     internal static (float Drawn, float Solid)? FinFloor(Node3D hull)

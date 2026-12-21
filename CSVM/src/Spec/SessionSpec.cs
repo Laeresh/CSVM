@@ -135,24 +135,24 @@ public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM,
     public const float DefaultCapS = 300f;
 }
 
-/// <summary>The career sortie a launch flies, as plain values: the contract's job (a
-/// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
-/// Plain because this family ranks below the career's types;
-/// <c>Session.Career.CareerDirector</c> turns it back into the contract. Fewer seats than the captain
+/// <summary>The career sortie a launch flies as plain values, <c>Job</c> a <c>Session.Career.JobType</c>, since this family ranks
+/// below the career's types; <c>Session.Career.CareerDirector</c> rebuilds the contract. Fewer seats than the captain
 /// plus <c>Wingmen</c> fly fewer wingmen; a base defence alone carries <c>Defence</c>, every sortie the option flags
 /// from <c>PilotDeath</c> on.
 /// <c>Shown</c> counts the hidden items the board revealed (<c>CareerState.Reveals</c>); <c>Target</c>, <c>Livery</c> and
 /// <c>Ally</c> are the faction, its paint and its allied gang.
 /// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value and <c>Rebels</c> the gang seats flown against it; <c>Generated</c>
 /// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
-/// scenario, <c>ScenarioText</c> a test flight's file, and the <c>Zeppelin</c> fields the moored hull (class null for the mooring's own).</summary>
+/// scenario, <c>ScenarioText</c> a test flight's file, and the <c>Zeppelin</c> fields the moored hull (class null for the mooring's own).
+/// <c>HullClass</c> is the job's client or enemy hull over the contract's pick, <c>HullFitting</c> the cargo hull's crane or deck.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
-    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, string? Sky = null);
+    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, string? Sky = null,
+    string? HullClass = null, string? HullFitting = null);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
