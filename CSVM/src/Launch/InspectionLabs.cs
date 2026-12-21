@@ -550,6 +550,10 @@ internal sealed class InspectionLabs
             return;
         string? node = zeppelins?.NodeAt(0);
         var hull = node == null ? null : world.FindNodes(node).FirstOrDefault();
+
+        // The stage's ground, so a destroyed hull crashes on it as a career's does on its world.
+        if (zeppelins != null)
+            Session.Career.KeelClearance.Ground(zeppelins);
         var lab = new ZeppelinLab(world, hull, OppositionStage.LabZeppelin(_in.Spec.World), plane, camera, restart, zeppelins) { Script = _in.Spec.Labs.DebugZeppelinLab };
         _in.WorldRoot.AddChild(lab);
         state.What += " + zeppelin lab (Shift+F7)";

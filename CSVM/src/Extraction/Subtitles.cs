@@ -32,6 +32,19 @@ public sealed class Subtitles
 
     private Subtitles(Dictionary<string, Segment[]> clips) => _clips = clips;
 
+    /// <summary>A speaker's allegiance, the colour their name is drawn in.</summary>
+    public enum Allegiance
+    {
+        /// <summary>A friendly voice.</summary>
+        Friend,
+
+        /// <summary>An enemy voice.</summary>
+        Enemy,
+
+        /// <summary>A neutral voice.</summary>
+        Neutral,
+    }
+
     /// <summary>The table the session reads, empty until the launcher opens a folder.</summary>
     public static Subtitles Current { get; set; } = new(new());
 
@@ -138,6 +151,7 @@ public sealed class Subtitles
             }
 
             string? speaker = Text(entry.Value, "speaker");
+            var allegiance = AllegianceOf(entry.Value);
             var segments = new List<Segment>();
             if (entry.Value.TryGetProperty("segments", out var list) && list.ValueKind == JsonValueKind.Array)
             {
@@ -145,8 +159,10 @@ public sealed class Subtitles
                 {
                     if (Text(s, "text") is { } words)
                     {
+                        // A segment naming its own speaker does not take the clip's allegiance.
+                        string? own = Text(s, "speaker");
                         segments.Add(new Segment(Seconds(s, "start") ?? 0, Seconds(s, "end") ?? double.PositiveInfinity,
-                            new Line(Text(s, "speaker") ?? speaker, words)));
+                            new Line(own ?? speaker, words, AllegianceOf(s) ?? (own == null ? allegiance : null))));
                     }
                 }
 
@@ -154,7 +170,7 @@ public sealed class Subtitles
             }
             else if (Text(entry.Value, "text") is { } whole)
             {
-                segments.Add(new Segment(0, double.PositiveInfinity, new Line(speaker, whole)));
+                segments.Add(new Segment(0, double.PositiveInfinity, new Line(speaker, whole, allegiance)));
             }
 
             if (segments.Count > 0)
@@ -170,11 +186,21 @@ public sealed class Subtitles
     private static string? Text(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
 
+    // The "allegiance" field, case ignored; a missing or unknown word tags nothing.
+    private static Allegiance? AllegianceOf(JsonElement e) => Text(e, "allegiance")?.ToLowerInvariant() switch
+    {
+        "friend" => Allegiance.Friend,
+        "enemy" => Allegiance.Enemy,
+        "neutral" => Allegiance.Neutral,
+        _ => null,
+    };
+
     private static double? Seconds(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 
-    /// <summary>One caption: who speaks, null for an unnamed voice, and what they say.</summary>
-    public readonly record struct Line(string? Speaker, string Text);
+    /// <summary>One caption: who speaks, null for an unnamed voice, what they say, and the
+    /// allegiance the table tags the speaker with, null for none.</summary>
+    public readonly record struct Line(string? Speaker, string Text, Allegiance? Allegiance = null);
 
     // A caption timed within its clip, in seconds from the clip's start.
     private readonly record struct Segment(double Start, double End, Line Line);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Session.World;
@@ -23,6 +24,9 @@ internal static class CargoHull
     /// <summary>The meta on a built hull naming the mask its paint job asks for (<see cref="PaintJob"/>), empty unpainted.</summary>
     public const string PaintMeta = "csvm_hull_paint";
 
+    /// <summary>The meta on a built hull that lands a boarding plane on its deck (<see cref="DeckPointOf"/>).</summary>
+    public const string LandsMeta = "csvm_hull_lands";
+
     /// <summary>The player's own zeppelin is in service: its crew keeps it better than a pirate's.</summary>
     public const int GangWear = 1;
 
@@ -31,6 +35,12 @@ internal static class CargoHull
 
     // The gang's livery, which no faction of the table wears.
     private const string GangLivery = "Fortune Hunters";
+
+    // The crane whose let-go must pass under the tail.
+    private const string SternCrane = "stern";
+
+    // How far under its hook a crane lets a plane go, the least.
+    private const float HangDrop = 3f;
 
     // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
     private static readonly Dictionary<string, string> Patterns = new()
@@ -57,7 +67,10 @@ internal static class CargoHull
     // The colour the sun bleaches paint toward.
     private static readonly float[] Bleached = { 0.8f, 0.78f, 0.72f };
 
-    private static readonly string[] Cranes = { "side", "trapeze", "stern" };
+    private static readonly string[] Cranes = { "side", "trapeze", SternCrane };
+
+    // The contract seeds career-cargo-raid flies each fitting on (HullChoiceTests pins them): stern on fins_swept, deck with its stern crane.
+    private static readonly Dictionary<string, ulong> RaidSeeds = new() { ["side"] = 42, ["stern"] = 23, ["trapeze"] = 49, ["deck"] = 57 };
 
     // cargo_hull.py's cross tails (TAILS).
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
@@ -93,13 +106,15 @@ internal static class CargoHull
 
     /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
     /// It shows <paramref name="seed"/>'s fittings in <paramref name="owner"/>'s colours. The hull's node is <paramref name="node"/>, the
-    /// class's name by default. Null where the model's file is missing or does not fit <see cref="Class"/>.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null, int? wear = null)
+    /// class's name by default. A shown deck is decoration unless <paramref name="lands"/> asks it to take a boarding plane.
+    /// Null where the model's file is missing or does not fit <see cref="Class"/>.</summary>
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null, int? wear = null, bool lands = false)
     {
         var logo = LogoOf(owner, decals);
         var (fitting, decked, tail) = Fittings(seed);
         // Its turrets fire the chapter's AA gun, as before it had a class; the class file's calibre is recorded only.
         var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), chapterGuns: true, node: node, paint: paint, wear: wear);
+        hull?.SetMeta(LandsMeta, lands && decked);
         if (hull != null)
             Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
@@ -174,7 +189,8 @@ internal static class CargoHull
     internal static void Forget() => _kit = null;
 
     /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
-    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.
+    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails. The deck is
+    /// decoration unless a launch asks for it: the hull docks on its crane.
     /// The hash is its own, so no other roll moves.</summary>
     internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
     {
@@ -184,7 +200,66 @@ internal static class CargoHull
         string crane = Cranes[(int)(dice % (ulong)Cranes.Length)], tail = deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)];
 
         // The long tail's upper fin stands in the stern crane's doorway, the one tail that does.
-        return (crane, deck, crane == "stern" && tail == "fins_long" ? "fins_swept" : tail);
+        return (crane, deck, crane == SternCrane && tail == "fins_long" ? "fins_swept" : tail);
+    }
+
+    /// <summary>The seed <c>career-cargo-raid</c> flies <paramref name="fitting"/> on, a crane's name or <c>deck</c>
+    /// (<see cref="RaidSeeds"/>). The zeppelin lab builds on it, landing on the deck only where it asked for <c>deck</c>. Seed 0 for null or an unknown fitting.</summary>
+    internal static ulong SeedOf(string? fitting)
+    {
+        if (fitting == null)
+            return 0;
+        if (RaidSeeds.TryGetValue(fitting, out ulong seed))
+            return seed;
+        Log.Warn("core", $"cargo hull: no raid flies the fitting '{fitting}', the hull is built on seed 0");
+        return 0;
+    }
+
+    /// <summary>How far under its hook point <paramref name="hook"/> of <paramref name="hull"/> a crane lets <paramref name="plane"/>
+    /// go: <see cref="HangDrop"/>. A stern crane lets it go under the tail's lower fin (<see cref="FinFloor"/>).</summary>
+    internal static float LetGoDepth(Node3D hull, HullHook hook, FlightController plane)
+    {
+        if (hook.Kind != SternCrane || FinFloor(hull) is not { } floor)
+            return HangDrop;
+
+        // The plane flies on along the hull's axis, so a stern crane lets it go under the tail's lower fin.
+        float tipUnder = hull.ToLocal(hook.Point.GlobalPosition).Y - Math.Min(floor.Drawn, floor.Solid);
+        float top = plane.Collider?.Parts.Max(p => (p.Local * p.Hull.Bounds).End.Y) ?? 0f;
+        float hang = ZeppelinHooks.ReleaseDepth(HangDrop, tipUnder, top);
+        Log.Info("core", $"career: the stern crane lets go {hang:0.0} m under the hook, under the fin tip {tipUnder:0.0} m down (drawn {floor.Drawn:0.00}, solid {floor.Solid:0.00} in the hull's frame)");
+        return hang;
+    }
+
+    /// <summary>The deckpoint of <paramref name="hull"/> where it was built to land a plane on its shown deck, else null.</summary>
+    internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
+        hull.GetMeta(LandsMeta, false).AsBool() && hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
+
+    /// <summary>Whether <paramref name="fitting"/> names one of the hull's cranes or its deck.</summary>
+    internal static bool Fits(string fitting) => fitting == "deck" || Cranes.Contains(fitting);
+
+    /// <summary>The first seed from <paramref name="seed"/> up whose <see cref="Fittings"/> show <paramref name="fitting"/>: the deck, or that
+    /// crane with no deck. <paramref name="seed"/> itself where the fitting is null or no <see cref="Fits"/> name.</summary>
+    internal static ulong FittedSeed(ulong seed, string? fitting)
+    {
+        if (fitting == null || !Fits(fitting))
+            return seed;
+        ulong at = seed;
+        while (Fittings(at) is var f && !(fitting == "deck" ? f.Deck : !f.Deck && f.Crane == fitting))
+            at++;
+        return at;
+    }
+
+    /// <summary>The lowest fin tip of the tail <paramref name="hull"/> wears, in its frame: of its drawn meshes and of its
+    /// collision hulls apart. Null where it shows no tail.</summary>
+    internal static (float Drawn, float Solid)? FinFloor(Node3D hull)
+    {
+        if (Tails.Append("fins_h").Select(t => hull.FindChild(t, recursive: false, owned: false)).OfType<Node3D>().FirstOrDefault(t => t.Visible) is not { } tail)
+            return null;
+        var inHull = hull.GlobalTransform.AffineInverse();
+        var meshes = tail.FindChildren("*", nameof(MeshInstance3D), true, false).Append(tail).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
+        float Floor(bool solid) => meshes.Where(m => m.GetParent().Name.ToString().StartsWith("pm_collision_", StringComparison.Ordinal) == solid)
+            .Select(m => (inHull * m.GlobalTransform * m.Mesh.GetAabb()).Position.Y).DefaultIfEmpty(float.MaxValue).Min();
+        return (Floor(false), Floor(true));
     }
 
     /// <summary>The mask and paint job <paramref name="cls"/>'s hull <paramref name="node"/> wears under <paramref name="owner"/>.

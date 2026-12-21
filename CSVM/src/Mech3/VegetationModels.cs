@@ -460,7 +460,7 @@ public static class VegetationModels
             SurfaceMean(image.GetData(), image.GetWidth(), image.GetHeight(), arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(),
                 arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), indices, CrownShare), maxChroma);
         Log.Info("world", $"vegetation model {source}: {indices.Length / 3} triangles, grade {grade.X:0.###} {grade.Y:0.###} {grade.Z:0.###}");
-        return new Model(mesh, TextureUpload.Create(image), grade, source);
+        return new Model(mesh, TextureUpload.CreateColor(image), grade, source);
     }
 
     // The first material's base-colour image, decoded from the file's own buffer. Null when it lives in

@@ -316,6 +316,28 @@ public class PaintOutsideTests
     }
 
     [Fact]
+    public void AnUnreadableFileThatStaysTheSameIsRefusedOncePatienceIsOver()
+    {
+        var (_, copy) = Out(Wing);
+        copy.Patience = TimeSpan.Zero;
+        File.WriteAllBytes(At(copy, PaintLayer.Paint), new byte[40]);
+        Assert.Empty(copy.Look());
+        Assert.Equal(PaintOutsideFault.Unreadable, Assert.Single(copy.Look()).Fault);
+    }
+
+    [Fact]
+    public void AnUnreadableFileThatKeepsChangingKeepsWaiting()
+    {
+        var (_, copy) = Out(Wing);
+        copy.Patience = TimeSpan.Zero;
+        foreach (int length in new[] { 5, 40, 300, 2000 })
+        {
+            File.WriteAllBytes(At(copy, PaintLayer.Paint), new byte[length]);
+            Assert.Empty(copy.Look());
+        }
+    }
+
+    [Fact]
     public void AFileReplacedByRenameOrDeletedAndWrittenAgainCounts()
     {
         var (doc, copy) = Out(Wing);

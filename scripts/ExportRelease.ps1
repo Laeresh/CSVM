@@ -96,6 +96,9 @@ $TemplateDir = Join-Path $env:APPDATA "Godot\export_templates\4.7.stable.mono"
 $ExportDir   = Join-Path $RepoRoot ".scratch\export"
 $ExportExe   = Join-Path $ExportDir "CSVM.exe"
 $ProjectGodot = Join-Path $ProjectDir "project.godot"
+$ExportPresets = Join-Path $ProjectDir "export_presets.cfg"
+# CSVM's own ground pictures, block-compressed by TexturePack.cs; a copy newer than its sources is kept between runs.
+$PackDir = Join-Path $RepoRoot ".scratch\bc-pack"
 $ThirdPartyNotices = Join-Path $RepoRoot "packaging\LICENSE-thirdparty.txt"
 # The tarball's notice, shipped under the same name: its runtime pack is the Linux payload's own
 # (packaging\BuildThirdPartyNotices.ps1 -Linux).
@@ -107,6 +110,9 @@ $Sdl2Dir      = Join-Path $ToolsRoot "tools\sdl2"
 $WebRtcDir      = Join-Path $ProjectDir "addons\webrtc_native"
 $WebRtcLicences = @("libdatachannel", "libjuice", "libsrtp", "mbedtls", "plog", "usrsctp", "webrtc-native") |
     ForEach-Object { @{ Source = Join-Path $WebRtcDir "LICENSE.$_"; Dest = "LICENSE-webrtc\LICENSE.$_" } }
+# The block-compression library, built from native\csvm_bc by BuildCsvmBc.ps1; macOS ships none.
+$CsvmBcDir     = Join-Path $RepoRoot ".scratch\csvm_bc"
+$CsvmBcLicence = Join-Path $RepoRoot "native\csvm_bc\LICENSE-bc7enc_rdo.txt"
 
 $LinuxExportDir = Join-Path $RepoRoot ".scratch\export-linux"
 $LinuxExportExe = Join-Path $LinuxExportDir "CSVM.x86_64"
@@ -124,7 +130,9 @@ $ReleaseFiles = @(
     @{ Source = $ThirdPartyNotices;                             Dest = "LICENSE-thirdparty.txt" },
     @{ Source = Join-Path $Sdl2Dir "SDL2.dll";                  Dest = "SDL2.dll" },
     @{ Source = Join-Path $Sdl2Dir "README-SDL.txt";            Dest = "README-SDL.txt" },
-    @{ Source = Join-Path $Sdl2Dir "LICENSE.txt";               Dest = "LICENSE-SDL2.txt" }
+    @{ Source = Join-Path $Sdl2Dir "LICENSE.txt";               Dest = "LICENSE-SDL2.txt" },
+    @{ Source = Join-Path $CsvmBcDir "csvm_bc.dll";             Dest = "csvm_bc.dll" },
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt" }
 ) + $WebRtcLicences
 
 # The tarball payload, packaging/MANIFEST.md's Linux table: the zip's list with the Linux README
@@ -135,7 +143,9 @@ $ReleaseFiles = @(
 $LinuxReleaseFiles = @(
     @{ Source = $LinuxReadme;                                   Dest = "README.md"; Lf = $true },
     @{ Source = Join-Path $RepoRoot "packaging\LICENSE";        Dest = "LICENSE"; Lf = $true },
-    @{ Source = $LinuxThirdPartyNotices;                        Dest = "LICENSE-thirdparty.txt"; Lf = $true }
+    @{ Source = $LinuxThirdPartyNotices;                        Dest = "LICENSE-thirdparty.txt"; Lf = $true },
+    @{ Source = Join-Path $CsvmBcDir "libcsvm_bc.so";           Dest = "libcsvm_bc.so" },
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt"; Lf = $true }
 ) + $WebRtcLicences
 
 # The macOS zip's payload beside CSVM.app: the tarball's list with the macOS README and notices,
@@ -185,6 +195,8 @@ $Sdl2 = & (Join-Path $PSScriptRoot "InstallSdl2.ps1") -Root $ToolsRoot -Verify
 # this tree itself rather than only checking for it. InstallWebRtc.ps1 holds the pin and the hash.
 & (Join-Path $PSScriptRoot "InstallWebRtc.ps1") -Root $RepoRoot
 $WebRtc = & (Join-Path $PSScriptRoot "InstallWebRtc.ps1") -Root $RepoRoot -Verify
+
+& (Join-Path $PSScriptRoot "BuildCsvmBc.ps1") -Root $RepoRoot -Linux:$Linux | Out-Null
 
 foreach ($file in $ReleaseFiles) {
     if (-not (Test-Path $file.Source)) {
@@ -388,6 +400,20 @@ if ($LASTEXITCODE -ne 0) {
     throw "Godot import failed (exit $LASTEXITCODE)."
 }
 
+# The release ships the ground pictures block-compressed in place of their PNGs: a smaller download, and a flight
+# uploads them without a decode. Godot's encoder runs in the editor binary only, so the pack runs here.
+Write-Host "Packing textures..." -ForegroundColor Cyan
+$env:CSVM_TEXTURE_PACK = $PackDir
+try {
+    & $GodotExe --path $ProjectDir --headless
+    $packExit = $LASTEXITCODE
+} finally {
+    $env:CSVM_TEXTURE_PACK = $null
+}
+if ($packExit -ne 0) {
+    throw "Texture pack failed (exit $packExit)."
+}
+
 # NOT --headless, unlike the import above: the preset's Shader Baker compiles the pipeline
 # variants into the pack, and it needs a live rendering device on the renderer the target will
 # use. Headless has a dummy one, so the bake is skipped in silence and the export still reports
@@ -404,6 +430,17 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
     Write-Host "Exporting release build to $OutFile..." -ForegroundColor Cyan
     $backup = Join-Path $env:TEMP "csvm-project-godot-$PID.bak"
     Copy-Item $script:ProjectGodot $backup -Force
+    # The packed copies go into data\ for this export alone, and the PNGs they replace into the exclude filter.
+    $presetsBackup = Join-Path $env:TEMP "csvm-export-presets-$PID.bak"
+    Copy-Item $script:ExportPresets $presetsBackup -Force
+    $staged = @(Get-ChildItem $script:PackDir -Recurse -Filter *.bc.bin | ForEach-Object {
+        $target = Join-Path $script:ProjectDir $_.FullName.Substring($script:PackDir.Length + 1)
+        Copy-Item $_.FullName $target -Force
+        $target
+    })
+    $replaced = (Get-Content (Join-Path $script:PackDir "replaced.txt")) -join ", "
+    $presets = [IO.File]::ReadAllText($script:ExportPresets).Replace('exclude_filter="config.json"', "exclude_filter=""config.json, $replaced""")
+    [IO.File]::WriteAllText($script:ExportPresets, $presets)
 
     $log = Join-Path $stagingDir "export.log"
     try {
@@ -416,6 +453,9 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
         # In a finally so a failed or interrupted export cannot leave the stripped file behind.
         Copy-Item $backup $script:ProjectGodot -Force
         Remove-Item $backup -Force
+        Copy-Item $presetsBackup $script:ExportPresets -Force
+        Remove-Item $presetsBackup -Force
+        $staged | Remove-Item -Force
     }
     if ($exportExit -ne 0) {
         throw "Godot export of '$Preset' failed (exit $exportExit)."

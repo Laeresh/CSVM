@@ -50,16 +50,31 @@ public class HullChoiceTests
         Assert.Equal((job, wanted), (offer.Job, HullChoice.Choose(offer, original: true, Shipped.Values)));
     }
 
+    /// <summary>The zeppelin lab builds each fitting on the seed a raid boards it on, and that seed wears it.</summary>
+    [Theory]
+    [InlineData("side", 42UL)]
+    [InlineData("stern", 23UL)]
+    [InlineData("trapeze", 49UL)]
+    [InlineData("deck", 57UL)]
+    public void TheLabBuildsEachFittingOnItsRaidSeed(string fitting, ulong seed)
+    {
+        Assert.Equal(seed, CargoHull.SeedOf(fitting));
+        var fits = CargoHull.Fittings(seed);
+        Assert.True(fitting == "deck" ? fits.Deck : fits.Crane == fitting && !fits.Deck);
+    }
+
     /// <summary>The same for the contracts CareerSuites builds on a world of its choice, C2's raids and the borrowed hulls.</summary>
     [Theory]
-    [InlineData(57UL, "cargo_hull", "stern")]
-    [InlineData(42UL, "cargo_hull", "side")]
-    [InlineData(49UL, "cargo_hull", "trapeze")]
-    [InlineData(47UL, "hercules", null)]
-    public void TheRaidSeedsFlyTheirCranes(ulong seed, string wanted, string? crane)
+    [InlineData(23UL, "cargo_hull", "stern", false)]
+    [InlineData(42UL, "cargo_hull", "side", false)]
+    [InlineData(49UL, "cargo_hull", "trapeze", false)]
+    [InlineData(57UL, "cargo_hull", "stern", true)]
+    [InlineData(47UL, "hercules", null, false)]
+    public void TheRaidSeedsFlyTheirCranes(ulong seed, string wanted, string? crane, bool deck)
     {
         Assert.Equal(wanted, HullChoice.Choose(Contract(JobType.CargoRaid, 3, seed), original: false, Shipped.Values));
         Assert.Equal(crane ?? CargoHull.Fittings(seed).Crane, CargoHull.Fittings(seed).Crane);
+        Assert.Equal(deck, crane != null && CargoHull.Fittings(seed).Deck);
         Assert.All(new[] { JobType.ClientDefence, JobType.Escort }, job => Assert.Null(HullChoice.Choose(Contract(job, 3, 4), original: true, Shipped.Values)));
     }
 

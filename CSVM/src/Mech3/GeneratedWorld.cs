@@ -25,6 +25,10 @@ public static class GeneratedWorld
     /// mesa side can stand steep.</summary>
     public const float MeshMetres = 64f;
 
+    /// <summary>The metres of open ground kept round an airfield's paving, where no vegetation grows
+    /// (<see cref="Grid.AirfieldClearing"/>).</summary>
+    public const float AirfieldClearM = 200f;
+
     /// <summary>The open-sea tile a coastal world's -z border strip holds, which the map edge repeats.</summary>
     public const string OpenSea = "SS-SS-SS-SS";
 
@@ -233,6 +237,14 @@ public static class GeneratedWorld
         foreach (var (name, generated) in grounds)
         {
             string folder = GroundFolder;
+            if (ReadPacked($"{folder}{generated}.png.bin") is { } packed)
+            {
+                var packedNormal = ReadPacked($"{folder}{generated}_normal.png.bin");
+                archive.AddPacked(name, generated, packed, packedNormal, grid.Profile.Grounds.Detail);
+                added++;
+                normals += packedNormal != null ? 1 : 0;
+                continue;
+            }
             if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
             {
                 Log.Warn("world", $"generated world: no readable {folder}{generated}.png.bin, {name} keeps the chapter's texture");
@@ -268,7 +280,7 @@ public static class GeneratedWorld
     /// that chapter's world through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules,
     /// and a <paramref name="solved"/> one of these arguments as given. The <paramref name="debugModels"/> stand in a row at the first pad,
     /// for <c>--debug-models</c>. Only <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>).
-    /// <paramref name="lit"/> lights the houses' windows and the street lamps. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// <paramref name="lit"/> lights the houses' windows, the street and camp lamps and the runway edge lights. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
         Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null,
         IEnumerable<string>? placed = null, Grid? solved = null, bool lit = false)
@@ -448,7 +460,8 @@ public static class GeneratedWorld
         var debugRow = debugModels is { Count: > 0 } names
             ? GeneratedModels.Row(names, at, 4f, terrain.HeightAt) : new List<PlacedObject>();
         // The street lamps come last, so no other object's index moves.
-        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(lamps), lit);
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow.Concat(lamps), lit,
+            lit ? GeneratedSettlements.RunwayLights(terrain) : Array.Empty<Vector3>());
         terrain.Borrowed = donors.Textures;
         // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
         for (int k = shipped; k < gamez.Nodes.Count; k++)
@@ -986,6 +999,12 @@ public static class GeneratedWorld
         return new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue));
     }
 
+    /// <summary>The ground's normal at a vertex from the heights one quad either way of it along x (<paramref name="west"/>,
+    /// <paramref name="east"/>) and z (<paramref name="south"/>, <paramref name="north"/>). The chunks' vertices and the track's
+    /// banks both read it, so a bank takes the shade of the ground it stands on.</summary>
+    internal static Vector3 GroundNormal(float west, float east, float south, float north) =>
+        new Vector3((west - east) / (2f * MeshMetres), 1f, (south - north) / (2f * MeshMetres)).Normalized();
+
     /// <summary>The world-scale tone at a point: the factor a vertex colour darkens by, and its warm hue shift. The hue
     /// keeps red, takes 0.4 of itself off green and all of itself off blue. The chunks and the map both read it.</summary>
     internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z)
@@ -1012,12 +1031,33 @@ public static class GeneratedWorld
         return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
     }
 
-    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable.</summary>
-    internal static Image? ReadPng(string path)
+    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable. A release ships some pictures
+    /// block-compressed in place of their PNG (<see cref="TexturePack"/>); one of those reads back decompressed, without mips.</summary>
+    internal static Image? ReadPng(string path) => DecodePicture(ReadPicture(path));
+
+    /// <summary>The file bytes of the picture <paramref name="path"/> names: the PNG, else its packed copy, else null.</summary>
+    internal static byte[]? ReadPicture(string path) =>
+        FileAccess.FileExists(path) ? FileAccess.GetFileAsBytes(path)
+        : FileAccess.FileExists(TexturePack.PackedPath(path)) ? FileAccess.GetFileAsBytes(TexturePack.PackedPath(path)) : null;
+
+    /// <summary>The picture in <paramref name="bytes"/>, a PNG or a packed copy, uncompressed and without mips.</summary>
+    internal static Image? DecodePicture(byte[]? bytes)
     {
+        if (bytes == null)
+            return null;
+        if (BlockCompression.Unpack(bytes) is { } packed)
+        {
+            packed.Decompress();
+            packed.ClearMipmaps();
+            return packed;
+        }
         var image = new Image();
-        return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+        return image.LoadPngFromBuffer(bytes) == Error.Ok ? image : null;
     }
+
+    /// <summary>The packed copy of the picture <paramref name="path"/> names, compressed with its mips, or null where the PNG ships.</summary>
+    internal static Image? ReadPacked(string path) =>
+        FileAccess.FileExists(TexturePack.PackedPath(path)) ? BlockCompression.Unpack(FileAccess.GetFileAsBytes(TexturePack.PackedPath(path))) : null;
 
     /// <summary>The chapter's own objects off its partition: <paramref name="world"/>'s children with geometry the build does not skip.</summary>
     internal static List<int> ChapterObjects(GameZ gamez, GameZNode world) =>
@@ -1147,9 +1187,7 @@ public static class GeneratedWorld
                 int i = i0 + (a * stride);
                 int j = j0 + (b * stride);
                 mesh.Vertices.Add(new Vector3(t.Centre.X + (i * t.Spacing) - half, t.At(i, j), t.Centre.Y + (j * t.Spacing) - half));
-                float dx = (t.At(i + stride, j) - t.At(i - stride, j)) / (2f * MeshMetres);
-                float dz = (t.At(i, j + stride) - t.At(i, j - stride)) / (2f * MeshMetres);
-                mesh.Normals.Add(new Vector3(-dx, 1f, -dz).Normalized());
+                mesh.Normals.Add(GroundNormal(t.At(i - stride, j), t.At(i + stride, j), t.At(i, j - stride), t.At(i, j + stride)));
             }
         }
 
@@ -1207,7 +1245,8 @@ public static class GeneratedWorld
                 float edgeV = ((t.Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 var origin = mesh.Vertices[corners[0]];
                 var fall = face != null && face.RockWithin(qx, qz, 2) ? face.Fall(qx, qz) : Vector2.Zero;
-                // One map per quad, from its corners' smoothed normals, so the pieces a quad is cut into never seam.
+                // One map per quad, from its corners' smoothed normals, so the pieces a quad is cut into never seam. A portal's quad
+                // is the exception: its pieces map each on its own plane, and seam where their headings part.
                 var steepFall = SteepFall(mesh, corners);
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
                 var pieces = (shore ? AboveSea(mesh, corners) : new[] { corners }).Select(p => (Piece: p, Material: material, Ground: ground));
@@ -1231,6 +1270,7 @@ public static class GeneratedWorld
                     }).Where(p => p.Piece.Length >= 3);
                 }
                 var heaps = t.HeapsOn(qx, qz);
+                bool portalCut = heaps == null && t.PortalAt(qx, qz);
                 if (edges && vent == null && field == Field.None && !gravel && heaps == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
                     // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays, but for a blended beach's rock.
@@ -1253,7 +1293,7 @@ public static class GeneratedWorld
                 {
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => (Piece: p, Material: material, Ground: ground)).ToList();
                 }
-                else if (t.PortalAt(qx, qz))
+                else if (portalCut)
                 {
                     // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).SelectMany(p => Stepped(mesh, t, p)).Select(p => Steep(mesh, p)
@@ -1425,9 +1465,14 @@ public static class GeneratedWorld
                     float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
                     // A plot's picture runs its rows along the strip, unmirrored, and its tone darkens it.
                     var plot = Plotted(pieceMaterial) && Middle(mesh, piece) is var pm ? plots!.FirstOrDefault(p => p.Holds(pm.X, pm.Z)) : null;
-                    // A steep quad maps on its heading's tilted plane; mapped top-down it stretches into streaks down the slope. Rock
-                    // turned along a strike keeps its beds, and a face's reach its own maps.
-                    bool steep = steepFall != Vector2.Zero && fall == Vector2.Zero && !ledge && plot == null && vent == null && painted == null && !(rocky && turn != Vector2.Right);
+                    // A steep quad maps on its heading's tilted plane; mapped top-down it streaks down the slope. Turned rock keeps its
+                    // beds, and a face's reach its own maps. A portal's cut walls stand steep in gentle quads, so each piece there,
+                    // rock and a face's reach too, maps on its own plane.
+                    var pieceFall = portalCut ? SteepFall(mesh, piece) : steepFall;
+                    bool mapped = !ledge && plot == null && vent == null && painted == null;
+                    bool portalSteep = portalCut && pieceFall != Vector2.Zero && mapped;
+                    bool quadSteep = !portalCut && pieceFall != Vector2.Zero && mapped && fall == Vector2.Zero && !(rocky && turn != Vector2.Right);
+                    bool steep = portalSteep || quadSteep;
                     bool pieceFlipU = !rocky && !steep && plot == null && flipU0, pieceFlipV = !rocky && !steep && plot == null && flipV0;
                     var poly = new GameZPolygon
                     {
@@ -1448,7 +1493,7 @@ public static class GeneratedWorld
                         (rx, rz) = plot is { Road: not null } ? plot.Lane(new Vector2(v.X, v.Z))
                             : plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
                         // A face's ledges map on the plane tilted to face down the flank (RockFace.Map), one per heading.
-                        var tilted = ledge ? RockFace.Map(v, fall) : steep ? RockFace.Map(v, steepFall) : Vector2.Zero;
+                        var tilted = ledge ? RockFace.Map(v, fall) : steep ? RockFace.Map(v, pieceFall) : Vector2.Zero;
                         (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : steep ? (tilted.X, tilted.Y, pieceRepeat) : (rx, rz, pieceRepeat);
                         float su = (rx / pieceRepeat) + UvOffset.X, sv = (rz / pieceRepeat) + UvOffset.Y;
                         var plain = new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv);
@@ -1713,13 +1758,17 @@ public static class GeneratedWorld
     private static float FieldMetres(Grid t, Vector3 v, bool rock) =>
         t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade + (1.5f * MeshMetres));
 
-    // The world axis a quad steeper than 45 degrees faces down, from its corners' plane; zero on gentler ground. Past 45
-    // degrees the top-down map stretches over root 2 times without bound, the tilted plane (RockFace.Map) about 2.
+    // The world axis a quad or piece steeper than 45 degrees faces down, from its corners' plane; zero on gentler ground. Past
+    // 45 degrees the top-down map stretches over root 2 times without bound, the tilted plane (RockFace.Map) about 2.
     private static Vector2 SteepFall(GameZMesh mesh, int[] corners)
     {
         // About the first corner, as products of world coordinates lose the quad's metres in float rounding.
         Vector3 Edge(int k) => mesh.Vertices[corners[k]] - mesh.Vertices[corners[0]];
-        var n = Edge(1).Cross(Edge(2)) + Edge(2).Cross(Edge(3));
+        var n = Vector3.Zero;
+        for (int k = 1; k + 1 < corners.Length; k++)
+        {
+            n += Edge(k).Cross(Edge(k + 1));
+        }
         n = n.Y < 0f ? -n : n;
         return n.Y >= MathF.Sqrt((n.X * n.X) + (n.Z * n.Z)) ? Vector2.Zero
             : MathF.Abs(n.X) >= MathF.Abs(n.Z) ? new Vector2(MathF.Sign(n.X), 0f) : new Vector2(0f, MathF.Sign(n.Z));
@@ -2418,7 +2467,7 @@ public static class GeneratedWorld
     // drops the source's own transform, so a node authored in world coordinates stands where the tile says. A model
     // object stands one of our generated models, built as its own nodes (GeneratedModels).
     private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors,
-        IEnumerable<PlacedObject> extra, bool lit)
+        IEnumerable<PlacedObject> extra, bool lit, IEnumerable<Vector3> glows)
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var models = new GeneratedModels.Builder(gamez) { Lit = lit };
@@ -2459,6 +2508,18 @@ public static class GeneratedWorld
             Log.Info("world", $"generated world: tile object {o.Chapter ?? grid.Profile.Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
+        // A runway's edge lights are glow points alone, built only lit; nothing stands there by day.
+        int lights = 0;
+        foreach (var p in glows)
+        {
+            if (models.Glow(p) is { } glow)
+            {
+                cells[CellOf(p)].Add(glow);
+                if (lights++ == 0)
+                    Log.Info("world", $"generated world: runway edge lights from ({p.X:0},{p.Y:0.0},{p.Z:0})");
+            }
+        }
+
         // #470: a career sortie stands the biome's own models after the build, so the build stages the effects they call.
         if (grid.Profile.Sortie.Battery != null || grid.Profile.Sortie.Dump.Count > 0)
         {
@@ -2474,13 +2535,15 @@ public static class GeneratedWorld
 
         void Cell(int node, PlacedObject o)
         {
-            int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
-            int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
-            cells[(row * ChunksPerSide) + col].Add(node);
+            cells[CellOf(o.Position)].Add(node);
             if (!SetPieceKit.IsWork(o.Name))
                 stood.Add(node);
             placed++;
         }
+
+        int CellOf(Vector3 p) =>
+            (Math.Clamp((int)MathF.Floor((highZ - p.Z) / ChunkMetres), 0, ChunksPerSide - 1) * ChunksPerSide)
+            + Math.Clamp((int)MathF.Floor((p.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
     }
 
     // The subtree's vertices in the node's own frame, its own transform left out. Null where it has no geometry.
@@ -3332,6 +3395,11 @@ public static class GeneratedWorld
                 }
             }
         }
+
+        /// <summary>The open ground round the airfield that no vegetation grows on: each of <see cref="PavedOutlines"/> grown
+        /// by <see cref="AirfieldClearM"/>, in world XZ, counter-clockwise. Empty where nothing is paved.</summary>
+        public IEnumerable<Vector2[]> AirfieldClearing() =>
+            PavedOutlines().Select(o => HangarFootprints.Grow(o, AirfieldClearM));
 
         /// <summary>Whether a paved quad (an airfield's runway, taxiway or apron) meets the circle of
         /// <paramref name="radius"/> round a world point.</summary>
@@ -4746,9 +4814,13 @@ public static class GeneratedWorld
                     _h[(j * Samples) + i] = Mathf.Lerp(_h[(j * Samples) + i], level, w);
                 }
             }
-            for (int qz = 0; qz < _quads; qz++)
+            // Only quads within the rim's widest reach can turn, so the rim's noise is not drawn over the whole map.
+            float reach = (1.3f * metres) + MeshMetres;
+            int qx0 = Math.Max(0, (int)MathF.Floor((x - reach - Centre.X + HalfExtent) / MeshMetres)), qx1 = Math.Min(_quads - 1, (int)MathF.Ceiling((x + reach - Centre.X + HalfExtent) / MeshMetres));
+            int qz0 = Math.Max(0, (int)MathF.Floor((z - reach - Centre.Y + HalfExtent) / MeshMetres)), qz1 = Math.Min(_quads - 1, (int)MathF.Ceiling((z + reach - Centre.Y + HalfExtent) / MeshMetres));
+            for (int qz = qz0; qz <= qz1; qz++)
             {
-                for (int qx = 0; qx < _quads; qx++)
+                for (int qx = qx0; qx <= qx1; qx++)
                 {
                     float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
                     if (new Vector2(mx - x, mz - z).Length() < Rim(mx, mz) && _ground[(qz * _quads) + qx] == (byte)Ground.Scrub)

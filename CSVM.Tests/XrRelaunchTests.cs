@@ -170,4 +170,31 @@ public class XrRelaunchTests
     {
         Assert.Equal(notice ? XrRelaunch.FallbackNotice : null, XrRelaunch.MenuNotice(requested, live, failedStart: null));
     }
+
+    // The test host's output is a pipe, so the start takes the own-output path; off Windows it declines.
+    [Fact]
+    public void TheChildStartsOnThisProcesssOwnOutput()
+    {
+        string marker = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"csvm-child-{System.Guid.NewGuid():N}.txt");
+        // cmd reads its own command line, so the marker's path stands unquoted (the temp folder holds no space here).
+        int? pid = ChildProcess.StartWithOwnOutput(System.Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", new[] { "/c", "echo", "started>" + marker });
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Null(pid);
+            return;
+        }
+
+        Assert.NotNull(pid);
+        for (int i = 0; i < 100 && !System.IO.File.Exists(marker); i++)
+            System.Threading.Thread.Sleep(100);
+        Assert.True(System.IO.File.Exists(marker), "the child ran its command line");
+        System.IO.File.Delete(marker);
+    }
+
+    [Fact]
+    public void TheChildsCommandLineQuotesWhatWindowsWouldSplit()
+    {
+        string line = XrRelaunch.CommandLine("C:\\Godot dir\\godot.exe", new[] { "--path", "\"Z:\\CSVM dir\\CSVM\"", "plain", "", "a\\b", "end\\ with\\", "say \"hi\"" });
+        Assert.Equal("\"C:\\Godot dir\\godot.exe\" --path \"\\\"Z:\\CSVM dir\\CSVM\\\"\" plain \"\" a\\b \"end\\ with\\\\\" \"say \\\"hi\\\"\"", line);
+    }
 }

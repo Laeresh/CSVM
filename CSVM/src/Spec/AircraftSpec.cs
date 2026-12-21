@@ -63,6 +63,8 @@ public sealed record AircraftSpec
     /// is not the same as <c>none</c> (absent leaves the ordinary auto-acquire alone).</summary>
     public string? TargetSelect { get; private set; }
     public bool InfiniteAmmo { get; private set; }
+    /// <summary><c>--no-damage</c>: a human seat's aircraft spends nothing from its damage pools, so fire never brings it down.</summary>
+    public bool NoDamage { get; private set; }
     /// <summary>The <c>--ammo=</c> low-ammo start knob: caps both gun groups and pylons to this many
     /// rounds at rig build, bypassing config.json. That file is what <c>--det</c> drops, so the cap
     /// survives it.
@@ -344,6 +346,7 @@ public sealed record AircraftSpec
                 AmmoCap = null;
             }
         }
+        else if (arg == "--no-damage") { NoDamage = true; }
         else if (arg.StartsWith("--ammo="))
         {
             AmmoCap = int.Parse(arg["--ammo=".Length..]);

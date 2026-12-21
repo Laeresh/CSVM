@@ -34,9 +34,9 @@ public class SupplyDumpTests
         Assert.True(shapes.Count > 10, $"{shapes.Count} part lists");
     }
 
-    /// <summary>#470: Appalachia alone names its own battery and dump parts; the other biomes name none, so they build the
-    /// shared parts in the same layout. The mapped layout holds the chain and keeps every mapped part's footprint clear.
-    /// A battery without a gun rig fails the profile's load.</summary>
+    /// <summary>Appalachia alone names its own battery, light gun and dump parts. The other biomes name none, so they
+    /// build the shared parts in the same layout. The mapped layout holds the chain and keeps every mapped part's footprint clear.
+    /// A battery or light gun without a gun rig, or a light gun without a battery, fails the profile's load.</summary>
     [Fact]
     public void OnlyAppalachiaNamesItsOwnSortieModels()
     {
@@ -46,11 +46,13 @@ public class SupplyDumpTests
             if (biome == "appalachia")
             {
                 Assert.Equal("flak_pit", sortie.Battery);
+                Assert.Equal("mg_nest", sortie.Gun);
                 Assert.Equal(new[] { "dump_stack", "crate", "dump_tarp", "dump_drums" },
                     new[] { "crate_stack", "crate", "tent_wall", "tent_bell" }.Select(sortie.DumpPart));
                 continue;
             }
             Assert.Null(sortie.Battery);
+            Assert.Null(sortie.Gun);
             Assert.Empty(sortie.Dump);
             Assert.Equal("tent_bell", sortie.DumpPart("tent_bell"));
         }
@@ -75,6 +77,27 @@ public class SupplyDumpTests
         string json = System.IO.File.ReadAllText(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "appalachia_profile.json"));
         Assert.Equal("flak_pit", BiomeProfile.Parse(json).Sortie.Battery);
         Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse(json.Replace("\"battery\": \"flak_pit\"", "\"battery\": \"crate_stack\"", StringComparison.Ordinal)));
+        Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse(json.Replace("\"battery\": \"flak_pit\"", "\"battery\": null", StringComparison.Ordinal)));
+        Assert.Throws<System.Text.Json.JsonException>(() => BiomeProfile.Parse(json.Replace("\"gun\": \"mg_nest\"", "\"gun\": \"crate\"", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A sortie's flak places mix the biome's battery and light gun. Guns are the common defence and batteries take
+    /// over as the threat rises, the first place first. Each row is a threat of one to five skulls, B a battery and G a gun.</summary>
+    [Fact]
+    public void FlakPlacesMixBatteriesAndGunsByThreat()
+    {
+        var pinned = new[]
+        {
+            (Slots: 1, Rows: new[] { "G", "G", "G", "G", "B" }),
+            (Slots: 2, Rows: new[] { "GG", "GG", "BG", "BG", "BG" }),
+            (Slots: 3, Rows: new[] { "GGG", "GGG", "BGG", "BGB", "BGB" }),
+            (Slots: 4, Rows: new[] { "GGGG", "BGGG", "BGGG", "BGBG", "BGBB" }),
+        };
+        foreach (var (slots, rows) in pinned)
+        {
+            for (int threat = 1; threat <= 5; threat++)
+                Assert.Equal(rows[threat - 1], string.Concat(Enumerable.Range(0, slots).Select(k => Site.Heavy(k, slots, threat) ? "B" : "G")));
+        }
     }
 
     /// <summary>Dumps asked for round a Plains town's lot end on one ground each, clear of tracks, or stay where asked.

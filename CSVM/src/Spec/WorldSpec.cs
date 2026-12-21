@@ -78,6 +78,18 @@ public sealed record WorldSpec
     /// <summary><c>--career-job=&lt;job&gt;</c>: a <see cref="CareerSeed"/> sortie flies this job, a job type's name in kebab case, in place
     /// of its first offer's, as given. Null when the flag was absent.</summary>
     public string? CareerJob { get; private set; }
+    /// <summary><c>--career-contract-seed=&lt;n&gt;</c>: the <see cref="CareerSeed"/> launch flies a contract built straight from
+    /// its job, the launch's world and seed n at <see cref="Session.Career.CareerSorties.DirectThreat"/>, with no board behind it. False for <c>--career-seed=</c>.</summary>
+    public bool CareerDirect { get; private set; }
+    /// <summary><c>--career-own-zep=&lt;class&gt;</c>: the class a <see cref="CareerSeed"/> sortie's gang hull flies. Null for the mooring's own.</summary>
+    public string? CareerOwnZep { get; private set; }
+    /// <summary><c>--career-enemy-zep=&lt;class&gt;[,&lt;fitting&gt;]</c>: the class a <see cref="CareerSeed"/> sortie's client or enemy hull
+    /// flies in place of the contract's pick, the enemy hull else the client. The fitting is the cargo hull's crane or deck. Null for the pick and the seed's fittings.</summary>
+    public string? CareerEnemyZep { get; private set; }
+    /// <summary>The fitting half of <see cref="CareerEnemyZep"/>: <c>side</c>, <c>trapeze</c>, <c>stern</c> or <c>deck</c>.</summary>
+    public string? CareerEnemyFitting { get; private set; }
+    /// <summary><c>--career-wingmen=&lt;n&gt;</c>: a <see cref="CareerSeed"/> sortie's wingmen, a fresh gang's on stock loads. Null for one.</summary>
+    public int? CareerWingmen { get; private set; }
     /// <summary>Set only by <see cref="SessionSpec.FromCareer"/> and <see cref="WithCareerSortie"/>: the
     /// sortie a career's flight check launches. Null on every command-line launch, which names a seed instead.</summary>
     public CareerSortieSpec? CareerSortie { get; private set; }
@@ -430,19 +442,38 @@ public sealed record WorldSpec
         else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }
         else if (arg.StartsWith("--scenario=")) { Scenario = arg["--scenario=".Length..]; ScenarioExplicit = true; }
         else if (arg.StartsWith("--ia=")) { IaPath = arg["--ia=".Length..]; }
-        else if (arg.StartsWith("--career-seed="))
+        else if (arg.StartsWith("--career-seed=") || arg.StartsWith("--career-contract-seed="))
         {
-            string val = arg["--career-seed=".Length..];
+            string flag = arg[..arg.IndexOf('=')];
+            string val = arg[(flag.Length + 1)..];
             if (ulong.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong careerSeed))
             {
-                CareerSeed = careerSeed;
+                (CareerSeed, CareerDirect) = (careerSeed, flag == "--career-contract-seed");
             }
             else
             {
-                notes.Add(new SessionSpec.Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
+                notes.Add(new SessionSpec.Note("core", $"{flag}={val} is not a whole number, ignoring it"));
             }
         }
         else if (arg.StartsWith("--career-job=")) { CareerJob = arg["--career-job=".Length..]; }
+        else if (arg.StartsWith("--career-own-zep=")) { CareerOwnZep = arg["--career-own-zep=".Length..]; }
+        else if (arg.StartsWith("--career-enemy-zep="))
+        {
+            var parts = arg["--career-enemy-zep=".Length..].Split(',', 2, StringSplitOptions.TrimEntries);
+            (CareerEnemyZep, CareerEnemyFitting) = (parts[0], parts.Length > 1 ? parts[1] : null);
+        }
+        else if (arg.StartsWith("--career-wingmen="))
+        {
+            string val = arg["--career-wingmen=".Length..];
+            if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int wingmen) && wingmen >= 0)
+            {
+                CareerWingmen = wingmen;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-wingmen={val} is not a count of wingmen, ignoring it"));
+            }
+        }
         else if (arg.StartsWith("--career-wingman-skill="))
         {
             string val = arg["--career-wingman-skill=".Length..];

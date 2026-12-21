@@ -242,8 +242,8 @@ internal sealed class Mooring
         Log.Info("core", $"career: the gang's {hull.Name} moors with its {_hook.Kind} deployed, {(CargoBay != null ? "its wingmen dropping from its hangar bay" : "no hangar bay for its wingmen")}, its hookup on the hook's approach");
     }
 
-    /// <summary>One step of a class hull's hookup on the host while the hookup is open. The hook's crane swings out while a
-    /// plane of <paramref name="planes"/> is on its approach. A plane on the boarding approach under the deployed hook hangs there.
+    /// <summary>One step of a class hull's hookup on the host while the hookup is open. The hook's crane, stowed since the launch,
+    /// swings out and stands out for the whole hookup. A plane of <paramref name="planes"/> on the boarding approach under the deployed hook hangs there.
     /// True the step one hooks on, which ends the sortie; the Pandora's hookup is its rows' and never answers here.</summary>
     internal bool StepHookup(IEnumerable<FlightController> planes)
     {
@@ -253,7 +253,7 @@ internal sealed class Mooring
         }
 
         var flying = planes.Where(p => p.InPlay).ToList();
-        _hooks.Swing(_hook, flying.Any(p => _hooks.OnApproach(_hook, p.WorldPosition)));
+        _hooks.Swing(_hook, deploy: true);
         var frame = _hooks.Frame(_hook);
         if (!_hooks.Ready(_hook) || flying.FirstOrDefault(p => Boarding.InApproach(frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length())) is not { } plane)
         {
@@ -321,11 +321,14 @@ internal sealed class Mooring
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
         float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
-        // The hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
+        // The Pandora's hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
+        // A class hull's plane hangs and leaves along its hook, the heading it docks on.
         var toStart = new Vector3(_start.X - at.X, 0f, _start.Z - at.Z);
         float speed = dropSpeed ?? plane.WorldVelocity.Length();
         LaunchSpeed = LaunchSpeed > 0f ? LaunchSpeed : speed;
-        var leave = (toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
+        var leave = (_hook != null ? EnemyGenerators.DropDirection(_hooks!.Hung(_hook).Basis, null)
+            : toStart.LengthSquared() > 1f ? toStart.Normalized()
+            : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
         if (_world != null && _hooks == null)
         {
             // A relaunch can come while the last drop's doors still close, which would fight the opening.
@@ -346,6 +349,10 @@ internal sealed class Mooring
             int lamps = _world.PlayWithin(_hull, HangarLights).Count;
             Log.Info("core", $"career: the gang's hull opens its launch doors ({doors} definition(s)), lights its hangar ({lamps}), launch scripts {(carry != null ? "ride and drop" : drop != null ? "drop only" : "missing")}");
         }
+
+        // A class hull's crane stands out for the launch; a relaunch finds it stowed since the last drop.
+        if (_hook != null)
+            _hooks!.Swing(_hook, deploy: true, atOnce: true);
 
         // G64: another machine's plane is a copy flown by its owner's samples, which ride that machine's trapeze.
         if (!plane.RemoteOwned)
@@ -420,6 +427,7 @@ internal sealed class Mooring
         {
             _hanging.Clear();
             EndFilm();
+            StowAfterLaunch();
             return;
         }
 
@@ -464,6 +472,7 @@ internal sealed class Mooring
         _hanging.Clear();
         // Before the placing: the host's restore hands the plane back the pose it held as the film began.
         EndFilm();
+        StowAfterLaunch();
         // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
         if (own)
         {
@@ -537,5 +546,12 @@ internal sealed class Mooring
         {
             SwingHook(_world, false);
         }
+    }
+
+    // The launch's plane has left a class hull's crane, so it stows until the hookup opens or a relaunch hangs another.
+    private void StowAfterLaunch()
+    {
+        if (_hook != null)
+            _hooks!.Swing(_hook, deploy: false);
     }
 }

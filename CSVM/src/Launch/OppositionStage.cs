@@ -383,9 +383,9 @@ internal sealed class OppositionStage
             // A borrowed record may author no targets (IA1's does not), and its broadside then never fires.
             Targets = new[] { "player" },
         };
-        // The cargo zeppelin builds with its own remainder, on seed 0's fittings.
+        // The cargo zeppelin builds with its own remainder, on the fittings the lab picked, else seed 0's.
         _flaggedHull = _in.World is not { } world ? null
-            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, paint: lab?.Paint, wear: lab?.Wear)
+            : name == CargoHull.Node ? CargoHull.Build(world.WorldRoot ?? _in.WorldRoot, world, owner, decals, CargoHull.SeedOf(lab?.Fitting), paint: lab?.Paint, wear: lab?.Wear, lands: lab?.Fitting == Boarding.DeckPart)
             : CargoHull.Build(classes[name], world.WorldRoot ?? _in.WorldRoot, world, owner, logo: CargoHull.LogoOf(owner, decals), wires: lab?.Wires == true, paint: lab?.Paint, wear: lab?.Wear);
         if (_flaggedHull == null)
             return null;

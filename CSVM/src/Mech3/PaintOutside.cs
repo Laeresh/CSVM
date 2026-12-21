@@ -38,9 +38,6 @@ public sealed record PaintOutsideSave(PaintLayer Layer, string File, PaintOutsid
 /// </summary>
 public sealed class PaintOutside
 {
-    /// <summary>How long a file may stay unreadable, since a program may still be writing it.</summary>
-    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
-
     private const int MostBytes = 64 * 1024 * 1024;
 
     // TUNE: up to this far off counts as a little, which no more than half of the picture may be.
@@ -62,6 +59,9 @@ public sealed class PaintOutside
 
     /// <summary>Gets the size the files have to keep.</summary>
     public (int Width, int Height) Size => _size;
+
+    /// <summary>Gets how long a file may stay unreadable and unchanged, since a program may still be writing it.</summary>
+    public TimeSpan Patience { get; internal set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Gets whether a file changed since it was last answered for.</summary>
     public bool Waiting => _sheets.Exists(s => StampOf(s.Path) is { } stamp && stamp != s.Seen);
@@ -124,7 +124,8 @@ public sealed class PaintOutside
     }
 
     /// <summary>The files that were saved since each was last answered for, read and compared. A file that does not read is left
-    /// out until <see cref="Patience"/> is over, and a save that changes nothing is done with here.</summary>
+    /// out until it has been unreadable and unchanged for <see cref="Patience"/>. A save that changes nothing is done with
+    /// here.</summary>
     /// <param name="last">Waits for no file: there will be no other look.</param>
     public IReadOnlyList<PaintOutsideSave> Look(bool last = false)
     {
@@ -141,8 +142,14 @@ public sealed class PaintOutside
             var save = Read(sheet) with { Stamp = stamp };
             if (save.Fault == PaintOutsideFault.Unreadable && !last)
             {
-                sheet.Failing ??= DateTime.UtcNow;
-                if (DateTime.UtcNow - sheet.Failing < Patience)
+                // A file still being written changes, and each change waits anew.
+                if (sheet.Failing?.Stamp != stamp)
+                {
+                    sheet.Failing = (DateTime.UtcNow, stamp);
+                    continue;
+                }
+
+                if (DateTime.UtcNow - sheet.Failing.Value.Since < Patience)
                 {
                     continue;
                 }
@@ -291,7 +298,7 @@ public sealed class PaintOutside
 
         public (DateTime Time, long Length) Seen { get; set; }
 
-        public DateTime? Failing { get; set; }
+        public (DateTime Since, (DateTime Time, long Length) Stamp)? Failing { get; set; }
 
         public bool Refused { get; set; }
     }

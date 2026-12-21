@@ -72,6 +72,9 @@ public partial class FlightController : Node3D
     /// part and the plane flies on; null means any hit crashes.</summary>
     public PlaneDamage? Damage;
 
+    /// <summary><c>--no-damage</c> on a human seat: a hit still lands and shakes the airframe, but spends nothing from <see cref="Damage"/>. A crash still crashes.</summary>
+    public bool NoDamage;
+
     /// <summary>Applies a plane collision's health damage to the struck world node, returning true
     /// iff it was a <c>WeaponOrCollideHit</c> destructible (the 44 facades/windows/agyrobus), in
     /// which case the object breaks and the plane flies THROUGH it. EVERY destructible takes the
@@ -3065,6 +3068,8 @@ public partial class FlightController : Node3D
     // Answers the zone Apply settled on, which may be a redirect (docs/org/vehicleDamage.md).
     private PlaneDamage.PartState? SpendDamage(string zone, float healthDamage, float armorDamage)
     {
+        if (NoDamage)
+            return null;
         var state = Damage!.Apply(zone, healthDamage, armorDamage);
         if (state != null)
         {

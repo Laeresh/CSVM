@@ -382,7 +382,7 @@ pick the hull wears its owner's paint job, else its kind's first
 A sortie flown from the menu moors the save's class in the Pandora's place, at the mooring record's
 seat, on its route and in the save's livery, under the node `gang_<class>`. The launch hangs
 the captain on the class's deployed trapeze for two seconds with no film and drops it. Once the
-objectives are met, the trapeze swings out for a gang plane on its approach and takes it on, which
+objectives are met, the trapeze stands out for the hookup and takes a gang plane on its approach, which
 ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay; a class
 with none, as Echo, flies them from the flight's start. The `--career-seed=` launches name no class and moor
 the Pandora, whose launch and hookup films play as below.

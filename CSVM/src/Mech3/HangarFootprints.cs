@@ -9,7 +9,7 @@ namespace CSVM.Mech3;
 /// The floors of the hangars and buildings a mission stands, which no Rich vegetation grows on or within the
 /// chapter's clearance of. A hangar is a rearm base's building (<c>rabaset</c>n) or a Capture the Flag base
 /// (<c>ctf_</c>n), cleared in every chapter. A building is a node the chapter's vegetation entry lists, or one a
-/// generated world stood, whose paved runway and apron are footprints too. A hangar's footprint is the convex hull of its own geometry in world XZ, nearest LOD. A building's is one hull
+/// generated world stood, whose airfield clearing is a footprint too. A hangar's footprint is the convex hull of its own geometry in world XZ, nearest LOD. A building's is one hull
 /// per connected mesh piece, so a village in one mesh clears each house. The standing rule, the layers that keep
 /// off and the names: the module entry, docs/architecture/Mech3.md.
 /// </summary>
@@ -25,7 +25,6 @@ public sealed class HangarFootprints
 
     private readonly List<Vector2[]> _outlines;
     private readonly Vector2[]?[] _grown;
-    private readonly float _growR;
     private readonly int _hangars;
     private readonly Dictionary<(int X, int Z), List<int>> _cells = new();
 
@@ -38,7 +37,6 @@ public sealed class HangarFootprints
         _outlines.AddRange((buildings ?? Array.Empty<Vector2[]>()).Where(o => o.Length >= 3));
         Clearance = Math.Max(clearance, 0f);
         float r = Clearance / MathF.Cos(MathF.PI / GrowSides);
-        _growR = r;
         // Grown on first read (Grown): only the triangle queries read a grown outline. Its box is the outline's grown by
         // r, since GrowSides is a multiple of four and so reaches each axis.
         _grown = new Vector2[]?[_outlines.Count];
@@ -237,7 +235,7 @@ public sealed class HangarFootprints
                     Own(node, -1);
             }
         }
-        var pieces = gamez.Generated?.PavedOutlines().ToList() ?? new List<Vector2[]>();
+        var pieces = gamez.Generated?.AirfieldClearing().ToList() ?? new List<Vector2[]>();
         if (owner.Count == 0 && pieces.Count == 0)
             return None;
         var groups = new Dictionary<GameZMesh, int[][]>(ReferenceEqualityComparer.Instance);
@@ -263,6 +261,15 @@ public sealed class HangarFootprints
 
     /// <summary>The XZ hull of each connected piece of a mesh, vertices joined by sharing a polygon, placed by <paramref name="xf"/>.</summary>
     internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf) => Pieces(mesh, xf, Groups(mesh));
+
+    /// <summary>A convex outline grown by <paramref name="clearance"/> metres, each corner a polygon circumscribing the
+    /// round ring. No clearance leaves it as it is.</summary>
+    internal static Vector2[] Grow(Vector2[] outline, float clearance)
+    {
+        float r = clearance / MathF.Cos(MathF.PI / GrowSides);
+        return r <= 0f || outline.Length == 0 ? outline : Hull(outline.SelectMany(v => Enumerable.Range(0, GrowSides)
+            .Select(s => v + (Vector2.Right.Rotated(MathF.Tau * s / GrowSides) * r))));
+    }
 
     // The hulls of the pieces Groups found, placed by xf.
     private static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf, int[][] groups) =>
@@ -321,8 +328,7 @@ public sealed class HangarFootprints
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 
     // A benign race under parallel readers: each computes the same hull.
-    private Vector2[] Grown(int k) => _grown[k] ??= _growR <= 0f ? _outlines[k] : Hull(_outlines[k].SelectMany(v => Enumerable.Range(0, GrowSides)
-        .Select(s => v + (Vector2.Right.Rotated(MathF.Tau * s / GrowSides) * _growR))));
+    private Vector2[] Grown(int k) => _grown[k] ??= Grow(_outlines[k], Clearance);
 
     private IReadOnlyList<Vector3> Fan(IEnumerable<int> outlines) => outlines.Select(Grown).SelectMany(o => Enumerable.Range(1, o.Length - 2)
         .SelectMany(i => new[] { o[0], o[i], o[i + 1] })).Select(p => new Vector3(p.X, 0f, p.Y)).ToList();

@@ -45,6 +45,22 @@ public static class OriginalRosters
         return PlayerSetupFeature.BuildRoster(stock, customs, StockAirframes.Node);
     }
 
+    /// <summary>The row of the saved custom plane named <paramref name="name"/>, or -1. A stock row
+    /// of the same name is not it.</summary>
+    public static int IndexOfBuild(IReadOnlyList<MenuAircraft> roster, string name)
+    {
+        System.ArgumentNullException.ThrowIfNull(roster);
+        for (int i = 0; i < roster.Count; i++)
+        {
+            if (roster[i].IsCustom && roster[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     private static IReadOnlyList<OriginalChapter> BuildChapters()
     {
         var rows = new List<OriginalChapter>();

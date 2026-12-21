@@ -34,7 +34,6 @@ public sealed partial class StuntRunHud : Control
     public StartCount? Count;
 
     // 1440p reference metrics (scaled by viewport height).
-    private const float RefStatusY = 100f;   // run-status baseline y, just under the compass tape
     private const float RefRaceLineGap = 8f; // between the status line and the leaderboard line
     private const float IntroDuration = 5f;  // s the run-start line shows (fades the last second)
     private const float FlashDuration = 1.6f;// s a zone-cleared or penalty flash shows
@@ -106,7 +105,7 @@ public sealed partial class StuntRunHud : Control
     /// <summary>The top of status line <paramref name="line"/> (0 the run status, 1 the leaderboard,
     /// 2 the racer watched) at HUD scale <paramref name="s"/>, each line <paramref name="lineHeight"/> tall.</summary>
     public static float LineTop(int line, float s, float lineHeight) =>
-        ((RefStatusY + (line * RefRaceLineGap)) * s) + (line * lineHeight);
+        ((HudMetrics.StatusLineTop + (line * RefRaceLineGap)) * s) + (line * lineHeight);
 
     /// <summary>The run-status line: the clock and zones cleared, or on a course
     /// <see cref="CourseStatusLine"/>.</summary>

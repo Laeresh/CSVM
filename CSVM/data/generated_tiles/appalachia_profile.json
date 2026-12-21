@@ -168,5 +168,5 @@
   },
   "sky": { "states": [{ "name": "afternoon", "time": "day" }, { "name": "mist", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }],
     "weather": { "clear": 35, "light": 20, "medium": 15, "heavy": 10, "rain": 13, "storm": 7 }, "dust_colour": null },
-  "sortie": { "battery": "flak_pit", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
+  "sortie": { "battery": "flak_pit", "gun": "mg_nest", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
 }

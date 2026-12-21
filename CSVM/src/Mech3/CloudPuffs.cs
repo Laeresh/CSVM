@@ -117,7 +117,13 @@ public static class CloudPuffs
         var images = new Godot.Collections.Array<Image>();
         for (int i = 1; i <= count; i++)
         {
-            string path = $"res://data/cloud_puffs/{stem}_{i}.png.bin";
+            string path = $"{TexturePack.CloudFolder}/{stem}_{i}.png.bin";
+            // A release ships the set packed with its mips (TexturePack).
+            if (GeneratedWorld.ReadPacked(path) is { } packed)
+            {
+                images.Add(packed);
+                continue;
+            }
             var image = new Image();
             if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
             {
@@ -127,6 +133,7 @@ public static class CloudPuffs
             image.GenerateMipmaps();
             images.Add(image);
         }
+        TexturePack.Uniform(images);
         var pool = new Texture2DArray();
         if (pool.CreateFromImages(images) != Error.Ok)
         {

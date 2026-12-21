@@ -58,5 +58,9 @@
   "inside": "'{0}' is inside your Crimson Skies install. Choose '{1}' instead, {2}.",
   "above": "'{0}' holds your Crimson Skies install rather than being it. Choose '{1}' instead, {2}.",
   "no_zbd": "Expected a ZBD folder in '{0}', but it is not there, so it does not look like a Crimson Skies install. Open your install until you see the ZBD and GOSDATA folders side by side, and choose {1}.",
-  "no_assets": "Expected the game's UI assets in GOSDATA/ASSETS under '{0}', but that folder is not there, so it does not look like a complete Crimson Skies install. Choose {1}."
+  "no_assets": "Expected the game's UI assets in GOSDATA/ASSETS under '{0}', but that folder is not there, so it does not look like a complete Crimson Skies install. Choose {1}.",
+  "prepare_title": "Preparing Textures",
+  "prepare_chapter": "{0} ({1} of {2})",
+  "prepare_skip": "Skip",
+  "prepare_stopping": "Stopping..."
 }

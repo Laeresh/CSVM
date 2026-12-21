@@ -31,6 +31,9 @@ public sealed class HdTextures : IDisposable
     /// <summary>How many replacements the folder offers.</summary>
     public int Count => _index.Count;
 
+    /// <summary>The folder the packs were read from, or null when it is absent.</summary>
+    public string? Root => _index.Root;
+
     /// <summary>The replacements under <paramref name="folder"/>, relative to the data root unless
     /// rooted; empty when the folder is absent. Sources load in name order and a later one wins, so
     /// a small fix pack named after the main one overrides it.</summary>
@@ -61,6 +64,18 @@ public sealed class HdTextures : IDisposable
 
         string name = archiveBaseName.ToLowerInvariant();
         return (archive.Length > 0 ? _index.Read(archive.ToLowerInvariant() + "/" + name) : null) ?? _index.Read(name);
+    }
+
+    /// <summary>The version line (<see cref="PackIndex.Version"/>) of the file <see cref="ForWorld"/> reads, or null.</summary>
+    public string? VersionForWorld(string archive, string archiveBaseName)
+    {
+        if (_index.Count == 0)
+        {
+            return null;
+        }
+
+        string name = archiveBaseName.ToLowerInvariant();
+        return (archive.Length > 0 ? _index.Version(archive.ToLowerInvariant() + "/" + name) : null) ?? _index.Version(name);
     }
 
     /// <summary>The replacement for the <c>rimage</c> art <paramref name="name"/>, or null. A pack

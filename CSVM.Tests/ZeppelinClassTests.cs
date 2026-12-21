@@ -105,7 +105,7 @@ public sealed class ZeppelinClassTests
     {
         var echo = Shipped("echo");
         Assert.Equal(6, echo.Turrets.Count);
-        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place == "outrigger"), t));
+        Assert.All(echo.Turrets, t => Assert.Equal(new ZeppelinTurret("gun", t.Place, ".50", 2, Rules.GunWeapons[".50"], t.Place is "outrigger" or "tail"), t));
         var stonewall = Shipped("stonewall");
         Assert.Equal((8, 8), (stonewall.Turrets.Count(t => t.Kind == "gun" && t.Place == "engine"), stonewall.Turrets.Count(t => t.Place == "outrigger")));
         Assert.Equal(new[] { "nose", "tail" }, stonewall.Turrets.Where(t => t.Kind == "flak").Select(t => t.Place));

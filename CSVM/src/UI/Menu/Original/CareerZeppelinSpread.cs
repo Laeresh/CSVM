@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.UI.Hangar;
 using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
@@ -59,6 +60,11 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     private const float CutawayHeight = 135f;
     private const float CutawayY = BodyTop - 8f;
     private const float AboutTop = CutawayY + CutawayHeight + 6f;
+
+    // The cutaway's ship in its frame (slots.json), where a class's drawing lies.
+    private static readonly (float X, float Y, float Width, float Height) Ship = (15.5f, 15.5f, 326f, 104f);
+
+    private static readonly Dictionary<string, Godot.Image> Painted = new();
 
     private ZeppelinModule _pick;
     private bool _hull;
@@ -238,9 +244,19 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         float x = RightPageX + ((PageWidth - CutawayWidth) / 2f);
         layers.Pictures.Add(Picture("zeppelin_cutaway", x, CutawayY, CutawayWidth, CutawayHeight));
-        if (!_hull)
+        string shown = _hull && OriginalWidgets.Indexed(focus >= 0 && focus < rows.Count ? rows[focus].Key : string.Empty, ClassRowPrefix) is { } offered
+            && offered < state.Zeppelin.ClassesOnOffer.Count ? state.Zeppelin.ClassesOnOffer[offered] : state.Zeppelin.Class;
+        if (ZeppelinBlueprint.For(shown) is { } drawing)
+        {
+            ComposeSchematic(layers, drawing, shown, x);
+        }
+        else if (!_hull)
         {
             layers.Pictures.Add(Picture("zeppelin_highlight", x, CutawayY, CutawayWidth, CutawayHeight, (int)_pick));
+        }
+
+        if (!_hull)
+        {
             Block(layers, picked.Tip.Skip(1), right, AboutTop, TextWidth, LinePitch);
         }
 
@@ -280,6 +296,15 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         Cells(layers, row.Label, row.X + 4f, row.Y + 2f, live ? Ink : Faded, bold: false);
     }
 
+    // shortcut: a painted overlay is kept per class and module for the process, under a megabyte each; drop it if memory matters.
+    private static Godot.Image Held(string key, Func<Godot.Image> paint)
+    {
+        lock (Painted)
+        {
+            return Painted.TryGetValue(key, out var image) ? image : Painted[key] = paint();
+        }
+    }
+
     private static string RowKey(ZeppelinModule? module, bool inShop) =>
         module is { } m ? ModuleRowPrefix + ((int)m).ToString(CultureInfo.InvariantCulture) : CellsRowPrefix + (inShop ? "1" : "0");
 
@@ -301,6 +326,26 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         }
 
         layers.Lines.Add(new BoardLine(cells[^1], x + TextWidth - PriceColumn, y, PriceColumn, size, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: colour));
+    }
+
+    // The class's drawing over the generic cutaway's ship, which plain paper cut from the refit blueprint covers. Its
+    // compartments lie under the pick's, lit unless the hull is picked, with its lines on top.
+    private void ComposeSchematic(BoardLayers layers, ZeppelinSchematic drawing, string cls, float x)
+    {
+        float left = x + Ship.X, top = CutawayY + Ship.Y;
+        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, ArtPath("blueprint")), left, top, Width: Ship.Width, Height: Ship.Height,
+            Crop: new BoardCrop(80f, 80f, Ship.Width * 2f, Ship.Height * 2f)));
+        var drawn = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Linear = true };
+        void Add(string key, Godot.Image image) =>
+            drawn.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Held, key, 1, image), left, top, Width: Ship.Width, Height: Ship.Height));
+        Add("zeppelin_cells:" + cls, Held("cells:" + cls, drawing.Cells));
+        if (!_hull)
+        {
+            Add($"zeppelin_lit:{cls}:{(int)_pick}", Held($"lit:{cls}:{(int)_pick}", () => drawing.Highlight((int)_pick)));
+        }
+
+        Add("zeppelin_lines:" + cls, drawing.Lines);
+        layers.AddPage(drawn, 0f);
     }
 
     // The pick's controls with the port page's keys: its upgrade, and for the wrecked cells the yard's and the shop's repairs.

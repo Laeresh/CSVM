@@ -207,7 +207,7 @@
   "node": "turret2",
   "part": "gun2_ball_bracket_060",
   "at": [
-   -53.2449,
+   -47.7813,
    -9.508,
    45.8663
   ],
@@ -244,7 +244,7 @@
   "node": "turret3",
   "part": "gun2_ball_bracket_060",
   "at": [
-   53.2449,
+   47.7813,
    -9.508,
    45.8663
   ],
@@ -315,11 +315,11 @@
  },
  {
   "node": "turret5",
-  "part": "gun2_top_100",
+  "part": "gun2_ball_bracket_060",
   "at": [
    0.0,
-   2.4,
-   192.1417
+   0.0,
+   196.0096
   ],
   "basis": [
    [
@@ -329,13 +329,13 @@
    ],
    [
     0.0,
-    1.0,
-    0.0
+    0.0,
+    1.0
    ],
    [
-    -0.0,
     0.0,
-    -1.0
+    1.0,
+    0.0
    ]
   ],
   "names": {
@@ -345,8 +345,9 @@
    "col": "col_turret5",
    "at": "turret5_at",
    "gun_at": "gun5_at",
-   "firepoint": "firepoint5"
+   "firepoint": "firepoint5",
+   "base": "turret5_base"
   },
-  "clear": -9.5
+  "clear": -36.5
  }
 ]

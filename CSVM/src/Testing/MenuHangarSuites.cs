@@ -61,7 +61,9 @@ internal static class MenuHangarSuites
         + "wallet-free builds no Export row and deletes instead of selling, standing the picked plane's "
         + "line centred in its dashed box and leaving its "
         + "Value row unwritten and asking the unpriced delete "
-        + "question in the query box, CANCEL and Back return to the Instant Action screen with "
+        + "question in the query box, its Edit above Delete opens the picked plane in the hub and an "
+        + "Export under a new name reads Rename, moves the file and carries the Pilot Plane pick and "
+        + "seat 0 onto it, CANCEL and Back return to the Instant Action screen with "
         + "no residue, the cabin's PLANE CONSTRUCTION draws the cash note on every tab and the totals "
         + "page with every combo row bare and an over-priced one still pickable while the wallet-free "
         + "door draws the same note over its export funds, that door's own inventory keeps Export live "
@@ -125,6 +127,7 @@ internal static class MenuHangarSuites
             OriginalDefaultsAsk(ctx, host, seat, shell, fit, hangar);
             OriginalPurchase(ctx, host, seat, shell, fit, hangar, setup, store, scratch, layout);
             OriginalInventory(ctx, host, seat, shell, fit, hangar, setup, store, scratch, layout);
+            OriginalEdit(ctx, host, seat, shell, fit, hangar, setup, store);
             OriginalWallet(ctx, host, seat, shell, fit, hangar, layout);
             OriginalSwitch(ctx, host, seat, shell, fit, hangar, store);
         }
@@ -938,33 +941,14 @@ internal static class MenuHangarSuites
         ctx.Check(Row(shell, OriginalHangarScreen.InventoryExportKey) == null && Row(shell, OriginalHangarScreen.InventorySellKey)?.Label == "Delete",
             $"the wallet-free page builds no Export row and calls the removal Delete ({Row(shell, OriginalHangarScreen.InventorySellKey)?.Label})");
         var inventory = shell.Compose();
-        ctx.Check(inventory.Lines.Any(l => l.Text == "Delete a Plane")
+        ctx.Check(inventory.Lines.Any(l => l.Text == "Edit or Delete a Plane")
             && !inventory.Lines.Any(l => l.Text == hangar.Strings.Text(1256, "Sell or Export a Plane")),
             $"and its prompt names the one verb it offers rather than the campaign's two");
         int index = IndexOf(hangar.Saved, scratch);
         ctx.Check(index >= 0, $"the inventory lists the scratch plane ({hangar.Saved.Count} saved)");
-        var planes = Row(shell, OriginalHangarScreen.InventoryPlanesKey)!;
-        Click(host, seat, Pointer(fit, planes.X + 5f, planes.Y + 5f, pressed: true, clicked: true));
-        var item = Row(shell, OriginalHangarScreen.InventoryPlanesKey + ":" + index);
-        ctx.Check(item != null, $"the open list carries its row");
-        if (item == null)
+        if (!PickInventory(ctx, host, seat, shell, fit, hangar, index))
         {
             return;
-        }
-
-        if (!item.Visible)
-        {
-            // A long store scrolls the list; the keyboard walks onto the row and the window follows.
-            for (int i = 0; i < hangar.Saved.Count && shell.FocusedKey != item.Key; i++)
-            {
-                Press(host, seat, Down);
-            }
-
-            Press(host, seat, Accept);
-        }
-        else
-        {
-            Click(host, seat, Pointer(fit, item.X + 5f, item.Y + 5f, pressed: true, clicked: true));
         }
 
         ctx.Check(shell.Hangar!.InventoryIndex == index && Row(shell, OriginalHangarScreen.InventoryPlanesKey)?.Label == scratch,
@@ -1006,6 +990,109 @@ internal static class MenuHangarSuites
         ctx.Check(shell.Screen == OriginalScreen.InstantAction && !hangar.IsOpen && store.Load("Other") == null,
             $"CANCEL drops the build, returns to the Instant Action screen and leaves no residue ({shell.Screen})");
         ctx.Check(!Contains(shell.InstantAction.PilotRoster, scratch), $"whose Pilot Plane list no longer offers the sold plane");
+    }
+
+    // Opens the inventory's plane list and picks row index, by click or, past the window, by keys.
+    private static bool PickInventory(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, HangarFeature hangar, int index)
+    {
+        var planes = Row(shell, OriginalHangarScreen.InventoryPlanesKey)!;
+        Click(host, seat, Pointer(fit, planes.X + 5f, planes.Y + 5f, pressed: true, clicked: true));
+        var item = Row(shell, OriginalHangarScreen.InventoryPlanesKey + ":" + index);
+        ctx.Check(item != null, $"the open list carries its row");
+        if (item == null)
+        {
+            return false;
+        }
+
+        if (!item.Visible)
+        {
+            // A long store scrolls the list; the keyboard walks onto the row and the window follows.
+            for (int i = 0; i < hangar.Saved.Count && shell.FocusedKey != item.Key; i++)
+            {
+                Press(host, seat, Down);
+            }
+
+            Press(host, seat, Accept);
+        }
+        else
+        {
+            Click(host, seat, Pointer(fit, item.X + 5f, item.Y + 5f, pressed: true, clicked: true));
+        }
+
+        return true;
+    }
+
+    // Edit on the wallet-free inventory opens the picked plane in the hub. Export under a new name
+    // reads Rename, moves the file, and carries the Pilot Plane pick and seat 0 onto it.
+    private static void OriginalEdit(
+        TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, HangarFeature hangar, PlayerSetupFeature setup, CustomPlaneStore store)
+    {
+        string name = ScratchName();
+        string renamed = name + " II";
+        store.Save(new CustomPlaneDef { Name = name, Airframe = 3, Engine = 1 });
+
+        // Import with no save folders still re-reads both rosters, which is all this wants of it.
+        var import = Row(shell, OriginalInstantActionScreen.ImportKey)!;
+        Click(host, seat, Pointer(fit, import.X + 5f, import.Y + 5f, pressed: true, clicked: true));
+        var dismiss = Row(shell, OriginalShell.DialogOkKey)!;
+        Click(host, seat, Pointer(fit, dismiss.X + 5f, dismiss.Y + 5f, pressed: true, clicked: true));
+        int pilotRow = OriginalRosters.IndexOfBuild(shell.InstantAction.PilotRoster, name);
+        var drop = Row(shell, OriginalInstantActionScreen.PlayerPlaneKey)!;
+        Click(host, seat, Pointer(fit, drop.X + 5f, drop.Y + 5f, pressed: true, clicked: true));
+        for (int i = 0; i < shell.InstantAction.PilotRoster.Count && shell.FocusedKey != $"{OriginalInstantActionScreen.PlayerPlaneKey}:{pilotRow}"; i++)
+        {
+            Press(host, seat, Down);
+        }
+
+        Press(host, seat, Accept);
+        bool browsed = setup.Seats.Count > 0 && setup.Browse(setup.Seats[0], OriginalRosters.IndexOfBuild(setup.Roster, name));
+        ctx.Check(shell.InstantAction.PilotRow == pilotRow && pilotRow >= 0 && browsed,
+            $"the plane to edit is the Pilot Plane pick and seat 0's ({shell.InstantAction.PilotRow} of {pilotRow}, {browsed})");
+
+        var door = BuildDoor(host, seat, shell, fit)!;
+        Click(host, seat, Pointer(fit, door.X + 5f, door.Y + 5f, pressed: true, clicked: true));
+        Press(host, seat, new MenuCommands { Typed = "Other" });
+        var ok = Row(shell, OriginalHangarScreen.NameOkKey)!;
+        Click(host, seat, Pointer(fit, ok.X + 5f, ok.Y + 5f, pressed: true, clicked: true));
+        var sell = Row(shell, OriginalHangarScreen.SellPlanesKey)!;
+        Click(host, seat, Pointer(fit, sell.X + 5f, sell.Y + 5f, pressed: true, clicked: true));
+        if (!PickInventory(ctx, host, seat, shell, fit, hangar, IndexOf(hangar.Saved, name)))
+        {
+            return;
+        }
+
+        var edit = Row(shell, OriginalHangarScreen.InventoryEditKey);
+        var delete = Row(shell, OriginalHangarScreen.InventorySellKey);
+        ctx.Check(edit is { Enabled: true, Label: "Edit" } && delete != null && edit.X == delete.X && edit.Y + edit.Height <= delete.Y,
+            $"Edit stands live above Delete in the paper column ({edit?.X},{edit?.Y} over {delete?.X},{delete?.Y})");
+        if (edit == null)
+        {
+            return;
+        }
+
+        Click(host, seat, Pointer(fit, edit.X + 5f, edit.Y + 5f, pressed: true, clicked: true));
+        ctx.Check(shell.Screen == OriginalScreen.HangarAirframe && hangar.EditingName == name && hangar.Scratch.Name == name && hangar.Scratch.Airframe == 3,
+            $"Edit opens the hub on the saved plane ({shell.Screen}, {hangar.EditingName}, {hangar.Scratch.Airframe})");
+        hangar.PickAirframe(4);
+        hangar.Scratch.Name = renamed;
+        var ready = Row(shell, OriginalHangarScreen.ReadyKey)!;
+        Click(host, seat, Pointer(fit, ready.X + 5f, ready.Y + 5f, pressed: true, clicked: true));
+        var commit = Row(shell, OriginalHangarScreen.PurchaseNowKey);
+        ctx.Check(commit is { Enabled: true, Label: "Rename" }, $"the commit under a new name reads Rename ({commit?.Label}, {hangar.Refusal()})");
+        if (commit == null)
+        {
+            return;
+        }
+
+        Click(host, seat, Pointer(fit, commit.X + 5f, commit.Y + 5f, pressed: true, clicked: true));
+        ctx.Check(shell.Screen == OriginalScreen.InstantAction && store.Load(name) == null && store.Load(renamed) is { Airframe: 4 },
+            $"which moves the plane to its new name and airframe ({shell.Screen}, {store.Load(renamed)?.Airframe})");
+        int moved = OriginalRosters.IndexOfBuild(shell.InstantAction.PilotRoster, renamed);
+        ctx.Check(moved >= 0 && shell.InstantAction.PilotRow == moved && !Contains(shell.InstantAction.PilotRoster, name),
+            $"the Pilot Plane pick follows it ({shell.InstantAction.PilotRow} of {moved})");
+        ctx.Check(setup.Seats.Count > 0 && setup.Roster[setup.Seats[0].Cursor].Name == renamed,
+            $"and so does seat 0 ({(setup.Seats.Count > 0 ? setup.Roster[setup.Seats[0].Cursor].Name : "no seat")})");
+        store.Delete(renamed);
     }
 
     // The cabin's PLANE CONSTRUCTION over the aid profile's wallet: the cash note on a tab and on

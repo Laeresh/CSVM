@@ -51,6 +51,11 @@ public sealed partial class PausePreferences : Control
     /// once per close, by every door out.</summary>
     public event Action? Closed;
 
+    /// <summary>The Game Options page's Edit Custom item. It applies the page's staged edits and closes
+    /// the leaf for the HUD layout editor over the pausing seat's pane. Null leaves the item applying
+    /// and closing and nothing more.</summary>
+    public Action? EditHudLayout { get; set; }
+
     /// <summary>The pointer in WINDOW pixels and whether its primary button is down, or null for no
     /// pointer this frame. Defaults to the driving seat's own mouse, mapped into the authored space
     /// through the same <see cref="BoardFit"/> the view draws at; a suite replaces it to point by
@@ -257,6 +262,18 @@ public sealed partial class PausePreferences : Control
         }
 
         SyncControlsSeats();
+        // Edit Custom applies the page's staged edits as ACCEPT CHANGES does, then hands over the screen.
+        if (_shell.Options.GameOptions.TakeEditRequest())
+        {
+            var staged = _shell.Options.GameOptions.Staged();
+            _audio?.EndMixPreview();
+            _applied?.Invoke(staged);
+            FeedGameOptions(staged);
+            Close();
+            EditHudLayout?.Invoke();
+            return false;
+        }
+
         if (step.Exit is OptionsApplyExit applied)
         {
             // ⚠ End the preview before the apply, never after, the close below ending it too. A

@@ -15,7 +15,9 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class PaintPlaneToolTests
 {
-    private static readonly TimeSpan Long = TimeSpan.FromSeconds(60);
+    // Only the give-up test has a deadline that matters; this is the engine suites' patience. A loaded host can hold a
+    // projection back for over a minute, and its lost steps then read as a wrong order or wrong texels.
+    private static readonly TimeSpan Patient = TimeSpan.FromMinutes(5);
     private static readonly Vector2 OnBody = On(new Vector3(0f, 1f, 0.2f));
     private static readonly Vector2 OnWing = On(new Vector3(2.5f, 0f, 0.2f));
 
@@ -68,7 +70,7 @@ public class PaintPlaneToolTests
         var (from, to) = (On(new Vector3(0.6f, 0f, -0.5f)), On(new Vector3(2.8f, 0f, -0.2f)));
         (from, to) = (from.Min(to), from.Max(to));
         Drag(document, (Kind)kind, from, to);
-        var aim = Aim(document, new PaintQueue(Long));
+        var aim = Aim(document, new PaintQueue(Patient));
         float half = aim.LineAt(from) / 2f;
         Vector2 middle = (from + to) / 2f, size = (to - from) / 2f;
         int on = 0, off = 0;
@@ -102,7 +104,7 @@ public class PaintPlaneToolTests
     {
         // The wing from straight above, where a pixel is the same length everywhere.
         var view = PaintView.Of(new Transform3D(Basis.Identity, new Vector3(2f, 8f, 0f)).LookingAt(new Vector3(2f, 0f, 0f), Vector3.Forward), Projection.CreatePerspective(40f, 1.6f, 0.1f, 100f, false), new Vector2(1600f, 1000f));
-        var aim = Aim(Document(), new PaintQueue(Long)) with { View = view };
+        var aim = Aim(Document(), new PaintQueue(Patient)) with { View = view };
         Vector2 a = view.Project(new Vector3(2f, 0f, 0f))!.Value, b = view.Project(new Vector3(2f, 0f, 0.01f))!.Value;
         Assert.Equal(aim.Radius * 2f, aim.LineAt(a) * 0.01f / a.DistanceTo(b), 3);
     }
@@ -111,7 +113,7 @@ public class PaintPlaneToolTests
     public void AFillAndAPickWaitForTheStrokeBeforeThem()
     {
         var document = Document();
-        var queue = new PaintQueue(Long);
+        var queue = new PaintQueue(Patient);
         var gate = new ManualResetEventSlim();
         var aim = Aim(document, queue);
         document.Begin(_pen.Brush());
@@ -148,7 +150,7 @@ public class PaintPlaneToolTests
         PaintTool tool = kind is { } detail ? new PaintDetailTool("detail", Key.None, detail) : new PaintBrushTool("brush", Key.None, erases: false);
         var brush = tool.Brush(_pen);
         var (one, each) = (Document(), Document());
-        var queue = new PaintQueue(Long);
+        var queue = new PaintQueue(Patient);
         var gate = new ManualResetEventSlim();
         int projections = 0;
         var runs = Aim(one, queue);
@@ -211,7 +213,7 @@ public class PaintPlaneToolTests
     [Fact]
     public void ResultsComeInOrderOnTheThreadThatTakesThem()
     {
-        var queue = new PaintQueue(Long);
+        var queue = new PaintQueue(Patient);
         var seen = new List<int>();
         int me = System.Environment.CurrentManagedThreadId, running = 0;
         for (int i = 0; i < 200; i++)
@@ -309,7 +311,7 @@ public class PaintPlaneToolTests
             _ => new PaintShapeTool("ellipse", Key.None, PaintItemKind.Ellipse),
         };
         _pen.Filled = kind is Kind.Rectangle or Kind.Ellipse;
-        var queue = new PaintQueue(Long);
+        var queue = new PaintQueue(Patient);
         var aim = Aim(document, queue);
         if (tool.Paints)
             document.Begin(_pen.Brush());

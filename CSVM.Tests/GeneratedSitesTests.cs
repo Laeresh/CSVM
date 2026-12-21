@@ -416,7 +416,9 @@ public class GeneratedSitesTests
             }
             Assert.True(paved.Count >= 4 * 20, $"{paved.Count / 4} paved quads");
             Assert.True(paved.Max() - paved.Min() < 0.5f, $"paving heights {paved.Min():0.00}..{paved.Max():0.00}");
-            Assert.All(grid.Objects.Where(o => site.HasPoint(new Vector2(o.Position.X, o.Position.Z))), o => Assert.False(grid.PavedNear(o.Position.X, o.Position.Z, 1f), $"{o.Name} on the paving"));
+            // The apron runs under the hangars, the buildings and their lamps; the towers, masts and the depot stand off it.
+            Assert.All(grid.Objects.Where(o => site.HasPoint(new Vector2(o.Position.X, o.Position.Z))), o =>
+                Assert.True(OnApron(o.Name) == grid.PavedNear(o.Position.X, o.Position.Z, 1f), $"{o.Name} {(OnApron(o.Name) ? "off" : "on")} the paving"));
 
             if (seed == 1)
             {
@@ -425,7 +427,7 @@ public class GeneratedSitesTests
                 Assert.All(world.PartitionCellNodes!, cell =>
                     Assert.All(gz.Meshes[gz.Nodes[cell[0]].MeshIndex].Vertices, v => Assert.Equal(v.Y, grid.HeightAt(v.X, v.Z), 2)));
 
-                // The vegetation keeps off the paving as a whole: each base point within 4.9 m of paving is kept clear.
+                // The vegetation keeps off the airfield's clearing: each base point within its reach of paving is kept clear.
                 // The grid's own quad test judges the paving, not the outlines.
                 Assert.NotEmpty(gz.Generated!.PavedOutlines());
                 var floors = HangarFootprints.Of(gz, clearance: HangarFootprints.DefaultClearanceM);
@@ -433,10 +435,76 @@ public class GeneratedSitesTests
                 {
                     for (float z = site.Position.Y; z <= site.End.Y; z += 8f)
                     {
-                        Assert.True(!grid.PavedNear(x, z, 4.9f) || floors.Covers(x, z), $"({x:0},{z:0}) by the paving not kept clear");
+                        Assert.True(!grid.PavedNear(x, z, GeneratedWorld.AirfieldClearM) || floors.Covers(x, z), $"({x:0},{z:0}) by the paving not kept clear");
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>A struck airfield keeps <see cref="GeneratedWorld.AirfieldClearM"/> of open ground round its paving in every
+    /// biome, over several seeds. The Rich vegetation's footprint covers it, and no forest or planted tree stands in it.</summary>
+    [Theory]
+    [InlineData("desert")]
+    [InlineData("islands")]
+    [InlineData("plains")]
+    [InlineData("appalachia")]
+    public void AnAirfieldKeepsItsGroundClear(string biome)
+    {
+        var tiles = SeamTiles.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, $"{biome}.json")), BiomeProfile.Named(biome));
+        for (int seed = 1; seed <= 3; seed++)
+        {
+            var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
+            var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles, world: seed))!;
+            var site = Assert.Single(grid.Pinned);
+            var clearing = new HangarFootprints(Array.Empty<Vector2[]>(), grid.AirfieldClearing());
+            var forest = ForestCover.Of(grid);
+            int ring = 0;
+            for (float x = site.Position.X; x <= site.End.X; x += 32f)
+            {
+                for (float z = site.Position.Y; z <= site.End.Y; z += 32f)
+                {
+                    if (!grid.PavedNear(x, z, GeneratedWorld.AirfieldClearM))
+                        continue;
+                    ring++;
+                    Assert.True(clearing.Covers(x, z), $"{biome} {seed}: ({x:0},{z:0}) by the paving not cleared");
+                    Assert.False(forest?.DensityAt(x, z) > 0f, $"{biome} {seed}: forest at ({x:0},{z:0}) by the paving");
+                }
+            }
+            Assert.True(ring > 500, $"{biome} {seed}: only {ring} points by the paving");
+            Assert.All(GeneratedTrees.Place(grid), t =>
+                Assert.False(grid.PavedNear(t.At.X, t.At.Z, GeneratedWorld.AirfieldClearM), $"{biome} {seed}: a tree at {t.At} by the paving"));
+            Assert.All(grid.Objects.Where(o => OnApron(o.Name) && site.HasPoint(new Vector2(o.Position.X, o.Position.Z))), o =>
+                Assert.True(grid.PavedNear(o.Position.X, o.Position.Z, 0f), $"{biome} {seed}: {o.Name} off the apron"));
+        }
+    }
+
+    /// <summary>A struck airfield's runway stands edge lights 64 m apart down both its sides, none at the taxiway's mouth and
+    /// none on the apron. A seed of each turn's axis.</summary>
+    [Fact]
+    public void ARunwayStandsEdgeLights()
+    {
+        var tiles = SeamTiles.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "desert.json")), BiomeProfile.Named("desert"));
+        // tile_core.py's AIRFIELD_PAVED runway: quads 14 to 34 along its x.
+        const int runway = 34 - 14;
+        Contract Strike(int seed) => new(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
+        // The first seed whose airfield's runway runs along x, and the first along z.
+        var seeds = Enumerable.Range(1, 40).GroupBy(s => GeneratedSites.PinsFor(Strike(s), tiles, world: s)[0].Rotation % 2).Select(t => t.First()).ToList();
+        Assert.Equal(2, seeds.Count);
+        foreach (int seed in seeds)
+        {
+            var pins = GeneratedSites.PinsFor(Strike(seed), tiles, world: seed);
+            var g = GeneratedWorld.Solve(tiles, seed, pins)!;
+            var lights = GeneratedSettlements.RunwayLights(g);
+            var xz = lights.Select(l => new Vector2(l.X, l.Z)).ToList();
+            var box = xz.Aggregate(new Rect2(xz[0], Vector2.Zero), (r, p) => r.Expand(p));
+            // A light a runway quad a side, less the taxiway's mouth; the two rows 64 m less twice the 3 m inset apart.
+            Assert.True(lights.Count == (2 * runway) - 1, $"seed {seed} turn {pins[0].Rotation}: {lights.Count} light(s)");
+            Assert.Equal(58f, MathF.Min(box.Size.X, box.Size.Y), 0.01f);
+            Assert.Equal((runway - 1) * 64f, MathF.Max(box.Size.X, box.Size.Y), 0.01f);
+            Assert.All(xz, p => Assert.True(g.PavedNear(p.X, p.Y, 0f), $"seed {seed}: a light off the paving at {p}"));
+            Assert.All(xz, p => Assert.Contains(xz, o => MathF.Abs(o.DistanceTo(p) - 64f) < 0.01f));
+            Assert.All(lights, l => Assert.Equal(g.HeightAt(l.X, l.Z) + 0.5f, l.Y, 0.01f));
         }
     }
 
@@ -511,6 +579,11 @@ public class GeneratedSitesTests
         }
         Assert.True(flown > minFlown && thirds > flown && hulls > minHulls, $"only {flown} sorties generated, {thirds} third-party planes, {hulls} zeppelins");
     }
+
+    // The airfield's nodes the apron runs under: the sound stages, the hangars, the brick sheds and the lamps before them.
+    private static bool OnApron(string name) =>
+        name.StartsWith("filmbuild08", StringComparison.Ordinal) || name.StartsWith("aphngr", StringComparison.Ordinal)
+        || name.StartsWith("apbuild01", StringComparison.Ordinal) || name.StartsWith("ap_lightpole", StringComparison.Ordinal);
 
     // A one-cell world1 over C2's area with the desert's three ground materials, for Apply.
     private static GameZ World(out GameZNode world)

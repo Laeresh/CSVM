@@ -3,6 +3,7 @@
   "default_view": "Standardsicht",
   "auto_head_turn": "Kopf mitdrehen",
   "next_target": "Nächstes Ziel",
+  "crosshair_pick": "Ziel voraus",
   "rumble": "Vibration",
   "aim_assist": "Zielhilfe",
   "zeppelin_guns": "Zeppelin-Geschütze",
@@ -32,7 +33,7 @@
   "lead_marker_detail": "Markiert, wohin du zielen musst, um den verfolgten Gegner zu treffen.",
   "throttle_plate_detail": "Zeigt den Schubhebel neben dem Tacho.",
   "hud_mode_detail": "Außerhalb des Cockpits ersetzt Minimal die Instrumente durch Text. Keins behält Visier, Vorhaltemarke, Meldungen und Hinweise.",
-  "hud_layout_detail": "Seiten rückt Instrumente und Schubhebel an die Bildränder. Eigenes ordnest du im Flug mit Umschalt+F2 an.",
+  "hud_layout_detail": "Seiten rückt Instrumente und Schubhebel an die Bildränder.",
   "keep_zoom_detail": "Behält den Zoom der Verfolgersicht bei Sichtwechseln, Missionen und Neustarts.",
   "subtitles_detail": "Zeigt den Text von Funk und Einsatzbesprechungen. Hoch setzt ihn im Flug an den oberen Bildrand.",
   "mod_folder_detail": "Liest nur die Spieldateien oder ab dem nächsten Start stattdessen einen Ordner mit unzbd-Ausgabe.",
@@ -41,6 +42,7 @@
   "switch_off": "AUS",
   "switch_on": "EIN",
   "choose_folder": "Ordner wählen...",
+  "edit_hud_layout": "Eigenes bearbeiten...",
   "monitor": "Bildschirm",
   "resolution": "Auflösung",
   "display_mode": "Anzeigemodus",
@@ -104,5 +106,9 @@
   "difficulty_hardest": "Profi",
   "view_cockpit": "Cockpit",
   "view_nose": "3D-Sicht",
-  "view_exterior": "Außen"
+  "view_exterior": "Außen",
+  "texture_compression": "Texturen komprimieren",
+  "prepare_textures": "Texturen vorbereiten",
+  "prepare_textures_detail": "Komprimiert jetzt die Texturen aller Kapitel, damit Flüge sie aus dem Zwischenspeicher laden. Mit einem HD-Paket dauert das einige Minuten.",
+  "prepare_textures_start": "Starten"
 }

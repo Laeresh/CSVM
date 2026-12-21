@@ -242,6 +242,21 @@ public class GeneratedWorldTests
         SteepStretchWithin(desert, "desert");
     }
 
+    /// <summary>Appalachia seed 1's steep ground within 120 m of a portal's face keeps its picture within 2.5 times as long one way
+    /// as the other. The cutting's walls stand steep in quads whose corners lie gentle, and mapped top-down they smear down the slope.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void APortalsSteepGroundKeepsItsTextureScale()
+    {
+        var gz = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(gz, 1, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile));
+        var faces = gz.Generated!.Lines!.Rail!.Faces;
+        Assert.NotEmpty(faces);
+        var (steep, stretched) = SteepStretched(gz, 2f, v => faces.Any(f => f.At.DistanceTo(new Vector2(v.X, v.Z)) < 120f));
+        Assert.True(steep > 50, $"{steep} steep ground triangles by the faces");
+        Assert.True(stretched < 500f, $"{stretched:F0} square metres of steep ground by a face stretched past 2.5 times");
+    }
+
     /// <summary>A plateau with no contour in reach takes no rock or jungle overlay. The noise's clamp holds plateaus under 0,
     /// and read over the field's slope their rims drew the overlay as pale blades.</summary>
     [Fact]
@@ -1306,6 +1321,16 @@ public class GeneratedWorldTests
     // The area of ground triangles past 45 degrees whose uv map's singular values part by over 2.5 times.
     private static void SteepStretchWithin(GameZ gz, string name)
     {
+        // Slivers of a cut under 50 square metres show no texel's stretch.
+        var (steep, stretched) = SteepStretched(gz, 50f, _ => true);
+        Assert.True(steep > 100, $"{name}: {steep} steep ground triangles");
+        Assert.True(stretched < 60000f, $"{name}: {stretched:F0} square metres of steep ground stretched past 2.5 times");
+    }
+
+    // Counts the ground triangles past 45 degrees of at least minSquareMetres whose first corner `where` takes. Also sums the
+    // area of those whose uv map's singular values part by over 2.5 times.
+    private static (int Steep, float Stretched) SteepStretched(GameZ gz, float minSquareMetres, Func<Vector3, bool> where)
+    {
         int steep = 0;
         float stretched = 0f;
         foreach (var mesh in gz.Meshes)
@@ -1316,8 +1341,7 @@ public class GeneratedWorldTests
                 {
                     Vector3 a = mesh.Vertices[p.VertexIndices[0]], e1 = mesh.Vertices[p.VertexIndices[k]] - a, e2 = mesh.Vertices[p.VertexIndices[k + 1]] - a;
                     var n = e1.Cross(e2);
-                    // Slivers of a cut under 50 square metres show no texel's stretch.
-                    if (n.Length() < 100f || MathF.Abs(n.Y) >= n.Length() * MathF.Sqrt(0.5f))
+                    if (n.Length() < 2f * minSquareMetres || MathF.Abs(n.Y) >= n.Length() * MathF.Sqrt(0.5f) || !where(a))
                     {
                         continue;
                     }
@@ -1333,8 +1357,7 @@ public class GeneratedWorldTests
                 }
             }
         }
-        Assert.True(steep > 100, $"{name}: {steep} steep ground triangles");
-        Assert.True(stretched < 60000f, $"{name}: {stretched:F0} square metres of steep ground stretched past 2.5 times");
+        return (steep, stretched);
     }
 
     // A piece's area seen from above, measured from its first corner, as float products of world coordinates give a millimetre

@@ -30,6 +30,18 @@ public static class GeneratedSettlements
     // The metres a lamp keeps clear of a model's reach, of a track's middle, the rail's, and a runway or a strip's approach.
     private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4.5f, LampRailKeep = 8f, LampRunwayKeep = 60f;
 
+    // Remake-only rule: a generated camp has no original counterpart. A camp lamp's metres past its building's reach.
+    private const float CampLampOff = 3f;
+
+    // Remake-only rule: a generated runway has no original counterpart. The shortest straight run of paved quads read as a runway: the
+    // airfield's is 20, its apron 8 and its taxiway 2. Then the metres an edge light stands in from the paving's edge, on
+    // the runway paint's 5 m verge, and its glow's height.
+    private const int RunwayQuads = 12;
+    private const float RunwayLightInset = 3f, RunwayLightHigh = 0.5f;
+
+    // The buildings a camp's lamp stands by first, in the kits' order; then any other of its buildings.
+    private static readonly HashSet<string> CampLampBy = new(StringComparer.Ordinal) { "tent_bell", "tent_wall", "cookhouse", "bunkhouse" };
+
     // Every model a settlement's kits hold, intact.
     private static readonly HashSet<string> Laid = GeneratedKits.YardFarms.Values.SelectMany(k => k.Models)
         .Concat(GeneratedKits.YardCamps.Values.SelectMany(k => k).Select(p => p.Model)).Concat(GeneratedKits.Barns.Values)
@@ -195,10 +207,64 @@ public static class GeneratedSettlements
         foreach (var town in g.CoalTowns)
         {
             // Its arm out over the street, toward the track, as the town's buildings face.
-            float heading = Mathf.RadToDeg(MathF.Atan2(town.Up.X, -town.Up.Y));
+            float heading = HeadingTo(-town.Up);
             lamps.AddRange(GeneratedCoalTowns.Lamps(town, 0.5f * g.Profile.Roads.Width, p => lanes.Exists(l => l.Holds(p.X, p.Y))).Where(Clear).Select(p => Lamp("pole_lamp", p, heading)));
         }
+        static Vector2 Xz(GeneratedWorld.PlacedObject o) => new(o.Position.X, o.Position.Z);
+        var camps = g.Camps.Select(c => c.Models).Concat(g.Settlements.Where(s => s.Kind == Base)
+            .Select(s => (IReadOnlyList<GeneratedWorld.PlacedObject>)g.Objects.Where(o => s.Area.HasPoint(Xz(o))).ToList()));
+        foreach (var models in camps)
+        {
+            // One pole lamp a camp, on the first clear side of a building, its arm out over the yard.
+            var spot = models.OrderBy(m => CampLampBy.Contains(GeneratedModels.BaseOf(m.Name)) ? 0 : 1)
+                .SelectMany(m => Axes.Select(a => new Vector2(a.X, a.Z)).Select(a => (At: Xz(m) + (a * (m.Radius + CampLampOff)), Arm: a)))
+                .FirstOrDefault(c => Clear(c.At));
+            if (spot.Arm != Vector2.Zero)
+                lamps.Add(Lamp("pole_lamp", spot.At, HeadingTo(spot.Arm)));
+        }
         return lamps;
+
+        // The heading that turns a model's local +Z (a lamp's arm) onto a world (x, z) direction: h stands it at Basis(Up, -h).
+        static float HeadingTo(Vector2 d) => Mathf.RadToDeg(MathF.Atan2(-d.X, d.Y));
+    }
+
+    /// <summary>The runway edge lights, as glow points in world space. One stands mid-way along each long side of a runway quad
+    /// that borders unpaved ground, so the taxiway's mouth and apron stand none. A runway is a straight run of at least
+    /// <see cref="RunwayQuads"/> paved quads, either way. Pure geometry on the laid grid, as <see cref="Lamps"/>.</summary>
+    internal static List<Vector3> RunwayLights(GeneratedWorld.Grid g)
+    {
+        int n = g.Quads;
+        const float q = GeneratedWorld.MeshMetres;
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        bool Paved(int a, int b) => a >= 0 && b >= 0 && a < n && b < n && g.GroundAt(a, b) == GeneratedWorld.Ground.Paved;
+        var lights = new List<Vector3>();
+        // Each line of quads along x, then along z, walked once: a paved run as long as a runway lights its sides.
+        foreach (var (da, db) in new[] { (1, 0), (0, 1) })
+        {
+            for (int line = 0; line < n; line++)
+            {
+                for (int k = 0; k < n;)
+                {
+                    int end = k;
+                    while (end < n && Paved((da * end) + (db * line), (db * end) + (da * line)))
+                        end++;
+                    for (int j = k; end - k >= RunwayQuads && j < end; j++)
+                    {
+                        int a = (da * j) + (db * line), b = (db * j) + (da * line);
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            var (sa, sb) = (db * side, da * side);
+                            if (Paved(a + sa, b + sb))
+                                continue;
+                            var p = new Vector2(x0 + ((a + 0.5f) * q), z0 + ((b + 0.5f) * q)) + (new Vector2(sa, sb) * ((0.5f * q) - RunwayLightInset));
+                            lights.Add(new Vector3(p.X, g.HeightAt(p.X, p.Y) + RunwayLightHigh, p.Y));
+                        }
+                    }
+                    k = end + 1;
+                }
+            }
+        }
+        return lights;
     }
 
     // Whether a tracked quad side passes within metres of a world point.

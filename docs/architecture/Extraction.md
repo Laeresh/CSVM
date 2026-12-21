@@ -216,11 +216,11 @@ volume, range and swap blocks) and `Flight/Audio/EnhancedSoundTuning.cs` (`Reloa
 
 ## src/Extraction/Subtitles.cs
 The subtitle table in `<dataRoot>/Mods/Subtitles` (`subtitles`; a `--det` run reads none): every
-`*.json` in the folder or inside a `*.zip` there, in name order, maps a WAV name to its speaker and
-words, or to timed segments for a long clip, keyed as `HdSounds.KeyFor` keys a sound. `At(wav,
-seconds)` answers the line showing that far into the clip. The original ships no transcript, so an
-empty table is the ordinary case and builds no subtitle at all. Read once at open, not through
-`PackIndex.cs`. `Launch/SessionVoices.cs` (the mission radio) and `Launch/MenuAudioService.cs` (the briefing
-narration) hand `Current` to a `Flight/Hud/SubtitleLine.cs`. Engine-free. Format:
-[../formats/sounds.md](../formats/sounds.md) "Subtitles". Coverage: `CSVM.Tests/SubtitlesTests.cs`.
+`*.json` in the folder or inside a `*.zip` there, in name order, maps a WAV name to its speaker,
+words and optional allegiance, or to timed segments for a long clip, keyed as `HdSounds.KeyFor`
+keys a sound. `At(wav, seconds)` answers the line showing that far into the clip. The original
+ships no transcript, so an empty table, the ordinary case, builds no subtitle. Read once at open,
+not through `PackIndex.cs`. The mission radio and the briefing narration hand `Current` to a
+`Flight/Hud/SubtitleLine.cs`. Engine-free. Format: [../formats/sounds.md](../formats/sounds.md)
+"Subtitles". Coverage: `CSVM.Tests/SubtitlesTests.cs`.
 

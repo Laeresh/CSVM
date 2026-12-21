@@ -133,6 +133,9 @@ internal static class CareerSuites
     // A C2 raid whose transport is Hercules (HullChoice), boarded on its trapeze.
     private const ulong ClassRaidSeed = 47;
 
+    // A C2 raid whose cargo zeppelin shows its landing deck beside the stern crane: boarded on the crane as rolled, on the deck asked for.
+    private const ulong DeckRaidSeed = 57;
+
     // A threat 3 assault on Hawaii whose target is IA1's own hull (HullChoice), boarded at its cargo bay.
     private const ulong BayAssaultSeed = 196;
 
@@ -239,8 +242,8 @@ internal static class CareerSuites
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
-    // C2's raids on the cargo zeppelin, one per crane it may fly: 57 flies the stern crane, 42 the side crane and 49 the trapeze.
-    private static readonly ulong[] RaidHookSeeds = { 57, 42, 49 };
+    // C2's raids on the cargo zeppelin, one per crane it may fly: 23 flies the stern crane, 42 the side crane and 49 the trapeze.
+    private static readonly ulong[] RaidHookSeeds = { 23, 42, 49 };
     // A near sortie on a generated world, whose mooring flies its racetrack (career-worlds-desert's).
     private static readonly Contract DriftingMooring =
         new(0, JobType.Bounty, EmployerKind.Broker, 3, 0, 0, 0, 1, "C2", Generated: new GeneratedStage("desert", 1, false));
@@ -1048,8 +1051,8 @@ internal static class CareerSuites
         + "compiled from the mooring's mission, for over 15 s until its mission-complete code ends the sortie on the hook, its "
         + "result not ferried, and the career's debrief charges no ferry fee; then the same on a generated world, whose Pandora drifts round its racetrack; "
         + "the same patrol from a save on Echo moors Echo in the Pandora's place in the gang's colours, hangs the captain on its "
-        + "deployed trapeze with no film and drops it after the hang; a pass on the trapeze's approach before the objectives "
-        + "hooks nothing, and once they are met the trapeze stows, swings out for the captain on its approach and takes it, "
+        + "deployed trapeze with no film and drops it after the hang, and the trapeze stows; a pass on the trapeze's approach before the objectives "
+        + "hooks nothing, and once they are met the trapeze swings out for the hookup with nobody near, stands out and takes the captain on its approach, "
         + "ending the sortie on the hook with no ferry; Echo at the mooring and the captain on its trapeze are photographed")]
     internal static void CareerHookup(TestContext ctx)
     {
@@ -1521,7 +1524,8 @@ internal static class CareerSuites
         + "range, and one off a day career (C3), a campaign launch and an Instant Action flight on C5 the 2000 m. On the night strike "
         + "every enemy and wingman flies 6000 m of Instant Action's 10000 m and every world gun and flak gun 60 % of its decoded "
         + "DETECTION_RANGE; on the C5 patrol every world gun the same, where an Instant Action flight of C5 keeps the decoded range. "
-        + "Over the night strike the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
+        + "Over the night strike the flak places stand Appalachia's flak pit and its machine-gun nest (Site.FlakModels), each awake on its own round; "
+        + "the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
     internal static void CareerNightSight(TestContext ctx)
     {
         string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
@@ -1547,6 +1551,7 @@ internal static class CareerSuites
         FlySortie(ctx, night.Seed, (c, session, career, captain) =>
         {
             NightRanges(c, session, career, 0.6f);
+            FlakMix(c, career, "appalachia");
             FindEachOther(c, session, career);
         }, Flying(night), appalachia);
         FlySortie(ctx, c5.Seed, (c, session, career, captain) => NightRanges(c, session, career, 0.6f), Flying(c5), NightWorld);
@@ -1591,7 +1596,7 @@ internal static class CareerSuites
         + "engine dead then strikes its colours (B13): the hull slows to its drift along its route, its broadside disengaged and its guns off, every "
         + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight on seed 32 "
         + "finds no generator at the hull, so its hangar bay launches nothing, strikes it with its escort down and half its engines dead, "
-        + "and boards it from astern on its trapeze, which swings out on the approach, taking it as the prize. A third flight, on seed "
+        + "and boards it from astern on its trapeze, which swings out once the hull strikes, taking it as the prize. A third flight, on seed "
         + "196, whose target is IA1's own multiplayer1zep, strikes it as a player does, its escort down and half its engines dead (#433), and the struck hull stays alive with every gas bag "
         + "healthy and none drawing its destroyed part. Having no crane, it docks at its cargo bay, marked in the hull's place (#433); "
         + "a head-on pass under the bay boards nothing, and the captain caught up from astern on C4's crane approach (#431) boards the "
@@ -1619,10 +1624,15 @@ internal static class CareerSuites
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
         + "pool, so it has no engine share, and it is marked 'Cargo Zeppelin' with no action and briefed on its escort "
         + "alone while C3's still names its engines) and the captain boards on its crane through the same film. "
-        + "C2's raid flies the career's own cargo_hull on seeds 57, 42 and 49, one per crane (stern, side, trapeze), and Hercules on "
+        + "C2's raid flies the career's own cargo_hull on seeds 23, 42 and 49, one per crane (stern, side, trapeze), and Hercules on "
         + "seed 47, each the class the seed picks (HullChoice): each crane "
-        + "stands stowed, swings out while the captain holds its hook's approach, carrying its hook point to where the hook-on "
-        + "volume hangs, takes the captain only once out, and stows again after it lets the captain go. "
+        + "stands stowed, swings out once the hull strikes with the captain far off its approach, carrying its hook point to where the hook-on "
+        + "volume hangs, takes the captain only once out, and stows again after it lets the captain go; a hull's other cranes stow as the captain boards. "
+        + "On seed 57 the cargo_hull shows its landing deck as decoration and is boarded on its stern crane as any other; on each crane "
+        + "the hanging captain's collision boxes clear the deck's plate and island from hook-on through the release. "
+        + "Flown with --career-enemy-zep=cargo_hull,deck, seed 57's deck takes its crane's place: struck, it is marked on its deckpoint, a "
+        + "head-on pass over the deck boards nothing, and the captain coming down onto the deck from astern touches down on it under "
+        + "an unskippable shot the remake frames, is handed back over the deck flying clear, and wins the raid as at a crane. "
         + "A fourth flies a generated world's raid (seed 3), whose transport is the career's own cargo_hull, built with every engine and gas "
         + "bag its record names and each engine pooled; its four turrets are awake on its team and one shot dead goes quiet, one engine shot dead gives way to its wreck, a gas bag shot dead burns its canvas off the frame, and three bags down kill the hull, which sinks. Each transport is photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
@@ -1634,8 +1644,9 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, RaidTheTransport);
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
-        foreach (ulong seed in RaidHookSeeds.Append(ClassRaidSeed))
+        foreach (ulong seed in RaidHookSeeds.Append(ClassRaidSeed).Append(DeckRaidSeed))
             FlySortie(ctx, seed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, seed), RaidWorld);
+        FlySortie(ctx, DeckRaidSeed, BoardTheDeck, Flying(Job(JobType.CargoRaid, DeckRaidSeed, RaidWorld), fitting: Boarding.DeckPart), RaidWorld);
         FlySortie(ctx, OurHullSortie.Seed, (c, s, career, captain) => OurHullFlies(c, s, career, captain, looks: false), Flying(OurHullSortie), OurHullSortie.Chapter);
     }
 
@@ -2227,7 +2238,8 @@ internal static class CareerSuites
             $"a raider 150 m over the client's top turret is taken as a target: {string.Join(", ", turrets.Select(t => $"{t.Label} {t.Gate} on {TargetPool.TargetLabel(t.TargetSource)}"))}");
     }
 
-    private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+    // The contract --career-contract-seed= flies for the same job, seed and world.
+    private static Contract Job(JobType job, ulong seed, string chapter) => CareerSorties.DirectContract(job, seed, chapter);
 
     // A career race's draft has a chart whose window holds the course's start. Its orders board rides the launch to the load
     // and pause screens. A lobby race given the same exit takes none.
@@ -2265,7 +2277,8 @@ internal static class CareerSuites
     private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => Flying(Job(job, seed, chapter));
 
     // A fresh gang flying contract, the menu's way in; a base defence of defence, with a fresh gang's untrained gunner and stock hull.
-    private static Func<SessionSpec, SessionSpec> Flying(Contract contract, DefenceKind? defence = null) => cli =>
+    // Its fitting is the cargo hull's, as --career-enemy-zep= names it.
+    private static Func<SessionSpec, SessionSpec> Flying(Contract contract, DefenceKind? defence = null, string? fitting = null) => cli =>
     {
         var seats = CareerSorties.FreshGangSeats(StockLoadouts.Load());
         var build = seats[0].Build;
@@ -2273,6 +2286,7 @@ internal static class CareerSuites
         {
             Seats = seats,
             Defence = defence is { } kind ? new CareerDefenceSpec(0, 1.0, 1.0, 0.0, (int)kind) : null,
+            HullFitting = fitting,
         };
         return SessionSpec.FromCareer(cli, contract.Chapter, sortie,
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
@@ -3346,7 +3360,7 @@ internal static class CareerSuites
     }
 
     // The launch on a class hull's trapeze and the hookup home on its approach. The captain hangs with no film and drops
-    // after the hang. Once the objectives are met, the trapeze swings out for the captain on its approach and takes it.
+    // after the hang, and the trapeze stows. Once the objectives are met, it swings out for the hookup and takes the captain on its approach.
     // That ends the sortie on the hook with no ferry. The hull and the hanging captain are photographed for the user.
     private static void HookUpOnClass(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
@@ -3371,9 +3385,19 @@ internal static class CareerSuites
         float hang = career.Mooring.TrapezeHang;
         ctx.Check(captain.Held && session.Cutscene is not { Playing: true } && Mathf.IsEqualApprox(hang - ZeppelinHooks.DropSeconds, CareerTunes.Default.TrapezeHangSeconds),
             $"the captain hangs on the deployed trapeze with no film (playing {session.Cutscene?.Playing}), for the tunes' {hang:0.#} s");
+        static Vector3 Level(Vector3 v) => new Vector3(v.X, 0f, v.Z).Normalized();
+        var heading = Level(-hooks.Hung(hook).Basis.Z);
         FlyLive(session, hang + 1f);
-        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f,
-            $"past its hang the captain has dropped, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0} m off the trapeze at {captain.WorldVelocity.Length():0} m/s");
+        float along = Level(captain.WorldVelocity).Dot(heading);
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f && along > 0.95f,
+            $"past its hang the captain has dropped, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0} m off the trapeze at {captain.WorldVelocity.Length():0} m/s, flying along the hook's heading (cos {along:0.00})");
+
+        // The launch done, the trapeze stows. The suite steps the hull's animations, which the engine's own frames step in play.
+        var animations = ModelAnimations.Of(host);
+        for (float t = 0f; t < hooks.LengthOf(hook) + 0.1f; t += GameClock.FixedDt)
+            animations?.Step(GameClock.FixedDt);
+        float stowedOff = animations?.Off(hook.Animation!) ?? float.MaxValue;
+        ctx.Check(!hooks.Ready(hook) && stowedOff < 0.01f, $"the launch done, the trapeze stows ({stowedOff:0.000} off its stowed pose)");
 
         WarpOnApproach(captain, hooks.Frame(hook));
         FlyLive(session, 0.5f);
@@ -3395,26 +3419,23 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null,
             $"the objectives met open the hookup with the result not yet handed on ({career.Ending})");
 
-        // Nobody on its approach, the trapeze stows; the captain coming onto it swings it out. The suite steps the hull's
-        // animations, which the engine's own frames step in play.
-        for (float t = 0f; t < 5f; t += GameClock.FixedDt)
+        // The open hookup swings the stowed trapeze out with the captain far off its approach, and keeps it out.
+        bool stowedAtOpen = !hooks.Ready(hook);
+        float swing = -1f;
+        bool outAll = true;
+        for (float t = 0f; t < hooks.LengthOf(hook) + 5f; t += GameClock.FixedDt)
         {
             captain.WarpTo(host.GlobalPosition + (Vector3.Up * 2000f), 0f, 60f);
             StepLive(session);
-            ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
+            animations?.Step(GameClock.FixedDt);
+            if (swing < 0f && hooks.Ready(hook))
+                swing = t;
+            else if (swing >= 0f)
+                outAll &= hooks.Ready(hook);
         }
 
-        bool stowed = !hooks.Ready(hook);
-        float swing = 0f;
-        for (; swing < 10f && !hooks.Ready(hook); swing += GameClock.FixedDt)
-        {
-            WarpOnApproach(captain, hooks.Frame(hook), astern: 150f);
-            StepLive(session);
-            ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
-        }
-
-        ctx.Check(stowed && hooks.Ready(hook) && career.Mooring.HookedOn == null,
-            $"the trapeze stows with nobody on its approach and swings out over {swing:0.0} s for the captain on it, nothing hooked on the way");
+        ctx.Check(stowedAtOpen && swing >= 0f && outAll && career.Mooring.HookedOn == null,
+            $"the stowed trapeze ({stowedAtOpen}) swings out over {swing:0.0} s as the hookup opens with the captain 2000 m above the hull and stands out (throughout {outAll}), nothing hooked");
         float hooked = 0f;
         for (; hooked < 5f && career.Mooring.HookedOn == null; hooked += GameClock.FixedDt)
         {
@@ -5880,6 +5901,21 @@ internal static class CareerSuites
         GunsSee(ctx, session, sight, $"the career sortie on {world}");
     }
 
+    // A strike over a biome naming a light gun stands each flak place as Site.FlakModels says, a train's gun cars aside. Each
+    // is armed by its own ai.zrd entry. The battery fires the AA flak rocket, the light gun the 30-calibre slug.
+    private static void FlakMix(TestContext ctx, CareerDirector career, string biome)
+    {
+        var sortie = BiomeProfile.Named(biome)!.Sortie;
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && t.Copy.Name.ToString().EndsWith("_battery", StringComparison.Ordinal)).ToList();
+        var want = Site.FlakModels(career.Mission, sortie) ?? Array.Empty<string>();
+        string Round(string model) => model == sortie.Gun ? "wep_30" : "wep_27";
+        string seen = string.Join(", ", flak.Select(t => $"{t.Copy.Name} {string.Join("+", t.Guns.Select(g => g.Weapon.Id))}"));
+        ctx.Check(flak.Count == want.Count && want.Contains(sortie.Gun!) && want.Contains(sortie.Battery!)
+                && flak.Zip(want).All(p => p.First.Copy.Name == $"pm_{p.Second}_battery" && p.First.Guns.Count == 1
+                    && p.First.Guns[0].Weapon.Id == Round(p.Second) && p.First.Guns[0].Activated),
+            $"{biome}'s threat {career.Mission.Threat} strike stands {want.Count(w => w == sortie.Battery)} {sortie.Battery} and {want.Count(w => w == sortie.Gun)} {sortie.Gun}, each awake on its own round ({seen})");
+    }
+
     // Every standalone gun of the session takes its own ai.zrd entry's DETECTION_RANGE times sight.
     private static void GunsSee(TestContext ctx, GameSession session, float sight, string label)
     {
@@ -6771,6 +6807,22 @@ internal static class CareerSuites
         }
     }
 
+    // The least gap in the hull's frame from the captain's collision boxes to the deck's mesh boxes, plate and island, and that mesh.
+    // Read shown or hidden, so an undecked hull measures its crane's hang too.
+    private static (float Gap, string Part) DeckGap(Node3D host, FlightController captain)
+    {
+        var inHull = host.GlobalTransform.AffineInverse();
+        var plane = captain.Collider?.Parts.Select(p => inHull * captain.GlobalTransform * (p.Local * p.Hull.Bounds)).ToList() ?? new List<Aabb>();
+        var deck = host.FindChild(Boarding.DeckPart, recursive: false, owned: false)?.FindChildren("*", nameof(MeshInstance3D), true, false)
+            .OfType<MeshInstance3D>().Where(m => m.Mesh != null).Select(m => (Box: inHull * m.GlobalTransform * m.Mesh.GetAabb(), Part: m.GetParent().Name + "/" + m.Name)).ToList();
+        static float Apart(Aabb a, Aabb b) => new Vector3(
+            Mathf.Max(0f, Mathf.Max(a.Position.X - b.End.X, b.Position.X - a.End.X)),
+            Mathf.Max(0f, Mathf.Max(a.Position.Y - b.End.Y, b.Position.Y - a.End.Y)),
+            Mathf.Max(0f, Mathf.Max(a.Position.Z - b.End.Z, b.Position.Z - a.End.Z))).Length();
+        return plane.Count == 0 || deck is not { Count: > 0 } ? (-1f, "no plane or deck boxes")
+            : deck.SelectMany(d => plane.Select(p => (Gap: Apart(p, d.Box), d.Part))).MinBy(g => g.Gap);
+    }
+
     // A built hull's pools in registration order with their hit points, its meshes per draw range
     // and the fittings its seed shows.
     private static string HullPrint(GameSession session, Node3D hull)
@@ -7621,10 +7673,10 @@ internal static class CareerSuites
     }
 
     // #431: the captain on the crane docking's approach under the prize's dock, 8 m under it and astern, nose with the hull's or against it.
-    private static void WarpOnApproach(FlightController captain, Transform3D frame, bool headOn = false, float astern = 20f)
+    private static void WarpOnApproach(FlightController captain, Transform3D frame, bool headOn = false)
     {
         var nose = frame.Basis.Z * (headOn ? 1f : -1f);
-        captain.WarpTo(frame * new Vector3(0f, -8f, astern), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
+        captain.WarpTo(frame * new Vector3(0f, -8f, 20f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
     }
 
     // B11: the transport woken on the enemy team flying its route, its escort about it. The engines'
@@ -7681,14 +7733,14 @@ internal static class CareerSuites
         var frame = career.Site.ApproachFrame!.Value;
         captain.WarpTo(host.GlobalPosition + new Vector3(5f, -72f, 5f), Mathf.RadToDeg(Mathf.Atan2(frame.Basis.Z.X, frame.Basis.Z.Z)), 40f);
         StepLive(session);
-        ctx.Check(career.Ending == null && !career.Site.OnTheCrane, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
+        ctx.Check(career.Ending == null && !career.Site.OnTheDock, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
         // #431: C4's crane approach opens astern, so a head-on pass under the hook boards nothing.
         WarpOnApproach(captain, frame, headOn: true);
         StepLive(session);
-        ctx.Check(career.Ending == null && !career.Site.OnTheCrane, $"head-on under the crane's hook boards nothing ({career.Ending})");
+        ctx.Check(career.Ending == null && !career.Site.OnTheDock, $"head-on under the crane's hook boards nothing ({career.Ending})");
         WarpOnApproach(captain, frame);
         StepLive(session);
-        ctx.Check(career.Site.OnTheCrane && captain.Held && career.Ending == null,
+        ctx.Check(career.Site.OnTheDock && captain.Held && career.Ending == null,
             $"caught up from astern under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
         float reach = DockingFilmed(ctx, session, captain, host, "docking-film");
         float film = 0f;
@@ -7798,7 +7850,10 @@ internal static class CareerSuites
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
-        string where = session.Spec.World.Chapter + (def.Node == CargoHull.Node ? string.Empty : "-" + def.Node) + (career.Site.Hook is { Crane: not null } fitted ? "-" + fitted.Kind : string.Empty);
+        bool decked = host.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true };
+        string where = session.Spec.World.Chapter + (def.Node == CargoHull.Node ? string.Empty : "-" + def.Node) + (career.Site.Hook is { Crane: not null } fitted ? "-" + fitted.Kind : string.Empty)
+            + (decked ? "-decked" : string.Empty);
+        ctx.Check(!decked || career.Site.DeckPointNode == null, $"{where}: a rolled deck is decoration, the hull docks on its crane (deckpoint {career.Site.DeckPointNode?.Name ?? "none"})");
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", where);
         System.IO.Directory.CreateDirectory(dir);
         var images = new List<Image>();
@@ -7860,12 +7915,24 @@ internal static class CareerSuites
         StepLive(session);
         FlyLive(session, ours ? 0.5f : 4f);
         var on = hook.GlobalPosition;
-        ctx.Check(career.Site.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        ctx.Check(career.Site.OnTheDock && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        var others = career.Site.Hooks?.All.Where(h => h != career.Site.Hook && h.Animation != null).ToList() ?? new List<HullHook>();
+        ctx.Check(others.All(h => !career.Site.Hooks!.Ready(h)), $"boarded, the hull's other {others.Count} crane(s) stow ([{string.Join(", ", others.Select(h => h.Kind))}])");
+
+        var gaps = new List<(string Phase, float Gap, string Part)>();
+        void Gap(string phase)
+        {
+            if (def.Node == CargoHull.Node && DeckGap(host, captain) is var (gap, part))
+                gaps.Add((phase, gap, part));
+        }
+
+        Gap("hook-on");
         float reach = 0f;
         if (ours)
         {
             var before = captain.GlobalPosition - host.GlobalPosition;
             FlyLive(session, 2.5f);
+            Gap("reel-in");
             var eye = session.SeatRigs[0].Camera;
             float moved = (captain.GlobalPosition - host.GlobalPosition).DistanceTo(before);
             bool seen = !eye.IsPositionBehind(captain.GlobalPosition) && eye.GlobalPosition.DistanceTo(captain.GlobalPosition) is > 15f and < 120f;
@@ -7889,10 +7956,20 @@ internal static class CareerSuites
         for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
         {
             StepLive(session);
+            Gap(captain.Held ? "hanging" : "release");
         }
+
+        Gap("release");
 
         ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
             $"the crane lets the captain go and the boarding wins the raid on {where} ({career.Ending})");
+        if (gaps.Count > 0)
+        {
+            // Measured on every crane, the deck shown or not: a crane hangs the plane the same way on a decked hull.
+            var least = gaps.GroupBy(g => g.Phase).Select(p => p.MinBy(g => g.Gap)).ToList();
+            ctx.Check(least.All(g => g.Gap > 0f),
+                $"{where}: the hanging captain clears the deck and its island, least gap by phase: {string.Join(", ", least.Select(g => Log.Format($"{g.Phase} {g.Gap:0.00} m to {g.Part}")))}");
+        }
         var torpedo = WeaponDefs.Load(ctx.Zrdr, null).All.FirstOrDefault(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
         var struck = session.WorldRuntime!.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
         ctx.Check(torpedo != null && struck.Count > 0 && struck.All(p => session.Projectiles!.WorldDamageGate!(p.DamageNode, torpedo, captain.Team)),
@@ -7940,7 +8017,106 @@ internal static class CareerSuites
         }
     }
 
-    // A boarded hook's crane stands stowed until the captain comes onto its approach, then swings out. Its hook point
+    // The cargo hull asked to land on its deck is boarded there in place of its crane. The captain comes down onto it
+    // from astern and touches down under the remake's shot. Handed back over the deck, it has won the raid as at a crane.
+    private static void BoardTheDeck(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (RaidHull(ctx, session, career) is not { } raid)
+        {
+            return;
+        }
+
+        var (_, def, hulls, world, _, host, parts) = raid;
+        DownTheEscort(session, career, captain);
+        foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        var deck = career.Site.DeckPointNode;
+        ctx.Check(def.Node == CargoHull.Node && CargoHull.Fittings(DeckRaidSeed).Deck && hulls.IsSurrendered(def.Node) && deck != null
+                && career.Site.HookPointNode == null && career.Site.Hooks == null && HudLines(captain).Contains("LAND ON ITS DECK"),
+            $"seed {DeckRaidSeed}'s {def.Node} shows its deck, strikes and is boarded on its {deck?.Name ?? "no deckpoint"} in place of a crane (hook {career.Site.HookPointNode?.Name ?? "none"}): {HudLines(captain)}");
+        if (deck == null)
+        {
+            return;
+        }
+
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: Site.BoardingSite });
+        ctx.Check(mark.Source is ObjectiveSite marked && marked.Position.DistanceTo(deck.GlobalPosition) < 1f && marked.Side?.Name == Lines.Text("career_flight.landing_deck"),
+            $"the boarding marker stands on the deckpoint and reads '{(mark.Source as ObjectiveSite)?.Side?.Name}'");
+
+        PastTheLaunch(session);
+        var frame = career.Site.ApproachFrame!.Value;
+        void Over(bool headOn)
+        {
+            var nose = frame.Basis.Z * (headOn ? 1f : -1f);
+            captain.WarpTo(frame * new Vector3(0f, 8f, 20f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
+        }
+
+        Over(headOn: true);
+        StepLive(session);
+        ctx.Check(career.Ending == null && !career.Site.OnTheDock, $"head-on over the deck boards nothing ({career.Ending})");
+        Over(headOn: false);
+        StepLive(session);
+        ctx.Check(career.Site.OnTheDock && captain.Held && career.Ending == null && HudLines(captain).Contains("TOUCH DOWN"),
+            $"coming down onto the deck from astern boards it (held {captain.Held}, ending {career.Ending}): {HudLines(captain)}");
+
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", session.Spec.World.Chapter + "-deck");
+        System.IO.Directory.CreateDirectory(dir);
+        var eye = session.SeatRigs[0].Camera;
+        void Shoot(string name)
+        {
+            if (Photograph(ctx, session, eye.GlobalTransform, eye.Fov) is { } image)
+            {
+                image.SavePng(System.IO.Path.Combine(dir, name + ".png"));
+                ctx.Note($"the deck touchdown's shot, {name}: {System.IO.Path.Combine(dir, name + ".png")}");
+            }
+        }
+
+        FlyLive(session, 1f);
+        Shoot("touchdown-glide");
+        FlyLive(session, 1.8f);
+        var down = Boarding.Touchdown(deck.GlobalTransform).Origin;
+        bool seen = !eye.IsPositionBehind(captain.GlobalPosition) && eye.GlobalPosition.DistanceTo(captain.GlobalPosition) is > 15f and < 120f;
+        ctx.Check(session.Cutscene is { Playing: true, Skippable: false } && captain.Held && captain.GlobalPosition.DistanceTo(down) < 0.5f && seen,
+            $"the captain stands on the deck {captain.GlobalPosition.DistanceTo(down):0.00} m from its touchdown, under an unskippable shot ({session.Cutscene?.Playing}) that sees it ({seen}, {eye.GlobalPosition.DistanceTo(captain.GlobalPosition):0} m off)");
+        Shoot("touchdown-landed");
+
+        for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        if (career.Ending is not { PrimaryMet: true } ending)
+        {
+            ctx.Check(false, $"the touchdown on the deck wins the raid ({career.Ending})");
+            return;
+        }
+
+        var crates = Boarding.RaidCargo(career.Contract.Seed, career.Contract.Threat, CareerTunes.Default);
+        ctx.Check(ending.Result.Prizes.SingleOrDefault() is { Kind: PrizeKind.Transport } prize && prize.Node == def.Node
+                && ending.Result.Crates.OrderBy(c => c.Key).SequenceEqual(crates.OrderBy(c => c.Key)),
+            $"the touchdown meets the primary as a crane's boarding does: {string.Join(", ", ending.Result.Prizes)}, {string.Join(", ", ending.Result.Crates)}");
+
+        // Handed back over the deck on the hull's heading, with nothing of the hull on the way it flies.
+        float over = captain.GlobalPosition.Y - deck.GlobalPosition.Y;
+        var ahead = captain.GlobalPosition + (captain.WorldVelocity.Normalized() * 150f);
+        using var hit = host.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(captain.GlobalPosition, ahead, CollisionLayers.World));
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldVelocity.Length() > 20f && over > 10f && hit.Count == 0,
+            $"the cut hands the captain back {over:0.0} m over the deck at {captain.WorldVelocity.Length():0} m/s with a clear way ahead ({(hit.Count == 0 ? "clear" : host.GetPathTo(hit["collider"].As<Node>()))})");
+        FlyLive(session, 1f);
+        ctx.Check(session.Cutscene is not { Playing: true } && captain.InPlay, $"after the cut the shot is over and the captain flies on (playing {session.Cutscene?.Playing}, in play {captain.InPlay})");
+    }
+
+    // A struck prize's crane swings out with the captain nowhere near its approach. Its hook point
     // moves with it to where the hook-on volume hangs, and it takes no plane until it stands out. Answers the stowed hook point in
     // the hull's frame, null where the hull shows no crane.
     private static Vector3? CraneSwingsOut(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Node3D host)
@@ -7957,18 +8133,18 @@ internal static class CareerSuites
         var path = new List<float>();
         for (; swing < 10f && !hooks.Ready(hook); swing += GameClock.FixedDt)
         {
-            // Held on the approach astern of the hook-on volume, so the swing alone decides when it may board. The suite
-            // steps the hull's animations, which the engine's own frames step in play.
-            WarpOnApproach(captain, hooks.Frame(hook), astern: 150f);
+            // Held far off the approach, so the strike alone swings it. The suite steps the hull's animations, which the
+            // engine's own frames step in play.
+            captain.WarpTo(host.GlobalPosition + (Vector3.Up * 2000f), 0f, 60f);
             StepLive(session);
             ModelAnimations.Of(host)?.Step(GameClock.FixedDt);
             path.Add(host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed));
         }
 
         var standing = hook.Approach.Frame(hook.Point.GlobalTransform).Origin.DistanceTo(hooks.Frame(hook).Origin);
-        ctx.Check(shut && hooks.Ready(hook) && career.Ending == null && !career.Site.OnTheCrane && standing < 0.1f && path.Max() > 5f
+        ctx.Check(shut && hooks.Ready(hook) && career.Ending == null && !career.Site.OnTheDock && standing < 0.1f && path.Max() > 5f
                 && path.Zip(path.Skip(1)).Count(p => p.Second > p.First + 0.001f) > path.Count / 2,
-            $"the {hook.Kind} crane stands stowed, swings out over {swing:0.0} s while the captain is on its approach, its hook point moving with it {path.LastOrDefault():0.0} m, and stands deployed {standing:0.00} m off where the hook-on volume hangs, nothing boarded on the way ({career.Ending})");
+            $"the {hook.Kind} crane stands stowed, swings out over {swing:0.0} s once the prize strikes with the captain 2000 m above the hull, its hook point moving with it {path.LastOrDefault():0.0} m, and stands deployed {standing:0.00} m off where the hook-on volume hangs, nothing boarded on the way ({career.Ending})");
         if (Photograph(ctx, session, Transform3D.Identity.Translated(host.ToGlobal(stowed + new Vector3(stowed.X >= 0f ? 90f : -90f, -40f, 90f))).LookingAt(hook.Point.GlobalPosition, Vector3.Up), 55f) is { } image)
         {
             string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", session.Spec.World.Chapter + (host.Name == CargoHull.Node ? string.Empty : "-" + host.Name) + "-" + hook.Kind, "crane-out.png");

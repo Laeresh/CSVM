@@ -218,6 +218,69 @@ internal static class PausePreferencesSuites
         ctx.Note($"the head turn and the targeting switch accepted over the pause reach every flying seat");
     }
 
+    [Suite("pause-preferences-hud-layout",
+        "the pad's way into the HUD layout editor: over the pause, the Game Options page's HUD Layout "
+        + "list ends in Edit Custom, and picking it with the menu keys applies the page's staged edits "
+        + "as ACCEPT CHANGES would, closes the leaf and hands the session its edit, the row's staged "
+        + "word left as it stood")]
+    internal static void PausePreferencesHudLayout(TestContext ctx)
+    {
+        MenuSuiteHost.RequireLayout(ctx);
+        var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
+        ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
+        if (layout == null)
+        {
+            return;
+        }
+
+        string dir = Path.Combine(ctx.ScratchDir, "pause-preferences-hud-layout");
+        Directory.CreateDirectory(dir);
+        string? previous = OptionsStore.DirectoryOverride;
+        OptionsStore.DirectoryOverride = dir;
+        OptionsApplyExit? applied = null;
+        var leaf = PausePreferences.Build(ctx.DataRoot, ctx.Data.Rimage, layout, null, a => applied = a);
+        try
+        {
+            ctx.Check(leaf != null, $"the leaf builds over the install's decoded layout");
+            if (leaf == null)
+            {
+                return;
+            }
+
+            int edits = 0;
+            leaf.EditHudLayout = () => edits++;
+            var reader = new MenuInput { Keyboard = false, Pads = Array.Empty<int>() };
+            leaf.Open(new[] { reader }, 0);
+            WalkTo(leaf, OriginalOptionsScreen.GameOptionsDoorKey);
+            leaf.Drive(new MenuCommands { Accept = true });
+            WalkTo(leaf, OriginalGameOptionsPage.HudLayoutKey);
+            leaf.Drive(new MenuCommands { MoveX = 1 });
+            string staged = leaf.Shell.Options.GameOptions.HudLayoutChoice ?? "none";
+            leaf.Drive(new MenuCommands { Accept = true });
+            var page = leaf.Shell.Options.GameOptions;
+            var items = new List<string>();
+            foreach (var row in leaf.Shell.Rows)
+            {
+                items.Add(row.Label);
+            }
+
+            ctx.Check(page.OpenOption == OriginalGameOptionsPage.HudLayoutKey && items.Count > 0 && items[^1] == OriginalGameOptionsPage.EditLayoutWord,
+                $"the HUD Layout list ends in {OriginalGameOptionsPage.EditLayoutWord} ({string.Join(", ", items)})");
+            WalkTo(leaf, $"{OriginalGameOptionsPage.HudLayoutKey}:{items.Count - 1}");
+            ctx.Check(edits == 0 && leaf.Visible && applied == null, $"…walking the list asks for no edit and applies nothing");
+            leaf.Drive(new MenuCommands { Accept = true });
+            ctx.Check(edits == 1 && !leaf.Visible, $"…and picking it closes the leaf and hands the session one edit ({edits})");
+            ctx.Check(staged == "sides" && applied?.HudLayout == staged,
+                $"…after applying the page's staged edits, the row's {staged} among them ({applied?.HudLayout ?? "nothing applied"})");
+        }
+        finally
+        {
+            leaf?.Close();
+            leaf?.Free();
+            OptionsStore.DirectoryOverride = previous;
+        }
+    }
+
     // The whole journey in one viewport: pause, strip, leaf, page, apply, return, resize.
     private static void Walk(TestContext ctx, MenuLayout layout, PauseSheet sheet)
     {

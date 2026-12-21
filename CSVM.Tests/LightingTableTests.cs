@@ -301,6 +301,43 @@ public sealed class LightingTableTests
         Assert.Equal("cloud_r:0.40,cloud_g:0.40,cloud_b:0.60", clouds.Describe());
     }
 
+    [Fact]
+    public void ABiomeStatesOwnCloudTintIsNotOverriddenByTheBiomesGiLayer()
+    {
+        var tint = ZoneLighting.Fields.Where(f => f.Key.StartsWith("cloud_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, tint.Count);
+        int checkedTints = 0;
+        foreach (string file in Directory.GetFiles(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles"), "*_lighting.json"))
+        {
+            string text = File.ReadAllText(file);
+            var table = LightingTable.Parse(text);
+            foreach (var (biome, body) in JsonNode.Parse(text)!.AsObject())
+            {
+                foreach (var (state, stateBody) in body!.AsObject())
+                {
+                    if (LightingTable.IsZoneKey(state) || stateBody is not JsonObject zones)
+                        continue;
+                    foreach (string zone in Keys(zones).Where(LightingTable.IsZoneKey))
+                    {
+                        var ownGi = table.MissionFields(biome, state, zone, LightingTable.GiLayer);
+                        foreach (var f in tint)
+                        {
+                            bool authored = table.MissionFields(biome, state, zone).ContainsKey(f.Key)
+                                || table.MissionFields(biome, state, zone, LightingTable.CloudsLayer).ContainsKey(f.Key);
+                            if (!authored || ownGi.ContainsKey(f.Key))
+                                continue;
+                            string where = $"{Path.GetFileName(file)} {state} {zone} {f.Key}";
+                            Assert.True(f.Get(table.For(biome, state, zone, new[] { LightingTable.CloudsLayer })) == f.Get(table.For(biome, state, zone, LightingTable.Layers)), where);
+                            Assert.True(f.Get(table.For(biome, state, zone)) == f.Get(table.For(biome, state, zone, new[] { LightingTable.GiLayer })), where);
+                            checkedTints++;
+                        }
+                    }
+                }
+            }
+        }
+        Assert.True(checkedTints > 0);
+    }
+
     private static List<string> Keys(JsonObject o)
     {
         var keys = new List<string>();
