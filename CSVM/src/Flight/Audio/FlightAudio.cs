@@ -607,7 +607,8 @@ public partial class FlightAudio : Node
 
     internal static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
     {
-        if (player == null)
+        // A held loop reads as not playing, so starting it here would play it through the pause menu.
+        if (player == null || player.StreamPaused)
             return;
         if (volume <= SilenceThreshold)
         {

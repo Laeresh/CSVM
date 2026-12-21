@@ -83,6 +83,12 @@ internal static class WeatherSoundSuites
             rain.Tick(rainRig.Mission!.PrecipBand.Bottom - 100f);
             ctx.Check(rain.Levels.Rain > 0f && rain.Levels.Rain < full && rain.Levels.Wind == 0f,
                 $"rain's loop {rain.Levels.Rain:0.000} is under a storm's {full:0.000}, and it has no wind");
+            var held = rain.Players.First();
+            bool sounding = held.Playing;
+            held.StreamPaused = true;
+            rain.Tick(rainRig.Mission!.PrecipBand.Bottom - 100f);
+            ctx.Check(sounding && held.StreamPaused && !held.Playing, $"a sounding rain loop ({sounding}) the pause menu holds stays held through a tick");
+            held.StreamPaused = false;
             var layer = dustRig.Mission!.DustLayer!.Value;
             dust.Tick(layer.Bottom - 50f);
             float inside = dust.Levels.Wind;
