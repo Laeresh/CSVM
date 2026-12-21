@@ -37,6 +37,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 
 - `src/Mech3/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
 - `src/Mech3/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
+- `src/Mech3/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
 - `src/Mech3/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
@@ -92,6 +93,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
 - `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
 - `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
+- `src/Mech3/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
 - `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
 - `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
@@ -578,6 +580,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Screens/MenuSeatDevices.cs`, the pad side of the shared player setup: seat 0's claimed pad, the join and sign-on gestures, hotplug, the flight binding.
 - `src/UI/Screens/MenuInputSeat.cs`, a seat's input source over one `MenuInput`: the raw poller translated into one frame of semantic commands, seat 0's and every joined pad's.
 - `src/UI/Screens/MenuControlsSeats.cs`, the rebinding screen's seat bookkeeping for any presentation: which seats it offers, their pad identities and staged keymaps.
+- `src/UI/Screens/TexturePrepareScreen.cs`, the prepare step's progress screen, at startup when owed and from the VIDEO page.
 - `src/UI/Screens/ShotGrid.cs`, the Danger Zone photographs' grid rule and the cursor that walks the grid, engine-free.
 - `src/UI/Screens/ShotViewer.cs`, one Danger Zone photograph shown full size over the board that opened it, for every board.
 - `src/UI/Screens/ResultsBoard.cs`, the shared shell every results board is built on: backdrop and panel, the palette, the halt contract, the standard menu, and the cursor over a board's photographs.
@@ -934,6 +937,8 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/StartCover.cs`, the session-start cover's ramp: the dark tone, the hold until the first real frame, the one-second fade, and nothing at all under `--det`.
 - `src/Utils/StartupProfile.cs`, the always-on `[perf] startup …` line: every session build split into the phases it spends its time in.
 - `src/Utils/TextureUpload.cs`, every Image handed to a texture, at creation or repaint, held until the render thread lets go so a queued upload never reads a refilled one or swaps a handle off the main thread.
+- `src/Utils/BlockCompression.cs`, colour textures block-compressed before upload and cached by pixels and by HD file, encoded natively in an export.
+- `src/Utils/TextureCompressionSetting.cs`, the VIDEO page's texture compression switch and its flag, option and config key.
 - `src/Utils/SwitchProfile.cs`, the live graphics-mode switch's per-step stopwatch, written on the switch's log line.
 - `src/Utils/TapHoldButton.cs`, one button carrying two actions split by how long it is held; the caller feeds it the button level and switches on the answer.
 - `src/Utils/AntiAliasingSetting.cs`, the anti-aliasing method (off, FXAA, SMAA, TAA, FSR 2.2): the flag/saved/config `WordSetting` lookup over the graphics mode's own default, resolved once at launch.
@@ -1139,6 +1144,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
 - `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while its objective is open, the hook-on frame, the bay doors open while a plane hangs.
 - `src/Session/World/TurretEmplacementRuntime.cs`, the world AA emplacements: placed against the built world, in the shared aim pool, stepped after the airships.
+- `src/Session/World/TextureWarmup.cs`, the prepare step that fills the compression cache chapter by chapter, and the stamp that says when it is owed.
 
 **`Session.Objectives`**, the mission script, the rules it runs and the targets it names.
 

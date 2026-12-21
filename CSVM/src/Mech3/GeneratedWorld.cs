@@ -237,6 +237,14 @@ public static class GeneratedWorld
         foreach (var (name, generated) in grounds)
         {
             string folder = GroundFolder;
+            if (ReadPacked($"{folder}{generated}.png.bin") is { } packed)
+            {
+                var packedNormal = ReadPacked($"{folder}{generated}_normal.png.bin");
+                archive.AddPacked(name, generated, packed, packedNormal, grid.Profile.Grounds.Detail);
+                added++;
+                normals += packedNormal != null ? 1 : 0;
+                continue;
+            }
             if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
             {
                 Log.Warn("world", $"generated world: no readable {folder}{generated}.png.bin, {name} keeps the chapter's texture");
@@ -1023,12 +1031,33 @@ public static class GeneratedWorld
         return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
     }
 
-    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable.</summary>
-    internal static Image? ReadPng(string path)
+    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable. A release ships some pictures
+    /// block-compressed in place of their PNG (<see cref="TexturePack"/>); one of those reads back decompressed, without mips.</summary>
+    internal static Image? ReadPng(string path) => DecodePicture(ReadPicture(path));
+
+    /// <summary>The file bytes of the picture <paramref name="path"/> names: the PNG, else its packed copy, else null.</summary>
+    internal static byte[]? ReadPicture(string path) =>
+        FileAccess.FileExists(path) ? FileAccess.GetFileAsBytes(path)
+        : FileAccess.FileExists(TexturePack.PackedPath(path)) ? FileAccess.GetFileAsBytes(TexturePack.PackedPath(path)) : null;
+
+    /// <summary>The picture in <paramref name="bytes"/>, a PNG or a packed copy, uncompressed and without mips.</summary>
+    internal static Image? DecodePicture(byte[]? bytes)
     {
+        if (bytes == null)
+            return null;
+        if (BlockCompression.Unpack(bytes) is { } packed)
+        {
+            packed.Decompress();
+            packed.ClearMipmaps();
+            return packed;
+        }
         var image = new Image();
-        return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+        return image.LoadPngFromBuffer(bytes) == Error.Ok ? image : null;
     }
+
+    /// <summary>The packed copy of the picture <paramref name="path"/> names, compressed with its mips, or null where the PNG ships.</summary>
+    internal static Image? ReadPacked(string path) =>
+        FileAccess.FileExists(TexturePack.PackedPath(path)) ? BlockCompression.Unpack(FileAccess.GetFileAsBytes(TexturePack.PackedPath(path))) : null;
 
     /// <summary>The chapter's own objects off its partition: <paramref name="world"/>'s children with geometry the build does not skip.</summary>
     internal static List<int> ChapterObjects(GameZ gamez, GameZNode world) =>

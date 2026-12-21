@@ -37,9 +37,11 @@ internal static class NetPaintSuites
         + "surface copies included, and the host builds the guest's with the same pictures. The guest builds before the "
         + "host's job is there, so that plane wears Fortune in the job's colours, then takes the pictures a plane built in "
         + "the job has before the start, on the same meshes. Hiding others' decals leaves received paint off too, and no "
-        + "received job joins the player's own list")]
+        + "received job joins the player's own list. The job's pictures cross as lossless WebP, smaller, and come back the "
+        + "PNG bytes they left as; a WebP declaring a huge picture is refused before it decodes")]
     internal static void PaintCrosses(TestContext ctx) => WithJobs(ctx, Jobs, (spec, library, folder) =>
     {
+        WireRoundTrip(ctx, PaintJobFile.ToZip(PaintJobs.Current.Jobs.Values.First()));
         Flight(ctx, spec, library, new ReceivedPaint(Path.Combine(folder, "host")), new ReceivedPaint(Path.Combine(folder, "guest")));
         BarredFlight(ctx, spec, new ReceivedPaint(Path.Combine(folder, "barred-host")), new ReceivedPaint(Path.Combine(folder, "barred-guest")));
         ctx.Check(PaintJobs.Current.Jobs.Count == 1 && Directory.GetFileSystemEntries(Path.Combine(folder, "jobs")).Length == 1,
@@ -145,6 +147,53 @@ internal static class NetPaintSuites
             double dt = clock.Elapsed.TotalSeconds - now;
             idle.Step(dt);
             busy.Step(dt);
+        }
+    }
+
+    // PaintWire: smaller WebP pictures out, the same PNG bytes back, and a forged huge picture refused unread.
+    private static void WireRoundTrip(TestContext ctx, byte[] zip)
+    {
+        byte[] wire = PaintWire.Shrink(zip);
+        var sent = Entries(wire);
+        int webps = sent.Keys.Count(n => n.EndsWith(".webp", StringComparison.Ordinal));
+        ctx.Check(webps > 0 && wire.Length < zip.Length, $"the job's pictures cross as WebP ({webps} of {sent.Count} files, {zip.Length} -> {wire.Length} bytes)");
+        var back = PaintWire.Expand(wire, ReceivedPaint.MaxTexels) is { } expanded ? Entries(expanded) : new Dictionary<string, byte[]>();
+        var original = Entries(zip);
+        ctx.Check(back.Count == original.Count && original.All(e => back.TryGetValue(e.Key, out var b) && b.AsSpan().SequenceEqual(e.Value)),
+            $"each picture comes back the PNG bytes it left as");
+        // A lossless header claiming 16384 x 16384, the largest VP8L names, and nothing behind it.
+        var forged = new byte[30];
+        "RIFF"u8.CopyTo(forged);
+        "WEBPVP8L"u8.CopyTo(forged.AsSpan(8));
+        forged[20] = 0x2F;
+        BitConverter.TryWriteBytes(forged.AsSpan(21), 0x0FFFFFFFu);
+        var hostile = sent.ToDictionary(e => e.Key, e => e.Key.EndsWith(".webp", StringComparison.Ordinal) ? forged : e.Value);
+        ctx.Check(PaintWire.Expand(Zip(hostile), ReceivedPaint.MaxTexels) == null, $"a WebP declaring a huge picture is refused");
+
+        static Dictionary<string, byte[]> Entries(byte[] bytes)
+        {
+            using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(bytes, writable: false));
+            return archive.Entries.ToDictionary(e => e.FullName, e =>
+            {
+                using var stream = e.Open();
+                using var copy = new MemoryStream();
+                stream.CopyTo(copy);
+                return copy.ToArray();
+            });
+        }
+
+        static byte[] Zip(Dictionary<string, byte[]> files)
+        {
+            using var bytes = new MemoryStream();
+            using (var archive = new System.IO.Compression.ZipArchive(bytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var (name, content) in files)
+                {
+                    using var entry = archive.CreateEntry(name).Open();
+                    entry.Write(content);
+                }
+            }
+            return bytes.ToArray();
         }
     }
 

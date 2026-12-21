@@ -106,5 +106,9 @@
   "difficulty_hardest": "Hardest",
   "view_cockpit": "Cockpit",
   "view_nose": "First Person",
-  "view_exterior": "Exterior"
+  "view_exterior": "Exterior",
+  "texture_compression": "Compress Textures",
+  "prepare_textures": "Prepare Textures",
+  "prepare_textures_detail": "Compresses every chapter's textures now, so flights load them from the cache. Takes a few minutes with an HD pack.",
+  "prepare_textures_start": "Start"
 }

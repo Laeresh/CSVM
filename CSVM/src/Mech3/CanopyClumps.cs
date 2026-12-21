@@ -390,8 +390,8 @@ public static class CanopyClumps
         var band = Band(painted);
 
         var material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = ShaderCode() } };
-        material.SetShaderParameter("albedo_tex", TextureUpload.Create(atlas));
-        material.SetShaderParameter("side_tex", TextureUpload.Create(side));
+        material.SetShaderParameter("albedo_tex", TextureUpload.CreateColor(atlas));
+        material.SetShaderParameter("side_tex", TextureUpload.CreateColor(side));
         material.SetShaderParameter("variants", (float)Variants);
         material.SetShaderParameter("grade", grade);
         material.SetShaderParameter(HandoverParam, band);

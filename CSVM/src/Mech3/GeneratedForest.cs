@@ -365,8 +365,7 @@ public sealed partial class GeneratedForest : Node3D
     // A cut-over's ground pales instead. The leaves let go past 650 m, where the canopy surface closes over the ground.
     private Material GroundMaterial()
     {
-        var image = new Image();
-        image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{GeneratedWorld.TextureFolder}/{_t.Floor}.png.bin"));
+        var image = GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{_t.Floor}.png.bin") ?? new Image();
         image.Convert(Image.Format.Rgba8);
         var mean = VegetationModels.MeanLinear(image.GetData(), image.GetWidth(), image.GetHeight()) ?? Vector3.One;
         image.GenerateMipmaps();
@@ -399,7 +398,7 @@ public sealed partial class GeneratedForest : Node3D
                     """,
             },
         };
-        material.SetShaderParameter("litter", TextureUpload.Create(image));
+        material.SetShaderParameter("litter", TextureUpload.CreateColor(image));
         material.SetShaderParameter("litter_mean", mean);
         material.SetShaderParameter("litter_dark", _t.LitterDark);
         material.SetShaderParameter("cut_pale", _t.CutPale);
@@ -1054,7 +1053,7 @@ public sealed partial class GeneratedForest : Node3D
         }
         image.GenerateMipmaps();
         var material = new ShaderMaterial { Shader = new Shader { Code = code } };
-        material.SetShaderParameter("forest_tile", TextureUpload.Create(image));
+        material.SetShaderParameter("forest_tile", TextureUpload.CreateColor(image));
         long baked = Stopwatch.GetTimestamp();
         int side = (int)MathF.Ceiling(2f * _grid.HalfExtent / MaskCell);
         var mask = Image.CreateFromData(side, side, false, Image.Format.Rg8, _mask.Result);

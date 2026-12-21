@@ -106,5 +106,9 @@
   "difficulty_hardest": "Profi",
   "view_cockpit": "Cockpit",
   "view_nose": "3D-Sicht",
-  "view_exterior": "Außen"
+  "view_exterior": "Außen",
+  "texture_compression": "Texturen komprimieren",
+  "prepare_textures": "Texturen vorbereiten",
+  "prepare_textures_detail": "Komprimiert jetzt die Texturen aller Kapitel, damit Flüge sie aus dem Zwischenspeicher laden. Mit einem HD-Paket dauert das einige Minuten.",
+  "prepare_textures_start": "Starten"
 }

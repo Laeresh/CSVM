@@ -101,11 +101,11 @@ public sealed partial class GeneratedTrack : Node3D
             return null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var pieces = Build(grid);
-        ImageTexture? Load(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{stem}.png.bin") is { } image ? Mipmapped(image) : null;
+        ImageTexture? Load(string stem) => Mipmapped($"{GeneratedWorld.TextureFolder}/{stem}.png.bin");
         string name = grid.Profile.Lines.RailTexture;
         var poles = Poles(grid);
         // The slopes take the ground's own picture and normal map, from the folder the ground reads, so they match it.
-        ImageTexture? Ground(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.GroundFolder}{stem}.png.bin") is { } image ? Mipmapped(image) : null;
+        ImageTexture? Ground(string stem) => Mipmapped($"{GeneratedWorld.GroundFolder}{stem}.png.bin");
         string sand = grid.Profile.Grounds.Sand.Texture;
         var track = new GeneratedTrack(pieces, poles, Material(Load(name), Load(name + "_far"), Ground(sand), Ground(sand + "_normal"), grid.Profile.Lines.RailDetail));
         int verts = pieces.Values.Sum(p => p.Vertices.Count), tris = pieces.Values.Sum(p => p.Indices.Count / 3);
@@ -486,8 +486,13 @@ public sealed partial class GeneratedTrack : Node3D
         }
     }
 
-    private static ImageTexture Mipmapped(Image image)
+    // The picture at path with its mips: a release's packed copy as shipped, else the PNG's chain built here.
+    private static ImageTexture? Mipmapped(string path)
     {
+        if (GeneratedWorld.ReadPacked(path) is { } packed)
+            return TextureUpload.Create(packed);
+        if (GeneratedWorld.ReadPng(path) is not { } image)
+            return null;
         image.GenerateMipmaps();
         return TextureUpload.Create(image);
     }

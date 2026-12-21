@@ -359,6 +359,39 @@ $($script:serifLicenseText.TrimEnd())
 "@
 }
 
+# ---------------------------------------------------------------- NuGet libraries
+
+# The versions the restore resolved, so the notice names the DLLs the export copies.
+$assets = Get-Content (Join-Path $RepoRoot "CSVM\.godot\mono\temp\obj\project.assets.json") -Raw | ConvertFrom-Json
+function Get-PackVersion([string] $Id) {
+    $key = $script:assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like "$Id/*" } | Select-Object -First 1
+    if (-not $key) { throw "$Id is not in CSVM's project.assets.json -- build CSVM first." }
+    return $key.Split('/')[1]
+}
+$bcnVersion = Get-PackVersion "BCnEncoder.Net"
+$toolkitVersion = Get-PackVersion "CommunityToolkit.HighPerformance"
+$toolkitDir = Join-Path $PackCache "communitytoolkit.highperformance\$toolkitVersion"
+$toolkitLicense = Read-Utf8 (Join-Path $toolkitDir "License.md")
+$toolkitNotices = Read-Utf8 (Join-Path $toolkitDir "ThirdPartyNotices.txt")
+
+function Get-LibrariesIntro([string] $Sep) {
+    return @"
+BCnEncoder.dll is BCnEncoder.Net $script:bcnVersion by Nominom,
+https://github.com/Nominom/BCnEncoder.NET, which encodes block-compressed textures.
+It is offered under MIT OR the Unlicense; CSVM takes it under the Unlicense, which
+asks for no notice, and its package ships no licence file to read.
+
+CommunityToolkit.HighPerformance.dll is CommunityToolkit.HighPerformance
+$script:toolkitVersion by the .NET Foundation, https://github.com/CommunityToolkit/dotnet,
+which BCnEncoder.Net uses. Its licence and third-party notices follow, byte-identical
+to the License.md and ThirdPartyNotices.txt in its NuGet package.
+
+$($script:toolkitLicense.TrimEnd())
+
+$($script:toolkitNotices.TrimEnd())
+"@
+}
+
 # ---------------------------------------------------------------- assembly
 
 function Section([string] $Number, [string] $Title, [string] $Body) {
@@ -397,7 +430,7 @@ against what it packages before it will build a $($P.Archive):
   .NET runtime pack: $($P.PackName)
 
 Regenerate with packaging\BuildThirdPartyNotices.ps1$flag, which reads every
-text in sections 1 to 5, 7 and 8 out of the shipped artefacts themselves.
+text in sections 1 to 5 and 7 to 9 out of the shipped artefacts themselves.
 Section 6 is the one exception and says so in its own text: pl_mpeg publishes
 no licence file to read.
 
@@ -412,6 +445,7 @@ Sections
   6. pl_mpeg, the MPEG-1 decoder CSVM's video code is ported from
   7. PromptFont, the font the controller button pictures are drawn from
   8. Libre Baskerville, the font of the career chart's names
+  9. BCnEncoder.Net and CommunityToolkit.HighPerformance, the texture encoder
 
 "@
 
@@ -425,6 +459,7 @@ Sections
         (Section "6" "pl_mpeg, the MPEG-1 decoder CSVM's video code is ported from" $script:plmpegIntro)
         (Section "7" "PromptFont, the font the controller button pictures are drawn from" (Get-PromptFontIntro $P.Sep))
         (Section "8" "Libre Baskerville, the font of the career chart's names" (Get-SerifIntro $P.Sep))
+        (Section "9" "BCnEncoder.Net and CommunityToolkit.HighPerformance, the texture encoder" (Get-LibrariesIntro $P.Sep))
     )
     return $sections -join "`n"
 }

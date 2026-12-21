@@ -570,6 +570,11 @@ and would otherwise sit through a 145-second film; it counts only where pad inpu
 (`--no-pads`, an unfocused window), since a pad reports its first button as it connects. What each
 cinema's set is, and why they differ, is [../formats/cinemas.md](../formats/cinemas.md).
 
+## src/UI/Screens/TexturePrepareScreen.cs
+The prepare step's screen: `TextureWarmup` runs off the game's thread under a bar naming the chapter.
+Startup shows it when the warm-up is owed, and the VIDEO page's Prepare Textures button opens it.
+Skip stops the run and records it as declined; the cache keeps what was filled.
+
 ## src/UI/Screens/BootSequence.cs
 `fmv.zrd`'s boot block with no engine in it: `Card` composes the copyright card in the authored
 800x600 space out of the extraction's own art, message-table strings and font metrics, and `Run`
