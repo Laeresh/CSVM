@@ -12,23 +12,15 @@ changes `CSVM/`.
 
 - **Skills** live in `.claude/skills/`, mirrored at `.agents/skills/` for other `.agents/`-aware
   tools; see [`AGENTS.md`](AGENTS.md) for the mirror command. Edit the files directly. Invoke with
-  their slash commands, e.g. `/domain-modeling`, `/commit-next`, `/new-plan`.
+  their slash commands, e.g. `/backlog`, `/close-worktree`, `/new-plan`.
 - When delegating to a subagent, use a cheaper model tier where appropriate, for example for
   exploration.
-- **Hooks** (`.claude/settings.json`). At session start in a Claude Code cloud container,
-  `.claude/hooks/cloud-setup.sh` installs the .NET 10 SDK, PowerShell 7 and CI's Godot build
-  (`~/godot/`), so the gates, unit tests and `RunCiSuites.ps1` run there; locally it does nothing.
-  Before a shell command: (1) a shell-syntax guard (a
+- **Hooks** (`.claude/settings.json`). Before a shell command: (1) a shell-syntax guard (a
   PowerShell here-string sent to Bash, a heredoc or `/dev/null` sent to PowerShell); (2) the Godot
   guard, [`CheckGodotCommand.ps1`](scripts/CheckGodotCommand.ps1):
   a command that runs `Godot_v4*.exe` directly is blocked, launch through `RunProbe.ps1`, which
-  admits it against the memory ledger (`MemoryLedger.ps1 status`); (3) the sed guard,
-  [`CheckShellEdit.ps1`](scripts/CheckShellEdit.ps1): on Windows `sed -i` is blocked, since Git
-  Bash's sed writes a CRLF file back LF and `Land.ps1` then sees a dirty tree; (4) the content gate,
-  [`CheckCommitContent.ps1`](scripts/CheckCommitContent.ps1), before a commit. After
-  an Edit or Write,
-  `CheckCommentCaps.ps1 -Hook` reports an over-cap comment in a `.cs` file and
-  `CheckEncoding.ps1 -Hook` rejects a `.ps1` holding non-ASCII without a BOM.
+  admits it against the memory ledger (`MemoryLedger.ps1 status`); (3) the content gate,
+  [`CheckCommitContent.ps1`](scripts/CheckCommitContent.ps1), before a commit.
 - **Git Bash on Windows.** Bash is the shell for a `gh --jq` filter with embedded double quotes,
   which PowerShell 5.1 strips. In Git Bash, `/tmp` is not the Windows temp folder, a `.ps1` file
   runs through `pwsh -File`, and paths inside a script or heredoc are not converted to Windows
@@ -42,15 +34,10 @@ changes `CSVM/`.
   `-ShowRoots -Command '…'` says which tree a command would hit, and `-SelfTest`
   exercises the gate. How it reads a command, and why it checks one tree rather than every
   worktree, is in its script header and [`GateCommand.ps1`](scripts/GateCommand.ps1).
-- **The content gate's checks** are scripts you can run by hand while editing:
-  `CheckEncoding.ps1` (double-encoded UTF-8), `CheckItemIds.ps1` (an item or verification-rule ID
-  defined twice), `CheckGoldenProse.ps1` (the golden
-  manifest's `exercises` fields), `CheckCommentCaps.ps1` (`-Summary` for one line per file),
-  `CheckDocEntries.ps1` (architecture entries and the `docs/cli.md` bullet cap),
-  `CheckUidSidecars.ps1` (a Godot `.uid` beside every `.cs`/`.gdshaderinc` under `CSVM/`) and
-  `CheckWaiver.ps1` (the form of a `Waiver:` line in the commit message). Each failure says how to
-  fix it. A comment over cap has outgrown its subject: move the decode into `docs/` and keep the
-  prohibition on the member it binds. `CSVM_SKIP_CONTENT_CHECKS=1` lands something first.
+- **The content gate's checks** are scripts you can run by hand while editing;
+  `CheckCommitContent.ps1` lists them. Each failure says how to fix it. A comment over cap has
+  outgrown its subject: move the decode into `docs/` and keep the prohibition on the member it
+  binds. `CSVM_SKIP_CONTENT_CHECKS=1` lands something first.
 - **Codex and pi call the same gate scripts** (`.codex/hooks/pre-tool-use.ps1`,
   `.pi/extensions/hooks.ts`). Add a check to the repo scripts, never to a harness.
 - ⚠ **PowerShell 5.1 reads BOM-less files as ANSI**, which silently double-encodes every
