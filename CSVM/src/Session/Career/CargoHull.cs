@@ -190,7 +190,7 @@ internal static class CargoHull
 
     /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
     /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails. The deck is
-    /// decoration: the hull still docks on its crane.
+    /// decoration unless a launch asks for it: the hull docks on its crane.
     /// The hash is its own, so no other roll moves.</summary>
     internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
     {
@@ -233,7 +233,6 @@ internal static class CargoHull
     /// <summary>The deckpoint of <paramref name="hull"/> where it was built to land a plane on its shown deck, else null.</summary>
     internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
         hull.GetMeta(LandsMeta, false).AsBool() && hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
-
 
     /// <summary>Whether <paramref name="fitting"/> names one of the hull's cranes or its deck.</summary>
     internal static bool Fits(string fitting) => fitting == "deck" || Cranes.Contains(fitting);
