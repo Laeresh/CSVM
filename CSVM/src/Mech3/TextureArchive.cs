@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CSVM.Utils;
@@ -1021,15 +1022,21 @@ public sealed class TextureArchive : IDisposable
     /// built as Find builds it: every base record outside the soft-alpha ones Find keeps readable.</summary>
     public IEnumerable<Image> ColorPictures()
     {
-        foreach (var name in new List<string>(_byBaseName.Keys))
+        // The HD decodes, the bulk of the pass, run ahead a batch at a time, bounding the decoded pictures held.
+        foreach (var batch in new List<string>(_byBaseName.Keys).Where(static n => MipLevelOf(n) is not > 0).Chunk(System.Environment.ProcessorCount))
         {
-            if (MipLevelOf(name) is > 0 || Build(name, out _, out _) is not { } img)
-                continue;
-            if (LastHadAlpha && LastAlphaIsSoft)
-                img.Dispose();
-            else
-                yield return img;
+            DecodeHdAhead(batch);
+            foreach (var name in batch)
+            {
+                if (Build(name, out _, out _) is not { } img)
+                    continue;
+                if (LastHadAlpha && LastAlphaIsSoft)
+                    img.Dispose();
+                else
+                    yield return img;
+            }
         }
+        ReleaseHdAhead();
     }
 
     public ImageTexture? Find(string materialTextureName)
