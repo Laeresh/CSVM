@@ -309,7 +309,8 @@ public static class BlockCompression
     // shortcut: bc7enc_rdo through csvm_bc beside the executable or at CSVM_BC_NATIVE, prototype only; ship it like SDL2 if it stays.
     private static readonly Lazy<NativeEncode?> NativeEncoder = new(static () =>
     {
-        if (System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE") is "0")
+        // macOS keeps BCnEncoder: no dylib is built or signed for it.
+        if (OperatingSystem.IsMacOS() || System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE") is "0")
         {
             return null;
         }
