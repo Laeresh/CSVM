@@ -80,6 +80,12 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     /// <summary>The page's speed wisps dropdown, under Global Illumination in the scrolled window.</summary>
     public const string SpeedWispsKey = "SPEEDWISPS";
 
+    /// <summary>The Compress Textures row's key.</summary>
+    public const string TextureCompressionKey = "TEXTURECOMPRESSION";
+
+    /// <summary>The Prepare Textures row's key: its press fills the texture cache.</summary>
+    public const string PrepareTexturesKey = "PREPARETEXTURES";
+
     /// <summary>The page's water-quality checkbox, on the authored Clutter Detail line.</summary>
     public const string WaterQualityKey = "WATERQUALITY";
 
@@ -176,6 +182,10 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
         Word(CloudGlowKey, CSVM.Utils.CloudGlowSetting.Lookup, "options.cloud_glow"),
         Word(GlobalIlluminationKey, CSVM.Utils.GlobalIlluminationSetting.Lookup, "options.gi"),
         Word(SpeedWispsKey, CSVM.Utils.SpeedWispsSetting.Lookup, "options.speed_wisps"),
+        Word(TextureCompressionKey, CSVM.Utils.TextureCompressionSetting.Lookup, "options.texture_compression"),
+        new(PrepareTexturesKey, "options.prepare_textures", null,
+            _ => Lines.Text("options.prepare_textures_detail"),
+            OriginalRowKind.Dropdown, _ => new[] { Lines.Text("options.prepare_textures_start") }, _ => 0, (_, _) => { }),
         new(VrModeKey, "options.vr_mode", null,
             _ => DisplaySettingRows.VrModeDetail(OperatingSystem.IsWindows()), OriginalRowKind.Dropdown, _ => OffOnWords,
             c => c.VrMode == true ? 1 : 0,
@@ -433,6 +443,11 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
         if (OptionFor(row.Key) is not { } option)
         {
             return null;
+        }
+
+        if (option.Key == PrepareTexturesKey)
+        {
+            return new PrepareTexturesExit();
         }
 
         if (option.Kind == OriginalRowKind.Dropdown && _chrome.Layout.Screen(Section) != null)

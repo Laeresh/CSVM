@@ -441,7 +441,7 @@ public static class GeneratedMap
         // A release's packed copy (TexturePack), decompressed to RGBA.
         static byte[]? Unpacked(byte[] bytes)
         {
-            if (TexturePack.Unpack(bytes) is not { } image)
+            if (BlockCompression.Unpack(bytes) is not { } image)
             {
                 return null;
             }
@@ -569,7 +569,7 @@ public static class GeneratedMap
 
             image.GenerateMipmaps();
             var material = new ShaderMaterial { Shader = shaders[k is ScrubEdge or RockEdge ? 1 : 0] };
-            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
+            material.SetShaderParameter("albedo_tex", TextureUpload.CreateColor(image));
             return material;
         }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(sea[0], sea[1], sea[2]) }).ToArray();
     }

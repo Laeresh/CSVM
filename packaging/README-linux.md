@@ -214,6 +214,8 @@ editor for them, and <https://github.com/Laeresh/CSVM/blob/main/docs/guides/plan
   controller button pictures are drawn from.
 - `libwebrtc_native.linux.template_release.x86_64.so` is the WebRTC library internet games run
   over, and `LICENSE-webrtc/` holds its licences.
+- `libcsvm_bc.so` compresses textures for the graphics card, and `LICENSE-bc7enc_rdo.txt` is its
+  licence.
 - `BUILD-INFO.txt` records which commit the engine was built from. Quote it in a bug report when you are not sure which build you have.
 
 ## Legal

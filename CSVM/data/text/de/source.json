@@ -58,5 +58,9 @@
   "inside": "'{0}' liegt innerhalb deiner Crimson-Skies-Installation. Wähle stattdessen '{1}', {2}.",
   "above": "'{0}' enthält deine Crimson-Skies-Installation, ist sie aber nicht selbst. Wähle stattdessen '{1}', {2}.",
   "no_zbd": "In '{0}' fehlt der Ordner ZBD, es sieht also nicht nach einer Crimson-Skies-Installation aus. Öffne deine Installation, bis du die Ordner ZBD und GOSDATA nebeneinander siehst, und wähle {1}.",
-  "no_assets": "Unter '{0}' fehlt der Ordner GOSDATA/ASSETS mit den Menüdateien des Spiels, es sieht also nicht nach einer vollständigen Crimson-Skies-Installation aus. Wähle {1}."
+  "no_assets": "Unter '{0}' fehlt der Ordner GOSDATA/ASSETS mit den Menüdateien des Spiels, es sieht also nicht nach einer vollständigen Crimson-Skies-Installation aus. Wähle {1}.",
+  "prepare_title": "Texturen werden vorbereitet",
+  "prepare_chapter": "{0} ({1} von {2})",
+  "prepare_skip": "Überspringen",
+  "prepare_stopping": "Wird angehalten..."
 }

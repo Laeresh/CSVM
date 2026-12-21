@@ -31,6 +31,7 @@ public static class WordSettings
         CloudGlowSetting.Lookup,
         GlobalIlluminationSetting.Lookup,
         SpeedWispsSetting.Lookup,
+        TextureCompressionSetting.Lookup,
         FlagMarksSetting.Lookup,
         OthersDecalsSetting.Lookup,
         ReduceFlashingSetting.Lookup,

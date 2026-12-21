@@ -77,5 +77,6 @@
   "vr_mode_windows": "PC VR needs the Windows build and a headset.",
   "windowed": "Windowed",
   "borderless": "Borderless",
-  "fullscreen": "Fullscreen"
+  "fullscreen": "Fullscreen",
+  "texture_compression_detail": "Keeps textures block-compressed on the graphics card, in about a fifth of the memory. HD packs are compressed once and cached. Applies at the next flight."
 }

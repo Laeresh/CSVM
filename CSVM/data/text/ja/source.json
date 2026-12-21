@@ -58,5 +58,9 @@
   "inside": "'{0}'はCrimson Skiesのインストールの中にある。代わりに'{1}'（{2}）を選ぶ。",
   "above": "'{0}'はCrimson Skiesのインストールを含む上のフォルダーだ。代わりに'{1}'（{2}）を選ぶ。",
   "no_zbd": "'{0}'にZBDフォルダーがなく、Crimson Skiesのインストールではないようだ。ZBDとGOSDATAが並んで見えるまでインストール先を開き、{1}を選ぶ。",
-  "no_assets": "'{0}'の下にメニュー素材のGOSDATA/ASSETSフォルダーがなく、完全なCrimson Skiesのインストールではないようだ。{1}を選ぶ。"
+  "no_assets": "'{0}'の下にメニュー素材のGOSDATA/ASSETSフォルダーがなく、完全なCrimson Skiesのインストールではないようだ。{1}を選ぶ。",
+  "prepare_title": "テクスチャを準備中",
+  "prepare_chapter": "{0}（{1}/{2}）",
+  "prepare_skip": "スキップ",
+  "prepare_stopping": "停止中..."
 }

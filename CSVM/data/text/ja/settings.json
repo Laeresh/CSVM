@@ -77,5 +77,6 @@
   "vr_mode_windows": "PC VRにはWindows版とヘッドセットが必要。",
   "windowed": "ウィンドウ",
   "borderless": "ボーダーレス",
-  "fullscreen": "全画面"
+  "fullscreen": "全画面",
+  "texture_compression_detail": "テクスチャをブロック圧縮してグラフィックカードに置き、メモリを約5分の1にします。HDパックは一度だけ圧縮してキャッシュします。次のフライトから適用されます。"
 }

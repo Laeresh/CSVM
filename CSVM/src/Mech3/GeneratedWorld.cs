@@ -1034,7 +1034,7 @@ public static class GeneratedWorld
     {
         if (bytes == null)
             return null;
-        if (TexturePack.Unpack(bytes) is { } packed)
+        if (BlockCompression.Unpack(bytes) is { } packed)
         {
             packed.Decompress();
             packed.ClearMipmaps();
@@ -1046,7 +1046,7 @@ public static class GeneratedWorld
 
     /// <summary>The packed copy of the picture <paramref name="path"/> names, compressed with its mips, or null where the PNG ships.</summary>
     internal static Image? ReadPacked(string path) =>
-        FileAccess.FileExists(TexturePack.PackedPath(path)) ? TexturePack.Unpack(FileAccess.GetFileAsBytes(TexturePack.PackedPath(path))) : null;
+        FileAccess.FileExists(TexturePack.PackedPath(path)) ? BlockCompression.Unpack(FileAccess.GetFileAsBytes(TexturePack.PackedPath(path))) : null;
 
     /// <summary>The chapter's own objects off its partition: <paramref name="world"/>'s children with geometry the build does not skip.</summary>
     internal static List<int> ChapterObjects(GameZ gamez, GameZNode world) =>

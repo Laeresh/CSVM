@@ -36,6 +36,25 @@ public static class TextureUpload
         return ImageTexture.CreateFromImage(image);
     }
 
+    /// <summary>A colour texture as <see cref="Create(Image, bool)"/> makes it, block-compressed when
+    /// <see cref="BlockCompression.On"/>. Never for a data map (ids, masks) or a picture repainted in place.</summary>
+    public static ImageTexture CreateColor(Image image, bool fine = false)
+    {
+        if (BlockCompression.Lookup(image, fine, out var later) is { } cached)
+            return Create(cached);
+        var texture = Create(image);
+        // A miss flies uncompressed until its encode, off this thread, swaps the picture in place.
+        if (later != null)
+        {
+            BlockCompression.Defer(() =>
+            {
+                if (later() is { } compressed)
+                    Callable.From(() => Swap(texture, compressed)).CallDeferred();
+            });
+        }
+        return texture;
+    }
+
     /// <summary>A texture as <see cref="Create(Image, bool)"/> makes it, whose picture
     /// <see cref="ReadBack"/> copies on this thread. The image is kept for the texture's lifetime.
     /// ⚠ Hand over a fresh Image and never change it.</summary>
@@ -49,10 +68,16 @@ public static class TextureUpload
     /// <summary>A fresh copy of <paramref name="texture"/>'s picture, mip chain included. A texture from
     /// <see cref="CreateReadable"/> copies its kept image; any other is read back from the server,
     /// which waits on the render thread.</summary>
-    public static Image ReadBack(Texture2D texture) =>
-        texture is ImageTexture image && Sources.TryGetValue(image, out var source)
+    public static Image ReadBack(Texture2D texture)
+    {
+        var copy = texture is ImageTexture image && Sources.TryGetValue(image, out var source)
             ? (Image)source.Duplicate()
             : (Image)texture.GetImage().Duplicate();
+        // A block-compressed texture's readers edit texels, so they get them decoded.
+        if (copy.IsCompressed())
+            copy.Decompress();
+        return copy;
+    }
 
     /// <summary>A cube texture <paramref name="size"/> texels a side, one of <paramref name="slices"/> per
     /// depth. Every slice's Image is held here as a 2D upload's is.</summary>
@@ -86,6 +111,9 @@ public static class TextureUpload
     public static void Replace(ImageTexture texture, Image image)
     {
         Release();
+        // A compressed texture keeps its format, so a repaint compresses to match.
+        if (texture.GetFormat() is var format && format != image.GetFormat() && BlockCompression.IsBlock(format))
+            image = BlockCompression.Apply(image, like: format);
         bool readable = Sources.TryGetValue(texture, out _);
         Park(image, keep: readable);
         if (readable)
@@ -93,6 +121,19 @@ public static class TextureUpload
             Sources.AddOrUpdate(texture, image);
         }
         texture.Update(image);
+    }
+
+    // Replaces texture's picture with one of another format; materials holding it keep it.
+    private static void Swap(ImageTexture texture, Image image)
+    {
+        if (!GodotObject.IsInstanceValid(texture))
+        {
+            image.Dispose();
+            return;
+        }
+        Release();
+        Park(image, keep: false);
+        texture.SetImage(image);
     }
 
     // ⚠ Keep the second reference until the render thread is done. Godot swaps a wrapper's GC handle,
