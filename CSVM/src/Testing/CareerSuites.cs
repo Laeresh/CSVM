@@ -3330,9 +3330,12 @@ internal static class CareerSuites
         float hang = career.Mooring.TrapezeHang;
         ctx.Check(captain.Held && session.Cutscene is not { Playing: true } && Mathf.IsEqualApprox(hang - ZeppelinHooks.DropSeconds, CareerTunes.Default.TrapezeHangSeconds),
             $"the captain hangs on the deployed trapeze with no film (playing {session.Cutscene?.Playing}), for the tunes' {hang:0.#} s");
+        static Vector3 Level(Vector3 v) => new Vector3(v.X, 0f, v.Z).Normalized();
+        var heading = Level(-hooks.Hung(hook).Basis.Z);
         FlyLive(session, hang + 1f);
-        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f,
-            $"past its hang the captain has dropped, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0} m off the trapeze at {captain.WorldVelocity.Length():0} m/s");
+        float along = Level(captain.WorldVelocity).Dot(heading);
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(trapeze.GlobalPosition) > 10f && along > 0.95f,
+            $"past its hang the captain has dropped, {captain.WorldPosition.DistanceTo(trapeze.GlobalPosition):0} m off the trapeze at {captain.WorldVelocity.Length():0} m/s, flying along the hook's heading (cos {along:0.00})");
 
         // The launch done, the trapeze stows. The suite steps the hull's animations, which the engine's own frames step in play.
         var animations = ModelAnimations.Of(host);

@@ -36,6 +36,9 @@ public sealed record ZeppelinClass
     /// <summary>The class file's name without <c>.json</c>.</summary>
     public required string Name { get; init; }
 
+    /// <summary>The class's name as the shipyard and the markers write it: its file's name, words joined by underscores, capitalised.</summary>
+    public string Title => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Name.Replace('_', ' '));
+
     public required string Nation { get; init; }
 
     public required string Maker { get; init; }

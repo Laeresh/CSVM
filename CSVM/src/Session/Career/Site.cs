@@ -471,11 +471,11 @@ internal sealed class Site
                 : dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockHook is { } hook
-                    ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
+                    ? new SiteSide(AimAssist.PlayerTeam, _director.GangClass is { } gang ? Lines.Format("career_flight.docking_hook", gang.Title) : messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
                     : key == BoardingSite && Dock is { } point
                         ? new SiteSide(AimAssist.PlayerTeam, _deck != null ? Lines.Text("career_flight.landing_deck") : messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: OpenToBoard, At: point.GlobalPosition)
                         : key == prize && _target != null
-                            ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", engineGoal ? messages.Get(DisableLabel) : "", CategoryId.None, engineGoal ? TargetRef.CategoryOf(DisableLabel) : CategoryId.None,
+                            ? new SiteSide(InstantActionRuntime.EnemyTeam, PrizeName(messages), "", engineGoal ? messages.Get(DisableLabel) : "", CategoryId.None, engineGoal ? TargetRef.CategoryOf(DisableLabel) : CategoryId.None,
                                 Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
                             : key == CareerDirector.ExitSite
                                 ? new SiteSide(AimAssist.PlayerTeam, Lines.Text("career_flight.way_out"), messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
@@ -486,6 +486,11 @@ internal sealed class Site
                                     : null,
         };
     }
+
+    // A class hull's prize is marked by its class; the cargo hull and a world's own hull keep the campaign's labels.
+    private string PrizeName(Messages messages) =>
+        _director.EnemyHull?.Node is { } node && node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title
+        : messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel);
 
     /// <summary>Whether <paramref name="objective"/> is met now, read off the targets, the hulls, the prize and the enemies down.</summary>
     internal bool IsMet(MissionObjective objective) => objective.Kind switch

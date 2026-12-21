@@ -321,11 +321,14 @@ internal sealed class Mooring
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
         float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
-        // The hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
+        // The Pandora's hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
+        // A class hull's plane hangs and leaves along its hook, the heading it docks on.
         var toStart = new Vector3(_start.X - at.X, 0f, _start.Z - at.Z);
         float speed = dropSpeed ?? plane.WorldVelocity.Length();
         LaunchSpeed = LaunchSpeed > 0f ? LaunchSpeed : speed;
-        var leave = (toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
+        var leave = (_hook != null ? EnemyGenerators.DropDirection(_hooks!.Hung(_hook).Basis, null)
+            : toStart.LengthSquared() > 1f ? toStart.Normalized()
+            : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
         if (_world != null && _hooks == null)
         {
             // A relaunch can come while the last drop's doors still close, which would fight the opening.
