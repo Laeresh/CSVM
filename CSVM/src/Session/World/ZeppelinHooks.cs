@@ -130,9 +130,6 @@ public sealed class ZeppelinHooks
         return new Transform3D(frame.Basis, (_hull.GlobalTransform * _deployed[hook]).Origin - (frame.Basis.Y.Normalized() * HangM));
     }
 
-    /// <summary>Whether <paramref name="plane"/> is on <paramref name="hook"/>'s approach.</summary>
-    public bool OnApproach(HullHook hook, Vector3 plane) => hook.Approach.Holds(Frame(hook), plane);
-
     /// <summary>Deploys <paramref name="hook"/>'s crane, or stows it, over the swing's time or <paramref name="atOnce"/>.
     /// A crane already headed that way is left alone. One still swinging finishes over its own time even
     /// <paramref name="atOnce"/>, as a co-op guest's does that its host's word already swung.</summary>

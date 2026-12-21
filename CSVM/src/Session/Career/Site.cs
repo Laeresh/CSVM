@@ -801,11 +801,11 @@ internal sealed class Site
 
         MarkBoarding(rigs);
 
-        // Each crane swings out while a plane is on its hook's approach, and a plane boards only on a hook standing out.
+        // Every crane swings out once the prize strikes and stands out until it is boarded; a plane boards only on a hook standing out.
         var planes = rigs.Select(r => r.Controller).OfType<FlightController>().Where(p => p.InPlay).ToList();
         var hooks = _hooks?.All ?? Array.Empty<HullHook>();
         foreach (var hook in hooks)
-            _hooks!.Swing(hook, planes.Any(p => _hooks.OnApproach(hook, p.WorldPosition)));
+            _hooks!.Swing(hook, deploy: true);
         var frames = hooks.Where(h => _hooks!.Ready(h)).Select(h => (Hook: (HullHook?)h, Frame: _hooks!.Frame(h))).ToList();
         if (_hooks == null)
             frames.Add((null, ApproachFrame!.Value));
@@ -827,6 +827,8 @@ internal sealed class Site
             {
                 _hook = frames[boarded].Hook ?? _hook;
                 _hookpoint = _hook?.Point ?? _hookpoint;
+                foreach (var hook in hooks.Where(h => h != _hook))
+                    _hooks!.Swing(hook, deploy: false);
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
                 _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
                 _docking = _hookpoint != null || deck ? DockingRun.Start(this, plane) : null;

@@ -73,6 +73,7 @@ public sealed partial class ZeppelinLab : Node
     private readonly Dictionary<DestructibleRegistry.Instance, string> _names = new();
     private readonly List<(DestructibleRegistry.Instance Part, Button Button)> _buttons = new();
 
+    private HullHook? _called;
     private Choice _pick;
     private bool _paced;
     private CanvasLayer? _layer;
@@ -279,14 +280,15 @@ public sealed partial class ZeppelinLab : Node
             _swungOut.Remove(hook);
     }
 
-    /// <summary>Puts the plane in flight on <paramref name="hook"/>'s approach, its nose on the hook.</summary>
+    /// <summary>Puts the plane in flight on <paramref name="hook"/>'s approach, its nose on the hook, and swings its crane out
+    /// until the plane is released.</summary>
     public void PutOnApproach(HullHook hook)
     {
         if (_hooks == null)
             return;
         Look(false);
         Release();
-        _drop = null;
+        (_drop, _called) = (null, hook);
         var dock = _hooks.Frame(hook);
         dock.Origin += Vector3.Down * ApproachUnderM;
         var from = dock * (hook.Approach.From.Normalized() * (hook.Approach.StartM * ApproachShare));
@@ -313,6 +315,7 @@ public sealed partial class ZeppelinLab : Node
     /// clear of the hull, then flies ahead with it (<see cref="ZeppelinHooks.Drop"/>). Off the deck it flies on from over it.</summary>
     public void Release()
     {
+        _called = null;
         if (OnDeck)
         {
             Look(false);
@@ -393,7 +396,7 @@ public sealed partial class ZeppelinLab : Node
         return true;
     }
 
-    /// <summary>One sim step of the hooks and the deck. A crane stands out while the plane is on its approach or a hand swung it. A
+    /// <summary>One sim step of the hooks and the deck. A crane stands out from its "Plane to approach" until the plane is released, or while a hand swung it. A
     /// ready one takes a plane in its hook-on volume and reels it in. The deck takes one on its approach and sets it down.
     /// The hook or deck just left takes none until the plane is out of that volume. A released plane falls clear, then flies.</summary>
     internal void Step(float dt = GameClock.FixedDt)
@@ -425,7 +428,7 @@ public sealed partial class ZeppelinLab : Node
         bool flying = _plane.InPlay && !Looking;
         foreach (var hook in Hooks)
         {
-            _hooks!.Swing(hook, _swungOut.Contains(hook) || (HooksLive && flying && _hooks.OnApproach(hook, _plane.WorldPosition)));
+            _hooks!.Swing(hook, deploy: _swungOut.Contains(hook) || _called == hook);
             if (!HooksLive || !flying)
                 continue;
             var dock = _hooks.Frame(hook);

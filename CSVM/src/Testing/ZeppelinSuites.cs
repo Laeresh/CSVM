@@ -36,7 +36,7 @@ internal static class ZeppelinSuites
     private const string ClassLiveWhat =
         "--zeppelin=<the class> in C1's free flight builds its hull, and every subsystem its class file lists is live: each gas bag, engine, "
         + "turret, battery gun and hangar bay is a pool at the class's hit points on the hull's team; every animation in its model reaches "
-        + "its end pose and returns; each hook's crane swings out for a plane on its approach, carrying its hook point to the hook-on "
+        + "its end pose and returns; each hook's crane swings out, carrying its hook point to the hook-on "
         + "frame; its first gun turret and first flak turret fire their mount's weapon at a hostile in arc; a battery deploys on the sim "
         + "clock and volleys; a hangar bay with its reserve spent down to one opens, launches it and launches no more; and a copy of "
         + "its model with its first mount dropped is refused by the rigger, naming the part";
@@ -1590,7 +1590,7 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-lab",
         "--zeppelin-lab=chicago stands Chicago alone on the empty stage, neutral, with the lab's panel open over it: a hook's crane swings "
         + "out for a plane put on its approach, takes it in the hook-on volume and reels it in, and lets it fall clear before it flies on "
-        + "without taking it straight back, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
+        + "without taking it straight back, the crane then stowing, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
         + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
         + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight. "
         + "In a Ridgerunner duel a .30 turret, which cannot pierce the other hull's gas bags, fires at its engines")]
@@ -1679,6 +1679,10 @@ internal static class ZeppelinSuites
                 float fell = hung.Y - plane.WorldPosition.Y;
                 ctx.Check(falling && !plane.Held && fell > 4f && plane.WorldVelocity.Y < -5f && plane.WorldVelocity.Length() > 40f && Mathf.Abs((steps * GameClock.FixedDt) - ZeppelinHooks.DropSeconds) < 0.05f,
                     $"released, it falls {fell:0.0} m clear over {steps * GameClock.FixedDt:0.00} s, then flies off at {plane.WorldVelocity.Length():0} m/s, sinking {-plane.WorldVelocity.Y:0} m/s, and is not taken straight back");
+                lab.Step();
+                Steps(animations, hooks.LengthOf(hook) + 0.1f);
+                ctx.Check(lab.HookedOn == null && animations.Off(hook.Animation!) < 0.01f,
+                    $"the plane flying off just under it, the {hook.Kind} crane stows ({animations.Off(hook.Animation!):0.000} off its stowed pose)");
 
                 float speed = plane.WorldVelocity.Length();
                 lab.Look(true);
@@ -1761,7 +1765,7 @@ internal static class ZeppelinSuites
 
     [Suite("zeppelin-lab-fittings",
         "--zeppelin-lab=cargo_hull on each fitting the lab picks: the side, stern and trapeze cranes each stand alone as the hull's one hook, "
-        + "swing out for a plane on their approach, take and reel it in and let it go at the raid's depth, the stern crane's under the tail's lower fin. "
+        + "swing out for a plane put on their approach, take and reel it in, let it go at the raid's depth, the stern crane's under the tail's lower fin, and stow once it flies. "
         + "The decked hull takes a plane on the deck's approach and sets it down on its touchdown, and lets it go over the deck. "
         + "Destroyed, the hull sinks onto the stage's ground and plays the crash once there")]
     internal static void ZeppelinLabFittings(TestContext ctx)
@@ -2581,6 +2585,9 @@ internal static class ZeppelinSuites
             lab.Step();
         ctx.Check(!plane.Held && lab.HookedOn == null && under >= depth && (fitting != "stern" || depth > 3f),
             $"{fitting}: released {under:0.0} m under the hook, the raid's let-go {depth:0.0} m, it falls clear and flies");
+        lab.Step();
+        Steps(animations, hooks.LengthOf(hook) + 0.1f);
+        ctx.Check(stowed.DistanceTo(hook.Point.GlobalPosition) < 0.05f, $"{fitting}: the plane gone, the crane stows its hook back {stowed.DistanceTo(hook.Point.GlobalPosition):0.00} m off where it stood");
     }
 
     private static void LabDeckAndCrash(TestContext ctx, Launch.GameSession session)
@@ -2763,8 +2770,7 @@ internal static class ZeppelinSuites
             animations?.Step(Utils.GameClock.FixedDt);
     }
 
-    // A built class's hooks of the kinds it lists stand stowed. Each swings out for a plane on its approach, as a boarding
-    // swings it, carrying its hook point to where the hook-on volume hangs. Then each stows back to where it stood.
+    // A built class's hooks of the kinds it lists stand stowed. Each swings out as a boarding swings it, carrying its hook point to where the hook-on volume hangs. Then each stows back to where it stood.
     private static void HooksSwing(TestContext ctx, Launch.GameSession session, Node3D host, params string[] kinds)
     {
         var hooks = ZeppelinHooks.Of(host, session.WorldRuntime!);
@@ -2777,9 +2783,7 @@ internal static class ZeppelinSuites
         {
             var stowed = host.ToLocal(hook.Point.GlobalPosition);
             bool shut = !hooks.Ready(hook);
-            var plane = hooks.Frame(hook) * (hook.Approach.From.Normalized() * (hook.Approach.StartM / 2f));
-            bool onApproach = hooks.OnApproach(hook, plane);
-            hooks.Swing(hook, onApproach);
+            hooks.Swing(hook, deploy: true);
             float swing = 0f;
             for (; swing < 10f && !hooks.Ready(hook); swing += Utils.GameClock.FixedDt)
                 animations?.Step(Utils.GameClock.FixedDt);
@@ -2788,11 +2792,8 @@ internal static class ZeppelinSuites
             hooks.Swing(hook, false);
             Steps(animations, hooks.LengthOf(hook) + 0.1f);
             float back = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
-            float lead = hook.Approach.StartM / hooks.LengthOf(hook);
-            ctx.Check(lead >= Session.Career.Boarding.Approach.MaxSpeedMps,
-                $"{host.Name}'s {hook.Kind} crane stands out in time for a plane at {lead:0} m/s, the boarding band's {Session.Career.Boarding.Approach.MaxSpeedMps:0} m/s or more");
-            ctx.Check(shut && onApproach && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
-                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out for a plane on its approach ({onApproach}) in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
+            ctx.Check(shut && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
+                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
         }
     }
 

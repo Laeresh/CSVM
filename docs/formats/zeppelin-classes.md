@@ -513,8 +513,8 @@ mark `hookpoint_<kind>` at the hook. The action `crane_<kind>` swings the arm fr
 stowed. A side crane's hoist is the node `<crane>_hoist`, keyed in the same action. A crane behind a door keys the
 door's leaves into the same action too: open while the arm moves, shut
 once it has stowed (a trapeze in a hangar bay keys that bay's leaves), so a deploy opens the door before the arm comes out and a co-op guest replays both by the one
-name. A built hull stands each crane stowed, deploys it while a plane is on its hook's approach, and
-stows it once none is. A side crane or a bay door needs a gondola under its station, and the generator
+name. A built hull stands each crane stowed, deploys it when its objective opens (the prize strikes, the
+hookup opens, a launch hangs a plane), and stows it once that objective ends. A side crane or a bay door needs a gondola under its station, and the generator
 refuses one without, as it refuses an unknown kind. A side crane also needs a plain car, not a gallery, tall enough to
 hold its jib, with its door inside the car's straight stretch. The C# reader refuses an unknown kind too, naming the
 file and the key (`test.json shape.hooks[0].kind: names no hook kind "boom"`).

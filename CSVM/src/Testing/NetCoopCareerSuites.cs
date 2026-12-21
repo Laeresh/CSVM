@@ -474,7 +474,7 @@ internal static class NetCoopCareerSuites
         "C3's zeppelin assault (seed 32) flown as a co-op career by a host and one guest over a lossy loopback: host and guest fly "
         + "Kyritz, the class the seed picks (HullChoice), with its animations in one order; the battery the host deploys at the "
         + "captain held off its flank stands deployed on the guest and the other stowed, the guest firing nothing; struck, the trapeze "
-        + "the host swings out on the captain's approach swings out on the guest over its swing's time to within a small distance of "
+        + "the host swings out on the strike, the captain far off, swings out on the guest over its swing's time to within a small distance of "
         + "the host's hook point; and no hangar bay launches or spends anything on either end, its doors shut on both")]
     internal static void ECoopCareerClasses(TestContext ctx) =>
         FlyPair(ctx, ClassAssaultSeed, 2418, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => ClassFollowed(ctx, host, guest, hostEnd, guestEnd, ends, doors));
@@ -686,7 +686,7 @@ internal static class NetCoopCareerSuites
                 {
                     if (host.Site.Surrendered && host.Site.ApproachFrame is { } frame)
                     {
-                        // A crane swings out while the captain holds its approach astern, and takes it once out.
+                        // A crane swings out once the hull strikes; the captain holds astern of its approach until it stands out.
                         bool ready = host.Site.Hooks is not { } hooks || hooks.Ready(host.Site.Hook!);
                         var nose = -frame.Basis.Z;
                         captain.Held = false;
@@ -1086,10 +1086,11 @@ internal static class NetCoopCareerSuites
                 && guestHulls.BroadsideShotsOf(def.Node) == 0,
             $"the battery the host deploys stands deployed on the guest ([{string.Join(", ", deployed.Select(a => Log.Format($"{a} {copy.Off(a):0.000} off")))}]), the other stowed ([{string.Join(", ", stowed)}]), the guest firing nothing");
 
-        // The trapeze: the hull struck, the captain held on its approach astern of the hook-on volume, so it swings out and boards nothing.
+        // The trapeze: the hull struck with the captain held 3000 m off, so the strike alone swings it out and it boards nothing.
+        // Stepped one at a time, so the crane still stands stowed on the step the hull strikes.
         KillEngines(hostEnd.Session, def.Node, captain);
-        for (int i = 0; i < GoalRounds && !host.Site.Surrendered; i++)
-            FlyHulls(SettleSteps, ends, doors, own, copy);
+        for (int i = 0; i < GoalRounds * SettleSteps && !host.Site.Surrendered; i++)
+            FlyHulls(1, ends, doors, own, copy);
         if (!host.Site.Surrendered || host.Site.Hooks is not { } hooks || host.Site.Hook is not { Animation: { } crane } hook
             || guest.Site.Hook?.Point is not { } guestPoint || copy.LengthOf(crane) is not { } swing)
         {
@@ -1100,12 +1101,8 @@ internal static class NetCoopCareerSuites
         var rest = guestHull.ToLocal(guestPoint.GlobalPosition);
         bool wasStowed = copy.Off(crane) < PartSlackM;
         var path = new List<float>();
-        captain.Held = false;
         for (int i = 0; i < 60 * 10 && (!hooks.Ready(hook) || !copy.Finished(crane) || path.Count < (swing / GameClock.FixedDt) + SettleSteps); i++)
         {
-            var frame = hooks.Frame(hook);
-            var nose = -frame.Basis.Z;
-            captain.WarpTo(frame * new Vector3(0f, -8f, 150f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
             FlyHulls(1, ends, doors, own, copy);
             path.Add(guestHull.ToLocal(guestPoint.GlobalPosition).DistanceTo(rest));
         }
@@ -1113,7 +1110,7 @@ internal static class NetCoopCareerSuites
         float moving = path.Zip(path.Skip(1)).Count(p => p.Second > p.First + 0.001f) * GameClock.FixedDt;
         float apart = guestHull.ToLocal(guestPoint.GlobalPosition).DistanceTo(hostHull.ToLocal(hook.Point.GlobalPosition));
         ctx.Check(wasStowed && hooks.Ready(hook) && host.Site.Capture == null && path.Max() > 5f && moving >= swing * 0.8f && apart < PartSlackM,
-            $"the {hook.Kind} crane the host swings out on the captain's approach swings out on the guest from stowed ({wasStowed}) over {moving:0.0} s of its {swing:0.0} s swing, its hook point moving {path.Max():0.0} m to {apart:0.000} m off the host's, nothing boarded ({host.Site.Capture != null})");
+            $"the {hook.Kind} crane the host swings out on the strike, the captain 3000 m off, swings out on the guest from stowed ({wasStowed}) over {moving:0.0} s of its {swing:0.0} s swing, its hook point moving {path.Max():0.0} m to {apart:0.000} m off the host's, nothing boarded ({host.Site.Capture != null})");
 
         // The bays: a career job runs no generator at the hull, so neither end launches or spends any of its reserve.
         var bays = own.Names.Where(n => n.StartsWith("open_hangar", StringComparison.Ordinal)).ToList();
