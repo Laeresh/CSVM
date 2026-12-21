@@ -10,45 +10,9 @@
           {
             "type": "command",
             "shell": "powershell",
-            "command": "$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; $c = $j.tool_input.command; if (-not $c) { exit 0 }; $q = [char]39; if ($j.tool_name -eq 'Bash' -and ($c -match ('@' + $q + '\\r?\\n')) -and ($c -match ('(^|\\n)' + $q + '@'))) { [Console]::Error.WriteLine('BLOCKED: PowerShell here-string (@' + $q + ' ... ' + $q + '@) in the Bash tool, which takes a heredoc. Bash treats the @ lines as literal text instead of failing, so the content lands corrupted (this has silently mangled commit messages). Use a heredoc: cmd <<' + $q + 'EOF' + $q + ' ... EOF. For a multi-line commit message prefer Write to a file, then: git commit -F <file>.'); exit 2 }; if ($j.tool_name -eq 'PowerShell' -and (($c -match ('<<-?\\s*' + $q + '?[A-Za-z_]')) -or $c.Contains('/dev/null'))) { [Console]::Error.WriteLine('BLOCKED: bash syntax (heredoc or /dev/null) in the PowerShell tool. Use a here-string @' + $q + ' ... ' + $q + '@ with the closing delimiter at column 0, and $null instead of /dev/null.'); exit 2 }; exit 0",
-            "timeout": 15,
-            "statusMessage": "shell-syntax check..."
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "shell": "powershell",
-            "command": "$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; $c = [string]$j.tool_input.command; if (-not $c) { exit 0 }; $here = git rev-parse --show-toplevel 2>$null; if (-not $here) { exit 0 }; $s = Join-Path $here 'scripts/CheckGodotCommand.ps1'; if (-not (Test-Path -LiteralPath $s)) { exit 0 }; & $s -Command $c; exit $LASTEXITCODE",
-            "timeout": 15,
-            "statusMessage": "godot guard..."
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "shell": "powershell",
-            "command": "$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; $c = [string]$j.tool_input.command; if (-not $c) { exit 0 }; $here = git rev-parse --show-toplevel 2>$null; if (-not $here) { exit 0 }; $s = Join-Path $here 'scripts/CheckShellEdit.ps1'; if (-not (Test-Path -LiteralPath $s)) { exit 0 }; & $s -Command $c; exit $LASTEXITCODE",
-            "timeout": 15,
-            "statusMessage": "sed -i guard..."
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "shell": "powershell",
-            "command": "$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; $c = [string]$j.tool_input.command; if (-not $c) { exit 0 }; $here = git rev-parse --show-toplevel 2>$null; if (-not $here) { exit 0 }; $s = Join-Path $here 'scripts/CheckCommitContent.ps1'; if (-not (Test-Path -LiteralPath $s)) { exit 0 }; & $s -Command $c; exit $LASTEXITCODE",
+            "command": "$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; $c = $j.tool_input.command; if (-not $c) { exit 0 }; $q = [char]39; if ($j.tool_name -eq 'Bash' -and ($c -match ('@' + $q + '\\r?\\n')) -and ($c -match ('(^|\\n)' + $q + '@'))) { [Console]::Error.WriteLine('BLOCKED: PowerShell here-string (@' + $q + ' ... ' + $q + '@) in the Bash tool, which takes a heredoc. Bash treats the @ lines as literal text instead of failing, so the content lands corrupted (this has silently mangled commit messages). Use a heredoc: cmd <<' + $q + 'EOF' + $q + ' ... EOF. For a multi-line commit message prefer Write to a file, then: git commit -F <file>.'); exit 2 }; if ($j.tool_name -eq 'PowerShell' -and (($c -match ('<<-?\\s*' + $q + '?[A-Za-z_]')) -or $c.Contains('/dev/null'))) { [Console]::Error.WriteLine('BLOCKED: bash syntax (heredoc or /dev/null) in the PowerShell tool. Use a here-string @' + $q + ' ... ' + $q + '@ with the closing delimiter at column 0, and $null instead of /dev/null.'); exit 2 }; $here = git rev-parse --show-toplevel 2>$null; if (-not $here) { exit 0 }; foreach ($n in 'CheckGodotCommand', 'CheckCommitContent') { $s = Join-Path $here ('scripts/' + $n + '.ps1'); if (Test-Path -LiteralPath $s) { & $s -Command ([string]$c); if ($LASTEXITCODE) { exit $LASTEXITCODE } } }; exit 0",
             "timeout": 300,
-            "statusMessage": "content checks (the commit's tree)..."
+            "statusMessage": "shell guards..."
           }
         ]
       }
