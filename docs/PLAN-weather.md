@@ -370,6 +370,8 @@ the lowest two fifths of the layer (`DeckClimb`) gets them back, with the dome's
 two keys from the three records rejects it. The rain's light: `rain_light` 2.2 on rain and storm colours a laid
 rain's streaks by the view's fog colour times that factor (`Precipitation.CodeFor`'s `fogLit` text), so they dim at
 night and lift in a flash; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
+A kind's rain and grit lie along their motion past the eye (`Precipitation.Follow`), stretched by that speed over the
+fall's up to `MaxStretch` (3), so a plane's speed and turns show in them; a mission's own rain keeps its authored fall.
 
 Tests: `LightningTests`; `WeatherOverlayTests.ADimmingKindNeverMovesNight`, `RainIsTheOriginalBlockScaledUnderTheLayer`,
 `OnlyAStormFlashesAndOnlyLaidRainIsLit`, `AFogKeyOutOfRangeFails`; the engine suites `weather-lightning` and

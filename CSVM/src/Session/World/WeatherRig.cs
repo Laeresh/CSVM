@@ -298,7 +298,7 @@ public sealed class WeatherRig
     // The zone the lighting lab holds the world in, null while the camera states drive it.
     private string? _forcedZone;
     private string _activeZone;
-    private Precipitation? _precip;
+    private Precipitation? _precip, _grit;
     private Vector3 _deckCenter;
     // The deck tiles' own authored altitude (WorldBuilder.CloudDeckAltitude), where the deck floor
     // sits, world-fixed, in both regimes.
@@ -1103,6 +1103,14 @@ public sealed class WeatherRig
         // splitscreen session's gust rate.
         _wind.Step(frameDt);
         _ambience.SetWind(_wind.Velocity);
+
+        // shortcut: one field serves every pane, so a splitscreen's streaks lie for player 1's eye; a field per
+        // pane when splitscreen flies weather kinds.
+        if (rigs.Count > 0)
+        {
+            _precip?.Follow(rigs[0].SkyAnchor, frameDt);
+            _grit?.Follow(rigs[0].SkyAnchor, frameDt);
+        }
 
         // Every pane's camera pose, from the session's viewer set rather than rigs[0]: the
         // puffer distance fade is a per-pane draw rule, so a trail near player 2 must draw in
@@ -2300,7 +2308,7 @@ public sealed class WeatherRig
             _worldRoot.AddChild(_precip);
         // A sandstorm's grit: a second field, lit by the fog colour, thinning out through the dust layer's top.
         if (_weather.DustLayer is var (dustBottom, dustTop, _) && Precipitation.Create(_weather.Grit, dustBottom, dustTop, 1f) is { } grit)
-            _worldRoot.AddChild(grit);
+            _worldRoot.AddChild(_grit = grit);
     }
 
     /// <summary>One view's fog as the shaders read it (<see cref="FogGlobals"/>,

@@ -20,6 +20,22 @@ public class WeatherOverlayTests
     // The shaders' night cut on a fog colour's linear luminance (csky_night_fog).
     private const float ShaderNightCut = 0.0508f;
 
+    /// <summary>A weather kind's streaks lie along their motion past the eye, whose velocity settles on a steady flight's and
+    /// ignores a camera cut. A mission's own field keeps its authored fall.</summary>
+    [Fact]
+    public void AKindsStreaks_FollowTheEye_AMissionsOwnDoNot()
+    {
+        Assert.DoesNotContain("eye_vel", Precipitation.CodeFor(stereo: false));
+        Assert.Contains("fall_vel - eye_vel", Precipitation.CodeFor(stereo: false, fogLit: true));
+        Assert.Contains("fall_vel - eye_vel", Precipitation.CodeFor(stereo: true, fogLit: true, grit: true));
+        var flight = new Vector3(100f, 0f, 20f);
+        var vel = Vector3.Zero;
+        for (int i = 0; i < 60; i++)
+            vel = Precipitation.EyeVelocity(vel, flight, 1f / 60f);
+        Assert.True((vel - flight).Length() < 0.1f, $"settled at {vel}");
+        Assert.Equal(vel, Precipitation.EyeVelocity(vel, new Vector3(0f, 0f, 30000f), 1f / 60f));
+    }
+
     /// <summary>The committed table holds every kind but as authored, and light cloud's record is the empty one.</summary>
     [Fact]
     public void TheTableHoldsEveryKindAndLightChangesNothing()

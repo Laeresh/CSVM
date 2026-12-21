@@ -1,6 +1,7 @@
 using System;
 using CSVM.Utils;
 using Godot;
+using static System.FormattableString;
 
 namespace CSVM.Effects;
 
@@ -11,8 +12,8 @@ namespace CSVM.Effects;
 /// docs/architecture.md's entry for this file.
 /// ⚠ The sprites are procedural (<see cref="MakeFlakeTexture"/>/<see cref="MakeStreakTexture"/>):
 /// the original drew untextured coloured primitives, which no texture archive carries.
-/// ⚠ RAIN streaks along the data's GRAVITY+WIND fall direction, not the plane-relative velocity.
-/// The plane-relative look is nicer but unauthored; it is a TUNE follow-up pending an A/B.
+/// ⚠ A mission's own RAIN streaks along the data's GRAVITY+WIND fall direction, not the plane-relative velocity.
+/// A weather kind's rain and grit streak along their motion past the eye (<see cref="Follow"/>).
 /// </summary>
 public sealed partial class Precipitation : Node3D
 {
@@ -37,6 +38,10 @@ public sealed partial class Precipitation : Node3D
     private const float GritWidth = 0.09f;   // grit streak width (m)
     private const float GritSeconds = 0.06f; // grit streak length = drift speed × this …
     private const float MinGrit = 0.3f;      // … but at least this (m)
+
+    private const float EyeSmoothS = 0.1f;   // seconds the eye's velocity is smoothed over, past a camera that steps with the sim
+    private const float MaxStretch = 3f;     // a streak past a moving eye grows by its speed past it over its fall's, up to this
+    private const float EyeCutSpeed = 400f;  // a faster frame-to-frame move (m/s) is a camera cut, not a flight
 
     // A grain's share of the fog colour, darkest to lightest: dark grains read as grit against the murk, light ones as lit sand.
     private const float GritShadeLow = 0.55f, GritShadeHigh = 1.6f;
@@ -121,6 +126,10 @@ public sealed partial class Precipitation : Node3D
     // The lit tint, which grit trades for a shade of it per grain.
     private const string LitTint = "ALBEDO = min(csky_fog_color_at(CAMERA_POSITION_WORLD) * fog_light, vec3(1.0));";
 
+    // A streak along its fall, which a weather kind's field trades for its motion past the eye (CodeFor).
+    private const string FallStreak = "vec3 up = normalize(fall_vel);";
+    private const string FallLength = "up * VERTEX.y * streak_size.y";
+
     // A flat flake copies the camera's axes, which under a headset are the head's, so it would pivot
     // as the head turns. The stereo text faces each flake toward the eye instead.
     private const string FlatFlake = "offset = (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * sz;";
@@ -128,6 +137,9 @@ public sealed partial class Precipitation : Node3D
     private MultiMesh _mm = null!;
     private ShaderMaterial _material = null!;
     private int _priority;
+    private bool _followsEye;
+    private Vector3? _eye;
+    private Vector3 _eyeVel;
 
     /// <summary>Gets or sets the field's draw order: 0, depth-sorted with the world's transparents, or
     /// <see cref="Display.HeadLockedQuads.RainOverSlabPriority"/> while the volumetric clouds stand. A field takes a change on its next frame.</summary>
@@ -145,6 +157,21 @@ public sealed partial class Precipitation : Node3D
         var field = new Precipitation();
         field.Init(p, cloudBottom, cloudTop, fogLight);
         return field;
+    }
+
+    /// <summary>Lays a weather kind's streaks along their motion past <paramref name="eye"/>, given once a frame with the
+    /// frame's sim seconds. From a moving cockpit rain streams from ahead and swings with a turn. A halted clock keeps the lay.
+    /// A mission's own field ignores this and keeps its authored fall.</summary>
+    public void Follow(Vector3 eye, float dt)
+    {
+        if (!_followsEye || dt <= 0f)
+            return;
+        if (_eye is { } last)
+        {
+            _eyeVel = EyeVelocity(_eyeVel, (eye - last) / dt, dt);
+            _material.SetShaderParameter("eye_vel", _eyeVel);
+        }
+        _eye = eye;
     }
 
     public override void _Process(double delta)
@@ -171,12 +198,21 @@ public sealed partial class Precipitation : Node3D
             return code;
         code = code
             .Replace("uniform vec3 tint = vec3(0.5);", Mech3.SceneBuilder.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
-            .Replace(UnlitTint, LitTint);
+            .Replace(UnlitTint, LitTint)
+            // Under a square metre a second of motion the fall stands in, so a field falling with the eye never normalizes zero.
+            .Replace("uniform vec3 tint = vec3(0.5);", "uniform vec3 eye_vel = vec3(0.0);\nuniform vec3 tint = vec3(0.5);")
+            .Replace(FallStreak, "vec3 along = fall_vel - eye_vel;\n                if (dot(along, along) < 1.0) along = fall_vel;\n                vec3 up = normalize(along);")
+            .Replace(FallLength, FallLength + Invariant($" * clamp(length(along) / length(fall_vel), 1.0, {MaxStretch:0.0###})"));
         return !grit ? code : code
             .Replace("varying float v_alpha;", "varying float v_alpha;\nvarying float v_shade;\nuniform vec2 shade = vec2(1.0);")
             .Replace("v_alpha = peak_alpha", "v_shade = mix(shade.x, shade.y, phase / 6.2831853);\n            v_alpha = peak_alpha")
             .Replace(LitTint, LitTint.Replace("fog_light,", "fog_light * v_shade,"));
     }
+
+    /// <summary>The eye's smoothed velocity after a frame of <paramref name="dt"/> seconds that measured
+    /// <paramref name="sample"/>, from <paramref name="held"/>. A sample over a flight's speed is a camera cut and changes nothing.</summary>
+    internal static Vector3 EyeVelocity(Vector3 held, Vector3 sample, float dt) =>
+        sample.Length() > EyeCutSpeed ? held : held.Lerp(sample, 1f - MathF.Exp(-dt / EyeSmoothS));
 
     // A soft round dot (white RGB, radial-falloff alpha): the snow flake.
     private static ImageTexture MakeFlakeTexture()
@@ -234,6 +270,7 @@ public sealed partial class Precipitation : Node3D
         float peakAlpha = p.AlphaGradient.X * OpacityTune;
 
         string code = CodeFor(Mech3.StereoFacing.Live, fogLight > 0f, grit);
+        _followsEye = fogLight > 0f || grit;
         ShaderCensus.Note(code);
         _priority = DrawPriority;
         var mat = _material = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = _priority };
