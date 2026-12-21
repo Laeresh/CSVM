@@ -9,11 +9,66 @@ namespace CSVM.Utils;
 /// <summary>
 /// Prototype: block-compresses colour textures before upload, BC1 when opaque and BC7 with alpha.
 /// Each result is cached by its pixels' hash under the user folder, so a texture is compressed once.
-/// On by <see cref="TextureCompressionSetting"/>; <c>CSVM_BC_TEXTURES=1</c> or <c>0</c> beats it. An export encodes with
-/// BCnEncoder.Net, since Godot's own Image.Compress is editor-build only; <c>CSVM_BC_ENCODER=managed</c> takes it in the editor. <c>CSVM_BC_MEASURE=1</c> runs both, uncached, and logs time and PSNR.
+/// On by <see cref="TextureCompressionSetting"/>; <c>CSVM_BC_TEXTURES=1</c> or <c>0</c> beats it. Godot's own Image.Compress is
+/// editor-build only, so an export encodes with the native csvm_bc library, or BCnEncoder.Net without it.
+/// <c>CSVM_BC_ENCODER=managed</c> takes that path in the editor. <c>CSVM_BC_MEASURE=1</c> runs both, uncached, and logs time and PSNR.
 /// </summary>
 public static class BlockCompression
 {
+    private static readonly bool? Forced = System.Environment.GetEnvironmentVariable("CSVM_BC_TEXTURES") switch { "1" => true, "0" => false, _ => null };
+
+    private static readonly Lazy<bool> ManagedChoice = new(static () =>
+        System.Environment.GetEnvironmentVariable("CSVM_BC_ENCODER") == "managed" || !OS.HasFeature("editor"));
+
+    private static readonly bool Measure = System.Environment.GetEnvironmentVariable("CSVM_BC_MEASURE") == "1";
+
+    // Guards measure mode's totals below.
+    private static readonly object MeasureLock = new();
+
+    // A flight's misses encode on threads of their own, a quarter of the cores, so the pool the build loads on stays free.
+    private static readonly System.Collections.Concurrent.BlockingCollection<Action> Queue = StartWorkers();
+
+    // bc7enc_rdo through native/csvm_bc, which a release ships beside the executable; CSVM_BC_NATIVE names another copy.
+    private static readonly Lazy<NativeEncode?> NativeEncoder = new(static () =>
+    {
+        // macOS keeps BCnEncoder: no dylib is built or signed for it.
+        if (OperatingSystem.IsMacOS() || System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE") is "0")
+        {
+            return null;
+        }
+
+        string file = OperatingSystem.IsWindows() ? "csvm_bc.dll" : "libcsvm_bc.so";
+        foreach (string? path in new[] { System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE"), Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? "", file) })
+        {
+            if (!string.IsNullOrEmpty(path) && System.Runtime.InteropServices.NativeLibrary.TryLoad(path, out IntPtr lib)
+                && System.Runtime.InteropServices.NativeLibrary.TryGetExport(lib, "csvm_bc_encode", out IntPtr fn))
+            {
+                Log.Info("world", $"block compression: native encoder {path}");
+                return System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer<NativeEncode>(fn);
+            }
+        }
+
+        return null;
+    });
+
+    private static readonly int Bc1Level = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC1_LEVEL"), out int l1) ? l1 : 10;
+    private static readonly int Bc7Uber = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC7_UBER"), out int u) ? u : 0;
+
+    // Each named image's identity, until it is compressed or collected.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Image, string> Names = new();
+
+    private static long _textures, _hits, _indexed, _ticks, _rawBytes, _blockBytes;
+
+    // Measure mode's totals: each encoder's time, its summed PSNR, and the textures both encoded.
+    private static long _godotTicks, _managedTicks, _measured;
+    private static double _godotPsnr, _managedPsnr;
+
+    private static volatile bool _stopping;
+    private static int _inFlight;
+
+    [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    private delegate int NativeEncode(int format, int level, byte[] rgba, int w, int h, byte[] output);
+
     /// <summary>Whether colour textures are compressed.</summary>
     public static bool On => Forced ?? (!Suspended && TextureCompressionSetting.Word == TextureCompressionSetting.On);
 
@@ -23,42 +78,12 @@ public static class BlockCompression
     /// <summary>Whether BCnEncoder.Net encodes in place of Godot's Image.Compress.</summary>
     public static bool Managed => ManagedChoice.Value;
 
-    private static readonly bool? Forced = System.Environment.GetEnvironmentVariable("CSVM_BC_TEXTURES") switch { "1" => true, "0" => false, _ => null };
+    private static string Folder => Path.Combine(UserData.Root, "cache", "bc");
 
-    private static readonly Lazy<bool> ManagedChoice = new(static () =>
-        System.Environment.GetEnvironmentVariable("CSVM_BC_ENCODER") == "managed" || !OS.HasFeature("editor"));
-
-    private static readonly bool Measure = System.Environment.GetEnvironmentVariable("CSVM_BC_MEASURE") == "1";
-
-    private static long _textures, _hits, _indexed, _ticks, _rawBytes, _blockBytes;
-
-    // Measure mode's totals: each encoder's time, its summed PSNR, and the textures both encoded.
-    private static long _godotTicks, _managedTicks, _measured;
-    private static double _godotPsnr, _managedPsnr;
-    private static readonly object MeasureLock = new();
-
-    // A flight's misses encode on threads of their own, a quarter of the cores, so the pool the build loads on stays free.
-    private static readonly System.Collections.Concurrent.BlockingCollection<Action> Queue = StartWorkers();
-
-    private static System.Collections.Concurrent.BlockingCollection<Action> StartWorkers()
-    {
-        var queue = new System.Collections.Concurrent.BlockingCollection<Action>();
-        for (int i = 0; i < Math.Max(1, System.Environment.ProcessorCount / 4); i++)
-        {
-            new Thread(() =>
-            {
-                foreach (var job in queue.GetConsumingEnumerable())
-                    job();
-            }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "bc-encode" }.Start();
-        }
-        return queue;
-    }
+    private static ReadOnlySpan<byte> Magic => "CSBC"u8;
 
     /// <summary>Runs <paramref name="job"/> on an encode thread.</summary>
     public static void Defer(Action job) => Queue.Add(job);
-
-    private static volatile bool _stopping;
-    private static int _inFlight;
 
     /// <summary>At exit: drops the misses still queued and waits for those encoding, which hold Godot images the
     /// engine's teardown would free under them.</summary>
@@ -71,10 +96,6 @@ public static class BlockCompression
         if (On && _textures > 0)
             Log.Info("world", $"{Summary()} at exit");
     }
-
-    private static string Folder => Path.Combine(UserData.Root, "cache", "bc");
-
-    private static ReadOnlySpan<byte> Magic => "CSBC"u8;
 
     /// <summary>The file form of a compressed <paramref name="image"/>: a 20-byte header, then its blocks with every mip level.</summary>
     public static byte[] Pack(Image image)
@@ -259,6 +280,21 @@ public static class BlockCompression
         $"block compression ({(Managed ? "managed" : "godot")}): {_textures} textures ({_hits} cached, {_indexed} by name) in {Ms(_ticks):0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB"
         + (_measured == 0 ? "" : $"; measured {_measured}: godot {Ms(_godotTicks):0} ms PSNR {_godotPsnr / _measured:0.00} dB, managed {Ms(_managedTicks):0} ms PSNR {_managedPsnr / _measured:0.00} dB");
 
+    private static System.Collections.Concurrent.BlockingCollection<Action> StartWorkers()
+    {
+        var queue = new System.Collections.Concurrent.BlockingCollection<Action>();
+        for (int i = 0; i < Math.Max(1, System.Environment.ProcessorCount / 4); i++)
+        {
+            new Thread(() =>
+            {
+                foreach (var job in queue.GetConsumingEnumerable())
+                    job();
+            })
+            { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "bc-encode" }.Start();
+        }
+        return queue;
+    }
+
     private static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
     // A compressed copy of image, or null where the encoder cannot run (Godot's in an export).
@@ -272,16 +308,17 @@ public static class BlockCompression
 
         var target = mode == Image.CompressMode.Bptc ? Image.Format.BptcRgba
             : image.GetFormat() == Image.Format.Rgba8 ? Image.Format.Dxt5 : Image.Format.Dxt1;
+        if (NativeEncoder.Value is { } native)
+        {
+            return EncodeNative(native, image, target);
+        }
+
         var encoder = new BCnEncoder.Encoder.BcEncoder(target switch
         {
             Image.Format.BptcRgba => BCnEncoder.Shared.CompressionFormat.Bc7,
             Image.Format.Dxt5 => BCnEncoder.Shared.CompressionFormat.Bc3,
             _ => BCnEncoder.Shared.CompressionFormat.Bc1,
         });
-        if (NativeEncoder.Value is { } native)
-        {
-            return EncodeNative(native, image, target);
-        }
 
         encoder.OutputOptions.GenerateMipMaps = false;
         // Every caller already runs many encodes side by side.
@@ -302,35 +339,6 @@ public static class BlockCompression
         }
         return Image.CreateFromData(w, h, levels > 1, target, blocks.ToArray());
     }
-
-    [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)]
-    private delegate int NativeEncode(int format, int level, byte[] rgba, int w, int h, byte[] output);
-
-    // shortcut: bc7enc_rdo through csvm_bc beside the executable or at CSVM_BC_NATIVE, prototype only; ship it like SDL2 if it stays.
-    private static readonly Lazy<NativeEncode?> NativeEncoder = new(static () =>
-    {
-        // macOS keeps BCnEncoder: no dylib is built or signed for it.
-        if (OperatingSystem.IsMacOS() || System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE") is "0")
-        {
-            return null;
-        }
-
-        string file = OperatingSystem.IsWindows() ? "csvm_bc.dll" : "libcsvm_bc.so";
-        foreach (string? path in new[] { System.Environment.GetEnvironmentVariable("CSVM_BC_NATIVE"), Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? "", file) })
-        {
-            if (!string.IsNullOrEmpty(path) && System.Runtime.InteropServices.NativeLibrary.TryLoad(path, out IntPtr lib)
-                && System.Runtime.InteropServices.NativeLibrary.TryGetExport(lib, "csvm_bc_encode", out IntPtr fn))
-            {
-                Log.Info("world", $"block compression: native encoder {path}");
-                return System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer<NativeEncode>(fn);
-            }
-        }
-
-        return null;
-    });
-
-    private static readonly int Bc1Level = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC1_LEVEL"), out int l1) ? l1 : 10;
-    private static readonly int Bc7Uber = int.TryParse(System.Environment.GetEnvironmentVariable("CSVM_BC7_UBER"), out int u) ? u : 0;
 
     private static Image EncodeNative(NativeEncode native, Image image, Image.Format target)
     {
@@ -407,9 +415,6 @@ public static class BlockCompression
         hash.AppendData(image.GetData());
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 16);
     }
-
-    // Each named image's identity, until it is compressed or collected.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Image, string> Names = new();
 
     private static string AliasPath(string identity) =>
         Path.Combine(Folder, "names", Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)), 0, 16) + ".txt");

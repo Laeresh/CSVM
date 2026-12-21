@@ -110,6 +110,9 @@ $Sdl2Dir      = Join-Path $ToolsRoot "tools\sdl2"
 $WebRtcDir      = Join-Path $ProjectDir "addons\webrtc_native"
 $WebRtcLicences = @("libdatachannel", "libjuice", "libsrtp", "mbedtls", "plog", "usrsctp", "webrtc-native") |
     ForEach-Object { @{ Source = Join-Path $WebRtcDir "LICENSE.$_"; Dest = "LICENSE-webrtc\LICENSE.$_" } }
+# The block-compression library, built from native\csvm_bc by BuildCsvmBc.ps1; macOS ships none.
+$CsvmBcDir     = Join-Path $RepoRoot ".scratch\csvm_bc"
+$CsvmBcLicence = Join-Path $RepoRoot "native\csvm_bc\LICENSE-bc7enc_rdo.txt"
 
 $LinuxExportDir = Join-Path $RepoRoot ".scratch\export-linux"
 $LinuxExportExe = Join-Path $LinuxExportDir "CSVM.x86_64"
@@ -127,7 +130,9 @@ $ReleaseFiles = @(
     @{ Source = $ThirdPartyNotices;                             Dest = "LICENSE-thirdparty.txt" },
     @{ Source = Join-Path $Sdl2Dir "SDL2.dll";                  Dest = "SDL2.dll" },
     @{ Source = Join-Path $Sdl2Dir "README-SDL.txt";            Dest = "README-SDL.txt" },
-    @{ Source = Join-Path $Sdl2Dir "LICENSE.txt";               Dest = "LICENSE-SDL2.txt" }
+    @{ Source = Join-Path $Sdl2Dir "LICENSE.txt";               Dest = "LICENSE-SDL2.txt" },
+    @{ Source = Join-Path $CsvmBcDir "csvm_bc.dll";             Dest = "csvm_bc.dll" },
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt" }
 ) + $WebRtcLicences
 
 # The tarball payload, packaging/MANIFEST.md's Linux table: the zip's list with the Linux README
@@ -138,7 +143,9 @@ $ReleaseFiles = @(
 $LinuxReleaseFiles = @(
     @{ Source = $LinuxReadme;                                   Dest = "README.md"; Lf = $true },
     @{ Source = Join-Path $RepoRoot "packaging\LICENSE";        Dest = "LICENSE"; Lf = $true },
-    @{ Source = $LinuxThirdPartyNotices;                        Dest = "LICENSE-thirdparty.txt"; Lf = $true }
+    @{ Source = $LinuxThirdPartyNotices;                        Dest = "LICENSE-thirdparty.txt"; Lf = $true },
+    @{ Source = Join-Path $CsvmBcDir "libcsvm_bc.so";           Dest = "libcsvm_bc.so" },
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt"; Lf = $true }
 ) + $WebRtcLicences
 
 # The macOS zip's payload beside CSVM.app: the tarball's list with the macOS README and notices,
@@ -188,6 +195,8 @@ $Sdl2 = & (Join-Path $PSScriptRoot "InstallSdl2.ps1") -Root $ToolsRoot -Verify
 # this tree itself rather than only checking for it. InstallWebRtc.ps1 holds the pin and the hash.
 & (Join-Path $PSScriptRoot "InstallWebRtc.ps1") -Root $RepoRoot
 $WebRtc = & (Join-Path $PSScriptRoot "InstallWebRtc.ps1") -Root $RepoRoot -Verify
+
+& (Join-Path $PSScriptRoot "BuildCsvmBc.ps1") -Root $RepoRoot -Linux:$Linux | Out-Null
 
 foreach ($file in $ReleaseFiles) {
     if (-not (Test-Path $file.Source)) {

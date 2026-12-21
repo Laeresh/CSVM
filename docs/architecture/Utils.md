@@ -225,6 +225,18 @@ picture, holding each Image by a second native reference until the render thread
 thread never swaps the C# wrapper's GC handle, a swap that races the main thread and the finalizer.
 `Create` takes `callerKeeps` for a picture the caller still owns.
 
+## src/Utils/BlockCompression.cs
+Colour textures block-compressed before upload: BC1 when opaque, BC7 with alpha. Each result is
+cached under the user folder by its pixels' hash, and an HD replacement also by a name index of its
+pack file, so a hit reads no PNG. The editor encodes with Godot's `Image.Compress`; an export uses the
+native `csvm_bc` library (bc7enc_rdo, `native/csvm_bc`) beside the executable, or BCnEncoder.Net
+without it and on macOS. A flight's miss uploads uncompressed and swaps in once encoded off thread.
+
+## src/Utils/TextureCompressionSetting.cs
+The VIDEO page's texture compression switch (`on`/`off`), with `--texture-compression=` over the saved
+option over the config key. `--det` falls back off, so no golden reads one machine's cache. Textures
+upload at a load, so a change applies at the next one.
+
 ## src/Utils/SwitchProfile.cs
 The live graphics-mode switch's stopwatch: `EnhancedLook.Switch` and `GameSession.ApplyGraphicsMode`
 mark each step, and the switch's log line carries the steps that cost a millisecond. A step that

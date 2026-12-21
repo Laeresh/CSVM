@@ -637,6 +637,9 @@ public sealed class TextureArchive : IDisposable
     // Every other one uploads as ARGB4444, keeping four bits of alpha (docs/org/textures.md).
     private const int FullAlphaUploadBit = 0x08;
 
+    // Bumped when Build's HD path changes the picture it makes, so no index entry outlives it.
+    private const int HdBuildVersion = 1;
+
     // Texture names referenced by gamez meshes that ship in NO archive of a retail
     // install, verified absent across all extracted chapters. The
     // original engine tolerates them (renders neutral), so we do too: a quiet gray
@@ -1614,9 +1617,6 @@ public sealed class TextureArchive : IDisposable
         }
         return img;
     }
-
-    // Bumped when Build's HD path changes the picture it makes, so no index entry outlives it.
-    private const int HdBuildVersion = 1;
 
     // Everything Build's HD path reads, as one line: the replacement file's version, the prep and the alpha cut.
     // The names reach the picture only through those, so chapters sharing a replacement share the entry.

@@ -31,12 +31,12 @@ public sealed partial class SourceScreen : CanvasLayer
     // rather than against the frame.
     internal const int EdgeMarginPx = 64;
 
-    // A finger's width, so the buttons are touch targets on a handheld.
-    private static readonly Vector2 ButtonSize = new(190, 46);
-
     internal static readonly Color TitleColour = new(0.93f, 0.83f, 0.55f);
     internal static readonly Color BodyColour = new(0.84f, 0.87f, 0.92f);
     internal static readonly Color DimColour = new(0.58f, 0.62f, 0.69f);
+
+    // A finger's width, so the buttons are touch targets on a handheld.
+    private static readonly Vector2 ButtonSize = new(190, 46);
     private static readonly Color NoticeColour = new(0.96f, 0.66f, 0.40f);
 
     private readonly List<Button> _buttons = new();
@@ -167,18 +167,6 @@ public sealed partial class SourceScreen : CanvasLayer
         ScreenKeyboard.Hide(KeyboardOwner);
     }
 
-    // The nearest existing folder at or above a typed path, so the picker opens somewhere near it.
-    private static string? NearestFolder(string typed)
-    {
-        string? dir = typed.Trim().Trim('"');
-        while (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-        {
-            dir = Path.GetDirectoryName(dir);
-        }
-
-        return string.IsNullOrEmpty(dir) ? null : dir;
-    }
-
     internal static Label Line(string text, int fontSize, Color colour)
     {
         var label = new Label
@@ -215,6 +203,18 @@ public sealed partial class SourceScreen : CanvasLayer
         theme.SetStylebox("background", "ProgressBar", Box(new Color(0.08f, 0.09f, 0.12f), new Color(0.32f, 0.36f, 0.44f), 1));
         theme.SetStylebox("fill", "ProgressBar", Box(new Color(0.72f, 0.60f, 0.32f), new Color(0.72f, 0.60f, 0.32f), 0));
         return theme;
+    }
+
+    // The nearest existing folder at or above a typed path, so the picker opens somewhere near it.
+    private static string? NearestFolder(string typed)
+    {
+        string? dir = typed.Trim().Trim('"');
+        while (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        {
+            dir = Path.GetDirectoryName(dir);
+        }
+
+        return string.IsNullOrEmpty(dir) ? null : dir;
     }
 
     private static StyleBoxFlat Box(Color fill, Color border, int borderPx)

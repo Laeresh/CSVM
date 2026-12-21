@@ -283,6 +283,8 @@ public partial class Launcher : Node3D
         // The release build's texture step (ExportRelease.ps1): packs the shipped ground pictures into the folder named, then quits.
         if (System.Environment.GetEnvironmentVariable("CSVM_TEXTURE_PACK") is { Length: > 0 } pack)
         {
+            // No frame runs before the quit: _Process reads instruments this path never builds.
+            SetProcess(false);
             GetTree().Quit(Mech3.TexturePack.Run(pack) ? 0 : 1);
             return;
         }

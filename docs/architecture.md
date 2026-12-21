@@ -580,6 +580,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Screens/MenuSeatDevices.cs`, the pad side of the shared player setup: seat 0's claimed pad, the join and sign-on gestures, hotplug, the flight binding.
 - `src/UI/Screens/MenuInputSeat.cs`, a seat's input source over one `MenuInput`: the raw poller translated into one frame of semantic commands, seat 0's and every joined pad's.
 - `src/UI/Screens/MenuControlsSeats.cs`, the rebinding screen's seat bookkeeping for any presentation: which seats it offers, their pad identities and staged keymaps.
+- `src/UI/Screens/TexturePrepareScreen.cs`, the prepare step's progress screen, at startup when owed and from the VIDEO page.
 - `src/UI/Screens/ShotGrid.cs`, the Danger Zone photographs' grid rule and the cursor that walks the grid, engine-free.
 - `src/UI/Screens/ShotViewer.cs`, one Danger Zone photograph shown full size over the board that opened it, for every board.
 - `src/UI/Screens/ResultsBoard.cs`, the shared shell every results board is built on: backdrop and panel, the palette, the halt contract, the standard menu, and the cursor over a board's photographs.
@@ -936,6 +937,8 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/StartCover.cs`, the session-start cover's ramp: the dark tone, the hold until the first real frame, the one-second fade, and nothing at all under `--det`.
 - `src/Utils/StartupProfile.cs`, the always-on `[perf] startup …` line: every session build split into the phases it spends its time in.
 - `src/Utils/TextureUpload.cs`, every Image handed to a texture, at creation or repaint, held until the render thread lets go so a queued upload never reads a refilled one or swaps a handle off the main thread.
+- `src/Utils/BlockCompression.cs`, colour textures block-compressed before upload and cached by pixels and by HD file, encoded natively in an export.
+- `src/Utils/TextureCompressionSetting.cs`, the VIDEO page's texture compression switch and its flag, option and config key.
 - `src/Utils/SwitchProfile.cs`, the live graphics-mode switch's per-step stopwatch, written on the switch's log line.
 - `src/Utils/TapHoldButton.cs`, one button carrying two actions split by how long it is held; the caller feeds it the button level and switches on the answer.
 - `src/Utils/AntiAliasingSetting.cs`, the anti-aliasing method (off, FXAA, SMAA, TAA, FSR 2.2): the flag/saved/config `WordSetting` lookup over the graphics mode's own default, resolved once at launch.
@@ -1140,6 +1143,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
 - `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while a plane is on its approach, the hook-on frame, the bay doors open while a plane hangs.
 - `src/Session/World/TurretEmplacementRuntime.cs`, the world AA emplacements: placed against the built world, in the shared aim pool, stepped after the airships.
+- `src/Session/World/TextureWarmup.cs`, the prepare step that fills the compression cache chapter by chapter, and the stamp that says when it is owed.
 
 **`Session.Objectives`**, the mission script, the rules it runs and the targets it names.
 

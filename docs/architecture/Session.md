@@ -554,6 +554,13 @@ the team a zeppelin record fans across its airship, `PreferOrdnanceUnder` the sa
 `Adopt` builds and registers the guns on a subtree added later (a career strike's copied AA gun).
 Format and decode, with the wake ordering and the awake-by-data census: [../formats/turrets.md](../formats/turrets.md).
 
+## src/Session/World/TextureWarmup.cs
+The prepare step that fills `BlockCompression`'s cache: each chapter's archive built as a flight
+builds it, its colour pictures encoded on all cores but one. A stamp beside the cache records the HD
+pack set and graphics mode it ran under, so startup offers it again only when those change. The
+Enhanced vegetation cards and canopy atlas are built with the world, outside the archive, so a
+flight encodes those few itself.
+
 ## src/Session/Roster/AiVoiceRuntime.cs
 Wires the combat-voice dispatcher into a running flight session, built with the rigs wherever the world has a `WorldSounds`
 and ticked on the sim clock: an accented AI spawn is registered as a speaker on its own `FlightController.Team` with the pilot its accent's pool deals it in registration order (so every network end deals the same one), each human

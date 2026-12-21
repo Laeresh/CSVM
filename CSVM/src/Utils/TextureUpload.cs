@@ -55,19 +55,6 @@ public static class TextureUpload
         return texture;
     }
 
-    // Replaces texture's picture with one of another format; materials holding it keep it.
-    private static void Swap(ImageTexture texture, Image image)
-    {
-        if (!GodotObject.IsInstanceValid(texture))
-        {
-            image.Dispose();
-            return;
-        }
-        Release();
-        Park(image, keep: false);
-        texture.SetImage(image);
-    }
-
     /// <summary>A texture as <see cref="Create(Image, bool)"/> makes it, whose picture
     /// <see cref="ReadBack"/> copies on this thread. The image is kept for the texture's lifetime.
     /// ⚠ Hand over a fresh Image and never change it.</summary>
@@ -134,6 +121,19 @@ public static class TextureUpload
             Sources.AddOrUpdate(texture, image);
         }
         texture.Update(image);
+    }
+
+    // Replaces texture's picture with one of another format; materials holding it keep it.
+    private static void Swap(ImageTexture texture, Image image)
+    {
+        if (!GodotObject.IsInstanceValid(texture))
+        {
+            image.Dispose();
+            return;
+        }
+        Release();
+        Park(image, keep: false);
+        texture.SetImage(image);
     }
 
     // ⚠ Keep the second reference until the render thread is done. Godot swaps a wrapper's GC handle,
