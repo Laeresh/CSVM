@@ -11,7 +11,7 @@ namespace CSVM.Session.Career;
 /// dead, or when every plane of its escort is down and <see cref="CareerTunes.SurrenderEngineShare"/>
 /// of its engines are. A surrendered prize is boarded on the original's crane docking approach
 /// (<see cref="Approach"/>). It hangs under the prize's dock: a hook, where its kind's approach puts it
-/// (<c>ZeppelinRules.Hooks</c>), else its cargo bay. A cargo hull showing its landing deck is boarded on the deck instead
+/// (<c>ZeppelinRules.Hooks</c>), else its cargo bay. A cargo hull built to land on its deck is boarded there instead
 /// (<see cref="DeckApproach"/>). The caller passes the dock's frame.
 /// </summary>
 public static class Boarding
@@ -77,7 +77,7 @@ public static class Boarding
     public static bool Surrenders(bool enginesDead, int enginesDown, int engines, int escorts, int escortsDown, CareerTunes tunes) =>
         enginesDead || (escorts > 0 && escortsDown >= escorts && enginesDown >= Math.Ceiling(engines * tunes.SurrenderEngineShare));
 
-    /// <summary>The approach a prize is boarded on: <see cref="DeckApproach"/> on a hull showing its landing deck, which
+    /// <summary>The approach a prize is boarded on: <see cref="DeckApproach"/> on a hull built to land on its deck, which
     /// takes the crane's place, else <see cref="Approach"/>.</summary>
     public static LandingApproach For(bool deck) => deck ? DeckApproach : Approach;
 

@@ -112,7 +112,7 @@ internal sealed class Site
     private Node3D? _hookpoint;
     private Node3D? _bay;
 
-    // The deckpoint of a cargo hull showing its landing deck, boarded by a touchdown there in place of its crane.
+    // The deckpoint of a cargo hull built to land on its deck, boarded by a touchdown there in place of its crane.
     private Node3D? _deck;
     private DockingRun? _docking;
     private bool _boardingMarked;
@@ -197,7 +197,7 @@ internal sealed class Site
     /// <summary>The transport's crane hook a cargo raid boards on, null where it has none. Read by the suites.</summary>
     internal Node3D? HookPointNode => _hookpoint;
 
-    /// <summary>The landing deck's mark a cargo raid boards on in place of a crane, null where the hull shows no deck. Read by the suites.</summary>
+    /// <summary>The landing deck's mark a cargo raid boards on in place of a crane, null where the hull docks on its crane. Read by the suites.</summary>
     internal Node3D? DeckPointNode => _deck;
 
     /// <summary>Where the prize docks and its frame <see cref="Boarding.Approach"/> hangs in, null with no prize. Read by the suites.</summary>

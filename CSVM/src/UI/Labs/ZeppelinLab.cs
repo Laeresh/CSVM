@@ -113,7 +113,7 @@ public sealed partial class ZeppelinLab : Node
         };
         if (hull != null)
         {
-            // A decked hull is boarded on its deck in place of its crane, as a raid boards it.
+            // A hull built to land is boarded on its deck in place of its crane, as a raid asked for the deck boards it.
             _deck = CargoHull.DeckPointOf(hull, world);
             _hooks = _deck == null ? ZeppelinHooks.Of(hull, world) : null;
             _animations = ModelAnimations.Of(hull);
@@ -149,7 +149,7 @@ public sealed partial class ZeppelinLab : Node
     /// <summary>Whether the plane stands touched down on the hull's landing deck.</summary>
     public bool OnDeck { get; private set; }
 
-    /// <summary>Whether the hull shows its landing deck.</summary>
+    /// <summary>Whether the hull lands a plane on its deck (<see cref="CargoHull.DeckPointOf"/>).</summary>
     public bool Decked => _deck != null;
 
     /// <summary>Whether the free camera has the view, the plane held where it was.</summary>

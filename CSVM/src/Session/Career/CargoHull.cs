@@ -24,6 +24,9 @@ internal static class CargoHull
     /// <summary>The meta on a built hull naming the mask its paint job asks for (<see cref="PaintJob"/>), empty unpainted.</summary>
     public const string PaintMeta = "csvm_hull_paint";
 
+    /// <summary>The meta on a built hull that lands a boarding plane on its deck (<see cref="DeckPointOf"/>).</summary>
+    public const string LandsMeta = "csvm_hull_lands";
+
     /// <summary>The player's own zeppelin is in service: its crew keeps it better than a pirate's.</summary>
     public const int GangWear = 1;
 
@@ -66,7 +69,7 @@ internal static class CargoHull
 
     private static readonly string[] Cranes = { "side", "trapeze", SternCrane };
 
-    // The contract seeds career-cargo-raid boards each fitting on (HullChoiceTests pins them): stern on fins_swept, deck with its stern crane.
+    // The contract seeds career-cargo-raid flies each fitting on (HullChoiceTests pins them): stern on fins_swept, deck with its stern crane.
     private static readonly Dictionary<string, ulong> RaidSeeds = new() { ["side"] = 42, ["stern"] = 23, ["trapeze"] = 49, ["deck"] = 57 };
 
     // cargo_hull.py's cross tails (TAILS).
@@ -103,13 +106,15 @@ internal static class CargoHull
 
     /// <summary>Builds the hull under <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it.
     /// It shows <paramref name="seed"/>'s fittings in <paramref name="owner"/>'s colours. The hull's node is <paramref name="node"/>, the
-    /// class's name by default. Null where the model's file is missing or does not fit <see cref="Class"/>.</summary>
-    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null, int? wear = null)
+    /// class's name by default. A shown deck is decoration unless <paramref name="lands"/> asks it to take a boarding plane.
+    /// Null where the model's file is missing or does not fit <see cref="Class"/>.</summary>
+    public static Node3D? Build(Node3D parent, AnimRuntime world, Faction? owner, TextureArchive? decals = null, ulong seed = 0, string? node = null, string? paint = null, int? wear = null, bool lands = false)
     {
         var logo = LogoOf(owner, decals);
         var (fitting, decked, tail) = Fittings(seed);
         // Its turrets fire the chapter's AA gun, as before it had a class; the class file's calibre is recorded only.
         var hull = Build(Class, parent, world, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), chapterGuns: true, node: node, paint: paint, wear: wear);
+        hull?.SetMeta(LandsMeta, lands && decked);
         if (hull != null)
             Log.Info("core", $"career: cargo hull built of {hull.GetChildCount()} named part(s), crane {fitting}, tail {tail}{(decked ? ", decked" : string.Empty)}, seed {seed}");
         return hull;
@@ -184,7 +189,8 @@ internal static class CargoHull
     internal static void Forget() => _kit = null;
 
     /// <summary>The fittings <paramref name="seed"/> gives a hull: one of the three cranes, the landing deck on one
-    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails.
+    /// hull in four, and its tail. A decked hull wears the H tail, any other one of the six cross tails. The deck is
+    /// decoration: the hull still docks on its crane.
     /// The hash is its own, so no other roll moves.</summary>
     internal static (string Crane, bool Deck, string Tail) Fittings(ulong seed)
     {
@@ -197,8 +203,8 @@ internal static class CargoHull
         return (crane, deck, crane == SternCrane && tail == "fins_long" ? "fins_swept" : tail);
     }
 
-    /// <summary>The seed <c>career-cargo-raid</c> boards <paramref name="fitting"/> on, a crane's name or <c>deck</c>
-    /// (<see cref="RaidSeeds"/>). The zeppelin lab builds on it. Seed 0 for null or an unknown fitting.</summary>
+    /// <summary>The seed <c>career-cargo-raid</c> flies <paramref name="fitting"/> on, a crane's name or <c>deck</c>
+    /// (<see cref="RaidSeeds"/>). The zeppelin lab builds on it, landing on the deck only where it asked for <c>deck</c>. Seed 0 for null or an unknown fitting.</summary>
     internal static ulong SeedOf(string? fitting)
     {
         if (fitting == null)
@@ -224,9 +230,9 @@ internal static class CargoHull
         return hang;
     }
 
-    /// <summary>The deckpoint of <paramref name="hull"/> where it shows its landing deck, else null.</summary>
+    /// <summary>The deckpoint of <paramref name="hull"/> where it was built to land a plane on its shown deck, else null.</summary>
     internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
-        hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
+        hull.GetMeta(LandsMeta, false).AsBool() && hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
 
 
     /// <summary>Whether <paramref name="fitting"/> names one of the hull's cranes or its deck.</summary>
