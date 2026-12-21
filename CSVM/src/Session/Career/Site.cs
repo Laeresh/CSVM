@@ -461,6 +461,11 @@ internal sealed class Site
 
         // A prize with no engine that can die strikes on its escort alone, so it is marked with no action.
         bool engineGoal = PrizeEngines != 0;
+
+        // A class hull's prize is marked by its class; the cargo hull and a world's own hull keep the campaign's labels.
+        string PrizeName(Messages messages) =>
+            _director.EnemyHull?.Node is { } node && node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title
+            : messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel);
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : key == TrainSite ? Running()?.Cars[0].Root : null)
         {
             Sides = key => zoneOf.TryGetValue(key, out int zone)
@@ -486,11 +491,6 @@ internal sealed class Site
                                     : null,
         };
     }
-
-    // A class hull's prize is marked by its class; the cargo hull and a world's own hull keep the campaign's labels.
-    private string PrizeName(Messages messages) =>
-        _director.EnemyHull?.Node is { } node && node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title
-        : messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel);
 
     /// <summary>Whether <paramref name="objective"/> is met now, read off the targets, the hulls, the prize and the enemies down.</summary>
     internal bool IsMet(MissionObjective objective) => objective.Kind switch
@@ -1368,7 +1368,9 @@ internal sealed class Site
                 Mooring.SwingHook(ours, true);
                 var shot = new DockingRun(ours, plane, held, moves, null, null)
                 {
-                    _pan = own, _left = own.GlobalTransform.AffineInverse() * start, _hook = site._hookpoint,
+                    _pan = own,
+                    _left = own.GlobalTransform.AffineInverse() * start,
+                    _hook = site._hookpoint,
                     _crane = site._hook,
                 };
                 if (site.BeginDockingFilm?.Invoke() == true)

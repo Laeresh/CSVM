@@ -2224,7 +2224,8 @@ public partial class Launcher : Node3D
         }
 
         int swept = 0;
-        int pid = _xrCache?.EndThenStart(() => OS.CreateProcess(exe, argv), out swept) ?? OS.CreateProcess(exe, argv);
+        int Start() => ChildProcess.StartWithOwnOutput(exe, args) ?? OS.CreateProcess(exe, argv);
+        int pid = _xrCache?.EndThenStart(Start, out swept) ?? Start();
         LogXrShaderCacheSwept(swept);
         if (pid < 0)
         {

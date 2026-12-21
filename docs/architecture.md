@@ -1021,6 +1021,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/LiveSettings.cs`, the Options page's settings on the running process: the pacing, window, graphics mode and word settings at launch, the Options apply's save, and the live graphics switch.
 - `src/Launch/LaunchBoards.cs`, the boards the launcher stands with no flight in front of them: the load screen, the graphics switch's blackboard and the `--menu=pauseboard` doors.
 - `src/Launch/LaunchAudio.cs`, the process's sound outside a flight: the music channel, the cinemas and boot sequence over it, and the master bus's gain and focus mute.
+- `src/Launch/ChildProcess.cs`, the VR mode restart's start on Windows: the child writes to this process's own output, not the launching terminal.
 - `src/Launch/ProcessEnd.cs`, the end of a player's own quit: the process ends after the game's teardown instead of waiting out Godot's.
 - `src/Launch/ProcessMenu.cs`, the process's one menu: its host with the presentation and the shared features, seat 0's pointer, the menu's audio, the Original layout and the pause Preferences leaf.
 - `src/Launch/GameSession.cs`, the per-launch session node: ordered build steps over one `BuildState`, composing the step modules and mode directors and owning the clock, world root, panes and tick order.
