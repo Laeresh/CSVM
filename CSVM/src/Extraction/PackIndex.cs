@@ -122,6 +122,36 @@ internal sealed class PackIndex : IDisposable
     /// <summary>The bytes of the file under <paramref name="key"/>, or null.</summary>
     public byte[]? Read(string key) => Read(_byKey, key);
 
+    /// <summary>A line naming the file under <paramref name="key"/> and its version, read without its bytes.
+    /// A zip entry gives pack, path, CRC and size; a loose file path, size and time. Null for no file.</summary>
+    public string? Version(string key)
+    {
+        if (!_byKey.TryGetValue(key, out var source))
+        {
+            return null;
+        }
+
+        lock (_byKey)
+        {
+            try
+            {
+                if (source.Zip == null)
+                {
+                    var file = new FileInfo(source.Path);
+                    return file.Exists ? $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}" : null;
+                }
+
+                return source.Zip.GetEntry(source.Path) is { } entry
+                    ? $"{source.Pack}|{source.Path}|{entry.Crc32}|{entry.Length}"
+                    : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
     /// <summary>The bytes of the file at <paramref name="relativePath"/> within its pack, matched
     /// without case but with its extension, or null. Null too when a later pack offers the name
     /// under another extension. Pack order outranks the extension, and the caller's key lookup

@@ -241,11 +241,11 @@
  },
  {
   "node": "turret3",
-  "part": "gun1_top_100",
+  "part": "gun1_ball_bracket_060",
   "at": [
    0.0,
-   2.4,
-   187.2823
+   0.0,
+   182.8344
   ],
   "basis": [
    [
@@ -255,13 +255,13 @@
    ],
    [
     0.0,
-    1.0,
-    0.0
+    0.0,
+    1.0
    ],
    [
-    -0.0,
     0.0,
-    -1.0
+    1.0,
+    0.0
    ]
   ],
   "names": {
@@ -271,8 +271,9 @@
    "col": "col_turret3",
    "at": "turret3_at",
    "gun_at": "gun3_at",
-   "firepoint": "firepoint3"
+   "firepoint": "firepoint3",
+   "base": "turret3_base"
   },
-  "clear": -9.0
+  "clear": -34.0
  }
 ]

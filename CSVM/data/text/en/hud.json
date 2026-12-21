@@ -12,7 +12,7 @@
   "damage": "DMG {0}",
   "paused": "⏸ PAUSED",
   "impact": "⚠ IMPACT {0} {1:0}%",
-  "layout_help": "HUD LAYOUT   Drag an instrument, or Tab and the arrows   S Sides   O Original   Enter save   Esc cancel",
+  "layout_help": "HUD LAYOUT   Drag an instrument, or Tab and the arrows (pad shoulders and stick)   S Sides   O Original   Enter (pad A) save   Esc (pad B) cancel",
   "order_attack": "ATTACK",
   "order_cover": "COVER",
   "order_rockets": "ROCKETS",

@@ -99,7 +99,14 @@ public class OriginalOptionsTests
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
 
-        // The fifth row is the rumble toggle, which reads ON while nothing is saved, so its first
+        // The remake-only Target Ahead dropdown, the decoded range rule while nothing is saved.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.CrosshairPickKey, host.FocusedKey);
+        Assert.Null(host.Module.GameOptions.Choice(CSVM.Utils.CrosshairPickSetting.Lookup));
+        StepX(host, 1);
+        Assert.Equal(CSVM.Utils.CrosshairPickSetting.Angle, host.Module.GameOptions.Choice(CSVM.Utils.CrosshairPickSetting.Lookup));
+
+        // The next row is the rumble toggle, which reads ON while nothing is saved, so its first
         // press is the one that turns it off.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.RumbleKey, host.FocusedKey);
@@ -307,6 +314,38 @@ public class OriginalOptionsTests
     }
 
     [Fact]
+    public void EditCustomEndsTheHudLayoutListAsksForTheEditorOnceAndStagesCustomOnlyOnASave()
+    {
+        var host = Host();
+        host.Module.GameOptions.OpenOn(OriginalGameOptionsPage.HudLayoutKey);
+        StepX(host, 1);
+        Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
+
+        Accept(host);
+        Assert.Equal(new[] { "Original", "Sides", "Custom", OriginalGameOptionsPage.EditLayoutWord }, host.Rows.Select(r => r.Label));
+        Down(host);
+        Down(host);
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+        Accept(host);
+        Assert.Null(host.Module.GameOptions.OpenOption);
+        Assert.True(host.Module.GameOptions.TakeEditRequest());
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+
+        // The pick stages nothing, so a cancelled edit leaves the row and the staged exit on Sides.
+        Assert.Equal("sides", host.Module.GameOptions.HudLayoutChoice);
+        Assert.Equal("sides", host.Module.GameOptions.Staged().HudLayout);
+
+        // A saved edit stages Custom, which the exit then carries.
+        host.Module.GameOptions.TakeSavedCustom();
+        Assert.Equal("custom", host.Module.GameOptions.Staged().HudLayout);
+
+        // A sideways step wraps past the editor's item, which only the open list offers.
+        StepX(host, 1);
+        Assert.Equal("original", host.Module.GameOptions.HudLayoutChoice);
+        Assert.False(host.Module.GameOptions.TakeEditRequest());
+    }
+
+    [Fact]
     public void CancelChangesAndBackBothDropTheEditsAndReturnToPreferences()
     {
         var host = Host();
@@ -322,6 +361,7 @@ public class OriginalOptionsTests
         Down(host);
         StepX(host, 1);
         Assert.True(host.Module.GameOptions.NearestAfterKillChoice);
+        Down(host);
         Down(host);
         StepX(host, 1);
         Assert.False(host.Module.GameOptions.RumbleChoice);
@@ -636,10 +676,10 @@ public class OriginalOptionsTests
         Wheel(host, 200f, 300f, -1);
         Assert.Equal(0, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.MonitorKey).Visible);
-        Wheel(host, 200f, 300f, 12);
-        Assert.Equal(12, host.Module.Video.Top);
+        Wheel(host, 200f, 300f, 14);
+        Assert.Equal(14, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.VrModeKey).Visible);
-        Wheel(host, 200f, 300f, -11);
+        Wheel(host, 200f, 300f, -13);
         Assert.Equal(1, host.Module.Video.Top);
         Assert.Equal(OriginalVideoPage.ViewDistanceKey, host.FocusedKey);
 
@@ -665,7 +705,7 @@ public class OriginalOptionsTests
         // Down scrolls every dropdown under View Distance in, stopping on VR Mode where live, then crosses both checkboxes.
         // Under the window the column holds only value rows, so Down from the checkbox leaves for ACCEPT CHANGES, with
         // CANCEL CHANGES under it.
-        for (int i = 0; i < (OperatingSystem.IsWindows() ? 13 : 12); i++)
+        for (int i = 0; i < (OperatingSystem.IsWindows() ? 15 : 14); i++)
         {
             Down(host);
         }
@@ -706,7 +746,7 @@ public class OriginalOptionsTests
 
         host.Module.Video.OpenOn(OriginalVideoPage.VrModeKey);
         Assert.Equal(OriginalVideoPage.VrModeKey, host.FocusedKey);
-        Assert.Equal(12, host.Module.Video.Top);
+        Assert.Equal(14, host.Module.Video.Top);
         Assert.Equal("On", Row(host, OriginalVideoPage.VrModeKey).Label);
         StepX(host, 1);
         Assert.False(host.Module.Video.VrModeChoice);
@@ -1061,6 +1101,10 @@ public class OriginalOptionsTests
         Assert.Equal(OriginalVideoPage.GlobalIlluminationKey, host.FocusedKey);
         Down(host);
         Assert.Equal(OriginalVideoPage.SpeedWispsKey, host.FocusedKey);
+        Down(host);
+        Assert.Equal(OriginalVideoPage.TextureCompressionKey, host.FocusedKey);
+        Down(host);
+        Assert.Equal(OriginalVideoPage.PrepareTexturesKey, host.FocusedKey);
         if (OperatingSystem.IsWindows())
         {
             Down(host);
@@ -1137,7 +1181,7 @@ public class OriginalOptionsTests
             new[]
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey, OriginalGameOptionsPage.AutoHeadTurnKey,
-                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
+                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
@@ -1390,7 +1434,7 @@ public class OriginalOptionsTests
         Assert.True(down.Enabled);
         var window = Assert.Single(Lists(host)).Window;
         Assert.Equal(up.X, window.ThumbX);
-        Assert.Equal(7f / 19f * window.TrackHeight, window.ThumbHeight, 3);
+        Assert.Equal(7f / 21f * window.TrackHeight, window.ThumbHeight, 3);
         var composed = Compose(host);
         Assert.Contains(composed.Pictures, p => p.X == window.ThumbX && p.Y == window.ThumbY);
         var monitorDesc = Assert.Single(composed.Lines, l => l.Y == 245f && l.X == 350f);
@@ -1402,16 +1446,16 @@ public class OriginalOptionsTests
         // Resolution stands on Monitor's line now but keeps its own box, not Monitor's wider one.
         Assert.Equal((260f, 245f, 70f, 17f), Rect(Row(host, OriginalVideoPage.ResolutionKey)));
         Assert.True(Row(host, OriginalVideoPage.WindowKey + ":up").Enabled);
-        // Eleven more clicks reach the foot, VR Mode on the bottom line, where down goes dead.
-        for (int i = 0; i < 11; i++)
+        // Thirteen more clicks reach the foot, VR Mode on the bottom line, where down goes dead.
+        for (int i = 0; i < 13; i++)
         {
             Click(host, OriginalVideoPage.WindowKey + ":down");
         }
 
-        Assert.Equal(12, host.Module.Video.Top);
+        Assert.Equal(14, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.VrModeKey).Visible);
         Assert.False(Row(host, OriginalVideoPage.WindowKey + ":down").Enabled);
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 14; i++)
         {
             Click(host, OriginalVideoPage.WindowKey + ":up");
         }
@@ -1802,7 +1846,7 @@ public class OriginalOptionsTests
             {
                 OriginalGameOptionsPage.DifficultyKey, OriginalGameOptionsPage.DefaultViewKey,
                 OriginalGameOptionsPage.AutoHeadTurnKey,
-                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.RumbleKey,
+                OriginalGameOptionsPage.NearestAfterKillKey, OriginalGameOptionsPage.CrosshairPickKey, OriginalGameOptionsPage.RumbleKey,
                 OriginalGameOptionsPage.AimAssistKey, OriginalGameOptionsPage.ZeppelinGunsKey, OriginalGameOptionsPage.LeadMarkerKey,
                 OriginalGameOptionsPage.ThrottlePlateKey, OriginalGameOptionsPage.HudModeKey,
                 OriginalGameOptionsPage.HudLayoutKey, OriginalGameOptionsPage.InstrumentsKey,
@@ -1870,7 +1914,8 @@ public class OriginalOptionsTests
                 OriginalVideoPage.VegetationQualityKey, OriginalVideoPage.VegetationModelsKey, OriginalVideoPage.GroundCoverKey,
                 OriginalVideoPage.CloudShadowsKey, OriginalVideoPage.ShadowDistanceKey, OriginalVideoPage.PostProcessingKey,
                 OriginalVideoPage.VolumetricCloudsKey, OriginalVideoPage.CloudGlowKey, OriginalVideoPage.GlobalIlluminationKey,
-                OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.VrModeKey, OriginalVideoPage.WaterQualityKey, OriginalVideoPage.GraphicsKey,
+                OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.TextureCompressionKey, OriginalVideoPage.PrepareTexturesKey,
+                OriginalVideoPage.VrModeKey, OriginalVideoPage.WaterQualityKey, OriginalVideoPage.GraphicsKey,
                 OriginalVideoPage.AcceptKey, OriginalVideoPage.CancelKey,
                 OriginalVideoPage.WindowKey + ":up", OriginalVideoPage.WindowKey + ":down",
             },

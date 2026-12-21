@@ -46,8 +46,13 @@ public sealed partial class ZeppelinLab : Node
     // How far along a hook's approach the plane is put, as a share of its length. TUNE.
     private const float ApproachShare = 0.98f;
 
+    // How far astern of the deck, and over it, the plane is put on the deck's approach. TUNE.
+    private const float DeckFromM = 150f;
+    private const float DeckOverM = 18f;
+
     private static readonly (string Text, string? Value)[] WearStates = { ("Owner's", null), ("Factory new", "0"), ("In service", "1"), ("Worn", "2"), ("Run down", "3") };
     private static readonly (string Text, string? Value)[] GunRates = { ("Original", null), ("Half a plane's", "0.5"), ("A plane's", "1") };
+    private static readonly (string Text, string? Value)[] Fittings = { ("Side crane", "side"), ("Stern crane", "stern"), ("Trapeze", "trapeze"), ("Deck", "deck") };
     private static readonly Color Amber = new(1f, 0.93f, 0.35f);
 
     // The free view a respawn hands the next session, so two hulls compare from one eye. Taken once.
@@ -61,11 +66,14 @@ public sealed partial class ZeppelinLab : Node
     private readonly ZeppelinRuntime? _zeppelins;
     private readonly ZeppelinHooks? _hooks;
     private readonly ModelAnimations? _animations;
+    private readonly Node3D? _deck;
+    private readonly List<string> _cranes = new();
     private readonly HashSet<string> _atEnd = new(StringComparer.Ordinal);
     private readonly HashSet<HullHook> _swungOut = new();
     private readonly Dictionary<DestructibleRegistry.Instance, string> _names = new();
     private readonly List<(DestructibleRegistry.Instance Part, Button Button)> _buttons = new();
 
+    private HullHook? _called;
     private Choice _pick;
     private bool _paced;
     private CanvasLayer? _layer;
@@ -86,6 +94,9 @@ public sealed partial class ZeppelinLab : Node
     private (Transform3D From, float T)? _reel;
     private (Vector3 From, Vector3 Leave, float T)? _drop;
     private float _readoutTimer;
+
+    // The plane let go off the deck, which takes it again only once it has left the deck's approach.
+    private bool _offDeck;
     private string _note = "";
 
     /// <summary>A lab over <paramref name="hull"/> as <paramref name="built"/> names it, null where that hull could not be
@@ -103,8 +114,11 @@ public sealed partial class ZeppelinLab : Node
         };
         if (hull != null)
         {
-            _hooks = ZeppelinHooks.Of(hull, world);
+            // A hull built to land is boarded on its deck in place of its crane, as a raid asked for the deck boards it.
+            _deck = CargoHull.DeckPointOf(hull, world);
+            _hooks = _deck == null ? ZeppelinHooks.Of(hull, world) : null;
             _animations = ModelAnimations.Of(hull);
+            _cranes.AddRange(ZeppelinRigger.Hooks(hull).Select(h => h.Animation).OfType<string>());
 
             // Every turret is built of nodes of the same names, so parts of one name are numbered.
             foreach (var same in world.Destructibles.All.Where(p => hull.IsAncestorOf(p.DamageNode)).GroupBy(OwnPart).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -133,6 +147,12 @@ public sealed partial class ZeppelinLab : Node
     /// <summary>The hook the plane hangs on, null while it flies.</summary>
     public HullHook? HookedOn { get; private set; }
 
+    /// <summary>Whether the plane stands touched down on the hull's landing deck.</summary>
+    public bool OnDeck { get; private set; }
+
+    /// <summary>Whether the hull lands a plane on its deck (<see cref="CargoHull.DeckPointOf"/>).</summary>
+    public bool Decked => _deck != null;
+
     /// <summary>Whether the free camera has the view, the plane held where it was.</summary>
     public bool Looking => _spectator != null;
 
@@ -142,9 +162,9 @@ public sealed partial class ZeppelinLab : Node
     /// <summary>The hull's hooks, empty where it shows none.</summary>
     public IReadOnlyList<HullHook> Hooks => _hooks?.All ?? Array.Empty<HullHook>();
 
-    /// <summary>The hull's animations besides its cranes', which its hooks swing.</summary>
+    /// <summary>The hull's animations besides its cranes', which its hooks swing or which stand hidden.</summary>
     public IReadOnlyList<string> Animations =>
-        _animations?.Names.Except(Hooks.Select(h => h.Animation).OfType<string>()).ToList() ?? new List<string>();
+        _animations?.Names.Except(_cranes).ToList() ?? new List<string>();
 
     /// <summary>Every damage pool standing on the hull, by name.</summary>
     public IReadOnlyCollection<DestructibleRegistry.Instance> Parts => _names.Keys;
@@ -260,14 +280,15 @@ public sealed partial class ZeppelinLab : Node
             _swungOut.Remove(hook);
     }
 
-    /// <summary>Puts the plane in flight on <paramref name="hook"/>'s approach, its nose on the hook.</summary>
+    /// <summary>Puts the plane in flight on <paramref name="hook"/>'s approach, its nose on the hook, and swings its crane out
+    /// until the plane is released.</summary>
     public void PutOnApproach(HullHook hook)
     {
         if (_hooks == null)
             return;
         Look(false);
         Release();
-        _drop = null;
+        (_drop, _called) = (null, hook);
         var dock = _hooks.Frame(hook);
         dock.Origin += Vector3.Down * ApproachUnderM;
         var from = dock * (hook.Approach.From.Normalized() * (hook.Approach.StartM * ApproachShare));
@@ -276,16 +297,44 @@ public sealed partial class ZeppelinLab : Node
         Log.Info("ui", $"zeppelin lab: the plane is put on the {hook.Kind}'s approach, {from.DistanceTo(dock.Origin):0} m out");
     }
 
-    /// <summary>Lets the plane go off its hook. It falls clear of the hull, then flies ahead with it (<see cref="ZeppelinHooks.Drop"/>).</summary>
+    /// <summary>Puts the plane in flight astern of the landing deck and over it, its nose on the touchdown.</summary>
+    public void PutOnDeck()
+    {
+        if (_deck == null)
+            return;
+        Look(false);
+        Release();
+        (_drop, _offDeck) = (null, false);
+        var touch = Boarding.Touchdown(_deck.GlobalTransform);
+        var from = touch * new Vector3(0f, DeckOverM, DeckFromM);
+        _plane.Activate(from, touch.Origin, (touch.Origin - from).Normalized() * ApproachSpeedMps, launchThrottle: ApproachThrottle);
+        Log.Info("ui", $"zeppelin lab: the plane is put on the deck's approach, {from.DistanceTo(touch.Origin):0} m out");
+    }
+
+    /// <summary>Lets the plane go off its hook, where the raid's crane lets it go (<see cref="CargoHull.LetGoDepth"/>). It falls
+    /// clear of the hull, then flies ahead with it (<see cref="ZeppelinHooks.Drop"/>). Off the deck it flies on from over it.</summary>
     public void Release()
     {
+        _called = null;
+        if (OnDeck)
+        {
+            Look(false);
+            (OnDeck, _reel, _offDeck) = (false, null, true);
+            var lift = Boarding.Touchdown(_deck!.GlobalTransform).TranslatedLocal(Vector3.Up * Boarding.DeckLiftM);
+            _plane.PlaceHeld(lift.Origin, lift.Origin - lift.Basis.Z);
+            _plane.ReleaseHeld(-lift.Basis.Z.Normalized() * ApproachSpeedMps, ApproachThrottle);
+            Log.Info("ui", $"zeppelin lab: the plane leaves the deck");
+            return;
+        }
+
         if (HookedOn is not { } hook)
             return;
         Look(false);
         (_left, HookedOn, _reel) = (hook, null, null);
         _hooks!.Hang(false);
         Mooring.SwingHook(_world, false);
-        _drop = (_plane.WorldPosition, -_hooks.Frame(hook).Basis.Z.Normalized() * ApproachSpeedMps, 0f);
+        var from = hook.Point.GlobalPosition + (Vector3.Down * CargoHull.LetGoDepth(_hull!, hook, _plane));
+        _drop = (from, -_hooks.Frame(hook).Basis.Z.Normalized() * ApproachSpeedMps, 0f);
         Log.Info("ui", $"zeppelin lab: the plane drops off the {hook.Kind}");
     }
 
@@ -297,7 +346,7 @@ public sealed partial class ZeppelinLab : Node
             return;
         if (on)
         {
-            if (HookedOn == null)
+            if (HookedOn == null && !OnDeck)
             {
                 (_heldVelocity, _heldThrottle) = (_drop is { } d ? ZeppelinHooks.Drop(d.From, d.Leave, d.T).Velocity : _plane.WorldVelocity, _drop != null ? ApproachThrottle : _plane.Throttle);
                 _drop = null;
@@ -319,7 +368,7 @@ public sealed partial class ZeppelinLab : Node
         _plane.Damage = _heldDamage;
         _plane.CameraOwned = false;
         _plane.SetViewedFromOutside(false);
-        if (HookedOn == null)
+        if (HookedOn == null && !OnDeck)
             _plane.ReleaseHeld(_heldVelocity, _heldThrottle);
     }
 
@@ -347,18 +396,19 @@ public sealed partial class ZeppelinLab : Node
         return true;
     }
 
-    /// <summary>One sim step of the hooks. A crane stands out while the plane is on its approach or a hand swung it. A
-    /// ready one takes a plane in its hook-on volume and reels it in. The hook just left takes none until the plane is out of
-    /// that volume. A released plane falls clear, then flies.</summary>
+    /// <summary>One sim step of the hooks and the deck. A crane stands out from its "Plane to approach" until the plane is released, or while a hand swung it. A
+    /// ready one takes a plane in its hook-on volume and reels it in. The deck takes one on its approach and sets it down.
+    /// The hook or deck just left takes none until the plane is out of that volume. A released plane falls clear, then flies.</summary>
     internal void Step(float dt = GameClock.FixedDt)
     {
-        if (_hooks == null)
+        if (_hooks == null && _deck == null)
             return;
-        if (HookedOn is { } on)
+        if (HookedOn != null || OnDeck)
         {
             if (_reel is { } reel)
             {
-                var (pose, hung) = ZeppelinHooks.Reel(reel.From, _hooks.Hung(on), reel.T + dt);
+                var (pose, hung) = OnDeck ? ZeppelinHooks.Reel(reel.From, Boarding.Touchdown(_deck!.GlobalTransform), reel.T + dt, Boarding.TouchdownSeconds)
+                    : ZeppelinHooks.Reel(reel.From, _hooks!.Hung(HookedOn!), reel.T + dt);
                 _reel = hung ? null : (reel.From, reel.T + dt);
                 _plane.PlaceHeld(pose.Origin, pose.Origin - pose.Basis.Z);
             }
@@ -376,9 +426,9 @@ public sealed partial class ZeppelinLab : Node
             return;
         }
         bool flying = _plane.InPlay && !Looking;
-        foreach (var hook in _hooks.All)
+        foreach (var hook in Hooks)
         {
-            _hooks.Swing(hook, _swungOut.Contains(hook) || (HooksLive && flying && _hooks.OnApproach(hook, _plane.WorldPosition)));
+            _hooks!.Swing(hook, deploy: _swungOut.Contains(hook) || _called == hook);
             if (!HooksLive || !flying)
                 continue;
             var dock = _hooks.Frame(hook);
@@ -396,6 +446,18 @@ public sealed partial class ZeppelinLab : Node
             Log.Info("ui", $"zeppelin lab: the plane hooks on the {hook.Kind}");
             return;
         }
+
+        if (_deck == null || !HooksLive || !flying)
+            return;
+        bool onApproach = Boarding.InApproach(_deck.GlobalTransform, _plane.WorldPosition, _plane.Attitude, _plane.WorldVelocity.Length(), Boarding.DeckApproach);
+        _offDeck &= onApproach;
+        if (!onApproach || _offDeck)
+            return;
+        OnDeck = true;
+        _plane.Held = true;
+        _reel = (new Transform3D(_plane.Attitude, _plane.WorldPosition), 0f);
+        _plane.PlaceHeld(_plane.WorldPosition, _plane.WorldPosition - _plane.Attitude.Z);
+        Log.Info("ui", $"zeppelin lab: the plane touches down on the deck");
     }
 
     private static Label Small(string text, Color? colour = null)
@@ -507,13 +569,14 @@ public sealed partial class ZeppelinLab : Node
         _paint = Picker(rows, "Paint job", PaintJobs(), _pick.Paint, v => _pick = _pick with { Paint = v });
         Picker(rows, "Wear", WearStates, _pick.Wear?.ToString(), v => _pick = _pick with { Wear = int.TryParse(v, out int wear) ? wear : null });
         Check(rows, "Strafe wires", _pick.Wires, on => _pick = _pick with { Wires = on });
+        Picker(rows, "Cargo hull fitting", Fittings, _pick.Fitting, v => _pick = _pick with { Fitting = v });
         Btn(rows, "Respawn", () => Respawn(_pick));
         _freeCamera = Check(rows, "Free camera", Looking, on => Look(on));
         _fight = Check(rows, "Fight", Fighting, Fight);
         _gunRate = Picker(rows, "Turret fire rate", GunRates, null, v => PaceGuns(v?.ToFloat() ?? 0f));
         _colliders = Check(rows, "Colliders", Overlay?.Shown == true, _ => Overlay?.Toggle());
 
-        if (Hooks.Count > 0)
+        if (Hooks.Count > 0 || _deck != null)
         {
             rows.AddChild(Small("Hooks", Amber));
             Check(rows, "Take the plane", HooksLive, on => HooksLive = on);
@@ -526,6 +589,16 @@ public sealed partial class ZeppelinLab : Node
                 if (hook.Animation != null)
                     Btn(row, "Swing", () => Swing(hook));
                 Btn(row, "Plane to approach", () => PutOnApproach(hook));
+                rows.AddChild(row);
+            }
+
+            if (_deck != null)
+            {
+                var row = new HBoxContainer();
+                var kind = Small("deck");
+                (kind.AutowrapMode, kind.SizeFlagsHorizontal) = (TextServer.AutowrapMode.Off, Control.SizeFlags.ExpandFill);
+                row.AddChild(kind);
+                Btn(row, "Plane to approach", PutOnDeck);
                 rows.AddChild(row);
             }
 
@@ -579,6 +652,7 @@ public sealed partial class ZeppelinLab : Node
         _readout.Text = _note.Length > 0 ? _note
             : _hull == null ? $"{_pick.Class}: no hull"
             : HookedOn is { } hook ? $"On the {hook.Kind}"
+            : OnDeck ? "On the deck"
             : Invariant($"{_plane.WorldPosition.DistanceTo(_hull.GlobalPosition):0} m   {_plane.WorldVelocity.Length():0} m/s");
     }
 
@@ -600,6 +674,7 @@ public sealed partial class ZeppelinLab : Node
 
     /// <summary>A hull to stand on the stage: its class, its owner's faction id, its paint job and whether strafe wires are
     /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick. Its wear is 0 factory new to
-    /// 3 run down, null for the owner's own. The gun rate is <see cref="PaceGuns"/>'s.</summary>
-    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f, int? Wear = null);
+    /// 3 run down, null for the owner's own. The gun rate is <see cref="PaceGuns"/>'s. A cargo hull's fitting is a crane's
+    /// name or <c>deck</c> (<see cref="CargoHull.SeedOf"/>), null for seed 0's.</summary>
+    public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f, int? Wear = null, string? Fitting = null);
 }

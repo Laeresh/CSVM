@@ -8,7 +8,10 @@
   "import_unreadable": "Nicht lesbar oder nicht gespeichert: {0}.",
   "import_present": "Bereits in deinem Hangar: {0}.",
   "delete": "Löschen",
-  "delete_prompt": "Flugzeug löschen",
+  "inventory_prompt": "Flugzeug bearbeiten oder löschen",
   "import": "Importieren",
+  "edit": "Bearbeiten",
+  "rename": "Umbenennen",
+  "name_taken": "NAME VERGEBEN",
   "delete_question": "{0} wird aus deinem Hangar entfernt.  Möchtest du das Flugzeug wirklich löschen?"
 }

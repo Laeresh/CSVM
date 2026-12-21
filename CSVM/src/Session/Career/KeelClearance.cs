@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Session.World;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -67,6 +68,22 @@ public static class KeelClearance
         return at => down(at) is { } hit
             ? (hit.Position.Y, hit.Collider?.GetParent()?.Name.ToString() ?? hit.Collider?.Name.ToString() ?? "?")
             : (WorldGroundProbe.Floor, "nothing");
+    }
+
+    /// <summary>Gives <paramref name="zeppelins"/>' sinking hulls the built world to meet (<see cref="Under"/>, <see cref="WaterUnder"/>),
+    /// so a wreck crashes where it first touches. Returns the hulls, none where it has none.</summary>
+    public static List<Node3D> Ground(ZeppelinRuntime zeppelins)
+    {
+        var hosts = new List<Node3D>();
+        zeppelins.CollectHosts(hosts);
+        if (hosts.Count > 0)
+        {
+            var under = Under(new GodotWorldQuery(hosts[0]), hosts);
+            zeppelins.GroundUnder = at => under(at).Top;
+            zeppelins.WaterUnder = WaterUnder(new GodotWorldQuery(hosts[0]), hosts);
+        }
+
+        return hosts;
     }
 
     /// <summary>Whether <see cref="Under"/>'s hit at a point is water, by the one surface read a crash takes

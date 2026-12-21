@@ -736,7 +736,7 @@ internal static class GraphicsSwitchSuites
         + "ctf_2), C2 MP1 and C3 MP1 (rabaset1 alone), where no kept Rich or added stamp's card, ground cover card, shell piece (C1's "
         + "cover), canopy clump or crown (C3's painted canopy) reaches a footprint while stamps and cards still grow beside them; "
         + "C3's Instant Action switches every hangar off, so it keeps no footprint; on the generated islands world 813935080 the "
-        + "--career-seed=70 strike's airfield keeps every object it stood and every paved quad as a footprint, which no stamp, "
+        + "--career-seed=70 strike's airfield keeps every object it stood and 200 m round its paving as a footprint, which no stamp, "
         + "clump or crown reaches; on generated appalachia seed 1 the tunnel's pieces are no footprint, so the hill over its bore "
         + "is not kept clear; on C1 no shell piece stands on a landing strip's cleared mask texel, no ground cover card on a "
         + "bare texel at the strip's edge, and no shell or added stamp on the railway; a crater and an activation hide collapse "
@@ -1699,8 +1699,8 @@ internal static class GraphicsSwitchSuites
         ctx.Check(onFloor == 0 && near > 0, $"no kept {flight} stamp's card reaches a hangar ({onFloor} of {stamps.Count}), {near} within 60 m of one");
     }
 
-    // A generated world's airfield: each object the world stood and each paved quad is a footprint, which no stamp, clump
-    // or crown reaches. Without them the footprints are empty, and the stamp check below has nothing to reach.
+    // A generated world's airfield: each object the world stood and its clearing round the paving are footprints. No stamp,
+    // clump or crown reaches one. Without them the footprints are empty, and the stamp check below has nothing to reach.
     private static void AirfieldClear(TestContext ctx, Rig live)
     {
         if (!live.Built || live.Session.Vegetation is not { Clutter: { ExportedKinds: not null } clutter } stage || clutter.Gamez.Generated is not { } grid)
@@ -1743,9 +1743,12 @@ internal static class GraphicsSwitchSuites
                     bare.Add($"{gamez.Nodes[building].Name} at ({p.X:0},{p.Z:0})");
             }
         });
-        bare.AddRange(paved.Where(c => !hangars.Covers(c.X, c.Y)).Select(c => $"paving at {c}"));
+        // A point less than the clearing from a paved run's middle is that close to the paving too, so it must be covered.
+        float reach = Mech3.GeneratedWorld.AirfieldClearM - 1f;
+        var ring = paved.SelectMany(c => new[] { c, c + new Vector2(reach, 0f), c - new Vector2(reach, 0f), c + new Vector2(0f, reach), c - new Vector2(0f, reach) });
+        bare.AddRange(ring.Where(c => !hangars.Covers(c.X, c.Y)).Select(c => $"clearing at {c}"));
         ctx.Check(paved.Count > 0 && read.Count == grid.ObjectNodes.Count && bare.Count == 0 && hangars.Outlines.Count > paved.Count,
-            $"the airfield's {paved.Count} paved runs and the {read.Count} of {grid.ObjectNodes.Count} buildings stood are footprints, {hangars.Outlines.Count} in the flight (uncovered: {string.Join(", ", bare)})");
+            $"{Mech3.GeneratedWorld.AirfieldClearM:0} m round the airfield's {paved.Count} paved runs and the {read.Count} of {grid.ObjectNodes.Count} buildings stood are footprints, {hangars.Outlines.Count} in the flight (uncovered: {string.Join(", ", bare)})");
         StampsClear(ctx, clutter, "islands 813935080");
         if (stage.CanopyClumpField is { } clumps)
         {

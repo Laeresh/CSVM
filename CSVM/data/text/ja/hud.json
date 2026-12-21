@@ -12,7 +12,7 @@
   "damage": "損傷 {0}",
   "paused": "⏸ 一時停止",
   "impact": "⚠ 衝突 {0} {1:0}%",
-  "layout_help": "HUD配置   計器をドラッグ、またはTabと矢印   S 両端   O オリジナル   Enter 保存   Esc キャンセル",
+  "layout_help": "HUD配置   計器をドラッグ、またはTabと矢印（パッド：ショルダーとスティック）   S 両端   O オリジナル   Enter（パッドA） 保存   Esc（パッドB） キャンセル",
   "order_attack": "攻撃",
   "order_cover": "援護",
   "order_rockets": "ロケット",

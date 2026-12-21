@@ -9,7 +9,6 @@
       "gi": {
         "sun_energy": 1.56,
         "ambient_energy": 1.57,
-        "cloud_r": 0.99,
         "exposure": 0.96,
         "grade_saturation": 1.01,
         "shadow_softness": 1.05,
@@ -27,6 +26,7 @@
           "shadow_strength": 0.2
         },
         "gi": {
+          "cloud_r": 0.99,
           "exposure": 1,
           "grade_saturation": 1.15,
           "shadow_strength": 0.2

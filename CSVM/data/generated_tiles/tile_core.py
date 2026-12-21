@@ -278,16 +278,18 @@ BASE_EASE = 220.0
 # The airfield a strike pins: 3 x 2 cells, the plain seam on its ten outer unit edges, a level pad over AIRFIELD_PAD
 # (x0, z0, x1, z1 metres from the box's low corner) with a ragged rim about AIRFIELD_RAG wide, easing over BASE_EASE to
 # zero before the box's edges. AIRFIELD_PAVED lists its paved quads (a0, b0, a1, b1, 64 m quads, ends exclusive): a
-# 1280 x 64 m runway, a taxiway and an apron. Paved ground is where no clutter, stone or plant grows. TUNE.
+# 1280 x 64 m runway, a taxiway and an apron reaching back under the hangars. Paved ground is where no clutter, stone
+# or plant grows. TUNE.
 AIRFIELD_CELLS = [(x, z) for z in range(2) for x in range(3)]
 AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
 AIRFIELD_RAG = 50.0
-AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
+AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 18, 34, 22)]
 
 # What stands on each set piece: (kind, name, x, z, heading, radius[, chapter]), as a landform's OBJECTS. A node with no
-# chapter is C2's. The base is a small outpost round the pad's middle. The airfield's hangars line the apron's south
-# side under a row of lamps, C2's two big sound stages beside C1's airport hangars; C1's control tower and water tower
-# stand past the apron's east end, C2's radio masts beyond them, and C1's fuel depot well south-west. TUNE.
+# chapter is C2's. The base is a small outpost round the pad's middle. The airfield's hangars stand on the apron's
+# south side under a row of lamps, C2's two big sound stages beside C1's airport hangars, each heading turning its
+# doors and signboard toward the runway (+z), so a pilot on the field sees the fronts. C1's radio tower and water tower stand past the apron's east end, C2's
+# radio masts beyond them, and C1's fuel depot well south-west. TUNE.
 BASE_OBJECTS = [
     ("node", "filmbuild08.flt", 860.0, 1150.0, 90.0, 60.0),
     ("node", "filmbuild01.flt", 760.0, 980.0, 0.0, 36.0),
@@ -304,9 +306,9 @@ AIRFIELD_OBJECTS = [
     ("node", "filmbuild08.flt", 1720.0, 1210.0, 0.0, 60.0),
     ("node", "filmbuild08.flt", 1800.0, 1210.0, 0.0, 60.0),
     ("node", "aphngr02.flt", 1890.0, 1240.0, 0.0, 34.0, "C1"),
-    ("node", "aphngr01.flt", 1960.0, 1245.0, 0.0, 18.0, "C1"),
-    ("node", "apbuild01.flt", 2005.0, 1248.0, 0.0, 12.0, "C1"),
-    ("node", "apbuild01.flt", 2035.0, 1248.0, 0.0, 12.0, "C1"),
+    ("node", "aphngr01.flt", 1960.0, 1245.0, 270.0, 18.0, "C1"),
+    ("node", "apbuild01.flt", 2005.0, 1248.0, 270.0, 12.0, "C1"),
+    ("node", "apbuild01.flt", 2035.0, 1248.0, 270.0, 12.0, "C1"),
     ("node", "aphngr02.flt", 2100.0, 1240.0, 0.0, 34.0, "C1"),
     ("node", "ap_radiotwr", 2230.0, 1330.0, 0.0, 8.0, "C1"),
     ("node", "ap_h2otwr.flt", 2280.0, 1220.0, 0.0, 6.0, "C1"),
@@ -327,7 +329,7 @@ AIRFIELD_PAINT = [
     ("C1", "tarmac_skid01", (960.0, 1536.0, 1216.0, 1600.0), "z", 64.0, True),
     ("C1", "tarmac_skid01", (1856.0, 1536.0, 2112.0, 1600.0), "z", 64.0, True),
     ("C1", "tarmac_road01", (1920.0, 1408.0, 1984.0, 1536.0), "z", 64.0, False),
-    ("C1", "tarmac06", (1664.0, 1280.0, 2176.0, 1408.0), "x", 64.0, False),
+    ("C1", "tarmac06", (1664.0, 1152.0, 2176.0, 1408.0), "x", 64.0, False),
     ("C1", "tarmac_planespot", (1664.0, 1280.0, 2176.0, 1408.0), "x", 128.0, True),
 ]
 
@@ -434,7 +436,8 @@ def load_profile(biome):
 
 def add_objects(land, tiles):
     """Writes land.OBJECTS into their tiles as "objects", after checking each stands in its box on open ground:
-    no rock or paving under it and no more than a 10 % rise across its radius."""
+    no rock under it and no more than a 10 % rise across its radius. Paving may be: the airfield's hangars stand on
+    their apron."""
     by_name = {t["name"]: t for t in tiles}
     for tile_name, objects in land.OBJECTS.items():
         t = by_name[tile_name]
@@ -447,8 +450,8 @@ def add_objects(land, tiles):
             reach = max(1, int(np.ceil(radius / SPACING)))
             near = h[max(0, j - reach):j + reach + 1, max(0, i - reach):i + reach + 1]
             quad = t["ground"][int(z // (CELL / QUADS)) * cols * QUADS + int(x // (CELL / QUADS))]
-            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad in (ROCK, PAVED) or near.max() - near.min() > 0.2 * radius:
-                raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
+            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad == ROCK or near.max() - near.min() > 0.2 * radius:
+                raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope (paving is allowed)")
             out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius}
                        | ({"chapter": chapter[0]} if chapter else {}))
         t["objects"] = out

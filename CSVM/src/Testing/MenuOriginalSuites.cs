@@ -742,11 +742,12 @@ internal static class MenuOriginalSuites
         Press(host, seat, Accept);
         ctx.Check(shell.Options.GameOptions.NearestAfterKillChoice == true,
             $"Accept on the Next Target checkbox turns the targeting setting on ({shell.Options.GameOptions.NearestAfterKillChoice})");
-        // A walk off the window's last row scrolls Rumble, then the gun aids under it, into view.
+        // A walk off the window's last row scrolls Target Ahead, Rumble, then the gun aids, into view.
+        Press(host, seat, Down);
         Press(host, seat, Down);
         Press(host, seat, Down);
         bool assistShown = shell.Rows.FirstOrDefault(r => r.Key == OriginalGameOptionsPage.AimAssistKey) is { Visible: true };
-        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 2,
+        ctx.Check(shell.FocusedKey == OriginalGameOptionsPage.AimAssistKey && assistShown && shell.Options.GameOptions.Top == 3,
             $"the walk off Next Target scrolls the window a row at a time onto Aim Assist ({shell.FocusedKey}, shown {assistShown}, top {shell.Options.GameOptions.Top})");
         WalkTo(host, seat, shell, OriginalGameOptionsPage.CancelKey);
         Press(host, seat, Accept);
@@ -1013,7 +1014,8 @@ internal static class MenuOriginalSuites
             OriginalVideoPage.ShadowQualityKey, OriginalVideoPage.ViewDistanceKey, OriginalVideoPage.VegetationQualityKey,
             OriginalVideoPage.VegetationModelsKey, OriginalVideoPage.GroundCoverKey, OriginalVideoPage.CloudShadowsKey, OriginalVideoPage.ShadowDistanceKey,
             OriginalVideoPage.PostProcessingKey, OriginalVideoPage.VolumetricCloudsKey, OriginalVideoPage.CloudGlowKey,
-            OriginalVideoPage.GlobalIlluminationKey, OriginalVideoPage.SpeedWispsKey,
+            OriginalVideoPage.GlobalIlluminationKey, OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.TextureCompressionKey,
+            OriginalVideoPage.PrepareTexturesKey,
         };
         if (System.OperatingSystem.IsWindows())
         {
@@ -1028,8 +1030,8 @@ internal static class MenuOriginalSuites
             walk.Add(shell.FocusedKey);
         }
 
-        ctx.Check(walk.SequenceEqual(expected) && shell.Options.Video.Top == 12,
-            $"Down walks the shadow row, scrolls View Distance, both Vegetation rows, Ground Cover, Cloud Shadows, Shadow Distance, Post-processing, Volumetric Clouds, Cloud Glow, Global Illumination and then VR Mode into the window, crosses both checkboxes, then out to ACCEPT and CANCEL ({string.Join(" -> ", walk)}, top {shell.Options.Video.Top})");
+        ctx.Check(walk.SequenceEqual(expected) && shell.Options.Video.Top == 14,
+            $"Down walks the shadow row, scrolls View Distance, both Vegetation rows, Ground Cover, Cloud Shadows, Shadow Distance, Post-processing, Volumetric Clouds, Cloud Glow, Global Illumination, Speed Wisps, both texture rows and then VR Mode into the window, crosses both checkboxes, then out to ACCEPT and CANCEL ({string.Join(" -> ", walk)}, top {shell.Options.Video.Top})");
         WalkTo(host, seat, shell, OriginalVideoPage.AcceptKey);
         Press(host, seat, Accept);
         ctx.Check(exits.Count == before + 1 && exits[^1] is OptionsApplyExit

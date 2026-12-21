@@ -83,6 +83,43 @@ public class BoardingTests
         Assert.False(In(25f, -8f, 0f));
     }
 
+    // A landing deck takes the crane's place: the same cone and bands, its upper half, so the plane comes down from astern.
+    [Fact]
+    public void ADeckedHull_IsBoardedOnTheUpperHalfOfTheSameCone()
+    {
+        Assert.Same(Boarding.DeckApproach, Boarding.For(deck: true));
+        Assert.Same(Boarding.Approach, Boarding.For(deck: false));
+        bool Deck(float x, float y, float z) => Boarding.InApproach(Dock, Dock * new Vector3(x, y, z), Dock.Basis, Speed, Boarding.DeckApproach);
+        Assert.True(Deck(0f, 8f, 20f));
+        Assert.True(Deck(0f, 30f, 63f));
+        Assert.False(Deck(0f, -8f, 20f));
+        Assert.False(Deck(0f, 8f, 66f));
+        Assert.False(Deck(25f, 8f, 0f));
+        Assert.False(Boarding.InApproach(Dock, Dock * new Vector3(0f, 8f, 20f), Dock.Basis, Speed));
+    }
+
+    // The raid is won as at a crane: only a struck prize, within the row's angle and speed band.
+    [Fact]
+    public void ADeckBoarding_KeepsTheSurrenderAngleAndSpeedRules()
+    {
+        var over = Dock * new Vector3(0f, 8f, 20f);
+        Assert.True(Boarding.Boards(true, Dock, over, Dock.Basis, Speed, Boarding.DeckApproach));
+        Assert.False(Boarding.Boards(false, Dock, over, Dock.Basis, Speed, Boarding.DeckApproach));
+        Assert.False(Boarding.Boards(true, Dock, over, Dock.Basis * new Basis(Vector3.Up, Mathf.Pi), Speed, Boarding.DeckApproach));
+        Assert.False(Boarding.Boards(true, Dock, over, Dock.Basis, 20f, Boarding.DeckApproach));
+        Assert.True(Boarding.TooFast(Dock, over, Dock.Basis, 99f, Boarding.DeckApproach));
+    }
+
+    // The plane stands on the deck over its mark, level, its nose along the hull's.
+    [Fact]
+    public void ATouchdown_StandsOverTheDeckpoint_NoseAlongTheHull()
+    {
+        var down = Boarding.Touchdown(Dock);
+        var over = Dock.AffineInverse() * down.Origin;
+        Assert.True(Mathf.Abs(over.X) < 1e-3f && Mathf.Abs(over.Z) < 1e-3f && over.Y > 0.5f && over.Y < 3f, $"{over}");
+        Assert.True(CSVM.Mech3.LandingApproaches.AngleBetween(Dock.Basis, down.Basis) < 1e-3f);
+    }
+
     [Fact]
     public void ACapturedZeppelin_CarriesItsCrates_OfOneKind_PureInTheContractSeed()
     {

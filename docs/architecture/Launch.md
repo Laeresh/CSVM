@@ -40,6 +40,13 @@ The whole-window boards the launcher stands with no flight in front of them, com
 ## src/Launch/LaunchAudio.cs
 The process's sound outside a flight's own, built with the launcher node, since a focus change can arrive before `_Ready` settles anything. `ApplyMasterVolume` writes the developer gain on bus 0 (`Utils/MasterVolume.cs` resolves it, and a full-volume launch leaves the bus alone), and `SetFocusMuted` mutes that bus and gates pad reads on window focus. `FollowLoadGate` holds the same mute while the load screen stands (`Utils/LoadGate.cs`), one writer for both causes. `Build` opens the one music channel (`Mech3/MusicPlayer.cs`) over a sound archive of its own once every early quit is past; an install without one stays silent. `PlayCinema` is the `Video/CinemaHandoff.cs` seam every film goes through: it pauses the score under the film and resumes it after, and `StopCinema` ends a co-op guest's film with its host's. `PlayBoot` is the boot sequence (`UI/Screens/BootCard.cs`). `Tick`, `StopMusic` and `CueMenu` are the launcher's wall-clock tick (which hands the battle hold what the campaign objectives' clock advanced, `MissionStep`, so a pause, a cutscene hold or the player's death stops it), a launch's stop and every menu show's cue ([../org/music.md](../org/music.md)). Read `Mech3/MusicPlayer.cs` next.
 
+## src/Launch/ChildProcess.cs
+The VR mode restart's process start on Windows. `StartWithOwnOutput` starts the child on this process's own
+standard handles, its command line quoted by `XrRelaunch.cs`'s `CommandLine`. A launch whose output goes to
+files (`RunGame.ps1`) keeps the child's output in those files, where Godot's `OS.CreateProcess`, which hands
+the child no handles, leaves it attaching to the launching terminal. With no handles of its own (a launch
+from Explorer) it answers null and `Launcher.cs`'s `Relaunch` starts the child Godot's way.
+
 ## src/Launch/ProcessEnd.cs
 The end of a player's own quit. The launcher's `_ExitTree` calls `Now` last, after its own teardown and the engine log mirror, when the quit came from the menu (`BlankAndQuit`) or the window's close button, both exit code 0. `Now` ends the process there (`TerminateProcess` on Windows, `_exit` elsewhere), skipping Godot's teardown. After a flight that teardown is one main-thread loop freeing the native heap block by block in `free()`: 5.7 to 8 s on an RTX 5080 machine, for an empty stage as for C1, against 0.2 s for a menu-only run. A close-button quit from C1 measured 6.0 s from the request to process exit before, 0.2 s with it. Scripted quits keep Godot's whole teardown, so their exit codes and its leak report stand.
 

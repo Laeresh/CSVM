@@ -71,8 +71,10 @@ lamps along a Plains town's and a coal town's main street, and in a coal town's 
 by day too, and under a `dusk` or `night` state their glass glows a pale electric yellow and each lights a pool of
 ground about it, a pool that fades out between 350 and 650 m from the nearest viewer while the glow carries on. The
 ground within 24 m of a lamp is cut to an 8 m grid with a corner under the lamp (`GeneratedWorld.LampCell`), since
-Original graphics reads a point light at the ground's corners alone. The
-desert and the islands lay no towns, so nothing on their ground lights. A race course over a generated world holds
+Original graphics reads a point light at the ground's corners alone. Each
+Appalachia lumber camp and hideout and each Plains pirate base stands one such pole lamp by its tents or cookhouse. A
+struck airfield's runway shows a row of edge light glow points down each side, 64 m apart, under a `dusk` or `night`
+state only; they light no ground. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
 its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
 by day.
 
@@ -565,14 +567,17 @@ at its own distance.
   base, a town or the pads, each as likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
   enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
   the town's own buildings staying scenery.
-- Its own sortie models, named in the profile's `sortie` group. `battery` is a generated model with a gun rig
-  that a strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
-  presence buys flak over a borrowed chapter that ships no gun. `dump` maps each supply dump part (`crate_stack`,
-  `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing each by that model's footprint. A
-  biome that names none, `"sortie": { "battery": null, "dump": {} }`, places the shared tents and crates and the chapter's
-  gun, or no flak where the chapter has none. A new sortie model goes in `GeneratedModels.Specs` (a battery with a
-  `Gun` rig matching its file's `turret`, `gun` and `firepoint` empties, a dump part with its footprint, `Foot`).
-  Appalachia's are in `data/generated_models/sortie.py`.
+- Its own sortie models, named in the profile's `sortie` group. `battery` is a generated model with a gun rig that a
+  strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
+  presence buys flak over a borrowed chapter that ships no gun. `gun`, beside a battery and null for none, is a
+  lighter generated gun that stands in some of the flak places (`Site.FlakModels`, `Site.Heavy`): guns are the common
+  defence, and batteries take a growing share as the threat rises, none at one skull. Appalachia's `mg_nest` binds the
+  original's light AA gunner (`ai.zrd` `MSG_TUR_AAA` on `maagun**`, the 30-calibre slug `wep_30`). `dump` maps each
+  supply dump part (`crate_stack`, `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing
+  each by that model's footprint. A biome that names none, `"sortie": { "battery": null, "dump": {} }` (`gun` may be
+  left out), places the shared tents and crates and the chapter's gun, or no flak where the chapter has none. A new
+  sortie model goes in `GeneratedModels.Specs` (a battery with a `Gun` rig matching its file's `turret`, `gun` and
+  `firepoint` empties, a dump part with its footprint, `Foot`). Appalachia's are in `data/generated_models/sortie.py`.
 - Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.

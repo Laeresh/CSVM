@@ -437,8 +437,8 @@ for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModel
   `IF ANIM_HEALTH 0.3·HP → CALL_ANIMATION <fire> WITH pm_healthy`,
   `ELSEIF ANIM_HEALTH 0.6·HP → <smoke>`, `ELSE`, `ENDIF`.
 - A death sequence (Initial): `pm_healthy` INACTIVE, `pm_destroyed` ACTIVE, then each chapter death effect
-  `AT_NODE pm_site` 0.4 of the model's height up, 0.1 s apart. `pm_site` is an empty node never
-  hidden, the part a chapter wreck's `dbase` plays.
+  `AT_NODE pm_site` 0.4 of the model's height up, 0.1 s apart, and its set's `SOUND`s at the same
+  point (below). `pm_site` is an empty node never hidden, the part a chapter wreck's `dbase` plays.
 
 The effect names are each model's one `ModelEffects` record: `sputter_black_smoke_obj` and
 `sputter_fire_smoke_obj` for the stages; for a building the mineshack's burst (`large_fireball`,
@@ -459,6 +459,35 @@ tiling materials (`farm_town.py`'s) keep the chapter sets.
 | Fuel | `genfx_oil_blast`, `genfx_oil_fire`, `genfx_oil_smoke`, then three `genfx_small_blast` | fuel dump, still |
 | Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
 | Mast | `genfx_small_fire`; the model tips over whole and lands in `genfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
+
+Each set also names the original sounds its death plays (`ModelEffects.Sounds`, `GeneratedModels.SoundsOf`),
+taken whole from the chapter object closest to the class: its `SOUND` events' sound ids and their times
+into the death. The death sequence plays them `AT_NODE pm_site` through the ordinary `SOUND` event, so
+range and volume come from the sound's own definition. The `genfx_` effects draw sprites and carry no `SOUND`,
+and none of the chapter effects a set calls (`large_fireball`, `small_fireball`, `great_balls_of_fire`,
+`large_black_smokeball`) carries a `SOUND` either.
+
+| Set | Sounds (s into the death) | Source |
+|---|---|---|
+| House | `ground_mixed_exp_sg` 0, `air_mixed_exp_sg` 0, `air_mixed_exp_sg` 3.5 (a thrown part's 3.5 s flight) | C1 `s_build`/`m_build`, a judgement: C5's warehouses `lwhouse` and `rwhouse` (`xplod_lwhouse`, `xplod_rwhouse`) author no `SOUND` of their own, and what sounds there is the windows and crates they set off |
+| Works, and a building of the chapter set | `air_mixed_exp_sg` 0.6 | C4 `mineshack`, `shaft`, `sluice`, whose burst the chapter set plays |
+| Small, Timber, Ammo, and a prop of the chapter set | `ground_mixed_exp_sg` 0 | `box_gen_destroy`, which C1's `crate*` and `trcargo*` and C1B's `freight*` call |
+| Engine | `air_mixed_exp_sg` 0, 0.5, 1.0 | C4 `train01`'s `destroy_car01`, the train's engine |
+| Fuel | `plane_destroy_sg` 0, `air_mixed_exp_sg` 0, `air_mixed_exp_sg` 3.5 | C1 `refuel1`..`refuel5` |
+| Mast | `air_mixed_exp_sg` 0.6 | C1 `ap_radiotwr` |
+
+Each pop of Fuel and Ammo adds the crate's `ground_mixed_exp_sg`, the sound of the small blast it draws,
+at the middle of the pop's drawn time (0.6, 1.2 and 1.8 s), at the site. A pop's place and time are
+drawn per model and the definition is shared by every model of its name, so the sound does not follow
+its pop's draw. Timber takes the crate's sound because a chapter object of timber that burns without a
+blast (C2/C3's `grasshut`) plays none, and every model that dies plays a sound. C1's water tower
+(`ap_h2otwr*`) and every chapter AA gun (`aagun*`, `maagun*`) also die silent; the water tower and the
+flak pit still sound as their classes (Mast, Ammo).
+
+The sounds play once a model, never once a burst site, so a model's voices are its source's: three for a
+house, as for a C1 building. The chapter path limits no voices, and a strike that kills a street of
+houses fires three one-shots for each. The sounds are prewarmed with the session's
+(`GeneratedModels.SoundNames`), since models are wired after the sound archive closes.
 
 A blast is a flash, a hot core, lumps that grow out of it and embers that bounce. A fire is flames
 on the wreck that die down, with sparks. A smoke is a first ball, a column that leans with height
@@ -519,6 +548,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
 | flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
+| mg_nest | 30 | C5 M01 `maagun01` (`destroy_aagun01`'s `health`); ammunition cooking off. Its gun site `maagun` takes the light AA gunner (`MSG_TUR_AAA` on `maagun**`, `wep_30`) |
 | flak_car, quad_car | 40 | a car's (TUNE); ammunition cooking off. The flak car's gun site `aagun` takes the chapter AA gunner, the quad car's `tcargun` the original's train gunner (`MSG_TUR_TRAIN`, the 60-calibre slug gun held at 20 to 80 degrees of elevation; its 2.5 s refire is one barrel's, so the career's train fires every 0.625 s) |
 | dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 

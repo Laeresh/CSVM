@@ -131,6 +131,7 @@ public partial class Launcher : Node3D
     // The Options settings on the window and the world, and the live graphics switch. Built beside
     // the sun it dresses.
     private LiveSettings _settings = null!;
+    private bool _prepareOffered;  // startup offered the texture prepare once
     private bool _menuDriven;      // launched into the menu → Esc from flight returns here, not quit
     // Where a flight left early lands, settled by the launch that started it rather than by the
     // exit press: the menu's own launch paths write it (MenuReturnDestination.ForLaunch) and a
@@ -279,6 +280,15 @@ public partial class Launcher : Node3D
         // Missing/malformed file → in-code defaults (never throws); see src/Config.cs.
         Config.Load();
 
+        // The release build's texture step (ExportRelease.ps1): packs the shipped ground pictures into the folder named, then quits.
+        if (System.Environment.GetEnvironmentVariable("CSVM_TEXTURE_PACK") is { Length: > 0 } pack)
+        {
+            // No frame runs before the quit: _Process reads instruments this path never builds.
+            SetProcess(false);
+            GetTree().Quit(Mech3.TexturePack.Run(pack) ? 0 : 1);
+            return;
+        }
+
         string repoRoot;
         if (OS.HasFeature("editor"))
         {
@@ -308,6 +318,7 @@ public partial class Launcher : Node3D
         {
             // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
             UserData.Isolate(Path.Combine(repoRoot, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            BlockCompression.Suspended = true;
         }
 
         Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
@@ -748,6 +759,16 @@ public partial class Launcher : Node3D
             GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
             return;
         }
+        // Prototype: CSVM_BC_WARM=1 runs the install step's texture pass alone and quits.
+        if (System.Environment.GetEnvironmentVariable("CSVM_BC_WARM") == "1")
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // Off the main thread, as the prepare screen runs it.
+            var (filled, skipped, took) = System.Threading.Tasks.Task.Run(() => Session.World.TextureWarmup.Run(_paths.Data, (chapter, _, _) => Log.Info("world", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"))).GetAwaiter().GetResult();
+            Log.Info("world", $"warm-up: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s on {System.Environment.ProcessorCount - 1} workers, {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0} s CPU");
+            GetTree().Quit(0);
+            return;
+        }
         // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
         // the authored levels they should be, the before/after instrument for --mips=.
         if (_spec.Probes.DumpMips)
@@ -1051,6 +1072,9 @@ public partial class Launcher : Node3D
     // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
     public override void _ExitTree()
     {
+        // The texture pack quits before anything below was set up.
+        if (_instruments == null)
+            return;
         Log.WriteDirect();
         WindowResizeGuard.Remove();
         // A quit during a test flight finds the editor off the tree, where no one else frees it.
@@ -1077,6 +1101,7 @@ public partial class Launcher : Node3D
             Log.Error("core", $"net: closing the open transports at quit failed: {e}");
         }
 
+        BlockCompression.Stop();
         DrainLowPriorityTasks();
         _instruments.Exit();
         _audio.Exit();
@@ -1915,6 +1940,14 @@ public partial class Launcher : Node3D
     // and the extraction screen's hand-back come through here, so they reach the same menu.
     private void EnterMenu()
     {
+        // A new HD pack set or graphics mode: fill the texture cache once, before the menu, unless skipped.
+        if (!_prepareOffered && !_spec.IsScripted && !_spec.Det && Session.World.TextureWarmup.Owed())
+        {
+            _prepareOffered = true;
+            ShowTexturePrepare(EnterMenu);
+            return;
+        }
+
         _menuDriven = true;
         // Before the boot sequence, whose frames would draw the empty world too.
         DrawMenuWorld(false);
@@ -2224,7 +2257,8 @@ public partial class Launcher : Node3D
         }
 
         int swept = 0;
-        int pid = _xrCache?.EndThenStart(() => OS.CreateProcess(exe, argv), out swept) ?? OS.CreateProcess(exe, argv);
+        int Start() => ChildProcess.StartWithOwnOutput(exe, args) ?? OS.CreateProcess(exe, argv);
+        int pid = _xrCache?.EndThenStart(Start, out swept) ?? Start();
         LogXrShaderCacheSwept(swept);
         if (pid < 0)
         {
@@ -2320,7 +2354,22 @@ public partial class Launcher : Node3D
             case OptionsApplyExit applied:
                 _pendingApply = applied;
                 break;
+            case PrepareTexturesExit:
+                ShowTexturePrepare(() => ShowMenu(MenuReturnDestination.TopLevel));
+                break;
         }
+    }
+
+    // The texture prepare's screen over the window, freed before then runs.
+    private void ShowTexturePrepare(System.Action then)
+    {
+        UI.Screens.TexturePrepareScreen? screen = null;
+        screen = UI.Screens.TexturePrepareScreen.Build(_paths.Data, () =>
+        {
+            screen!.QueueFree();
+            then();
+        });
+        AddChild(screen);
     }
 
     // A non-campaign launch: derive this session's spec, bind pads, start the session. A build

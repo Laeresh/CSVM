@@ -381,6 +381,10 @@ internal sealed class HumanFlightAdapter
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
         controller.Targeting.AimAssistLevel = _policy.AimAssistLevel;
         controller.Targeting.LeadMarker = _policy.LeadMarker;
+        // A seat another machine flies is its own player's to spare, never the launching one's.
+        controller.NoDamage = _policy.NoDamage && !bot && !flownElsewhere;
+        if (controller.NoDamage)
+            Log.Info("flight", $"{TagOf(pi)}--no-damage: hits spend nothing from this seat's damage pools");
         onCreated(controller);
 
         var arms = FitWeapons(pi, controller, planeName, planeModel, stats, custom, militia?.Name, militiaDef, swap);
@@ -666,6 +670,10 @@ internal sealed class HumanFlightAdapter
         _starts = state.Starts;
     }
 
+    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie only the
+    /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
+    internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
+
     // The original builds another player's plane from the airframe's r* def. A copy flown elsewhere
     // takes that def's engine zones while it mirrors the owner's pools zone by zone.
     private static PlaneDamage RemoteCopyEngine(PlaneDamage damage, PlaneStats stats, bool flownElsewhere)
@@ -687,10 +695,11 @@ internal sealed class HumanFlightAdapter
         // Guns/hardpoints: bind this plane's stock loadout (or the --loadout override) to
         // its built model, resolves markers to muzzle nodes + weapons to WeaponDefs.
         // Set before the controller enters the tree (its _Ready builds the fire state).
-        var loadoutDefName = _policy.LoadoutOverride ?? stats.DefName;
-        var militiaStats = militiaDef != null && !_world.Racing && _policy.LoadoutOverride == null
+        string? loadoutOverride = LoadoutOverrideFor(_policy.LoadoutOverride, _policy.CareerSeats, MenuSeatOf(pi));
+        var loadoutDefName = loadoutOverride ?? stats.DefName;
+        var militiaStats = militiaDef != null && !_world.Racing && loadoutOverride == null
             ? _aircraft.AiStatsFor(planeName, militiaDef) : null;
-        var arms = BotSeats.ArmsFor(_world.Racing, _policy.LoadoutOverride != null, militiaStats is { AiWeapons.Count: > 0 });
+        var arms = BotSeats.ArmsFor(_world.Racing, loadoutOverride != null, militiaStats is { AiWeapons.Count: > 0 });
         // A race seat flies the stock branch below. Its rounds reach structures alone, since no
         // aircraft in a race is in the pool's reach (FlightController.Shootable).
         if (arms == SeatArms.MilitiaDef)
@@ -709,14 +718,14 @@ internal sealed class HumanFlightAdapter
             }
         }
         // A plane mod's stock fit is its parent's with "turrets": [] applied (ModPlane.StockLoadout).
-        else if ((_policy.LoadoutOverride == null && Flight.Hangar.ModPlanes.Current.Find(planeName) is { } mod
+        else if ((loadoutOverride == null && Flight.Hangar.ModPlanes.Current.Find(planeName) is { } mod
                      ? mod.StockLoadout(_aircraft.StockLoadouts)
                      : _aircraft.StockLoadouts.For(loadoutDefName)) is { } stockDef)
         {
             // A custom plane's guns and hardpoints replace the stock ones, and the Ammo Selection
             // layer composes over THAT. The built def leaves WeaponId null so a picked ammo still
             // resolves. --loadout= names a def outright, so it takes the whole fit either way.
-            var baseDef = custom != null && _policy.LoadoutOverride == null
+            var baseDef = custom != null && loadoutOverride == null
                 ? Flight.Hangar.CustomPlaneBuild.LoadoutFor(custom, stockDef)
                 : stockDef;
             var ldef = MenuFitFor(pi, swap) is { } choice ? choice.ApplyTo(baseDef) : baseDef;
@@ -808,20 +817,11 @@ internal sealed class HumanFlightAdapter
     private void BuildPaneReadouts(PlayerRig rig, FlightController controller, string planeName, PlaneStats stats, bool verbose)
     {
         var pilotHud = controller.PilotHud;
-        // The original's heading tape, rebuilt from the chapter's own HUD
-        // textures (compassticks2/compasstxt ship in every chapter's archive).
-        pilotHud.Compass = CompassTape.Build(_aircraft.Textures);
+        // Every pilot pane builds every readout, so the Instruments, Horizon Gauge and Throttle Plate
+        // options switch them mid-flight.
+        pilotHud.BuildReadouts(_aircraft.PlanesGamez, _aircraft.Textures, planeName, stats.DestroyableParts);
         if (verbose && pilotHud.Compass != null)
             Log.Info("flight", $"compass: heading tape from compassticks2/compasstxt");
-        // Built for every pilot pane, so the Instruments and Horizon Gauge options switch them mid-flight.
-        pilotHud.Tape = HeadingTape.Build();
-        pilotHud.Horizon = HorizonGauge.Build();
-
-        // The cockpit dials (altimeter / speedometer / damage display), rebuilt
-        // from the plane's own gauges subtree in planes.zbd + the chapter's
-        // HUD textures (needle/lowalt/stall/<plane>_damage/hilite/hatchptrn).
-        pilotHud.Gauges = GaugeCluster.Build(_aircraft.PlanesGamez, planeName, _aircraft.Textures,
-            stats.DestroyableParts);
         if (pilotHud.Gauges is { } gauges)
         {
             var damage = controller.Damage;
@@ -832,8 +832,6 @@ internal sealed class HumanFlightAdapter
                 Log.Info("flight", $"gauges: altimeter/speedometer/damage dial from the plane's gauges subtree");
         }
 
-        // Built for every pilot pane so the Game Options box can show it mid-flight.
-        pilotHud.ThrottlePlate = ThrottlePlate.Build();
         pilotHud.SetThrottlePlateShown(_policy.ThrottlePlate);
 
         // The bitmap-font proof overlay: draw the sample string on this pane so a 1P view
@@ -968,7 +966,7 @@ internal sealed class HumanFlightAdapter
     private LoadoutChoice? MenuFitFor(int pi, AirframeSwapRequest? swap)
     {
         int menu = MenuSeatOf(pi);
-        if (_policy.LoadoutOverride != null)
+        if (LoadoutOverrideFor(_policy.LoadoutOverride, _policy.CareerSeats, menu) != null)
         {
             return null;
         }

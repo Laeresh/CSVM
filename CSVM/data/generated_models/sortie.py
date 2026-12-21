@@ -13,6 +13,10 @@ flak_car carries the battery's gun at FLAK_SCALE on an armoured flatcar, binding
 armoured wagon whose four-barrel mount binds the original's train gunner (MSG_TUR_TRAIN, NODES tcargun**). Each file
 carries turret0, gun0 and the three empties as the battery's does, at its rig (RIGS).
 
+The machine-gun nest, mg_nest, is the light gun beside the battery: a sandbag ring with a twin machine gun on a
+pintle post. Its site binds the original's light AA gunner (ai.zrd's MSG_TUR_AAA entry on NODES maagun**, the
+30-calibre slug), with the same parts and empties at NEST_RIG.
+
 The dump parts stand in for farm_town.py's tents and crates in SupplyDump's layout: dump_stack for crate_stack (the
 counted stack), dump_tarp for tent_wall and dump_drums for tent_bell. Each footprint is the part's it
 replaces, so the layout keeps its spacing.
@@ -70,7 +74,10 @@ FLAK_SCALE, FLAK_DECK = 1.5, 1.3
 FLAK_CAR_RIG = {k: (x * FLAK_SCALE, y * FLAK_SCALE + FLAK_DECK, z * FLAK_SCALE) for k, (x, y, z) in BATTERY_RIG.items()}
 QUAD_ROOF, QUAD_X = 3.1, 1.2
 QUAD_CAR_RIG = {"turret": (QUAD_X, QUAD_ROOF + 0.05, 0.0), "gun": (QUAD_X, QUAD_ROOF + 0.8, 0.0), "firepoint": (QUAD_X, QUAD_ROOF + 0.8, -2.5)}
-RIGS = {"flak_pit": BATTERY_RIG, "flak_car": FLAK_CAR_RIG, "quad_car": QUAD_CAR_RIG}
+# The machine-gun nest's twin gun on its pintle post: the yoke's pivot, the trunnions and the muzzles' middle.
+NEST_RIG = {"turret": (0.0, 0.95, 0.0), "gun": (0.0, 1.2, 0.0), "firepoint": (0.0, 1.2, -1.45)}
+NEST_IN, NEST_COURSES = 1.35, 5
+RIGS = {"flak_pit": BATTERY_RIG, "flak_car": FLAK_CAR_RIG, "quad_car": QUAD_CAR_RIG, "mg_nest": NEST_RIG}
 
 # The pit's sandbag ring: its inner radius, the courses and each bag's size; the entrance faces +Z.
 RING_IN, COURSE, BAG_L, BAG_W = 3.05, 0.175, 0.62, 0.42
@@ -110,11 +117,11 @@ def in_gap(a, gap=GAP_DEG):
     return abs(math.degrees(math.atan2(math.sin(a - math.pi / 2), math.cos(a - math.pi / 2)))) < gap
 
 
-def ring(m, rng, courses=COURSES, keep=1.0, gap=GAP_DEG):
+def ring(m, rng, courses=COURSES, keep=1.0, gap=GAP_DEG, inner=RING_IN):
     """The pit's wall: courses of bags one deep, the joints staggered."""
     for c in range(courses):
         for layer in (0,):
-            r = RING_IN + BAG_W * (layer + 0.5)
+            r = inner + BAG_W * (layer + 0.5)
             n = int(2 * math.pi * r / BAG_L)
             for i in range(n):
                 a = 2 * math.pi * (i + 0.5 * (c % 2)) / n
@@ -362,6 +369,120 @@ def flak_battery():
     A.far_plate(md, (-4.0, 4.0, -4.0, 4.0), 0.45)
     box(md.wreck_far, 4.5, 6.2, 0, 0.35, -1.4, 1.4, CH)
     md.wreck_cols += [col_box(-4.0, 4.0, 0, 0.5, -4.0, 4.0), col_box(4.3, 6.4, 0, 0.45, -1.6, 1.6)]
+    return md
+
+
+def nest_yoke():
+    """The twin gun's traverse (turret0): the pintle's head, the yoke's two arms up to the trunnions and the brace
+    behind them."""
+    t = Mesh()
+    ty, py = NEST_RIG["turret"][1], NEST_RIG["gun"][1]
+    A.frustum(t, 0, 0, 0.09, 0.09, ty, ty + 0.08, 8, ST, top=ST)
+    box(t, -0.3, 0.3, ty + 0.06, ty + 0.11, -0.07, 0.07, GO, bottom=True)
+    for s in (-1, 1):
+        box(t, s * 0.3 - 0.03, s * 0.3 + 0.03, ty + 0.06, py + 0.06, -0.08, 0.08, GO)
+    beam(t, (0, ty + 0.11, 0.05), (0, py - 0.15, 0.35), GO, 0.05)
+    return t
+
+
+def nest_guns():
+    """The twin machine guns on their cradle (gun0): two receivers side by side, their water jackets and barrels along -Z,
+    the belt boxes hung outboard, the spade grips at the back, a ring sight between them and a curved shield in front."""
+    g = Mesh()
+    py, mz = NEST_RIG["gun"][1], -NEST_RIG["firepoint"][2]
+    box(g, -0.27, 0.27, py - 0.05, py + 0.03, -0.2, 0.2, GO, bottom=True)
+    for s in (-1, 1):
+        x = s * 0.13
+        box(g, x - 0.06, x + 0.06, py - 0.02, py + 0.13, -0.3, 0.32, GO, bottom=True)
+        tube_z(g, x, py + 0.06, 0.055, 0.055, 0.3, 1.1, GO, n=10, cap=GO)
+        for z in (0.45, 0.8):
+            tube_z(g, x, py + 0.06, 0.06, 0.06, z, z + 0.04, ST, n=10)
+        tube_z(g, x, py + 0.06, 0.018, 0.018, 1.1, mz - 0.08, ST, n=6)
+        tube_z(g, x, py + 0.06, 0.03, 0.028, mz - 0.08, mz, ST, n=8, cap=SH)
+        x0, x1 = sorted((s * 0.2, s * 0.32))
+        box(g, x0, x1, py - 0.15, py + 0.08, -0.15, 0.1, CO)
+        beam(g, (x, py + 0.02, 0.3), (x, py - 0.04, 0.45), ST, 0.03)
+    beam(g, (-0.13, py - 0.04, 0.45), (0.13, py - 0.04, 0.45), ST, 0.03)
+    beam(g, (0, py + 0.13, 0.1), (0, py + 0.32, 0.1), ST, 0.02)
+    sight = Mesh()
+    K.spoked(sight, (0, 0, 0), 0.1, ST, n=12, spokes=4, t=0.012)
+    put(g, sight, None, (0, py + 0.38, 0.1))
+    # The shield elevates with the guns, a slot across its middle for the barrels.
+    for i in range(5):
+        a0, a1 = math.radians(220 + 20 * i), math.radians(240 + 20 * i)
+        for y0, y1 in ((py - 0.4, py - 0.01), (py + 0.13, py + 0.3)) if 0 < i < 4 else ((py - 0.4, py + 0.3),):
+            shield_plate(g, 0.0, a0, a1, 0.55, 0.55, y0, y1, AR, t=0.03)
+    return g
+
+
+def nest_post(m):
+    """The pintle: a steel post up to the yoke on a tripod of timbers spiked to the floor."""
+    ty = NEST_RIG["turret"][1]
+    A.frustum(m, 0, 0, 0.07, 0.06, 0.0, ty, 8, ST, top=ST)
+    for a in range(3):
+        ang = math.radians(90 + 120 * a)
+        beam(m, (0.05 * math.cos(ang), 0.45, 0.05 * math.sin(ang)), (0.75 * math.cos(ang), 0.04, 0.75 * math.sin(ang)), TM, 0.08)
+
+
+def mg_nest():
+    """A machine-gun nest about 3.5 m across: a ring of sandbags chest high, its entrance at the back, a twin water-cooled
+    machine gun behind a shield on a pintle post, belt boxes about the floor. It dies into a breached ring, the gun
+    torn off its post and the boxes burnt."""
+    rng = seeded("mg_nest")
+    md = Model()
+    n = md.near
+    ring(n, rng, courses=NEST_COURSES, inner=NEST_IN, gap=22.0)
+    poly(n, [(NEST_IN * math.cos(2 * math.pi * i / 12), 0.03, NEST_IN * math.sin(2 * math.pi * i / 12)) for i in range(12)], EA, UP)
+    nest_post(n)
+    for i, (x, z, ry) in enumerate(((-0.85, 0.55, 20), (0.8, 0.6, -15), (-0.95, -0.2, 80))):
+        ammo_box(n, (x, 0.03, z), ry + rng.uniform(-6, 6), w=0.42, d=0.2, h=0.22)
+    ammo_box(n, (-0.85, 0.25, 0.55), 35, w=0.42, d=0.2, h=0.22)
+    md.turret = nest_yoke()
+    md.gun = nest_guns()
+
+    f = md.far
+    top = NEST_COURSES * COURSE
+    A.frustum(f, 0, 0, NEST_IN + 1.1 * BAG_W, NEST_IN + 0.9 * BAG_W, 0, top, 8, BU, top=None)
+    A.frustum(f, 0, 0, NEST_IN, NEST_IN + 0.05, 0, top, 8, BU)
+    poly(f, [(NEST_IN * math.cos(2 * math.pi * i / 8), top, NEST_IN * math.sin(2 * math.pi * i / 8)) for i in range(8)], EA, UP)
+    py = NEST_RIG["gun"][1]
+    box(f, -0.5, 0.5, py - 0.4, py + 0.3, -0.6, -0.5, AR)
+    box(f, -0.2, 0.2, py, py + 0.12, -1.45, 0.3, GO)
+
+    seg = 6
+    for i in range(seg):
+        a = 2 * math.pi * (i + 0.5) / seg
+        if in_gap(a, 30):
+            continue
+        r = NEST_IN + BAG_W / 2
+        w = 2 * math.pi * r / seg
+        md.cols.append(col_box(-w / 2, w / 2, 0, top, -BAG_W / 2, BAG_W / 2,
+                               rot(ry=-(math.degrees(a) + 90)), (r * math.cos(a), 0, r * math.sin(a))))
+    md.cols.append(col_box(-0.3, 0.3, 0, NEST_RIG["turret"][1] + 0.1, -0.3, 0.3))
+
+    W = md.wreck
+    A.scorch(W, (-2.0, 2.0, -2.0, 2.0), s=1.3)
+    ring(W, rng, courses=2, keep=0.7, inner=NEST_IN, gap=22.0)
+    for i in range(12):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(2.0, 3.6)
+        bag(W, (r * math.cos(a), 0.0, r * math.sin(a)), rng.uniform(0, 2 * math.pi), rng, sink=0.03)
+    W.faces = [(p, u, CH if rng.uniform() < 0.35 else k) for p, u, k in W.faces]
+    post = Mesh()
+    nest_post(post)
+    put(W, A.charred(post, rng, 0.4), rot(rz=14, rx=-8), (0.1, -0.05, 0.0))
+    put(W, A.lay(A.charred(nest_yoke(), rng, 0.5), rot(rz=-80, ry=40), (0.7, 0, -0.5)))
+    put(W, A.lay(A.charred(nest_guns(), rng, 0.45), rot(ry=115, rz=6), (-0.6, 0, 0.3), sink=0.04))
+    for i in range(3):
+        d = Mesh()
+        ammo_box(d, (0, 0, 0), 0, CH if i % 2 else CO, w=0.42, d=0.2, h=0.22)
+        md.debris.append(moved(d, rot(0, rng.uniform(0, 360), 90 if i % 2 else 0), (rng.uniform(-2.5, 2.5), 0.0, rng.uniform(-2.5, 2.5))))
+    for i in range(2):
+        d = Mesh()
+        bag(d, (0, 0, 0), 0, rng)
+        md.debris.append(moved(d, rot(0, rng.uniform(0, 360), 0), (rng.uniform(-3, 3), 0.0, rng.uniform(-3, 3))))
+    A.far_plate(md, (-1.9, 1.9, -1.9, 1.9), 0.35)
+    md.wreck_cols.append(col_box(-1.9, 1.9, 0, 0.4, -1.9, 1.9))
     return md
 
 
@@ -691,6 +812,7 @@ MODELS = [
     ("dump_drums", dump_drums, "Supply dump: fuel drums", 512, 256),
     ("flak_car", flak_car, "Gun car: flatcar with the big flak gun", 1024, 512),
     ("quad_car", quad_car, "Gun car: armoured wagon with a four-barrel mount", 1024, 512),
+    ("mg_nest", mg_nest, "Machine-gun nest: sandbag ring, twin gun on a pintle", 512, 256),
 ]
 
 

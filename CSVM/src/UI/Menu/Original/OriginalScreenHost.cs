@@ -101,6 +101,10 @@ public interface IOriginalScreenHost
     /// <summary>Re-reads the shared roster off the build store after it changes.</summary>
     void RefreshRosterFromStore();
 
+    /// <summary>Re-reads both rosters after an edit saved plane <paramref name="from"/> as
+    /// <paramref name="to"/>, every seat and the Pilot Plane pick that stood on it moved onto it.</summary>
+    void FollowEditedPlane(string from, string to);
+
     /// <summary>Opens the hangar, wallet-free from Instant Action's Build Custom Plane and over
     /// <paramref name="wallet"/> from the cabin's PLANE CONSTRUCTION.</summary>
     void OpenHangar(IHangarWallet? wallet);

@@ -151,6 +151,50 @@ public static class XrRelaunch
         return args;
     }
 
+    /// <summary>The Windows command line that hands <paramref name="program"/> exactly <paramref name="args"/>.
+    /// An entry holding a space, a tab or a quote, or an empty one, is quoted the way <c>CommandLineToArgvW</c> reads it.</summary>
+    public static string CommandLine(string program, IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var line = new System.Text.StringBuilder();
+        Append(program);
+        foreach (string arg in args)
+        {
+            line.Append(' ');
+            Append(arg);
+        }
+
+        return line.ToString();
+
+        void Append(string arg)
+        {
+            if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+            {
+                line.Append(arg);
+                return;
+            }
+
+            line.Append('"');
+            int slashes = 0;
+            foreach (char c in arg)
+            {
+                if (c == '\\')
+                {
+                    slashes++;
+                    continue;
+                }
+
+                // Backslashes are literal unless a quote follows them, which doubles them and escapes the quote.
+                line.Append('\\', c == '"' ? (slashes * 2) + 1 : slashes);
+                line.Append(c);
+                slashes = 0;
+            }
+
+            line.Append('\\', slashes * 2);
+            line.Append('"');
+        }
+    }
+
     /// <summary><paramref name="commandLine"/>, the process's own argument list as .NET reads it,
     /// without its first entry, the program name.</summary>
     public static IReadOnlyList<string> WithoutProgram(IReadOnlyList<string> commandLine)

@@ -49,6 +49,8 @@ MATS = F.MATS + [
     ("hull_bag", "dirty_concrete", 60.0, (1.0, 1.0, 1.0), (0.62, 0.55, 0.40), 0.85),
     # Scorched metal: a burnt part keeps its plates' grain under the soot, so a wreck still reads as structure.
     ("fit_burnt", "rusty_metal_sheet", 20.0, (1.0, 1.0, 1.0), (0.17, 0.15, 0.14), 0.85),
+    # A gallery's wall: its floors of windows painted on the plate (gallery_skin), as the original's zep_russ_skin2 holds them.
+    ("hull_gallery", "GEN:gallery", 1.0, (1.0, 1.0, 1.0), None, 0.0),
 ]
 CLEAN = ("hull_canvas", "hull_tape")
 M = {name: i for i, (name, *_) in enumerate(MATS)}
@@ -58,6 +60,7 @@ CV, TP, PL, ST, GI, DK, GL = (M[k] for k in ("hull_canvas", "hull_tape", "hull_p
 DE, WH, CA, FS, FP, FG = (M[k] for k in ("hull_deck", "hull_white", "hull_cable", "fit_steel", "fit_plate", "fit_girder"))
 BAG = M["hull_bag"]
 BURNT = M["fit_burnt"]
+GW = M["hull_gallery"]
 
 
 def seeded(stem, name):
@@ -627,7 +630,7 @@ def nacelle_body(at):
 
 # ---- the outrigger turret, after the Pandora's: a railed gangway from an engine's nacelle out to a small platform
 
-OUTRIGGER = 11.5         # the platform's middle out from the nacelle's, so a gun swung inboard clears the engine
+OUTRIGGER_CLEAR = 1.0    # how far outside its engine's propeller disc a turret's line of fire passes, at its deepest inboard
 OUTRIGGER_TURRET = 0.6   # its turret's size, a share of the kit's
 OUTRIGGER_DECK = 2.7     # the platform's radius
 OUTRIGGER_FLOOR = 0.8    # the platform's underside under its deck, where a ball turret hangs
@@ -635,20 +638,24 @@ BRACKET_RAILS = 1.05     # how far short of a bracket gangway's end its rails st
 # A bracket gangway's last stretch about its ball's foot in the turret's frame: half its width, its top and its
 # underside over the axis, and its end out from the foot. The gangway runs 0.4 m over the ball's axis.
 BRACKET_DECK = (1.33, 0.67, 0.42, 1.4)
+NACELLE_SIDE = 3.6       # a gangway's inboard end, at its nacelle's doorway, out from the nacelle's middle per unit of width
 
 
-def outrigger_at(at, side):
-    """The platform's middle, its deck's height, off the nacelle at at."""
-    return V(at) + V((side * OUTRIGGER, 0.0, 0.0))
+def outrigger_out(size, pivot, inboard):
+    """The platform's middle out from its nacelle's middle, on an engine of size: just far enough that guns pivoting pivot
+    further out, firing at most inboard degrees in from dead astern, pass OUTRIGGER_CLEAR outside the propeller's disc
+    in its plane, and no nearer than leaves the platform clear of the nacelle's side."""
+    aft = hub((0.0, 0.0, 0.0), size)[2]
+    return max(disc(size) + OUTRIGGER_CLEAR + aft * math.tan(math.radians(inboard)) - pivot, NACELLE_SIDE * ENGINE_SIZES[size][0] + OUTRIGGER_DECK)
 
 
-def outrigger_walk(m, at, side, w, reach=None):
-    """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side.
-    With reach the gangway runs on to reach out past the platform's middle and no platform stands; its rails stop
-    BRACKET_RAILS short of its end, out of the reach of a ball's guns."""
+def outrigger_walk(m, at, side, w, out, reach=None):
+    """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side,
+    the platform's middle out from the nacelle's (outrigger_out). With reach the gangway runs on to reach out past the
+    platform's middle and no platform stands; its rails stop BRACKET_RAILS short of its end, out of the reach of a ball's guns."""
     x, y, z = at
-    px = x + side * OUTRIGGER
-    a, b = x + side * 3.6 * w, px + side * reach if reach else px - side * (OUTRIGGER_DECK - 0.3)
+    px = x + side * out
+    a, b = x + side * NACELLE_SIDE * w, px + side * reach if reach else px - side * (OUTRIGGER_DECK - 0.3)
     r = b - side * BRACKET_RAILS if reach else b
     lo = lambda t: y - 0.3 - 1.9 * (1.0 - t)
     for q, k, o in (([(a, y, z - 0.8), (b, y, z - 0.8), (b, y, z + 0.8), (a, y, z + 0.8)], DE, UP), ([(a, y - 0.15, z - 0.8), (b, y - 0.15, z - 0.8), (b, y - 0.15, z + 0.8), (a, y - 0.15, z + 0.8)], FS, -UP)):
@@ -697,57 +704,75 @@ def gun_pod(m, H, at, side):
     outrigger(m, H, at, side, ST, GI)
 
 
-# ---- the tail turret's housing: the stern itself, in its canvas, carried on past where its taper would close: it leaves the
-# envelope where the stern is TAIL_EASE wider than the deck, eases into a deck TAIL_R + 0.3 in half-width the turret's seat
-# stands in, and closes aft in a rounded cap that holds any tip the envelope draws
+# ---- the tail turret, hung as an outrigger's: a railed gangway aft along the axis from a doorway in a plated housing on the
+# stern cone, out past the stern's point to a platform, or to a ball's bracket, as near as keeps its guns off the fins
 
-TAIL_R = 3.4
-TAIL_SEAT = 2.4    # the turret's foot over the hull's axis, so the deck lies level with the housing's half-width
-TAIL_EASE = 1.5
-TAIL_CLEAR = 1.0   # the seat's plinth stands this far aft of the fins' trailing edge at their root
-TAIL_KEEL = 0.8    # the housing's depth under the axis where its cap begins, a share of its half-width
+TAIL_DECK = 0.4    # the gangway's deck over the hull's axis, so a ball's socket stands on the axis (BRACKET_DECK)
+TAIL_DOOR = 2.3    # the housing's top over the deck; the doorway stands where the cone falls inside it
+TAIL_CLEAR = 1.0   # how far the guns' sweep and the turret's body keep off the fins and their rudders
+TAIL_SCAN = (0.25, 200.0)   # tail_platform's step aft past the stern's point and how far it looks before refusing
 
 
-def tail_body(H, fins_end):
-    """The housing's (body, z of the turret's axis), fins_end the fins' trailing edge at their root. The housing's first
-    ring is the envelope's own, a hair proud of it, and each ring after holds the envelope inside it, so the stern runs
-    on without a step; it eases into the deck over the length the stern's own slope would take to fall TAIL_EASE twice,
-    or on to where the seat's plinth clears the fins, where that is further aft."""
-    R, r = max(H.RX, H.RY), TAIL_R + 0.3
-    c = TAIL_SEAT + TURRET_AT - DECK_SHOW
-    lo, hi = 0.0, H.L
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if R * H.prof(mid) > r + TAIL_EASE else (lo, mid)
-    za = lo
-    slope = max(R * (H.prof(za - 0.5) - H.prof(za + 0.5)), 0.05)
-    zt = max(za + 2 * TAIL_EASE / slope, fins_end + TAIL_CLEAR) + DECK_SEAT[0]
-    zd = zt - DECK_SEAT[0]
-    stations = []
-    for t in np.linspace(0.0, 1.0, 5):
-        z, e = za + (zd - za) * t, (1 - t) ** 2
-        x, y = 1.01 * H.RX * H.prof(z), 1.01 * H.RY * H.prof(z)
-        x0, y0 = 1.01 * H.RX * H.prof(za), 1.01 * H.RY * H.prof(za)
-        stations.append((z, max(r + (x0 - r) * e, x), max(c + (y0 - c) * e, y), 2.0 + 4.0 * t, max(r + (y0 - r) * e, y)))
-    ze = zt + DECK_SEAT[0]
-    a = max(0.8 * r, (H.L + 5.5 - ze) / math.sin(math.radians(80.0)) if H.prof(H.L) > 0 else 0.0)
-    # Under the deck the keel goes on rising to the cap, as the stern's taper would.
-    for phi in (0.0, 25.0, 50.0, 70.0, 85.0):
-        s = math.cos(math.radians(phi))
-        stations.append((ze + a * math.sin(math.radians(phi)), r * s, c * s, 6.0 - 4.0 * phi / 90.0, TAIL_KEEL * r * s))
-    return Body(0.0, 0.0, stations, n=2 * H.sides), zt
+def tail_door(H):
+    """Where the tail turret's doorway stands on the stern cone: (its z, its housing's forward end, buried in the cone)."""
+    top = TAIL_DECK + TAIL_DOOR
+    zs = np.arange(0.5 * H.L, H.L, TAIL_SCAN[0])
+    skin = [H.RY * H.prof(z) for z in zs]
+    door = next((z for z, r in zip(zs, skin) if r < top), H.L)
+    # The housing reaches forward until it is buried 1 m in the cone, or 2 m where the cone is never that deep over it.
+    back = max((z for z, r in zip(zs, skin) if r > top + 1.0 and z < door), default=door - 2.0)
+    return float(door), float(back)
 
 
-def tail_housing(m, H, housing):
-    """The tail turret's housing, as tail_body gives it, into m, with the hairline between the envelope and its first
-    ring closed so no sky shows through it."""
-    body, _ = housing
-    body.mesh(m, CV, ends=(None, 0.0))
-    z = body.stations[0][0]
-    inner, outer = [H.hull(2 * math.pi * i / body.n, z) for i in range(body.n)], body.ring(*body.stations[0])
-    for i in range(body.n):
-        j = (i + 1) % body.n
-        poly(m, [inner[i], inner[j], outer[j], outer[i]], CV, (0, 0, -1))
+def surface_points(m, step):
+    """Points over every face of m, no two neighbours further than step apart."""
+    out = []
+    for pts, _, _ in m.faces:
+        a = V(pts[0])
+        for b, c in zip(pts[1:-1], pts[2:]):
+            b, c = V(b), V(c)
+            n = max(1, int(math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / step)))
+            i, j = np.array([(i, j) for i in range(n + 1) for j in range(n + 1 - i)]).T / n
+            out.append(a + np.outer(i, b - a) + np.outer(j, c - a))
+    return np.concatenate(out)
+
+
+def tail_platform(H, fins, pivot, reach, body, cone):
+    """The tail platform's middle z: the nearest a platform's radius past the stern's point where guns pivoting at pivot
+    off the platform's middle, reaching reach round it within cone degrees of dead astern, and the turret's body, body
+    round it, keep TAIL_CLEAR off every face of the fins."""
+    pts = surface_points(fins, 0.5)
+    # A fin point further ahead than the nearest station's reach can foul no station.
+    pts = pts[pts[:, 2] > H.L + OUTRIGGER_DECK + pivot[2] - max(reach, body) - TAIL_CLEAR]
+    for zp in np.arange(H.L + OUTRIGGER_DECK, H.L + TAIL_SCAN[1], TAIL_SCAN[0]):
+        d = pts - (V(pivot) + V((0.0, 0.0, zp)))
+        dist = np.linalg.norm(d, axis=1)
+        ang = np.degrees(np.arccos(np.clip(d[:, 2] / np.maximum(dist, 1e-9), -1.0, 1.0)))
+        if not np.any((dist < body + TAIL_CLEAR) | ((ang <= cone) & (dist < reach + TAIL_CLEAR))):
+            return float(zp)
+    raise SystemExit("zeppelin_kit.tail_platform: no station within %g m of the stern keeps the tail turret's guns off the fins" % TAIL_SCAN[1])
+
+
+def tail_walk(m, door, back, zp, reach=None):
+    """The tail turret's gangway into m, an outrigger's (outrigger_walk) turned to run aft along the axis from the doorway
+    at door, in a plated housing reaching forward to back, to the platform's middle at zp, or with reach on to a bracket."""
+    walk = Mesh()
+    outrigger_walk(walk, (0.0, TAIL_DECK, 0.0), 1, 0.0, zp - door, reach)
+    K.put(m, walk, rot(ry=-90.0), (0.0, 0.0, door))
+    box(m, -1.0, 1.0, TAIL_DECK - 0.3, TAIL_DECK + TAIL_DOOR, back, door, PL, bottom=True)
+
+
+def tail_collision(door, zp, reach=None):
+    """The tail gangway's hull, as an outrigger's: its deck from the doorway to the platform's edge or the bracket's end."""
+    return K.col_box(-1.0, 1.0, TAIL_DECK - 0.8, TAIL_DECK, door, zp + (reach if reach else OUTRIGGER_DECK))
+
+
+BLADE = (0.55, 7.4)   # a propeller blade's half-width and its tip out from the hub, as drawn
+
+
+def disc(size="large"):
+    """The radius of an engine of size's propeller disc, out to its blades' outer corners."""
+    return math.hypot(*BLADE) * ENGINE_SIZES[size][2]
 
 
 def propeller(at, size="large"):
@@ -757,7 +782,7 @@ def propeller(at, size="large"):
     tube(m, x, y, zh, zh + 1.8, 1.4, 0.2, FS, 8, cap0=FS, cap1=FS)
     for i in range(3):
         b = Mesh()
-        box(b, -0.55, 0.55, 0.9, 7.4, -0.12, 0.12, FS, top=True, bottom=True)
+        box(b, -BLADE[0], BLADE[0], 0.9, BLADE[1], -0.12, 0.12, FS, top=True, bottom=True)
         put(m, b, rot(rz=120.0 * i) @ rot(ry=18.0), (x, y, zh + 0.6))
     _, l, r = ENGINE_SIZES[size]
     drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))  # the hub as drawn, before its size
@@ -1102,7 +1127,7 @@ def part_id(design, size):
 
 
 def design_of(t, base):
-    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's ball on base."""
+    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's or a tail's ball on base."""
     if "part" in t:
         return t["part"]
     if t["kind"] == "flak":
@@ -1110,7 +1135,7 @@ def design_of(t, base):
     gun = "gun%d" % t.get("barrels", 1)
     if t.get("mount") != "ball":
         return gun + "_top"
-    return gun + "_ball" + ("_" + base if t["place"] == "outrigger" else "")
+    return gun + "_ball" + ("_" + base if t["place"] in ("outrigger", "tail") else "")
 
 
 def socket_base(m, kind):
@@ -1335,6 +1360,18 @@ SIDE_INSET = 2.5
 SIDE_HEAD = 1.2
 SIDE_JIB = (4.6, 2.5, 1.6, 0.7)
 SIDE_REEL = (1.0, 0.02)
+
+
+SIDE_SPAN = 13.0   # the Balmoral's half-span, the widest airframe a player flies, its flares left out (zeppelin-classes.md, Evidence)
+SIDE_CLEAR = 2.0   # how far a hung plane's wingtip keeps off the car's wall and every part out on its flank
+
+
+def side_out(gx, parts, y, z):
+    """A side hook's distance out from the middle, for a plane hung at height y and station z: its inboard wingtip keeps
+    SIDE_CLEAR off the car's wall at gx and off each part (x out, height, z, reach) within SIDE_SPAN of its height from
+    SIDE_SPAN ahead of the hook aft, where the plane flies in."""
+    near = [x + r for x, py, pz, r in parts if abs(py - y) < SIDE_SPAN + r and pz + r > z - SIDE_SPAN]
+    return max([gx] + near) + SIDE_SPAN + SIDE_CLEAR
 
 
 def side_doorway(hook, gx, gy1):
@@ -1651,7 +1688,20 @@ def open_doors(o, side):
 
 GALLERY = ((0.93, 0.0), (0.93, 0.2), (1.0, 0.47), (0.73, 0.81), (0.42, 0.94), (0.27, 1.0), (0.0, 1.0))
 GALLERY_STEP = 6.0     # the body's ring spacing along its full section, metres
-PANE = (3.0, 1.2)      # the deck windows' spacing along the wall and their half-width
+GALLERY_HEAD = 0.5     # how far the wall's head stands up into the envelope, out of sight
+# The original's windows in metres, set from its skins zep_russ_skin2 and zep_russ_skin3
+# (docs/formats/zeppelin-classes.md, "Evidence & limits").
+WINDOW = (1.5, 2.39)       # a gallery pane's width and its pitch along the wall
+WINDOW_ROW = (1.83, 0.75)  # the gallery's rows of glass: their pitch up the wall and the glass's height
+GALLERY_FLOORS = 4         # the floors of glass a gallery wall holds, as the Workers' Voyage's skin does; plate above
+GALLERY_SILL = 0.6         # the steel sill along a gallery wall's foot, the first floor's frame standing on it
+GALLERY_SKIN = 24.0        # metres up the wall gallery_skin paints, more than any gallery wall stands
+BRIDGE = (2.2, 1.0)        # the bow glass's rows: their pitch and the glass's height
+BRIDGE_ROWS = 2            # how many rows of glass the bow skin holds over the bridge's band
+BRIDGE_PANE = (2.5, 2.8)   # a bridge pane's width and its pitch across a face: the bow skin's pane, a frame either side
+# A floor band's height and how far it stands proud: the pirate gondola's floors step 0.5 m apart, here as a band
+# two frames tall, so a wall of windows reads as storeys.
+LEDGE = (0.3, 0.5)
 # Each end as (its length, a share of the gallery's, and (share of that length from the end, width share, depth share)
 # stations). The bow is measured off the original and closes to an edge under the envelope. The stern keeps the original's
 # curve from the full section and carries it on until it too closes to an edge under the envelope, where the original ends in
@@ -1677,17 +1727,16 @@ def gallery_ring(H, x, y1, h, z, fw=1.0, fd=1.0):
     for xs, d in GALLERY + tuple((-xs, d) for xs, d in GALLERY[-2::-1]):
         px = xs * x * fw
         depth = d * h if d <= wd else (wd + (d - wd) * (fd - wd) / (1.0 - wd)) * h
-        pts.append(V((px, H.under(px, z) + 0.5 if d == 0 else y1 - depth, z)))
+        pts.append(V((px, H.under(px, z) + GALLERY_HEAD if d == 0 else y1 - depth, z)))
     return pts
 
 
 def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
     """A gallery x either side of the middle, from its floor y0 to its top y1 and from z0 to z1, into m. decks are (z0, z1)
-    stretches whose wall carries two rows of windows; where one holds the bow, the bow's wall is glazed as its bridge.
+    stretches whose wall wears its floors of windows painted; where one holds the bow, the bow's wall is its bridge.
     doors are (z0, z1) stretches of the full section whose floor is left open; returns each one's hull_door leaves."""
     h = y1 - y0
     bow, stern = GALLERY_BOW[0] * (z1 - z0), GALLERY_STERN[0] * (z1 - z0)
-    wall = GALLERY[0][0] * x
 
     def form(z):
         """The section's (width, depth) shares at z, 1 between the ends."""
@@ -1718,29 +1767,38 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
             if i in shut and any(d0 <= zm <= d1 for d0, d1 in doors):
                 continue
             q = [a[i], a[i + 1], b[i + 1], b[i]]
-            k = (GL if bridge else PL) if i in (0, n - 2) and on_deck(zm) else GL if chin and i in GALLERY_CHIN[0] else CV
+            plated = i in (0, n - 2) and on_deck(zm)
+            k = PL if plated or chin and i in GALLERY_CHIN[0] else CV
             mx, my = (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2
-            poly(m, q, k, V((mx - centre[0], my - cy, dz)))
+            out = V((mx - centre[0], my - cy, dz))
+            foot, top = (1, 0) if i == 0 else (i, i + 1)
+            if plated:
+                # The deck's floors are painted on its wall, counted up from its foot, and carry on round the bow's and
+                # the stern's taper, where each face fits its own panes.
+                tall = min(np.linalg.norm(a[top] - a[foot]), np.linalg.norm(b[top] - b[foot])) - GALLERY_HEAD
+                straight = form(zm)[0] >= 0.98 and not bridge
+                anchor = V((0.0, 0.0, next(d0 for d0, d1 in decks if d0 <= zm <= d1))) if straight else None
+                floors = len(gallery_floors(tall))
+                if floors and gallery_wall(m, q, out, a[foot], floors, ((a[foot] + a[top]) / 2, (b[foot] + b[top]) / 2), anchor):
+                    continue
+            poly(m, q, k, out)
+            if chin and i in GALLERY_CHIN[0]:
+                # One row of the bow skin's glass on each face of the chin.
+                glass_rows(m, a[i], a[i + 1], b[i], b[i + 1], out, bridge_shares(np.linalg.norm(a[i + 1] - a[i]), 1), BRIDGE_PANE)
         if bridge and za > z0:
-            # The bridge's mullions, one at each ring across the glazed bow, and across the chin where it is glazed.
+            # The bridge's mullions, one at each ring across the bow's wall.
             for i in (0, n - 1):
                 beam(m, a[1 if i == 0 else n - 2], a[i], ST, 0.3)
-            if chin or (GALLERY_CHIN[1][0] < (za - z0) / bow < GALLERY_CHIN[1][1]):
-                for i in GALLERY_CHIN[0]:
-                    beam(m, a[i], a[i + 1], ST, 0.25)
-            if chin:
-                for i in sorted({e for i in GALLERY_CHIN[0] for e in (i, i + 1)}):
-                    beam(m, a[i], b[i], ST, 0.2)
     # Each end face starts at the keel: a face is wound by its first corner, and the wall's foot is a reflex one.
     k = n // 2
     poly(m, rings[0][k:] + rings[0][:k], CV, (0, 0, -1))
     poly(m, rings[-1][k:] + rings[-1][:k], CV, (0, 0, 1))
     # Frames across the body under the wall and a stringer along each chamfer, in the canvas a tone darker, so a new
     # hull's one colour still shows its girders and the eye can judge its distance.
-    # They run on round the ends, each following the skin as it narrows, but not across the bridge's glass.
+    # They run on round the ends, each following the skin as it narrows, but not across the chin's glass.
     pitch, rw, proud = GALLERY_RIB
     lo, hi = 1, n - 2
-    glazed = lambda z: z < z0 + bow and on_deck(z)
+    glazed = lambda z: on_deck(z) and GALLERY_CHIN[1][0] < (z - z0) / bow < GALLERY_CHIN[1][1]
     mid_of = lambda z: V((centre[0], y1 - 0.4 * h * form(z)[1], 0.0))
     first = z0 + bow + pitch / 2 - pitch * math.ceil(bow / pitch)
     for z in np.arange(first, z1 - 1.0, pitch):
@@ -1768,20 +1826,6 @@ def gallery(m, H, x, y0, y1, z0, z1, decks, doors=()):
                 o = o / np.linalg.norm(o)
                 side = np.cross(o, V((0, 0, 1))) * rw
                 poly(m, [pa + o * proud - side, pb + o * proud - side, pb + o * proud + side, pa + o * proud + side], TP, o)
-    yb = y1 - GALLERY[1][1] * h
-    for d0, d1 in decks:
-        for s in (-1, 1):
-            # The sill under the windows is painted on the straight wall, not built, so nothing runs past the ends.
-            a, b = max(d0, z0 + bow), min(d1, z1 - stern)
-            if a < b:
-                K.face_on(m, (s * wall, yb, (a + b) / 2), (s, 0, 0), -(b - a) / 2, (b - a) / 2, 0.0, 0.6, ST, lift=0.02)
-            for z in np.arange(d0 + PANE[0] / 2, d1, PANE[0]):
-                if form(z)[0] < 0.98:
-                    continue
-                top = H.under(wall, z) - 1.0
-                for v0, v1 in ((1.0, 2.8), (4.0, min(8.0, top - yb))):
-                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1] - 0.2, PANE[1] + 0.2, v0 - 0.2, v1 + 0.2, ST, lift=0.02)
-                    K.face_on(m, (s * wall, yb, z), (s, 0, 0), -PANE[1], PANE[1], v0, v1, GL, lift=0.04)
     return [hull_door(ring, d0, d1, GALLERY_FLOOR, centre) for d0, d1 in doors]
 
 
@@ -1907,11 +1951,12 @@ def wall_door(m, x, flank, door):
 
 CAR_BAND = (0.5, 0.8)   # the window band's foot and head, shares of the car's height over its floor
 CAR_FRAME = 0.15        # the steel frame showing round a pane
+CAR_RAIL = 0.6          # the rail along a car's walls at its floor, how high it stands
 
 
 def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
     """Panes round the forward taper taper_box draws from za to the end at z0, drawn in to f: along both slanted walls
-    and across the end, each on a steel frame, the band following the taper as it narrows."""
+    and across the end, in rows on a steel frame, the band following the taper as it narrows."""
     h, cy = y1 - y0, (y0 + y1) / 2
 
     def at(s, t, v):
@@ -1925,10 +1970,8 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
         slant = np.linalg.norm(at(s, 1, 0.65) - at(s, 0, 0.65))
         count = max(1, int(round(slant / pane)))
         for i in range(count):
-            t0, t1 = (i + 0.08) / count, (i + 0.92) / count
-            dt, dv = CAR_FRAME / slant, CAR_FRAME / h
-            for (a, b, c, d), k, lift in (((t0 - dt, t1 + dt, v0 - dv, v1 + dv), ST, 0.02), ((t0, t1, v0, v1), GL, 0.04)):
-                poly(m, [at(s, a, c) + n * lift, at(s, b, c) + n * lift, at(s, b, d) + n * lift, at(s, a, d) + n * lift], k, n)
+            a0, a1, b0, b1 = at(s, i / count, v0), at(s, i / count, v1), at(s, (i + 1) / count, v0), at(s, (i + 1) / count, v1)
+            glass_rows(m, a0, a1, b0, b1, n, bridge_shares(np.linalg.norm(a1 - a0), BRIDGE_ROWS), WINDOW)
     # Across the end: the band at the end's own height, split into panes by the frame.
     half = x * f[0]
     count = max(1, int(round(2 * half / pane)))
@@ -1936,7 +1979,120 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
     K.face_on(m, (0.0, yb, z0), (0, 0, -1), -half + 0.05, half - 0.05, -CAR_FRAME, yt - yb + CAR_FRAME, ST, lift=0.02)
     for i in range(count):
         u0, u1 = -half + 2 * half * (i + 0.08) / count, -half + 2 * half * (i + 0.92) / count
-        K.face_on(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb, GL, lift=0.04)
+        window_rows(m, (0.0, yb, z0), (0, 0, -1), max(u0, -half + CAR_FRAME), min(u1, half - CAR_FRAME), 0.0, yt - yb)
+
+
+def window_rows(m, c, out, u0, u1, v0, v1):
+    """Floors of panes on a wall face about c (as face_on) over u0 to u1 and v0 to v1: bridge_rows' rows up it and
+    WINDOW's panes across it, each in its frame, with a floor band between floors."""
+    rows = [(v0 + g0, v0 + g1) for g0, g1 in bridge_rows(v1 - v0, BRIDGE_ROWS)]
+    u = K.frame_of(out)[0]
+    for p0, p1 in panes(u1 - u0, WINDOW):
+        car_windows(m, V(c) + u * (u0 + (p0 + p1) / 2), out, -(p1 - p0) / 2, (p1 - p0) / 2, rows)
+    for lo, hi in ledges(rows):
+        K.obox(m, c, out, u0, u1, lo, hi, 0, LEDGE[1], ST)
+
+
+def car_windows(m, c, out, u0, u1, rows):
+    """A column of panes on a flat wall about c (as face_on), u0 to u1 across, one at each of rows ((glass foot, glass
+    head) up the wall), each in a steel frame CAR_FRAME round it."""
+    for g0, g1 in rows:
+        K.face_on(m, c, out, u0 - CAR_FRAME, u1 + CAR_FRAME, g0 - CAR_FRAME, g1 + CAR_FRAME, ST, lift=0.02)
+        K.face_on(m, c, out, u0, u1, g0, g1, GL, lift=0.04)
+
+
+def car_floors(h):
+    """A car's floors of windows up its flat wall h tall, as (glass foot, glass head) over its floor, the top one first:
+    the band's row (bridge_rows) and under it as many more at BRIDGE's pitch as keep a floor band over the rail."""
+    v0, v1 = CAR_BAND[0] * h, CAR_BAND[1] * h
+    rows = [(v0 + g0, v0 + g1) for g0, g1 in bridge_rows(v1 - v0, 1)]
+    while rows[-1][0] - BRIDGE[0] - CAR_FRAME > CAR_RAIL + LEDGE[0]:
+        rows.append(tuple(g - BRIDGE[0] for g in rows[-1]))
+    return rows
+
+
+def gallery_floors(tall):
+    """Up a gallery's wall tall metres over its foot, its floors at WINDOW_ROW's pitch, as (glass foot, glass head):
+    the first framed on the sill, at most GALLERY_FLOORS of them and none nearer than 1 m to the head. Each counts from
+    the foot, which stands at one height on every ring, so the rows run level along a wall whose head follows the envelope."""
+    row, glass = WINDOW_ROW
+    return [(v, v + glass) for v in np.arange(GALLERY_SILL + CAR_FRAME, tall - 1.0 - glass, row)][:GALLERY_FLOORS]
+
+
+def gallery_skin(plate, steel, glass):
+    """hull_gallery's picture, linear, row 0 at the bottom: one WINDOW pitch across and GALLERY_SKIN metres up, once
+    for each count of floors from one to GALLERY_FLOORS, stacked from the bottom. Each holds that many of
+    gallery_floors' rows over the GALLERY_SILL, a pane in a CAR_FRAME steel frame centred across, and a LEDGE band
+    between two floors, on plain plate."""
+    (w, pitch), tall = WINDOW, GALLERY_SKIN
+    density = 40  # texels a metre: a frame 6 across, finer than the near atlas samples it
+    cols, lines = int(round(pitch * density)), int(round(tall * density))
+    across = np.abs((np.arange(cols) + 0.5) / cols - 0.5) * pitch
+    v = (np.arange(lines) + 0.5) / lines * tall
+    out = []
+    for count in range(1, GALLERY_FLOORS + 1):
+        rows = gallery_floors(tall)[:count]
+        img = np.ones((lines, cols, 3)) * plate
+        img[v <= GALLERY_SILL] = steel
+        for lo, hi in ledges(rows):
+            img[(v >= lo) & (v <= hi)] = steel
+        for g0, g1 in rows:
+            for half, (f0, f1), k in ((w / 2 + CAR_FRAME, (g0 - CAR_FRAME, g1 + CAR_FRAME), steel), (w / 2, (g0, g1), glass)):
+                img[np.ix_((v >= f0) & (v <= f1), across <= half)] = k
+        out.append(img)
+    return np.concatenate(out)
+
+
+def gallery_wall(m, q, out, foot, floors, edges, anchor=None):
+    """Face q of a gallery's wall in hull_gallery, facing out, with floors of its windows painted counted up from foot.
+    Along a deck's straight wall the panes keep WINDOW's pitch from anchor, the deck's start; round the bow each face
+    takes as many as panes fits between its two edges' middles. False, drawing nothing, where none fits."""
+    pts = [V(p) for p in q]
+    n = sum(np.cross(pts[j], pts[(j + 1) % 4]) for j in range(4))
+    n = n / np.linalg.norm(n) * (1 if np.dot(n, out) > 0 else -1)
+    u = np.cross(UP, n)
+    u = u / np.linalg.norm(u)
+    w = np.cross(n, u)
+    if anchor is None:
+        e0, e1 = sorted(float(np.dot(e, u)) for e in edges)
+        cols = panes(e1 - e0, WINDOW)
+        if not cols:
+            return False
+        ref, slot = e0, (e1 - e0) / len(cols)
+    else:
+        ref, slot = float(np.dot(anchor, u)), WINDOW[1]
+    # v picks the skin's stack with this face's count of floors, so none is cut by the envelope above it.
+    uvs = [((np.dot(p, u) - ref) / slot, (floors - 1 + np.dot(p - foot, w) / GALLERY_SKIN) / GALLERY_FLOORS) for p in pts]
+    m.face(pts, uvs, GW, n)
+    return True
+
+
+def ledges(rows, metre=1.0):
+    """The floor bands between rows of glass ((foot, head), in either order up a face, in units of metre metres): (foot,
+    head) of each, LEDGE[0] tall, midway between one row's frame and the next's."""
+    rows, half = sorted(rows), LEDGE[0] / 2 / metre
+    return [((h0 + l0) / 2 - half, (h0 + l0) / 2 + half) for (_, h0), (l0, _) in zip(rows, rows[1:])]
+
+
+def ledge(m, p0, p1, q0, q1, n):
+    """A floor band standing LEDGE[1] proud of a face, facing n: its front over the strip from p0 p1 (its foot) to q0 q1
+    (its head), and its top and underside back to the face."""
+    o, up = n * LEDGE[1], (q0 + q1) / 2 - (p0 + p1) / 2
+    poly(m, [p0 + o, p1 + o, q1 + o, q0 + o], ST, n)
+    poly(m, [q0, q1, q1 + o, q0 + o], ST, up)
+    poly(m, [p0, p1, p1 + o, p0 + o], ST, -up)
+
+
+def panes(width, pane):
+    """Across a face width metres, each pane's (start, end) of pane's (width, pitch): one to a slot of about the pitch,
+    centred, and never closer than two frames to the next; none where a slot is too narrow for one."""
+    w, pitch = pane
+    cols = max(1, int(round(width / pitch)))
+    slot = width / cols
+    g = min(w, slot - 2 * CAR_FRAME)
+    if g < 0.3:
+        return []
+    return [((c + 0.5) * slot - g / 2, (c + 0.5) * slot + g / 2) for c in range(cols)]
 
 
 # A front car's nose glazed after the Macon's control car: its panes' foot over the floor as a share of the car's height,
@@ -1944,16 +2100,62 @@ def taper_windows(m, x, y0, y1, za, z0, f, pane=2.2):
 MACON = (0.1, 0.6)
 
 
-def glazing(m, P, n, ta, tb, va, vb, cols, rows):
-    """Panes in a cols by rows grid over the face P(t, v) from (ta, va) to (tb, vb), facing n, on one steel backing whose
-    strips between them are the mullions and the rails."""
+def glazing(m, P, n, ta, tb, va, vb, cols, count=BRIDGE_ROWS):
+    """Panes in cols columns over the face P(t, v) from (ta, va) to (tb, vb), facing n: at most count rows of BRIDGE's
+    glass at its pitch, centred up the face, each row on a steel backing whose strips between the panes are mullions,
+    and a floor band between rows."""
     q = lambda t, v, lift: P(t, v) + n * lift
-    poly(m, [q(ta, va, 0.02), q(tb, va, 0.02), q(tb, vb, 0.02), q(ta, vb, 0.02)], ST, n)
-    for c in range(cols):
-        for r in range(rows):
+    tall = np.linalg.norm(P((ta + tb) / 2, vb) - P((ta + tb) / 2, va))
+    rows = bridge_rows(tall, count)
+    share = lambda d: va + (vb - va) * d / tall
+    for g0, g1 in rows:
+        f0, f1, v0, v1 = (share(d) for d in (max(0.0, g0 - CAR_FRAME), min(tall, g1 + CAR_FRAME), g0, g1))
+        poly(m, [q(ta, f0, 0.02), q(tb, f0, 0.02), q(tb, f1, 0.02), q(ta, f1, 0.02)], ST, n)
+        for c in range(cols):
             t0, t1 = ta + (tb - ta) * (c + 0.07) / cols, ta + (tb - ta) * (c + 0.93) / cols
-            v0, v1 = va + (vb - va) * (r + 0.08) / rows, va + (vb - va) * (r + 0.92) / rows
             poly(m, [q(t0, v0, 0.04), q(t1, v0, 0.04), q(t1, v1, 0.04), q(t0, v1, 0.04)], GL, n)
+    for lo, hi in ledges(rows):
+        ledge(m, q(ta, share(lo), 0), q(tb, share(lo), 0), q(ta, share(hi), 0), q(tb, share(hi), 0), n)
+
+
+def bridge_rows(tall, count):
+    """Up a face tall metres, at most count rows of BRIDGE's glass at its pitch, centred: (glass foot, glass head) in
+    metres up it."""
+    pitch, glass = BRIDGE
+    rows = max(1, min(count, int(tall // pitch)))
+    step = min(pitch, tall / rows)
+    glass, foot = min(glass, 0.6 * step), (tall - rows * step) / 2
+    return [(foot + (r + 0.5) * step - glass / 2, foot + (r + 0.5) * step + glass / 2) for r in range(rows)]
+
+
+def bridge_shares(tall, count):
+    """bridge_rows as shares of the face's height, so a row keeps its place up a face whose edges differ in length."""
+    return [(g0 / tall, g1 / tall) for g0, g1 in bridge_rows(tall, count)]
+
+
+def glass_rows(m, a0, a1, b0, b1, hint, rows, pane):
+    """Rows of glass across a face whose edges a0 to a1 and b0 to b1 run up it, facing hint: each row ((foot, head) as
+    shares of each edge) a steel frame laid over the face's own plate holding pane's panes across it, with a floor band
+    between rows."""
+    a0, a1, b0, b1 = (V(p) for p in (a0, a1, b0, b1))
+    n = np.cross(a1 - a0, b0 - a0)
+    n = n / np.linalg.norm(n) * (1 if np.dot(n, hint) > 0 else -1)
+    la, lb = np.linalg.norm(a1 - a0), np.linalg.norm(b1 - b0)
+
+    def at(d, t, lift):
+        pa, pb = a0 + (a1 - a0) * d, b0 + (b1 - b0) * d
+        return pa + (pb - pa) * t + n * lift
+
+    # The share of an edge a metre takes on average, a row's unit.
+    unit = 2.0 / (la + lb)
+    width = np.linalg.norm(at(0.5, 1, 0) - at(0.5, 0, 0))
+    frame = CAR_FRAME * unit
+    for g0, g1 in rows:
+        for (d0, d1), spans, k, lift in (((g0 - frame, g1 + frame), [(0.0, width)], ST, 0.03), ((g0, g1), panes(width, pane), GL, 0.06)):
+            for t0, t1 in spans:
+                poly(m, [at(d0, t0 / width, lift), at(d0, t1 / width, lift), at(d1, t1 / width, lift), at(d1, t0 / width, lift)], k, n)
+    for lo, hi in ledges(rows, 1.0 / unit):
+        ledge(m, at(lo, 0, 0), at(lo, 1, 0), at(hi, 0, 0), at(hi, 1, 0), n)
 
 
 def macon_nose(m, x, y0, y1, za, z0, f, pane=2.2):
@@ -1965,19 +2167,19 @@ def macon_nose(m, x, y0, y1, za, z0, f, pane=2.2):
     def at(s, t, v):
         return V((s * x * (1 + (f[0] - 1) * t), cy + (y0 + v * h - cy) * (1 + (f[1] - 1) * t), za + (z0 - za) * t))
 
-    va, vb, rows = MACON[0], CAR_BAND[1], 2
+    va, vb = MACON[0], CAR_BAND[1]
     for s in (-1, 1):
         n = np.cross(at(s, 1, 0) - at(s, 0, 0), at(s, 0, 1) - at(s, 0, 0))
         n = n / np.linalg.norm(n) * (1 if n[0] * s > 0 else -1)
         cols = max(1, int(round(np.linalg.norm(at(s, 1, 0.5) - at(s, 0, 0.5)) / pane)))
-        glazing(m, lambda t, v, s=s: at(s, t, v), n, 0.02, 0.98, va, vb, cols, rows)
+        glazing(m, lambda t, v, s=s: at(s, t, v), n, 0.02, 0.98, va, vb, cols)
     half = x * f[0]
     end = lambda u, v: V((u * half, at(1, 1, v)[1], z0))
-    glazing(m, end, V((0.0, 0.0, -1.0)), -0.97, 0.97, va, vb, max(1, int(round(2 * half / pane))), rows)
+    glazing(m, end, V((0.0, 0.0, -1.0)), -0.97, 0.97, va, vb, max(1, int(round(2 * half / pane))))
     under = lambda u, t: V((u * at(1, t, 0)[0], at(1, t, 0)[1], at(1, t, 0)[2]))
     n = np.cross(under(1, 1) - under(-1, 1), under(0, 1) - under(0, 0))
     n = n / np.linalg.norm(n) * (1 if n[1] < 0 else -1)
-    glazing(m, under, n, -0.9, 0.9, 1.0 - MACON[1], 0.97, max(1, int(round(2 * x * (1 + f[0]) / 2 / pane))), 2)
+    glazing(m, under, n, -0.9, 0.9, 1.0 - MACON[1], 0.97, max(1, int(round(2 * x * (1 + f[0]) / 2 / pane))), 1)
 
 
 # A streamlined car's section: flat on top, its walls straight down to a knuckle KNUCKLE of its depth under the top, and
@@ -2036,15 +2238,10 @@ def streamlined_ends(m, x, y0, y1, z0, za, zb, z1, roof, chin=False):
                 mid = sum(q) / 4
                 yc = (a[0][1] + a[n // 2][1]) / 2
                 lit = glazed and (i in band or (i in keel and r0 <= r < r1))
-                poly(m, q, GL if lit else PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
+                poly(m, q, PL, V((mid[0], mid[1] - yc, 0.5 * dz)))
+                if lit:
+                    glass_rows(m, a[i], a[j], b[i], b[j], V((mid[0], mid[1] - yc, 0.5 * dz)), bridge_shares(np.linalg.norm(a[j] - a[i]), BRIDGE_ROWS if i in band else 1), BRIDGE_PANE)
         poly(m, rings[-1], PL, (0, 0, dz))
-    # The glazing's frame: a rail at each of its rings and a mullion along each of its faces' edges.
-    for r in range(r0, r1 + 1) if chin else ():
-        for i in keel:
-            beam(m, nose[r][i], nose[r][i + 1], ST, 0.12)
-    for i in sorted({e for i in keel for e in (i, i + 1)}):
-        for a, b in zip(nose[r0:r1], nose[r0 + 1:r1 + 1]):
-            beam(m, a[i], b[i], ST, 0.12)
     # The band's frame: its head and foot along each wall, and a mullion at every ring of the nose.
     for i in band:
         for a, b in zip(nose, nose[1:]):
@@ -2098,9 +2295,8 @@ def freight_car_shell(m, x, y0, z0):
     freight_cab(m, w, yb, yt, za, zb, nose)
     macon_nose(m, w, yb, yt, za + nose, za, (0.6, 0.75))
     for s in (-1, 1):
-        for z in np.arange(za + nose + 1.6, zb - nose - 1.0, 2.8):
-            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.2, 1.2, -CAR_FRAME, (CAR_BAND[1] - CAR_BAND[0]) * h + CAR_FRAME, ST, lift=0.02)
-            K.face_on(m, (s * w, yb + CAR_BAND[0] * h, z), (s, 0, 0), -1.05, 1.05, 0, (CAR_BAND[1] - CAR_BAND[0]) * h, GL, lift=0.04)
+        for z in np.arange(za + nose + WINDOW[1] / 2, zb - nose - 1.0, WINDOW[1]):
+            car_windows(m, (s * w, yb, z), (s, 0, 0), -WINDOW[0] / 2, WINDOW[0] / 2, car_floors(h))
 
 
 def tanks(a, b, x, top, y1):
@@ -2238,10 +2434,9 @@ def tiered(m, H, x, y0, y1, z0, z1, front=False):
             poly(m, [p, q, q + UP * h, p + UP * h], PL, out)
             if bridge and out[2] < -0.3:
                 # The bridge's nose: tall panes from near the floor, a rail across them at the band's foot.
-                glazing(m, lambda t, v, p=p, q=q: p + (q - p) * t + UP * v * h, out, 0.03, 0.97, MACON[0], 0.78, 1, 2)
+                glazing(m, lambda t, v, p=p, q=q: p + (q - p) * t + UP * v * h, out, 0.03, 0.97, MACON[0], 0.78, 1)
                 continue
-            K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half, half, -0.15, 0.36 * h + 0.15, ST, lift=0.02)
-            K.face_on(m, (p + q) / 2 + UP * 0.42 * h, out, -half + 0.2, half - 0.2, 0.0, 0.36 * h, GL, lift=0.04)
+            window_rows(m, (p + q) / 2 + UP * 0.42 * h, out, -half + 0.2, half - 0.2, 0.0, 0.36 * h)
             beam(m, p + out * 0.2 + UP * 0.25, q + out * 0.2 + UP * 0.25, WH, 0.6)
             if i == 0:
                 rise = [V((c[0], max(yt, H.under(c[0], c[2]) + 0.8), c[2])) for c in (p, q)]
@@ -2251,7 +2446,7 @@ def tiered(m, H, x, y0, y1, z0, z1, front=False):
 def plates(m):
     """Mesh m's plated, canvas and glazed faces, its hull: a solid part's hull is its own skin without its trim."""
     out = Mesh()
-    out.faces = [f for f in m.faces if f[2] in (PL, CV, GL)]
+    out.faces = [f for f in m.faces if f[2] in (PL, CV, GL, GW)]
     return out
 
 
@@ -2343,18 +2538,14 @@ def battery_motion(name, side, gun, gun_hull, door, muzzle, hinge_at):
     action(gun, name, "location", [(0.0, (0.0, 0.0, 0.0)), (g0, (0.0, 0.0, 0.0)), (g1, (side * GUN_RUN, 0.0, 0.0))])
 
 
-# ---- the strafe wires, after the Pandora's: a ring at a gas bag seam raked aft, five posts out from the envelope's top
-# and sides and two rings of four cables between their tops, open across the bottom. The Pandora's offsets off its 38.8 m
-# envelope scale with the envelope's radius at the seam.
+# ---- the strafe wires, after the Pandora's: a ring at a gas bag seam, square across the hull, five posts out from the
+# envelope's top and sides and two rings of four cables between their tops, open across the bottom. The Pandora's
+# offsets off its 38.8 m envelope scale with the envelope's radius at the seam.
 
 WIRE_R = 38.8                  # the Pandora's envelope radius its offsets are measured off
-WIRE_RAKE = 12.0               # degrees a ring leans aft, its top behind its foot
 WIRE_POSTS = (330.0, 30.0, 90.0, 150.0, 210.0)   # degrees round from starboard toward the spine; 210 to 330 is open
 WIRE_REACH = (18.3, 6.5, 14.2)                   # a post's top, the inner and the outer cable, metres off the Pandora's
-WIRE_SIZE = (0.5, 0.6, 0.12)   # a post's side, a cable's width along the hull and its thickness, scaled with the ring
-# A wire's hull, along the hull and across it: wider than the cable, as the hull itself moves up to 1.13 m (34 m/s) between
-# the two physics steps a contact sweep covers, and a plane's own sweep is continuous whatever its speed.
-WIRE_HULL = (1.5, 1.0)
+WIRE_SIZE = (0.5, 0.2, 0.12)   # a post's side, a cable's width along the hull and its thickness, scaled with the ring
 
 
 def strap(m, p, q, along, w, t, k):
@@ -2369,26 +2560,25 @@ def strap(m, p, q, along, w, t, k):
 
 
 def wire_ring(H, z):
-    """One ring at the seam z: its drawn mesh, its hull and its runs as (from, to) pairs, posts first. Each point is
-    pushed aft by its height, so the ring leans WIRE_RAKE aft."""
+    """One ring at the station z, in the plane across the hull there: its drawn mesh, its hull and its runs as (from, to)
+    pairs, posts first."""
     s = (H.RX + H.RY) / 2 * H.prof(z) / WIRE_R
-    tilt = math.tan(math.radians(WIRE_RAKE))
-    at = lambda deg, off: (lambda p: V((p[0], p[1], z + p[1] * tilt)))(H.hull(math.radians(deg), z, off=off * s))
+    at = lambda deg, off: H.hull(math.radians(deg), z, off=off * s)
     post, inner, outer = WIRE_REACH
     runs = [(at(a, -1.0 / s), at(a, post)) for a in WIRE_POSTS]
     runs += [(at(a, d), at(b, d)) for d in (inner, outer) for a, b in zip(WIRE_POSTS, WIRE_POSTS[1:])]
-    axis = V((0.0, -math.sin(math.radians(WIRE_RAKE)), math.cos(math.radians(WIRE_RAKE))))
+    axis = V((0.0, 0.0, 1.0))
     m, col = Mesh(), Mesh()
     side, w, t = (v * s for v in WIRE_SIZE)
     for i, (p, q) in enumerate(runs):
-        if i < len(WIRE_POSTS):
-            strap(m, p, q, axis, side, side, FS)
-        else:
-            strap(m, p, q, axis, w, t, CA)
+        rw, rt, k = (side, side, FS) if i < len(WIRE_POSTS) else (w, t, CA)
+        strap(m, p, q, axis, rw, rt, k)
+        # A run's hull is its drawn bar. A player's airframe is metres deep, so a wire moving between two contact sweeps
+        # cannot pass through it; an AI plane's ray strikes only a face it enters, so a thicker hull would not catch it.
         L = float(np.linalg.norm(q - p))
         x = (q - p) / L
         y = np.cross(axis, x)
-        K.put(col, K.col_box(0, L, -WIRE_HULL[1] / 2, WIRE_HULL[1] / 2, -WIRE_HULL[0] / 2, WIRE_HULL[0] / 2), np.column_stack((x, y / np.linalg.norm(y), axis)), p)
+        K.put(col, K.col_box(0, L, -rt / 2, rt / 2, -rw / 2, rw / 2), np.column_stack((x, y / np.linalg.norm(y), axis)), p)
     return m, col, runs
 
 
@@ -2787,7 +2977,9 @@ def bake_hull(B, name, skin, stand, near, frames, canvas_faces, args, everything
     solid = [o for group in skin for o in group]
     B.bake(name, skin + [[o] for o in stand], args.hull_size, args.out, everything, look_clean, shrink=stand, seen=near)
     bake_canvas(B, solid + stand, canvas_faces, args.out, everything, name)
-    B.bake(name + "_near", [near], 2048, args.out, everything, look_clean, seen=skin[0])
+    # A gallery's painted panes, 1.5 m by 0.75 m, take twice the texels a side to stay panes up close.
+    painted = any(o.data.materials[p.material_index].name.startswith("hull_gallery") for o in near for p in o.data.polygons)
+    B.bake(name + "_near", [near], 4096 if painted else 2048, args.out, everything, look_clean, seen=skin[0])
     bake_canvas(B, near, canvas_faces, args.out, everything, name + "_near", size=1024)
     B.bake(name + "_frame", [frames], 2048, args.out, everything, look, gap=2.0)
 
@@ -2855,6 +3047,9 @@ def photos(folder):
             out.append(B.Photo(stem, F.rings(), None, tile))
         elif asset == "GEN:stack":
             out.append(B.Photo(stem, F.stack(), None, tile))
+        elif asset == "GEN:gallery":
+            glass = next(t for s, _, _, t, *_ in MATS if s == "hull_glass")
+            out.append(B.Photo(stem, gallery_skin(*(by[k].colour.mean(axis=(0, 1)) for k in ("hull_plate", "hull_steel")), glass), None, tile))
         else:
             base = os.path.join(folder, asset)
             colour = B.repaint(B.load_photo(os.path.join(base, "diff_1k.jpg")), tint, paint, cover)

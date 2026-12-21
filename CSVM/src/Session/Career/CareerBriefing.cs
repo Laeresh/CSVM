@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Mech3;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -14,10 +15,14 @@ namespace CSVM.Session.Career;
 /// </summary>
 public static class CareerBriefing
 {
+    // A biome's light gun as the briefing names it, a noun as the prefabs' are.
+    private const string LightGun = "light_gun";
+
     private static string[] CompassPoints => new[] { Utils.Lines.Text("career.north"), Utils.Lines.Text("career.northeast"), Utils.Lines.Text("career.east"), Utils.Lines.Text("career.southeast"), Utils.Lines.Text("career.south"), Utils.Lines.Text("career.southwest"), Utils.Lines.Text("career.west"), Utils.Lines.Text("career.northwest") };
 
-    /// <summary>The briefing, one sentence a line.</summary>
-    public static IReadOnlyList<string> Lines(MissionSpec spec)
+    /// <summary>The briefing, one sentence a line. Over a biome whose <paramref name="sortie"/> names a light gun, the guard
+    /// counts its batteries and light guns apart (<see cref="Site.FlakModels"/>).</summary>
+    public static IReadOnlyList<string> Lines(MissionSpec spec, BiomeProfile.SortieTune? sortie = null)
     {
         var to = spec.Centre - spec.PlayerStart;
         float bearing = Bearing(to);
@@ -86,16 +91,18 @@ public static class CareerBriefing
             .Select(g => Noun(g.Key, g.Count()))
             .ToList();
         int flak = spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        int light = Site.FlakModels(spec, sortie)?.Count(m => m == sortie!.Gun) ?? 0;
+        string guard = string.Join(", ", new[] { (MissionGenerator.FlakPrefab, flak - light), (LightGun, light) }.Where(g => g.Item2 > 0).Select(g => Noun(g.Item1, g.Item2)));
         if (targets.Count > 0 && spec.Job == JobType.GroundDefence)
         {
             lines.Add(flak > 0
-                ? Utils.Lines.Format("career_sortie.the_clients_site_with", string.Join(", ", targets), Noun(MissionGenerator.FlakPrefab, flak))
+                ? Utils.Lines.Format("career_sortie.the_clients_site_with", string.Join(", ", targets), guard)
                 : Utils.Lines.Format("career_sortie.the_clients_site", string.Join(", ", targets)));
         }
         else if (targets.Count > 0)
         {
             lines.Add(flak > 0
-                ? Utils.Lines.Format("career_sortie.targets_guarded_by", string.Join(", ", targets), Noun(MissionGenerator.FlakPrefab, flak))
+                ? Utils.Lines.Format("career_sortie.targets_guarded_by", string.Join(", ", targets), guard)
                 : Utils.Lines.Format("career_sortie.targets", string.Join(", ", targets)));
         }
 

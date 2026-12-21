@@ -36,6 +36,9 @@ public sealed class ZeppelinHooks
     // How far a plane let go off a hook falls before it flies on, under the open bay doors. TUNE.
     private const float DropM = 6f;
 
+    // How far under a fin tip the top of a plane let go passes. A remake-only value.
+    private const float FinClearM = 2f;
+
     // Sim seconds a hook takes to reel a plane from where it hooked on to where it hangs. TUNE.
     private const float ReelSeconds = 1.2f;
 
@@ -91,10 +94,10 @@ public sealed class ZeppelinHooks
     }
 
     /// <summary>A plane's pose <paramref name="t"/> sim seconds after a hook took it at <paramref name="from"/>, eased
-    /// onto <paramref name="hung"/>. Also whether it hangs there yet.</summary>
-    public static (Transform3D Pose, bool Hung) Reel(Transform3D from, Transform3D hung, float t)
+    /// onto <paramref name="hung"/> over <paramref name="seconds"/>. Also whether it hangs there yet.</summary>
+    public static (Transform3D Pose, bool Hung) Reel(Transform3D from, Transform3D hung, float t, float seconds = ReelSeconds)
     {
-        float s = Mathf.Clamp(t / ReelSeconds, 0f, 1f);
+        float s = Mathf.Clamp(t / seconds, 0f, 1f);
         float eased = 1f - ((1f - s) * (1f - s) * (1f - s));
         var basis = new Basis(from.Basis.Orthonormalized().GetRotationQuaternion().Slerp(hung.Basis.Orthonormalized().GetRotationQuaternion(), eased));
         return (new Transform3D(basis, from.Origin.Lerp(hung.Origin, eased)), s >= 1f);
@@ -111,6 +114,10 @@ public sealed class ZeppelinHooks
         return (from + (leave * (t * share * share / 3f)) + (Vector3.Down * (0.5f * g * t * t)), (leave * share * share) + (Vector3.Down * (g * t)));
     }
 
+    /// <summary>How far under a hook point a plane is let go: <paramref name="least"/>, or deeper to pass under a fin tip.
+    /// The tip hangs <paramref name="tipUnder"/> under the hook point; the plane's top stands <paramref name="planeTop"/> over its origin.</summary>
+    public static float ReleaseDepth(float least, float tipUnder, float planeTop) => Mathf.Max(least, tipUnder + planeTop + FinClearM);
+
     /// <summary>The frame <paramref name="hook"/>'s hook-on volume (<see cref="CSVM.Session.Career.Boarding.Approach"/>) and
     /// its approach hang in, from where its hook point stands deployed.</summary>
     public Transform3D Frame(HullHook hook) => hook.Approach.Frame(_hull.GlobalTransform * _deployed[hook]);
@@ -122,9 +129,6 @@ public sealed class ZeppelinHooks
         var frame = Frame(hook);
         return new Transform3D(frame.Basis, (_hull.GlobalTransform * _deployed[hook]).Origin - (frame.Basis.Y.Normalized() * HangM));
     }
-
-    /// <summary>Whether <paramref name="plane"/> is on <paramref name="hook"/>'s approach.</summary>
-    public bool OnApproach(HullHook hook, Vector3 plane) => hook.Approach.Holds(Frame(hook), plane);
 
     /// <summary>Deploys <paramref name="hook"/>'s crane, or stows it, over the swing's time or <paramref name="atOnce"/>.
     /// A crane already headed that way is left alone. One still swinging finishes over its own time even

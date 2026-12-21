@@ -50,6 +50,15 @@ public class CargoHullModelTests
         Assert.DoesNotContain(drawn, d => d.Crane == "stern" && d.Tail == "fins_long");
     }
 
+    /// <summary>A plane let go under a fin tip hangs deep enough for its top to pass under it, never shallower than the least.</summary>
+    [Fact]
+    public void AReleasePassesUnderTheFinTip()
+    {
+        Assert.Equal(3f, ZeppelinHooks.ReleaseDepth(3f, -10f, 1.5f));
+        float depth = ZeppelinHooks.ReleaseDepth(3f, 14f, 1.5f);
+        Assert.True(depth - 1.5f > 14f && depth < 20f, depth.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     /// <summary>On a borrowed chapter record the cargo hull keeps the route, pose and motion and brings its own parts.</summary>
     [Fact]
     public void TheRecordOnABorrowedRouteIsAsBefore()

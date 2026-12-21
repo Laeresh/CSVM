@@ -29,7 +29,7 @@
       { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".40", "mount": "ball" },
       { "count": 1, "kind": "gun", "place": "outrigger", "calibre": ".60", "mount": "ball" },
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
-      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70" },
+      { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70", "mount": "ball" },
       { "count": 1, "kind": "gun", "place": "gondola", "calibre": ".70" }
     ],
     "siege_guns": { "sets": 1, "calibre": "6in" },

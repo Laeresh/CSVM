@@ -34,6 +34,9 @@ public abstract record MenuExit
 /// <summary>The player backed out of the top level: the host quits the process.</summary>
 public sealed record QuitExit : MenuExit;
 
+/// <summary>The VIDEO page's Prepare Textures row: the host fills the texture cache, then shows the top level.</summary>
+public sealed record PrepareTexturesExit : MenuExit;
+
 /// <summary>The player applied an Options screen: the consumer persists every choice it carries,
 /// then shows the active presentation again at its top level. Which presentation that is stays the
 /// command line's, never an option. It carries a <see cref="Utils.GraphicsMode"/> word, a

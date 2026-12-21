@@ -1042,17 +1042,28 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // Inside an open list the axis walks its entries rather than the screen's rows.
     private bool MoveCombo(int direction) => CurrentCombo is { } combo && combo.Move(direction);
 
-    private void RefreshRosterFromStore()
+    // A seat on an edited plane (edit.From) moves to its row under edit.To, since a rename re-sorts
+    // the roster under the seat's index. Every other seat clamps as before.
+    private void RefreshRosterFromStore((string From, string To)? edit = null)
     {
         if (_planes == null)
         {
             return;
         }
 
+        var before = _setup.Roster;
         _setup.SetRoster(OriginalRosters.Roster(_planes.List()));
         foreach (var seat in _setup.Seats)
         {
-            seat.Cursor = Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
+            int moved = edit is { } e && seat.Cursor >= 0 && seat.Cursor < before.Count
+                && before[seat.Cursor] is { IsCustom: true } row && row.Name == e.From
+                ? OriginalRosters.IndexOfBuild(_setup.Roster, e.To) : -1;
+            seat.Cursor = moved >= 0 ? moved : Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
+            if (moved >= 0)
+            {
+                // The edit may have moved its guns and pylons, so the fit drops back as Browse's does.
+                seat.Fit.ResetToStock();
+            }
         }
     }
 
@@ -2187,6 +2198,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     void IOriginalScreenHost.RefreshInstantActionRoster() => InstantAction.RefreshRoster();
 
     void IOriginalScreenHost.RefreshRosterFromStore() => RefreshRosterFromStore();
+
+    void IOriginalScreenHost.FollowEditedPlane(string from, string to)
+    {
+        RefreshRosterFromStore((from, to));
+        InstantAction.FollowEditedBuild(from, to);
+    }
 
     void IOriginalScreenHost.OpenHangar(IHangarWallet? wallet) => OpenHangar(wallet);
 

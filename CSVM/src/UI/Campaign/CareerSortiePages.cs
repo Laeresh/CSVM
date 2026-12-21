@@ -170,7 +170,7 @@ public sealed class CareerSortieDraft
             }
 
             // The objectives' lines close CareerBriefing's text, one each.
-            var lines = CareerBriefing.Lines(Mission).SkipLast(Mission.Objectives.Count).ToList();
+            var lines = CareerBriefing.Lines(Mission, Contract?.Generated is { } stage ? BiomeProfile.Named(stage.Biome)?.Sortie : null).SkipLast(Mission.Objectives.Count).ToList();
             if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)
             {
                 lines.Insert(1, Lines.Format("career_sortie.over_place", place));

@@ -460,8 +460,10 @@ public sealed class CareerDirector
             var chapterSites = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
+            // A launch naming the gang's class moors the gang hull however far the fight is.
+            bool ownHull = spec.World.CareerSeed != null && spec.World.CareerSortie?.ZeppelinClass != null;
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.World.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0);
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.World.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0, ownHull);
             Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -476,11 +478,16 @@ public sealed class CareerDirector
                 Log.Info("core", $"career: near the {world} mooring, the gang's {moored.Node} from {moored.Mission} at ({moored.Position.X:0},{moored.Position.Y:0},{moored.Position.Z:0}){(hull == null ? ", but its record cannot be read: no zeppelin" : "")}");
             }
 
+            if (gangClass != null)
+                Log.Info("core", $"career: the gang's hull flies as {gangClass.Name} (--career-own-zep=)");
+            else if (ownHull && mission != null)
+                Log.Warn("core", $"career: --career-own-zep={spec.World.CareerSortie?.ZeppelinClass} flies no gang hull: {(contract.Job == JobType.Duel ? "a duel launches from none" : catalogue.Mooring == null ? $"{world} has no mooring" : mission.Zeppelin != null ? "the mooring's record cannot be read" : "the raid is met on the way, far from any mooring")}");
+
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
                 // The fallback's route is no client hull of the world's own.
-                client = Classed(client, scenario?.AllyZeppelin?.Type, contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
+                client = Classed(client, scenario?.AllyZeppelin?.Type ?? (mission.EnemyZeppelin == null ? spec.World.CareerSortie?.HullClass : null), contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
@@ -491,7 +498,7 @@ public sealed class CareerDirector
                     ? record with { Targets = new[] { "player" } }
                     : null;
                 // A cargo raid's only transport of a world's own is C3's cargozep1, whose engines can die.
-                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
+                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type ?? spec.World.CareerSortie?.HullClass, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
 
@@ -560,9 +567,9 @@ public sealed class CareerDirector
 
         // Third parties, the camera plane and a double-cross take the lifted start's height over ground of their own.
         mission = CareerSorties.Lifted(mission, grid, ambush: false);
-        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
+        string from = spec.World.CareerSeed is { } flag ? (spec.World.CareerDirect ? $"--career-contract-seed={flag}" : $"--career-seed={flag}") : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
-        foreach (string line in CareerBriefing.Lines(mission))
+        foreach (string line in CareerBriefing.Lines(mission, spec.World.GeneratedBiome is { } biome ? BiomeProfile.Named(biome)?.Sortie : null))
         {
             Log.Info("core", $"career briefing: {line}");
         }
@@ -1311,7 +1318,7 @@ public sealed class CareerDirector
         return hulls;
     }
 
-    // A slot's borrowed record flown as the class a scenario names, else as HullChoice picks, else as borrowed. The class keeps
+    // A slot's borrowed record flown as the class a scenario or the launch's --career-enemy-zep= names, else as HullChoice picks, else as borrowed. The class keeps
     // the record's route, pose, team and targets.
     private static ZeppelinDef? Classed(ZeppelinDef? borrowed, string? named, Contract contract, bool original)
     {
@@ -1334,14 +1341,7 @@ public sealed class CareerDirector
             return;
         }
 
-        var hosts = new List<Node3D>();
-        zeppelins.CollectHosts(hosts);
-        if (hosts.Count > 0)
-        {
-            var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
-            zeppelins.GroundUnder = at => under(at).Top;
-            zeppelins.WaterUnder = KeelClearance.WaterUnder(new GodotWorldQuery(hosts[0]), hosts);
-        }
+        var hosts = KeelClearance.Ground(zeppelins);
         foreach (var (node, found) in flown)
         {
             if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)

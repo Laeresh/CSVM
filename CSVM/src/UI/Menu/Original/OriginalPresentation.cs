@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Flight;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -63,6 +64,9 @@ public sealed class OriginalPresentation : IMenuPresentation
 
     /// <summary>The Game Options aid's argument that opens the Modding Folder row's folder dialog.</summary>
     public const string GameOptionsChooseAid = "choose";
+
+    /// <summary>The Game Options aid's argument that opens the HUD layout editor over its preview.</summary>
+    public const string GameOptionsHudLayoutAid = "hud-layout";
 
     /// <summary>The aid value that opens the AUDIO page behind the Preferences page's second door.</summary>
     public const string AudioAid = "audio";
@@ -328,6 +332,12 @@ public sealed class OriginalPresentation : IMenuPresentation
     private const float CoverPropellerX = 744f;
     private const float CoverPropellerY = 544f;
 
+    // The chapter whose archive the HUD layout preview's compass and dials take their art from.
+    private const string HudPreviewChapter = "C1";
+
+    // TUNE: the HUD layout preview's plain sky, behind the white outlines and the gold selection.
+    private static readonly Color HudPreviewBackdrop = new(0.32f, 0.45f, 0.6f);
+
     // The campaign-hangar aid's tab argument, each the hub screen it opens on over the wallet.
     private static readonly IReadOnlyDictionary<string, OriginalScreen> CampaignHangarTabs =
         new Dictionary<string, OriginalScreen>(StringComparer.OrdinalIgnoreCase)
@@ -360,6 +370,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     // closes on, the seats' commands are dropped: its own B or Y would otherwise reach the page.
     private InstallPicker? _folderPicker;
     private bool _picking;
+    // The HUD Layout row's editor over its flight-less preview, null while none stands. Its seats'
+    // commands are dropped as the folder dialog's are.
+    private HudLayoutEditor? _hudEditor;
     // The hangar's live plane picture, built while the hub shows under Enhanced. The drag that
     // orbits it is where the pointer stood last frame while the drag holds.
     private HangarPreviewStage? _planePreview;
@@ -714,6 +727,10 @@ public sealed class OriginalPresentation : IMenuPresentation
                     _shell.Options.GameOptions.OpenOn(OriginalGameOptionsPage.ModFolderKey);
                     OpenFolderPicker();
                     break;
+                case GameOptionsAid + ":" + GameOptionsHudLayoutAid:
+                    _shell.Options.GameOptions.Open();
+                    OpenHudEditor();
+                    break;
                 case AudioAid:
                     _shell.Options.Audio.Open();
                     break;
@@ -1048,8 +1065,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             return;
         }
 
-        bool picking = _picking || _folderPicker?.Visible == true;
-        _picking = _folderPicker?.Visible == true;
+        bool picking = _picking || _folderPicker?.Visible == true || _hudEditor != null;
+        _picking = _folderPicker?.Visible == true || _hudEditor != null;
 
         // Text capture is set before the poll: the name screen's letters must be text, not
         // cursor aliases, for the frame that reads them.
@@ -1125,6 +1142,11 @@ public sealed class OriginalPresentation : IMenuPresentation
             OpenFolderPicker();
         }
 
+        if (_shell.Options.GameOptions.TakeEditRequest())
+        {
+            OpenHudEditor();
+        }
+
         // Leaving the briefing this frame, by any door, ends its narration and lifts the duck.
         if (_shell.Screen is not (OriginalScreen.CampaignBriefing or OriginalScreen.CareerBriefing))
         {
@@ -1168,13 +1190,15 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= _shell.Screen == OriginalScreen.InstantActionWrapup && _shell.Wrapup.TakeLanded();
         // A plane mod's menu render landing after the screen was composed is a new picture too.
         changed |= Hangar.ModPlaneArt.TakeLanded();
-        // So is the refit blueprint's top view, rendered here on the frame after a page asked for it.
+        // So is the refit blueprint's top view, or a zeppelin class's side view, rendered here on the frame after a page asked for it.
         if (_layer != null)
         {
             Hangar.HangarBlueprint.RenderWanted(_layer, Data);
+            Hangar.ZeppelinBlueprint.RenderWanted(_layer);
         }
 
         changed |= Hangar.HangarBlueprint.TakeLanded();
+        changed |= Hangar.ZeppelinBlueprint.TakeLanded();
         // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
         changed |= _shell.Logbook?.Advance(dt) ?? false;
         // Its motions' art decodes on a worker while its screens show, so a motion's first frame only draws it. One upload
@@ -1225,6 +1249,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         _shotViewer?.Close();
         _folderPicker?.Hide();
+        _hudEditor?.Close(save: false);
         ClosePlanePreview();
 
         // Off screen nothing types, so a seat left capturing on the name screen is released, and
@@ -2043,6 +2068,54 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         _folderPicker.Open(shell.Options.GameOptions.ModFolderChoice ?? _dataRoot);
+    }
+
+    // The layout editor over a preview HUD on a plain backdrop, a whole-window layer over the menu as
+    // the paint editor's is. The OS pointer shows for the drag, and the menu's pads drive it.
+    private void OpenHudEditor()
+    {
+        if (_hudEditor != null)
+        {
+            return;
+        }
+
+        // The HUD art ships in every chapter's archive. The built parts keep their textures once it closes,
+        // and ReadChapterTextures leaves the chapter GameData holds where it is.
+        using var textures = Data.Planes != null ? new TextureArchive(Data.ReadChapterTextures(HudPreviewChapter)) : null;
+        var plane = Data.Planes is { } planes ? new FlightHud.PreviewPlane(planes, textures!, Data.Zrdr, Spec.AircraftSpec.DefaultPlane) : null;
+        var canvas = new CanvasLayer { Name = "hud_layout_preview", Layer = HudLayers.PaintEditor };
+        var backdrop = new ColorRect { Color = HudPreviewBackdrop, MouseFilter = Control.MouseFilterEnum.Ignore };
+        backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        canvas.AddChild(backdrop);
+        _parent.AddChild(canvas);
+        var mode = Input.MouseMode;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        try
+        {
+            _hudEditor = HudLayoutEditor.OpenPreview(canvas, OptionsStore.UserOptions(), HudLayoutEditor.PadsFor(0, _player1.Pads), plane);
+        }
+        catch
+        {
+            // ⚠ Never leave the backdrop up or the pointer freed on a failed open. The menu would stand
+            // behind a sky no key closes.
+            Input.MouseMode = MouseCapture.Restorable(mode);
+            canvas.QueueFree();
+            throw;
+        }
+
+        _hudEditor.Closed += saved =>
+        {
+            // A saved edit stages Custom, so an accept afterwards keeps it; a cancel leaves the row.
+            if (saved)
+            {
+                _shell?.Options.GameOptions.TakeSavedCustom();
+            }
+
+            Input.MouseMode = MouseCapture.Restorable(mode);
+            canvas.QueueFree();
+            _hudEditor = null;
+            Redraw();
+        };
     }
 
     private void Redraw()

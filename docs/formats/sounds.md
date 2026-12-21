@@ -615,10 +615,10 @@ object keyed by WAV name:
 
 ```json
 {
-  "VO_c1-HA-m1_Betty_12.wav": { "speaker": "Betty", "text": "The words of this clip." },
+  "VO_c1-HA-m1_Betty_12.wav": { "speaker": "Betty", "allegiance": "friend", "text": "The words of this clip." },
   "VO_id12_HIT.wav": { "text": "A combat bark, with no name shown." },
   "c1-HA-m1_briefing.wav": { "segments": [
-    { "start": 0.0, "end": 2.4, "speaker": "Zachary", "text": "A first sentence." },
+    { "start": 0.0, "end": 2.4, "speaker": "Zachary", "allegiance": "friend", "text": "A first sentence." },
     { "start": 2.6, "end": 3.4, "text": "A reply nobody is named for." } ] }
 }
 ```
@@ -631,6 +631,12 @@ the plane. A clip with `segments` is captioned by the seconds it has played: a s
 from its `start` until the next one starts, but no longer than one second past its own `end`. A
 segment without an `end` lasts until the next one starts, and one without a `speaker` takes the
 clip's. An entry with neither `text` nor `segments` is ignored.
+
+`allegiance` is optional, on a clip or a segment: `friend`, `enemy` or `neutral`, case ignored.
+It colours the speaker's name blue, red or gold; a name without one, or with another word, keeps
+the HUD's pale yellow, and the words stay white. A segment without an `allegiance` takes the
+clip's only when it has no `speaker` of its own. A segment that repeats the clip's `speaker` does
+not take the clip's `allegiance`; it needs its own.
 
 Two voices are captioned, with the speaker's name first, each timed by its own playback position
 so a caption ends with the voice. The mission radio covers the objective callouts, the VO dialogue

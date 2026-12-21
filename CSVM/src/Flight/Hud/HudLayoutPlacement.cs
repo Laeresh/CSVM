@@ -155,6 +155,20 @@ public static class HudLayoutPlacement
         return new HudPlacement(x, y, Offset(offset.X), Offset(offset.Y));
     }
 
+    /// <summary><paramref name="layout"/> with <paramref name="element"/> standing at <paramref name="rect"/>,
+    /// kept inside the pane and read back through <see cref="PlacementFor"/>. The editor's drag and
+    /// every nudge, key or pad, go through it, so a move made on one pane shape holds on another.</summary>
+    public static HudLayout MoveTo(HudLayout layout, HudElement element, Rect2 rect, Rect2 box, Vector2 paneSize, float scale) =>
+        layout.With(element, PlacementFor(Inside(rect, paneSize), FrameOf(layout, box, paneSize), scale));
+
+    /// <summary><paramref name="layout"/> with <paramref name="element"/> moved by
+    /// <paramref name="referencePixels"/> from where it stands, through <see cref="MoveTo"/>.</summary>
+    public static HudLayout Nudge(HudLayout layout, HudElement element, Vector2 referencePixels, Rect2 box, Vector2 paneSize, float scale)
+    {
+        var rect = Place(element, layout, box, paneSize, scale);
+        return MoveTo(layout, element, new Rect2(rect.Position + (referencePixels * scale), rect.Size), box, paneSize, scale);
+    }
+
     /// <summary><paramref name="rect"/> moved the least distance that puts it inside a pane of
     /// <paramref name="paneSize"/>, its top-left corner kept on a pane too small to hold it.</summary>
     public static Rect2 Inside(Rect2 rect, Vector2 paneSize)

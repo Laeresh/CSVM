@@ -101,6 +101,120 @@ public class HangarFeatureTests : IDisposable
     }
 
     [Fact]
+    public void AnEditExportedUnderItsNameReplacesThePlaneAndKeepsWhatNoScreenShows()
+    {
+        var saved = new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2, ModAirframe = "not-installed", PaintJob = "no-such-job" };
+        saved.CustomDecals[1] = (byte[])DecalPixels.Blank.Clone();
+        _store.Save(saved);
+        string before = File.ReadAllText(_store.PathFor("Kept"));
+        var feature = Feature();
+        feature.Open(_store);
+
+        feature.StartFromSaved(feature.Saved[0]);
+        Assert.False(feature.Renames);
+        Assert.True(feature.Commit(), feature.Message);
+        Assert.Equal(before, File.ReadAllText(_store.PathFor("Kept")));
+
+        feature.Open(_store);
+        feature.StartFromSaved(feature.Saved[0]);
+        Assert.True(feature.SetEngine(4));
+        Assert.True(feature.Commit(), feature.Message);
+        Assert.Equal(new[] { "Kept" }, _store.List().Select(p => p.Name));
+        Assert.Equal(4, _store.Load("Kept")!.Engine);
+        Assert.Equal("not-installed", _store.Load("Kept")!.ModAirframe);
+    }
+
+    [Fact]
+    public void AnEditLeftWithoutExportKeepsThePlaneAsItWas()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        string before = File.ReadAllText(_store.PathFor("Kept"));
+        var feature = Feature();
+        feature.Open(_store);
+
+        feature.StartFromSaved(feature.Saved[0]);
+        feature.SetEngine(4);
+        feature.Scratch.Name = "Moved";
+        feature.Discard();
+
+        Assert.Equal(before, File.ReadAllText(_store.PathFor("Kept")));
+        Assert.Null(_store.Load("Moved"));
+    }
+
+    [Fact]
+    public void AnEditExportedUnderANewNameRenamesThePlane()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        var feature = Feature();
+        feature.Open(_store);
+        feature.StartFromSaved(feature.Saved[0]);
+
+        feature.Scratch.Name = "kept";
+        Assert.False(feature.Renames);
+        feature.Scratch.Name = "Moved";
+        Assert.True(feature.Renames);
+        Assert.True(feature.Commit(), feature.Message);
+
+        Assert.Equal(new[] { "Moved" }, _store.List().Select(p => p.Name));
+        Assert.Equal(2, _store.Load("Moved")!.Engine);
+        Assert.Equal("Moved", feature.BuiltPlaneName);
+    }
+
+    [Fact]
+    public void AnEditRenamedOntoAnotherSavedPlaneIsRefusedAndBothStay()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        _store.Save(new CustomPlaneDef { Name = "Other", Airframe = 5, Engine = 1 });
+        string kept = File.ReadAllText(_store.PathFor("Kept"));
+        string other = File.ReadAllText(_store.PathFor("Other"));
+        var feature = Feature();
+        feature.Open(_store);
+        feature.StartFromSaved(feature.Saved.Single(p => p.Name == "Kept"));
+
+        feature.Scratch.Name = "other";
+        Assert.True(feature.Renames && feature.Overwrites());
+        Assert.False(feature.CanCommit);
+        Assert.False(feature.Commit());
+        Assert.Equal("CAN'T PURCHASE: NAME TAKEN", feature.Message);
+        Assert.Equal(kept, File.ReadAllText(_store.PathFor("Kept")));
+        Assert.Equal(other, File.ReadAllText(_store.PathFor("Other")));
+    }
+
+    [Fact]
+    public void AnEditedPlaneMeetsTheSameGateAsANewOne()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        var feature = Feature();
+        feature.Open(_store);
+        feature.StartFromSaved(feature.Saved[0]);
+
+        feature.SetEngine(CustomPlaneDef.EngineNone);
+        feature.Scratch.Name = "Moved";
+        Assert.False(feature.Commit());
+        Assert.Equal("CAN'T PURCHASE: No Engine Selected", feature.Message);
+        Assert.NotNull(_store.Load("Kept"));
+        Assert.Null(_store.Load("Moved"));
+    }
+
+    [Fact]
+    public void OnlyAWalletFreeDoorEditsAndNeverACampaignsAircraft()
+    {
+        var built = new CustomPlaneDef { Name = "Built", Airframe = 3, Engine = 1 };
+        var waiting = new CustomPlaneDef { Name = "Waiting", Airframe = 3, Engine = 1, AwaitingExport = true };
+        var exported = new CustomPlaneDef { Name = "Exported", Airframe = 3, Engine = 1 };
+        exported.SetLoadout(new[] { 0, 0, 0, 0 }, new int[8]);
+        var feature = Feature();
+        feature.Open(_store);
+
+        Assert.True(feature.CanEdit(built));
+        Assert.False(feature.CanEdit(waiting));
+        Assert.False(feature.CanEdit(exported));
+
+        feature.Open(_store, new FakeWallet());
+        Assert.False(feature.CanEdit(built));
+    }
+
+    [Fact]
     public void AnUneditedSwapTakesTheBoxsOwnAnswerAndAnEditedOneAsks()
     {
         var feature = Feature();

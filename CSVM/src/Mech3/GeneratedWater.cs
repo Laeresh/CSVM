@@ -82,8 +82,7 @@ public sealed partial class GeneratedWater : Node3D
             return null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var pieces = Build(grid);
-        Texture2D? Load(string stem) => GeneratedWorld.ReadPng($"{GeneratedWorld.TextureFolder}/{stem}.png.bin") is { } image
-            ? Mipmapped(image) : null;
+        Texture2D? Load(string stem) => Mipmapped($"{GeneratedWorld.TextureFolder}/{stem}.png.bin");
         var water = new GeneratedWater(grid, pieces, Load(NormalTexture), Load(FoamTexture));
         int verts = pieces.Values.Sum(p => p.Vertices.Count), tris = pieces.Values.Sum(p => p.Indices.Count / 3);
         Log.Info("world", $"generated water: {grid.Lines.All.Count} lines, {grid.Lines.Lakes.Count} lakes, {pieces.Count} cells, {verts} vertices, {tris} triangles, {water.GetChildCount() - pieces.Count} colliders, ms={watch.ElapsedMilliseconds}");
@@ -368,8 +367,13 @@ public sealed partial class GeneratedWater : Node3D
         }
     }
 
-    private static ImageTexture Mipmapped(Image image)
+    // The picture at path with its mips: a release's packed copy as shipped, else the PNG's chain built here.
+    private static ImageTexture? Mipmapped(string path)
     {
+        if (GeneratedWorld.ReadPacked(path) is { } packed)
+            return TextureUpload.Create(packed);
+        if (GeneratedWorld.ReadPng(path) is not { } image)
+            return null;
         image.GenerateMipmaps();
         return TextureUpload.Create(image);
     }

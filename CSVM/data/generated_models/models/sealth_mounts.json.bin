@@ -615,7 +615,7 @@
   "node": "turret6",
   "part": "gun2_ball_bracket_060",
   "at": [
-   -58.6814,
+   -53.2177,
    3.164,
    3.2348
   ],
@@ -652,7 +652,7 @@
   "node": "turret7",
   "part": "gun2_ball_bracket_060",
   "at": [
-   -58.6814,
+   -53.2177,
    3.164,
    63.6174
   ],
@@ -689,7 +689,7 @@
   "node": "turret8",
   "part": "gun2_ball_bracket_060",
   "at": [
-   -54.8329,
+   -49.3693,
    3.164,
    124.0
   ],
@@ -726,7 +726,7 @@
   "node": "turret9",
   "part": "gun2_ball_bracket_060",
   "at": [
-   58.6814,
+   53.2177,
    3.164,
    3.2348
   ],
@@ -763,7 +763,7 @@
   "node": "turret10",
   "part": "gun2_ball_bracket_060",
   "at": [
-   58.6814,
+   53.2177,
    3.164,
    63.6174
   ],
@@ -800,7 +800,7 @@
   "node": "turret11",
   "part": "gun2_ball_bracket_060",
   "at": [
-   54.8329,
+   49.3693,
    3.164,
    124.0
   ],
@@ -871,11 +871,11 @@
  },
  {
   "node": "turret13",
-  "part": "gun1_top_100",
+  "part": "gun1_ball_bracket_060",
   "at": [
    0.0,
-   2.4,
-   297.6408
+   0.0,
+   293.2151
   ],
   "basis": [
    [
@@ -885,13 +885,13 @@
    ],
    [
     0.0,
-    1.0,
-    0.0
+    0.0,
+    1.0
    ],
    [
-    -0.0,
     0.0,
-    -1.0
+    1.0,
+    0.0
    ]
   ],
   "names": {
@@ -901,8 +901,9 @@
    "col": "col_turret13",
    "at": "turret13_at",
    "gun_at": "gun13_at",
-   "firepoint": "firepoint13"
+   "firepoint": "firepoint13",
+   "base": "turret13_base"
   },
-  "clear": -9.0
+  "clear": -34.0
  }
 ]

@@ -399,7 +399,7 @@
   "node": "turret0",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -54.9425,
+   -49.0516,
    17.915,
    -156.4765
   ],
@@ -436,7 +436,7 @@
   "node": "turret1",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -53.8121,
+   -47.9212,
    -20.5465,
    -128.5343
   ],
@@ -473,7 +473,7 @@
   "node": "turret2",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -54.9425,
+   -49.0516,
    17.915,
    -64.2671
   ],
@@ -510,7 +510,7 @@
   "node": "turret3",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -53.8121,
+   -47.9212,
    -20.5465,
    -36.3249
   ],
@@ -547,7 +547,7 @@
   "node": "turret4",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -54.9425,
+   -49.0516,
    17.915,
    27.9422
   ],
@@ -584,7 +584,7 @@
   "node": "turret5",
   "part": "gun1_ball_bracket_060",
   "at": [
-   -53.8121,
+   -47.9212,
    -20.5465,
    55.8845
   ],
@@ -621,7 +621,7 @@
   "node": "turret6",
   "part": "gun1_ball_bracket_060",
   "at": [
-   54.9425,
+   49.0516,
    17.915,
    -156.4765
   ],
@@ -658,7 +658,7 @@
   "node": "turret7",
   "part": "gun1_ball_bracket_060",
   "at": [
-   53.8121,
+   47.9212,
    -20.5465,
    -128.5343
   ],
@@ -695,7 +695,7 @@
   "node": "turret8",
   "part": "gun1_ball_bracket_060",
   "at": [
-   54.9425,
+   49.0516,
    17.915,
    -64.2671
   ],
@@ -732,7 +732,7 @@
   "node": "turret9",
   "part": "gun1_ball_bracket_060",
   "at": [
-   53.8121,
+   47.9212,
    -20.5465,
    -36.3249
   ],
@@ -769,7 +769,7 @@
   "node": "turret10",
   "part": "gun1_ball_bracket_060",
   "at": [
-   54.9425,
+   49.0516,
    17.915,
    27.9422
   ],
@@ -806,7 +806,7 @@
   "node": "turret11",
   "part": "gun1_ball_bracket_060",
   "at": [
-   53.8121,
+   47.9212,
    -20.5465,
    55.8845
   ],
@@ -1021,11 +1021,11 @@
  },
  {
   "node": "turret15",
-  "part": "gun1_ball_100",
+  "part": "gun1_ball_bracket_060",
   "at": [
    0.0,
    0.0,
-   278.8224
+   284.3224
   ],
   "basis": [
    [
@@ -1051,7 +1051,8 @@
    "col": "col_turret15",
    "at": "turret15_at",
    "gun_at": "gun15_at",
-   "firepoint": "firepoint15"
+   "firepoint": "firepoint15",
+   "base": "turret15_base"
   },
   "clear": -34.0
  }

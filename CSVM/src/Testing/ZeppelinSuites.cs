@@ -24,13 +24,19 @@ internal static class ZeppelinSuites
     // The rigged hulls' parts before turrets and nacelles were placed parts (MatchesBaseline).
     private const string BaselineFile = "res://data/generated_models/zeppelin_baseline.json";
 
+    // A wire post's side at the Pandora's scale (zeppelin_kit.WIRE_SIZE), the widest a ring's hulls run along the hull.
+    private const float WirePostM = 0.5f;
+
+    // The farthest any class's wire travels along its hull between two contact sweeps (1/30 s), at top speed and full turn.
+    private const float WireTravelM = 1.52f;
+
     // The owner --zeppelin= paints a hull for when it names none.
     private const string FlagOwner = "black-hat";
 
     private const string ClassLiveWhat =
         "--zeppelin=<the class> in C1's free flight builds its hull, and every subsystem its class file lists is live: each gas bag, engine, "
         + "turret, battery gun and hangar bay is a pool at the class's hit points on the hull's team; every animation in its model reaches "
-        + "its end pose and returns; each hook's crane swings out for a plane on its approach, carrying its hook point to the hook-on "
+        + "its end pose and returns; each hook's crane swings out, carrying its hook point to the hook-on "
         + "frame; its first gun turret and first flak turret fire their mount's weapon at a hostile in arc; a battery deploys on the sim "
         + "clock and volleys; a hangar bay with its reserve spent down to one opens, launches it and launches no more; and a copy of "
         + "its model with its first mount dropped is refused by the rigger, naming the part";
@@ -1584,7 +1590,7 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-lab",
         "--zeppelin-lab=chicago stands Chicago alone on the empty stage, neutral, with the lab's panel open over it: a hook's crane swings "
         + "out for a plane put on its approach, takes it in the hook-on volume and reels it in, and lets it fall clear before it flies on "
-        + "without taking it straight back, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
+        + "without taking it straight back, the crane then stowing, an animation plays to its end and back, a destroyed part's pool is spent, a gas bag sags under damage, the free camera holds the plane and hands it back its speed, and what a "
         + "respawn asked for outranks the flag's class in the next session. Paladin holds its fire until the lab sets it fighting, its turrets "
         + "then firing at the plane and its broadside running out, which the free camera keeps unhurt, an engine's turret holding its fire at it under the nacelle and across the hull, and holds it again once the lab ends the fight. "
         + "In a Ridgerunner duel a .30 turret, which cannot pierce the other hull's gas bags, fires at its engines")]
@@ -1673,6 +1679,10 @@ internal static class ZeppelinSuites
                 float fell = hung.Y - plane.WorldPosition.Y;
                 ctx.Check(falling && !plane.Held && fell > 4f && plane.WorldVelocity.Y < -5f && plane.WorldVelocity.Length() > 40f && Mathf.Abs((steps * GameClock.FixedDt) - ZeppelinHooks.DropSeconds) < 0.05f,
                     $"released, it falls {fell:0.0} m clear over {steps * GameClock.FixedDt:0.00} s, then flies off at {plane.WorldVelocity.Length():0} m/s, sinking {-plane.WorldVelocity.Y:0} m/s, and is not taken straight back");
+                lab.Step();
+                Steps(animations, hooks.LengthOf(hook) + 0.1f);
+                ctx.Check(lab.HookedOn == null && animations.Off(hook.Animation!) < 0.01f,
+                    $"the plane flying off just under it, the {hook.Kind} crane stows ({animations.Off(hook.Animation!):0.000} off its stowed pose)");
 
                 float speed = plane.WorldVelocity.Length();
                 lab.Look(true);
@@ -1751,6 +1761,34 @@ internal static class ZeppelinSuites
             ctx.Check(AtEngine() && guns.All(t => t.HullArmor != null && t.TargetSource is not DestructibleRegistry.Instance { Gasbag: true }),
                 $"an armored hull's .30 turret fires at the other hull's engine ({guns.Count(t => t.TargetSource is DestructibleRegistry.Instance { HullEngine: true })} of {guns.Count} on one)");
         });
+    }
+
+    [Suite("zeppelin-lab-fittings",
+        "--zeppelin-lab=cargo_hull on each fitting the lab picks: the side, stern and trapeze cranes each stand alone as the hull's one hook, "
+        + "swing out for a plane put on their approach, take and reel it in, let it go at the raid's depth, the stern crane's under the tail's lower fin, and stow once it flies. "
+        + "The decked hull takes a plane on the deck's approach and sets it down on its touchdown, and lets it go over the deck. "
+        + "Destroyed, the hull sinks onto the stage's ground and plays the crash once there")]
+    internal static void ZeppelinLabFittings(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        const string flag = "--zeppelin-lab=" + Session.Career.CargoHull.Node;
+        UI.Labs.ZeppelinLab.Choice Pick(string fitting) => new(Session.Career.CargoHull.Node, Session.Career.CargoHull.Gang.Id, Fitting: fitting);
+        try
+        {
+            foreach (string fitting in new[] { "side", "stern", "trapeze" })
+            {
+                UI.Labs.ZeppelinLab.Asked = Pick(fitting);
+                FlyFlag(ctx, flag, session => LabCrane(ctx, session, fitting));
+            }
+
+            UI.Labs.ZeppelinLab.Asked = Pick("deck");
+            FlyFlag(ctx, flag, session => LabDeckAndCrash(ctx, session), audible: true);
+        }
+        finally
+        {
+            UI.Labs.ZeppelinLab.Asked = null;
+        }
     }
 
     [Suite("zeppelin-class-flag",
@@ -1897,7 +1935,9 @@ internal static class ZeppelinSuites
 
     [Suite("zeppelin-strafe-wires",
         "Echo's model with its own wire ring at its gas bag seam, built twice in C1's free flight: asked for wires, the node "
-        + "shows, its hulls are solid, the player's own hulls swept along the spine through the ring's top post strike it and "
+        + "shows, its hulls are solid and span no more than a post's side along the hull, the player's hulls strike a drawn cable of "
+        + "the ring moving head-on at the fleet's longest wire travel a sweep in every phase and never 0.3 m clear over the post, the AI's "
+        + "ray strikes a still ring's cables in every phase and nothing 0.3 m outside it, the player's own hulls swept along the spine through the ring's top post strike it and "
         + "swept 12 m over the post's top pass clear; not asked, the node is hidden, its hulls disabled, and neither sweep strikes. "
         + "Imperial, whose seams all foul an engine pod, is built for the Russian nation with its wires asked for: its rings, slid off "
         + "the seams, show with their hulls solid, and it wears the Worker paint job that owner always wears, its mask read")]
@@ -1932,16 +1972,28 @@ internal static class ZeppelinSuites
                         continue;
                     }
 
-                    foreach (var body in hull.FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>())
-                        PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+                    var bodies = hull.FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>().ToList();
+                    void Sync()
+                    {
+                        foreach (var body in bodies)
+                            PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+                    }
+                    Sync();
 
                     // The ring's highest point is its top post's tip over the spine, read off the hulls in the hull's frame.
                     var local = hull.GlobalTransform.AffineInverse();
-                    float top = shapes.Where(s => s.Shape is ConcavePolygonShape3D).SelectMany(s => ((ConcavePolygonShape3D)s.Shape).GetFaces().Select(v => (local * s.GlobalTransform * v).Y)).DefaultIfEmpty(0f).Max();
+                    var corners = shapes.Where(s => s.Shape is ConcavePolygonShape3D).SelectMany(s => ((ConcavePolygonShape3D)s.Shape).GetFaces().Select(v => local * s.GlobalTransform * v)).ToList();
+                    float top = corners.Count > 0 ? corners.Max(v => v.Y) : 0f;
+
+                    // A ring square across the hull spans along it only its widest bar, a post, plus float slack.
+                    float along = corners.Count > 0 ? corners.Max(v => v.Z) - corners.Min(v => v.Z) : 0f;
+                    ctx.Check(along < WirePostM + 0.05f, $"echo's ring stands square across the hull, its hulls {along:0.00} m along it");
                     bool Sweep(float y) => player.WorldBlocksHulls(hull.GlobalTransform * new Vector3(0f, y, -span), hull.GlobalTransform * new Vector3(0f, y, span), hull.GlobalBasis);
                     bool into = Sweep(top - 3f), over = Sweep(top + 12f);
                     ctx.Check(wires.IsVisibleInTree() == asked && shapes.All(s => s.Disabled != asked) && top > 0f && into == asked && !over,
                         $"{(asked ? "asked for" : "not asked for")} wires, the node is shown {wires.IsVisibleInTree()}, its {shapes.Count} hull shape(s) disabled [{string.Join(",", shapes.Select(s => s.Disabled))}], the post's top at y {top:0.0}; swept through the post the plane {(into ? "strikes" : "passes")}, swept over it {(over ? "strikes" : "passes")}");
+                    if (asked)
+                        MovingWireStrikes(ctx, player, hull, wires, top, Sync);
                     stand.QueueFree();
                 }
 
@@ -2259,6 +2311,90 @@ internal static class ZeppelinSuites
         ctx.Check(want.SequenceEqual(seen), $"{cls.Name}'s rigged parts match the baseline: missing [{string.Join("; ", want.Except(seen))}], new [{string.Join("; ", seen.Except(want))}]");
     }
 
+    // A plane flies through Echo's ring at 160 m/s, sweep by sweep, from 24 phases over one sweep's closing distance.
+    // The player's hulls meet the ring moving toward them by the fleet's longest wire travel a sweep. They strike the
+    // drawn cable in every phase, and 0.3 m clear over the post's top in none. The AI's ray strikes a still cable in
+    // every phase and nothing 0.3 m outside the drawn ring. A moving cable it can pass between sweeps, which is reported.
+    private static void MovingWireStrikes(TestContext ctx, FlightController player, Node3D hull, Node3D wires, float top, System.Action sync)
+    {
+        const int Phases = 24;
+        const float PlaneStep = 160f / 30f, Run = 80f, Clear = 0.3f;
+        var local = hull.GlobalTransform.AffineInverse();
+        var drawn = wires.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).Append(wires).OfType<MeshInstance3D>()
+            .SelectMany(m => m.Mesh.GetFaces().Select(v => local * m.GlobalTransform * v)).ToArray();
+
+        // Where a ray in the hull's frame first meets the drawn wire, or null.
+        Vector3? Drawn(Vector3 from, Vector3 dir)
+        {
+            Vector3? best = null;
+            for (int i = 0; i + 2 < drawn.Length; i += 3)
+            {
+                var hit = Geometry3D.RayIntersectsTriangle(from, dir, drawn[i], drawn[i + 1], drawn[i + 2]);
+                if (hit.VariantType == Variant.Type.Vector3 && (best == null || from.DistanceTo(hit.AsVector3()) < from.DistanceTo(best.Value)))
+                    best = hit.AsVector3();
+            }
+            return best;
+        }
+
+        // How many phases strike the wire first, flying along `heading` from Run/2 before `at`. The hull drifts by `travel`
+        // a sweep along `drift`. The phases span one sweep's closing distance. All vectors are in the hull's frame.
+        int Strikes(Vector3 at, Vector3 heading, Vector3 drift, float travel, bool ray)
+        {
+            var home = hull.GlobalPosition;
+            var frame = hull.GlobalTransform;
+            var step = frame.Basis.Orthonormalized() * heading * PlaneStep;
+            var moved = frame.Basis.Orthonormalized() * drift * travel;
+            int struck = 0;
+            for (int phase = 0; phase < Phases; phase++)
+            {
+                var from = frame * (at - (heading * Run / 2f) + (heading * (PlaneStep + travel) * phase / Phases));
+                for (float flown = 0f; flown < Run; flown += PlaneStep)
+                {
+                    var to = from + step;
+                    if (ray && player.WorldStruckAlong(from, to) is { } hit)
+                    {
+                        struck += wires.IsAncestorOf(hit.Body) ? 1 : 0;
+                        break;
+                    }
+                    if (!ray && player.WorldBlocksHulls(from, to, frame.Basis.Orthonormalized()))
+                    {
+                        struck++;
+                        break;
+                    }
+                    from = to;
+                    hull.GlobalPosition += moved;
+                    sync();
+                }
+                hull.GlobalPosition = home;
+                sync();
+            }
+            return struck;
+        }
+
+        // The outer cable 3 m off the spine, met from above, and the starboard cable at mid-height, met from outboard.
+        var spine = Drawn(new Vector3(3f, top + 5f, 0f), Vector3.Down);
+        var flank = Drawn(new Vector3(200f, 0f, 0f), Vector3.Left);
+        if (spine is not { } s || flank is not { } f)
+        {
+            ctx.Check(false, $"echo's drawn ring has a cable 3 m off the spine ({spine != null}) and one on the starboard flank ({flank != null})");
+            return;
+        }
+
+        float lowest = player.Collider?.Parts.SelectMany(p => p.Hull.Points.Select(v => (p.Local * v).Y)).Min() ?? 0f;
+        float edge = drawn.Max(v => v.Z);
+        var onSpine = s + (Vector3.Down * 0.03f);
+        var onFlank = f + (Vector3.Left * 0.03f);
+        int hullsIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
+        int hullsOut = Strikes(new Vector3(onSpine.X, top - lowest + Clear, 0f), Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
+        int rayIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, 0f, ray: true);
+        int rayOut = Strikes(s + (Vector3.Up * Clear), Vector3.Back, Vector3.Forward, 0f, ray: true);
+        int sideIn = Strikes(onFlank, Vector3.Left, Vector3.Right, 0f, ray: true);
+        int sideOut = Strikes(new Vector3(onFlank.X, onFlank.Y, edge + Clear), Vector3.Left, Vector3.Right, 0f, ray: true);
+        int rayMoving = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: true);
+        ctx.Check(hullsIn == Phases && hullsOut == 0 && rayIn == Phases && rayOut == 0 && sideIn == Phases && sideOut == 0,
+            $"echo's ring struck in {Phases} phases: moving head-on at the fleet's top wire speed, by the player's hulls {hullsIn} through the cable and {hullsOut} clear over the post; still, by the AI's ray {rayIn} through the spine cable and {rayOut} {Clear} m over it, {sideIn} through the flank cable and {sideOut} {Clear} m beside the ring; moving, by the AI's ray {rayMoving} through the spine cable");
+    }
+
     // The cell of HullSlackM a point lies in.
     private static Vector3I Cell(Vector3 at) => (Vector3I)(at / HullSlackM).Floor();
 
@@ -2413,6 +2549,99 @@ internal static class ZeppelinSuites
         return cls.Turrets.Where(t => t.Kind == (flak ? "flak" : "gun")).ElementAt(int.Parse(part[(flak ? "flak_turret" : "turret").Length..], System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    private static void LabCrane(TestContext ctx, Launch.GameSession session, string fitting)
+    {
+        var world = session.WorldRuntime;
+        var hull = world?.FindNodes(Session.Career.CargoHull.Node).FirstOrDefault();
+        if (session.FindChild("zeppelin_lab", recursive: true, owned: false) is not UI.Labs.ZeppelinLab lab || hull == null || session.Rigs[0].Controller is not { } plane)
+        {
+            ctx.Check(false, $"{fitting}: the lab stands over the cargo hull");
+            return;
+        }
+
+        ctx.Check(lab.Hooks.Count == 1 && lab.Hooks[0].Kind == fitting && !lab.Decked && !lab.Animations.Any(a => a.StartsWith("crane_", System.StringComparison.Ordinal)),
+            $"{fitting}: the hull's one hook is its {fitting} crane ([{string.Join(", ", lab.Hooks.Select(h => h.Kind))}], decked {lab.Decked}), no crane among its animations [{string.Join(", ", lab.Animations)}]");
+        if (lab.Hooks.Count != 1)
+            return;
+        var hook = lab.Hooks[0];
+        var hooks = ZeppelinHooks.Of(hull, world!)!;
+        var animations = ModelAnimations.Of(hull)!;
+        var stowed = hook.Point.GlobalPosition;
+        lab.PutOnApproach(hook);
+        lab.Step();
+        Steps(animations, hooks.LengthOf(hook) + 0.1f);
+        float swung = stowed.DistanceTo(hook.Point.GlobalPosition);
+        var dock = hooks.Frame(hook);
+        plane.Activate(dock.Origin + (dock.Basis.Z * 10f), dock.Origin, -dock.Basis.Z * 45f);
+        for (int i = 0; i < 120; i++)
+            lab.Step();
+        ctx.Check(swung > 1f && lab.HookedOn == hook && plane.Held, $"{fitting}: the crane swings its hook {swung:0.0} m out and takes the plane ({lab.HookedOn?.Kind ?? "none"})");
+
+        float depth = Session.Career.CargoHull.LetGoDepth(hull, hook, plane);
+        lab.Release();
+        lab.Step();
+        float under = hook.Point.GlobalPosition.Y - plane.WorldPosition.Y;
+        for (int i = 0; plane.Held && i < 120; i++)
+            lab.Step();
+        ctx.Check(!plane.Held && lab.HookedOn == null && under >= depth && (fitting != "stern" || depth > 3f),
+            $"{fitting}: released {under:0.0} m under the hook, the raid's let-go {depth:0.0} m, it falls clear and flies");
+        lab.Step();
+        Steps(animations, hooks.LengthOf(hook) + 0.1f);
+        ctx.Check(stowed.DistanceTo(hook.Point.GlobalPosition) < 0.05f, $"{fitting}: the plane gone, the crane stows its hook back {stowed.DistanceTo(hook.Point.GlobalPosition):0.00} m off where it stood");
+    }
+
+    private static void LabDeckAndCrash(TestContext ctx, Launch.GameSession session)
+    {
+        var world = session.WorldRuntime;
+        var hull = world?.FindNodes(Session.Career.CargoHull.Node).FirstOrDefault();
+        var deck = hull == null ? null : Session.Career.CargoHull.DeckPointOf(hull, world!);
+        var zeps = session.ZeppelinHulls;
+        var sounds = world?.Sounds;
+        if (session.FindChild("zeppelin_lab", recursive: true, owned: false) is not UI.Labs.ZeppelinLab lab || hull == null || deck == null || zeps == null || sounds == null
+            || session.Rigs[0].Controller is not { } plane)
+        {
+            ctx.Check(false, $"the lab stands over a decked cargo hull ({deck != null}) in a session with sounds ({sounds != null})");
+            return;
+        }
+
+        ctx.Check(lab.Decked && lab.Hooks.Count == 0, $"the decked hull is boarded on its deck alone, no crane offered ([{string.Join(", ", lab.Hooks.Select(h => h.Kind))}])");
+        lab.PutOnDeck();
+        lab.Step();
+        bool farOut = !lab.OnDeck && plane.InPlay;
+        var touch = Session.Career.Boarding.Touchdown(deck.GlobalTransform);
+        var from = touch * new Vector3(0f, 6f, 40f);
+        plane.Activate(from, touch.Origin, (touch.Origin - from).Normalized() * 45f);
+        lab.Step();
+        bool taken = lab.OnDeck && plane.Held;
+        for (float t = 0f; t < Session.Career.Boarding.TouchdownSeconds + 0.2f; t += Utils.GameClock.FixedDt)
+            lab.Step();
+        float off = plane.WorldPosition.DistanceTo(Session.Career.Boarding.Touchdown(deck.GlobalTransform).Origin);
+        ctx.Check(farOut && taken && off < 0.1f, $"put astern the deck does not take the plane ({farOut}); on its approach it does ({taken}) and sets it down {off:0.00} m from the touchdown");
+
+        lab.Release();
+        for (int i = 0; i < 10; i++)
+            lab.Step();
+        float over = plane.WorldPosition.Y - touch.Origin.Y;
+        ctx.Check(!plane.Held && !lab.OnDeck && Mathf.Abs(over - Session.Career.Boarding.DeckLiftM) < 1f, $"released, it flies on {over:0.0} m over the deck and is not taken back");
+
+        // The stage's ground under the hull, which the sinking hull meets.
+        float? ground = zeps.GroundUnder?.Invoke(hull.GlobalPosition);
+        var seen = new HashSet<AudioStreamPlayer3D>();
+        var crashes = new List<Vector3>();
+        foreach (var bag in lab.Parts.Where(p => p.DamageNode.FindChild("body", recursive: false, owned: false) != null).ToList())
+            lab.Destroy(bag);
+        void Pump(float seconds, bool untilCrash) => Hold(session, hull, () => OffBroadside(hull), seconds, () =>
+        {
+            world!.Advance(Utils.GameClock.FixedDt);
+            crashes.AddRange(sounds.OneShotSounds().Where(s => s.Host == hull && seen.Add(s.Player) && s.Name == ZeppelinRuntime.CrashSound).Select(s => s.Player.GlobalPosition));
+            return untilCrash && crashes.Count > 0;
+        });
+        Pump(120f, true);
+        Pump(3f, false);
+        ctx.Check(ground is { } y && Mathf.Abs(y) < 1f && zeps.IsDead(Session.Career.CargoHull.Node) && crashes.Count == 1 && hull.IsVisibleInTree(),
+            $"destroyed ({zeps.IsDead(Session.Career.CargoHull.Node)}), the hull sinks onto the stage's ground at {ground?.ToString("0.0") ?? "none"} m, plays {ZeppelinRuntime.CrashSound} {crashes.Count} time(s) and lies there shown ({hull.IsVisibleInTree()}, node at {hull.GlobalPosition.Y:0} m)");
+    }
+
     // Holds the player at `at`, looking at the hull, and steps the session and the hull's animations, for up to seconds.
     private static void Hold(Launch.GameSession session, Node3D host, System.Func<Vector3> at, float seconds, System.Func<bool>? until = null)
     {
@@ -2541,8 +2770,7 @@ internal static class ZeppelinSuites
             animations?.Step(Utils.GameClock.FixedDt);
     }
 
-    // A built class's hooks of the kinds it lists stand stowed. Each swings out for a plane on its approach, as a boarding
-    // swings it, carrying its hook point to where the hook-on volume hangs. Then each stows back to where it stood.
+    // A built class's hooks of the kinds it lists stand stowed. Each swings out as a boarding swings it, carrying its hook point to where the hook-on volume hangs. Then each stows back to where it stood.
     private static void HooksSwing(TestContext ctx, Launch.GameSession session, Node3D host, params string[] kinds)
     {
         var hooks = ZeppelinHooks.Of(host, session.WorldRuntime!);
@@ -2555,9 +2783,7 @@ internal static class ZeppelinSuites
         {
             var stowed = host.ToLocal(hook.Point.GlobalPosition);
             bool shut = !hooks.Ready(hook);
-            var plane = hooks.Frame(hook) * (hook.Approach.From.Normalized() * (hook.Approach.StartM / 2f));
-            bool onApproach = hooks.OnApproach(hook, plane);
-            hooks.Swing(hook, onApproach);
+            hooks.Swing(hook, deploy: true);
             float swing = 0f;
             for (; swing < 10f && !hooks.Ready(hook); swing += Utils.GameClock.FixedDt)
                 animations?.Step(Utils.GameClock.FixedDt);
@@ -2566,11 +2792,8 @@ internal static class ZeppelinSuites
             hooks.Swing(hook, false);
             Steps(animations, hooks.LengthOf(hook) + 0.1f);
             float back = host.ToLocal(hook.Point.GlobalPosition).DistanceTo(stowed);
-            float lead = hook.Approach.StartM / hooks.LengthOf(hook);
-            ctx.Check(lead >= Session.Career.Boarding.Approach.MaxSpeedMps,
-                $"{host.Name}'s {hook.Kind} crane stands out in time for a plane at {lead:0} m/s, the boarding band's {Session.Career.Boarding.Approach.MaxSpeedMps:0} m/s or more");
-            ctx.Check(shut && onApproach && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
-                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out for a plane on its approach ({onApproach}) in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
+            ctx.Check(shut && moved > 5f && standing < 0.1f && back < 0.05f && !hooks.Ready(hook),
+                $"{host.Name}'s {hook.Kind} crane stands stowed, swings out in {swing:0.0} s carrying its hook point {moved:0.0} m to {standing:0.00} m off its hook-on frame, and stows back to {back:0.00} m off where it stood");
         }
     }
 

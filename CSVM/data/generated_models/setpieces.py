@@ -56,7 +56,8 @@ MATS = A.MATS + [
     # The bore's brick and soot in daylight steps, from the mouth (0) to the dark deep in (LIGHT_STEPS - 1).
     (k + str(i), "red_brick", 1.4, tuple(v * c for c in col), None, 0.0)
     for i, v in enumerate(LIGHT_LEVELS)
-    for k, col in (("brick_l", (0.55, 0.45, 0.41)), ("soot_l", (0.16, 0.145, 0.135)))
+    for k, col in (("brick_l", (0.55, 0.45, 0.41)), ("soot_l", (0.16, 0.145, 0.135)),
+                   ("smoke_l", (0.45, 0.38, 0.35)), ("crown_l", (0.34, 0.30, 0.28)))
 ] + [
     ("pool", "GEN:pool", None, (1.0, 1.0, 1.0), None, 0.0),
     ("sheen", None, 1.0, (0.045, 0.05, 0.055), None, 0.0),
@@ -490,22 +491,22 @@ def light_step(d):
 
 
 def tunnel_inside(m, a, wall, rise, x0, x1, inset=None, niches=True, slice_=4.0):
-    """The lining's inside from x0 to x1: brick walls, a soot-black crown, construction rings every
+    """The lining's inside from x0 to x1: brick walls, a smoke-darkened crown, construction rings every
     12 m, whitewashed refuge niches with a lamp and its warm pool, alternating sides every 12 m, the
     dark cinder floor, its drains with a wet sheen line, and the track. inset is how far x0 lies in
     from the nearer mouth, x running inward; None is deep in, where no daylight reaches. Returns the
     lamps' glass points."""
     prof = bore_profile(a, wall, rise)
-    crown_half = a * 0.55
     rings = [x for x in np.arange(x0, x1 + 0.01, 12.0)]
 
     def step(x):
         return LIGHT_STEPS - 1 if inset is None else light_step(inset + x - x0)
 
     def mat(mid, x):
-        s = step(x)
-        soot = mid[1] >= wall * 0.75 and abs(mid[0]) < crown_half
-        return M[("soot_l" if soot else "brick_l") + str(s)]
+        # The smoke darkens the crown in two steps toward its middle and leaves it brick, so the crown keeps the
+        # photo's relief and meets the walls without an edge.
+        across = abs(mid[0]) / a if mid[1] > wall else 1.0
+        return M[("crown_l" if across < 0.4 else "smoke_l" if across < 0.7 else "brick_l") + str(step(x))]
     spots = []
     if niches:
         for j, x in enumerate(np.arange(x0 + 6.0, x1, 12.0)):
@@ -1737,7 +1738,7 @@ def streaks(mat):
     nt.links.new(mx.outputs["Value"], bsdf.inputs["Emission Color"])
 
 
-STAINED = ("ashlar", "dressed", "formed", "concrete", "brick", "whitewash") + tuple("brick_l%d" % i for i in range(len(LIGHT_LEVELS)))
+STAINED = ("ashlar", "dressed", "formed", "concrete", "brick", "whitewash") + tuple(k + str(i) for k in ("brick_l", "smoke_l", "crown_l") for i in range(len(LIGHT_LEVELS)))
 
 
 def to_objects(md, mats, col_mat, wreck):

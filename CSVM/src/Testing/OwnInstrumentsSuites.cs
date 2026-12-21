@@ -21,7 +21,7 @@ internal static class OwnInstrumentsSuites
         var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
         var canvas = new CanvasLayer();
         ctx.Host.AddChild(canvas);
-        var hud = HudLayoutSuites.AttachBare(new FlightHud(), canvas);
+        var hud = new FlightHud().AttachBare(canvas);
         try
         {
             ctx.Check(hud.Tape != null && hud.Horizon != null, $"the tape and the gauge build from the shipped art");
