@@ -30,7 +30,7 @@ public static class BlockCompression
 
     private static readonly bool Measure = System.Environment.GetEnvironmentVariable("CSVM_BC_MEASURE") == "1";
 
-    private static long _textures, _hits, _ticks, _rawBytes, _blockBytes;
+    private static long _textures, _hits, _indexed, _ticks, _rawBytes, _blockBytes;
 
     // Measure mode's totals: each encoder's time, its summed PSNR, and the textures both encoded.
     private static long _godotTicks, _managedTicks, _measured;
@@ -119,7 +119,7 @@ public static class BlockCompression
         var mode = (alpha && like != Image.Format.Dxt5) || (fine && like == null) ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
         image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
         long raw = image.GetData().Length;
-        string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
+        string path = Remember(image, Key(image, mode));
         Image result;
         if (Measure)
         {
@@ -165,7 +165,7 @@ public static class BlockCompression
         bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
         var mode = alpha || fine ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
         image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
-        string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
+        string path = Remember(image, Key(image, mode));
         long raw = image.GetData().Length;
         if (Read(path) is { } cached)
         {
@@ -222,7 +222,7 @@ public static class BlockCompression
             bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
             var mode = alpha || fine ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
             image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
-            string path = Path.Combine(Folder, $"{Key(image, mode)}.bin");
+            string path = Remember(image, Key(image, mode));
             if (File.Exists(path) || Encode(image, mode, Managed) is not { } encoded)
                 return false;
             Write(path, encoded);
@@ -235,9 +235,28 @@ public static class BlockCompression
         }
     }
 
+    /// <summary>Marks <paramref name="image"/> as the build of <paramref name="identity"/>, a line naming everything the
+    /// build read. When it is compressed, the index learns which cache entry that build gives.</summary>
+    public static void Name(Image image, string identity) => Names.AddOrUpdate(image, identity);
+
+    /// <summary>The cached compression of the build named <paramref name="identity"/>, or null. It reads no source picture.</summary>
+    public static Image? Cached(string identity)
+    {
+        if (!On || ReadAlias(identity) is not { } key || Read(Path.Combine(Folder, $"{key}.bin")) is not { } cached)
+            return null;
+        Interlocked.Increment(ref _indexed);
+        Interlocked.Increment(ref _textures);
+        Interlocked.Add(ref _blockBytes, cached.GetData().Length);
+        return cached;
+    }
+
+    /// <summary>Whether <see cref="Cached"/> would answer <paramref name="identity"/>, read without the picture.</summary>
+    public static bool Has(string identity) =>
+        On && ReadAlias(identity) is { } key && File.Exists(Path.Combine(Folder, $"{key}.bin"));
+
     /// <summary>The running totals: textures, cache hits, time, and bytes before and after.</summary>
     public static string Summary() =>
-        $"block compression ({(Managed ? "managed" : "godot")}): {_textures} textures ({_hits} cached) in {Ms(_ticks):0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB"
+        $"block compression ({(Managed ? "managed" : "godot")}): {_textures} textures ({_hits} cached, {_indexed} by name) in {Ms(_ticks):0} ms, {_rawBytes / 1048576.0:0.0} MB -> {_blockBytes / 1048576.0:0.0} MB"
         + (_measured == 0 ? "" : $"; measured {_measured}: godot {Ms(_godotTicks):0} ms PSNR {_godotPsnr / _measured:0.00} dB, managed {Ms(_managedTicks):0} ms PSNR {_managedPsnr / _measured:0.00} dB");
 
     private static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -331,6 +350,45 @@ public static class BlockCompression
         hash.AppendData(new[] { (byte)image.GetFormat(), (byte)mode, (byte)(image.HasMipmaps() ? 1 : 0) });
         hash.AppendData(image.GetData());
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 16);
+    }
+
+    // Each named image's identity, until it is compressed or collected.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Image, string> Names = new();
+
+    private static string AliasPath(string identity) =>
+        Path.Combine(Folder, "names", Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)), 0, 16) + ".txt");
+
+    private static string? ReadAlias(string identity)
+    {
+        try
+        {
+            string path = AliasPath(identity);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // The cache path of key; a named image also records the alias from its identity to key.
+    private static string Remember(Image image, string key)
+    {
+        if (Names.TryGetValue(image, out var identity))
+        {
+            try
+            {
+                string alias = AliasPath(identity);
+                Directory.CreateDirectory(Path.GetDirectoryName(alias)!);
+                File.WriteAllText(alias, key);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // No alias only costs the next build its decode.
+            }
+        }
+
+        return Path.Combine(Folder, $"{key}.bin");
     }
 
     private static Image? Read(string path)

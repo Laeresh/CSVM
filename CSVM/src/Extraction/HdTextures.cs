@@ -66,6 +66,18 @@ public sealed class HdTextures : IDisposable
         return (archive.Length > 0 ? _index.Read(archive.ToLowerInvariant() + "/" + name) : null) ?? _index.Read(name);
     }
 
+    /// <summary>The version line (<see cref="PackIndex.Version"/>) of the file <see cref="ForWorld"/> reads, or null.</summary>
+    public string? VersionForWorld(string archive, string archiveBaseName)
+    {
+        if (_index.Count == 0)
+        {
+            return null;
+        }
+
+        string name = archiveBaseName.ToLowerInvariant();
+        return (archive.Length > 0 ? _index.Version(archive.ToLowerInvariant() + "/" + name) : null) ?? _index.Version(name);
+    }
+
     /// <summary>The replacement for the <c>rimage</c> art <paramref name="name"/>, or null. A pack
     /// file named <c>.png</c>, the extension the art was extracted under, beats one without.</summary>
     public byte[]? ForRimage(string name)

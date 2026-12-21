@@ -1019,7 +1019,8 @@ public sealed class TextureArchive : IDisposable
         !GraphicsMode.Enhanced && UploadsFourBitAlpha(materialTextureName);
 
     /// <summary>Each picture <see cref="Find"/> would upload through <see cref="TextureUpload.CreateColor"/>,
-    /// built as Find builds it: every base record outside the soft-alpha ones Find keeps readable.</summary>
+    /// built as Find builds it: every base record outside the soft-alpha ones Find keeps readable.
+    /// It skips those the cache index already holds.</summary>
     public IEnumerable<Image> ColorPictures()
     {
         // The HD decodes, the bulk of the pass, run ahead a batch at a time, bounding the decoded pictures held.
@@ -1028,7 +1029,7 @@ public sealed class TextureArchive : IDisposable
             DecodeHdAhead(batch);
             foreach (var name in batch)
             {
-                if (Build(name, out _, out _) is not { } img)
+                if (Build(name, out _, out _, named: true, uncached: true) is not { } img)
                     continue;
                 if (LastHadAlpha && LastAlphaIsSoft)
                     img.Dispose();
@@ -1050,7 +1051,7 @@ public sealed class TextureArchive : IDisposable
             return cached;
         }
 
-        var img = Build(baseName, out bool resolved, out _);
+        var img = Build(baseName, out bool resolved, out _, named: true);
         // A soft-alpha texture is the one the builders edge-fill, so it keeps its picture for that copy.
         ImageTexture? tex = img == null ? null
             : LastHadAlpha && LastAlphaIsSoft ? TextureUpload.CreateReadable(img) : TextureUpload.CreateColor(img);
@@ -1111,6 +1112,12 @@ public sealed class TextureArchive : IDisposable
             bool alpha = ImageHasAlpha(original);
             var prep = new HdPrep(original.GetFormat(), alpha && !SoftAlpha(original, baseName));
             original.Dispose();
+            // A build the cache index answers reads no replacement at all.
+            if ((!alpha || prep.Scissor) && TextureDropIn.ColorFor(texture.Key, baseName) == null
+                && HdIdentity(texture.Key, baseName, prep, alpha) is { } id && BlockCompression.Has(id))
+            {
+                continue;
+            }
             // ⚠ The worker touches only the pack, which locks its reads, and its own new Image.
             string archive = ArchiveOf(name);
             _hdAhead[name] = (prep, Task.Run(() => HdArt.Decode(hd.ForWorld(archive, name)) is { } big ? Prepared(big, prep) : null));
@@ -1517,7 +1524,7 @@ public sealed class TextureArchive : IDisposable
 
     // Builds one texture's image and its whole mip chain. `resolved` says whether the name found a
     // record at all.
-    private Image? Build(string baseName, out bool resolved, out int authoredLevels)
+    private Image? Build(string baseName, out bool resolved, out int authoredLevels, bool named = false, bool uncached = false)
     {
         authoredLevels = 0;
         LastHadAlpha = false;
@@ -1548,6 +1555,23 @@ public sealed class TextureArchive : IDisposable
         // Converted to the original's format, so an opaque original stays opaque.
         bool hd = false;
         var prep = new HdPrep(img.GetFormat(), LastHadAlpha && !LastAlphaIsSoft);
+        string? id = named && flat == null && !LastAlphaIsSoft ? HdIdentity(name, baseName, prep, LastHadAlpha) : null;
+        // The prepare wants only what the cache lacks.
+        if (id != null && uncached && BlockCompression.Has(id))
+        {
+            img.Dispose();
+            return null;
+        }
+        if (id != null && BlockCompression.Cached(id) is { } compressed)
+        {
+            _hdSizes[baseName] = img.GetSize();
+            img.Dispose();
+            if (_hdAhead.Remove(name, out var unused))
+            {
+                Drop(unused.Image);
+            }
+            return compressed;
+        }
         if (DecodeHd(name, flat == null ? prep : null) is { } big)
         {
             if (big.GetFormat() != img.GetFormat())
@@ -1584,7 +1608,26 @@ public sealed class TextureArchive : IDisposable
         {
             TruncateAlphaToNibble(img);
         }
+        if (hd && id != null)
+        {
+            BlockCompression.Name(img, id);
+        }
         return img;
+    }
+
+    // Bumped when Build's HD path changes the picture it makes, so no index entry outlives it.
+    private const int HdBuildVersion = 1;
+
+    // Everything Build's HD path reads, as one line: the replacement file's version, the prep and the alpha cut.
+    // The names reach the picture only through those, so chapters sharing a replacement share the entry.
+    // Null without a replacement or with compression off.
+    private string? HdIdentity(string name, string baseName, HdPrep prep, bool alpha)
+    {
+        if (!BlockCompression.On || Extraction.HdTextures.Current.VersionForWorld(ArchiveOf(name), name) is not { } file)
+        {
+            return null;
+        }
+        return $"v{HdBuildVersion}|{file}|{prep.Format}|{prep.Scissor}|{alpha && TruncatesAlpha(baseName)}";
     }
 
     // Overwrites levels 1 and 2 with the archive's authored `_1`/`_2` siblings where they exist.
