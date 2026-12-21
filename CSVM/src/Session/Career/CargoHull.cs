@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Session.World;
@@ -32,6 +33,12 @@ internal static class CargoHull
     // The gang's livery, which no faction of the table wears.
     private const string GangLivery = "Fortune Hunters";
 
+    // The crane whose let-go must pass under the tail.
+    private const string SternCrane = "stern";
+
+    // How far under its hook a crane lets a plane go, the least.
+    private const float HangDrop = 3f;
+
     // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
     private static readonly Dictionary<string, string> Patterns = new()
     {
@@ -57,7 +64,10 @@ internal static class CargoHull
     // The colour the sun bleaches paint toward.
     private static readonly float[] Bleached = { 0.8f, 0.78f, 0.72f };
 
-    private static readonly string[] Cranes = { "side", "trapeze", "stern" };
+    private static readonly string[] Cranes = { "side", "trapeze", SternCrane };
+
+    // The contract seeds career-cargo-raid boards each fitting on (HullChoiceTests pins them): stern on fins_swept, deck with its stern crane.
+    private static readonly Dictionary<string, ulong> RaidSeeds = new() { ["side"] = 42, ["stern"] = 23, ["trapeze"] = 49, ["deck"] = 57 };
 
     // cargo_hull.py's cross tails (TAILS).
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
@@ -184,8 +194,39 @@ internal static class CargoHull
         string crane = Cranes[(int)(dice % (ulong)Cranes.Length)], tail = deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)];
 
         // The long tail's upper fin stands in the stern crane's doorway, the one tail that does.
-        return (crane, deck, crane == "stern" && tail == "fins_long" ? "fins_swept" : tail);
+        return (crane, deck, crane == SternCrane && tail == "fins_long" ? "fins_swept" : tail);
     }
+
+    /// <summary>The seed <c>career-cargo-raid</c> boards <paramref name="fitting"/> on, a crane's name or <c>deck</c>
+    /// (<see cref="RaidSeeds"/>). The zeppelin lab builds on it. Seed 0 for null or an unknown fitting.</summary>
+    internal static ulong SeedOf(string? fitting)
+    {
+        if (fitting == null)
+            return 0;
+        if (RaidSeeds.TryGetValue(fitting, out ulong seed))
+            return seed;
+        Log.Warn("core", $"cargo hull: no raid flies the fitting '{fitting}', the hull is built on seed 0");
+        return 0;
+    }
+
+    /// <summary>How far under its hook point <paramref name="hook"/> of <paramref name="hull"/> a crane lets <paramref name="plane"/>
+    /// go: <see cref="HangDrop"/>. A stern crane lets it go under the tail's lower fin (<see cref="FinFloor"/>).</summary>
+    internal static float LetGoDepth(Node3D hull, HullHook hook, FlightController plane)
+    {
+        if (hook.Kind != SternCrane || FinFloor(hull) is not { } floor)
+            return HangDrop;
+
+        // The plane flies on along the hull's axis, so a stern crane lets it go under the tail's lower fin.
+        float tipUnder = hull.ToLocal(hook.Point.GlobalPosition).Y - Math.Min(floor.Drawn, floor.Solid);
+        float top = plane.Collider?.Parts.Max(p => (p.Local * p.Hull.Bounds).End.Y) ?? 0f;
+        float hang = ZeppelinHooks.ReleaseDepth(HangDrop, tipUnder, top);
+        Log.Info("core", $"career: the stern crane lets go {hang:0.0} m under the hook, under the fin tip {tipUnder:0.0} m down (drawn {floor.Drawn:0.00}, solid {floor.Solid:0.00} in the hull's frame)");
+        return hang;
+    }
+
+    /// <summary>The deckpoint of <paramref name="hull"/> where it shows its landing deck, else null.</summary>
+    internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
+        hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
 
     /// <summary>The lowest fin tip of the tail <paramref name="hull"/> wears, in its frame: of its drawn meshes and of its
     /// collision hulls apart. Null where it shows no tail.</summary>

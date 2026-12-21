@@ -617,7 +617,7 @@ internal sealed class Site
         }
 
         _target = hull;
-        _deck = hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
+        _deck = CargoHull.DeckPointOf(hull, world);
         _hooks = _deck == null ? ZeppelinHooks.Of(hull, world, Zeppelins) : null;
         _hook = _hooks?.All[0];
         _hookpoint = _hook?.Point;
@@ -1263,15 +1263,6 @@ internal sealed class Site
         // How long our own hull's docking shot runs before the cut.
         private const float PanSeconds = 4f;
 
-        // How far under our own hull's hook the cut hands the plane back, the least: a stern crane's goes under the tail.
-        private const float HangDrop = 3f;
-
-        // Sim seconds a deck boarding glides from the approach onto the deck. A remake-only value: the original has no deck.
-        private const float TouchdownSeconds = 2.5f;
-
-        // How far over the deck the cut hands the plane back, clear of the island and the deck crane. A remake-only value.
-        private const float DeckLiftM = 20f;
-
         // The touchdown's camera in the deck's frame: astern, to port of the island and over the deck. A remake-only value.
         private static readonly Vector3 DeckEye = new(-20f, 9f, 45f);
 
@@ -1290,8 +1281,8 @@ internal sealed class Site
         private Transform3D _left;
         private Node3D? _hook;
 
-        // A stern crane's: the lowest fin tip of the tail ahead of it, in that hull's frame. Its let-go passes under it.
-        private (float Drawn, float Solid)? _finFloor;
+        // The crane the plane rode, which sets how deep its let-go is.
+        private HullHook? _crane;
 
         // A deck boarding's touchdown pose in the hull's frame, null on a crane.
         private Transform3D? _touch;
@@ -1342,7 +1333,7 @@ internal sealed class Site
                 }
 
                 landing.Step(0f);
-                Log.Info("core", $"career: {plane.Name} touches down on our hull's deck over {TouchdownSeconds:0.#} s{(landing._camera == null ? ", no camera" : string.Empty)}");
+                Log.Info("core", $"career: {plane.Name} touches down on our hull's deck over {Boarding.TouchdownSeconds:0.#} s{(landing._camera == null ? ", no camera" : string.Empty)}");
                 return landing;
             }
 
@@ -1371,7 +1362,7 @@ internal sealed class Site
                 var shot = new DockingRun(ours, plane, held, moves, null, null)
                 {
                     _pan = own, _left = own.GlobalTransform.AffineInverse() * start, _hook = site._hookpoint,
-                    _finFloor = site._hook.Kind == "stern" ? CargoHull.FinFloor(own) : null,
+                    _crane = site._hook,
                 };
                 if (site.BeginDockingFilm?.Invoke() == true)
                 {
@@ -1445,7 +1436,7 @@ internal sealed class Site
             {
                 // The plane eases onto the deck and stands there, watched from astern; the release lets it go at the shot's end.
                 var hull = _pan!.GlobalTransform;
-                _carriage.GlobalTransform = hull * ZeppelinHooks.Reel(_left, touch, _t, TouchdownSeconds).Pose;
+                _carriage.GlobalTransform = hull * ZeppelinHooks.Reel(_left, touch, _t, Boarding.TouchdownSeconds).Pose;
                 Place();
                 if (_camera != null)
                     _camera.GlobalTransform = Transform3D.Identity.Translated(hull * (touch * DeckEye)).LookingAt(_carriage.GlobalPosition, hull.Basis.Y.Normalized());
@@ -1529,9 +1520,6 @@ internal sealed class Site
             _carriage.QueueFree();
         }
 
-        // How high the plane's collider stands over its origin, 0 with no collider.
-        private static float TopOf(FlightController plane) => plane.Collider?.Parts.Max(p => (p.Local * p.Hull.Bounds).End.Y) ?? 0f;
-
         // Our own hull's cut: the episode ends and hands the plane back under the hook on the heading it hooked on with.
         // A deck boarding's goes over the deck on the hull's heading.
         private void Cut()
@@ -1540,17 +1528,8 @@ internal sealed class Site
             _endFilm = null;
             _plane.Held = !_plane.RemoteOwned;
             var back = _pan!.GlobalTransform * _left;
-            float hang = HangDrop;
-            if (_hook != null && _finFloor is { } floor)
-            {
-                // The plane flies on along the hull's axis, so a stern crane lets it go under the tail's lower fin.
-                float tipUnder = _pan.ToLocal(_hook.GlobalPosition).Y - Math.Min(floor.Drawn, floor.Solid);
-                hang = ZeppelinHooks.ReleaseDepth(HangDrop, tipUnder, TopOf(_plane));
-                Log.Info("core", $"career: the stern crane lets go {hang:0.0} m under the hook, under the fin tip {tipUnder:0.0} m down (drawn {floor.Drawn:0.00}, solid {floor.Solid:0.00} in the hull's frame)");
-            }
-
-            _carriage.GlobalTransform = _touch is { } touch ? _pan.GlobalTransform * touch.TranslatedLocal(Vector3.Up * DeckLiftM)
-                : _hook == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * hang));
+            _carriage.GlobalTransform = _touch is { } touch ? _pan.GlobalTransform * touch.TranslatedLocal(Vector3.Up * Boarding.DeckLiftM)
+                : _hook == null || _crane == null ? back : new Transform3D(back.Basis, _hook.GlobalPosition + (Vector3.Down * CargoHull.LetGoDepth(_pan, _crane, _plane)));
             if (_touch == null)
                 Mooring.SwingHook(_world, false);
         }

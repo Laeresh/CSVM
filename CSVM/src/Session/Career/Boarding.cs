@@ -22,6 +22,12 @@ public static class Boarding
     /// <summary>The cargo hull's landing deck part.</summary>
     public const string DeckPart = "deck";
 
+    /// <summary>Sim seconds a deck boarding glides from the approach onto the deck. A remake-only value: the original has no deck.</summary>
+    public const float TouchdownSeconds = 2.5f;
+
+    /// <summary>How far over the deck a plane leaves it, clear of the island and the deck crane. A remake-only value.</summary>
+    public const float DeckLiftM = 20f;
+
     /// <summary>C4's <c>landings.zrd</c> row that starts C4/M03's docking film: <c>anim[cg_initiate_hookup]
     /// node[cg_manual_hook] angle[60] speed[50, 220]</c>, its <c>half_cone</c> triangle in <c>cg_manual_hook</c>'s
     /// frame. It is a cone's lower half along the hull's axis, apex 32 m ahead of the hook and 32 m mouth 64 m astern.

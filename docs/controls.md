@@ -185,14 +185,16 @@ A development lab, off unless `--zeppelin-lab` is on the command line (`docs/cli
 It opens with the flight, and Shift+`F7` hides or shows its panel down the right edge.
 `F7` alone stays the flyby camera.
 
-**Class**, **Owner**, **Paint job** and **Strafe wires** take effect on **Respawn**,
+**Class**, **Owner**, **Paint job**, **Strafe wires** and **Cargo hull fitting** (the cargo hull's side, stern or trapeze crane, or its landing deck) take effect on **Respawn**,
 which rebuilds the session and reads the class files and baked models from disk again.
 **Free camera** holds the plane where it is and flies the view with the spectator
 camera's keys; a respawn keeps that view. Each hook has **Swing**, which keeps its crane
 out until pressed again, and **Plane to approach**, which puts the plane in flight on the
 hook's approach. With **Take the plane** on, a crane swings out for a plane on its
 approach, takes it in the hook-on volume and reels it in to hang; **Release plane** lets it fall a few metres
-clear of the hull before it flies on, as every release from a hook does. **Owner** offers every faction and the
+clear of the hull before it flies on, let go where a raid's crane lets it go (under the tail's lower fin off a stern crane). A decked
+cargo hull has a **deck** row: **Plane to approach** puts the plane astern of the deck, the deck takes it on its approach and
+sets it down, and **Release plane** lets it fly on from over the deck. A destroyed hull sinks onto the stage's ground and crashes there. **Owner** offers every faction and the
 Fortune Hunters. The buttons
 under **Animations** play each one to its end and back, and those under **Destroy**
 spend that part's hit points. **Colliders** draws every solid shape as a wireframe, as `F20` does. **Turret fire rate** paces

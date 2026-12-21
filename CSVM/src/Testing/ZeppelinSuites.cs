@@ -1759,6 +1759,34 @@ internal static class ZeppelinSuites
         });
     }
 
+    [Suite("zeppelin-lab-fittings",
+        "--zeppelin-lab=cargo_hull on each fitting the lab picks: the side, stern and trapeze cranes each stand alone as the hull's one hook, "
+        + "swing out for a plane on their approach, take and reel it in and let it go at the raid's depth, the stern crane's under the tail's lower fin. "
+        + "The decked hull takes a plane on the deck's approach and sets it down on its touchdown, and lets it go over the deck. "
+        + "Destroyed, the hull sinks onto the stage's ground and plays the crash once there")]
+    internal static void ZeppelinLabFittings(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
+        ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
+        const string flag = "--zeppelin-lab=" + Session.Career.CargoHull.Node;
+        UI.Labs.ZeppelinLab.Choice Pick(string fitting) => new(Session.Career.CargoHull.Node, Session.Career.CargoHull.Gang.Id, Fitting: fitting);
+        try
+        {
+            foreach (string fitting in new[] { "side", "stern", "trapeze" })
+            {
+                UI.Labs.ZeppelinLab.Asked = Pick(fitting);
+                FlyFlag(ctx, flag, session => LabCrane(ctx, session, fitting));
+            }
+
+            UI.Labs.ZeppelinLab.Asked = Pick("deck");
+            FlyFlag(ctx, flag, session => LabDeckAndCrash(ctx, session), audible: true);
+        }
+        finally
+        {
+            UI.Labs.ZeppelinLab.Asked = null;
+        }
+    }
+
     [Suite("zeppelin-class-flag",
         "--zeppelin=cargo_hull in C1's free flight builds the cargo zeppelin 1200 m ahead of the player on the enemy team, "
         + "flying IA1's multiplayer1zep route, with its five gas bags, eight engines and four turrets pooled and live, firing the chapter's AA gun; "
@@ -2515,6 +2543,96 @@ internal static class ZeppelinSuites
         string part = turret.Site!.GetMeta("part").AsString();
         bool flak = part.StartsWith("flak_", System.StringComparison.Ordinal);
         return cls.Turrets.Where(t => t.Kind == (flak ? "flak" : "gun")).ElementAt(int.Parse(part[(flak ? "flak_turret" : "turret").Length..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static void LabCrane(TestContext ctx, Launch.GameSession session, string fitting)
+    {
+        var world = session.WorldRuntime;
+        var hull = world?.FindNodes(Session.Career.CargoHull.Node).FirstOrDefault();
+        if (session.FindChild("zeppelin_lab", recursive: true, owned: false) is not UI.Labs.ZeppelinLab lab || hull == null || session.Rigs[0].Controller is not { } plane)
+        {
+            ctx.Check(false, $"{fitting}: the lab stands over the cargo hull");
+            return;
+        }
+
+        ctx.Check(lab.Hooks.Count == 1 && lab.Hooks[0].Kind == fitting && !lab.Decked && !lab.Animations.Any(a => a.StartsWith("crane_", System.StringComparison.Ordinal)),
+            $"{fitting}: the hull's one hook is its {fitting} crane ([{string.Join(", ", lab.Hooks.Select(h => h.Kind))}], decked {lab.Decked}), no crane among its animations [{string.Join(", ", lab.Animations)}]");
+        if (lab.Hooks.Count != 1)
+            return;
+        var hook = lab.Hooks[0];
+        var hooks = ZeppelinHooks.Of(hull, world!)!;
+        var animations = ModelAnimations.Of(hull)!;
+        var stowed = hook.Point.GlobalPosition;
+        lab.PutOnApproach(hook);
+        lab.Step();
+        Steps(animations, hooks.LengthOf(hook) + 0.1f);
+        float swung = stowed.DistanceTo(hook.Point.GlobalPosition);
+        var dock = hooks.Frame(hook);
+        plane.Activate(dock.Origin + (dock.Basis.Z * 10f), dock.Origin, -dock.Basis.Z * 45f);
+        for (int i = 0; i < 120; i++)
+            lab.Step();
+        ctx.Check(swung > 1f && lab.HookedOn == hook && plane.Held, $"{fitting}: the crane swings its hook {swung:0.0} m out and takes the plane ({lab.HookedOn?.Kind ?? "none"})");
+
+        float depth = Session.Career.CargoHull.LetGoDepth(hull, hook, plane);
+        lab.Release();
+        lab.Step();
+        float under = hook.Point.GlobalPosition.Y - plane.WorldPosition.Y;
+        for (int i = 0; plane.Held && i < 120; i++)
+            lab.Step();
+        ctx.Check(!plane.Held && lab.HookedOn == null && under >= depth && (fitting != "stern" || depth > 3f),
+            $"{fitting}: released {under:0.0} m under the hook, the raid's let-go {depth:0.0} m, it falls clear and flies");
+    }
+
+    private static void LabDeckAndCrash(TestContext ctx, Launch.GameSession session)
+    {
+        var world = session.WorldRuntime;
+        var hull = world?.FindNodes(Session.Career.CargoHull.Node).FirstOrDefault();
+        var deck = hull == null ? null : Session.Career.CargoHull.DeckPointOf(hull, world!);
+        var zeps = session.ZeppelinHulls;
+        var sounds = world?.Sounds;
+        if (session.FindChild("zeppelin_lab", recursive: true, owned: false) is not UI.Labs.ZeppelinLab lab || hull == null || deck == null || zeps == null || sounds == null
+            || session.Rigs[0].Controller is not { } plane)
+        {
+            ctx.Check(false, $"the lab stands over a decked cargo hull ({deck != null}) in a session with sounds ({sounds != null})");
+            return;
+        }
+
+        ctx.Check(lab.Decked && lab.Hooks.Count == 0, $"the decked hull is boarded on its deck alone, no crane offered ([{string.Join(", ", lab.Hooks.Select(h => h.Kind))}])");
+        lab.PutOnDeck();
+        lab.Step();
+        bool farOut = !lab.OnDeck && plane.InPlay;
+        var touch = Session.Career.Boarding.Touchdown(deck.GlobalTransform);
+        var from = touch * new Vector3(0f, 6f, 40f);
+        plane.Activate(from, touch.Origin, (touch.Origin - from).Normalized() * 45f);
+        lab.Step();
+        bool taken = lab.OnDeck && plane.Held;
+        for (float t = 0f; t < Session.Career.Boarding.TouchdownSeconds + 0.2f; t += Utils.GameClock.FixedDt)
+            lab.Step();
+        float off = plane.WorldPosition.DistanceTo(Session.Career.Boarding.Touchdown(deck.GlobalTransform).Origin);
+        ctx.Check(farOut && taken && off < 0.1f, $"put astern the deck does not take the plane ({farOut}); on its approach it does ({taken}) and sets it down {off:0.00} m from the touchdown");
+
+        lab.Release();
+        for (int i = 0; i < 10; i++)
+            lab.Step();
+        float over = plane.WorldPosition.Y - touch.Origin.Y;
+        ctx.Check(!plane.Held && !lab.OnDeck && Mathf.Abs(over - Session.Career.Boarding.DeckLiftM) < 1f, $"released, it flies on {over:0.0} m over the deck and is not taken back");
+
+        // The stage's ground under the hull, which the sinking hull meets.
+        float? ground = zeps.GroundUnder?.Invoke(hull.GlobalPosition);
+        var seen = new HashSet<AudioStreamPlayer3D>();
+        var crashes = new List<Vector3>();
+        foreach (var bag in lab.Parts.Where(p => p.DamageNode.FindChild("body", recursive: false, owned: false) != null).ToList())
+            lab.Destroy(bag);
+        void Pump(float seconds, bool untilCrash) => Hold(session, hull, () => OffBroadside(hull), seconds, () =>
+        {
+            world!.Advance(Utils.GameClock.FixedDt);
+            crashes.AddRange(sounds.OneShotSounds().Where(s => s.Host == hull && seen.Add(s.Player) && s.Name == ZeppelinRuntime.CrashSound).Select(s => s.Player.GlobalPosition));
+            return untilCrash && crashes.Count > 0;
+        });
+        Pump(120f, true);
+        Pump(3f, false);
+        ctx.Check(ground is { } y && Mathf.Abs(y) < 1f && zeps.IsDead(Session.Career.CargoHull.Node) && crashes.Count == 1 && hull.IsVisibleInTree(),
+            $"destroyed ({zeps.IsDead(Session.Career.CargoHull.Node)}), the hull sinks onto the stage's ground at {ground?.ToString("0.0") ?? "none"} m, plays {ZeppelinRuntime.CrashSound} {crashes.Count} time(s) and lies there shown ({hull.IsVisibleInTree()}, node at {hull.GlobalPosition.Y:0} m)");
     }
 
     // Holds the player at `at`, looking at the hull, and steps the session and the hull's animations, for up to seconds.

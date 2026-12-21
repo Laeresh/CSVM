@@ -1329,14 +1329,7 @@ public sealed class CareerDirector
             return;
         }
 
-        var hosts = new List<Node3D>();
-        zeppelins.CollectHosts(hosts);
-        if (hosts.Count > 0)
-        {
-            var under = KeelClearance.Under(new GodotWorldQuery(hosts[0]), hosts);
-            zeppelins.GroundUnder = at => under(at).Top;
-            zeppelins.WaterUnder = KeelClearance.WaterUnder(new GodotWorldQuery(hosts[0]), hosts);
-        }
+        var hosts = KeelClearance.Ground(zeppelins);
         foreach (var (node, found) in flown)
         {
             if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)
