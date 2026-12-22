@@ -14,11 +14,18 @@ public class GeneratedBreaksTests
     /// <summary>On every seed with breaks the floor's middle never stands a metre over the ground upstream,
     /// nor a metre off the floor's level. The railway's own bank is left out.</summary>
     [Fact]
-    public void TheBreaksFloorFallsFromOneMapEdgeToTheOther()
+    public void TheBreaksFloorFallsFromOneMapEdgeToTheOther() => FloorFalls(3, 1, 2, 7, 15);
+
+    /// <summary><see cref="TheBreaksFloorFallsFromOneMapEdgeToTheOther"/> on seeds 1 to 24. Release tier: it solves every world.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheBreaksFloorFallsOverManySeeds() => FloorFalls(15, Enumerable.Range(1, 24).ToArray());
+
+    private static void FloorFalls(int withBreaks, params int[] seeds)
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         int cut = 0;
-        Parallel.For(1, 25, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
+        Parallel.ForEach(seeds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
         {
             var g = GeneratedWorld.Solve(plains, seed)!;
             var middle = g.BreaksMiddle(64f);
@@ -38,6 +45,6 @@ public class GeneratedBreaksTests
                 low = MathF.Min(low, y);
             }
         });
-        Assert.InRange(cut, 12, 20);
+        Assert.Equal(withBreaks, cut);
     }
 }
