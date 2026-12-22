@@ -267,57 +267,66 @@ public static class GeneratedSettlements
         return lights;
     }
 
-    // Whether a tracked quad side passes within metres of a world point.
+    // Whether a track or a road joining two passes within metres of a world point.
     internal static bool TrackNear(GeneratedWorld.Grid g, Vector2 p, float metres)
     {
-        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-        int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
-        int reach = (int)MathF.Ceiling(metres / Q) + 1;
-        for (int qz = cz - reach; qz <= cz + reach; qz++)
+        foreach (var (a, b) in TracksAbout(g, p, metres))
         {
-            for (int qx = cx - reach; qx <= cx + reach; qx++)
-            {
-                // The high-x and high-z sides only, so each side is read once.
-                if (g.TrackAt(qx, qz, 1, 0) && Distance(p, low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
-                if (g.TrackAt(qx, qz, 0, 1) && Distance(p, low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
-            }
+            if (Distance(p, a, b) < metres)
+                return true;
         }
         return false;
     }
 
-    // TrackNear for many points on one grid: each quad's window of tracked sides is read from the grid once, then
-    // only those sides are measured. Same sides, same sums, so the same answer.
+    // TrackNear for many points on one grid: each quad's window of tracks is read from the grid once, then
+    // only those are measured. Same tracks, same sums, so the same answer.
     internal static Func<Vector2, float, bool> TrackNearCached(GeneratedWorld.Grid g)
     {
-        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
         var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B)>>();
         return (p, metres) =>
         {
-            int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
-            int reach = (int)MathF.Ceiling(metres / Q) + 1;
-            if (!windows.TryGetValue((cx, cz, reach), out var sides))
-            {
-                windows[(cx, cz, reach)] = sides = new List<(Vector2, Vector2)>();
-                for (int qz = cz - reach; qz <= cz + reach; qz++)
-                {
-                    for (int qx = cx - reach; qx <= cx + reach; qx++)
-                    {
-                        if (g.TrackAt(qx, qz, 1, 0))
-                            sides.Add((low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
-                        if (g.TrackAt(qx, qz, 0, 1))
-                            sides.Add((low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
-                    }
-                }
-            }
-            foreach (var (a, b) in sides)
+            var (qx, qz) = GeneratedMap.QuadOf(g, p.X, p.Y);
+            var key = (qx, qz, WindowOf(metres));
+            if (!windows.TryGetValue(key, out var tracks))
+                windows[key] = tracks = TracksAbout(g, p, metres).ToList();
+            foreach (var (a, b) in tracks)
             {
                 if (Distance(p, a, b) < metres)
                     return true;
             }
             return false;
         };
+    }
+
+    // The quads either side of a point's own that a track within metres of it may lie on.
+    private static int WindowOf(float metres) => (int)MathF.Ceiling(metres / Q) + 1;
+
+    // Each tracked quad side and road segment in the window of quads about a point's.
+    private static IEnumerable<(Vector2 A, Vector2 B)> TracksAbout(GeneratedWorld.Grid g, Vector2 p, float metres)
+    {
+        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        var (cx, cz) = GeneratedMap.QuadOf(g, p.X, p.Y);
+        int reach = WindowOf(metres);
+        for (int qz = cz - reach; qz <= cz + reach; qz++)
+        {
+            for (int qx = cx - reach; qx <= cx + reach; qx++)
+            {
+                // The high-x and high-z sides only, so each side is read once.
+                if (g.TrackAt(qx, qz, 1, 0))
+                    yield return (low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q));
+                if (g.TrackAt(qx, qz, 0, 1))
+                    yield return (low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q));
+            }
+        }
+        var window = new Rect2(low + (new Vector2(cx - reach, cz - reach) * Q), new Vector2(1f, 1f) * ((2 * reach) + 1) * Q);
+        foreach (var road in g.Roads)
+        {
+            for (int k = 0; k + 1 < road.Line.Length; k++)
+            {
+                if (new Rect2(road.Line[k], Vector2.Zero).Expand(road.Line[k + 1]).Grow(1f).Intersects(window))
+                    yield return (road.Line[k], road.Line[k + 1]);
+            }
+        }
     }
 
     // The quarter-quarter lines strictly between two section lines, each a farm spot on the section line.

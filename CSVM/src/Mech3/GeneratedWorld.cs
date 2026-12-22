@@ -1433,6 +1433,16 @@ public static class GeneratedWorld
                         : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
                         .Where(p => p.Piece.Length >= 3).ToList();
                 }
+                // A road over the rail cuts its ribbon out of the ground, which each piece keeps under the road's picture (AddSurvey).
+                foreach (var road in t.RoadsOn(qx, qz))
+                {
+                    var next = new List<(int[] Piece, int Material, Ground Ground)>();
+                    foreach (var p in pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))))
+                    {
+                        next.Add((Outline(p.Piece, road, 0f, next, p.Material, p.Ground, null), p.Material, p.Ground));
+                    }
+                    pieces = next.Where(p => p.Piece.Length >= 3).ToList();
+                }
                 if (t.Fielded && Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray() is { Length: > 0 } tracked)
                 {
                     // Cut where each tracked side's picture ends, and where a junction's picture ends beside its two sides. The cut
@@ -2372,6 +2382,14 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
+    // A lane's track picture, along it and across its centreline.
+    private static void AddLane(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot lane, int material)
+    {
+        var uv = poly.VertexIndices.Select(c => lane.Lane(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z)))
+            .Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, TrackMetresAcross))).ToList();
+        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
     // A farm plot's overlays. A lane takes the dirt track's picture across its centreline as a survey track does (AddTrack). A
     // field's rim takes the meadow's soft edge on its sides open to the meadow. A verge piece takes its nearest yard's
     // edge. Each fades by the one side nearest the piece's middle, so its ramp is linear across the piece.
@@ -2384,8 +2402,7 @@ public static class GeneratedWorld
             Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
         if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
         {
-            var uv = poly.VertexIndices.Select(c => lane.Lane(At(c))).Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, TrackMetresAcross))).ToList();
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.PlotTrack, UvCoords = uv });
+            AddLane(poly, mesh, lane, palette.PlotTrack);
         }
         // Within the fringe of an open side, not of any side: a piece by a tracked side would take a far side's fringe opaque.
         else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && Nearest(field, open) is var o
@@ -2407,7 +2424,8 @@ public static class GeneratedWorld
     }
 
     // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
-    // Last comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own.
+    // Next comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own. Last come the
+    // roads that carry the tracks over the rail, in the tracks' picture.
     private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
     {
         if (!t.Fielded)
@@ -2444,6 +2462,11 @@ public static class GeneratedWorld
             var uv = poly.VertexIndices.Select(c => new Vector2(
                 TrackV(mesh.Vertices[c].X - corner.X, JunctionMetres), TrackV(mesh.Vertices[c].Z - corner.Y, JunctionMetres))).ToList();
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
+        }
+        var middle = poly.VertexIndices.Aggregate(Vector3.Zero, (s, c) => s + mesh.Vertices[c]) / poly.VertexIndices.Count;
+        foreach (var road in t.RoadsOn(qx, qz).Where(r => r.Holds(middle.X, middle.Z)))
+        {
+            AddLane(poly, mesh, road, palette.TrackEdge);
         }
     }
 
@@ -2842,6 +2865,9 @@ public static class GeneratedWorld
         // The quads a built portal reshapes, drawn by the finer cut, and the quads over a built bore; null where none is.
         private HashSet<int>? _portalQuads, _boreQuads;
         private Dictionary<int, GeneratedFarms.Plot[]>? _plots;
+
+        // The pieces of Roads by the mesh quads they reach.
+        private Dictionary<int, GeneratedFarms.Plot[]>? _roads;
         private bool[]? _gravel;
 
         // The gravelled quads that are a coal town's waste.
@@ -3120,10 +3146,6 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
-                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
-                {
-                    EnterSurvey();
-                }
             }
             if (_lines?.Rail is { } carried)
             {
@@ -3131,6 +3153,16 @@ public static class GeneratedWorld
                 // From here the portals' cuttings and hills stand in the ground (HeightAt), drawn by their quads' finer cut.
                 MarkPortals(carried);
                 objects.AddRange(carried.TunnelModels(HeightAt));
+            }
+            if (Fielded)
+            {
+                // After the settlements, which so stand where they would with no road, and the portals, whose cuttings no road climbs.
+                Roads = GeneratedCrossings.Lay(this);
+                _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, 0.5f * _profile.Roads.Width)).Select(GeneratedFarms.Plot.Of));
+                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
+                {
+                    EnterSurvey();
+                }
             }
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
@@ -3207,6 +3239,10 @@ public static class GeneratedWorld
 
         /// <inheritdoc cref="SurveyX"/>
         public IReadOnlyList<(int Edge, int Level)> SurveyZ { get; private set; } = Array.Empty<(int, int)>();
+
+        /// <summary>The roads that carry the survey's tracks over the rail (<see cref="GeneratedCrossings"/>), drawn in the tracks'
+        /// own picture; empty where none run.</summary>
+        public IReadOnlyList<GeneratedRoads.Road> Roads { get; } = Array.Empty<GeneratedRoads.Road>();
 
         /// <summary>Whether the seed lays the survey grid.</summary>
         public bool Fielded => _fields != null;
@@ -3913,6 +3949,9 @@ public static class GeneratedWorld
         /// <summary>The farms' fields and lanes whose bounds reach into mesh quad (qx, qz), null on a quad none reaches.</summary>
         internal GeneratedFarms.Plot[]? PlotsOn(int qx, int qz) => _plots != null && _plots.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
+        /// <summary>The pieces of <see cref="Roads"/> whose bounds reach into mesh quad (qx, qz).</summary>
+        internal GeneratedFarms.Plot[] RoadsOn(int qx, int qz) => _roads != null && _roads.TryGetValue((qz * _quads) + qx, out var on) ? on : Array.Empty<GeneratedFarms.Plot>();
+
         /// <summary>The field or lane a world point lies in, or null.</summary>
         internal GeneratedFarms.Plot? PlotAt(float x, float z) =>
             PlotsOn((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres))?.FirstOrDefault(p => p.Holds(x, z));
@@ -3925,8 +3964,8 @@ public static class GeneratedWorld
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
 
         /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
-        /// tracked side's strip, each junction's rounded inside corner, and the yards' gravel to its outline and its overlay's
-        /// half opaque reach. The track's paint is opaque out to
+        /// tracked side's and road's strip and each junction's rounded inside corner. It is also the yards' gravel to its
+        /// outline and its overlay's half opaque reach. The track's paint is opaque out to
         /// 3.5 m, so a strip stops <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
         internal Vector3[] Bare(float reach, float lift)
         {
@@ -4009,6 +4048,19 @@ public static class GeneratedWorld
                             corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
                         }
                     }
+                }
+            }
+            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, w)))
+            {
+                // In lengths short enough to lie on the ground.
+                int steps = (int)MathF.Ceiling(piece.A.DistanceTo(piece.B) / 8f);
+                float narrow = w / piece.HalfA;
+                for (int k = 0; k < steps; k++)
+                {
+                    float s = (float)k / steps, e = (k + 1f) / steps;
+                    Vector2 a = piece.A.Lerp(piece.B, s), b = piece.A.Lerp(piece.B, e), sa = piece.SideA.Lerp(piece.SideB, s) * narrow, sb = piece.SideA.Lerp(piece.SideB, e) * narrow;
+                    Vector3 p = At(a.X - sa.X, a.Y - sa.Y), q = At(b.X - sb.X, b.Y - sb.Y), r = At(b.X + sb.X, b.Y + sb.Y), t = At(a.X + sa.X, a.Y + sa.Y);
+                    corners.AddRange(new[] { p, q, r, p, r, t });
                 }
             }
             return corners.ToArray();
@@ -4292,11 +4344,14 @@ public static class GeneratedWorld
                 carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
                 pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
             }
-            // An open rail's earthwork is often under a metre deep, so the carve misses it; the quad's corners must keep off it.
-            bool rail = _profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute && (_lines?.Rail?.Near(mx, mz, 0.71f * MeshMetres) ?? false);
-            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !rail && !PavedNear(mx, mz, MeshMetres)
+            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !RailNear(qx, qz) && !PavedNear(mx, mz, MeshMetres)
                 && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
         }
+
+        /// <summary>Whether an open rail's earthwork reaches a quad, its corners included. It is often under a metre deep, so the
+        /// carve misses it.</summary>
+        internal bool RailNear(int qx, int qz) => _profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute
+            && (_lines?.Rail?.Near(Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres), 0.71f * MeshMetres) ?? false);
 
         /// <summary>A quad's slope, its corners' rise over its width.</summary>
         internal float QuadSlope(int qx, int qz)
@@ -4499,12 +4554,18 @@ public static class GeneratedWorld
             }
         }
 
-        // The fields, a row's run of quads each, and the tracks enter the taken ground. Their outline holds the clearance a
-        // valley farm keeps off another field.
+        // The fields, a row's run of quads each, the tracks and the roads enter the taken ground. Their outline holds the
+        // clearance a valley farm keeps off another field.
         private void EnterSurvey()
         {
             const float Keep = 1f, TrackHalf = 3.5f;
             float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            foreach (var (a, b) in Roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1))))
+            {
+                // Run on past both ends, or a bend's outer side would lie between two boxes.
+                var on = (b - a).Normalized() * Keep;
+                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, TrackHalf + Keep));
+            }
             void Enter(Rect2 b, GeneratedFarms.Crop crop) => Taken.Survey.Add(GeneratedFarms.Plot.Of(
                 new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, crop, Colors.White, Vector2.Right));
             for (int qz = 0; qz < _quads; qz++)

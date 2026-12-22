@@ -59,10 +59,6 @@ public static class GeneratedCamps
     // TUNE. The widest stream, metres, a camp's track fords.
     private const float FordWidth = 12f;
 
-    // TUNE. Metres from the rail's middle a road by the rail runs: twice a road's width past the bed's shoulder. A road
-    // turning onto a level crossing rounds clear of the bed. Then the most a crossing's ground may stand off the formation.
-    private const float RailSide = 24f, LevelHold = 1f;
-
     // TUNE. How many nodes by the rail a start's road may run to, nearest first. The longest leg to one, and from one on
     // to a lane, metres.
     private const int StartLegs = 4;
@@ -602,9 +598,9 @@ public static class GeneratedCamps
             ? (way with { Points = way.Points.Prepend(s).ToArray(), Headings = way.Headings?.Prepend(null).ToArray() }).Plan(ctx) : null;
     }
 
-    // The shortest road from one of the starts to a lane by the rail, or null. It runs on nodes RailSide either side of the
+    // The shortest road from one of the starts to a lane by the rail, or null. It runs on nodes GeneratedCrossings.RailSide either side of the
     // rail's middle, one each pole spacing along it, between the poles. Each leg between nodes is open (Free). It crosses
-    // the rail square where Flat allows, off a siding, a bridge, a viaduct or a tunnel. Its last leg meets a lane as Near.
+    // the rail where GeneratedCrossings.Fits allows. Its last leg meets a lane as Near.
     private static Way? ByRail(Planning ctx, IReadOnlyList<Vector2> starts, List<GeneratedRoads.Road> lanes, float reach)
     {
         var g = ctx.G;
@@ -624,11 +620,8 @@ public static class GeneratedCamps
                 run += at.Count > 0 && at[^1].Run == run ? 1 : 0;
                 continue;
             }
-            var n = new Vector2(-on.Direction.Y, on.Direction.X) * RailSide;
-            bool cross = Enumerable.Range(-6, 13).All(d => !rail.Unbuilt(along + (d * RailSide / 6f)))
-                && !rail.Sidings.Any(k => along > k.From - RailSide && along < k.To + RailSide)
-                && !rail.Bridges.Any(k => along > k.From - RailSide && along < k.To + RailSide) && Flat(ctx, on.At + n, on.At - n, w, on.Water);
-            at.Add((on.At + n, on.At - n, cross, run));
+            var n = new Vector2(-on.Direction.Y, on.Direction.X) * GeneratedCrossings.RailSide;
+            at.Add((on.At + n, on.At - n, GeneratedCrossings.Fits(g, rail, along, w, p => Open(ctx, p)), run));
         }
         // Node 2k is the left of at[k], 2k + 1 the right; the starts follow, then the goal.
         int count = (2 * at.Count) + starts.Count, goal = count;
@@ -666,7 +659,7 @@ public static class GeneratedCamps
             }
             int k = i / 2;
             if (at[k].Cross)
-                Relax(i, i ^ 1, 2f * RailSide);
+                Relax(i, i ^ 1, 2f * GeneratedCrossings.RailSide);
             foreach (int j in new[] { i - 2, i + 2 }.Where(j => j >= 0 && j < 2 * at.Count && at[j / 2].Run == at[k].Run))
             {
                 if (Free(ctx, p, Place(j), w, 0f))
@@ -693,30 +686,6 @@ public static class GeneratedCamps
                 heading[m] = heading[m + 1] = Place(path[m + 1]) - Place(path[m]);
         }
         return new Way(path.Select(Place).Append(ends[prev[goal]]!.Value.At).ToArray(), ends[prev[goal]]!.Value.Lane) { Headings = heading };
-    }
-
-    // Whether a crossing from a to b is open. It lies on the formation's level within LevelHold and on open ground (Open),
-    // off water and every line's bed, a ford's too.
-    private static bool Flat(Planning ctx, Vector2 a, Vector2 b, float half, float formation)
-    {
-        var g = ctx.G;
-        return Walk(a, b, 4f, 0f, (_, _) => half, p => !(MathF.Abs(g.HeightAt(p.X, p.Y) - formation) > LevelHold || g.WaterAt(p.X, p.Y) || g.Lines!.OnLineBed(p.X, p.Y) || !Open(ctx, p)));
-    }
-
-    // Whether each point read from a to b passes `open`. It reads every `step` metres to `slack` past b, on the middle
-    // line and half(d, t) either side. Here d is the metres along, t the share of the way, at most 1.
-    private static bool Walk(Vector2 a, Vector2 b, float step, float slack, Func<float, float, float> half, Func<Vector2, bool> open)
-    {
-        float len = a.DistanceTo(b);
-        var n = (b - a).Orthogonal() / len;
-        for (float d = 0f; d <= len + slack; d += step)
-        {
-            float t = MathF.Min(d / len, 1f);
-            var (c, side) = (a.Lerp(b, t), n * half(d, t));
-            if (!open(c) || !open(c + side) || !open(c - side))
-                return false;
-        }
-        return true;
     }
 
     // The lane points nearest a place within reach, one per stretch of 24 m, none within 10 m of a lane's end, nearest first.
@@ -752,8 +721,8 @@ public static class GeneratedCamps
     {
         float len = a.DistanceTo(b);
         var (g, self) = (ctx.G, ctx.Self);
-        return len >= 1f && Walk(a, b, 4f, 0f, (d, _) => len - d < half + flare ? half + flare : half,
-            p => (self != null && self.Plots[0].Holds(p.X, p.Y)) || !((g.Lines?.Rail is { } rail && OnRail(rail, p)) || !Open(ctx, p)));
+        return len >= 1f && GeneratedCrossings.Walk(a, b, 4f, 0f, (d, _) => len - d < half + flare ? half + flare : half,
+            p => (self != null && self.Plots[0].Holds(p.X, p.Y)) || !((g.Lines?.Rail is { } rail && GeneratedCrossings.OnRail(rail, p)) || !Open(ctx, p)));
     }
 
     // Whether a point is open ground for a road, the rail aside. It lies in the map's inner square, off rock, pads, plots
@@ -773,9 +742,6 @@ public static class GeneratedCamps
             || g.Taken.Near(p, KeepMargin, home) || (home != null && home.Bounds.HasPoint(p) && home.Distance(p) < StreetKeep)
             || g.Taken.Survey.Holds(p, 0f) || (g.PlotsOn(qx, qz)?.Any(o => o.Crop != GeneratedFarms.Crop.Lane && o.Holds(p.X, p.Y)) ?? false));
     }
-
-    // Whether a point lies on the rail's bed or within its shoulder of the middle.
-    private static bool OnRail(GeneratedRail rail, Vector2 p) => rail.OnBed(p.X, p.Y) || rail.Within(p.X, p.Y, rail.HalfWidth + GeneratedRail.Shoulder);
 
     // Whether a track's middle line runs through a box, read every 8 m.
     private static bool Crosses(GeneratedFarms.Plot track, GeneratedFarms.Plot box)
@@ -1024,23 +990,7 @@ public static class GeneratedCamps
                 a = b;
             }
             var roads = GeneratedRoads.Plan(net, ctx.G.Profile.Roads, Lane == null ? null : new[] { Lane });
-            foreach (var r in roads)
-            {
-                for (int i = 0; i + 1 < r.Line.Length; i++)
-                {
-                    var (p, q) = (r.Line[i], r.Line[i + 1]);
-                    float len = p.DistanceTo(q);
-                    if (len < 0.01f)
-                        continue;
-                    var dir = (q - p) / len;
-                    if (!Walk(p, q, MathF.Min(4f, len), 0.01f, (_, t) => Mathf.Lerp(r.Half[i], r.Half[i + 1], t),
-                        at => ctx.G.Lines?.Rail is { } rail && OnRail(rail, at) ? Square(rail, at, dir) : Open(ctx, at, Home)))
-                        return null;
-                }
-            }
-            return roads;
+            return roads.TrueForAll(r => GeneratedCrossings.Runs(ctx.G, r, p => Open(ctx, p, Home))) ? roads : null;
         }
-
-        private static bool Square(GeneratedRail rail, Vector2 at, Vector2 dir) => rail.Nearest(at.X, at.Y, 30f) is { } n && MathF.Abs(dir.Dot(n.Point.Direction)) < 0.1f;
     }
 }

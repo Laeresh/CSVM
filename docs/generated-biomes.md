@@ -140,6 +140,7 @@ Copy the values from the biome in the last column.
 | Tumbleweeds rolling downwind about the camera | `tumbleweeds.count` above 0 | A model in `tumbleweeds.folder` and `model` | Plains, desert |
 | Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
+| Level crossings: section tracks carried over the rail | `roads.width` above 0 | The survey grid and an open rail (`lines.rail_route` `open`) | Plains |
 | Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |
 | Lumber camps | `camps.camps_max` above 0 | `camp_search`, `camp_kits`, `camps.dirt_texture`, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Pirate hideouts with a landing strip | `camps.hideouts_max` above 0 | `hideout_search`, `hideout_kits`, and the same pictures | Appalachia |
@@ -282,6 +283,17 @@ mesh cuts as it cuts a field, its picture running in metres along and across it,
 farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no straight way reaches runs
 beside the rail and over it square at a level crossing; no road crosses a river. The survey grid's tracks are its own,
 on quad edges. A biome without roads carries the block with every value 0.
+
+A survey track stops short of an open rail's earthwork on both sides, about 200 m from the rail. Where a biome has a
+`roads.width`, `GeneratedCrossings` joins the two ends with a road in the track's own picture. The road runs straight
+over a rail that lies square across it, turns to cross a slanting one square, and runs beside the rail to the nearest
+legal crossing where a siding or a bridge is in the way. A crossing's ground lies within a metre of the formation for
+24 m each side, so the road meets the foot of the ballast without a step. The ballast itself is drawn unbroken over
+the road, with no planks between the rails. A rail beside a section line is crossed once. A gap stays
+open where the rail is not the only thing in the way (rock, breaks, the grid's edge), where a road would climb steeper
+than `fields.track_slope`, and where no legal crossing lies within 400 m along the rail. These roads are in
+`Grid.Roads`, a plain list the mesh, the map, the cover, the trees, the fences, the lamps and the telegraph poles all
+read, beside the tracks. `width` is the paint's 7 m, so the ribbon shows the whole track.
 
 ### Coal towns
 

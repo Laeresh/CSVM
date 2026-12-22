@@ -135,11 +135,15 @@ public static class GeneratedFarms
 
     /// <summary>Each mesh quad (qz * quads + qx) a plot's bounds reach, grown by <paramref name="grow"/> metres, with the
     /// plots there; with <paramref name="only"/> just that kind's.</summary>
-    internal static Dictionary<int, Plot[]> Index(GeneratedWorld.Grid g, IReadOnlyList<Farm> farms, float grow = 0f, Crop? only = null)
+    internal static Dictionary<int, Plot[]> Index(GeneratedWorld.Grid g, IReadOnlyList<Farm> farms, float grow = 0f, Crop? only = null) =>
+        Index(g, farms.SelectMany(f => f.Plots).Where(p => only == null || p.Crop == only), grow);
+
+    /// <inheritdoc cref="Index(GeneratedWorld.Grid, IReadOnlyList{Farm}, float, Crop?)"/>
+    internal static Dictionary<int, Plot[]> Index(GeneratedWorld.Grid g, IEnumerable<Plot> plots, float grow = 0f)
     {
         var on = new Dictionary<int, List<Plot>>();
         float q = GeneratedWorld.MeshMetres, x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
-        foreach (var plot in farms.SelectMany(f => f.Plots).Where(p => only == null || p.Crop == only))
+        foreach (var plot in plots)
         {
             var b = plot.Bounds.Grow(grow);
             for (int qz = (int)MathF.Floor((b.Position.Y - z0) / q); qz <= (int)MathF.Floor((b.End.Y - z0) / q); qz++)

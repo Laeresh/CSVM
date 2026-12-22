@@ -118,7 +118,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the roads
 
-11. ☐ Level crossings: every section track crosses the rail
+11. ☑ Level crossings: every section track crosses the rail
 12. ☐ The town road: one wider graded road joining the grain towns
 13. ☐ Ways through the breaks, and fords
 14. ☐ The timber trestle bridge
@@ -269,7 +269,24 @@ today's. Run a train over a crossing (`--debug-train`).
 
 # Wave B, the roads
 
-## B11 ☐ Level crossings: every section track crosses the rail
+## B11 ☑ Level crossings: every section track crosses the rail
+
+**Landed.** `GeneratedCrossings` holds the rule for a legal crossing, which `GeneratedCamps` asks too, and lays
+a road over each gap the rail alone leaves in a survey line. `Grid.Roads` is the roads' own place in the
+grid; B12 and B13 add theirs to it. A road crosses straight where the rail lies within 6 degrees of square,
+else it turns, else it runs beside the rail to the nearest legal crossing within 400 m.
+
+**Verified.** `GeneratedCrossingsTests` on the railed worlds of seeds 1 to 8. Over seeds 1 to 24, with A1's breaks,
+186 roads join tracks at both ends, and 13 worlds have all their towns on one network, against 4 without the
+roads. Every other biome's worlds are byte-identical.
+
+**Left open.** The ballast is drawn unbroken over the road, so from about 10 m up the road stops at it on both
+sides. A gap stays where rock, breaks or the grid's edge also lie in it, where the ground is steeper than
+`fields.track_slope`, or where a siding fills the reach. A bush can stand on a road, as on a track, because the
+plants' mask is coarser than the paint. `Road.Pieces` draws a road's last sample at twice its width; only the
+crossings' ribbons are put right, since Appalachia's roads hold it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A track that reaches the rail runs on over it and joins the track on the other side.
 
@@ -303,8 +320,8 @@ rail within 10 degrees of square, and no crossing lies on a siding, a span or a 
 told from a farm track from the air.
 
 **Evidence (confidence: direction-sound).** Towns stand on section crossings (`GeneratedSettlements.Lay`),
-so a route between two towns can follow section lines all the way. In 19 of 24 worlds the tracks do
-not join all the towns today.
+so a route between two towns can follow section lines all the way. In 11 of 24 worlds the tracks and
+crossings do not join all the towns, and all eleven have breaks.
 
 **Approach.** Find the cheapest tree over the section grid that joins the towns, a crossing of the rail
 or the river costing extra, so the route takes few of each. Draw it with a new picture, a crowned gravel
