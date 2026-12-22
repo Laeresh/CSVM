@@ -730,6 +730,11 @@ public partial class FlightController : Node3D
     /// offer a respawn the step refuses.</summary>
     public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !Modes.RaceRefusesRespawn;
 
+    /// <summary>How far over its path's points this aircraft stands and rolls while a
+    /// <see cref="PathFollower"/> drives it, metres. Only an AI aircraft has one; 0 otherwise.
+    /// Decode: docs/org/flightModel.md, "The scripted-path follower".</summary>
+    public float RideHeight { get; internal set; }
+
     /// <summary>An aircraft that has been BUILT but held completely out of the session, not
     /// stepped, drawn, collidable, hittable, or a targeting candidate. The original's wave
     /// sequencer builds waves 2-4 this way (docs/formats/instant-action.md "The ace and the
@@ -1348,8 +1353,8 @@ public partial class FlightController : Node3D
 
     /// <summary>Hands a held aircraft back to the flight model where it stands, at
     /// <paramref name="velocity"/>, with the lever at <paramref name="throttle"/> or the spawn lever.
-    /// This is the scripted-path handoff, where the original only clears the path flag
-    /// (<c>FUN_0048a110</c>). No respawn, no propeller start and no spawn grace.
+    /// This is the scripted-path handoff (<c>FUN_0048a110</c>): no respawn, no propeller start and no
+    /// spawn grace.
     /// <paramref name="reseatWalk"/> is the generator run's reseat. A roster path vehicle keeps the
     /// walk its placement seated (docs/org/aiPilot.md).</summary>
     public void ReleaseHeld(Vector3 velocity, float? throttle = null, bool reseatWalk = true)

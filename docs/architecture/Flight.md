@@ -1468,8 +1468,8 @@ on Shadow Quality. `FlightController.StepHeadlight` is the one caller. Read `Sea
 ## src/Flight/Ai/PathFollower.cs
 The engine's SECOND movement law and the exclusive alternative to `FlightModel`: the dispatcher picks between the two before any flight law runs, so nothing here is a steering input. Pure state and maths, driven by `Session/World/ScriptedPathVehicles.cs`.
 `Following` (the path owns this vehicle) and `Frozen` (placed and waiting) are held apart, because folding them together cannot express the state most authored path vehicles spend a mission in.
-Every constant is decoded: the final leg steers at, and ends at, the point 300 m along it from the waypoint behind, raised with speed, so a shorter final leg flies past its last waypoint climbing (`FinalLegOvershoot`). Law, constants and the unidentified ride-height field: [../org/flightModel.md](../org/flightModel.md).
-`Nose` and `HandoffVelocity` (with `HandoffUpwardSpeed` and `HandoffThrottle`) are the aircraft handoff both the generator take-off run and a career rescue's pickup release with. `LegSpeed` is the taxi speed unless a caller flies a leg faster, which only the pickup's approach does.
+Every constant is decoded: the final leg steers at, and ends at, the point 300 m along it from the waypoint behind, raised with speed, so a shorter final leg flies past its last waypoint climbing (`FinalLegOvershoot`). `RideHeight` is an aircraft's own (`FlightController.RideHeight`). Law, constants and ride height: [../org/flightModel.md](../org/flightModel.md).
+`Nose` and `HandoffVelocity` (with `HandoffUpwardSpeed` and `HandoffThrottle`) are the aircraft handoff, which a campaign path, the generator take-off run and a career rescue's pickup release with. The last two also point the drawn nose along `Nose`, which the original does not. `LegSpeed` is the taxi speed unless a caller flies a leg faster, which only the pickup's approach does.
 
 ## src/Flight/Airframe/PropAnimator.cs
 Spins the flying aircraft's prop and rotor blur discs. `Build` collects every node `PropParts`

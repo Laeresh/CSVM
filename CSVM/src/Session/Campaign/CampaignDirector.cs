@@ -629,7 +629,7 @@ public sealed class CampaignDirector
             bool placed = false;
             if (spawn.TaxiPath is { } taxi && _paths != null)
             {
-                placed = PlaceOnPath(rig, spawn.Name, taxi, seatWalk: true);
+                placed = PlaceOnPath(rig, spawn.Name, taxi, atSpawn: true);
                 if (!placed)
                 {
                     Log.Info("core", $"campaign: roster '{spawn.Name}' authors taxi path '{taxi}', which this world does not carry: it flies");
@@ -1156,26 +1156,27 @@ public sealed class CampaignDirector
         graph.EndAfterPlayerLost();
     }
 
-    // A path-driven aircraft is held and re-pinned to the follower's pose every tick, the original's
-    // exclusive movement-law switch. The handoff un-holds it at the speed the path left it
-    // (docs/org/flightModel.md "The scripted-path follower"). A spawn placement seats the patrol
-    // walk at the path's start and the handoff keeps it (docs/org/aiPilot.md "A path vehicle's net
-    // seat"). A warp placement (FUN_004940d0) seats nothing, so its vehicle keeps the walk it had.
-    private bool PlaceOnPath(FlightController rig, string name, string taxi, bool seatWalk = false)
+    // A path-driven aircraft is held and re-pinned to the follower's pose every tick. Its nose stays
+    // level while its motion climbs, and the handoff gives the flight model that motion
+    // (docs/org/flightModel.md "The scripted-path follower"). A spawn placement opens the lever and
+    // seats the patrol walk at the path's start, which the handoff keeps (docs/org/aiPilot.md "A
+    // path vehicle's net seat"). A warp placement (FUN_004940d0) does neither.
+    private bool PlaceOnPath(FlightController rig, string name, string taxi, bool atSpawn = false)
     {
         bool placed = _paths!.Place(name, taxi, rig,
-            // ⚠ Never Activate here. FUN_0048a110 only clears the path flag, and a respawn would
+            // ⚠ Never Activate here. FUN_0048a110 respawns nothing at its handoff, and a respawn would
             // replay the spawn in the air: the propellers, the spawn grace and the pose reset.
-            onComplete: speed => rig.ReleaseHeld(rig.NoseDirection * speed, reseatWalk: false),
+            onComplete: velocity => rig.ReleaseHeld(velocity, atSpawn ? PathFollower.HandoffThrottle : null, reseatWalk: false),
             setPose: (p, heading) =>
             {
                 var nose = new Basis(Vector3.Up, heading) * Vector3.Forward;
                 rig.PlaceHeld(p, p + nose);
-            });
+            },
+            rideHeight: rig.RideHeight);
         if (placed)
         {
             rig.Held = true;
-            if (seatWalk)
+            if (atSpawn)
             {
                 rig.Pilot?.Patrol?.Seat(rig.WorldPosition, rig.NoseDirection);
             }

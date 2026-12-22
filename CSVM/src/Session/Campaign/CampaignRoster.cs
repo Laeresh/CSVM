@@ -532,9 +532,8 @@ public sealed class CampaignRosterPlan
         return rigsByName.TryGetValue(leaderName, out var rig) ? rig : null;
     }
 
-    /// <summary>Where a planned aircraft stands once the roster is built. A taxi path the world
-    /// carries seats it on the path's first waypoint; otherwise it stands at
-    /// <see cref="PlacedPose"/>.</summary>
+    // Where a planned aircraft stands once the roster is built. A taxi path the world carries seats it
+    // on the path's first waypoint, its ride height left out. Otherwise it stands at PlacedPose.
     private static Vector3 StartPosition(RosterSpawnPlan spawn, Func<string, IReadOnlyList<Node3D>>? findNodes) =>
         spawn.TaxiPath is { } taxi && findNodes != null
         && findNodes(taxi + ScriptedPath.RootSuffix) is { Count: > 0 } roots && roots[0].IsInsideTree()

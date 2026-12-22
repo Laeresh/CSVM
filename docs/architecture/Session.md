@@ -428,10 +428,10 @@ serve the enemy generators, and `WidenForDedg` is the one write an awake `DEDG` 
 
 ## src/Session/World/ScriptedPathVehicles.cs
 One campaign mission's scripted-path vehicles. `Place` binds a spawned body to its authored
-`ScriptedPath`, snapping it onto waypoint 0 facing down the first leg and freezing it there;
+`ScriptedPath`, snapping it onto waypoint 0 at its ride height, facing down the first leg, and freezing it there;
 `Release` is what `START_TAXI` calls, and `Step` drives each follower and writes its pose onto the
 body, or hands it to the caller's `setPose` where a simulation of its own owns that pose. A
-finished vehicle raises its handoff callback with the speed the path left it at and leaves the
+finished vehicle raises its handoff callback with the velocity the path left it at and leaves the
 registry. The following law is `Flight/Ai/PathFollower.cs`, the route `Mech3/ScriptedPath.cs`.
 
 ## src/Session/World/SurfaceVehicleRuntime.cs
@@ -617,7 +617,7 @@ from `AiAirframePool.cs` where one is ready and built in place otherwise, over o
 `PlanePainter` per airframe and livery (PERF-22). That runtime is OPENED rather than built wherever the caller supplied a queue, so the
 launch frame carries no rig and the prop choreography plays from the queue's completion hook. It chains the durability override ahead of
 the enemy scale and the spawn jitter, the engine's own order ([../org/vehicleDamage.md](../org/vehicleDamage.md)), resolves the readout's
-title, stamps the block's objective marker and the session's race flag, and owns the AI skills cache. Every AI it builds picks its far-field plant on `PersonPositions`, the roster's one `HumanFlightAdapter.PersonSeatPositions`, so a host's AI beside a guest flies the full plant. The danger-zone look's daredevil chance is drawn from that cache here and zeroed for anything but a `jet`, the original's own class gate on the arm that rolls it. `ArmSeatPilot` arms a network bot seat's pilot (gunner, ordnance, mode machine and the airframe's ranges) on a personality rolled off `Rng.Bots` and shifted by the seat's tier (`BotSeats.cs`), its gunner preferring no player so a Dogfight ranks a person and a bot alike and its rocketeer on the wingman rule with a failed roll launching (no world AI passes through it), for the human path that builds the seat's aeroplane, so no tier reaches its hull. Read `FlightRoster.cs` next.
+title, stamps the block's objective marker and the session's race flag, gives the controller the ride height a scripted path stands it at (`RideHeightOf`, [../org/flightModel.md](../org/flightModel.md)), and owns the AI skills cache. Every AI it builds picks its far-field plant on `PersonPositions`, the roster's one `HumanFlightAdapter.PersonSeatPositions`, so a host's AI beside a guest flies the full plant. The danger-zone look's daredevil chance is drawn from that cache here and zeroed for anything but a `jet`, the original's own class gate on the arm that rolls it. `ArmSeatPilot` arms a network bot seat's pilot (gunner, ordnance, mode machine and the airframe's ranges) on a personality rolled off `Rng.Bots` and shifted by the seat's tier (`BotSeats.cs`), its gunner preferring no player so a Dogfight ranks a person and a bot alike and its rocketeer on the wingman rule with a failed roll launching (no world AI passes through it), for the human path that builds the seat's aeroplane, so no tier reaches its hull. Read `FlightRoster.cs` next.
 
 ## src/Session/Roster/BotSeats.cs
 What a network bot seat is once its host seats it, engine-free. `Resolve` turns the command line's

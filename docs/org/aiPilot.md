@@ -1018,7 +1018,7 @@ avoidance is a STATE" below. There is no terrain following and no per-plane heig
 Node 4 carries the tag `[0, 0, 1, 33]`, and reaching it enters `dzpath33` by name through
 `FUN_00421500` from the nearer end, the route's last vertex at y 371. The run descends to 23 to
 82 m between the buildings, climbs to 257 m over one block and ends at its first vertex, 393 m up.
-Reseating at the take-off's handoff point (-7424, 418, -10648) instead picks node 4 as the node
+Reseating at the take-off's handoff point (-7424, 432, -10649) instead picks node 4 as the node
 flown FROM and walks 4, 0, 5, which never arrives at node 4 and never fires the tag: the net at
 350 to 400 m for the whole mission.
 
