@@ -144,7 +144,7 @@ public static class VegetationModels
                 // A tree's cloud light, read once per vertex at its origin: one tap through the heads' slab, not csky_cloud_cover_lit's four.
                 // The sun term and the unlit gain share it, where csky_terrain_sun and csky_terrain_unlit would each march again.
                 + "float forest_cover(vec3 w) {\n    if (csky_pc_ground_sun.w <= 0.0) {\n        return csky_cloud_cover(w);\n    }\n    vec3 s = csky_pc_ground_sun.xyz;\n    if (s.y < 0.05) {\n        return 0.0;\n    }\n"
-                + "    float t0 = max(csky_pc_heads_layer.x - w.y, 0.0) / s.y;\n    float t1 = max(csky_pc_heads_layer.y - w.y, 0.0) / s.y;\n    return 1.0 - exp(-csky_pc_heads_od_pw(w + s * (0.5 * (t0 + t1)), t1 - t0, 1.0));\n}\n"
+                + "    float t0 = max(csky_pc_heads_layer.x - w.y, 0.0) / s.y;\n    float t1 = max(csky_pc_heads_layer.y - w.y, 0.0) / s.y;\n    return csky_pc_shade(csky_pc_heads_od_pw(w + s * (0.5 * (t0 + t1)), t1 - t0, 1.0), t1 - t0);\n}\n"
                 + "float forest_tree_light(vec3 w, vec2 sp, vec3 sd, out vec3 unlit) {\n    float cover = csky_cloud_shadow.w > 0.0 || csky_cloud_shadow_tint != vec3(0.0) ? forest_cover(w) : 0.0;\n"
                 + "    float deck = csky_pc_deck_sun(w);\n    float diffuse = 0.5 * sp.y;\n    float share = diffuse / max(sp.x + diffuse, 1e-3);\n"
                 + "    float cloud = csky_cloud_shadow.w > 0.0 ? (1.0 - csky_cloud_shadow.w * cover) * deck : deck;\n    float deckg = 1.0 - (1.0 - deck) * share;\n"
