@@ -6,10 +6,10 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Crimson Skies: an installed copy, the disc, or a disc image (.iso, .cue/.bin)",
+      "label": "Your Crimson Skies: an installed copy, the disc, or a disc image (.iso, or .cue with its .bin or .img)",
       "formats": [
         { "type": "folder" },
-        { "type": "file", "extensions": ["iso", "cue", "bin"] }
+        { "type": "file", "extensions": ["iso", "cue", "bin", "img"] }
       ],
       "check": { "iso9660": "GAME" }
     }
