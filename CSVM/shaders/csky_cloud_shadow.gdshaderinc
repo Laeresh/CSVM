@@ -254,8 +254,14 @@ float csky_pc_deck_profile(float y, float bottom, float deck_top) {
     return smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.55, 1.0, h));
 }
 
-// The heads' cover over `world`. Under the volumetric clouds it is the light the slab's own density takes
-// along the sun ray, four taps through the layer, so every head shades by its thickness.
+// The shade under an optical depth `od` over `len` metres of the layer, by its mean share of the full density.
+// The depth itself saturates in the first metres of a cloud and cuts the shadow out with a hard edge.
+float csky_pc_shade(float od, float len) {
+    return 1.0 - exp(-4.0 * od / max(csky_pc_pw.w * len, 1e-6));
+}
+
+// The heads' cover over `world`. Under the volumetric clouds it is the slab's own density along the sun
+// ray, four taps through the layer, so every head shades by its thickness.
 float csky_cloud_cover_lit(vec3 world) {
     if (csky_pc_ground_sun.w <= 0.0) {
         return csky_cloud_cover(world);
@@ -272,7 +278,7 @@ float csky_cloud_cover_lit(vec3 world) {
     for (int i = 0; i < 4; i++) {
         od += csky_pc_heads_od_pw(world + s * (t0 + dt * (float(i) + 0.5)), dt, 1.0);
     }
-    return 1.0 - exp(-od);
+    return csky_pc_shade(od, t1 - t0);
 }
 
 // The sun share the volumetric deck lets through at `world`: 1 in a rift or with no deck.
