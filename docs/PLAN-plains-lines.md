@@ -1,0 +1,401 @@
+# Plains lines: a river through the breaks, roads that connect
+
+**ACTIVE PLAN** (written 2026-12-22). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan finishes issue #452 for the generated Plains. A world with breaks gets a wide sandy river
+down their floor. The section-line tracks cross the rail and, on some lines, the breaks. The route
+between the grain towns becomes a wider graded road that crosses the river on a timber trestle.
+Missions may name the bridge, and a patrol may follow the river.
+
+#452 was re-verified open on 2026-12-22 against the issue and the code. Its text is out of date in
+one point: it lists the section-line tracks as missing, and the survey grid already draws them. What
+is missing is their connection. The rail line it asks for also exists (`rail_route` `open`), and
+trains run on it (#496).
+
+Out of scope: truck convoys and a convoy raid (an issue of their own), rivers or roads for the desert
+and the islands, the stone farm kit on the Plains (#613), and hand-designed set pieces (#439).
+
+## Milestone goal
+
+- Every Plains world with breaks has a river that runs from one map edge to the other and never
+  flows uphill.
+- Every section track that meets the rail crosses it.
+- All grain towns of a world stand on one connected road network, and the road between them can be
+  told from a farm track at 600 m.
+- The town road crosses the river on a trestle bridge. Other tracks ford it.
+- A strike can name the bridge, and a patrol can fly down the river.
+
+**Nothing drives on the roads.** Convoys need vehicle models, movement along a road, co-op sync and a
+job of their own, which is about a plan's worth of work.
+
+## Decisions (2026-12-22)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | What does the roads part build? | **Fixed gaps and a town road.** Level crossings, ways through the breaks, and a wider graded road between the grain towns with a picture of its own |
+| 2 | What does the river look like? | **A wide sandy river**, as the Canadian or the Cimarron: a pale sand bed about 60 to 120 m across, one or two shallow channels winding between sandbars |
+| 3 | How does a road cross it? | **The town road on a long, low timber trestle**, usually one or two a world. Ordinary tracks ford it |
+| 4 | How much do missions use? | **The bridge as a landmark and strike site, and a river patrol.** Truck convoys get an issue of their own |
+| 5 | May existing Plains seeds change? | **Yes.** The author has not been asked in so many words; this is the precedent of #613 and of every biome plan. A world without breaks keeps its ground and its settlements, and changes only in its roads |
+
+## ⚠ Read this before implementing anything
+
+| # | The wrong claim | How it died |
+|---|---|---|
+| 1 | The Plains have no roads, since their `roads` block is all 0 | The survey grid lays 167 to 242 km of track a world on quad edges (`Grid.LayFields`). The `roads` block is the curved-road module alone |
+| 2 | A river can follow the breaks' floor as it stands | The floor follows the swell. Water that never rises downstream would cut a trench 18 to 81 m deep in all 15 worlds measured |
+| 3 | The breaks run from edge to edge | The hold round a pinned set piece fills them in, in 4 of 15 worlds (seeds 1, 6, 7, 9), for 0.4 to 2.2 km |
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | A1, A2, A4, B11 | Confirm the trace, then implement |
+| **Direction sound, magnitude a judgement call** | A3, B12, B13, B14, C21 | The *what* is settled. Widths, shares and colours are TUNE and the author's to judge |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+## What the data actually ships
+
+Measured on the solved worlds of Plains seeds 1 to 24.
+
+| Fact | Value |
+|---|---|
+| Worlds with breaks | 15 of 24 (`breaks.seed_share` 0.7) |
+| Worlds with a rail | 19 of 24 |
+| Worlds whose towns all stand on one track network | 5 of 24 (seeds 2, 5, 17, 22, 24) |
+| Separate track networks a world | 1 to 17 |
+| Gaps at the rail | 8 to 12 a railed world, median 384 to 448 m, one world 1,408 m |
+| Section-line metres with no track in the breaks | 15 to 33 km a world with breaks |
+| Breaks' floor, lowest to highest along its middle | 21 to 100 m apart |
+| Rail over the breaks' floor | 4 of 15 worlds (seeds 1, 7, 13, 14) |
+| Section lines that meet the breaks' floor | 9 to 15 a world |
+| Deepest cut or fill of a road held to 12 % on them | 0 to 30 m, about 10 m on the median line |
+
+The census code is in `.scratch/census/` of the plan's worktree, and the pictures of worlds 1 and 7
+before the plan in `.scratch/shots1/` and `.scratch/shots7/`.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+Two rules of this plan:
+
+- **Shared machinery.** Every feature is a profile group or key any biome can turn on, inert at 0
+  elsewhere, with no biome named in code (`docs/generated-biomes.md`, "Adding a shared feature"). The
+  desert's, the islands' and Appalachia's worlds must not move.
+- **The author judges every look** on a montage at flying height, with Rich on and off, before the
+  item lands on main.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the river
+
+1. ☐ The breaks drain: a floor that falls one way, clear of the airfield
+2. ☐ A river down the breaks' floor
+3. ☐ The sandy bed: bars, shallow channels, its own pictures
+4. ☐ The rail bridges the river
+
+### Wave B, the roads
+
+11. ☐ Level crossings: every section track crosses the rail
+12. ☐ The town road: one wider graded road joining the grain towns
+13. ☐ Ways through the breaks, and fords
+14. ☐ The timber trestle bridge
+
+### Wave C, use and close
+
+21. ☐ The bridge as a landmark and strike site, and a river patrol
+22. ☐ Steam Deck cost, the look round, the guide, close
+
+## Dependency and parallelism notes
+
+A1 → A2 → A3 is a chain, and A4 needs A2. B11 needs nothing and can run beside wave A. B12 needs B11,
+B13 needs A2 and B12, and B14 needs B13. The bridge's model in B14 can be built early, since it touches only
+`data/generated_models/`. C21 needs B14, and C22 comes last.
+
+File contention: A1, A2, B11 and B13 all edit `GeneratedWorld.cs`. A2 and A4 share `GeneratedLines.cs`. Run
+B11 in parallel with A1 only if it keeps to the survey section of `GeneratedWorld.cs` and a new file of its own.
+
+The `plan-weather` branch adds one key to each biome profile and edits `BiomeProfile.cs`. Whichever
+lands second merges those by hand.
+
+---
+
+# Wave A, the river
+
+## A1 ☐ The breaks drain: a floor that falls one way, clear of the airfield
+
+**Goal.** Along the breaks' middle the floor falls gently from one map edge to the other, and no
+pinned set piece interrupts it.
+
+**Evidence (confidence: traced).** The breaks subtract `BreaksAt * depth` from a ground that already
+carries the swell (`GeneratedWorld.cs`, the height loop after `_breaks` is drawn, about line 3006),
+so the floor rises and falls with it. `Hold` then fades the cut round each held box, which fills the
+draw in on seeds 1, 6, 7 and 9. `GeneratedLines.Fall` is the precedent: under a river it takes
+the swell out of the valley and puts a constant fall in its place.
+
+**Approach.** Inside the breaks' floor and walls, blend the ground from the swell to a level that
+falls along the draw's length by a new key, `breaks.floor_fall`, the blend following `BreaksAt` so the
+rim keeps its height. Draw the breaks' point and direction again, on further hash layers, until the
+floor band clears every held box, and keep the first draw where it already does. Choose the side it
+falls to so the regrade moves the least ground.
+
+**Model recommendation.** High. It changes the shape of a signed-off landform.
+
+**Verify.** A unit test over seeds 1 to 24: along the middle, no point rises more than 1 m over any
+point upstream, and no held box lies in the band. Seeds without breaks keep their heights exactly.
+A montage of the breaks on seeds 1, 7 and 15 beside today's.
+
+**⚠ Traps.**
+- The rim is where fields and farms stand. A blend that reaches past `band_metres` moves them.
+- The depth under the rim now varies along the draw. If a stretch gets shallower than about 25 m it no
+  longer reads as breaks, so report the least depth per seed.
+- The border block mirrors the map's edge. The floor must be level there, or the river meets its image in a step.
+- The butte and the mesas are placed by `BreaksAt`, so a moved draw moves them.
+
+## A2 ☐ A river down the breaks' floor
+
+**Goal.** Every world with breaks has a river along their floor, with water, a bed and colliders.
+
+**Evidence (confidence: traced).** Three places tie a river to a ridge field.
+`GeneratedLines.Plan` returns a river only with `parallel_ridges`, and on the `open` rail route it
+plans no water at all. `GeneratedLines.Carve` returns after the rail on that route. `PlanRiver` reads
+the ridge field throughout. The rest does not: `Settle`, `Cut`, `Index`, `AddBed`, `WaterAt` and
+`Fold` work from a course's points, and `Fold` already has a branch for no ridges.
+
+**Approach.** Add a second planner beside `PlanRiver` that lays the course along the breaks' middle,
+swinging within the floor (`floor_metres`), its width from `width_min`, `width_max` and `width_swing`.
+It carves before the open rail is planned. Name the source of a river in the profile (`lines.river_route`,
+`ridges` or `breaks`), and let `BiomeProfile.Parse` refuse `breaks` where `breaks.seed_share` is 0.
+A world with breaks and no rail still needs the line layer, so its roll no longer hangs on `rail_share`
+alone. The course draws on hash layers of its own.
+
+**Model recommendation.** High. It is the line layer's first course with no ridges.
+
+**Verify.** Unit tests on seeds 1 to 24: the water never rises downstream, the river runs from mirror to
+mirror, no field, farm, town or pad lies on its bed, and a world without breaks is unchanged. Then the
+world hash of seeds 1 to 10 of the desert, the islands and Appalachia, before and after. Fly it once and
+hit the water.
+
+**⚠ Traps.**
+- `GeneratedLines.Reach` grows with the width keys and sizes the index. The Plains' are 0 today.
+- `SettleClear` reads carved ground, so a bed that reaches out of the breaks would drop fields.
+- `Grid.Bed` (the dry washes) also cuts this ground. A wash that meets the river should run into it.
+- `farms.lines` `rivers` and the forest's cut-overs ask for rivers by `parallel_ridges`. Leave their
+  refusals alone; no biome needs them here.
+
+## A3 ☐ The sandy bed: bars, shallow channels, its own pictures
+
+**Goal.** From 100 to 600 m the river reads as a wide sand bed with one or two shallow channels
+between bars.
+
+**Evidence (confidence: direction-sound).** `GeneratedWater` already draws bars and a shelf from
+`bar_share` and `shelf_share`, and its ribbon carries the line's frame. The bed and bank pictures come
+from `bed_texture` and `bank_texture`, which `appalachia_ground.py`'s `gravel` writes for
+Appalachia. Whether the bars can stand wide enough to split the water in two is untested.
+
+**Approach.** Write a pale sand bed and its fraying edge in `plains_ground.py`, with names that carry no
+biome. Tune the water group for shallow, slow, tan water. If bars at the shader's limit do not braid
+the channel, let the ribbon carry a second channel as a key. Show the montage before going further.
+
+**Model recommendation.** High. The look is the item.
+
+**Verify.** A montage on seeds 1, 7 and 15 at 60, 200 and 600 m, by day and at dusk, Rich on and off and
+Original graphics. The author's verdict closes it.
+
+**⚠ Traps.**
+- A natural edge that follows the 64 m quads shows as squares. The bed's edge follows the course and a noise.
+- Shallow water over pale sand can wash out under Enhanced's reflections at a low sun.
+- New noise in a ground recipe runs on its own generator, or the other pictures change their bytes.
+
+## A4 ☐ The rail bridges the river
+
+**Goal.** Where the rail crosses the breaks, it crosses the river on a bridge or a viaduct, and its
+earthwork never dams the water.
+
+**Evidence (confidence: traced).** The open route knows dry washes (`RailRoute.WashBed`) and deep
+ground (`SpanDepth`), and no water (`GeneratedRail.PlanOpen`). It meets the breaks' floor on seeds 1, 7,
+13 and 14. The river route has the parts: `WaterGuard` keeps its earthwork off a line, and
+`SetPieceKit.Viaduct` takes a water height.
+
+**Approach.** Treat the river's bed as a wash with a higher cost, so the route prefers a square
+crossing, and give the plan the water's width. A shallow crossing takes the girder bridge in whole spans, a
+deep one the viaduct, its piers fitted over the water as the river route fits them.
+
+**Model recommendation.** High.
+
+**Verify.** `GeneratedOpenRailTests` and `RailedWorldSweepTests` stay green. A new test over seeds 1 to
+40: no rail earthwork stands in the water, and the count of worlds with a rail is within two of
+today's. Run a train over a crossing (`--debug-train`).
+
+**⚠ Traps.**
+- A crossing the plan refuses lays no rail, which silently takes the train jobs from that world.
+- The rail is planned after A1 moves the ground, so its route changes on worlds with breaks.
+
+# Wave B, the roads
+
+## B11 ☐ Level crossings: every section track crosses the rail
+
+**Goal.** A track that reaches the rail runs on over it and joins the track on the other side.
+
+**Evidence (confidence: traced).** `LayFields` lays a track only where `SettleClear` passes on both
+sides, and `SettleClear` refuses a quad within 0.71 of its size of the rail's earthwork, on a 64 m
+grid. That leaves about 200 m each side. `GeneratedCamps` already plans a road square over a rail on the
+formation's level (`Flat`, `RailSide`), and `GeneratedRoads` draws the ribbon as plots the ground mesh cuts.
+
+**Approach.** For each section line the rail cuts, build a small `GeneratedRoads.Network` from track end
+to track end: straight along the line, turning to cross the rail square, and back. Give it the track's
+picture and width, so nothing shows where the two meet. Move the crossing rule out of
+`GeneratedCamps` so both use one. Where the rail runs near-parallel to a line for more than about 600 m,
+one crossing at the better end is enough.
+
+**Model recommendation.** Medium.
+
+**Verify.** A unit test over seeds 1 to 24: every rail gap of a section line is joined, each crossing meets the
+rail within 10 degrees of square, and no crossing lies on a siding, a span or a portal. A shot of seed 7's gap at
+(-9536, -5856) beside `rail7.png`.
+
+**⚠ Traps.**
+- Plots live in `Grid.Farms` today, and the Plains lay no valley farms. Roads need a place of their
+  own in the grid, which the mesh, the map, the plants and the lamps then read.
+- The formation stands above or below the ground. The road needs a ramp on both sides, or the track
+  ends at a step.
+- The telegraph poles stand along the rail. Keep one from standing in the road.
+
+## B12 ☐ The town road: one wider graded road joining the grain towns
+
+**Goal.** From a grain town a wider road leads along the section lines to the next, and it can be
+told from a farm track from the air.
+
+**Evidence (confidence: direction-sound).** Towns stand on section crossings (`GeneratedSettlements.Lay`),
+so a route between two towns can follow section lines all the way. In 19 of 24 worlds the tracks do
+not join all the towns today.
+
+**Approach.** Find the cheapest tree over the section grid that joins the towns, a crossing of the rail
+or the river costing extra, so the route takes few of each. Draw it with a new picture, a crowned gravel
+road about 9 m wide between shallow ditches, in place of the track on those sides. `TrackPicture` allows one
+picture for tracks and roads, so the town road gets a key of its own.
+
+**Model recommendation.** Medium for the network, high for the picture.
+
+**Verify.** A unit test: all towns of seeds 1 to 24 stand on one network once B13 lands, and until then on every
+seed without breaks. A montage at 100, 300 and 600 m for the author.
+
+**⚠ Traps.**
+- Farm lanes and the towns' street meet the track's width. A wider road needs its junctions drawn again.
+- The town's street lamps stand 5 m off the street's middle, in the ditch of a 9 m road.
+- Everything that keeps off a track keeps off by the track's width (`TrackNear`, belts, fences).
+
+## B13 ☐ Ways through the breaks, and fords
+
+**Goal.** The town road and about one section track in three go down through the breaks, over the floor
+and up the other side.
+
+**Evidence (confidence: direction-sound).** Every section line that meets the floor can be held to a
+12 % grade with a cut or fill of at most 30 m, and the median line needs about 10 m. The cheapest third of
+the lines needs 12 m or less on 13 of the 15 worlds with breaks. `track_slope` (0.15) and the carve rule in `SettleClear`
+stop the tracks today.
+
+**Approach.** Rank the section lines over the draw by their earthwork and open the cheapest share
+(`breaks.crossing_share`), never two next to each other, plus whatever the town road needs. Grade the ground
+to the road's profile as `GeneratedRail.Grade` does, with cut slopes in the breaks' earth. A track fords the
+river: it runs under the water at the bed's level, and the water's surface covers it.
+
+**Model recommendation.** High. It cuts a landform the author signed off.
+
+**Verify.** The one-network test of B12 on every seed. A test that no road is steeper than its grade key and no ford deeper
+than 0.6 m. A montage of a descent on seeds 7 and 15, whose breaks are 80 m deep.
+
+**⚠ Traps.**
+- The mesh is 64 m, and a cut narrower than a quad does not show or shows as facets. The rail's `rail_core`
+  and `rail_ease` are the sizes that work.
+- The river's bed must keep its level where a road crosses. Grade the road to the bed, never the bed to the road.
+
+## B14 ☐ The timber trestle bridge
+
+**Goal.** The town road crosses the river on a long, low timber trestle a plane can be seen against and
+bombs can break.
+
+**Evidence (confidence: direction-sound).** `SetPieceKit` builds the rail viaduct from bays fitted to
+ground and water, and each piece can be a destructible with a wreck and a far stand-in
+(`docs/generated-biomes.md`, "The reference").
+
+**Approach.** Model a deck bay with its bent, an end ramp and a wreck of each in `setpieces.py`, on
+`model_kit`, with names that carry no biome. Lay whole bays from bank to bank, the deck about 4 m over the
+water, square to the road. Hit points come from a comparable chapter destructible.
+
+**Model recommendation.** High for the model, medium for the placement.
+
+**Verify.** `--debug-models` at the pad first, then on two worlds. Destroy a bay and look at the gap. A plane that flies into the
+deck crashes. The author judges the model.
+
+**⚠ Traps.**
+- The bed is 60 to 120 m wide plus its banks, so a bridge has about 10 bays. Count its draw calls before
+  giving each bay its own material.
+- In co-op a destroyed bay must match on every machine, as the generated buildings do.
+
+# Wave C, use and close
+
+## C21 ☐ The bridge as a landmark and strike site, and a river patrol
+
+**Goal.** A contract can name the bridge as its target, and a patrol can fly down the river.
+
+**Evidence (confidence: direction-sound).** `GeneratedSites` offers a viaduct as a landmark and its works
+as a strike's site, but only where `valleys` is set, which needs `valley_clearance` above 0 and valley
+lines. The Plains have neither.
+
+**Approach.** Add the bridge to the landmarks with a circuit, and its bays as a site a strike names. Add
+the river's course as one more lane beside the tile lanes, at `lane_clearance` over the rims. Leave
+`valley_clearance` at 0. Setting it would turn every patrol of the Plains into a valley patrol.
+
+**Model recommendation.** Medium.
+
+**Verify.** Unit tests on the catalogue of a world with and without breaks. One probe each of a strike on the bridge
+and a patrol on the river, from the Amarillo board.
+
+**⚠ Traps.**
+- New landmarks and sites change the seeded draw, so contracts already on a saved board can name
+  another place. Put new entries on a stream or at an end where they move the fewest.
+- The mission text needs the bridge's name in `data/text/en`.
+
+## C22 ☐ Steam Deck cost, the look round, the guide, close
+
+**Goal.** The cost is known, every look has the author's verdict, and the guide says what exists.
+
+**Evidence (confidence: direction-sound).** The Plains' worst Deck pose is 12 ms. The river adds a flowing
+surface and the roads add ground cuts.
+
+**Approach.** Measure the Deck at the same poses before and after, in interleaved rounds. Collect the open looks
+into one round. Bring `docs/generated-biomes.md` up to date (the features table, "Roads", "Rivers and creeks",
+"The Plains, the worked example") and `docs/architecture/Mech3.md`. Add one mixed biome to `MixedBiomes`
+that lays the breaks' river in a biome other than the Plains. File the truck convoy issue, close #452, delete this
+file.
+
+**Model recommendation.** Medium.
+
+**Verify.** The complete `RunTests.ps1` through `Land.ps1`, under the 300 s limit, and the Deck table.
+
+**⚠ Traps.**
+- Tell the author before and after a Deck run.
+- One complete battery at a time on this machine.
