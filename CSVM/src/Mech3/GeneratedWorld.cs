@@ -2795,8 +2795,8 @@ public static class GeneratedWorld
         // Each lot quad's run-in field (RunIn), made on first read like the outlines.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _runIns = new();
 
-        // The breaks' draw: a point on its line in folded metres, its direction and its depth. Null on a seed with none.
-        private readonly (Vector2 At, Vector2 Along, float Depth)? _breaks;
+        // The breaks' draw; null on a seed with none.
+        private readonly Draw? _breaks;
 
         // Each sample's metres the breaks cut and a butte raised, which the breaks-earth rule reads; null where neither lies.
         private readonly float[]? _carve;
@@ -2972,10 +2972,7 @@ public static class GeneratedWorld
             bool butte = Hash(Seed, 0, 336) < _profile.Buttes.SeedShare, mesas = Hash(Seed, 0, 340) < _profile.Mesas.SeedShare;
             if (Hash(Seed, 0, 330) < breaks.SeedShare)
             {
-                float angle = MathF.PI * Hash(Seed, 0, 331);
-                var at = new Vector2(Hash(Seed, 0, 332) - 0.5f, Hash(Seed, 0, 333) - 0.5f) * (0.5f * HalfExtent);
-                float depth = Hash(Seed, 0, 334) < breaks.DeepShare ? breaks.DeepDepth : Mathf.Lerp(breaks.DepthMin, breaks.DepthMax, Hash(Seed, 0, 335));
-                _breaks = (at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth);
+                _breaks = PlanBreaks(holdBeyond);
             }
             // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
             _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
@@ -3003,15 +3000,17 @@ public static class GeneratedWorld
                         // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
                         _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
                     }
-                    if (_breaks != null)
+                    if (_breaks is { } draw)
                     {
-                        float cut = BreaksAt(x, z) * _breaks.Value.Depth;
-                        for (int k = 0; k < held.Length && cut > 0f; k++)
+                        float share = BreaksAt(x, z);
+                        for (int k = 0; k < held.Length && share > 0f; k++)
                         {
-                            cut *= 1f - Hold(k, x, z, holdBeyond);
+                            share *= 1f - Hold(k, x, z, holdBeyond);
                         }
+                        float cut = share * (_h[(j * Samples) + i] - draw.Floor(FromBreaks(draw, x, z).Dot(draw.Along)));
                         _h[(j * Samples) + i] -= cut;
                         _carve![(j * Samples) + i] = cut;
+                        _wash[(j * Samples) + i] *= 1f - share;
                     }
                     if (_ridged != null)
                     {
@@ -3812,8 +3811,8 @@ public static class GeneratedWorld
             return 1f - Mathf.SmoothStep(0f, c.HalfWidth, edge * c.Metres / Math.Max(stretch, 1e-6f));
         }
 
-        /// <summary>The share of the breaks' depth cut at a world point before the pinned hold. It is 1 on the
-        /// draw's floor and falls over its walls and along the side gullies to the band's edge. A seed with no breaks reads 0.</summary>
+        /// <summary>The share of the way from the ground down to the breaks' floor cut at a world point, before the pinned hold.
+        /// It is 1 on the floor and falls over the walls and along the side gullies to the band's edge. A seed with no breaks reads 0.</summary>
         internal float BreaksAt(float x, float z)
         {
             if (_breaks is not { } b)
@@ -3821,13 +3820,11 @@ public static class GeneratedWorld
                 return 0f;
             }
             var t = _profile.Breaks;
-            // Read after the fold, so the border block's two sides read alike.
-            var p = new Vector2(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing)) - b.At;
+            var p = FromBreaks(b, x, z);
             float s = p.Dot(b.Along), across = p.Dot(b.Along.Orthogonal());
-            float Offset(float u) => t.Meander * (Fbm(u, 0f, t.Bend, 50) - 0.5f) / 0.15f;
             // Metres off the bent line: the offset over the stretch its lean gives, so a bend keeps the draw's width.
-            float lean = (Offset(s + 16f) - Offset(s - 16f)) / 32f;
-            float d = (across - Offset(s)) / MathF.Sqrt(1f + (lean * lean));
+            float lean = (BreaksBend(s + 16f) - BreaksBend(s - 16f)) / 32f;
+            float d = (across - BreaksBend(s)) / MathF.Sqrt(1f + (lean * lean));
             float off = MathF.Abs(d);
             if (off >= t.BandMetres)
             {
@@ -3840,6 +3837,23 @@ public static class GeneratedWorld
             float n = (Fbm(u, d / 3f, t.GullyMetres, 52, octaves: 2) - 0.5f) / 0.15f;
             float gully = 0.5f + (0.5f * MathF.Cos(MathF.PI * Math.Min(MathF.Sqrt((n * n) + 0.02f) / t.GullyWidth, 1f)));
             return Math.Max(main, taper * gully);
+        }
+
+        /// <summary>The breaks' middle from one border block's mirror to the other's, downstream, a point about every
+        /// <paramref name="step"/> metres with its floor's height. Empty on a seed with no breaks.</summary>
+        internal List<(Vector2 At, float Floor)> BreaksMiddle(float step)
+        {
+            if (_breaks is not { } b)
+            {
+                return new List<(Vector2 At, float Floor)>();
+            }
+            var (from, to) = BreaksSpan(b, HalfExtent - (0.5f * BorderMetres), step);
+            var line = Enumerable.Range(0, (int)MathF.Round((to - from) / step) + 1).Select(k => from + (k * step)).Select(s => (Centre + BreaksPoint(b, s), b.Floor(s))).ToList();
+            if (b.Fall < 0f)
+            {
+                line.Reverse();
+            }
+            return line;
         }
 
         /// <summary>The field a quad draws, <see cref="Field.None"/> off the grid's fields.</summary>
@@ -4859,6 +4873,78 @@ public static class GeneratedWorld
             return _cones.Exists(c => new Vector2(x - c.X, z - c.Z).Length() < Foot(c)) ? 1 : 0;
         }
 
+        // Metres the breaks' middle bends off its straight line, `s` metres along it.
+        private float BreaksBend(float s) => _profile.Breaks.Meander * (Fbm(s, 0f, _profile.Breaks.Bend, 50) - 0.5f) / 0.15f;
+
+        // The breaks' middle `s` metres along, from the grid's centre.
+        private Vector2 BreaksPoint(Draw b, float s) => b.At + (b.Along * s) + (b.Along.Orthogonal() * BreaksBend(s));
+
+        // A world point from the draw's own, read after the fold, so the border block's two sides read alike.
+        private Vector2 FromBreaks(Draw b, float x, float z) =>
+            new Vector2(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing)) - b.At;
+
+        // The metres along the draw either way at which its middle leaves the square `half` metres about the grid's centre.
+        private (float From, float To) BreaksSpan(Draw b, float half, float step)
+        {
+            float End(float dir)
+            {
+                float s = 0f;
+                while (BreaksPoint(b, s + (dir * step)) is var p && MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) <= half)
+                {
+                    s += dir * step;
+                }
+                return s;
+            }
+            return (End(-1f), End(1f));
+        }
+
+        // The breaks' draw: a line through a point near the map's middle. A hold would fill its floor in, so it is the first of the
+        // seed's draws to clear every held box's fade, else the clearest. The floor falls at the profile's grade the way the ground
+        // falls. It lies the draw's depth under the ground on average, and nowhere less than LeastCut of that.
+        private Draw PlanBreaks(float holdBeyond)
+        {
+            const int Tries = 256;
+            const float Step = 64f, LeastCut = 0.6f;
+            var t = _profile.Breaks;
+            float depth = Hash(Seed, 0, 334) < t.DeepShare ? t.DeepDepth : Mathf.Lerp(t.DepthMin, t.DepthMax, Hash(Seed, 0, 335));
+            float clear = t.FloorMetres + t.WallMetres + holdBeyond, most = -1f;
+            Draw best = default;
+            for (int k = 0; k < Tries && most < clear; k++)
+            {
+                float angle = MathF.PI * Hash(Seed, k, 331);
+                var at = new Vector2(Hash(Seed, k, 332) - 0.5f, Hash(Seed, k, 333) - 0.5f) * (0.5f * HalfExtent);
+                var tried = new Draw(at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth, 0f, 0f, 0f, 0f);
+                var (from, to) = BreaksSpan(tried, HalfExtent - BorderMetres, Step);
+                float least = float.MaxValue;
+                for (float s = from; s <= to; s += Step)
+                {
+                    var p = Centre + BreaksPoint(tried, s);
+                    foreach (var box in _held)
+                    {
+                        var off = (p - box.GetCenter()).Abs() - (0.5f * box.Size);
+                        least = Math.Min(least, new Vector2(Math.Max(off.X, 0f), Math.Max(off.Y, 0f)).Length());
+                    }
+                }
+                if (least > most)
+                {
+                    (most, best) = (least, tried with { From = from, To = to });
+                }
+            }
+
+            // The ground along the middle: the tiles' heights and the swell, as the height loop lays them.
+            var ground = new List<(float S, float Y)>();
+            var (first, last) = BreaksSpan(best, HalfExtent - (0.5f * BorderMetres), Step);
+            for (float s = first; s <= last; s += Step)
+            {
+                var p = Centre + BreaksPoint(best, s);
+                ground.Add((s, Bilinear(_h, p.X, p.Y) + Swell(p.X, p.Y)));
+            }
+            float middle = ground.Average(g => g.S), mean = ground.Average(g => g.Y);
+            float fall = ground.Sum(g => (g.S - middle) * (g.Y - mean)) > 0f ? -t.FloorFall : t.FloorFall;
+            best = best with { Fall = fall, Level = mean + (fall * middle) - depth };
+            return best with { Level = best.Level - Math.Max((LeastCut * depth) - ground.Min(g => g.Y - best.Floor(g.S)), 0f) };
+        }
+
         // The butte: sites 256 m apart in a seeded order, the first whose foot keeps off the held boxes and the breaks. Its top
         // stands its height over the mean ground under it, ragged at the rim, rounding into straight flanks that blend into the ground.
         private ButteSite? LayButte(float holdBeyond)
@@ -4926,7 +5012,8 @@ public static class GeneratedWorld
                 }
                 foreach (var (_, _, x, z) in sites.OrderBy(s => s.Near).ThenBy(s => s.Rank))
                 {
-                    if (Enumerable.Range(0, 17).Any(k => BreaksAt(x + Ring(k, rim, false), z + Ring(k, rim, true)) > 0f)
+                    // The talus stops halfway down the breaks' walls, where it would else dam the floor.
+                    if (Enumerable.Range(0, 17).Any(k => BreaksAt(x + Ring(k, rim, false), z + Ring(k, rim, true)) > 0f || BreaksAt(x + Ring(k, foot, false), z + Ring(k, foot, true)) > 0.5f)
                         || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, foot + holdBeyond) > 0f)
                         || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + rim)
                         || laid.Exists(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + rim))
@@ -5165,6 +5252,13 @@ public static class GeneratedWorld
         {
             var (middle, half) = (_held[k].GetCenter(), 0.5f * _held[k].Size);
             return Mathf.SmoothStep(half.X + beyond, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y + beyond, 0.7f * half.Y, MathF.Abs(z - middle.Y));
+        }
+
+        // The breaks' draw: a point on its line in folded metres, its direction, and its mean depth. Its floor lies at Level abreast
+        // of the point and falls Fall metres a metre along. Before From and past To, in the border block, it is level to meet its image.
+        private readonly record struct Draw(Vector2 At, Vector2 Along, float Depth, float Level, float Fall, float From, float To)
+        {
+            public float Floor(float s) => Level - (Fall * Math.Clamp(s, From, To));
         }
 
         // A volcanic cone: its middle, whether it is the active volcano, whether it has a crater, and its level pad's radius.

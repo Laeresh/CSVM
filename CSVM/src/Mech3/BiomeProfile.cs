@@ -1173,8 +1173,9 @@ public sealed record BiomeProfile
     /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent
     /// <see cref="Meander"/> metres each way over <see cref="Bend"/>. It is cut <see cref="DepthMin"/> to <see cref="DepthMax"/>
     /// deep, <see cref="DeepDepth"/> on <see cref="DeepShare"/> of them. Its floor reaches <see cref="FloorMetres"/> each side, its walls
-    /// rise over <see cref="WallMetres"/>. Side gullies cut the ground out to <see cref="BandMetres"/>, shallowing outward. A
-    /// <see cref="SeedShare"/> of 0 lays none.</summary>
+    /// rise over <see cref="WallMetres"/>. It falls <see cref="FloorFall"/> metres a metre from one map edge to the other, whatever
+    /// the ground beside it does, so the depth is a mean. Side gullies cut the ground out to <see cref="BandMetres"/>, shallowing
+    /// outward. A <see cref="SeedShare"/> of 0 lays none.</summary>
     public sealed record BreaksTune
     {
         public required double SeedShare { get; init; }
@@ -1183,6 +1184,7 @@ public sealed record BiomeProfile
         public required double DeepShare { get; init; }
         public required float DeepDepth { get; init; }
         public required float FloorMetres { get; init; }
+        public required float FloorFall { get; init; }
         public required float WallMetres { get; init; }
         public required float BandMetres { get; init; }
         public required float Meander { get; init; }

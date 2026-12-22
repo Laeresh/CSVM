@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 internal static class MixedBiomes
 {
     /// <summary>The Plains with stone farmsteads along the rail and section lines, corn and hay, and a forest in patches.</summary>
-    internal static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", PlainsMix(), 7));
+    internal static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", PlainsMix(), 12));
 
     /// <summary>The desert with everything that shares its ground: coal towns, lumber camps, hideouts and the Plains' survey
     /// grid. Its forest closes wherever it may stand, so each clearing is the work of its own rule.</summary>

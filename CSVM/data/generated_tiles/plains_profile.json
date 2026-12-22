@@ -102,7 +102,7 @@
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
   },
   "breaks": {
-    "seed_share": 0.7, "depth_min": 40, "depth_max": 60, "deep_share": 0.2, "deep_depth": 80, "floor_metres": 250, "wall_metres": 300,
+    "seed_share": 0.7, "depth_min": 40, "depth_max": 60, "deep_share": 0.2, "deep_depth": 80, "floor_metres": 250, "floor_fall": 0.001, "wall_metres": 300,
     "band_metres": 850, "meander": 1200, "bend": 5000, "gully_metres": 1400, "gully_warp": 200, "gully_width": 0.7
   },
   "buttes": {

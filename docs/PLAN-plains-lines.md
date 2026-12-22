@@ -111,7 +111,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the river
 
-1. ☐ The breaks drain: a floor that falls one way, clear of the airfield
+1. ☑ The breaks drain: a floor that falls one way, clear of the airfield
 2. ☐ A river down the breaks' floor
 3. ☐ The sandy bed: bars, shallow channels, its own pictures
 4. ☐ The rail bridges the river
@@ -144,7 +144,21 @@ lands second merges those by hand.
 
 # Wave A, the river
 
-## A1 ☐ The breaks drain: a floor that falls one way, clear of the airfield
+## A1 ☑ The breaks drain: a floor that falls one way, clear of the airfield
+
+**Landed.** `Grid.PlanBreaks` draws the breaks' course again (hash layers 331 to 333, up to 256 draws)
+until floor and walls clear every held box's fade, and keeps the first draw where it already does. The
+floor is a level of its own that falls `breaks.floor_fall` (0.001) from edge to edge, level in the border
+block. `BreaksAt` is the share of the way down to it. `Grid.BreaksMiddle` lists the middle downstream
+with the floor's height, which is what A2 lays the river on. A mesa's talus stops halfway down the
+walls, where it could otherwise dam the floor.
+
+**Verified.** `GeneratedBreaksTests` over seeds 1 to 24. The floor falls 12 to 16 m over 14 to 19 km. The
+least depth, against the plain 900 m to each side, is 17 to 55 m, under 25 m on seeds 1, 6, 9, 11, 13
+and 18 for short stretches; the median is 36 to 82 m. Every other biome's worlds and the Plains' worlds without
+breaks are byte-identical (seeds 1 to 6). 19 of 24 worlds keep a rail, as before.
+
+**Original approach (kept for reference).**
 
 **Goal.** Along the breaks' middle the floor falls gently from one map edge to the other, and no
 pinned set piece interrupts it.
@@ -235,8 +249,8 @@ Original graphics. The author's verdict closes it.
 earthwork never dams the water.
 
 **Evidence (confidence: traced).** The open route knows dry washes (`RailRoute.WashBed`) and deep
-ground (`SpanDepth`), and no water (`GeneratedRail.PlanOpen`). It meets the breaks' floor on seeds 1, 7,
-13 and 14. The river route has the parts: `WaterGuard` keeps its earthwork off a line, and
+ground (`SpanDepth`), and no water (`GeneratedRail.PlanOpen`). Over seeds 1 to 40 it meets the breaks'
+floor on seven: on spans on seeds 5, 11, 13 and 14, and on a bank up to 24 m high that dams it on seeds 1, 32 and 38. The river route has the parts: `WaterGuard` keeps its earthwork off a line, and
 `SetPieceKit.Viaduct` takes a water height.
 
 **Approach.** Treat the river's bed as a wash with a higher cost, so the route prefers a square
