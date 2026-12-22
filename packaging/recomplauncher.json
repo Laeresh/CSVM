@@ -10,7 +10,8 @@
       "formats": [
         { "type": "folder" },
         { "type": "file", "extensions": ["iso", "cue", "bin"] }
-      ]
+      ],
+      "check": { "iso9660": "GAME" }
     }
   ],
   "start": {
