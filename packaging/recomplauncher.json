@@ -16,6 +16,7 @@
   ],
   "start": {
     "program": ["CSVM.exe", "CSVM.x86_64", "CSVM.app"],
+    "args": ["--log-file", "{data}/logs/godot.log"],
     "env": { "CSVM_INSTALL_ROOT": "{input:game}" }
   },
   "saves": [

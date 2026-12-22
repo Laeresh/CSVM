@@ -188,6 +188,9 @@ game files you chose last are kept outside it, in:
 those two folders removes everything CSVM has written; your copy of the original game is
 never modified.
 
+Installed through RecompLauncher or Quiver, CSVM keeps these files in the `recompdata` folder
+inside its install folder instead, which the launcher backs up and keeps through updates.
+
 To keep all of it inside the CSVM folder instead, for example for a launcher such as Lutris,
 create an empty file named `portable.txt` next to `CSVM.x86_64`. CSVM then writes everything
 to a `userdata` folder there. Starting `./CSVM.x86_64 -- --portable` does the same for one
