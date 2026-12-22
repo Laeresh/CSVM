@@ -212,9 +212,9 @@ clears that flag and writes the frame's rest pose back as its local transform. G
 global pose when `TopLevel` is cleared, so a rest first recorded at that point is the inverse of
 the parent's rotation, and the whole shot stays world-aligned while the zeppelin turns.
 `WorldSession.BuildCompositionFrames` therefore records the frame's authored rest when it stands
-the frame up. A template copy the stage placed `TopLevel` is a different case: its pool records
-its rest when the copy is built, and `apassengers`, adopted under `pass_st` after a placement, keeps
-the adoption's existing reading.
+the frame up, and `BuildStagedProps` does the same for `apassengers`, which a call naming no operand
+places at its caller before the adoption under `pass_st`. A template copy the stage placed `TopLevel`
+is a different case: its pool records its rest when the copy is built.
 
 ### `AT_NODE_XYZ` takes the host's ROTATION FIELDS, `AT_NODE_MATRIX` its composed matrix
 

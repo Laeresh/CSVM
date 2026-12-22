@@ -2554,8 +2554,9 @@ internal static class LandingApproachSuites
         }, aircraft: world.Session.Aircraft, interior: true);
     }
 
-    // #267: the pickup's own add_<name> seats `apassengers` on the flown interior's `pass_st`,
+    // The pickup's own add_<name> seats `apassengers` on the flown interior's `pass_st`,
     // with that one card drawn. A null card is a pickup that seats nobody.
+    // The pose is checked as well: a group left at a call site still has the parent and the card.
     private static void CheckSeated(TestContext ctx, FlightController rig, string? card, StringBuilder report)
     {
         var seat = rig.Dressing.Interior is { } interior
@@ -2586,6 +2587,14 @@ internal static class LandingApproachSuites
 
         ctx.Check(group != null, $"the pickup seats 'apassengers' on the flown interior's 'pass_st'");
         ctx.Check(drawn.Count == 1 && drawn[0] == card, $"and '{card}' is its one card: {string.Join(", ", drawn)}");
+        if (group != null)
+        {
+            var pose = group.Transform;
+            string at = FormattableString.Invariant($"{pose.Origin.Length():0.##} interior units off the seat, turned {Mathf.RadToDeg(pose.Basis.GetRotationQuaternion().GetAngle()):0.#} degrees, scale {pose.Basis.Scale.X:0.###}, top-level {group.TopLevel}");
+            report.AppendLine($"group stands {at}");
+            ctx.Check(!group.TopLevel && ReferenceEquals(group.GetParent(), seat) && pose.IsEqualApprox(Transform3D.Identity),
+                $"and the group sits on the seat at its authored pose and size: {at}");
+        }
     }
 
     private static bool ShownUpTo(Node3D node, Node3D top)

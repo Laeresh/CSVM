@@ -422,7 +422,7 @@ public sealed class WorldSession
         s.StagedProps = stagedProps;
         if (o.NodeSubtree == null)
         {
-            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated, stagedProps);
+            BuildStagedProps(root, gamez, builder, animProgram, animRuntime, o.PlanesGamez, seated, stagedProps);
         }
 
         // ⚠ Every cutscene, not an intro alone: a mid-mission definition poses the flown aeroplane
@@ -732,7 +732,8 @@ public sealed class WorldSession
     // (docs/formats/mission-entities/enemy-generators.md). A seated root lands on the flown
     // aircraft's interior: `apassengers` on `pass_st` (docs/org/cameraViews.md, "The passenger seat").
     private static void BuildStagedProps(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated, List<Node3D> props)
+        AnimProgram program, AnimRuntime runtime, GameZ? planesGamez, Dictionary<string, Node3D> seated,
+        List<Node3D> props)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Node3D? seats = null;
@@ -769,6 +770,9 @@ public sealed class WorldSession
                         if (seats.GetParent() == null)
                             root.AddChild(seats);
                         built.Transform = Transform3D.Identity;
+                        // ⚠ Bank the authored rest here. A call naming no operand places this group at its
+                        // caller, and the seating reads the rest only after that move.
+                        runtime.RestOf(built);
                         seats.AddChild(built);
                         seated[node.Name] = built;
                         Log.Info("anim", $"anim: library root '{node.Name}' (gamez {node.Index}) staged for a seat on the flown aircraft's '{parent}'");
