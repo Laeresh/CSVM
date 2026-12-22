@@ -35,4 +35,12 @@ public class UserDataTests
     {
         Assert.Equal(Path.Combine(Root, ".scratch", "userdata"), UserData.PortableFolder(Root, false, new[] { "--portable" }, _ => false));
     }
+
+    [Fact]
+    public void ALaunchersDataFolderWinsOverPortableMode()
+    {
+        string data = Path.Combine(Root, "recompdata");
+        Assert.Equal(data, UserData.PortableFolder(Root, true, new[] { "--portable" }, _ => true, data));
+        Assert.Null(UserData.PortableFolder(Root, true, [], _ => false, ""));
+    }
 }

@@ -9,7 +9,8 @@ namespace CSVM.Utils;
 /// <summary>The folder the player's own files live in: options, bindings, campaign profiles, custom
 /// planes, stunt scores, stick profiles and stunt screenshots. It is Godot's user folder unless
 /// portable mode is on. A <c>portable.txt</c> beside the executable or <c>--portable</c> turns it on,
-/// and the files then go to a <c>userdata/</c> folder there. The launcher settles it once at boot,
+/// and the files then go to a <c>userdata/</c> folder there. A game launcher's
+/// <c>RECOMPLAUNCHER_DATA</c> folder wins over both. The launcher settles it once at boot,
 /// before any store opens. Godot's own log and shader cache stay in Godot's user folder either way,
 /// because the engine fixes that path before any script runs.</summary>
 public static class UserData
@@ -22,6 +23,10 @@ public static class UserData
 
     /// <summary>The portable folder's name, beside the executable.</summary>
     public const string PortableFolderName = "userdata";
+
+    /// <summary>The variable RecompLauncher and Quiver set to the folder they back up, move and keep
+    /// through updates.</summary>
+    public const string LauncherDataVariable = "RECOMPLAUNCHER_DATA";
 
     private static string? _root;
 
@@ -37,7 +42,8 @@ public static class UserData
     public static void Settle(string runRoot, bool exported, IReadOnlyList<string> userArgs)
     {
         _root = null;
-        if (PortableFolder(runRoot, exported, userArgs, File.Exists) is not { } folder)
+        string? launcherData = System.Environment.GetEnvironmentVariable(LauncherDataVariable);
+        if (PortableFolder(runRoot, exported, userArgs, File.Exists, launcherData) is not { } folder)
         {
             return;
         }
@@ -67,11 +73,16 @@ public static class UserData
 
     /// <summary>The portable folder for a run rooted at <paramref name="runRoot"/>, or null when
     /// neither <see cref="PortableFlag"/> nor <see cref="MarkerFile"/> asks for one. A repo run
-    /// puts it under the git-ignored <c>.scratch/</c>, as <see cref="Log.DirectoryFor"/> does.</summary>
-    public static string? PortableFolder(string runRoot, bool exported, IReadOnlyList<string> userArgs, Func<string, bool> fileExists)
+    /// puts it under the git-ignored <c>.scratch/</c>, as <see cref="Log.DirectoryFor"/> does. A
+    /// non-empty <paramref name="launcherData"/> wins over both.</summary>
+    public static string? PortableFolder(string runRoot, bool exported, IReadOnlyList<string> userArgs, Func<string, bool> fileExists, string? launcherData = null)
     {
         ArgumentNullException.ThrowIfNull(userArgs);
         ArgumentNullException.ThrowIfNull(fileExists);
+        if (!string.IsNullOrEmpty(launcherData))
+        {
+            return launcherData;
+        }
         if (!userArgs.Contains(PortableFlag) && !fileExists(Path.Combine(runRoot, MarkerFile)))
         {
             return null;

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "CSVM",
+  "repo": "Laeresh/CSVM",
+  "start": {
+    "program": ["CSVM.exe", "CSVM.x86_64", "CSVM.app"]
+  },
+  "saves": [
+    "{data}/options.json",
+    "{data}/bindings_p*.json",
+    "{data}/stunt_scores.json",
+    "{data}/Profiles",
+    "{data}/Careers",
+    "{data}/Planes",
+    "{data}/stick_profiles"
+  ],
+  "folders": {
+    "logs": [{ "path": "{install}/logs" }],
+    "mods": [{ "path": "{install}/Mods" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
+  ]
+}
