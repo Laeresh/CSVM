@@ -44,21 +44,23 @@ internal sealed partial class VolumetricClouds : Node3D
     private const float SpriteBandMarginM = 1000f;
 
     // The look's presets, each a set of the march's uniforms, the last six those the ground shadow's
-    // globals read back (PublishGround). A clear day lights the heads hard from the sun.
-    // A storm dims the sun, greys the ambient and lets fewer, taller heads stand, clear air between them.
-    // Every look marches without dither. The search strides by the gap to the nearest surface.
-    // The lit steps start at the bisected surface, capped at 8 m plus 1 % of the distance.
-    private const string BasePreset = "shape_m=1500;detail_tile_m=250;phase_g=0.45;powder_k=0.6;amb_occ=0.6;base_rag=0.08;deck_scale=0.6;deck_erode=0.5;cover_stride=1;od_step=0.3;bisect_n=7;search_gap_m=400;retreat_k=1.2;dither_k=0;step_budget=1500;lit_max_m=8;lit_growth=0.01;search_pix_k=0.006;cover_gap_m=800;base_erode=1;cover_max=1;pw_density=0.04;deck_k=0.6;edge_cut=0;edge_k=1";
+    // globals read back (PublishGround).
+    // A clear day lights the heads hard from the sun, a storm dims it and lets fewer, taller heads stand.
+    // Only the temporal march dithers (step_dither). The search strides by the gap to the nearest surface.
+    // The lit steps are capped at 8 m plus 0.5 % of the distance: more growth ripples soft edges.
+    // A longer cover_gap_m stride steps over them and leaves a comb.
+    private const string BasePreset = "shape_m=1500;detail_tile_m=250;phase_g=0.45;powder_k=0.6;amb_occ=0.6;base_rag=0.08;deck_scale=0.6;deck_erode=0.5;cover_stride=1;od_step=0.3;bisect_n=7;search_gap_m=400;retreat_k=1.2;dither_k=0;step_budget=1500;lit_max_m=8;lit_growth=0.005;search_pix_k=0.006;cover_gap_m=100;base_erode=1;cover_max=1;pw_density=0.04;deck_k=0.6;edge_cut=0;edge_k=1";
     // Soft heads take a 10 m least step and larger optical-depth steps.
     // The lit step's 8 m cap stays under 16 m, where the heads pulse.
-    private const string ClearPreset = BasePreset + ";head_soft=0.5;amb_gain=0.6;amb_floor=0.3;light_k=1.5;sun_gain=2.4;cloud_min_m=10;pix_k=0.005;od_step=0.5;lit_growth=0.02";
+    private const string ClearPreset = BasePreset + ";head_soft=0.5;amb_gain=0.6;amb_floor=0.3;light_k=1.5;sun_gain=2.4;cloud_min_m=10;pix_k=0.005;od_step=0.5";
     // An overcast deck under the heads: a lighter base, and the heads broken up over it.
     private const string DeckPreset = ClearPreset + ";amb_floor=0.45;cover_max=0.7;amb_gain=0.7";
     // The storm's clumps end in a surface, which pulses under the soft heads' coarser steps, so its lit steps stay fine.
     // Its dense clumps shade little with depth, so the sun march re-runs per 3 % of opacity.
     // Soft heads ring under that. Its thin sharp beams need 48 shaft steps, where soft shadows need 16.
     // Its steps grow slower with distance, since coarse ones stripe the tall faces seen edge-on.
-    private const string StormPreset = BasePreset + ";head_soft=0.5;heads_gain=0.45;cover_max=0.95;pw_density=0.08;edge_cut=0.2;edge_k=5;sun_gain=0.5;light_k=2.5;ms_b=0.75;amb_floor=0.7;amb_fog_mix=0.2;amb_top_rgb=0.42,0.45,0.5;amb_gain=1.3;step_growth=0.035;light_every_a=0.03;shaft_steps=48";
+    // The first sample stands shallow (first_k), where a deeper one leaves hard-edged patches of light.
+    private const string StormPreset = BasePreset + ";head_soft=0.5;heads_gain=0.45;cover_max=0.95;pw_density=0.08;edge_cut=0.2;edge_k=5;sun_gain=0.5;light_k=2.5;ms_b=0.75;amb_floor=0.7;amb_fog_mix=0.2;amb_top_rgb=0.42,0.45,0.5;amb_gain=1.3;step_growth=0.035;light_every_a=0.03;first_k=0.2;shaft_steps=48";
     // A storm's heads tower this far over the layer floor.
     private const float StormDepthM = 2450f;
 
@@ -546,11 +548,11 @@ internal sealed partial class VolumetricClouds : Node3D
             vec3 dir = csky_pc_ray_dir(uv, view_inv_projection, view_camera, vec3(0.0));
             vec2 span = csky_pc_slab_span(eye, dir, layer_bottom, layer_top);
             vec2 dither_px = dither_phase.x >= 0.0 ? floor(FRAGCOORD.xy) * 2.0 + dither_phase + 0.5 : FRAGCOORD.xy;
-            float dither = fract(csky_pc_dither(dither_px) + frame_offset) * dither_k;
+            float dither = fract(csky_pc_dither(dither_px) + frame_offset) * max(dither_k, step_dither);
             // The shafts' half is not jittered, and the noise read at every second pixel is a slow ramp.
             float shaft_dither = fract(csky_pc_dither(FRAGCOORD.xy) + frame_offset);
             if (UV.x < 0.5) {
-                // The alpha keeps the first cloud's distance, where the resolve reprojects from.
+                // The alpha keeps the shown cloud's distance, where the resolve reprojects from.
                 float hit = 20000.0;
                 vec3 layer = shafts_only ? vec3(0.0, 0.0, 1.0) : pc_layer_hit(eye, dir, span, 1e9, dither, hit);
                 COLOR = vec4(layer, min(hit, 60000.0));
@@ -620,7 +622,7 @@ internal sealed partial class VolumetricClouds : Node3D
 
         void fragment() {
             ivec2 px = ivec2(FRAGCOORD.xy);
-            // The fresh target's left half holds the layer's trace, its alpha the first cloud's distance.
+            // The fresh target's left half holds the layer's trace, its alpha the shown cloud's distance.
             ivec2 cells = ivec2(textureSize(fresh, 0).x / 2, textureSize(fresh, 0).y);
             vec4 f = pc_fresh(px / 2, cells);
             bool traced = all(equal(px - (px / 2) * 2, phase));
@@ -700,6 +702,9 @@ internal sealed partial class VolumetricClouds : Node3D
         // 1 jitters the lit march's start past the surface. Only the per-pixel march averages that
         // jitter; a reduced texel flickers and the temporal resolve pulses.
         uniform float hit_dither = 0.0;
+        // 1 varies the step past the surface sample per pixel. Only the temporal march takes it, whose
+        // resolve averages it; the quad's own pixels would show the grain.
+        uniform float step_dither = 0.0;
         // Above 0 the lit march steps by optical depth from the surface, this much per step.
         // A step is no finer than cloud_min_m or pix_k of the distance, and no coarser than the clear-air step.
         // At 0 the plain march runs: fixed steps, every sample lit. The control channel's reference.
@@ -1007,8 +1012,9 @@ internal sealed partial class VolumetricClouds : Node3D
             return min(span_step, min(step_near_m + t * step_growth, step_fine_m + t * step_fine_growth));
         }
 
-        // Marches `dir` from `t0` to `t1`, returning the light's weights (pc_colour) premultiplied and
-        // the transmittance. `hit` is the first cloud's distance, else t1.
+        // Marches `dir` from `t0` to `t1`: the light's weights (pc_colour) premultiplied, then the transmittance.
+        // `hit` is the samples' mean distance by opacity and squared distance. Do not use the first
+        // cloud's distance: it is 0 inside thin cloud, and the resolve then drops its history.
         vec3 pc_march_hit(vec3 eye, vec3 dir, float t0, float t1, float dither, out float hit) {
             hit = t1;
             float bottom = layer_bottom;
@@ -1088,7 +1094,10 @@ internal sealed partial class VolumetricClouds : Node3D
                 float grow = 2.0;
                 // The last sample waits for the next one to confirm its step, so a retreat shortens it uncounted.
                 bool pend = false;
+                bool jittered = step_dither <= 0.0;
                 float p_sigma = 0.0;
+                float p_t = 0.0;
+                vec2 reach = vec2(0.0);
                 vec2 p_light = vec2(0.0);
                 bool lit = false;
                 float l_ao = 1.0;
@@ -1120,6 +1129,7 @@ internal sealed partial class VolumetricClouds : Node3D
                     if (pend) {
                         float a = 1.0 - exp(-p_sigma * prev_dt);
                         w += trans * a * p_light;
+                        reach += trans * a * p_t * p_t * vec2(p_t, 1.0);
                         trans *= 1.0 - a;
                     }
                     float dt = clamp(od_step / max(sigma, 1e-6), near_dt, max(near_dt, min(far_dt, prev_dt * grow)));
@@ -1138,10 +1148,17 @@ internal sealed partial class VolumetricClouds : Node3D
                         float h = clamp((p.y - bottom) / max(top - bottom, 1.0), 0.0, 1.0);
                         float powder = mix(1.0, 1.0 - exp(-d * density_gain * 60.0), powder_k);
                         p_sigma = sigma;
+                        p_t = t;
                         p_light = vec2(mix(amb_floor, 1.0, h) * l_ao, l_sun * powder);
                     }
                     if (t < entry && t + dt > entry) {
                         dt = entry - t;
+                    }
+                    // The step past the surface sample varies per pixel. Rays stepping alike band the
+                    // cloud in shells at fixed distances from the eye.
+                    if (!jittered && pend && (t >= entry || !found)) {
+                        dt *= mix(1.0, 0.5 + dither, step_dither);
+                        jittered = true;
                     }
                     t += dt;
                     prev_dt = dt;
@@ -1149,8 +1166,10 @@ internal sealed partial class VolumetricClouds : Node3D
                 if (pend) {
                     float a = 1.0 - exp(-p_sigma * prev_dt);
                     w += trans * a * p_light;
+                    reach += trans * a * p_t * p_t * vec2(p_t, 1.0);
                     trans *= 1.0 - a;
                 }
+                hit = reach.y > 0.0 ? reach.x / reach.y : hit;
                 return vec3(w, trans);
             }
             // The plain march (od_step 0): fixed steps, every sample lit.
@@ -1451,6 +1470,7 @@ internal sealed partial class VolumetricClouds : Node3D
             float hitDither = LookOr("hit_dither", resolution == 1 && !temporal ? 1f : 0f);
             _material.SetShaderParameter("hit_dither", hitDither);
             _march.SetShaderParameter("hit_dither", hitDither);
+            _march.SetShaderParameter("step_dither", temporal ? 1f : 0f);
             _march.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
             // The shafts march at a quarter of the view at most, whatever the target's size.
             float shaftScale = Mathf.Min(divisor / 4f, 1f);

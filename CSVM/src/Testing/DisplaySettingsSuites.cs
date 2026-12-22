@@ -797,6 +797,7 @@ internal static class DisplaySettingsSuites
         var control = new SubViewport();
         var atNative = new SubViewport();
         var at200 = new SubViewport();
+        bool enhanced = GraphicsMode.Enhanced;
         try
         {
             RenderScaleSetting.Resolve(null, RenderScaleSetting.Default);
@@ -805,6 +806,13 @@ internal static class DisplaySettingsSuites
                 $"at native the viewport reads back what Godot built it with ({atNative.Scaling3DMode}, {atNative.Scaling3DScale})");
             ctx.Check(!atNative.PositionalShadowAtlas16Bits && control.PositionalShadowAtlas16Bits,
                 $"but its positional shadow atlas is 32-bit, deep enough for the headlight's 400 m map (16-bit: {atNative.PositionalShadowAtlas16Bits}, Godot's: {control.PositionalShadowAtlas16Bits})");
+            GraphicsMode.Set(!enhanced);
+            ViewportQuality.Apply(atNative);
+            bool flipped = atNative.UseDebanding;
+            GraphicsMode.Set(enhanced);
+            ViewportQuality.Apply(atNative);
+            ctx.Check(flipped == !enhanced && atNative.UseDebanding == enhanced,
+                $"debanding follows the graphics mode, on under Enhanced alone (enhanced {enhanced}: {atNative.UseDebanding}, the other mode: {flipped})");
             RenderScaleSetting.Resolve("200", RenderScaleSetting.Default);
             ViewportQuality.Apply(at200);
             ctx.Check(at200.Scaling3DScale == 2.0f && at200.Scaling3DMode == Viewport.Scaling3DModeEnum.Bilinear,
@@ -812,6 +820,7 @@ internal static class DisplaySettingsSuites
         }
         finally
         {
+            GraphicsMode.Set(enhanced);
             control.QueueFree();
             atNative.QueueFree();
             at200.QueueFree();
