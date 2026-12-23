@@ -724,6 +724,8 @@ earthworks take the most, models and mission sites the fewest.
   to 120 m.
 - **Missions.** Elevators, the river and its road trestle are landmarks. Towns, pirate bases and the trestle's bays are
   sites. Amarillo's port trades grain, cattle and helium.
+- **Cost.** On the Deck under Off, Enhanced costs 10.6 to 11.5 ms a frame over a town and 11.1 to 13.8 ms by the river and
+  its trestle, where the river, the roads and the trestle add 0.9 to 2.8 ms. The Original look costs 2.3 to 3.4 ms there.
 
 ### The ridge-and-valley, the second worked example
 

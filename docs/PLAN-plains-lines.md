@@ -438,7 +438,7 @@ the deck. The river's bank picture closes to whole sand at the bed, which had sh
 worlds 1 to 24 have a trestle. A plane flown into the deck crashes and takes one bay with it, which leaves a clean gap.
 Montages of worlds 6, 14 and 15 in Enhanced and 14 in Original.
 
-**Left open.** The author's word on the look. The Deck's cost (C22). A bay's destruction in co-op takes the
+**Left open.** The author's word on the look. A bay's destruction in co-op takes the
 generated buildings' path and has no test of its own.
 
 **Original approach (kept for reference).**
@@ -508,8 +508,26 @@ and a patrol on the river, from the Amarillo board.
 **Done.** The guide's features table, its refusals and its worked example name the roads, the ways down, the trestle and the river
 patrol. `MixedBiomeTests` lays the breaks' river, two ways down, a town road and a trestle in the desert (`MixedBiomes.RiverMix`).
 
-**Open.** The Deck's cost. The author's word on the fords, the cuts and the trestle. The truck convoy issue, filed once the
-roads are on main. Landing.
+Every pose on the Deck stays under 16.6 ms. Median frame times in ms before the plan and with it, Steam Deck, Desktop
+Mode, 1280x800, the Deck's default options, three alternating rounds for Enhanced and two for Original. Repeats differ by
+0.12 at most.
+
+| Pose | Before | With the plan |
+|---|---|---|
+| World 14, over the trestle's approach | 12.30 | 13.82 |
+| World 14, beside the trestle | 9.48 | 12.31 |
+| World 14, at the trestle's foot | 9.93 | 11.70 |
+| World 14, from 550 m above | 9.61 | 11.11 |
+| World 14, a leg along the road over the river | 10.07 | 11.00 |
+| World 16, three towns | 10.55, 10.77, 11.43 | 10.62, 10.85, 11.47 |
+| World 16, a town from afar, and a leg past it | 13.39, 11.30 | 13.47, 11.34 |
+| World 14, Original, the same five | 3.07, 2.48, 2.56, 1.81, 2.70 | 3.40, 3.15, 2.84, 2.28, 2.92 |
+
+The frustum holds about 100,000 more primitives at the river's Enhanced poses. The runs do not separate the river's share from
+the trestle's.
+
+**Open.** The author's word on the fords, the cuts and the trestle. The truck convoy issue, filed once the roads are on
+main. Landing.
 
 **Goal.** The cost is known, every look has the author's verdict, and the guide says what exists.
 
