@@ -17,15 +17,15 @@ public sealed record OriginalInstantActionInks(
     MenuLayoutColor Text, MenuLayoutColor LabelNormal, MenuLayoutColor LabelRollover, MenuLayoutColor LabelDepressed);
 
 /// <summary>The Original Instant Action screen and its Weapon Loadout, one standalone module over
-/// the shared <see cref="InstantActionFeature"/> and the decoded <c>[@InstantAction@]</c> and
-/// <c>[@OrdinanceLayout@]</c> sections. It draws the contents window and its arrows, the
-/// dropdowns, the paged enemy rows, the radio pair, the five buttons, and one aeroplane's fit.
+/// the shared <see cref="InstantActionFeature"/> and the decoded <c>[@InstantAction@]</c> section.
+/// It draws the contents window and its arrows, the dropdowns, the paged enemy rows, the radio pair
+/// and the five buttons.
 /// Decoded rules bound here: a contents row applies its preset, View Story writes its name, and
 /// the ace duel blanks every enemy control. The wingman plane blanks at zero wingmen, stunt
 /// flying bars the clouds, and the Pilot Plane list is the local lobby's roster. Build opens
 /// the hangar wallet-free, Weapon Loadout the loadout screen for the seat the radio names, the
-/// per-seat picker's door that seat's own fit. The loadout half stands on the campaign's own ammo
-/// chrome: ACCEPT LOADOUT keeps the picks, CANCEL LOADOUT and Back restore
+/// per-seat picker's door that seat's own fit. The loadout screen is the campaign's own ammo page
+/// over an <see cref="InstantActionAmmoSource"/>, hosted here
 /// (docs/org/menu-inventory.md, docs/formats/instant-action.md).</summary>
 public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 {
@@ -105,42 +105,12 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// saved planes into the build store (<see cref="IOriginalScreenHost.ImportOriginalPlanes"/>).</summary>
     public const string ImportKey = "IA_B_IMPORT";
 
-    /// <summary>The layout section the loadout screen is composed from.</summary>
-    public const string LoadoutSection = "OrdinanceLayout";
-
-    /// <summary>The screen's ACCEPT LOADOUT button, keeping the picks.</summary>
-    public const string LoadoutAcceptKey = "OL_B_ACCEPT";
-
-    /// <summary>The screen's CANCEL LOADOUT button, restoring the picks it opened on.</summary>
-    public const string LoadoutCancelKey = "OL_B_CANCEL";
-
-    /// <summary>The four ammunition fields, <c>OL_D_AMMO0..3</c>, one per gun slot.</summary>
-    public const string LoadoutAmmoPrefix = "OL_D_AMMO";
-
-    /// <summary>The eight rocket fields, <c>OL_D_ROCKETS0..7</c>, one per pylon.</summary>
-    public const string LoadoutRocketPrefix = "OL_D_ROCKETS";
-
     // Text sizes against the authored 18-pixel item height and the text rows' own boxes.
     private const float ItemFont = 13f;
     private const float TitleFont = 20f;
     private const float LabelFont = 14f;
     private const float InstructionFont = 12f;
     private const float StoryFont = 18f;
-
-    // Text sizes against the loadout section's 15-pixel item height and its text rows.
-    private const float LoadoutTitleFont = 20f;
-    private const float LoadoutHeadingFont = 15f;
-    private const float LoadoutCaptionFont = 11f;
-    private const float LoadoutItemFont = 12f;
-
-    // The string ids the campaign's ammo page reads: the calibre words, the no-gun marker, and the
-    // two description families indexed by option row (docs/formats/campaign-screens.md).
-    private const int CalibreLabel = 3320;
-    private const int NoGunLabel = 3315;
-    private const int AmmoTitleLabel = 3350;
-    private const int AmmoBodyLabel = 3370;
-    private const int RocketTitleLabel = 3380;
-    private const int RocketBodyLabel = 3410;
 
     // The four colours a list and a box mark with, measured off the film. No layout row authors a
     // dropdown's paper, the band under its picked row, or the lighter band under the row the
@@ -206,7 +176,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private readonly IOriginalScreenHost _host;
     private readonly Func<StockLoadouts?>? _stock;
     private readonly Action<Func<int, bool>>? _openJoinBoard;
-    private readonly string?[] _loadoutBefore = new string?[LoadoutChoice.MaxGunSlot + LoadoutChoice.MaxPylon];
+    private readonly CampaignLayout _loadoutLayout;
     private IReadOnlyList<MenuAircraft> _iaPilotRoster = OriginalRosters.Roster(Array.Empty<CustomPlaneDef>());
     private string? _iaPilotBuild;
     private LoadoutChoice? _iaSpareFit;
@@ -216,11 +186,8 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private int _iaContentsTop;
     private int _iaRadio;
     private string _iaStoryTitle = string.Empty;
-    private LoadoutChoice? _loadoutFit;
-    private LoadoutDef? _loadoutDef;
-    private LoadoutOptions _loadoutOptions = new();
-    private string? _loadoutNode;
-    private string _loadoutName = string.Empty;
+    private InstantActionAmmoSource? _loadout;
+    private CampaignAmmoPage? _loadoutPage;
     // The seat whose own fit the screen is editing, set only by the per-seat picker's door and null
     // for the Instant Action strip's. It is what says the screen belongs to a walk in progress. The
     // walk survives the trip, and the return lands back on the picker rather than on Instant Action.
@@ -242,6 +209,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         _setup = setup ?? throw new ArgumentNullException(nameof(setup));
         _planes = planes;
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        _loadoutLayout = CampaignLayout.Over(layout);
         _measure = measure ?? throw new ArgumentNullException(nameof(measure));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _stock = stock;
@@ -251,7 +219,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// <summary>The colours the Instant Action screen writes in.</summary>
     public OriginalInstantActionInks Inks { get; }
 
-    /// <summary>The open dropdown's key, or null when none is open.</summary>
+    /// <summary>The Instant Action screen's open dropdown's key, or null when none is open.</summary>
     public string? OpenDropdown => _iaOpen;
 
     /// <summary>The Pilot Plane list: the roster the local lobby reads, the eleven stock
@@ -306,18 +274,22 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     public string StoryTitle => _iaStoryTitle;
 
     /// <summary>The fit the loadout screen is editing, or null while it is not showing.</summary>
-    public LoadoutChoice? LoadoutFit => _loadoutFit;
+    public LoadoutChoice? LoadoutFit => _loadout?.Choice;
 
     /// <summary>The seat the loadout screen is editing for, as its index. It is -1 when the screen
     /// is not showing, or when the Instant Action screen opened it.</summary>
     public int LoadoutSeat => _loadoutSeat is { } seat ? SeatIndex(seat) : -1;
 
     /// <summary>The stock node whose fit the loadout screen is editing, or null while it is not showing.</summary>
-    public string? LoadoutNode => _loadoutNode;
+    public string? LoadoutNode => _loadout?.Fit.Node;
 
     /// <summary>Whether the loadout screen is standing over a seat's own fit, which is what keeps a
     /// seat walk alive across the trip.</summary>
     public bool OnSeatLoadout => _loadoutSeat != null;
+
+    /// <summary>The loadout screen's open list, or null. Only the focused field's can be one.</summary>
+    internal CampaignCombo? OpenCombo =>
+        _host.Screen == OriginalScreen.InstantActionLoadout && _loadoutPage?.Combo(LoadoutRow) is { Open: true } combo ? combo : null;
 
     /// <summary>Whether the screen showing is this module's: Instant Action or its loadout.</summary>
     public bool Owns(OriginalScreen screen) =>
@@ -469,11 +441,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// left.</summary>
     public void DropLoadout()
     {
-        _loadoutFit = null;
-        _loadoutDef = null;
-        _loadoutNode = null;
+        _loadout = null;
+        _loadoutPage = null;
         _loadoutSeat = null;
-        _iaOpen = null;
     }
 
     /// <summary>Drops the seat the loadout screen was standing for, which any screen a walk does not
@@ -485,7 +455,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     {
         if (_host.Screen == OriginalScreen.InstantActionLoadout)
         {
-            BuildLoadoutRows(rows);
+            if (_loadoutPage is { } page)
+            {
+                OriginalWidgets.PageRows(page, OpenCombo, page.Focusable, _loadoutLayout, _host.Measure, rows);
+            }
         }
         else
         {
@@ -494,11 +467,21 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     }
 
     /// <summary>The showing screen's scrolling lists for the pointer. While a dropdown stands open
-    /// its list is the only one, on the loadout screen too, whose section has no contents window.
-    /// Otherwise it is the contents window.</summary>
+    /// its list is the only one. Otherwise it is the contents window, which the loadout screen has
+    /// none of.</summary>
     public void Lists(List<OriginalList> lists)
     {
-        var screen = _layout.Screen(_host.Screen == OriginalScreen.InstantActionLoadout ? LoadoutSection : InstantActionSection);
+        if (_host.Screen == OriginalScreen.InstantActionLoadout)
+        {
+            if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } window)
+            {
+                lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", window, top => combo.ScrollTo(top)));
+            }
+
+            return;
+        }
+
+        var screen = _layout.Screen(InstantActionSection);
         if (screen == null)
         {
             return;
@@ -531,6 +514,12 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         var row = rows[focus];
+        if (_host.Screen == OriginalScreen.InstantActionLoadout)
+        {
+            _loadoutPage?.Step(focus, direction);
+            return row.Kind == OriginalRowKind.Dropdown;
+        }
+
         if (row.Kind == OriginalRowKind.Radio)
         {
             _iaRadio = row.Key == PlayerRadioKey ? 1 : 0;
@@ -566,6 +555,11 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// <summary>Closes an open dropdown and puts the focus back on its box; false when none is open.</summary>
     public bool CloseDropdown()
     {
+        if (OpenCombo is { } combo)
+        {
+            return combo.Collapse();
+        }
+
         if (_iaOpen == null)
         {
             return false;
@@ -590,9 +584,13 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             return true;
         }
 
-        if (_host.Screen == OriginalScreen.InstantActionLoadout)
+        if (_loadoutPage is { } page && _host.Screen == OriginalScreen.InstantActionLoadout)
         {
-            CloseLoadout(keep: false);
+            if (!page.Back())
+            {
+                LeaveLoadout();
+            }
+
             return true;
         }
 
@@ -606,7 +604,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     {
         if (_host.Screen == OriginalScreen.InstantActionLoadout)
         {
-            ComposeLoadout(rows, focus, layers);
+            ComposeLoadout(focus, layers);
         }
         else
         {
@@ -618,6 +616,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     // entry point it serves, and the loadout screen's own half after the setup screen's. Nothing is
     // hoisted into blocks for the ordering rules' sake, the same trade OriginalHangarScreen.cs makes.
 #pragma warning disable SA1201, SA1202, SA1204
+
+    // The loadout page's row under the focus, or -1. A page row's index is its shell row's.
+    private int LoadoutRow => _host.DialogOpen ? _host.FocusBeforeDialog : _host.FocusedRow;
 
     private PlayerSeat? Seat0 => _setup.Seats.Count > 0 ? _setup.Seats[0] : null;
 
@@ -1377,7 +1378,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             }
         }
 
-        return LoadoutDropdownFor(key);
+        return null;
     }
 
     private MenuExit? ActivateInstantAction(OriginalRow row)
@@ -1665,7 +1666,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
         if (_iaOpen != null)
         {
-            ComposeOpenList(screen, rows, focus, layers.Overlays, ItemFont);
+            ComposeOpenList(screen, rows, focus, layers.Overlays);
         }
 
         // The seat strip stands in the same desk-margin band as the campaign boards'. The page's
@@ -1678,8 +1679,8 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
     // An open list as the overlay over the finished page. It draws the visible items on a paper
     // panel with the focused one marked. The arrows and the thumb follow once the list outruns its
-    // window. The loadout screen's lists come through here too, in their own item font.
-    private void ComposeOpenList(MenuLayoutScreen screen, IReadOnlyList<OriginalRow> rows, int focus, List<BoardPanel> overlays, float itemFont)
+    // window.
+    private void ComposeOpenList(MenuLayoutScreen screen, IReadOnlyList<OriginalRow> rows, int focus, List<BoardPanel> overlays)
     {
         var panelFills = new List<BoardFill>();
         var panelLines = new List<BoardLine>();
@@ -1735,7 +1736,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             }
 
             // A marquee line, so a value wider than its row (a long course title) keeps to the row.
-            panelLines.Add(new BoardLine(item.Label, item.X + 4f, BoardLine.InkCentredTop(item.Y, item.Height, itemFont), item.Width - 8f, itemFont,
+            panelLines.Add(new BoardLine(item.Label, item.X + 4f, BoardLine.InkCentredTop(item.Y, item.Height, ItemFont), item.Width - 8f, ItemFont,
                 item.Enabled ? BoardInk.Row : BoardInk.Detail, i)
             { Marquee = true });
         }
@@ -1749,13 +1750,12 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         overlays.Add(new BoardPanel(panelFills, panelPictures, panelLines));
     }
 
-    // One row of either paper page as drawn. ⚠ Do not move the dropdown's printed box onto the
+    // One row of the paper page as drawn. ⚠ Do not move the dropdown's printed box onto the
     // focus alone. These pages draw it on every frame in black, which reads as a printed form
     // field and is the look they want. The Preferences family's painted plates take a focus box
     // instead (OriginalShell.ComposePlateRow).
     private void ComposeRow(
-        OriginalRow row, bool focused, bool pressed, int index, BoardLayers layers,
-        float itemFont = ItemFont, bool lit = false)
+        OriginalRow row, bool focused, bool pressed, int index, BoardLayers layers, bool lit = false)
     {
         var fills = layers.Fills;
         var lines = layers.Lines;
@@ -1800,7 +1800,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
                 }
 
                 // A marquee line: a plain one wider than the box would wrap below it.
-                lines.Add(new BoardLine(row.Label, row.X + 4f, BoardLine.InkCentredTop(row.Y, row.Height, itemFont), Math.Max(1f, row.Width - arrowWidth - 6f), itemFont,
+                lines.Add(new BoardLine(row.Label, row.X + 4f, BoardLine.InkCentredTop(row.Y, row.Height, ItemFont), Math.Max(1f, row.Width - arrowWidth - 6f), ItemFont,
                     focused ? BoardInk.RowFocused : BoardInk.Row, index)
                 { Marquee = true });
                 break;
@@ -1869,376 +1869,51 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
 
     private UiStrings LoadoutStrings => _host.MenuStrings;
 
-    private static int OptionIndex(IReadOnlyList<LoadoutOption> options, string id)
-    {
-        for (int i = 0; i < options.Count; i++)
-        {
-            if (string.Equals(options[i].Id, id, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    // The fill-order entry a physical pylon occupies inside the def's fit. It is -1 when the
-    // aeroplane hangs no hardpoint there, and the screen then draws no field. An entry the fit
-    // leaves on the empty sentinel is no hardpoint either. It holds a fill-order index open for a
-    // pylon the build never bought.
-    private static int PylonEntry(LoadoutDef? def, int pylon) =>
-        Loadout.Hangs(def?.Hardpoints, pylon) ? Array.IndexOf(Loadout.PylonFillOrder, pylon) : -1;
-
-    private static string StockPylon(LoadoutDef def, int entry) =>
-        def.Hardpoints != null && entry < def.Hardpoints.Stock.Length ? def.Hardpoints.Stock[entry] : LoadoutChoice.None;
-
-    // The firable gun a slot mounts, or null. A turret slot is built inert, so a pick there would
-    // change nothing, and the original's screen shows no field for it.
-    private static GunSpec? GunFor(LoadoutDef? def, int slot)
-    {
-        if (def == null)
-        {
-            return null;
-        }
-
-        foreach (var gun in def.Guns)
-        {
-            if (gun.Slot == slot && !gun.Turret)
-            {
-                return gun;
-            }
-        }
-
-        return null;
-    }
-
-    // The screen over one aeroplane's fit, whichever door opened it. It carries the def the rows
-    // stand on and the option lists. The picks standing on entry are what CANCEL and Back restore.
-    // ⚠ A saved build stands on its OWN fit, not on its airframe's stock one. The original's
-    // screen deactivates the rocket field of a pylon the record's two hardpoint counts do not
-    // reach. A field it deactivates is not drawn at all.
+    // The screen over one aeroplane's fit, whichever door opened it.
     private void BeginLoadout(string node, string name, LoadoutChoice fit, PlayerSeat? seat, CustomPlaneDef? build)
     {
-        _loadoutNode = node;
-        _loadoutName = name;
-        _loadoutFit = fit;
-        _loadoutSeat = seat;
-        var stock = _stock?.Invoke();
-        var stockDef = stock != null ? ModPlanes.Current.StockFitFor(stock, _loadoutNode) : null;
-        _loadoutDef = build != null && stockDef != null ? CustomPlaneBuild.LoadoutFor(build, stockDef) : stockDef;
-        _loadoutOptions = stock?.Options ?? new LoadoutOptions();
-        for (int slot = 1; slot <= LoadoutChoice.MaxGunSlot; slot++)
-        {
-            _loadoutBefore[slot - 1] = fit.GunAmmoFor(slot);
-        }
-
-        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-        {
-            _loadoutBefore[LoadoutChoice.MaxGunSlot + pylon - 1] = fit.PylonFor(pylon);
-        }
-
         _iaOpen = null;
+        _loadoutSeat = seat;
+        _loadout = new InstantActionAmmoSource(fit, node, name, build, _stock?.Invoke(), () => _host.MenuStrings, LeaveLoadout);
+        _loadoutPage = new CampaignAmmoPage(_loadout, _loadoutLayout);
         _host.Open(OriginalScreen.InstantActionLoadout);
     }
 
-    // Leaves the screen for whichever one opened it. The picks stay on ACCEPT and go back to what
-    // stood on entry otherwise, so the shared fit reads as a working copy. The focus lands on the
-    // row that opened the screen, so a second visit is one press away.
-    private void CloseLoadout(bool keep)
+    // Leaves the screen for whichever one opened it. The focus lands on the row that opened the
+    // screen, so a second visit is one press away.
+    private void LeaveLoadout()
     {
-        if (!keep && _loadoutFit is { } fit)
-        {
-            for (int slot = 1; slot <= LoadoutChoice.MaxGunSlot; slot++)
-            {
-                fit.SetGunAmmo(slot, _loadoutBefore[slot - 1]);
-            }
-
-            for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-            {
-                fit.SetPylon(pylon, _loadoutBefore[LoadoutChoice.MaxGunSlot + pylon - 1]);
-            }
-        }
-
         bool seated = _loadoutSeat != null;
         DropLoadout();
         _host.Open(seated ? OriginalScreen.SeatPlane : OriginalScreen.InstantAction);
         _host.FocusKey(seated ? nameof(BoardButton.ChangeAmmo) : WeaponLoadoutKey);
     }
 
-    // The rows: an open list's items alone while one is open, else the fields the airframe has
-    // and the two buttons, all one column.
-    private void BuildLoadoutRows(List<OriginalRow> rows)
-    {
-        var screen = _layout.Screen(LoadoutSection);
-        if (screen != null && !AddOpenListRows(screen, rows))
-        {
-            BuildLoadoutWidgets(screen, rows);
-        }
-    }
-
-    // The loadout page's closed fields and strips, whatever list stands open. They are the rows
-    // when none does, and the page drawn under the list when one does.
-    private void BuildLoadoutWidgets(MenuLayoutScreen screen, List<OriginalRow> rows)
-    {
-        for (int slot = 1; slot <= LoadoutChoice.MaxGunSlot; slot++)
-        {
-            if (GunFor(_loadoutDef, slot) != null)
-            {
-                AddDropdown(screen, rows, LoadoutAmmoPrefix + (slot - 1).ToString(CultureInfo.InvariantCulture), 0);
-            }
-        }
-
-        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-        {
-            if (PylonEntry(_loadoutDef, pylon) >= 0)
-            {
-                AddDropdown(screen, rows, LoadoutRocketPrefix + (pylon - 1).ToString(CultureInfo.InvariantCulture), 0);
-            }
-        }
-
-        AddStrip(screen, rows, LoadoutAcceptKey, OriginalRowKind.Button, true, 0);
-        AddStrip(screen, rows, LoadoutCancelKey, OriginalRowKind.Button, true, 0);
-    }
-
-    // A field's list over the stock table's options. The standing pick is the fit's, else the
-    // def's own stock value. A pick writes the option's id into the fit.
-    private DropdownList? LoadoutDropdownFor(string key)
-    {
-        if (_loadoutFit is not { } fit || _loadoutDef is not { } def)
-        {
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(key, LoadoutAmmoPrefix) is { } group && GunFor(def, group + 1) is { } gun)
-        {
-            var options = _loadoutOptions.GunAmmo;
-            int slot = group + 1;
-            return new DropdownList(Names(options, o => o.Label), OptionIndex(options, fit.GunAmmoFor(slot) ?? gun.Ammo), _ => true,
-                i => fit.SetGunAmmo(slot, options[i].Id));
-        }
-
-        if (OriginalWidgets.Indexed(key, LoadoutRocketPrefix) is { } cell && PylonEntry(def, cell + 1) is >= 0 and var entry)
-        {
-            var options = _loadoutOptions.PylonOrdnance;
-            int pylon = cell + 1;
-            return new DropdownList(Names(options, o => o.Label), OptionIndex(options, fit.PylonFor(pylon) ?? StockPylon(def, entry)), _ => true,
-                i => fit.SetPylon(pylon, options[i].Id));
-        }
-
-        return null;
-    }
-
+    // A press on the loadout page. An open list's entry takes the pick through the field it hangs
+    // from. Any other row is the page's own.
     private MenuExit? ActivateLoadout(OriginalRow row)
     {
-        int colon = row.Key.IndexOf(':');
-        if (colon > 0)
+        if (_loadoutPage is { } page)
         {
-            string prefix = row.Key[..colon];
-            if (DropdownFor(prefix) is { } list)
-            {
-                int index = int.Parse(row.Key[(colon + 1)..], CultureInfo.InvariantCulture);
-                if (list.Allowed(index))
-                {
-                    list.Select(index);
-                }
-
-                _iaOpen = null;
-                _host.FocusKey(prefix);
-            }
-
-            return null;
-        }
-
-        switch (row.Key)
-        {
-            case LoadoutAcceptKey:
-                CloseLoadout(keep: true);
-                return null;
-            case LoadoutCancelKey:
-                CloseLoadout(keep: false);
-                return null;
-        }
-
-        if (row.Kind == OriginalRowKind.Dropdown && DropdownFor(row.Key) is { } open)
-        {
-            _iaOpen = row.Key;
-            _host.FocusedRow = Math.Max(0, open.Current);
+            OriginalWidgets.Highlight(OpenCombo, row.Key);
+            CampaignFlow.CollapseUnfocused(page, LoadoutRow);
+            page.Accept(LoadoutRow);
         }
 
         return null;
     }
 
-    // The screen as drawn. It is the section's background, the airframe's two diagram frames, and
-    // its text rows with the gun captions filled in. The fields and buttons follow, then the
-    // focused field's description in its pane and an open list as the overlay.
-    private void ComposeLoadout(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    // The page as the shared board component composes it.
+    private void ComposeLoadout(int focus, BoardLayers layers)
     {
-        var screen = _layout.Screen(LoadoutSection);
-        if (screen == null)
+        if (_loadoutPage is not { } page)
         {
             return;
         }
 
-        AddPane(screen, layers.Backdrop, "OL_BACKGROUND");
-        int airframe = _loadoutNode != null ? StockAirframes.IdOf(AirframeRegistry.Shared.StockNodeOf(_loadoutNode)) ?? 0 : 0;
-        foreach (string key in new[] { "OL_P_PLANETOPICON", "OL_P_PLANEFRTICON" })
-        {
-            if (screen.Widget(key) is { Art.Count: > 0 } diagram)
-            {
-                // A mod's own silhouette in one diagram frame's box, else the parent's frame.
-                int frames = Math.Max(1, diagram.Frames);
-                var (width, height) = _host.Measure(diagram.Art[0]) ?? (0, 0);
-                var view = key == "OL_P_PLANETOPICON" ? ModArtView.Plan : ModArtView.HeadOn;
-                if (ModPlaneArt.Picture(_loadoutNode, view, diagram.Int("X"), diagram.Int("Y"), width, height / frames) is { } own)
-                {
-                    layers.Pictures.Add(own);
-                    continue;
-                }
-
-                layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, diagram.Art[0], frames),
-                    diagram.Int("X"), diagram.Int("Y"), airframe));
-            }
-        }
-
-        ComposeLoadoutText(screen, layers.Lines);
-        IReadOnlyList<OriginalRow> widgets = rows;
-        int widgetFocus = focus;
-        int widgetPressed = _host.PressedRow;
-        if (_iaOpen != null)
-        {
-            var closed = new List<OriginalRow>();
-            BuildLoadoutWidgets(screen, closed);
-            widgets = closed;
-            widgetFocus = -1;
-            widgetPressed = -1;
-            for (int i = 0; i < closed.Count; i++)
-            {
-                if (closed[i].Key == _iaOpen)
-                {
-                    widgetFocus = i;
-                }
-            }
-        }
-
-        for (int i = 0; i < widgets.Count; i++)
-        {
-            ComposeRow(widgets[i], i == widgetFocus, i == widgetPressed, i, layers, LoadoutItemFont);
-        }
-
-        if (widgetFocus >= 0 && widgetFocus < widgets.Count)
-        {
-            ComposeLoadoutDescription(screen, layers.Lines, widgets[widgetFocus].Key);
-        }
-
-        if (_iaOpen != null)
-        {
-            ComposeOpenList(screen, rows, focus, layers.Overlays, LoadoutItemFont);
-        }
-    }
-
-    // The shared pane rule (OriginalWidgets) over this module's own measurer, bound here so no call
-    // site has to carry it.
-    private (float X, float Y) PaneOrigin(MenuLayoutScreen screen, string key) =>
-        OriginalWidgets.PaneOrigin(screen, key, _measure);
-
-    private void AddPane(MenuLayoutScreen screen, List<BoardPicture> pictures, string key) =>
-        OriginalWidgets.AddPane(screen, pictures, key, _measure);
-
-    // The section's text rows at their authored places. The title and the panel headings stand as
-    // authored, and the plane-info row names the fitted aircraft. Each gun caption is the slot's
-    // calibre or the no-gun marker.
-    private void ComposeLoadoutText(MenuLayoutScreen screen, List<BoardLine> lines)
-    {
-        var strings = LoadoutStrings;
-        foreach (var widget in screen.Widgets)
-        {
-            if (widget.TypeCode != "T")
-            {
-                continue;
-            }
-
-            string text = widget.Text ?? string.Empty;
-            float size = LoadoutHeadingFont;
-            var ink = BoardInk.Heading;
-            if (widget.Key == "OL_T_TITLE")
-            {
-                size = LoadoutTitleFont;
-            }
-            else if (widget.Key == "OL_T_PLANEINFO")
-            {
-                text = _loadoutName;
-            }
-            else if (OriginalWidgets.Indexed(widget.Key, "OL_T_GunName") is { } group)
-            {
-                var gun = GunFor(_loadoutDef, group + 1);
-                text = gun != null
-                    ? strings.Text(CalibreLabel + Math.Clamp((gun.Caliber - 30) / 10, 0, 4), $" .{gun.Caliber}-cal.").Trim()
-                    : strings.Text(NoGunLabel, "No Gun");
-                size = LoadoutCaptionFont;
-                ink = gun != null ? BoardInk.Row : BoardInk.Detail;
-            }
-            else if (widget.Key.EndsWith("CAPTION", StringComparison.Ordinal))
-            {
-                size = LoadoutCaptionFont;
-                ink = BoardInk.Detail;
-            }
-
-            if (text.Length > 0)
-            {
-                lines.Add(new BoardLine(text, widget.Int("X"), widget.Int("Y"), widget.Int("Width"), size, ink, -1, false, Justify(widget)));
-            }
-        }
-    }
-
-    // The focused field's description in the pane beside its panel. It is the string table's title
-    // and body for the standing option, wrapped to the pane's authored width.
-    private void ComposeLoadoutDescription(MenuLayoutScreen screen, List<BoardLine> lines, string key)
-    {
-        if (_loadoutFit is not { } fit || _loadoutDef is not { } def)
-        {
-            return;
-        }
-
-        string pane;
-        int index;
-        int title;
-        int body;
-        IReadOnlyList<LoadoutOption> options;
-        if (OriginalWidgets.Indexed(key, LoadoutAmmoPrefix) is { } group && GunFor(def, group + 1) is { } gun)
-        {
-            pane = "OL_S_AMMODESC";
-            options = _loadoutOptions.GunAmmo;
-            index = OptionIndex(options, fit.GunAmmoFor(group + 1) ?? gun.Ammo);
-            title = AmmoTitleLabel;
-            body = AmmoBodyLabel;
-        }
-        else if (OriginalWidgets.Indexed(key, LoadoutRocketPrefix) is { } cell && PylonEntry(def, cell + 1) is >= 0 and var entry)
-        {
-            pane = "OL_S_ROCKETDESC";
-            options = _loadoutOptions.PylonOrdnance;
-            index = OptionIndex(options, fit.PylonFor(cell + 1) ?? StockPylon(def, entry));
-            title = RocketTitleLabel;
-            body = RocketBodyLabel;
-        }
-        else
-        {
-            return;
-        }
-
-        if (index < 0 || screen.Widget(pane) is not { } box)
-        {
-            return;
-        }
-
-        var strings = LoadoutStrings;
-        string words = strings.Text(title + index, options[index].Label);
-        string detail = strings.Text(body + index, string.Empty);
-        if (detail.Length > 0)
-        {
-            words = words + " - " + detail;
-        }
-
-        lines.Add(new BoardLine(words, box.Int("X") + 4f, box.Int("Y") + 4f, Math.Max(1, box.Int("Width", 172) - 8), LoadoutCaptionFont, BoardInk.Row));
+        CampaignFlow.CollapseUnfocused(page, focus);
+        bool pressed = _host.PressedRow >= 0 && _host.PressedRow == focus;
+        layers.Add(CampaignBoards.For(page, focus, pressed, focus >= 0 ? page.Detail(focus) : string.Empty, null, _loadoutLayout));
     }
 
     // One dropdown's list, its picked row, which rows may be picked and what picking one does.

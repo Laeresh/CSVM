@@ -132,7 +132,7 @@ public class CampaignFlightCheckPageTests
         flow.SetMission(0);
         var planes = new CustomPlaneStore(Path.Combine(TestData.TempDir(), "Planes"));
         var page = new CampaignFlightCheckPage(flow, planes, Stock, wingman: false);
-        var ammo = new CampaignAmmoPage(flow, planes, Stock);
+        var ammo = new CampaignAmmoPage(new CampaignAmmoSource(flow, planes, Stock), flow.Layout);
         flow.SetAmmoSlot(0);
 
         // An untouched pylon is the universal high-explosive stock fit on both screens.

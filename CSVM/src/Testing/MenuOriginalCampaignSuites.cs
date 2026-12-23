@@ -226,6 +226,19 @@ internal static class MenuOriginalCampaignSuites
         ctx.Check(audio.Ends == 2, $"Deactivate ends the narration playing ({audio.Ends})");
     }
 
+    // The open field's word and its list's first entry, each against the box it draws in. The
+    // control is the one-pixel drop the field once took, which hung its descenders low.
+    internal static void FieldInk(TestContext ctx, OriginalShell shell, int field, int firstEntry)
+    {
+        var box = shell.Rows[field];
+        var board = shell.Compose();
+        MenuSuiteHost.InkInBox(ctx, "the ammunition field",
+            board.Lines.FirstOrDefault(l => l.Text == box.Label && l.X > box.X && l.X < box.X + 8f), box, 1f);
+        var entry = firstEntry < shell.Rows.Count ? shell.Rows[firstEntry] : null;
+        MenuSuiteHost.InkInBox(ctx, "the open list's entry",
+            board.Overlays.SelectMany(p => p.Lines).FirstOrDefault(l => entry != null && l.Text == entry.Label), entry, 1f);
+    }
+
     // The Campaign row under the pointer, the empty profile screen, a typed name, Enter onto the cabin.
     private static void Roster(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit,
         CampaignFeature campaign, CampaignProfileStore store, RecordingAudio audio)
@@ -609,19 +622,6 @@ internal static class MenuOriginalCampaignSuites
 
         Press(host, seat, Pointer(fit, back.X + 4f, back.Y + 4f));
         ctx.Check(shell.FocusedKey == "ReturnToCabin", $"the pointer over the way out takes the focus back ({shell.FocusedKey})");
-    }
-
-    // The open field's word and its list's first entry, each against the box it draws in. The
-    // control is the one-pixel drop the field once took, which hung its descenders low.
-    private static void FieldInk(TestContext ctx, OriginalShell shell, int field, int firstEntry)
-    {
-        var box = shell.Rows[field];
-        var board = shell.Compose();
-        MenuSuiteHost.InkInBox(ctx, "the ammunition field",
-            board.Lines.FirstOrDefault(l => l.Text == box.Label && l.X > box.X && l.X < box.X + 8f), box, 1f);
-        var entry = firstEntry < shell.Rows.Count ? shell.Rows[firstEntry] : null;
-        MenuSuiteHost.InkInBox(ctx, "the open list's entry",
-            board.Overlays.SelectMany(p => p.Lines).FirstOrDefault(l => entry != null && l.Text == entry.Label), entry, 1f);
     }
 
     // With a group's list open, a click on a rocket field closes that list and opens the rocket

@@ -366,13 +366,7 @@ public sealed partial class OriginalShell
         }
 
         bool pressed = _pressed >= 0 && _pressed == focus;
-        var board = CampaignBoards.For(page, focus, pressed, string.Empty, null, _campaignLayout);
-        layers.Backdrop.AddRange(board.Backdrop);
-        layers.Fills.AddRange(board.Fills);
-        layers.Pictures.AddRange(board.Pictures);
-        layers.Lines.AddRange(board.Lines);
-        layers.Plaques.AddRange(board.Plaques);
-        layers.Overlays.AddRange(board.Overlays);
+        layers.Add(CampaignBoards.For(page, focus, pressed, string.Empty, null, _campaignLayout));
         if (CampaignSeatPanel() is { } strip)
         {
             layers.Overlays.Add(strip);

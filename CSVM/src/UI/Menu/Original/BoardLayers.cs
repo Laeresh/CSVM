@@ -60,6 +60,20 @@ public sealed class BoardLayers
     /// <summary>The opacity <see cref="AddPage"/> lays these layers and the pages already laid into them at, 1 by default.</summary>
     public float Fade { get; set; } = 1f;
 
+    /// <summary>Adds a whole board the shared component composed, each shape to its own layer.</summary>
+    public void Add(ComposedBoard board)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        Backdrop.AddRange(board.Backdrop);
+        Fills.AddRange(board.Fills);
+        Pictures.AddRange(board.Pictures);
+        Strokes.AddRange(board.Strokes);
+        Lines.AddRange(board.Lines);
+        Plaques.AddRange(board.Plaques);
+        Notes.AddRange(board.Notes);
+        Overlays.AddRange(board.Overlays);
+    }
+
     /// <summary>Lays a page composed into its own layers over everything added so far, the open log over the chart. None
     /// of the screen's text shows through the page. A <paramref name="dim"/> over 0 darkens the screen under the page by
     /// that opacity. The page's own overlays follow it with its turn, growth, shift and fade. An overlay

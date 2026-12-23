@@ -520,7 +520,7 @@ public class OriginalSeatsTests
         // ACCEPT LOADOUT keeps the picks, and on that seat's fit alone.
         shell.StepSeat(1, Accept);
         second.Fit.SetGunAmmo(1, "wep_ap");
-        var keep = shell.Rows.Single(r => r.Key == OriginalInstantActionScreen.LoadoutAcceptKey);
+        var keep = shell.Rows.Single(r => r.Key == nameof(BoardButton.AcceptLoadout));
         Click(shell, keep.X + 4f, keep.Y + 4f);
         Assert.Equal(OriginalScreen.SeatPlane, shell.Screen);
         Assert.Equal(LoadoutRow, shell.FocusedKey);

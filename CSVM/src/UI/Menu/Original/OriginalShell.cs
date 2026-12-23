@@ -752,12 +752,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private CSVM.Mech3.UiStrings MenuStrings =>
         Campaign.Strings ?? Hangar?.Strings ?? CSVM.Mech3.UiStrings.Empty;
 
-    // The open drop-down list on the screen showing, campaign or per-seat, or null. The axis walks
-    // its entries, and the pointer takes its rows as one of the screen's lists.
-    private CampaignCombo? CurrentCombo =>
-        _screen == OriginalScreen.SeatPlane
-            ? (_seatPage?.List is { Open: true } list ? list : null)
-            : Campaign.OpenCombo;
+    // The open drop-down list on the screen showing, campaign, loadout or per-seat, or null. The
+    // axis walks its entries, and the pointer takes its rows as one of the screen's lists.
+    private CampaignCombo? CurrentCombo => _screen switch
+    {
+        OriginalScreen.SeatPlane => _seatPage?.List is { Open: true } list ? list : null,
+        OriginalScreen.InstantActionLoadout => InstantAction.OpenCombo,
+        _ => Campaign.OpenCombo,
+    };
 
     /// <summary>Opens the hangar from the screen showing, wallet-free from Instant Action's and the
     /// games list's Build Custom Plane and over <paramref name="wallet"/> from the cabin's

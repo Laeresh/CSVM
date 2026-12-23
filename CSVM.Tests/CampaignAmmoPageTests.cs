@@ -250,6 +250,8 @@ public class CampaignAmmoPageTests
         Assert.Equal(3, captions.Count);
         Assert.Equal(new[] { 105f, 147f, 189f }, captions.Select(c => c.Y));
         Assert.All(captions, c => Assert.Equal(142f, c.X));
+        var plane = Assert.Single(CaptionsSaying(page, "Gypsy Magic")); // uiData 2011: the name, then the airframe
+        Assert.Equal(("Gypsy Magic   Airframe 5", 400f, 50f), (plane.Text, plane.X, plane.Y));
 
         var field = page.Combo(0)!;
         Assert.Equal((136f, 120f, 148f, 15f), (field.X, field.Y, field.Width, field.RowHeight));
@@ -438,7 +440,7 @@ public class CampaignAmmoPageTests
         // The flow carries both stores so the flight check the page returns to resolves fits
         // off-engine too, the way the shell's flow does on-engine.
         var flow = new CampaignFlow(new CampaignProfileStore(profileDir), UiStrings.Empty, null, planes, stock);
-        var page = new CampaignAmmoPage(flow, planes, stock);
+        var page = new CampaignAmmoPage(new CampaignAmmoSource(flow, planes, stock), flow.Layout);
         return (flow, page, planes);
     }
 }
