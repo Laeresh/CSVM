@@ -171,15 +171,7 @@ public sealed class WeatherState
     /// <summary>A sandstorm's dust layer, metres: full below <c>Bottom</c> and thinning to nothing at <c>Top</c>, which is
     /// <see cref="WeatherCeiling"/>. Both are the overlaid fog band of the zone whose band reaches highest.
     /// <c>Sight</c> is how far a pilot sees inside it, the record's <c>dust_sight</c>. Null without a dust record.</summary>
-    public (float Bottom, float Top, float Sight)? DustLayer
-    {
-        get
-        {
-            if (!Overlaid.Dust || Kind != BiomeProfile.WeatherKind.Sandstorm || WeatherCeiling is not { } top)
-                return null;
-            return (_zones.Values.First(z => z.FogHigh == top).FogLow, top, Overlaid.DustSight);
-        }
-    }
+    public (float Bottom, float Top, float Sight)? DustLayer { get; private set; }
 
     /// <summary>The band precipitation fades out through, bottom to top in metres: the <c>CLOUD_COVER</c> band. Overlay rain on
     /// a sky with none takes the lowest <see cref="RainIntoCloudM"/> of the <see cref="CloudLayer"/>. An empty band
@@ -428,6 +420,9 @@ public sealed class WeatherState
                 SunColorDiffuse = z.SunColorDiffuse * overlay.Tint,
             };
         }
+        // Kept, as the light and the wind's sound read it every frame.
+        if (overlay.Dust && kind == BiomeProfile.WeatherKind.Sandstorm && WeatherCeiling is { } top)
+            DustLayer = (_zones.Values.First(z => z.FogHigh == top).FogLow, top, overlay.DustSight);
         WindStatic *= overlay.Wind;
         WindRandomMaxSpeed *= overlay.Wind;
         Log.Info("world", $"weather: {BiomeProfile.NameOf(kind)} over the sky, fog range x{overlay.FogRange:0.###}, fog band x{overlay.FogAltitude:0.###}, sun x{overlay.Sun:0.###}, ambient x{overlay.Ambient:0.###}, wind x{overlay.Wind:0.###}, cover {overlay.Cover:0.###}, deck {overlay.Deck:0.###}, rain {overlay.Rain:0.###}, lightning {overlay.Lightning:0.###}, grit {overlay.Grit:0.###}{(overlay.Dust && dust is { } c ? $", dust {c.ToHtml(false)}" : string.Empty)}");

@@ -302,18 +302,18 @@ public sealed class SceneBuilder
             ALBEDO = mix(csky_srgb_to_linear(deck_sky), ALBEDO, smoothstep(csky_deck_sky.z, csky_deck_sky.w, CAMERA_POSITION_WORLD.y));
         """;
 
-    /// <summary>A lightning flash on a <see cref="SurfaceTint.SkyDecked"/> dome: the lift <c>WeatherRig.TickSkyLight</c>
-    /// puts on the fog colour, with its night ceiling and its fifth over the deck. The dome's fog-coloured band so stays
-    /// level with the fog. It follows the sky tint, as the fog's own lift does.</summary>
-    internal const string DeckFlashLines = """
-            if (csky_flash.w > 0.0) {
-                float deck_lum = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
-                float deck_gain = csky_night_fog(ALBEDO) ? min(0.3, max(0.045 - deck_lum, 0.0) / dot(CSKY_FLASH_RGB, vec3(0.2126, 0.7152, 0.0722))) : 0.3;
-                float deck_reach = distance(csky_flash.xz, CAMERA_POSITION_WORLD.xz) / 4000.0;
-                float deck_clear = smoothstep(csky_deck_sky.z, csky_deck_sky.w, CAMERA_POSITION_WORLD.y);
-                ALBEDO += CSKY_FLASH_RGB * (csky_flash.w * deck_gain * (1.0 - 0.8 * deck_clear) / (1.0 + deck_reach * deck_reach));
-            }
-        """;
+    /// <summary>TUNE: a lightning flash's lift of the fog colour, which <c>WeatherRig.TickSkyLight</c> and <see cref="DeckFlashLines"/>
+    /// both read. The share of the flash's colour the fog takes, linear, at full strength beside the eye.</summary>
+    internal const float FlashFogGain = 0.3f;
+
+    /// <summary>The linear luminance a night fog stays under through a flash, below the shaders' night cut (<c>csky_night_fog</c>).</summary>
+    internal const float NightFlashFogCeiling = 0.045f;
+
+    /// <summary>A flash this far along the ground, metres, lights the eye's surroundings half as much.</summary>
+    internal const float FlashHalfM = 4000f;
+
+    /// <summary>The share of the lift the clear air over a deck loses.</summary>
+    internal const float FlashOverDeckLoss = 0.8f;
 
     /// <summary><see cref="TintLine"/>'s twin under <see cref="DebugClutterFlag"/>: the same last
     /// write to ALBEDO, from the raw vertex colour <see cref="EmitTriangle"/> painted the flag into.
@@ -422,6 +422,19 @@ public sealed class SceneBuilder
     /// <summary>The global the interior adds on its albedo, the linear grey fill that raises its zone's
     /// light to the floor (<c>WeatherRig.InteriorLift</c>). Zero leaves it as lit.</summary>
     internal const string InteriorLiftParam = "csky_interior_lift";
+
+    /// <summary>A lightning flash on a <see cref="SurfaceTint.SkyDecked"/> dome: the lift <c>WeatherRig.TickSkyLight</c>
+    /// puts on the fog colour, with its night ceiling and its fifth over the deck. The dome's fog-coloured band so stays
+    /// level with the fog. It follows the sky tint, as the fog's own lift does.</summary>
+    internal static readonly string DeckFlashLines = FormattableString.Invariant($$"""
+            if (csky_flash.w > 0.0) {
+                float deck_lum = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
+                float deck_gain = csky_night_fog(ALBEDO) ? min({{FlashFogGain:0.0###}}, max({{NightFlashFogCeiling:0.0###}} - deck_lum, 0.0) / dot(CSKY_FLASH_RGB, vec3(0.2126, 0.7152, 0.0722))) : {{FlashFogGain:0.0###}};
+                float deck_reach = distance(csky_flash.xz, CAMERA_POSITION_WORLD.xz) / {{FlashHalfM:0.0###}};
+                float deck_clear = smoothstep(csky_deck_sky.z, csky_deck_sky.w, CAMERA_POSITION_WORLD.y);
+                ALBEDO += CSKY_FLASH_RGB * (csky_flash.w * deck_gain * (1.0 - {{FlashOverDeckLoss:0.0###}} * deck_clear) / (1.0 + deck_reach * deck_reach));
+            }
+        """);
 
     /// <summary>Multiplies every depth bias this builder emits. Each is a fraction of VIEW
     /// DISTANCE, so a subtree mounted at a scale other than 1 has all of them compressed by that

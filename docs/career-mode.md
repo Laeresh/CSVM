@@ -805,7 +805,7 @@ profile lists ([`generated-biomes.md`](generated-biomes.md), "A biome's weather"
 session and a co-op guest compute the same kind from the seed. A contract over a chapter rolls its kind over its mission
 sky ([Procedural mission generation](#procedural-mission-generation), step 4).
 
-- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"), once where a chapter's own label already says it ("clear, bright").
+- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"). It stands in for the chapter weather's own label ("clear, bright"), which shows only with no kind to name.
   The briefing lists rain, a storm and a sandstorm among the known threats as "Weather: storm", and no other weather.
   Light cloud and a chapter's sky as authored are named by nothing.
 - **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %

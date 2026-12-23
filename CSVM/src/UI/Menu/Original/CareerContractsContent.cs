@@ -212,16 +212,10 @@ internal static class CareerContractsContent
             _ => Lines.Format("career_contracts.less_heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 
-    /// <summary>The weather a contract flies, in board order: its world's weather variant, then the kind laid over its sky.
-    /// Light cloud and the authored sky name nothing, and a kind the variant's label already says is not repeated.</summary>
-    public static IEnumerable<string> WeatherLabels(ContractModifiers m)
-    {
-        if (m.Weather is { } w)
-        {
-            yield return w.Label;
-        }
-
-        string? kind = m.Overlay switch
+    /// <summary>The one weather the board names for a contract: the kind laid over its sky, else its world's weather variant, null
+    /// for neither. Light cloud and the authored sky name nothing of their own.</summary>
+    public static string? WeatherLabel(ContractModifiers m) =>
+        m.Overlay switch
         {
             Mech3.BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
             Mech3.BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
@@ -229,20 +223,13 @@ internal static class CareerContractsContent
             Mech3.BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
             Mech3.BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
             Mech3.BiomeProfile.WeatherKind.Sandstorm => Lines.Text("career_contracts.weather_sandstorm"),
-            _ => null,
+            _ => m.Weather?.Label,
         };
-        if (kind != null && m.Weather?.Label.Contains(kind, StringComparison.Ordinal) != true)
-        {
-            yield return kind;
-        }
-    }
 
-    /// <summary>The <see cref="WeatherLabels"/> that are a known threat: those naming rain, a storm or a sandstorm.</summary>
-    public static IEnumerable<string> WeatherThreats(ContractModifiers m)
-    {
-        var bad = new[] { "career_contracts.weather_rain", "career_contracts.weather_storm", "career_contracts.weather_sandstorm" }.Select(Lines.Text).ToList();
-        return WeatherLabels(m).Where(l => bad.Any(b => l.Contains(b, StringComparison.Ordinal)));
-    }
+    /// <summary>The <see cref="WeatherLabel"/> where it is a known threat, one naming rain, a storm or a sandstorm; else null.</summary>
+    public static string? WeatherThreat(ContractModifiers m) =>
+        WeatherLabel(m) is { } label && new[] { "career_contracts.weather_rain", "career_contracts.weather_storm", "career_contracts.weather_sandstorm" }
+            .Any(b => label.Contains(Lines.Text(b), StringComparison.Ordinal)) ? label : null;
 
     // What the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.
     private static IEnumerable<string> StandingTerms(CareerState state, Contract c)
@@ -280,7 +267,7 @@ internal static class CareerContractsContent
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return string.Concat(WeatherLabels(m).Select(l => "; " + l)) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
+        return (WeatherLabel(m) is { } w ? "; " + w : string.Empty) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
             : m.Time is Mech3.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
             : string.Empty);

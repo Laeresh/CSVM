@@ -126,15 +126,11 @@ public sealed class WeatherRig
     // ZoneFog.
     private const float EnhancedFogRangeScale = 2f;
 
-    // TUNE: a lightning flash at full strength beside the eye, which is also each one's cap (Lightning.PeakCap). The fog
-    // colour takes this share of the flash's colour, linear. The Enhanced ground takes this share times its albedo.
-    // The Original world light and aircraft ambient rise by this much, never past fullbright.
-    private const float FlashFogGain = 0.3f;
+    // TUNE: a lightning flash at full strength beside the eye, which is also each one's cap (Lightning.PeakCap). The
+    // Enhanced ground takes this share of the flash's colour, linear, times its albedo. The Original world light and aircraft
+    // ambient rise by this much, never past fullbright. The fog colour's share is SceneBuilder.FlashFogGain.
     private const float FlashGroundGain = 0.7f;
     private const float FlashWorldLightGain = 0.45f;
-
-    // A flash this far along the ground lights the eye's surroundings half as much.
-    private const float FlashHalfM = 4000f;
 
     // A flash stands this far over the cloud layer's floor, or over the eye where the sky names no layer.
     private const float FlashOverFloorM = 120f;
@@ -146,9 +142,8 @@ public sealed class WeatherRig
     private const float BoltLeastDropM = 100f;
     private const float BoltGroundRayM = 4000f;
 
-    // The shaders' night cut (csky_night_fog) and the linear luminance a night fog stays under through a flash.
+    // The shaders' night cut (csky_night_fog), which a night fog stays under through a flash (SceneBuilder.NightFlashFogCeiling).
     private const float ShaderNightFogLuminance = 0.0508f;
-    private const float NightFlashFogCeiling = 0.045f;
 
     // The steps the light takes from the dust's to the sky's own as an eye climbs out, so level flight writes nothing.
     private const float DustLightSteps = 32f;
@@ -1635,7 +1630,7 @@ public sealed class WeatherRig
             }
             if (bolt != null)
                 LightningBolt.Light(bolt, shine, MathF.Exp(-(_lightning.Time - shown.Time) / BoltForkSeconds));
-            float reach = shown.Distance / FlashHalfM;
+            float reach = shown.Distance / SceneBuilder.FlashHalfM;
             near = MathF.Max(near, shine / (1f + (reach * reach)));
             middle += at * shine;
             sum += shine;
@@ -1662,9 +1657,9 @@ public sealed class WeatherRig
         float unlit = colour.Dot(luminance);
         // A night zone's fog stays under the shaders' night cut through a flash, or its night shading would flicker off.
         // Its gain is the one that takes a full flash to the ceiling, so the fog still rises and falls with the light.
-        float room = MathF.Max(NightFlashFogCeiling - unlit, 0f) / FlashColour.Dot(luminance);
+        float room = MathF.Max(SceneBuilder.NightFlashFogCeiling - unlit, 0f) / FlashColour.Dot(luminance);
         // The clear air over the deck takes a fifth of the lift the air under it does.
-        colour += light * ((unlit < ShaderNightFogLuminance ? MathF.Min(FlashFogGain, room) : FlashFogGain) * (1f - (0.8f * climbed)));
+        colour += light * ((unlit < ShaderNightFogLuminance ? MathF.Min(SceneBuilder.FlashFogGain, room) : SceneBuilder.FlashFogGain) * (1f - (SceneBuilder.FlashOverDeckLoss * climbed)));
         // The frame after the last lit one writes the zone's own values back, once.
         LitFogColor = lit ? colour : null;
         WriteGlobals(fog with

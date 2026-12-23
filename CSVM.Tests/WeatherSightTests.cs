@@ -42,6 +42,14 @@ public class WeatherSightTests
             var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}", $"--sky={sky}");
             Assert.Equal(10000f * share, WeatherSight.Cut(10000f * CareerDirector.SightOf(spec), 100f, 100f, CareerDirector.WeatherSightOf(spec), 2700f), 1e-2f);
         }
+
+        // A chapter's night is its world's own, off the shipped weather table.
+        foreach (var (chapter, share) in new[] { ("C5", 0.4f), ("C1B", 0.4f), ("C2", 0.6f) })
+        {
+            var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--weather=storm" }), chapter,
+                CareerSorties.SortieOf(new Contract(1, JobType.Patrol, EmployerKind.Broker, 3, 2000, 1, 5, 17UL, chapter), 1), new[] { "player_bhawk" });
+            Assert.Equal(share, CareerDirector.SightOf(spec) * CareerDirector.WeatherSightOf(spec), 1e-6f);
+        }
     }
 
     /// <summary>Rain, storm and sandstorm take their tunes in a career sortie, rolled or named with the flag; every other kind cuts nothing.</summary>
