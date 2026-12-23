@@ -97,7 +97,7 @@
   },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,
-    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1
+    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1, "crossing_share": 0, "crossing_grade": 0
   },
   "buttes": {
     "seed_share": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0, "shoulder": 1, "slope": 1, "blend": 1

@@ -295,14 +295,22 @@ over a rail that lies square across it, turns to cross a slanting one square, an
 legal crossing where a siding or a bridge is in the way. A crossing's ground lies within a metre of the formation for
 24 m each side, so the road meets the foot of the ballast without a step. The ballast itself is drawn unbroken over
 the road, with no planks between the rails. A rail beside a section line is crossed once. A gap stays
-open where the rail is not the only thing in the way (rock, breaks, the grid's edge), where a road would climb steeper
+open where the rail is not the only thing in the way (rock, the breaks' walls, the grid's edge), where a road would climb steeper
 than `fields.track_slope`, and where no legal crossing lies within 400 m along the rail. These roads are in
 `Grid.Roads`, a plain list the mesh, the map, the cover, the trees, the fences, the lamps and the telegraph poles all
 read, beside the tracks. `width` is the paint's 7 m, so the ribbon shows the whole track.
 
+The breaks stop a survey track at their rim. `GeneratedDescents` opens a share of the section lines that cross them
+(`breaks.crossing_share`), the cheapest to grade first and never two next to each other. Such a track follows its line down one
+wall, over the floor and up the other at most at `breaks.crossing_grade`. The ground is cut and filled to it, with sides
+at one in four, since a steeper one shows as a single facet of the 64 m mesh. No ground within a quad's diagonal of the
+river moves, or the bed would rise. So the track fords the river on its bed, and its ruts show on the bars between the
+threads of water. A line that would lie more than 200 m in the river is not opened. A track across a descent runs on to
+it over the graded side. On the Plains this joins every town of a world to one network.
+
 `GeneratedTownRoads` picks the tracks and crossings that are the town road, where `fields.town_road` names its picture.
 It is the cheapest tree that joins the towns, a turn costing as much as 800 m of road and a crossing 1,600 m. It lays no
-way of its own, so towns no track joins stay apart. In a town's lot it is a street with no ditches, because the stores
+way of its own, so towns no track joins stay apart. It fords the river as a dirt track. In a town's lot it is a street with no ditches, because the stores
 stand 6 m from its middle. Where it meets a track or bends, its gravel junction covers the ditches. What keeps off a
 track keeps as far off this road's edge, so a fence stands 8.5 m from its middle and a street lamp by the gravel.
 

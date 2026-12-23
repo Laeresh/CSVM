@@ -120,7 +120,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ Level crossings: every section track crosses the rail
 12. ☑ The town road: one wider graded road joining the grain towns
-13. ☐ Ways through the breaks, and fords
+13. ☑ Ways through the breaks, and fords
 14. ☐ The timber trestle bridge
 
 ### Wave C, use and close
@@ -358,8 +358,7 @@ every world with no breaks, with no loop and no end away from a town. Every door
 street, no street touches a wall, and no lamp or tree stands in one. Pictures of worlds 3, 5, 6, 7, 16 and 23. Every
 other biome's worlds are byte-identical on seeds 1 to 6.
 
-**Left open.** Towns the breaks part stay apart until B13, and a town no track joins to another has no gravel. In Original
-graphics a bush can stand on a road, since the original stamps are never thinned. The author's word on the look is owed.
+**Left open.** In Original graphics a bush can stand on a road, since the original stamps are never thinned.
 
 **Original approach (kept for reference).**
 
@@ -385,7 +384,25 @@ seed without breaks. A montage at 100, 300 and 600 m for the author.
 - The town's street lamps stand 5 m off the street's middle, in the ditch of a 9 m road.
 - Everything that keeps off a track keeps off by the track's width (`TrackNear`, belts, fences).
 
-## B13 ☐ Ways through the breaks, and fords
+## B13 ☑ Ways through the breaks, and fords
+
+**Landed.** `GeneratedDescents` opens the cheapest third of the section lines that cross the breaks
+(`breaks.crossing_share` 0.34), two to four a world and never two next to each other, at 12 % at most
+(`breaks.crossing_grade`). Each is graded into the ground before the fields and the towns are laid, so the tracks, the
+town road and the settlements find it there. The town road needed no line of its own: one network joins the towns on
+every seed from 1 to 40. A track's ruts cross the river's bars and pass under its water. A track that met a cutting's or a
+fill's side runs on to the descent.
+
+**Verified.** `GeneratedDescentsTests` on seeds 1 to 24 (grade, side slopes, tracks, fords, bed level) and
+`GeneratedTownRoadsTests` (one network a world). On seeds 1 to 40, a world with no breaks keeps every ground corner and
+every settlement. Montages of seeds 5, 7 and 15.
+
+**Left open.** A ford is as deep as the river's bed, 1.6 m, against the 0.6 m asked for below. The bed is flat at that depth
+and must keep its level, and nothing drives there. The town road drops from gravel to ruts at the bed until B14 bridges
+it. The deepest breaks (80 m) take a cut or fill of up to 40 m. Three side tracks on seeds 15 and 21 stop short of a
+descent, where the wall itself is too steep. The author's word on the look is owed.
+
+**Original approach (kept for reference).**
 
 **Goal.** The town road and about one section track in three go down through the breaks, over the floor
 and up the other side.

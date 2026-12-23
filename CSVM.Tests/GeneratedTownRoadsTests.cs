@@ -14,17 +14,17 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedTownRoadsTests
 {
-    private const float Q = GeneratedWorld.MeshMetres;
-
-    private static readonly Lazy<GeneratedWorld.Grid[]> Worlds = new(() =>
+    /// <summary>The Plains' worlds of seeds 1 to 24.</summary>
+    internal static readonly Lazy<GeneratedWorld.Grid[]> Worlds = new(() =>
         Enumerable.Range(1, 24).AsParallel().AsOrdered().Select(s => GeneratedWorld.Solve(Plains(), s)!).ToArray());
 
-    /// <summary>Towns joined by tracks and by roads over the rail are joined by the town road, so on a world with no breaks all
-    /// are. It holds no loop, and each of its ends stands at a town.</summary>
+    private const float Q = GeneratedWorld.MeshMetres;
+
+    /// <summary>One town road joins all the towns of every world, over the rail and through the breaks. It holds no loop, and each
+    /// of its ends stands at a town.</summary>
     [Fact]
     public void TheRoadJoinsEveryTownATrackReaches()
     {
-        int whole = 0;
         foreach (var g in Worlds.Value)
         {
             int w = g.Quads + 1;
@@ -45,24 +45,14 @@ public class GeneratedTownRoadsTests
             var road = g.TownRoad.Select(s => (A: (s.Ez * w) + s.Ex, B: (s.Ez * w) + s.Ex + (s.AlongZ ? w : 1))).ToList();
             Assert.All(road, s => Assert.Contains(s, tracks));
             road.AddRange(g.Roads.Except(g.Streets).Where(Wide).Select(Ends));
-            var (all, joined) = (Joined(tracks.Concat(g.Roads.Except(g.Streets).Select(Ends))), Joined(road));
+            var joined = Joined(road);
             var towns = g.Settlements.Where(s => s.IsTown).Select(s => Corner(s.Centre)).ToList();
-            foreach (int a in towns)
-            {
-                foreach (int b in towns.Where(b => b != a && all(a) == all(b)))
-                    Assert.True(joined(a) == joined(b), $"seed {g.Seed}: no town road from corner {a} to {b}, though tracks join them");
-            }
-            if (g.BreaksDepth <= 0f)
-            {
-                Assert.True(towns.Select(joined).Distinct().Count() == 1, $"seed {g.Seed} has no breaks, and towns stand off the road");
-                whole++;
-            }
+            Assert.True(towns.Select(joined).Distinct().Count() == 1, $"seed {g.Seed}: a town stands off the road");
 
             var arms = road.SelectMany(s => new[] { s.A, s.B }).GroupBy(c => c).ToDictionary(c => c.Key, c => c.Count());
             Assert.All(arms.Where(a => a.Value == 1), a => Assert.Contains(a.Key, towns));
             Assert.Equal(arms.Count, road.Count + arms.Keys.Select(joined).Distinct().Count());
         }
-        Assert.True(whole >= 8, $"{whole} worlds with no breaks");
     }
 
     /// <summary>Its ditches end at a town's lot, where the stores stand at the gravel's edge. The map, the trees and fences,

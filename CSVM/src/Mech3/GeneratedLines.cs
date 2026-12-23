@@ -488,8 +488,11 @@ public sealed class GeneratedLines
 
     /// <summary>Adds the bed ribbon over one 64 m ground quad to <paramref name="mesh"/> at priority 1. The water's width draws
     /// in <paramref name="bed"/>, fading out over the bank in <paramref name="bank"/>. Corners and normals are the
-    /// quad's in BuildChunk's order. Its parts split low corner to high as the quad does, so the ribbon lies on the ground.</summary>
-    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank)
+    /// quad's in BuildChunk's order. Its parts split low corner to high as the quad does, so the ribbon lies on the ground.
+    /// A track that fords the river draws on the bed: the bed is cut where each of <paramref name="fords"/> is 0, and
+    /// <paramref name="ford"/> paints each piece.</summary>
+    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank,
+        IReadOnlyList<Func<Vector3, float>> fords, Action<GameZPolygon> ford)
     {
         var low = corners[0];
         float size = corners[2].X - low.X, part = size / Parts;
@@ -530,15 +533,14 @@ public sealed class GeneratedLines
                     // The bank sheet is the bed texture's top quarter, so the bed picks up at the sheet's last row and the join shows no break.
                     Vector2 Bed((Vector3 P, float S) c) => new(BankU(line, c.P, fade), (1f + ((hw - MathF.Abs(c.S)) / fade)) / EdgeAspect);
                     var across = Clip(Clip(v, s => s + hw), s => hw - s);
-                    if (_t.BraidShare > 0f)
+                    // The picture mirrors at the middle, which bars leave dry: a piece over it would smear, so it is cut there.
+                    var pieces = _t.BraidShare > 0f ? new[] { Clip(across, s => s), Clip(across, s => -s) } : new[] { across };
+                    foreach (var cut in fords)
+                        pieces = pieces.SelectMany(p => new[] { Clip(p, c => cut(c.P)), Clip(p, c => -cut(c.P)) }).ToArray();
+                    foreach (var piece in pieces)
                     {
-                        // The picture mirrors at the middle, which bars leave dry: a piece over it would smear, so it is cut there.
-                        Emit(mesh, Clip(across, s => s), bed, colour, Normal, Bed);
-                        Emit(mesh, Clip(across, s => -s), bed, colour, Normal, Bed);
-                    }
-                    else
-                    {
-                        Emit(mesh, across, bed, colour, Normal, Bed);
+                        if (Emit(mesh, piece, bed, colour, Normal, Bed) is { } laid)
+                            ford(laid);
                     }
                     if (steep)
                         continue;
@@ -629,12 +631,12 @@ public sealed class GeneratedLines
         return lo + ((hi - lo) * fv);
     }
 
-    // One polygon at priority 1 over a clipped piece, each corner a vertex of its own.
-    private static void Emit(GameZMesh mesh, List<(Vector3 P, float S)> piece, int material, Func<Vector3, Vector3, Color> colour, Func<Vector3, Vector3> normal, Func<(Vector3 P, float S), Vector2> uv)
+    // One polygon at priority 1 over a clipped piece, each corner a vertex of its own. Null where nothing is left to draw.
+    private static GameZPolygon? Emit(GameZMesh mesh, List<(Vector3 P, float S)> piece, int material, Func<Vector3, Vector3, Color> colour, Func<Vector3, Vector3> normal, Func<(Vector3 P, float S), Vector2> uv)
     {
         if (piece.Count < 3 || material < 0)
         {
-            return;
+            return null;
         }
         var poly = new GameZPolygon
         {
@@ -655,16 +657,19 @@ public sealed class GeneratedLines
             poly.VertexColors.Add(colour(p, n));
         }
         mesh.Polygons.Add(poly);
+        return poly;
     }
 
     // The part of a convex piece where `keep` of its value is 0 or above, cut along each edge crossing 0.
-    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<float, float> keep)
+    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<float, float> keep) => Clip(piece, c => keep(c.S));
+
+    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<(Vector3 P, float S), float> keep)
     {
         var kept = new List<(Vector3, float)>(piece.Count + 1);
         for (int k = 0; k < piece.Count; k++)
         {
             var (p, q) = (piece[k], piece[(k + 1) % piece.Count]);
-            float vp = keep(p.S), vq = keep(q.S);
+            float vp = keep(p), vq = keep(q);
             if (vp >= 0f)
             {
                 kept.Add(p);

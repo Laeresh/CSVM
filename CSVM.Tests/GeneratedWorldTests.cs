@@ -19,7 +19,8 @@ public class GeneratedWorldTests
     // Islands seed 1, built once for the edge overlay tests.
     private static readonly Lazy<GameZ> IslandSeedOne = new(() => IslandWorld(TileSolverTests.Islands, 1));
 
-    /// <summary>The Plains: breaks and mesas on seed 1 with breaks earth on walls and cliffs alone, and a butte on seed 3.
+    /// <summary>The Plains: breaks and mesas on seed 1, and a butte on seed 3. Breaks earth lies on walls and cliffs, and on the
+    /// sides a descent is graded into.
     /// Every top is level. Seed 2 lays none and draws no breaks earth. No ground is steeper than 0.7, off a rail's cutting, or under the beach top.</summary>
     [Fact]
     public void APlainsWorldCutsBreaksOnSomeSeedsAndRaisesAButteOnOthers()
@@ -37,7 +38,7 @@ public class GeneratedWorldTests
                     float x = g.Centre.X - g.HalfExtent + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z = g.Centre.Y - g.HalfExtent + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
                     bool isRock = g.GroundAt(qx, qz) == GeneratedWorld.Ground.Rock;
                     rock += isRock ? 1 : 0;
-                    bool cut = new[] { -32f, 32f }.Any(dx => new[] { -32f, 32f }.Any(dz => g.BreaksAt(x + dx, z + dz) > 0f));
+                    bool cut = g.Descents.Any(d => d.Reach.HasPoint(new Vector2(x, z))) || new[] { -32f, 32f }.Any(dx => new[] { -32f, 32f }.Any(dz => g.BreaksAt(x + dx, z + dz) > 0f));
                     Assert.False(isRock && !cut && (g.Butte is not { } b || new Vector2(x - b.X, z - b.Z).Length() > b.Foot) && g.Mesas.All(m => new Vector2(x - m.X, z - m.Z).Length() > m.Foot), $"seed {seed}: breaks earth off the breaks, the butte and the mesas at {x},{z}");
                 }
             }

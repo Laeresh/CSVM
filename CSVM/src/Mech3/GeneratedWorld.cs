@@ -1634,8 +1634,15 @@ public static class GeneratedWorld
                 }
                 if (palette.Bed >= 0)
                 {
+                    // A track's ruts cross the bed too, the water over them. The town road's gravel is washed out there, so it fords as a track.
+                    var fords = Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray();
                     t.Lines!.AddBed(mesh, corners.Select(c => mesh.Vertices[c]).ToArray(), corners.Select(c => mesh.Normals[c]).ToArray(), (v, n) => Shade(t, v, n),
-                        palette.Bed, palette.Bank);
+                        palette.Bed, palette.Bank, Array.ConvertAll(fords, s => (Func<Vector3, float>)(v => FromSide(v, origin, s.Dx, s.Dz) - (TrackMetresAcross / 2f))),
+                        poly =>
+                        {
+                            foreach (var (dx, dz) in fords)
+                                AddTrack(poly, mesh, origin, palette.TrackEdge, TrackMetresAcross, dx, dz);
+                        });
                 }
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (shore)
@@ -3114,6 +3121,15 @@ public static class GeneratedWorld
             // The lines after the landforms, so an open rail routes round a butte or a mesa. The pads come after them (decision 36).
             _lines?.Carve(_h, _carve!);
             FieldPads(pads, holdBeyond);
+            if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
+            {
+                Survey(Hash(Seed, 0, 361) * _profile.Fields.SectionMetres, out var linesX);
+                Survey(Hash(Seed, 0, 362) * _profile.Fields.SectionMetres, out var linesZ);
+                SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
+                SurveyZ = linesZ.ConvertAll(l => (l.Edge, l.Level));
+                Pads = pads;
+                Descents = GeneratedDescents.Lay(this);
+            }
             Highest = _h.Max();
 
             _valley = _profile.Jungle.ValleyMetres > 0f ? BoxShare(h => Math.Max(h, 0f), _profile.Jungle.ValleyMetres) : null;
@@ -3429,6 +3445,9 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
+        internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
 
         /// <summary>How many of <see cref="Objects"/>, the first, the tiles themselves stand. The rest belong to the features laid after.</summary>
         internal int TileObjects { get; }
@@ -3916,11 +3935,7 @@ public static class GeneratedWorld
                 return 0f;
             }
             var t = _profile.Breaks;
-            var p = FromBreaks(b, x, z);
-            float s = p.Dot(b.Along), across = p.Dot(b.Along.Orthogonal());
-            // Metres off the bent line: the offset over the stretch its lean gives, so a bend keeps the draw's width.
-            float lean = (BreaksBend(s + 16f) - BreaksBend(s - 16f)) / 32f;
-            float d = (across - BreaksBend(s)) / MathF.Sqrt(1f + (lean * lean));
+            var (s, d) = BreaksPlace(b, x, z);
             float off = MathF.Abs(d);
             if (off >= t.BandMetres)
             {
@@ -3934,6 +3949,9 @@ public static class GeneratedWorld
             float gully = 0.5f + (0.5f * MathF.Cos(MathF.PI * Math.Min(MathF.Sqrt((n * n) + 0.02f) / t.GullyWidth, 1f)));
             return Math.Max(main, taper * gully);
         }
+
+        /// <summary>Metres a world point lies off the breaks' middle, signed by its side. 0 on a seed with no breaks.</summary>
+        internal float BreaksOff(Vector2 p) => _breaks is { } b ? BreaksPlace(b, p.X, p.Y).Off : 0f;
 
         /// <summary>The breaks' middle from one border block's mirror to the other's, downstream, a point about every
         /// <paramref name="step"/> metres with its floor's height. Empty on a seed with no breaks.</summary>
@@ -4382,8 +4400,9 @@ public static class GeneratedWorld
         }
 
         /// <summary>Sets every height sample inside <paramref name="box"/> to <paramref name="shape"/> of its world (x, z) and
-        /// height: a coal town's spoil heap or tipple pad. Only the placer calls it, before anything reads the heights.</summary>
-        internal void Reshape(Rect2 box, Func<float, float, float, float> shape)
+        /// height. A coal town's spoil heap or tipple pad comes in so, and a descent through the breaks. Only the placer calls it,
+        /// before anything reads the heights. Ground moved with <paramref name="carved"/> counts as cut, which draws its slopes as rock.</summary>
+        internal void Reshape(Rect2 box, Func<float, float, float, float> shape, bool carved = false)
         {
             int i0 = Math.Max(0, (int)MathF.Ceiling((box.Position.X - Centre.X + HalfExtent) / Spacing)), i1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.X - Centre.X + HalfExtent) / Spacing));
             int j0 = Math.Max(0, (int)MathF.Ceiling((box.Position.Y - Centre.Y + HalfExtent) / Spacing)), j1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.Y - Centre.Y + HalfExtent) / Spacing));
@@ -4392,7 +4411,12 @@ public static class GeneratedWorld
                 for (int i = i0; i <= i1; i++)
                 {
                     int k = (j * Samples) + i;
-                    _h[k] = shape(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing), _h[k]);
+                    float h = shape(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing), _h[k]);
+                    if (carved)
+                    {
+                        _carve![k] += MathF.Abs(h - _h[k]);
+                    }
+                    _h[k] = h;
                 }
             }
         }
@@ -4445,6 +4469,9 @@ public static class GeneratedWorld
             return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !RailNear(qx, qz) && !PavedNear(mx, mz, MeshMetres)
                 && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
         }
+
+        /// <summary>Whether a held box, a pin's or a large pad's, comes within <paramref name="metres"/> of a world point.</summary>
+        internal bool HeldNear(Vector2 p, float metres) => _held.Exists(b => b.Grow(metres).HasPoint(p));
 
         /// <summary>Whether an open rail's earthwork reaches a quad, its corners included. It is often under a metre deep, so the
         /// carve misses it.</summary>
@@ -4575,8 +4602,6 @@ public static class GeneratedWorld
             int n = _quads, border = (int)MathF.Round(BorderMetres / MeshMetres), half = Math.Max(f.Split / 2, 1);
             var cellX = Survey(Hash(Seed, 0, 361) * f.SectionMetres, out var linesX);
             var cellZ = Survey(Hash(Seed, 0, 362) * f.SectionMetres, out var linesZ);
-            SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
-            SurveyZ = linesZ.ConvertAll(l => (l.Edge, l.Level));
             _fields = new byte[n * n];
             _tracks = new bool[n * n * 2];
             var slope = new float[n * n];
@@ -4607,6 +4632,16 @@ public static class GeneratedWorld
                     }
                 }
             }
+
+            // A descent's track runs over the ground it graded, whatever that is.
+            foreach (var way in Descents)
+            {
+                for (int q = way.From; q < way.From + way.Level.Length - 1; q++)
+                {
+                    LayTrack(way.AlongZ ? way.Edge - 1 : q, way.AlongZ ? q : way.Edge - 1, way.AlongZ ? 1 : 0, way.AlongZ ? 0 : 1);
+                }
+            }
+            GeneratedDescents.Meet(this);
 
             // A field is laid whole or not at all, so its edges stay on the survey lines. Every quad must be clear and off the
             // rock and scrub edge fields' reach. Its keep share must be gentle and off a draw's side.
@@ -5047,6 +5082,15 @@ public static class GeneratedWorld
                 return 2;
             }
             return _cones.Exists(c => new Vector2(x - c.X, z - c.Z).Length() < Foot(c)) ? 1 : 0;
+        }
+
+        // The metres along the breaks' straight line a world point lies, and off its bent one. The second is the offset over the
+        // stretch the bend's lean gives, so a bend keeps the draw's width.
+        private (float Along, float Off) BreaksPlace(Draw b, float x, float z)
+        {
+            var p = FromBreaks(b, x, z);
+            float s = p.Dot(b.Along), lean = (BreaksBend(s + 16f) - BreaksBend(s - 16f)) / 32f;
+            return (s, (p.Dot(b.Along.Orthogonal()) - BreaksBend(s)) / MathF.Sqrt(1f + (lean * lean)));
         }
 
         // Metres the breaks' middle bends off its straight line, `s` metres along it.

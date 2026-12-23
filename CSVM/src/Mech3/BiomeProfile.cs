@@ -228,6 +228,10 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile's town road runs on the survey grid's tracks");
         }
+        if (p.Breaks.CrossingShare > 0f && (p.Fields.SeedShare <= 0 || p.Breaks.CrossingGrade <= 0f))
+        {
+            throw new JsonException("a biome profile's ways through the breaks follow the survey grid's lines, at a grade above 0");
+        }
         if (p.Fields.TrackEdge.Length > 0 && p.Roads.Texture.Length > 0 && p.Fields.TrackEdge != p.Roads.Texture)
         {
             throw new JsonException("a biome profile's survey tracks and its roads draw one picture, named in either group or alike in both");
@@ -1219,6 +1223,11 @@ public sealed record BiomeProfile
         public required float GullyMetres { get; init; }
         public required float GullyWarp { get; init; }
         public required float GullyWidth { get; init; }
+
+        /// <summary>The share of the section lines over the breaks that a track follows down and up (<see cref="GeneratedDescents"/>).
+        /// Then the most it climbs, as rise over run. A share of 0 opens none.</summary>
+        public required float CrossingShare { get; init; }
+        public required float CrossingGrade { get; init; }
     }
 
     /// <summary>A flat-topped butte on <see cref="SeedShare"/> of the seeds, <see cref="HeightMin"/> to <see cref="HeightMax"/>
