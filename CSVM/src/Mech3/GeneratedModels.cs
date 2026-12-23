@@ -221,6 +221,9 @@ public sealed partial class GeneratedModels : Node
         ["tool_house"] = new(20f, 0f, 0f, Small),
         ["vent_house"] = new(60f, 0f, 0f, House, new Vector3(-3.2f, 16f, -5.4f), Foot: new(-5.35f, 7.6f, -6.7f, 3.85f)),
         ["tie_stack"] = new(15f, 0f, 0f, Timber),
+        // The town road's trestle, bay by bay, with a car's hit points.
+        ["trestle_bay"] = new(40f, 0f, 0f, Timber),
+        ["trestle_ramp"] = new(40f, 0f, 0f, Timber),
         // The farms, lumber camps and hideouts (farms.py), all TUNE.
         ["farmhouse"] = new(60f, 0f, 0f, House, Foot: Round(9f)),
         ["bank_barn"] = new(80f, 0f, 0f, House, Foot: Round(16f)),

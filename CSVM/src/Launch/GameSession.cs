@@ -2057,6 +2057,7 @@ public partial class GameSession : Node3D
         _worldScene = session.Builder.Scene;
         _stagedProps = session.StagedProps;
         state.WorldRuntime = session.Runtime;
+        state.Water = session.Water;
         _interiorFill = Effects.InteriorFill.Build(state.Gamez, session.Runtime);
         // The mission's craters, which need world colliders both to find the terrain a round struck
         // and to cut that terrain's own trimesh. Owned by the session, so they last exactly as long

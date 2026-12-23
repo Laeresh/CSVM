@@ -246,6 +246,7 @@ public sealed class WorldSession
             clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter)
             {
                 Hangars = hangars,
+                Ways = gamez.Generated is { } ways ? new HangarFootprints(ways.Ways()) : HangarFootprints.None,
                 Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
                 AlongReach = gamez.Generated is { } reach ? reach.BedReaches : null,
                 TemplateGround = gamez.Generated?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),

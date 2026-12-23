@@ -31,7 +31,7 @@ public class GeneratedSettlementSitesTests
         {
             var (grid, sites) = World(Plains, seed);
             var laid = grid.Settlements.Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base).ToList();
-            Assert.Equal(laid.Select(s => (s.Kind, s.Centre.X, s.Centre.Y)), sites.Settlements.Select(s => (s.Kind, s.Position.X, s.Position.Z)));
+            Assert.Equal(laid.Select(s => (s.Kind, s.Centre.X, s.Centre.Y)), sites.Settlements.Where(s => s.Kind != GeneratedSettlements.Works).Select(s => (s.Kind, s.Position.X, s.Position.Z)));
             Assert.Contains(sites.Settlements, s => s.Kind == GeneratedSettlements.Base);
 
             var elevators = sites.Landmarks.Where(l => l.Kind == GeneratedSites.ElevatorKind).ToList();
@@ -47,7 +47,7 @@ public class GeneratedSettlementSitesTests
             }
 
             var patrol = CareerSorties.Generate(Plains.Profile!.Chapter, Strike with { Job = JobType.Patrol }, sites, 1)!;
-            Assert.Contains(patrol.Route, elevators.Select(e => e.Route));
+            Assert.Contains(patrol.Route, sites.Landmarks.Select(e => e.Route));
         }
 
         foreach (var tiles in new[] { TileSolverTests.Desert, TileSolverTests.Islands })
@@ -59,6 +59,41 @@ public class GeneratedSettlementSitesTests
                 Assert.Equal(grid.Landmarks.Select(l => l.Kind), sites.Landmarks.Select(l => l.Kind));
             }
         }
+    }
+
+    /// <summary>A road trestle is a landmark with a circuit, and its bays over the water a site a strike names. The river past it
+    /// is a lane a patrol flies, over its banks. A river with no trestle has the lane alone, and a world with no river neither.</summary>
+    [Fact]
+    public void ATrestleIsStruckAndTheRiverPatrolled()
+    {
+        string?[] Kinds(int seed) => World(Plains, seed).Sites.Landmarks.Select(l => (string?)l.Kind).Where(k => k is GeneratedSites.TrestleKind or GeneratedSites.RiverKind).ToArray();
+        Assert.Empty(Kinds(2));
+        Assert.Equal(new[] { GeneratedSites.RiverKind }, Kinds(5));
+        Assert.Equal(new[] { GeneratedSites.TrestleKind, GeneratedSites.RiverKind }, Kinds(1));
+
+        var (grid, sites) = World(Plains, 1);
+        var trestle = Assert.Single(grid.Trestles);
+        var works = Assert.Single(sites.Settlements, s => s.Kind == GeneratedSettlements.Works);
+        var struck = grid.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && Site.InCamp(works, $"pm_{o.Name}_0", o.Position)).ToList();
+        Assert.InRange(struck.Count, 3, 4);
+        Assert.All(struck, o => Assert.Equal("trestle_bay", o.Name));
+        Assert.All(struck, o => Assert.True(grid.Lines!.WaterAt(o.Position.X, o.Position.Z) != null, $"the bay at {o.Position} stands on the bank"));
+
+        var lane = Assert.Single(sites.Routes, r => r.Net == "gen_river");
+        Assert.True(lane.Length >= GeneratedSites.MinRouteMetres);
+        Assert.Contains(lane.Points, p => new Vector2(p.X, p.Z).DistanceTo(trestle.Middle) < GeneratedSites.MaxLeg);
+        Assert.All(lane.Points, p =>
+        {
+            Assert.True(grid.Lines!.NearestOn(grid.Lines.River!, p.X, p.Z) is { Distance: < 100f }, $"the river's lane leaves it at {p}");
+            Assert.True(p.Y >= grid.HeightAt(p.X, p.Z) + grid.Profile.LaneClearance - 0.01f, $"the river's lane is under its clearance at {p}");
+        });
+
+        var seeds = Enumerable.Range(1, 60).Select(s => Strike with { Seed = (ulong)s }).ToList();
+        var strike = seeds.Where(c => MissionGenerator.SettlementFor(c, sites) == works).Select(c => CareerSorties.Generate(Plains.Profile!.Chapter, c, sites, 1)!).First();
+        Assert.All(strike.Targets, t => Assert.Equal(MissionGenerator.FlakPrefab, t.Prefab));
+        var flown = seeds.Select(c => CareerSorties.Generate(Plains.Profile!.Chapter, c with { Job = JobType.Patrol }, sites, 1)!.Route).ToHashSet();
+        Assert.Contains("gen_river", flown);
+        Assert.Contains("gen_trestle", flown);
     }
 
     /// <summary>A strike draws a pirate base, a town or neither on its own stream, and a ground defence a town or neither.
@@ -116,7 +151,7 @@ public class GeneratedSettlementSitesTests
                         break;
                     // A ground defence pins nothing, so its contracts share one world.
                     var (grid, sites) = World(Plains, seed, GeneratedSites.PinsFor(c, Plains, false, seed));
-                    if (MissionGenerator.SettlementFor(c, sites) is not { } site || held.GetValueOrDefault(site.Kind) >= 2)
+                    if (MissionGenerator.SettlementFor(c, sites) is not { Kind: not GeneratedSettlements.Works } site || held.GetValueOrDefault(site.Kind) >= 2)
                         continue;
                     held[site.Kind] = held.GetValueOrDefault(site.Kind) + 1;
                     var spec = CareerSorties.Generate(Plains.Profile!.Chapter, c, sites, 1)!;

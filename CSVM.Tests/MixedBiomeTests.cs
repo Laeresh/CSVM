@@ -60,6 +60,21 @@ public class MixedBiomeTests
         Assert.All(g.Farms.SelectMany(f => f.Plots), p => Assert.Equal(0, mask.TexelAt(p.Middle.X, p.Middle.Y)));
     }
 
+    /// <summary>The desert holds the breaks and their river. Its tracks ford it, a rail runs in the same world, and the town
+    /// road crosses on a trestle.</summary>
+    [Fact]
+    public void TheDesertHoldsTheBreaksRiverAndItsTrestle()
+    {
+        var g = MixedBiomes.Solve("desert", MixedBiomes.RiverMix(), 2);
+        Assert.NotNull(g.Lines?.River);
+        Assert.NotNull(g.Lines!.Rail);
+        Assert.Single(g.Trestles);
+        GeneratedDescentsTests.AssertWays(g);
+        GeneratedDescentsTests.AssertFords(g);
+        GeneratedTrestlesTests.AssertCrosses(g);
+        GeneratedTrestlesTests.AssertStands(g);
+    }
+
     /// <summary>The mixes hold the same rules on other seeds.</summary>
     [Theory]
     [InlineData("plains")]

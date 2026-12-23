@@ -6,10 +6,10 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The plan of a rail across open country with no river (<see cref="BiomeProfile.LineTune.OpenRoute"/>). It runs between
+/// The plan of a rail across open country, along no river (<see cref="BiomeProfile.LineTune.OpenRoute"/>). It runs between
 /// two opposite map edges as long tangents joined by broad curves through its waypoints, and on square to each border
 /// block's mirror. A least-cost path over a 128 m lattice finds the corridor, off held boxes, the sea and the beach. Its
-/// corners become the waypoints, moved to the cheapest earthwork, viaducts and washes under <see cref="GeneratedRail"/>'s
+/// corners become the waypoints, moved to the cheapest earthwork, viaducts, washes and river crossings under <see cref="GeneratedRail"/>'s
 /// grade. A profile may ask seeded bends of a straighter route. Module entry: docs/architecture/Mech3.md on src/Mech3/RailRoute.cs.
 /// </summary>
 internal static class RailRoute
@@ -248,7 +248,7 @@ internal static class RailRoute
             {
                 var p = At(a, b);
                 ground[(b * n) + a] = lines.Ground(h, p.X, p.Y);
-                extra[(b * n) + a] = Barring(grid, lines, h, p) ? Barred : grid.Bed(p.X, p.Y) > WashBed ? WashCost : 0f;
+                extra[(b * n) + a] = Barring(grid, lines, h, p) ? Barred : lines.Wash(p, GeneratedRail.WaterInner) > WashBed ? WashCost : 0f;
             }
         }
         var cost = Enumerable.Repeat(float.MaxValue, n * n).ToArray();
@@ -402,7 +402,7 @@ internal static class RailRoute
         int stride = (int)(Sample / 16f);
         var q = even.Where((_, k) => k % stride == 0).ToArray();
         var g = q.Select(p => lines.Ground(h, p.X, p.Y)).ToArray();
-        var wash = q.Select(p => grid.Bed(p.X, p.Y)).ToArray();
+        var wash = q.Select(p => lines.Wash(p, GeneratedRail.WaterInner)).ToArray();
         var y = Profile(HeldAtEdge(grid, q, g), wash.Select(b => b > WashBed ? 0.05f : 1f).ToArray(), new float[g.Length], Sample, t.RailGrade);
         float sum = 1e4f * shortfall;
         for (int k = 0; k < q.Length; k++)

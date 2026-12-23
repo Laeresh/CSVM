@@ -15,15 +15,16 @@ public class GeneratedLinesTests
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
-    /// <summary>The appalachia profile lays its river and creeks on every seed. The other biomes lay no water line. The islands
-    /// carry the group inert; the Plains and the desert use it for an open rail alone.</summary>
+    /// <summary>The appalachia profile lays its river and creeks on every seed. No other biome lays a creek or a river down
+    /// ridges. The islands carry the group inert, the desert uses it for an open rail alone, and the Plains for one and a river down breaks.</summary>
     [Fact]
-    public void OnlyTheRidgeAndValleyProfileLaysWater()
+    public void OnlyTheRidgeAndValleyProfileLaysCreeks()
     {
         Assert.Equal(1.0, Tune.SeedShare);
         foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
         {
-            Assert.Equal((0, string.Empty), (other!.Lines.HollowCreeks, other.Lines.BedTexture));
+            bool breaks = other!.Lines.RiverSource == BiomeProfile.LineTune.BreaksRiver;
+            Assert.Equal((0, other.Biome == "plains", breaks), (other.Lines.HollowCreeks, breaks, other.Lines.BedTexture.Length > 0));
         }
         Assert.Equal(0.0, BiomeProfile.Named("islands")!.Lines.SeedShare);
         Assert.NotNull(One.Value.Lines?.River);

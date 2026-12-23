@@ -140,17 +140,22 @@ Copy the values from the biome in the last column.
 | Tumbleweeds rolling downwind about the camera | `tumbleweeds.count` above 0 | A model in `tumbleweeds.folder` and `model` | Plains, desert |
 | Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
+| Level crossings: section tracks carried over the rail | `roads.width` above 0 | The survey grid and an open rail (`lines.rail_route` `open`) | Plains |
 | Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |
 | Lumber camps | `camps.camps_max` above 0 | `camp_search`, `camp_kits`, `camps.dirt_texture`, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Pirate hideouts with a landing strip | `camps.hideouts_max` above 0 | `hideout_search`, `hideout_kits`, and the same pictures | Appalachia |
 | Closed forest | `forest.seed_share` above 0 | `forest.models`, a tree set, and `forest.floor`, a ground picture | Appalachia |
 | Rail with bridges, viaducts and tunnels | `lines.rail_share` above 0 | Nothing on the `open` route; a river on the `river` route | Plains, desert, Appalachia |
-| Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges`, so no flat biome lays one | Appalachia |
+| Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges` | Appalachia |
+| A river down the breaks | `lines.river_source` `breaks` | `breaks`, and an open rail or none | Plains |
+| A road between the towns, with streets in them | `fields.town_road`, its picture's name | The survey grid, towns, and the picture with its `_street` and `_junction` | Plains |
+| Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
+| A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
-with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, and the
-islands with valley farms and hideouts. Their values are a starting point for a biome that wants the same.
+with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the
+desert with the breaks, their river, a town road and a trestle, and the islands with valley farms and hideouts. Their values are a starting point for a biome that wants the same.
 
 ### Giving a biome an existing feature
 
@@ -172,6 +177,8 @@ on its own seeded stream, so a feature moves another only by the ground it takes
 A profile is refused at load, with its name and the key, where the profile alone shows that a feature cannot be laid:
 
 - a kit no table of that kind holds, a share not above 0, or a feature that is laid and names no kit;
+- a river down breaks the profile never cuts, or beside a rail on the river route;
+- a town road or ways through the breaks with no survey grid, or such ways with no grade;
 - a kind of line or a ground search that does not exist, or one the profile's worlds can never hold;
 - farms that name no line, or one twice;
 - coal towns with no rail, no siding or no waste ground, or beside farm yards drawn in the same ground as their waste;
@@ -232,6 +239,9 @@ set of inputs, and a profile may lay either or both:
 - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a
   whole track, 10 m across and 64 m along a repeat, its middle on the line, its paint within 3.5 m of it;
   `plains_ground.py` draws the one there is. `fields.track_junction` is a crossing 24 m each way, centred on it.
+- **Town road.** `fields.town_road` names the picture of the road between a survey grid's towns, empty for none. It is
+  16 m across and 64 m along a repeat, its paint within 7 m of the line. Two more pictures share its stem: `_street`, the
+  road with no ditches, its paint within 4.4 m, and `_junction`, a crossing 32 m each way.
 - **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
 - **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.
 - **Fringe.** `farms.fringe` and `fringe_texture` edge a valley field and a camp's dirt. A survey field draws none.
@@ -282,6 +292,40 @@ mesh cuts as it cuts a field, its picture running in metres along and across it,
 farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no straight way reaches runs
 beside the rail and over it square at a level crossing; no road crosses a river. The survey grid's tracks are its own,
 on quad edges. A biome without roads carries the block with every value 0.
+
+A survey track stops short of an open rail's earthwork on both sides, about 200 m from the rail. Where a biome has a
+`roads.width`, `GeneratedCrossings` joins the two ends with a road in the track's own picture. The road runs straight
+over a rail that lies square across it, turns to cross a slanting one square, and runs beside the rail to the nearest
+legal crossing where a siding or a bridge is in the way. A crossing's ground lies within a metre of the formation for
+24 m each side, so the road meets the foot of the ballast without a step. The ballast itself is drawn unbroken over
+the road, with no planks between the rails. A rail beside a section line is crossed once. A gap stays
+open where the rail is not the only thing in the way (rock, the breaks' walls, the grid's edge), where a road would climb steeper
+than `fields.track_slope`, and where no legal crossing lies within 400 m along the rail. These roads are in
+`Grid.Roads`, a plain list the mesh, the map, the cover, the trees, the fences, the lamps and the telegraph poles all
+read, beside the tracks. `width` is the paint's 7 m, so the ribbon shows the whole track.
+
+The breaks stop a survey track at their rim. `GeneratedDescents` opens a share of the section lines that cross them
+(`breaks.crossing_share`), the cheapest to grade first and never two next to each other. Such a track follows its line down one
+wall, over the floor and up the other at most at `breaks.crossing_grade`. The ground is cut and filled to it, with sides
+at one in four, since a steeper one shows as a single facet of the 64 m mesh. No ground within a quad's diagonal of the
+river moves, or the bed would rise. So the track fords the river on its bed, and its ruts show on the bars between the
+threads of water. A line that would lie more than 200 m in the river is not opened. A track across a descent runs on to
+it over the graded side. On the Plains this joins every town of a world to one network.
+
+`GeneratedTownRoads` picks the tracks and crossings that are the town road, where `fields.town_road` names its picture.
+It is the cheapest tree that joins the towns, a turn costing as much as 800 m of road and a crossing 1,600 m. It lays no
+way of its own, so towns no track joins stay apart. In a town's lot it is a street with no ditches, because the stores
+stand 6 m from its middle. Where it meets a track or bends, its gravel junction covers the ditches. What keeps off a
+track keeps as far off this road's edge, so a fence stands 8.5 m from its middle and a street lamp by the gravel.
+
+Where the town road crosses the river it runs on a timber trestle (`GeneratedTrestles`), 230 to 330 m long on the Plains.
+Its deck lies 4 m over the water in whole 18 m bays and ramps down to the bank at each end, one metre in twelve. The
+road's picture ends where the deck meets the ground. Each bay is a model with its own wreck, so bombs open a gap a bay
+long. The other tracks ford the river.
+
+Every building in a town has a street at its door. The stores and the elevators stand on the town's two tracks. A side
+street runs along each row of houses behind them, to the cross street or round the last store to the main street. The
+streets are gravel in a town the town road reaches, and dirt in one it does not.
 
 ### Coal towns
 
@@ -396,21 +440,30 @@ routes.
   bridge and spans deep ground on a stone viaduct where the land forces one, straight and level, its arches springing over dry ground; a span the course curves over is relaid straight, and a course no relay straightens lays no rail. A profile with `rail_bends` (the Plains,
   3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
   500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
-  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
+  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. A river down the
+  breaks is crossed the same way: on a viaduct where the line stands 25 m over the floor, else on a girder trestle that
+  runs on until the bank is within 8 m of the rail, so no high fill stands beside the water. Its sites come after it: pads,
   fields, settlements and ground sites keep off its earthwork. Each biome names its own track picture and shoulder tint
   (`rail_texture`, `rail_skirt`): cinder and weeds on the Plains, bleached stone and drifted sand in the desert.
 
 ### Rivers and creeks
 
-Rivers and creeks need `parallel_ridges`, whose valleys they run down. They are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
+Rivers run down the valleys of `parallel_ridges`, with creeks, or down the floor of the `breaks` (`river_source`). They are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
 seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
 field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
 bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
 alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
 edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
 `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
-plane, bullets, AI and altimeter read as the sea. The other biomes lay no river or creek; the Plains and the desert use
-the group for an open rail alone, and the islands carry it inert.
+plane, bullets, AI and altimeter read as the sea.
+
+A river down the breaks is a Bezier curve through control points on alternate sides of their floor, one a bend, two to
+`meander_metres`. Each has its own swing (`meander`, `meander_most`) and width (`width_min`, `width_max`, `width_swing`).
+It falls as the floor does (`breaks.floor_fall`) and has no gaps, rapids or creeks. With `braid_share` above 0 the water
+covers only that share of the bed, in one thread or two that wind between dry bars, so `bed_texture` shows between them.
+The Plains' is a wide sand bed about 60 to 120 m across (`river_sand`, written by `plains_ground.py`). A bed picture that
+shows must have no direction in it: the bed maps its two halves as mirror images. The desert uses the group for an open rail
+alone, and the islands carry it inert.
 
 ### The ground at a distance
 
@@ -557,6 +610,9 @@ at its own distance.
   its water gaps at that height over the floor, below the crests (`GeneratedSites.ValleyPaths`). A waypoint patrol's
   legs then keep to those lanes. A built viaduct and each tunnel portal are landmarks with a circuit joined to the nearest
   valley lane, and their works a site a strike names. The zeppelins keep the tile lanes and fly level over the ridges.
+- A river outside a valley world. Its course is one more lane (`gen_river`), from a square of four tile cells round the
+  road trestle or the map's middle, and a landmark, so a patrol flies down it. A road trestle is a landmark with a circuit
+  500 m round it, and its three or four bays over the water are a site a strike names (`GeneratedSites.RiverPath`).
 - A sortie's own loop. A generated catalogue carries a loop builder (`SiteCatalogue.Loop`), and
   `MissionGenerator.WithLoop` builds a ring named `gen_loop` round a strike's, ground defence's, patrol's or escort's
   centre with a landmark circuit's rules, linked to the lane point within 3 km whose link flies lowest. A loop that
@@ -656,7 +712,8 @@ earthworks take the most, models and mission sites the fewest.
   outside the repo. The swell stands at twice the measured height, and the butte is small.
 - **Ground.** Eight pictures with row variants. Young wheat is muted toward the prairie's olive, and the rows are laid
   by eye.
-- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks, a rare butte and mesas.
+- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks with a sandy river down them, a
+  rare butte and mesas.
   The survey grid snaps to the 64 m quads at the true mile, and its tracks are an edge overlay.
 - **Models.** A Blender generator for the farm, town, barn and pirate-camp models, each with a wreck and a far
   stand-in. Their destructible definition is built in code.
@@ -665,8 +722,10 @@ earthworks take the most, models and mission sites the fewest.
   models.
 - **Cover.** Wheat cards on a texture-space lattice that turns with the field's rows, thinned card by card over 40
   to 120 m.
-- **Missions.** Elevators are landmarks, and towns and pirate bases are sites. Amarillo's port trades grain,
-  cattle and helium.
+- **Missions.** Elevators, the river and its road trestle are landmarks. Towns, pirate bases and the trestle's bays are
+  sites. Amarillo's port trades grain, cattle and helium.
+- **Cost.** On the Deck under Off, Enhanced costs 10.6 to 11.5 ms a frame over a town and 11.1 to 13.8 ms by the river and
+  its trestle, where the river, the roads and the trestle add 0.9 to 2.8 ms. The Original look costs 2.3 to 3.4 ms there.
 
 ### The ridge-and-valley, the second worked example
 

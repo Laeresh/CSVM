@@ -69,6 +69,10 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("[0.18, 0.30, 0.34]", "[0.18, 0.30]")));
         // A survey grid with no field grounds named.
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"seed_share\": 0, \"section_metres\"", "\"seed_share\": 1, \"section_metres\"")));
+        // A town road with no survey grid under it.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"town_road\": \"\"", "\"town_road\": \"gravel_road\"")));
+        // Ways through the breaks with no survey lines to follow.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"crossing_share\": 0", "\"crossing_share\": 0.5")));
         const string layouts = "[\"landlocked\", \"coast\"]";
         Assert.Equal(new[] { BiomeProfile.Landlocked, BiomeProfile.Coast }, BiomeProfile.Parse(json).Sea.Layouts);
         foreach (var bad in new[] { "[]", "[\"landlocked\", \"coastal\"]", "[\"coast\", \"coast\"]" })
@@ -113,6 +117,24 @@ public class BiomeProfileTests
         string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(kinds))).Message;
         Assert.All(new[] { biome, "farms.lines", says }, part => Assert.Contains(part, refused));
         BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
+    }
+
+    /// <summary>A river runs down ridges or breaks, and any other source is refused, with the profile and the key. So are
+    /// breaks the profile never cuts, or beside a rail that follows a river.</summary>
+    [Fact]
+    public void ARiverAWorldCannotHoldIsRefused()
+    {
+        var p = BiomeProfile.Named("plains")!;
+        foreach (var bad in new[]
+        {
+            p with { Breaks = p.Breaks with { SeedShare = 0 } },
+            p with { Lines = p.Lines with { RailRoute = BiomeProfile.LineTune.RiverRoute } },
+            p with { Lines = p.Lines with { RiverSource = "gullies" } },
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { "plains", "lines.river_source" }, part => Assert.Contains(part, refused));
+        }
     }
 
     /// <summary>Coal towns with no rail, no siding or no waste ground of their own are refused, with the profile and the key. So

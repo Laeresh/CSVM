@@ -820,14 +820,14 @@ suite takes either branch. `ScreenKeyboard.cs` raises its keyboard only there, a
 `FolderOpener.cs` refuses to open a folder there.
 
 ## src/Utils/UserData.cs
-The one answer to where the player's own files live. `UserData.Root` is Godot's user folder until `Settle`, called by the
-launcher right after the command line is parsed, turns portable mode on: a `portable.txt` in the run's root or
+The one answer to where the player's own files live. `UserData.Root` is Godot's user folder until `Settle`, which the
+launcher calls once the command line is parsed, turns portable mode on: a `portable.txt` in the run's root or
 `--portable` moves every store to `userdata/` beside the executable (`.scratch/userdata/` in a repo run). A non-empty
-`RECOMPLAUNCHER_DATA`, the folder RecompLauncher and Quiver back up and keep through updates, wins over both
-(`packaging/recomplauncher.json` lists its saves). Under `RECOMPLAUNCHER=1` the launcher skips `ReleaseCheck`, since they
-install every release. Every production store resolves through it: `OptionsStore`, `BindingStore`, `CampaignProfileStore`,
-`CustomPlaneStore`, `ScoreStore`, `StickProfiles`, `StuntCapture` and the UPnP router memories. Godot's own files (its
-log, `Launch/XrShaderCache.cs`'s shader cache) stay in Godot's folder.
+`RECOMPLAUNCHER_DATA`, the folder RecompLauncher and Quiver keep through updates and back up, wins over both
+(`packaging/recomplauncher.json` lists the saves in it), and `RECOMPLAUNCHER=1` skips `ReleaseCheck`, since those
+launchers install every release. Every production store uses `Root`: `OptionsStore`, `BindingStore`,
+`CampaignProfileStore`, `CustomPlaneStore`, `ScoreStore`, `StickProfiles`, `StuntCapture` and the UPnP router
+memories. Godot's log and `Launch/XrShaderCache.cs`'s shader cache stay in Godot's folder.
 
 ## src/Utils/ZeppelinGunsSetting.cs
 How fast a zeppelin's gun turrets fire, as the words `full`, `half` and `original`: a plane gun's rate for the turret's
