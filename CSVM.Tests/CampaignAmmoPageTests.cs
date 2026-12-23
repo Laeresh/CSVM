@@ -293,6 +293,33 @@ public class CampaignAmmoPageTests
         Directory.Delete(profileDir, true);
     }
 
+    // The Hoplite hangs one pylon a wing, and its right-hand field is cell 4, pylon 5.
+    [Fact]
+    public void ARocketPickedInTheHoplitesRightHandFieldIsCarriedInFlight()
+    {
+        var (flow, page, _) = NewFlow(out string profileDir);
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        profile.Planes[0].Airframe = 0;
+        flow.SelectProfile(profile);
+        flow.SetAmmoSlot(0);
+        flow.SetMission(0);
+
+        Assert.Equal(new[] { 4, 8 }, Enumerable.Range(4, 8).Where(row => page.Combo(row) != null));
+        Assert.True(page.Accept(8));
+        Assert.True(page.Combo(8)!.Move(-1));
+        Assert.True(page.Accept(8));
+        Assert.True(page.Accept(AcceptRow));
+
+        var stock = StockLoadouts.Load(StockLoadoutsPath);
+        var flown = CampaignLoadout.For(new CampaignProfileStore(profileDir).Load("Zachary")!.Planes[0], stock)
+            .ApplyTo(stock.For("pautogyro")!).Hardpoints!;
+        Assert.True(Loadout.Hangs(flown, 5));
+        Assert.Equal(Loadout.StockOrdnance, flown.Stock[0]);
+        Assert.NotEqual(Loadout.StockOrdnance, flown.Stock[1]);
+
+        Directory.Delete(profileDir, true);
+    }
+
     // [@OrdinanceLayout@] authors a description pane per half of the screen, each under its own
     // heading, and ORDINANCELAYOUT.SCRIPT's gui_init fills both at once: the half the cursor is not
     // in describes the first armed group or the first fitted pylon, and ACCEPT is in neither half.

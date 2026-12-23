@@ -239,9 +239,8 @@ public sealed class HangarFeature : IMenuFeature
         (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
         || NamePunctuation.IndexOf(c) >= 0;
 
-    /// <summary>D32's wing rule read backwards: the stock fit's authored pylons counted per wing
-    /// off the rig's own split, odd to port and even to starboard (<see cref="Loadout.WingCounts"/>),
-    /// so a stock-fit plane bounds its cells by the pylons the airframe hangs.</summary>
+    /// <summary>The stock fit's two wing counts (<see cref="Loadout.WingCounts"/>), so a stock-fit
+    /// plane bounds its cells by the pylons the airframe hangs.</summary>
     public static (int Left, int Right) StockWingCounts(HardpointSpec? stock) =>
         Loadout.WingCounts(stock);
 

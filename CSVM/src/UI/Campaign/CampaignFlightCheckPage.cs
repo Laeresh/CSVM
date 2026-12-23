@@ -635,7 +635,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
     }
 
     // A plane's per-wing hardpoint counts, the same build-or-stock precedence as the guns. The stock
-    // half reuses the hangar feature's own count off the rig's wing split.
+    // half reuses the hangar feature's own count.
     private (int Left, int Right) ResolveHardpoints(OwnedPlane plane)
     {
         if (BuildFor(plane) is { } custom)

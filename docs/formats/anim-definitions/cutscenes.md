@@ -1059,7 +1059,8 @@ Each case does the same five things, in this order.
    They are `wep_NN` **ids**, not counts: `FUN_004b2550` renders the value's two digits into the
    template `wep_??` at `0x0062ae5c`, resolves that name, and derives the round count from the
    resolved weapon through `FUN_004bad90` whenever the caller passes `−1` for it, which all three
-   cases do. The Bloodhawk case (`0x0047e7d4`) writes 40, 30, −1, −1 and six into two hardpoints;
+   cases do. The Bloodhawk case (`0x0047e7d4`) writes 40, 30, −1, −1
+   and six into the first two hardpoints, pylons 1 and 2;
    the Warhawk (`0x0047ea55`) 70, 50, −1, −1 and six into all eight; the Balmoral (`0x0047ed00`)
    50, 50, 30, 30 and six into all eight. In the `wep_30`–`wep_73` gun matrix the low digit is the
    ammunition (`0` slug, `1` dumdum, `2` armour-piercing, `3` magnesium), so every case hands over
@@ -1150,8 +1151,9 @@ three codes. Three divergences, each deliberate:
   (40/30 with both twin bytes, two hardpoints of six, 20 armour across, the injector bit) are the
   special-plane template for airframe 3 (`docs/org/hangar.md`), so CSVM assembles the rebuild
   from `CampaignProgression.AwardBuild(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
-  stock fit, and the same swap onto `player_bhawk` with no build stays a stock Bloodhawk with no
-  injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and
+  stock fit, with its two rockets on the case's own pylons 1 and 2 (`AirframeSwapCode.Hardpoints`)
+  where the template's 1/1 is 1 and 5, and the same swap onto `player_bhawk` with no build stays a
+  stock Bloodhawk with no injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and
   `FUN_0047c210` tests the pattern string's length and jumps past the whole scheme composite on
   zero (`0x0047db0c`; the `player_fortune` branch that copies the launched plane's scheme from
   `0x0071db08` is never reached), so the original draws the `blo_*` skin textures as shipped: the

@@ -22,7 +22,7 @@ Two layers over `CSVM/data/stock_loadouts.json`. `StockLoadouts.Load` parses the
 muzzle `Node3D`s and its caliber plus ammo, or its named `weapon`, to a `WeaponDef`, and each hardpoint to its `pylon`,
 yielding `GunGroup`s with their own ammo counters and `Hardpoint`s. Turret slots bind but stay inert. `GunCapacity` and
 `PylonRounds` are its load rules, which the HUD layout preview's weapon gauges read without a plane. `Loadout.ForRig` synthesizes a lab loadout covering the airframe's whole rig rather than only what
-stock names (its node-free `RigDef` keeps a slot's named `weapon`), and runs it through the same `Bind`, so there is exactly one bind path; `BindAi` (an AI def's `weapons`) and `BindWingman` (a wingman's pick, [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)) end in it too. `StockLoadouts.Overlay` lays the `Supplement` file over the committed one, a supplement plane replacing any committed def on its model. `Hangs`, `WingPylons`, `WingCounts` and `PylonForCell` read a fit the other way, which pylons it carries, how many each wing hangs and which one a saved ordnance cell names, off the rig's odd-to-port split rather than a count heuristic, so the flight check, the ammo screen and a fresh hangar build all bound their cells alike. `ApplyRocketOverride` is the `--rocket=` hook, every pylon re-armed with one named weapon, which the human assembly and the weapon lab both call. Inspect with
+stock names (its node-free `RigDef` keeps a slot's named `weapon`), and runs it through the same `Bind`, so there is exactly one bind path; `BindAi` (an AI def's `weapons`) and `BindWingman` (a wingman's pick, [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)) end in it too. `StockLoadouts.Overlay` lays the `Supplement` file over the committed one, a supplement plane replacing any committed def on its model. `Hangs`, `WingCounts` and `PylonForCell` read a fit the other way, which pylons it carries, how many hardpoints each of the record's wings has (pylons 1-4 and 5-8, not the model's sides) and which one a saved ordnance cell names, so the flight check, the ammo screen, the lobby and a fresh hangar build all bound their cells alike. `ApplyRocketOverride` is the `--rocket=` hook, every pylon re-armed with one named weapon, which the human assembly and the weapon lab both call. Inspect with
 `--dump-loadout`. Slot-to-firepoint binding: [../formats/markers.md](../formats/markers.md); schema:
 [../formats/loadouts.md](../formats/loadouts.md). Read `LoadoutChoice.cs` next.
 
@@ -32,8 +32,8 @@ the two dropdowns parsed from the same file's `selectable` block, authored in th
 order and neither derived nor sorted. `LoadoutChoice` keys its picks by slot identity rather than by
 position in a def's arrays, and `ApplyTo` lays them over a base handed in rather than looked up, so a
 custom plane's saved fit takes the same path and a pick for a slot the base lacks is dropped. Guns
-are slots 1 to 4; ordnance is either a physical pylon, which the loadout screens read off the fit,
-or a saved record's wing cell naming a pylon only against a fit (`Loadout.PylonForCell`). `None` is
+are slots 1 to 4; ordnance is either a pylon, which the loadout screens read off the fit,
+or a saved record's cell, cell n being pylon n+1 (`Loadout.PylonForCell`). `None` is
 an explicit empty mount taking no pick, a null entry no choice at all. Fills: `Session/Campaign/CampaignLoadout.cs`.
 
 ## src/Flight/Weapons/WeaponBench.cs
@@ -1869,10 +1869,10 @@ not raise the version, both being absent from a file that predates them. A mod b
 The join from a saved `CustomPlaneDef` onto the three things a spawn consumes, pure and engine-free
 because every input is handed in. `LoadoutFor` builds over the airframe's unmutated stock fit,
 turning a calibre row into a weapon the loadout bind resolves and a twin pick into one gun over a
-marker pair, and hanging each wing's own pylons outboard-first from that wing's bought count alone,
+marker pair, and opening pylons 1 up from the left count and 5 up from the right (`OpenPylons`),
 every one carrying high explosive for the Ammo Selection layer to overwrite. `PaintFor` resolves the
 record's three colours and decals under the pattern `PatternName` reads off the engine's table; `ArmouredParts` and `DamageFor` put
-the bought armour on the damage zones by copy, leaving structure and unnamed zones alone. `LoadStockWeapons` seeds a record with an airframe's stock guns and wing pylon counts. Decode: [../org/hangar.md](../org/hangar.md), "Into the mission".
+the bought armour on the damage zones by copy, leaving structure and unnamed zones alone. `LoadStockWeapons` seeds a record with an airframe's stock guns and hardpoint counts. Decode: [../org/hangar.md](../org/hangar.md), "Into the mission".
 
 ## src/Flight/Hangar/HangarEconomy.cs
 The hangar's decoded economy over a `CustomPlaneDef`: the airframe, gun, engine and stock-armour

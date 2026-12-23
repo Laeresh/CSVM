@@ -402,15 +402,14 @@ The bridge between a campaign profile's stored picks and a flying aircraft's fit
 ammunition and ordnance arrays as the `LoadoutChoice` a launch hands the session, which
 `Loadout.Bind` lays over the aircraft's base fit. Engine-free, and both encodings are the campaign
 screens' own rather than the original's undecoded per-pylon ordnance id, so an unset pylon is left to
-the base. `PylonRow` is the one decoder of the stored one-based value; a cell travels as a cell (a
-wing and an ordinal), never a pylon number, since which pylon a wing's second cell is depends on what
-the aircraft hangs. The same reading serves an exported `CustomPlaneDef`, which is how a campaign
+the base. `PylonRow` is the one decoder of the stored one-based value; a cell travels as a cell, cell n being
+pylon n+1, and one for a pylon the aircraft does not hang is dropped. The same reading serves an exported `CustomPlaneDef`, which is how a campaign
 plane flown from Instant Action carries its fit, and a co-op seat's `Net.CoopFit` (`For`, `FitOf`). [../formats/campaign-screens.md](../formats/campaign-screens.md).
 
 ## src/Session/Roster/AirframeSwap.cs
 The three `CALLBACK` codes that hand the player a different airframe in mid mission, and what each
-names: the def, the planes.zbd node, an optional award template, and whether the rebuild draws
-shipped skins. `AirframeSwapOrder` is one raised swap (airframe, raising root, episode owner) and
+names: the def, the planes.zbd node, an optional award template with hardpoint counts of its own,
+and whether the rebuild draws shipped skins. `AirframeSwapOrder` is one raised swap (airframe, raising root, episode owner) and
 `AirframeSwapResult` says whether an aircraft was replaced and which one left the world. A swap is
 always to the player's OWN rig; what it does not rebuild is stated at the request record.
 `AirframeHandover` splits what a capture carries: the captured livery rides 966 and 967 (966 falls

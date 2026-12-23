@@ -423,8 +423,7 @@ public sealed class CampaignAmmoPage : CampaignPage
         Math.Clamp(airframe, 0, HangarEconomy.Airframes.Length - 1);
 
     // A starter's shape straight from stock_loadouts.json: per-slot presence/calibre by matching
-    // GunSpec.Slot, and a per-wing hardpoint count from how many of Loadout.PylonFillOrder's first
-    // Count entries land on each wing (1-4 left, 5-8 right, CustomPlaneBuild's own split).
+    // GunSpec.Slot, and Loadout.WingCounts' per-wing hardpoint counts.
     private static SlotBuild StockBuild(LoadoutDef? stock)
     {
         var present = new bool[4];
@@ -441,20 +440,7 @@ public sealed class CampaignAmmoPage : CampaignPage
             }
         }
 
-        int count = stock?.Hardpoints?.Count ?? 0;
-        int left = 0, right = 0;
-        for (int i = 0; i < count && i < Loadout.PylonFillOrder.Length; i++)
-        {
-            if (Loadout.PylonFillOrder[i] <= 4)
-            {
-                left++;
-            }
-            else
-            {
-                right++;
-            }
-        }
-
+        var (left, right) = Loadout.WingCounts(stock?.Hardpoints);
         return new SlotBuild(present, calibre, left, right);
     }
 

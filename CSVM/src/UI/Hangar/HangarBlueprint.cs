@@ -22,8 +22,8 @@ public readonly record struct BlueprintView(float CentreX, float CentreZ, float 
 }
 
 /// <summary>A blueprint's pins in its picture's pixels. Each engine gets one. A gun slot's are its two muzzles, W1
-/// first, fewer where the model lacks a firepoint. Each wing's pylons come outboard to inboard with whether the fit
-/// hangs them. The four armour zones' label spots lie on the model's bounds: the nose's above, the tail's below, each
+/// first, fewer where the model lacks a firepoint. The wings are the model's, not the record's (<see cref="Loadout.WingCounts"/>).
+/// Each one's pylons come outboard to inboard with whether the fit hangs them. The four armour zones' label spots lie on the model's bounds: the nose's above, the tail's below, each
 /// wing's outside its tip.</summary>
 public sealed record BlueprintPins(
     IReadOnlyList<(float X, float Y)> Engines,
@@ -41,8 +41,8 @@ public sealed record BlueprintPins(
 public sealed record Blueprint(Image? Picture, BlueprintView View, IReadOnlyDictionary<string, Vector3> Markers, Aabb Bounds, IReadOnlyList<Vector3> Engines)
 {
     /// <summary>The pins of a fit hanging <paramref name="left"/> and <paramref name="right"/> hardpoints. A gun slot n
-    /// owns firepoints 9-2n and 10-2n (docs/formats/markers.md); the wings are <see cref="Loadout.LeftWingPylons"/> and
-    /// <see cref="Loadout.RightWingPylons"/>, opened as <see cref="CustomPlaneBuild.OpenPylons"/> opens them.</summary>
+    /// owns firepoints 9-2n and 10-2n (docs/formats/markers.md). The wings are the model's, <see cref="Loadout.LeftWingPylons"/>
+    /// and <see cref="Loadout.RightWingPylons"/>, while the counts open <see cref="CustomPlaneBuild.OpenPylons"/>'s.</summary>
     public BlueprintPins Pins(int left, int right)
     {
         var open = CustomPlaneBuild.OpenPylons(left, right);

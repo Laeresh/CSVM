@@ -1082,8 +1082,7 @@ public class OriginalInstantActionTests
             Name = "Blue Streak",
             Airframe = 3,
             Engine = 1,
-            LeftHardpoints = 1,
-            RightHardpoints = 1,
+            LeftHardpoints = 2,
         };
         built.Guns[0] = new GunChoice(1, Twin: false);
         store.Save(built);
@@ -1110,7 +1109,7 @@ public class OriginalInstantActionTests
             host.Rows.Select(r => r.Key));
         Click(host, OriginalInstantActionScreen.LoadoutCancelKey);
 
-        // The same airframe bought one hardpoint a wing, which hangs pylons 1 and 2 and leaves
+        // The same airframe bought two hardpoints on the left, which hangs pylons 1 and 2 and leaves
         // pylon 5's fill-order entry empty. That field is not drawn at all, and the two that are
         // keep their own authored boxes rather than closing up into the gap.
         Click(host, OriginalInstantActionScreen.PlayerPlaneKey);
