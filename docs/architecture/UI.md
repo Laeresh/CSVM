@@ -28,13 +28,6 @@ fiction rather than a decode, which is why it is code and not a data table: ther
 table to diff against, and an unreadable file would leave a pad with no name to offer. Every
 adjective is meant to read against every noun, so the pair needs no compatibility table.
 
-## src/UI/Hangar/PlaneDiagrams.cs
-The two plane-diagram sheets the original draws beside a fitted aircraft: a plan view and a head-on
-view, each one tall PNG of eleven equal frames in airframe-id order. `Frame` slices one airframe's
-frame out of a sheet, and a sheet whose height is not a whole multiple of the airframe count draws
-nothing rather than a mis-sliced picture. Shared because ammo selection, the campaign's flight
-check and the hangar's airframe list all want it; decodes are cached per process, misses included.
-
 ## src/UI/Hangar/PlaneFit.cs
 What one campaign aircraft is carrying: the four gun slots, barrels by calibre, hardpoint count,
 armour units and engine id. Resolved from its hangar build where it has one and from the stock fit
@@ -392,6 +385,22 @@ and export, the scrapbook and one scrap's zoom view, whose torn mount over a pho
 book's sepia. Each names its own `LAYOUT.CSV` script and reads geometry through `CampaignLayout`, so
 a page holds rows, detail text and its own refusals and nothing about pixels. The chrome:
 [../org/campaign-board.md](../org/campaign-board.md) and [../org/debrief.md](../org/debrief.md); the scripts: [../formats/campaign-screens.md](../formats/campaign-screens.md).
+
+## src/UI/Campaign/AmmoSource.cs
+`IAmmoSource`, the seam between `CampaignAmmoPage` and what it fits. `Fit` is the aeroplane as an
+`AmmoFit`: the plane line, the node and airframe its diagrams show, and one `AmmoField` per gun group
+and pylon, null where the screen draws none. A field holds the original's table rows its list offers
+and the row standing. `Fit` stays the same instance until the plane or its options change, and the
+page refills its lists only on a new one. `PickAmmo`, `PickOrdnance`, `Accept`, `Cancel` and `Leave`
+are where a press goes. Implemented by `CampaignAmmoSource.cs` and
+`Menu/Original/InstantActionAmmoSource.cs`; the career's `CareerAmmoPage` stands outside it.
+
+## src/UI/Campaign/CampaignAmmoSource.cs
+The campaign's `IAmmoSource`: the flight check's crew slot (`CampaignFlow.AmmoSlot`) as an
+`OwnedPlane`, whose `Ammo` and `Ordnance` indices are edited in a working copy and written, with the
+profile, only by ACCEPT LOADOUT. The rocket lists hold what `OrdnanceThreshold` unlocks at the
+profile's progress. A build's fields come from its own `CustomPlaneDef`, any other plane's from its
+stock `LoadoutDef`. The plane line is `CampaignFlightCheckPage.PlaneLine`.
 
 ## src/UI/Campaign/CareerSortiePages.cs
 A career contract's sortie: one `CareerSortieDraft` (the campaign's pages are bound to a profile) and its ammo selection, `CareerAmmoPage`, the ammo board's fields that the logbook's armourer's chit edits. `CareerSortieDraft.Open` generates the `MissionSpec` through `CareerSorties.Generate` from the contract's world (`ChapterOf`, or a chapter a suite names), its mission readers loaded through `IA1`, which every chapter ships, and the land file, with no world. `Sides` names the employer and the target (a base defence the collectors' firm or the hunt's law through `CareerSorties.DefenceFaction`), which the briefing slip writes over `Briefing`: the prose pool's story (the employer's, or a base defence's or an ambush's), or the generated text without its objectives' lines, which the slip lists. The generated text's last line says whether the sortie lies near the mooring, with the gang's zeppelin on the map (`MissionSpec.Zeppelin`).
@@ -1546,7 +1555,7 @@ The eight lists a `ComposedBoard` is built out of (backdrop, fills, pictures, st
 every composer in the Original presentation takes one parameter instead of the same eight in an order of its own. It is lists and nothing else: no
 drawing rule, no clear, since the shell builds a fresh set per compose and hands them to the board. A composer adds to the layer its shape belongs to by
 name, which is what keeps a misordered argument list from moving a shape between layers; draw order stays the board's own and is not this type's to
-state. `Revs` and `Pivot` turn the layers `AddPage` lays: a card thrown on a chart, which `CareerLogbookChrome.Card` makes. `Linear` lays them sampled smoothly though square (`BoardPanel.Linear`), as the refit's halved blueprint picture is. A helper that writes one layer still takes that one list, so its signature names the layer it writes and no reader has to open it to find out.
+state. `Revs` and `Pivot` turn the layers `AddPage` lays: a card thrown on a chart, which `CareerLogbookChrome.Card` makes. `Linear` lays them sampled smoothly though square (`BoardPanel.Linear`), as the refit's halved blueprint picture is. `Add` takes a whole `ComposedBoard`, the shared component's page, each shape to its own layer. A helper that writes one layer still takes that one list, so its signature names the layer it writes and no reader has to open it to find out.
 The seam that carries it across the shell/module boundary is `OriginalScreenHost.cs`, and the board it fills is `ComposedBoard.cs`.
 `AddPage` lays a page composed into its own `BoardLayers` over everything added so far (the open log over the chart): an optional full-board dim fill, the page as one `BoardPanel` carrying all its layers, then the page's own overlays. The page covers every layer of the screen, text included, and an overlay added after the call (the messagebox, the pointer) covers the page.
 Hits are the rows' business: the page lists an `OriginalRow.Cover` over its area after the screen's rows and before its own, so a press on the page reaches no row under it. The wheel and a slider's grab see no cover, so a page leaves a screen list or slider under it out of its rows. `PageOverlayProbe.cs` is the test board. `Scale`, `Shift` and `Fade` are the page's growth about `Pivot`, move and opacity; `AddPage` hands all three and its turn on to the pages already laid into it (`Within`), so a page laid into a turned card turns with it (a sortie clipboard turning as it curves in) and needs no turn of its own.
@@ -1729,14 +1738,21 @@ it, and the mouse riding seat 0's source. Accept selects, a second Accept confir
 CANCEL SELECTIONS drop a selection then leave the walk with nothing unjoined, and the last confirm
 is the launch or the lobby's Ready (`OriginalLobbyScreen.ReadySeats`), and over Instant Action's course the list greys a refused plane and a seat on one is walked again: [../menu-presentations.md](../menu-presentations.md).
 
+## src/UI/Menu/Original/InstantActionAmmoSource.cs
+Instant Action's `IAmmoSource`, over seat 0's fit, the wingmen's shared one or a further seat's
+`PlayerSeat.Fit`. A pick writes the option's id into the live `LoadoutChoice`, ACCEPT has nothing
+left to write, and CANCEL and Back put back the picks that stood on entry. Every option of the stock
+table is offered. A saved build's fields come from its own fit, so a fill-order entry it leaves empty
+gets no rocket field, and a turret slot gets none because a pick there changes nothing.
+
 ## src/UI/Menu/Original/OriginalInstantActionScreen.cs
-The Original Instant Action screen and its Weapon Loadout, one standalone module over the shared `InstantActionFeature` and the decoded `[@InstantAction@]` and `[@OrdinanceLayout@]` sections. Its rows are
-the sections' own widgets keyed by their layout keys: the contents list in its authored window with its arrows and thumb, the dropdowns at their authored boxes, the enemy rows on two pages under both
+The Original Instant Action screen and its Weapon Loadout, one standalone module over the shared `InstantActionFeature` and the decoded `[@InstantAction@]` section. Its rows are
+the section's own widgets keyed by their layout keys: the contents list in its authored window with its arrows and thumb, the dropdowns at their authored boxes, the enemy rows on two pages under both
 paging buttons, the radio pair and the buttons. A box no setting can fill stands blank with a pale arrow rather than leaving the page; an open list is windowed by `OriginalDropList.cs`, bands its picked
 row and the row under the pointer, and a closed box redraws its outline in cream under one. The Pilot Plane list is `OriginalRosters.Roster` (stock, then the saved builds, rows named `Stock <airframe>`
 and `<build name> <airframe>`), re-read on every entry and on the hangar's return; a picked build flies its airframe's stock node with its def on the seat. Under a course's plane list the Pilot Plane list greys a refused row, FLY MISSION answers a refused seat 0 with the course's reason, and every pick, the screen's open and FLY MISSION put a refused racing bot back on Random. Build opens the wallet-free hangar
-(`OriginalHangarScreen.cs`), and the remake's Import, Weapon Loadout's paper strip on the desk left of Build, hands the host the original game's plane import; Weapon Loadout maps the section's four ammunition and eight rocket fields onto the flown aeroplane's gun slots and the pylons it actually hangs, over the stock table's option lists, so a fill-order entry a saved build leaves empty gets no rocket field at all, with the airframe's
-diagram frames, the description pane and the snapshot CANCEL and Back restore, over seat 0's fit or the wingmen's shared one by the radio pair, or the per-seat picker's own `PlayerSeat.Fit`, which is what
+(`OriginalHangarScreen.cs`), and the remake's Import, Weapon Loadout's paper strip on the desk left of Build, hands the host the original game's plane import; Weapon Loadout hosts the campaign's `CampaignAmmoPage` over an `InstantActionAmmoSource`, its rows from `OriginalWidgets.PageRows` and its
+board from `CampaignBoards`, over seat 0's fit or the wingmen's shared one by the radio pair, or the per-seat picker's own `PlayerSeat.Fit`, which is what
 decides the screen its exit returns to. It is one `IOriginalScreenModule` and reaches `OriginalShell` only through the shared `IOriginalScreenHost` seam (`OriginalScreenHost.cs`), so `OriginalInstantActionTests` drives it over a hand-written host with no shell at all; the shell still owns `Rows`/`Compose`/`ApplyFrame` dispatch, routes to whichever module owns the screen showing and exposes this one whole as `InstantAction`. Its `Back` answers false where nothing is open and nothing is to cancel, which is how Instant Action's own Exit is left to the shell. The Lives box is a remake-only row, which the section authors nothing for: it takes the mission dropdown's column and item height on the first clear line the setup stack leaves (read off the gaps between the authored boxes, never written down as a Y), and steps the shared `InstantActionFeature.StepLives`, reading Unlimited at zero and the count to nine. The Race Time box is the second, shown only for stunt flying with more than one pilot: it takes the Lives box's line, where the cursor reaches it by where it is drawn as it does every row, and picks `InstantActionFeature.SelectRaceWindow`; hidden, it keeps its row index unseen, unhit and in no column, and a focus left on it lifts to the live box above. A race spends no lives, so while it shows the Lives box is hidden the same way, title included, its count kept. The Race Bots toggle is the third, shown for stunt flying while the join board holds bot rows: Off or On over `InstantActionFeature.RaceBots`, on the Race Time box's line to its right, hidden the Race Time box's way. Only with it on do the board's bots count as pilots (`InstantActionFeature.Pilots`), so a solo run with rows left on the board keeps its Lives box and leaves without them. The Course box is the fourth, alone on the second clear line, shown while `InstantActionFeature.OffersCourse` holds; the Race Bots toggle then stands on the first, a 45 px box ending where the mission dropdown ends, titled "Bots:" between it and the Race Time box. The column has no room for the title "Race Bots:" and a 60 px box there. The line walks in reading order through `OriginalRow.UpTo`/`DownTo`: Down from the Race Time or Lives box and Up from the mission type land on the toggle, which a spatial press would pass over for the nearer left box. A picked course blanks the wingman, enemy and Lives boxes, a course run taking none of them. The "[join board ...]" note on the "[continued ...]" line, at the title column, is the screen's own door onto the join board, opening it under `InstantActionFeature.AdmitsBot` so a course's refused planes grey in its Edit Bot list; the board's CONTINUE and BACK return here. `PoseCourse` is the `--menu=instant-action:course` pose. Option sets: [../formats/instant-action.md](../formats/instant-action.md); what the fit means at launch: `src/Flight/Weapons/LoadoutChoice.cs`.
 
 ## src/UI/Menu/Original/OriginalWrapupScreen.cs

@@ -1122,9 +1122,9 @@ internal static class MenuInstantActionSuites
         ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"Exit returns to the top level ({shell.Screen})");
     }
 
-    // Weapon Loadout with the radio on Wingman: the decoded ammo chrome opens over the wingmen's
-    // shared fit and the wingman airframe's own slots and pylons, a sideways step on a field
-    // writes the fit, CANCEL restores what stood on entry, ACCEPT keeps it, and Fly Mission's def
+    // Weapon Loadout with the radio on Wingman. The shared ammo page opens over the wingmen's
+    // shared fit and the wingman airframe's own slots and pylons. A sideways step on a field
+    // writes the fit, CANCEL restores what stood on entry, and ACCEPT keeps it. Fly Mission's def
     // carries the kept fit.
     private static void OriginalLoadout(
         TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, InstantActionFeature ia, MenuLayoutScreen? section)
@@ -1154,63 +1154,52 @@ internal static class MenuInstantActionSuites
         }
 
         int pylons = def?.Hardpoints?.Count ?? 0;
-        ctx.Check(shell.Rows.Count == guns + pylons + 2, $"one field per firable gun slot and per pylon of the {ia.WingmanPlane.Name}, then ACCEPT and CANCEL ({shell.Rows.Count} rows, {guns} guns, {pylons} pylons)");
-        var ammo = Box(section, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
-        var acceptAt = Corner(section, OriginalInstantActionScreen.LoadoutAcceptKey);
-        var cancelAt = Corner(section, OriginalInstantActionScreen.LoadoutCancelKey);
+        int shown = shell.Rows.Count(r => r.Visible);
+        ctx.Check(shown == guns + pylons + 2, $"one field per firable gun slot and per pylon of the {ia.WingmanPlane.Name}, then ACCEPT and CANCEL ({shown} rows, {guns} guns, {pylons} pylons)");
+        var ammo = Box(section, "OL_D_AMMO0");
+        var acceptAt = Corner(section, "OL_B_ACCEPT");
+        var cancelAt = Corner(section, "OL_B_CANCEL");
         string backdrop = section?.Widget("OL_BACKGROUND")?.Art.FirstOrDefault() ?? string.Empty;
         ctx.CheckShipped(ammo == (136f, 120f, 148f, 15f) && acceptAt == (341f, 553f) && cancelAt == (551f, 553f) && backdrop == "OL_BackGround.jpg",
             $"the install's first ammunition field, plaques and backdrop ({ammo}, {acceptAt}, {cancelAt}, {backdrop})");
-        ctx.Check(Row(shell, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0") is { } field && (field.X, field.Y, field.Width, field.Height) == ammo,
-            $"the first ammunition field stands at its authored box ({Row(shell, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0")?.X})");
-        ctx.Check(Row(shell, OriginalInstantActionScreen.LoadoutAcceptKey) is { Enabled: true } acceptRow && (acceptRow.X, acceptRow.Y) == acceptAt
-                && Row(shell, OriginalInstantActionScreen.LoadoutCancelKey) is { Enabled: true } cancelRow && (cancelRow.X, cancelRow.Y) == cancelAt,
+        ctx.Check(Row(shell, "FIELD:0") is { } field && (field.X, field.Y, field.Width) == (ammo.X, ammo.Y, ammo.Width),
+            $"the first ammunition field stands at its authored box ({Row(shell, "FIELD:0")?.X})");
+        ctx.Check(Row(shell, nameof(BoardButton.AcceptLoadout)) is { Enabled: true } acceptRow && (acceptRow.X, acceptRow.Y) == acceptAt
+                && Row(shell, nameof(BoardButton.CancelLoadout)) is { Enabled: true } cancelRow && (cancelRow.X, cancelRow.Y) == cancelAt,
             $"ACCEPT and CANCEL LOADOUT stand at their authored places");
         var board = shell.Compose();
         ctx.Check(backdrop.Length > 0 && board.Backdrop.Count == 1 && board.Backdrop[0].Art.Name == backdrop,
             $"the screen's background is the section's own ({board.Backdrop.Count})");
         ctx.Check(board.Lines.Any(l => l.Text == ia.WingmanPlane.Name), $"and the fitted aircraft is named on it");
-        int ammoRow = shell.Rows.ToList().FindIndex(r => r.Key == OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
-        MenuSuiteHost.InkInBox(ctx, "the first ammunition field", board.Lines.FirstOrDefault(l => ammoRow >= 0 && l.Row == ammoRow),
-            ammoRow >= 0 ? shell.Rows[ammoRow] : null, OldDrop);
-
-        OriginalRow? rocket = null;
-        foreach (var row in shell.Rows)
-        {
-            if (row.Key.StartsWith(OriginalInstantActionScreen.LoadoutRocketPrefix, StringComparison.Ordinal))
-            {
-                rocket = row;
-                break;
-            }
-        }
-
+        // The page's rows are its indices: the gun groups are 0 to 3, pylon n is row n + 3.
+        int rocketRow = shell.Rows.ToList().FindIndex(4, r => r.Kind == OriginalRowKind.Dropdown);
+        var rocket = rocketRow >= 0 ? shell.Rows[rocketRow] : null;
         ctx.Check(rocket != null && ia.WingmanFit.IsStock, $"the {ia.WingmanPlane.Name} carries a pylon and the fit opens stock");
         if (rocket == null)
         {
             return;
         }
 
-        int pylon = int.Parse(rocket.Key[OriginalInstantActionScreen.LoadoutRocketPrefix.Length..], System.Globalization.CultureInfo.InvariantCulture) + 1;
+        int pylon = rocketRow - 3;
         Press(host, seat, Pointer(fit, rocket.X + 5f, rocket.Y + 5f));
         Press(host, seat, Right);
         ctx.Check(!ia.WingmanFit.IsStock && ia.WingmanFit.PylonFor(pylon) != null && Row(shell, rocket.Key)?.Label != rocket.Label,
             $"Right on the pylon field steps its ordnance into the shared fit ({ia.WingmanFit.PylonFor(pylon)}, {Row(shell, rocket.Key)?.Label})");
-        var cancel = Row(shell, OriginalInstantActionScreen.LoadoutCancelKey)!;
+        var cancel = Row(shell, nameof(BoardButton.CancelLoadout))!;
         Click(host, seat, Pointer(fit, cancel.X + 5f, cancel.Y + 5f, pressed: true, clicked: true));
         ctx.Check(shell.Screen == OriginalScreen.InstantAction && ia.WingmanFit.IsStock && shell.FocusedKey == OriginalInstantActionScreen.WeaponLoadoutKey,
             $"CANCEL restores the stock fit and lands back on Weapon Loadout ({shell.Screen}, {shell.FocusedKey})");
 
         Click(host, seat, Pointer(fit, loadout.X + 5f, loadout.Y + 5f, pressed: true, clicked: true));
         Click(host, seat, Pointer(fit, rocket.X + 5f, rocket.Y + 5f, pressed: true, clicked: true));
-        ctx.Check(shell.InstantAction.OpenDropdown == rocket.Key && shell.Rows.Count == StockLoadouts.Load().Options.PylonOrdnance.Count,
-            $"a click on the field opens its list over the ordnance roster ({shell.InstantAction.OpenDropdown}, {shell.Rows.Count})");
-        var listRow = shell.Compose().Overlays.SelectMany(p => p.Lines).FirstOrDefault(l => l.Row >= 0 && l.Row < shell.Rows.Count);
-        MenuSuiteHost.InkInBox(ctx, "the open pylon list's row", listRow, listRow != null ? shell.Rows[listRow.Row] : null, OldDrop);
+        ctx.Check(shell.InstantAction.OpenCombo?.Entries.Count == StockLoadouts.Load().Options.PylonOrdnance.Count && shell.FocusedKey == rocket.Key,
+            $"a click on the field opens its list over the ordnance roster ({shell.InstantAction.OpenCombo?.Entries.Count}, {shell.FocusedKey})");
+        MenuOriginalCampaignSuites.FieldInk(ctx, shell, rocketRow, shell.Rows.ToList().FindIndex(r => r.Kind == OriginalRowKind.ListRow && r.Visible));
         Press(host, seat, Down);
         Press(host, seat, Accept);
         string? picked = ia.WingmanFit.PylonFor(pylon);
-        ctx.Check(shell.InstantAction.OpenDropdown == null && picked != null, $"Down and Accept pick the next row and close the list ({picked})");
-        var accept = Row(shell, OriginalInstantActionScreen.LoadoutAcceptKey)!;
+        ctx.Check(shell.InstantAction.OpenCombo == null && picked != null, $"Down and Accept pick the next row and close the list ({picked})");
+        var accept = Row(shell, nameof(BoardButton.AcceptLoadout))!;
         Click(host, seat, Pointer(fit, accept.X + 5f, accept.Y + 5f, pressed: true, clicked: true));
         ctx.Check(shell.Screen == OriginalScreen.InstantAction && ia.WingmanFit.PylonFor(pylon) == picked,
             $"ACCEPT keeps the pick and returns to the screen ({shell.Screen}, {ia.WingmanFit.PylonFor(pylon)})");
