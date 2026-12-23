@@ -310,9 +310,14 @@ it over the graded side. On the Plains this joins every town of a world to one n
 
 `GeneratedTownRoads` picks the tracks and crossings that are the town road, where `fields.town_road` names its picture.
 It is the cheapest tree that joins the towns, a turn costing as much as 800 m of road and a crossing 1,600 m. It lays no
-way of its own, so towns no track joins stay apart. It fords the river as a dirt track. In a town's lot it is a street with no ditches, because the stores
+way of its own, so towns no track joins stay apart. In a town's lot it is a street with no ditches, because the stores
 stand 6 m from its middle. Where it meets a track or bends, its gravel junction covers the ditches. What keeps off a
 track keeps as far off this road's edge, so a fence stands 8.5 m from its middle and a street lamp by the gravel.
+
+Where the town road crosses the river it runs on a timber trestle (`GeneratedTrestles`), 230 to 330 m long on the Plains.
+Its deck lies 4 m over the water in whole 18 m bays and ramps down to the bank at each end, one metre in twelve. The
+road's picture ends where the deck meets the ground. Each bay is a model with its own wreck, so bombs open a gap a bay
+long. The other tracks ford the river.
 
 Every building in a town has a street at its door. The stores and the elevators stand on the town's two tracks. A side
 street runs along each row of houses behind them, to the cross street or round the last store to the main street. The
@@ -601,6 +606,9 @@ at its own distance.
   its water gaps at that height over the floor, below the crests (`GeneratedSites.ValleyPaths`). A waypoint patrol's
   legs then keep to those lanes. A built viaduct and each tunnel portal are landmarks with a circuit joined to the nearest
   valley lane, and their works a site a strike names. The zeppelins keep the tile lanes and fly level over the ridges.
+- A river outside a valley world. Its course is one more lane (`gen_river`), from a square of four tile cells round the
+  road trestle or the map's middle, and a landmark, so a patrol flies down it. A road trestle is a landmark with a circuit
+  500 m round it, and its three or four bays over the water are a site a strike names (`GeneratedSites.RiverPath`).
 - A sortie's own loop. A generated catalogue carries a loop builder (`SiteCatalogue.Loop`), and
   `MissionGenerator.WithLoop` builds a ring named `gen_loop` round a strike's, ground defence's, patrol's or escort's
   centre with a landmark circuit's rules, linked to the lane point within 3 km whose link flies lowest. A loop that
@@ -710,8 +718,8 @@ earthworks take the most, models and mission sites the fewest.
   models.
 - **Cover.** Wheat cards on a texture-space lattice that turns with the field's rows, thinned card by card over 40
   to 120 m.
-- **Missions.** Elevators are landmarks, and towns and pirate bases are sites. Amarillo's port trades grain,
-  cattle and helium.
+- **Missions.** Elevators, the river and its road trestle are landmarks. Towns, pirate bases and the trestle's bays are
+  sites. Amarillo's port trades grain, cattle and helium.
 
 ### The ridge-and-valley, the second worked example
 

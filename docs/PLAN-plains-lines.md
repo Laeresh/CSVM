@@ -121,11 +121,11 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ Level crossings: every section track crosses the rail
 12. ☑ The town road: one wider graded road joining the grain towns
 13. ☑ Ways through the breaks, and fords
-14. ☐ The timber trestle bridge
+14. ☑ The timber trestle bridge
 
 ### Wave C, use and close
 
-21. ☐ The bridge as a landmark and strike site, and a river patrol
+21. ☑ The bridge as a landmark and strike site, and a river patrol
 22. ☐ Steam Deck cost, the look round, the guide, close
 
 ## Dependency and parallelism notes
@@ -398,9 +398,9 @@ fill's side runs on to the descent.
 every settlement. Montages of seeds 5, 7 and 15.
 
 **Left open.** A ford is as deep as the river's bed, 1.6 m, against the 0.6 m asked for below. The bed is flat at that depth
-and must keep its level, and nothing drives there. The town road drops from gravel to ruts at the bed until B14 bridges
-it. The deepest breaks (80 m) take a cut or fill of up to 40 m. Three side tracks on seeds 15 and 21 stop short of a
-descent, where the wall itself is too steep. The author's word on the look is owed.
+and must keep its level, and nothing drives there. The town road crosses on B14's trestle. The deepest breaks (80 m) take a
+cut or fill of up to 40 m. Three side tracks on seeds 15 and 21 stop short of a descent, where the wall itself is too
+steep. The author's word on the look is owed.
 
 **Original approach (kept for reference).**
 
@@ -427,7 +427,21 @@ than 0.6 m. A montage of a descent on seeds 7 and 15, whose breaks are 80 m deep
   and `rail_ease` are the sizes that work.
 - The river's bed must keep its level where a road crosses. Grade the road to the bed, never the bed to the road.
 
-## B14 ☐ The timber trestle bridge
+## B14 ☑ The timber trestle bridge
+
+**Landed.** `GeneratedTrestles` stands a timber trestle at each ford that is all town road: a level deck 4 m over the water and
+a ramp down to the ground at each end, 230 to 330 m long. It is made of two models, a bay and a ramp section, each
+with a far stand-in and a wreck, 40 hit points in the timber class. The ground is cut at the feet, and no road picture runs under
+the deck. The river's bank picture closes to whole sand at the bed, which had shown a hard edge.
+
+**Verified.** `GeneratedTrestlesTests` and `SetPieceKitTests`: the town road never lies in the river off a deck. Eleven of the
+worlds 1 to 24 have a trestle. A plane flown into the deck crashes and takes one bay with it, which leaves a clean gap.
+Montages of worlds 6, 14 and 15 in Enhanced and 14 in Original.
+
+**Left open.** The author's word on the look. The Deck's cost (C22). A bay's destruction in co-op takes the
+generated buildings' path and has no test of its own.
+
+**Original approach (kept for reference).**
 
 **Goal.** The town road crosses the river on a long, low timber trestle a plane can be seen against and
 bombs can break.
@@ -452,7 +466,22 @@ deck crashes. The author judges the model.
 
 # Wave C, use and close
 
-## C21 ☐ The bridge as a landmark and strike site, and a river patrol
+## C21 ☑ The bridge as a landmark and strike site, and a river patrol
+
+**Landed.** `GeneratedSites` names the trestle as a landmark with a circuit 500 m round it, and its three or four bays over the
+water as a strike's site. The river's stretch round the trestle, or round the map's middle, is one more lane after every
+other and a landmark, so a patrol draws it as it draws an elevator's circuit. `valley_clearance` stays 0. The
+target reads "Bridge" in flight.
+
+**Verified.** `GeneratedSettlementSitesTests` on worlds with a trestle, with a river alone and with neither. In the game on
+world 1, strike seed 4 takes three bays and four flak batteries as its site, and the bays' loss meets the job's primary and
+releases the reserve. Patrol seed 20 flies the river's lane.
+
+**Left open.** Two more landmarks and one more kind of strike site move the draw on worlds with breaks, so a patrol or a strike already on
+a saved Amarillo board can name another place there. Worlds without breaks keep theirs. About half the patrols fly waypoints
+drawn over all lanes, as before, so those do not follow the river.
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract can name the bridge as its target, and a patrol can fly down the river.
 

@@ -474,7 +474,8 @@ internal sealed class Site
                 : key == TrainSite && Running() != null
                 ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, Lines.Text("career_flight.locomotive"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
                 : dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump")
+                    : t.Prefab.Contains("trestle", StringComparison.Ordinal) ? Lines.Text("career_flight.bridge") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockHook is { } hook
                     ? new SiteSide(AimAssist.PlayerTeam, _director.GangClass is { } gang ? Lines.Format("career_flight.docking_hook", gang.Title) : messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
                     : key == BoardingSite && Dock is { } point
