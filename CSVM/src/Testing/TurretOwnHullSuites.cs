@@ -107,7 +107,8 @@ internal static class TurretOwnHullSuites
                     if (built != null)
                         bench.Runtime.Adopt(built);
                     return built;
-                }));
+                }
+                ));
             }
 
             float shippedDamage = 0f, classDamage = 0f;
