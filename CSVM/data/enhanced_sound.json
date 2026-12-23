@@ -3,8 +3,8 @@
 
   "enginePitchIdle": 0.5,
   "enginePitchFull": 1.15,
-  "engineGainIdle": 0.45,
-  "engineGainFull": 1.0,
+  "engineGainIdle": 0.34,
+  "engineGainFull": 0.75,
   "bulletHitGain": 1.8,
   "canopyHitGain": 1.6,
   "hitConfirmSound": "bullet_hit_sg",
