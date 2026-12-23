@@ -1563,7 +1563,7 @@ internal static class CareerSuites
         "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): Kyritz, the class the seed picks (HullChoice) on "
         + "IA1's multiplayer1zep record, is shown and flies its IAZep route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
-        + "once a gang plane is within its cannon_fire_range, and runs its guns out without firing at a plane. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
+        + "once a gang plane is within its cannon_fire_range, and runs its guns out without firing at a plane. The hull is marked for the captain by its class's title. Every cannon "
         + "down meets the secondary and the sortie flies on; its whole escort down holds its colours while its engines run (#433); every "
         + "engine dead then strikes its colours (B13): the hull slows to its drift along its route, its broadside disengaged and its guns off, every "
         + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight on seed 32 "
@@ -7408,7 +7408,9 @@ internal static class CareerSuites
         FlyLive(session, 1f);
         ctx.Check(hulls.EnginesDead(def.Node) && hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("BOARD UNDER"),
             $"every engine dead strikes the target's colours and the sortie flies on ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending}): {HudLines(captain)}");
-        FlyLive(session, 20f);
+
+        // With every engine dead a hull keeps a fifth of its class's acceleration to slow with.
+        FlyLive(session, (def.MaxSpeed - career.Tunes.HullDriftSpeed) / (0.2f * def.MaxAccel));
         var struck = hulls.HullPositionAt(index)!.Value;
         FlyLive(session, 1f);
         float drifted = hulls.HullPositionAt(index)!.Value.DistanceTo(struck);
@@ -7603,8 +7605,8 @@ internal static class CareerSuites
             $"the boarding approach is {docking}'s {ours.Anim} row on {ours.Node}: {row?.Shape} apex {row?.Apex} base {row?.BaseCentre} radius {row?.Radius:0.#} angle {Mathf.RadToDeg(row?.AngleRad ?? 0f):0} deg speed {row?.MinSpeedMps:0.#}..{row?.MaxSpeedMps:0.#} m/s, {offset} over the hook point");
     }
 
-    // #433: the prize marked for the captain before it strikes, an objective on the enemy team, labelled as the campaign labels it.
-    // A prize with no engine that can die carries no action.
+    // The prize marked for the captain before it strikes, an objective on the enemy team. A class hull carries its class's
+    // title, the cargo hull and a world's own hull the campaign's label. A prize with no engine that can die carries no action.
     private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label, bool engineGoal = true)
     {
         var feed = new List<AimCandidate>();
@@ -7612,10 +7614,11 @@ internal static class CareerSuites
         var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite s && s.Node == node);
         var messages = ctx.Data.Messages;
         string? action = engineGoal ? messages.Get("MSG_OBJ_DISABLEENG") : null;
+        string name = node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title : messages.Get(label);
         ctx.Check(mark.Source is ObjectiveSite { Objective: true, Side: { } side } site && mark.Live && mark.Team == InstantActionRuntime.EnemyTeam
-                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == action
+                && side.Name == name && site.CategoryFor(captain.Team) == action
                 && site.Position.DistanceTo(hull.GlobalPosition) < 150f,
-            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{action}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+            $"the prize {node} is marked for the captain as '{name}' / '{action}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
     }
 
     // Every escort crashed, the reserve too as it takes off when the first wave falls. Answers the planes downed.
