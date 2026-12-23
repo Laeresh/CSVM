@@ -235,6 +235,9 @@ set of inputs, and a profile may lay either or both:
 - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a
   whole track, 10 m across and 64 m along a repeat, its middle on the line, its paint within 3.5 m of it;
   `plains_ground.py` draws the one there is. `fields.track_junction` is a crossing 24 m each way, centred on it.
+- **Town road.** `fields.town_road` names the picture of the road between a survey grid's towns, empty for none. It is
+  16 m across and 64 m along a repeat, its paint within 7 m of the line. Two more pictures share its stem: `_street`, the
+  road with no ditches, its paint within 4.4 m, and `_junction`, a crossing 32 m each way.
 - **Fences.** `settlements.fences` and `farms.fences` stand one at each farmstead of that layout.
 - **Trees.** `trees.farm_belt_share`, `yard_trees_*` and `dead_*` count for every farmstead of either layout.
 - **Fringe.** `farms.fringe` and `fringe_texture` edge a valley field and a camp's dirt. A survey field draws none.
@@ -296,6 +299,16 @@ open where the rail is not the only thing in the way (rock, breaks, the grid's e
 than `fields.track_slope`, and where no legal crossing lies within 400 m along the rail. These roads are in
 `Grid.Roads`, a plain list the mesh, the map, the cover, the trees, the fences, the lamps and the telegraph poles all
 read, beside the tracks. `width` is the paint's 7 m, so the ribbon shows the whole track.
+
+`GeneratedTownRoads` picks the tracks and crossings that are the town road, where `fields.town_road` names its picture.
+It is the cheapest tree that joins the towns, a turn costing as much as 800 m of road and a crossing 1,600 m. It lays no
+way of its own, so towns no track joins stay apart. In a town's lot it is a street with no ditches, because the stores
+stand 6 m from its middle. Where it meets a track or bends, its gravel junction covers the ditches. What keeps off a
+track keeps as far off this road's edge, so a fence stands 8.5 m from its middle and a street lamp by the gravel.
+
+Every building in a town has a street at its door. The stores and the elevators stand on the town's two tracks. A side
+street runs along each row of houses behind them, to the cross street or round the last store to the main street. The
+streets are gravel in a town the town road reaches, and dirt in one it does not.
 
 ### Coal towns
 

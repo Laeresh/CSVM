@@ -190,7 +190,7 @@ public static class GeneratedMap
         string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => FormattableString.Invariant($"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}")));
         // So do the plots and roads Lay paints, so a changed field or road plan draws anew.
         string plots = string.Join(";", grid.Farms.SelectMany(f => f.Plots).Select(p => $"{p.Crop}:{string.Join(",", p.Corners.Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}")))}"))
-            + string.Join(";", grid.Roads.SelectMany(r => r.Line).Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}")));
+            + string.Join(";", grid.Roads.SelectMany(r => r.Line).Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}"))) + string.Join(";", grid.TownRoad.Order());
         string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + plots + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
         if (File.Exists(file))
         {
@@ -297,7 +297,8 @@ public static class GeneratedMap
     }
 
     /// <summary>Metres from a world point to the nearest track the world draws there. That is a survey track along a side
-    /// of the point's quad, a road joining two on it, or a lane plot's centreline. Infinity where none is.</summary>
+    /// of the point's quad, a road joining two on it, or a lane plot's centreline. The town road is measured from where
+    /// a track in its middle would end. Infinity where none is.</summary>
     internal static float RoadDistance(GeneratedWorld.Grid grid, float x, float z)
     {
         ArgumentNullException.ThrowIfNull(grid);
@@ -309,13 +310,13 @@ public static class GeneratedMap
             if (grid.TrackAt(qx, qz, dx, dz))
             {
                 float d = dx > 0 ? x0 + GeneratedWorld.MeshMetres - x : dx < 0 ? x - x0 : dz > 0 ? z0 + GeneratedWorld.MeshMetres - z : z - z0;
-                best = Math.Min(best, d);
+                best = Math.Min(best, Math.Max(0f, d + GeneratedWorld.TrackHalf - grid.TrackHalfAt(qx, qz, dx, dz)));
             }
         }
 
         if (grid.RoadsOn(qx, qz).Length > 0)
         {
-            best = Math.Min(best, grid.Roads.Min(r => GeneratedRoads.Distance(r.Line, new Vector2(x, z))));
+            best = Math.Min(best, grid.Roads.Min(r => Math.Max(0f, GeneratedRoads.Distance(r.Line, new Vector2(x, z)) + GeneratedWorld.TrackHalf - r.Half.Max())));
         }
 
         return grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Lane } lane ? Math.Min(best, MathF.Abs(lane.Centre(new Vector2(x, z)))) : best;

@@ -1135,8 +1135,9 @@ public class GeneratedWorldTests
 
     /// <summary>A Plains survey track and its junctions draw their pictures at their own scale on every piece they cover. A
     /// track's v moves one picture per <see cref="GeneratedWorld.TrackMetresAcross"/> metres across, a junction's u and v one per
-    /// <see cref="GeneratedWorld.JunctionMetres"/>, each inside its picture. A clamped corner would squeeze one. Release tier:
-    /// it builds a world of its own.</summary>
+    /// <see cref="GeneratedWorld.JunctionMetres"/>, each inside its picture. The town road's pictures keep their own metres. A
+    /// clamped corner would squeeze one. Only a town street's rounded end does, where the ribbon narrows. Release tier: it builds
+    /// a world of its own.</summary>
     [Fact]
     [Trait("Tier", "Release")]
     public void APlainsTrackKeepsItsPicturesScale()
@@ -1144,8 +1145,17 @@ public class GeneratedWorldTests
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         var gz = HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, plains);
-        int track = gz.Materials.FindIndex(m => m.TextureName == "dirt_track_edge.tif"), junction = gz.Materials.FindIndex(m => m.TextureName == "dirt_track_junction.tif");
-        int tracks = 0, junctions = 0;
+        // Each picture's metres, and whether it is a junction's.
+        var pictures = new[]
+        {
+            ("dirt_track_edge", GeneratedWorld.TrackMetresAcross, false), ("dirt_track_junction", GeneratedWorld.JunctionMetres, true),
+            ("gravel_road", GeneratedWorld.TownRoadMetresAcross, false), ("gravel_road_street", GeneratedWorld.TownRoadMetresAcross, false),
+            ("gravel_road_junction", GeneratedWorld.TownJunctionMetres, true),
+        }.ToDictionary(n => gz.Materials.FindIndex(m => m.TextureName == n.Item1 + ".tif"), n => (Name: n.Item1, Metres: n.Item2, Junction: n.Item3));
+        var pieces = pictures.Values.ToDictionary(p => p.Name, _ => 0);
+        var ends = GeneratedWorld.Solve(plains, 1)!.Streets.SelectMany(s => GeneratedCrossings.Ribbon(s, s.Half.Max()))
+            .Where(p => Math.Min(p.HalfA, p.HalfB) < p.Half).Select(GeneratedFarms.Plot.Of).ToList();
+        int rounded = 0;
         // Triangles under a square metre (det is twice the area): a cut sliver's rate is all rounding.
         const float SquareMetre = 1f;
         foreach (var mesh in gz.Meshes)
@@ -1160,25 +1170,31 @@ public class GeneratedWorldTests
                     float d1 = axis(uv[1]) - axis(uv[0]), d2 = axis(uv[2]) - axis(uv[0]);
                     return new Vector2(((d1 * bz) - (d2 * az)) / det, ((d2 * ax) - (d1 * bx)) / det).Length();
                 }
-                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == track || o.MaterialIndex == junction) ?? Enumerable.Empty<GameZPolygonPass>())
+                foreach (var pass in p.OverlayPasses?.Where(o => pictures.ContainsKey(o.MaterialIndex)) ?? Enumerable.Empty<GameZPolygonPass>())
                 {
-                    bool isTrack = pass.MaterialIndex == track;
+                    var (name, metres, junction) = pictures[pass.MaterialIndex];
                     Assert.All(pass.UvCoords!, uv => Assert.InRange(uv.Y, 0f, 1f));
                     if (MathF.Abs(det) < 2f * SquareMetre)
                     {
                         continue;
                     }
-                    (tracks, junctions) = isTrack ? (tracks + 1, junctions) : (tracks, junctions + 1);
-                    float metres = isTrack ? GeneratedWorld.TrackMetresAcross : GeneratedWorld.JunctionMetres;
-                    foreach (var axis in isTrack ? new Func<Vector2, float>[] { q => q.Y } : new Func<Vector2, float>[] { q => q.X, q => q.Y })
+                    var middle = (w[0] + w[1] + w[2]) / 3f;
+                    if (!junction && ends.Exists(e => e.Depth(middle.X, middle.Z) > 0f))
                     {
-                        float pictures = Rate(axis, pass.UvCoords!) * metres;
-                        Assert.True(MathF.Abs(pictures - 1f) < 0.02f, $"a {(isTrack ? "track" : "junction")} piece at {w[0]} maps {pictures:F3} pictures per its width");
+                        rounded++;
+                        continue;
+                    }
+                    pieces[name]++;
+                    foreach (var axis in junction ? new Func<Vector2, float>[] { q => q.X, q => q.Y } : new Func<Vector2, float>[] { q => q.Y })
+                    {
+                        float across = Rate(axis, pass.UvCoords!) * metres;
+                        Assert.True(MathF.Abs(across - 1f) < 0.02f, $"a {name} piece at {w[0]} maps {across:F3} pictures per its width");
                     }
                 }
             }
         }
-        Assert.True(tracks > 100 && junctions > 10, $"{tracks} track and {junctions} junction pieces");
+        Assert.All(pieces, p => Assert.True(p.Value > 10, $"{p.Value} {p.Key} pieces"));
+        Assert.InRange(rounded, 1, pieces["gravel_road_street"]);
     }
 
     // The share, by length, of one ground's outline lying along a 64 m quad line of C3's grid. Its `textures` are the

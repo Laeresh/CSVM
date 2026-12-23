@@ -28,7 +28,7 @@ public static class GeneratedSettlements
 
     // TUNE. A street lamp's metres off the main street's middle, past the track's paint and short of the stores' fronts.
     // The metres a lamp keeps clear of a model's reach, of a track's middle, the rail's, and a runway or a strip's approach.
-    private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4.5f, LampRailKeep = 8f, LampRunwayKeep = 60f;
+    private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4f, LampRailKeep = 8f, LampRunwayKeep = 60f;
 
     // Remake-only rule: a generated camp has no original counterpart. A camp lamp's metres past its building's reach.
     private const float CampLampOff = 3f;
@@ -267,12 +267,13 @@ public static class GeneratedSettlements
         return lights;
     }
 
-    // Whether a track or a road joining two passes within metres of a world point.
+    // Whether a track or a road joining two passes within metres of a world point. The town road counts as nearer by the
+    // metres its paint reaches past a track's. So what keeps off a track keeps as far off its edge.
     internal static bool TrackNear(GeneratedWorld.Grid g, Vector2 p, float metres)
     {
-        foreach (var (a, b) in TracksAbout(g, p, metres))
+        foreach (var (a, b, wide) in TracksAbout(g, p, metres))
         {
-            if (Distance(p, a, b) < metres)
+            if (Distance(p, a, b) < metres + wide)
                 return true;
         }
         return false;
@@ -282,16 +283,16 @@ public static class GeneratedSettlements
     // only those are measured. Same tracks, same sums, so the same answer.
     internal static Func<Vector2, float, bool> TrackNearCached(GeneratedWorld.Grid g)
     {
-        var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B)>>();
+        var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B, float Wide)>>();
         return (p, metres) =>
         {
             var (qx, qz) = GeneratedMap.QuadOf(g, p.X, p.Y);
             var key = (qx, qz, WindowOf(metres));
             if (!windows.TryGetValue(key, out var tracks))
                 windows[key] = tracks = TracksAbout(g, p, metres).ToList();
-            foreach (var (a, b) in tracks)
+            foreach (var (a, b, wide) in tracks)
             {
-                if (Distance(p, a, b) < metres)
+                if (Distance(p, a, b) < metres + wide)
                     return true;
             }
             return false;
@@ -299,10 +300,10 @@ public static class GeneratedSettlements
     }
 
     // The quads either side of a point's own that a track within metres of it may lie on.
-    private static int WindowOf(float metres) => (int)MathF.Ceiling(metres / Q) + 1;
+    private static int WindowOf(float metres) => (int)MathF.Ceiling((metres + GeneratedWorld.TownRoadHalf - GeneratedWorld.TrackHalf) / Q) + 1;
 
-    // Each tracked quad side and road segment in the window of quads about a point's.
-    private static IEnumerable<(Vector2 A, Vector2 B)> TracksAbout(GeneratedWorld.Grid g, Vector2 p, float metres)
+    // Each tracked quad side and road segment in the window of quads about a point's, and the metres it reaches past a track's.
+    private static IEnumerable<(Vector2 A, Vector2 B, float Wide)> TracksAbout(GeneratedWorld.Grid g, Vector2 p, float metres)
     {
         var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
         var (cx, cz) = GeneratedMap.QuadOf(g, p.X, p.Y);
@@ -313,9 +314,9 @@ public static class GeneratedSettlements
             {
                 // The high-x and high-z sides only, so each side is read once.
                 if (g.TrackAt(qx, qz, 1, 0))
-                    yield return (low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q));
+                    yield return (low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q), g.TrackHalfAt(qx, qz, 1, 0) - GeneratedWorld.TrackHalf);
                 if (g.TrackAt(qx, qz, 0, 1))
-                    yield return (low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q));
+                    yield return (low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q), g.TrackHalfAt(qx, qz, 0, 1) - GeneratedWorld.TrackHalf);
             }
         }
         var window = new Rect2(low + (new Vector2(cx - reach, cz - reach) * Q), new Vector2(1f, 1f) * ((2 * reach) + 1) * Q);
@@ -324,7 +325,7 @@ public static class GeneratedSettlements
             for (int k = 0; k + 1 < road.Line.Length; k++)
             {
                 if (new Rect2(road.Line[k], Vector2.Zero).Expand(road.Line[k + 1]).Grow(1f).Intersects(window))
-                    yield return (road.Line[k], road.Line[k + 1]);
+                    yield return (road.Line[k], road.Line[k + 1], road.Half[k] - GeneratedWorld.TrackHalf);
             }
         }
     }

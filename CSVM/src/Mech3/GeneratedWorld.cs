@@ -60,6 +60,15 @@ public static class GeneratedWorld
     // The worn junction picture's metres each way, centred on the crossing (junction() in plains_ground.py).
     internal const float JunctionMetres = 24f;
 
+    // The town road's pictures (gravel_road() and gravel_junction() in plains_ground.py): metres across, and each way.
+    internal const float TownRoadMetresAcross = 16f, TownJunctionMetres = 32f;
+
+    // Metres from its line each paint reaches: a track's, the town road's past its ditches, and a town street's, which has none.
+    internal const float TrackHalf = 3.5f, TownRoadHalf = 7f, TownStreetHalf = 4.4f;
+
+    // The stems the town road's street and junction pictures add to its own.
+    internal const string StreetSuffix = "_street", JunctionSuffix = "_junction";
+
     // Metres a cut piece's corner may lie past its cut line by float rounding and still count as on it.
     internal const float CutSlack = 0.01f;
 
@@ -152,6 +161,14 @@ public static class GeneratedWorld
         Water,
         Paved,
         Beach,
+    }
+
+    // The town road along a tracked quad side: none, the road between its ditches, or a town's street.
+    internal enum TownWay : byte
+    {
+        None,
+        Road,
+        Street,
     }
 
     // A survey grid field's kind (BiomeProfile.FieldTune), drawn over sand in the profile's field ground of its name.
@@ -381,6 +398,16 @@ public static class GeneratedWorld
                 TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
+            if (terrain.TownRoad.Count > 0)
+            {
+                string road = profile.Fields.TownRoad;
+                palette = palette with
+                {
+                    TownRoad = AddMaterial(gamez, road, sand),
+                    TownStreet = AddMaterial(gamez, road + StreetSuffix, sand),
+                    TownJunction = AddMaterial(gamez, road + JunctionSuffix, sand),
+                };
+            }
         }
         if (terrain.CoalTowns.Count > 0 && profile.Waste is { } waste)
         {
@@ -1116,7 +1143,8 @@ public static class GeneratedWorld
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Corn?.Texture, g.Hay?.Texture, g.Yard?.Texture,
-            g.Yard?.Edge, g.Waste?.Texture, g.Waste?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
+            g.Yard?.Edge, g.Waste?.Texture, g.Waste?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Fields.TownRoad,
+            profile.Fields.TownRoad.Length > 0 ? profile.Fields.TownRoad + StreetSuffix : "", profile.Fields.TownRoad.Length > 0 ? profile.Fields.TownRoad + JunctionSuffix : "", profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
             profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Roads.Texture,
             profile.Camps.DirtTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
@@ -1447,9 +1475,10 @@ public static class GeneratedWorld
                 {
                     // Cut where each tracked side's picture ends, and where a junction's picture ends beside its two sides. The cut
                     // keeps a map of its own, since a corner's metres from a side are this quad's.
-                    var cuts = tracked.Select(s => (Side: s, Reach: TrackMetresAcross / 2f))
-                        .Concat(tracked.Where(s => Junctions(t, qx, qz).Any(j => s == (j.Sx ? 1 : -1, 0) || s == (0, j.Sz ? 1 : -1))).Select(s => (Side: s, Reach: JunctionMetres / 2f)))
-                        .ToArray();
+                    var cuts = tracked.Select(s => (Side: s, Reach: (t.TownRoadAt(qx, qz, s.Dx, s.Dz) != TownWay.None ? TownRoadMetresAcross : TrackMetresAcross) / 2f))
+                        .Concat(Junctions(t, qx, qz).SelectMany(j => new (int Dx, int Dz)[] { (j.Sx ? 1 : -1, 0), (0, j.Sz ? 1 : -1) }
+                            .Select(s => (Side: s, Reach: (t.TownCorner(qx, qz, j.Sx, j.Sz) ? TownJunctionMetres : JunctionMetres) / 2f))))
+                        .Distinct().ToArray();
                     var from = new Dictionary<int, float[]>();
                     pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).ToArray(), from,
                         c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz)).ToArray())
@@ -2368,25 +2397,25 @@ public static class GeneratedWorld
     private static IEnumerable<(bool Sx, bool Sz)> Junctions(Grid t, int qx, int qz) =>
         new[] { (false, false), (true, false), (false, true), (true, true) }.Where(j => t.TrackAt(qx, qz, j.Item1 ? 1 : -1, 0) && t.TrackAt(qx, qz, 0, j.Item2 ? 1 : -1));
 
-    // A dirt track along side (dx, dz), its picture's middle on the side's line. Its v rises with x or z, so the quads either side
-    // continue one picture across the line rather than mirror it. A piece past its half width (the quad is cut there) takes none.
-    private static void AddTrack(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, int dx, int dz)
+    // A track or the town road along side (dx, dz), its picture's middle on the side's line. Its v rises with x or z, so the quads
+    // either side continue one picture across the line rather than mirror it. A piece past its half width (the quad is cut there) takes none.
+    private static void AddTrack(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, float span, int dx, int dz)
     {
         var from = poly.VertexIndices.Select(c => FromSide(mesh.Vertices[c], origin, dx, dz)).ToList();
-        if (from.Min() >= (TrackMetresAcross / 2f) - CutSlack)
+        if (from.Min() >= (span / 2f) - CutSlack)
         {
             return;
         }
         float sign = dx + dz > 0 ? -1f : 1f;
-        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k], TrackMetresAcross))).ToList();
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k], span))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
-    // A lane's track picture, along it and across its centreline.
-    private static void AddLane(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot lane, int material)
+    // A lane's track picture, along it and across its centreline, `span` metres wide.
+    private static void AddLane(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot lane, int material, float span = TrackMetresAcross)
     {
         var uv = poly.VertexIndices.Select(c => lane.Lane(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z)))
-            .Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, TrackMetresAcross))).ToList();
+            .Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, span))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
@@ -2424,8 +2453,8 @@ public static class GeneratedWorld
     }
 
     // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
-    // Next comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own. Last come the
-    // roads that carry the tracks over the rail, in the tracks' picture.
+    // Next comes the town road, over the tracks it meets. A worn junction follows at each corner where two tracked sides meet,
+    // the town road's own where it runs through. A T needs no rule of its own. Last come the roads that carry either over the rail.
     private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
     {
         if (!t.Fielded)
@@ -2443,11 +2472,11 @@ public static class GeneratedWorld
                 AddStrip(poly, mesh, origin, palette.BeachEdge, dx, dz);
             }
         }
-        foreach (var (dx, dz) in Sides)
+        foreach (var (way, material, span) in new[] { (TownWay.None, palette.TrackEdge, TrackMetresAcross), (TownWay.Road, palette.TownRoad, TownRoadMetresAcross), (TownWay.Street, palette.TownStreet, TownRoadMetresAcross) })
         {
-            if (t.TrackAt(qx, qz, dx, dz))
+            foreach (var (dx, dz) in Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz) && t.TownRoadAt(qx, qz, s.Dx, s.Dz) == way))
             {
-                AddTrack(poly, mesh, origin, palette.TrackEdge, dx, dz);
+                AddTrack(poly, mesh, origin, material, span, dx, dz);
             }
         }
         // The junction's picture is centred on the corner, in world x and z, so the quads round it continue it unmirrored. Only
@@ -2455,18 +2484,26 @@ public static class GeneratedWorld
         foreach (var (sx, sz) in Junctions(t, qx, qz))
         {
             var corner = new Vector2(origin.X + (sx ? MeshMetres : 0f), origin.Z + (sz ? MeshMetres : 0f));
-            if (poly.VertexIndices.Any(c => MathF.Max(MathF.Abs(mesh.Vertices[c].X - corner.X), MathF.Abs(mesh.Vertices[c].Z - corner.Y)) > (JunctionMetres / 2f) + CutSlack))
+            var (picture, span) = t.TownCorner(qx, qz, sx, sz) ? (palette.TownJunction, TownJunctionMetres) : (palette.TrackJunction, JunctionMetres);
+            if (poly.VertexIndices.Any(c => MathF.Max(MathF.Abs(mesh.Vertices[c].X - corner.X), MathF.Abs(mesh.Vertices[c].Z - corner.Y)) > (span / 2f) + CutSlack))
             {
                 continue;
             }
             var uv = poly.VertexIndices.Select(c => new Vector2(
-                TrackV(mesh.Vertices[c].X - corner.X, JunctionMetres), TrackV(mesh.Vertices[c].Z - corner.Y, JunctionMetres))).ToList();
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
+                TrackV(mesh.Vertices[c].X - corner.X, span), TrackV(mesh.Vertices[c].Z - corner.Y, span))).ToList();
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = picture, UvCoords = uv });
         }
         var middle = poly.VertexIndices.Aggregate(Vector3.Zero, (s, c) => s + mesh.Vertices[c]) / poly.VertexIndices.Count;
         foreach (var road in t.RoadsOn(qx, qz).Where(r => r.Holds(middle.X, middle.Z)))
         {
-            AddLane(poly, mesh, road, palette.TrackEdge);
+            // Its half width tells whose picture it takes.
+            var (material, span) = road.Road!.Half switch
+            {
+                TownRoadHalf => (palette.TownRoad, TownRoadMetresAcross),
+                TownStreetHalf => (palette.TownStreet, TownRoadMetresAcross),
+                _ => (palette.TrackEdge, TrackMetresAcross),
+            };
+            AddLane(poly, mesh, road, material, span);
         }
     }
 
@@ -2763,6 +2800,13 @@ public static class GeneratedWorld
 
         public int TrackJunction { get; init; }
 
+        /// <summary>The town road's pictures, on a world where it runs.</summary>
+        public int TownRoad { get; init; }
+
+        public int TownStreet { get; init; }
+
+        public int TownJunction { get; init; }
+
         /// <summary>A line's bed and its fade onto the bank (<see cref="GeneratedLines.AddBed"/>), -1 on a world with no lines.</summary>
         public int Bed { get; init; } = -1;
 
@@ -2853,6 +2897,9 @@ public static class GeneratedWorld
         // Each quad's Field, 0x80 set where its rows turn; each quad side's track (TrackSide); null on a seed with no grid.
         private byte[]? _fields;
         private bool[]? _tracks;
+
+        // The town road's way along each side _tracks holds, null where none runs.
+        private TownWay[]? _town;
 
         // The field each lot quad cleared, which runs back in up to the settlement's margin.
         private byte[]? _lotFields;
@@ -3158,7 +3205,13 @@ public static class GeneratedWorld
             {
                 // After the settlements, which so stand where they would with no road, and the portals, whose cuttings no road climbs.
                 Roads = GeneratedCrossings.Lay(this);
-                _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, 0.5f * _profile.Roads.Width)).Select(GeneratedFarms.Plot.Of));
+                if (_profile.Fields.TownRoad.Length > 0)
+                {
+                    Roads = LayTownRoad(Roads);
+                }
+                Streets = GeneratedTownRoads.Streets(this);
+                Roads = Roads.Concat(Streets).ToList();
+                _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())).Select(GeneratedFarms.Plot.Of));
                 if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
                 {
                     EnterSurvey();
@@ -3240,8 +3293,15 @@ public static class GeneratedWorld
         /// <inheritdoc cref="SurveyX"/>
         public IReadOnlyList<(int Edge, int Level)> SurveyZ { get; private set; } = Array.Empty<(int, int)>();
 
-        /// <summary>The roads that carry the survey's tracks over the rail (<see cref="GeneratedCrossings"/>), drawn in the tracks'
-        /// own picture; empty where none run.</summary>
+        /// <summary>The tracks that are the town road (<see cref="GeneratedTownRoads"/>), each a quad side by its low corner and
+        /// whether it runs along z. Empty where none runs.</summary>
+        public IReadOnlyCollection<(int Ex, int Ez, bool AlongZ)> TownRoad { get; private set; } = Array.Empty<(int, int, bool)>();
+
+        /// <summary>The towns' own streets among <see cref="Roads"/> (<see cref="GeneratedTownRoads.Streets"/>).</summary>
+        public IReadOnlyList<GeneratedRoads.Road> Streets { get; } = Array.Empty<GeneratedRoads.Road>();
+
+        /// <summary>The roads that carry the survey's tracks over the rail (<see cref="GeneratedCrossings"/>), and the towns'
+        /// streets. Each draws in the picture of its half width: a track's, or the town road's or street's.</summary>
         public IReadOnlyList<GeneratedRoads.Road> Roads { get; } = Array.Empty<GeneratedRoads.Road>();
 
         /// <summary>Whether the seed lays the survey grid.</summary>
@@ -3907,6 +3967,42 @@ public static class GeneratedWorld
         /// neighbour (<paramref name="dx"/>, <paramref name="dz"/>), one of the four <see cref="Sides"/>.</summary>
         internal bool TrackAt(int qx, int qz, int dx, int dz) => TrackSide(qx, qz, dx, dz) is int k && _tracks![k];
 
+        /// <summary>The town road along a tracked quad side, as <see cref="TrackAt"/> names it.</summary>
+        internal TownWay TownRoadAt(int qx, int qz, int dx, int dz) => _town != null && TrackSide(qx, qz, dx, dz) is int k ? _town[k] : TownWay.None;
+
+        /// <summary>Metres either side of its line a tracked quad side's paint reaches.</summary>
+        internal float TrackHalfAt(int qx, int qz, int dx, int dz) =>
+            TownRoadAt(qx, qz, dx, dz) switch { TownWay.Road => TownRoadHalf, TownWay.Street => TownStreetHalf, _ => TrackHalf };
+
+        /// <summary>The outlines of the survey's tracks, a quad side each, and its roads, a straight each, to their paint's edges.</summary>
+        internal IEnumerable<Vector2[]> Ways()
+        {
+            var low = new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent);
+            for (int k = 0; _tracks != null && k < _tracks.Length; k++)
+            {
+                if (_tracks[k])
+                {
+                    var (qx, qz, alongZ) = (k / 2 % _quads, k / 2 / _quads, k % 2 == 0);
+                    var a = low + (new Vector2(qx + (alongZ ? 1 : 0), qz + (alongZ ? 0 : 1)) * MeshMetres);
+                    yield return GeneratedFarms.Segment(a, a + ((alongZ ? Vector2.Down : Vector2.Right) * MeshMetres), TrackHalfAt(qx, qz, alongZ ? 1 : 0, alongZ ? 0 : 1)).Corners;
+                }
+            }
+            foreach (var road in Roads)
+            {
+                for (int i = 0; i + 1 < road.Line.Length; i++)
+                {
+                    yield return GeneratedFarms.Segment(road.Line[i], road.Line[i + 1], road.Half[i]).Corners;
+                }
+            }
+        }
+
+        /// <summary>Whether the town road runs along any of the four quad sides that meet at a quad's corner.</summary>
+        internal bool TownCorner(int qx, int qz, bool highX, bool highZ)
+        {
+            var (x, z) = (qx + (highX ? 1 : 0), qz + (highZ ? 1 : 0));
+            return new[] { TownRoadAt(x - 1, z, 1, 0), TownRoadAt(x - 1, z - 1, 1, 0), TownRoadAt(x, z - 1, 0, 1), TownRoadAt(x - 1, z - 1, 0, 1) }.Any(w => w != TownWay.None);
+        }
+
         /// <summary>Whether a quad's side toward (<paramref name="dx"/>, <paramref name="dz"/>) lies on a survey line.</summary>
         internal bool SurveyLineAt(int qx, int qz, int dx, int dz)
         {
@@ -3965,8 +4061,8 @@ public static class GeneratedWorld
 
         /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
         /// tracked side's and road's strip and each junction's rounded inside corner. It is also the yards' gravel to its
-        /// outline and its overlay's half opaque reach. The track's paint is opaque out to
-        /// 3.5 m, so a strip stops <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
+        /// outline and its overlay's half opaque reach. A paint is opaque out to <see cref="TrackHalfAt"/>, so a strip stops
+        /// <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
         internal Vector3[] Bare(float reach, float lift)
         {
             var corners = new List<Vector3>();
@@ -3974,7 +4070,7 @@ public static class GeneratedWorld
             {
                 return corners.ToArray();
             }
-            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent, w = 3.5f - reach;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
             Vector3 At(float x, float z) => new(x, HeightAt(x, z) + lift, z);
             void Quad(float xa, float za, float xb, float zb)
             {
@@ -4019,7 +4115,7 @@ public static class GeneratedWorld
                         {
                             continue;
                         }
-                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f;
+                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f, w = TrackHalfAt(qx, qz, dx, dz) - reach;
                         if (dx != 0)
                         {
                             Quad(Math.Min(ex, ex - (dx * w)), lz, Math.Max(ex, ex - (dx * w)), hz);
@@ -4029,7 +4125,8 @@ public static class GeneratedWorld
                             Quad(lx, Math.Min(ez, ez - (dz * w)), hx, Math.Max(ez, ez - (dz * w)));
                         }
                     }
-                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py draws it.
+                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py
+                    // draws it. The town road's rounds on a 7 m arc about (11.4, 11.4).
                     foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
                     {
                         if (!TrackAt(qx, qz, sx, 0) || !TrackAt(qx, qz, 0, sz))
@@ -4037,24 +4134,25 @@ public static class GeneratedWorld
                             continue;
                         }
                         float cx = sx > 0 ? hx : lx, cz = sz > 0 ? hz : lz;
+                        var (about, round) = TownCorner(qx, qz, sx > 0, sz > 0) ? (11.4f, 7f) : (7.8f, 5f);
                         const int Steps = 6;
                         for (int k = 0; k < Steps; k++)
                         {
                             Vector3 Arc(int i)
                             {
-                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = 5f + reach;
-                                return At(cx - (sx * (7.8f + (r * MathF.Cos(a)))), cz - (sz * (7.8f + (r * MathF.Sin(a)))));
+                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = round + reach;
+                                return At(cx - (sx * (about + (r * MathF.Cos(a)))), cz - (sz * (about + (r * MathF.Sin(a)))));
                             }
                             corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
                         }
                     }
                 }
             }
-            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, w)))
+            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())))
             {
                 // In lengths short enough to lie on the ground.
                 int steps = (int)MathF.Ceiling(piece.A.DistanceTo(piece.B) / 8f);
-                float narrow = w / piece.HalfA;
+                float narrow = (piece.Half - reach) / piece.Half;
                 for (int k = 0; k < steps; k++)
                 {
                     float s = (float)k / steps, e = (k + 1f) / steps;
@@ -4554,17 +4652,34 @@ public static class GeneratedWorld
             }
         }
 
+        // Marks the tracks that are the town road, a town's own lot a street, and widens the roads that carry it over the rail.
+        private IReadOnlyList<GeneratedRoads.Road> LayTownRoad(IReadOnlyList<GeneratedRoads.Road> roads)
+        {
+            var (sides, over) = GeneratedTownRoads.Lay(this);
+            TownRoad = sides;
+            _town = new TownWay[_tracks!.Length];
+            var low = new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent);
+            var lots = Settlements.Where(s => s.IsTown).Select(s => s.Area).ToList();
+            foreach (var (ex, ez, alongZ) in sides)
+            {
+                var middle = low + (new Vector2(ex + (alongZ ? 0f : 0.5f), ez + (alongZ ? 0.5f : 0f)) * MeshMetres);
+                int k = (alongZ ? TrackSide(ex - 1, ez, 1, 0) : TrackSide(ex, ez - 1, 0, 1))!.Value;
+                _town[k] = lots.Exists(l => l.HasPoint(middle)) ? TownWay.Street : TownWay.Road;
+            }
+            return roads.Select((r, i) => over.Contains(i) ? r with { Half = r.Half.Select(_ => TownRoadHalf).ToArray() } : r).ToList();
+        }
+
         // The fields, a row's run of quads each, the tracks and the roads enter the taken ground. Their outline holds the
         // clearance a valley farm keeps off another field.
         private void EnterSurvey()
         {
-            const float Keep = 1f, TrackHalf = 3.5f;
+            const float Keep = 1f;
             float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
-            foreach (var (a, b) in Roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1))))
+            foreach (var (a, b, half) in Roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1), (p, q) => (p, q, r.Half.Max()))))
             {
                 // Run on past both ends, or a bend's outer side would lie between two boxes.
                 var on = (b - a).Normalized() * Keep;
-                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, TrackHalf + Keep));
+                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, half + Keep));
             }
             void Enter(Rect2 b, GeneratedFarms.Crop crop) => Taken.Survey.Add(GeneratedFarms.Plot.Of(
                 new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, crop, Colors.White, Vector2.Right));
@@ -4575,11 +4690,11 @@ public static class GeneratedWorld
                     float x = x0 + (qx * MeshMetres), z = z0 + (qz * MeshMetres);
                     if (TrackAt(qx, qz, 1, 0))
                     {
-                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalfAt(qx, qz, 1, 0) + Keep), GeneratedFarms.Crop.Lane);
                     }
                     if (TrackAt(qx, qz, 0, 1))
                     {
-                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalfAt(qx, qz, 0, 1) + Keep), GeneratedFarms.Crop.Lane);
                     }
                     var field = FieldAt(qx, qz);
                     if (field == Field.None || FieldAt(qx - 1, qz) == field)

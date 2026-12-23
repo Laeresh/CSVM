@@ -69,6 +69,8 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("[0.18, 0.30, 0.34]", "[0.18, 0.30]")));
         // A survey grid with no field grounds named.
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"seed_share\": 0, \"section_metres\"", "\"seed_share\": 1, \"section_metres\"")));
+        // A town road with no survey grid under it.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"town_road\": \"\"", "\"town_road\": \"gravel_road\"")));
         const string layouts = "[\"landlocked\", \"coast\"]";
         Assert.Equal(new[] { BiomeProfile.Landlocked, BiomeProfile.Coast }, BiomeProfile.Parse(json).Sea.Layouts);
         foreach (var bad in new[] { "[]", "[\"landlocked\", \"coastal\"]", "[\"coast\", \"coast\"]" })

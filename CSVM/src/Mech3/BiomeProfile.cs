@@ -224,6 +224,10 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
+        if (p.Fields.TownRoad.Length > 0 && p.Fields.SeedShare <= 0)
+        {
+            throw new JsonException("a biome profile's town road runs on the survey grid's tracks");
+        }
         if (p.Fields.TrackEdge.Length > 0 && p.Roads.Texture.Length > 0 && p.Fields.TrackEdge != p.Roads.Texture)
         {
             throw new JsonException("a biome profile's survey tracks and its roads draw one picture, named in either group or alike in both");
@@ -1297,6 +1301,10 @@ public sealed record BiomeProfile
         /// stems), empty where none.</summary>
         public required string TrackEdge { get; init; }
         public required string TrackJunction { get; init; }
+
+        /// <summary>The town road's picture (<see cref="GeneratedTownRoads"/>), its street's and its junction's under the same stem
+        /// and <c>_street</c> and <c>_junction</c>. Empty where no town road runs.</summary>
+        public required string TownRoad { get; init; }
     }
 
     /// <summary>Settlements on the survey grid (<see cref="GeneratedSettlements"/>): <see cref="FarmsPerSection"/> farmsteads a

@@ -119,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the roads
 
 11. ☑ Level crossings: every section track crosses the rail
-12. ☐ The town road: one wider graded road joining the grain towns
+12. ☑ The town road: one wider graded road joining the grain towns
 13. ☐ Ways through the breaks, and fords
 14. ☐ The timber trestle bridge
 
@@ -313,8 +313,7 @@ roads. Every other biome's worlds are byte-identical.
 
 **Left open.** The ballast is drawn unbroken over the road, so from about 10 m up the road stops at it on both
 sides. A gap stays where rock, breaks or the grid's edge also lie in it, where the ground is steeper than
-`fields.track_slope`, or where a siding fills the reach. A bush can stand on a road, as on a track, because the
-plants' mask is coarser than the paint. `Road.Pieces` draws a road's last sample at twice its width; only the
+`fields.track_slope`, or where a siding fills the reach. `Road.Pieces` draws a road's last sample at twice its width; only the
 crossings' ribbons are put right, since Appalachia's roads hold it.
 
 **Original approach (kept for reference).**
@@ -345,7 +344,24 @@ rail within 10 degrees of square, and no crossing lies on a siding, a span or a 
   ends at a step.
 - The telegraph poles stand along the rail. Keep one from standing in the road.
 
-## B12 ☐ The town road: one wider graded road joining the grain towns
+## B12 ☑ The town road: one wider graded road joining the grain towns
+
+**Landed.** `GeneratedTownRoads` picks the cheapest tree over the tracks and crossings that joins the towns, a turn and
+a crossing costing extra. `fields.town_road` names its picture: 9 m of gravel between grass ditches, 14 m in all. In a
+town the ditches stop, because the stores stand 6 m from the street's middle, and the lamps stay by the gravel. A gravel
+junction covers the ditches where the road bends or a track meets it. Every reader of a track's width reads the road's
+(`Grid.TrackHalfAt`). Under Rich, bushes keep off every track and road. Each town also has side streets, so that every
+building has a street at its door, and the gravel covers all its built-up streets.
+
+**Verified.** `GeneratedTownRoadsTests` on seeds 1 to 24: towns that tracks join are joined by the road, all of them on
+every world with no breaks, with no loop and no end away from a town. Every door in every town opens on a track or a
+street, no street touches a wall, and no lamp or tree stands in one. Pictures of worlds 3, 5, 6, 7, 16 and 23. Every
+other biome's worlds are byte-identical on seeds 1 to 6.
+
+**Left open.** Towns the breaks part stay apart until B13, and a town no track joins to another has no gravel. In Original
+graphics a bush can stand on a road, since the original stamps are never thinned. The author's word on the look is owed.
+
+**Original approach (kept for reference).**
 
 **Goal.** From a grain town a wider road leads along the section lines to the next, and it can be
 told from a farm track from the air.

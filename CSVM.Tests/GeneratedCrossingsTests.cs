@@ -31,12 +31,12 @@ public class GeneratedCrossingsTests
             int roads = 0;
             foreach (var (a, b) in Gaps(g))
             {
-                int runs = g.Roads.Count(r => Runs(r, a, b));
+                int runs = Crossings(g).Count(r => Runs(r, a, b));
                 Assert.True(runs == 1 || (runs == 0 && (Steep(g, a, b) || Blocked(g, a, b))), $"seed {g.Seed} lays {runs} roads from {a} to {b}");
                 roads += runs;
                 gaps++;
             }
-            Assert.Equal(g.Roads.Count, roads);
+            Assert.Equal(Crossings(g).Count(), roads);
             joined += roads;
         }
         Assert.True(gaps > 10 && joined > 0.8f * gaps, $"{joined} of {gaps} gaps joined");
@@ -51,7 +51,7 @@ public class GeneratedCrossingsTests
         foreach (var g in Worlds.Value)
         {
             var rail = g.Lines!.Rail!;
-            foreach (var road in g.Roads)
+            foreach (var road in Crossings(g))
             {
                 string at = $"seed {g.Seed} road from {road.Line[0]}";
                 Assert.True(GeneratedRoads.MinRadius(road.Line) > 24f, $"{at} turns on {GeneratedRoads.MinRadius(road.Line):0} m");
@@ -78,11 +78,13 @@ public class GeneratedCrossingsTests
     {
         foreach (var g in Worlds.Value)
         {
-            foreach (var road in g.Roads)
+            foreach (var road in Crossings(g))
             {
-                var ribbon = GeneratedCrossings.Ribbon(road, 3.5f).ToList();
-                Assert.Equal(3.5f, ribbon[0].SideA.Length(), 0.01f);
-                Assert.Equal(3.5f, ribbon[^1].SideB.Length(), 0.01f);
+                float half = road.Half[0];
+                Assert.Contains(half, new[] { GeneratedWorld.TrackHalf, GeneratedWorld.TownRoadHalf });
+                var ribbon = GeneratedCrossings.Ribbon(road, half).ToList();
+                Assert.Equal(half, ribbon[0].SideA.Length(), 0.01f);
+                Assert.Equal(half, ribbon[^1].SideB.Length(), 0.01f);
                 foreach (var (end, next, along) in new[] { (road.Line[0], road.Line[1], road.Along[0]), (road.Line[^1], road.Line[^2], road.Along[^1]) })
                 {
                     var (qx, qz) = GeneratedMap.QuadOf(g, end.X + 1f, end.Y + 1f);
@@ -106,7 +108,8 @@ public class GeneratedCrossingsTests
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 3, Plains());
         var g = gz.Generated!;
-        int track = gz.Materials.FindIndex(m => m.TextureName == "dirt_track_edge.tif");
+        // A road that carries the town road draws its picture, and so does a side street.
+        var track = new[] { "dirt_track_edge.tif", "gravel_road.tif", "gravel_road_street.tif" }.Select(n => gz.Materials.FindIndex(m => m.TextureName == n)).ToList();
         var drawn = new Dictionary<(int, int), List<(Vector2[] At, float[] V)>>();
         foreach (var mesh in gz.Meshes)
         {
@@ -115,7 +118,7 @@ public class GeneratedCrossingsTests
                 var at = p.VertexIndices.Select(i => new Vector2(mesh.Vertices[i].X, mesh.Vertices[i].Z)).ToArray();
                 var middle = at.Aggregate(Vector2.Zero, (s, c) => s + c) / at.Length;
                 var quad = GeneratedMap.QuadOf(g, middle.X, middle.Y);
-                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == track && g.RoadsOn(quad.Qx, quad.Qz).Length > 0) ?? Enumerable.Empty<GameZPolygonPass>())
+                foreach (var pass in p.OverlayPasses?.Where(o => track.Contains(o.MaterialIndex) && g.RoadsOn(quad.Qx, quad.Qz).Length > 0) ?? Enumerable.Empty<GameZPolygonPass>())
                 {
                     if (!drawn.TryGetValue(quad, out var list))
                         drawn[quad] = list = new();
@@ -130,6 +133,9 @@ public class GeneratedCrossingsTests
         {
             for (int i = 0; i + 1 < road.Line.Length; i++)
             {
+                // A side street's rounded end squeezes its picture in.
+                if (Math.Min(road.Half[i], road.Half[i + 1]) < road.Half.Max())
+                    continue;
                 var (a, b) = (road.Line[i], road.Line[i + 1]);
                 int steps = (int)MathF.Ceiling(a.DistanceTo(b) / 16f);
                 for (int k = 0; k < steps; k++)
@@ -149,13 +155,16 @@ public class GeneratedCrossingsTests
     [Fact]
     public void NoRoadRunsWithoutARailOrAWidth()
     {
-        Assert.Empty(Enumerable.Range(1, 24).Select(s => GeneratedWorld.Solve(Plains(), s)!).First(g => g.Fielded && g.Lines?.Rail == null).Roads);
+        Assert.Empty(Enumerable.Range(1, 24).Select(s => GeneratedWorld.Solve(Plains(), s)!).Where(g => g.Fielded && g.Lines?.Rail == null).Take(1).SelectMany(Crossings));
         var desert = GeneratedWorld.Solve(TileSolverTests.Desert, 17)!;
         Assert.NotNull(desert.Lines?.Rail);
         Assert.Empty(desert.Roads);
     }
 
     private static SeamTiles Plains() => SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "plains.json")), BiomeProfile.Named("plains"));
+
+    // The roads over the rail, without the towns' side streets.
+    private static IEnumerable<GeneratedRoads.Road> Crossings(GeneratedWorld.Grid g) => g.Roads.Except(g.Streets);
 
     private static bool Runs(GeneratedRoads.Road r, Vector2 a, Vector2 b) =>
         (r.Line[0].DistanceTo(a) < 0.1f && r.Line[^1].DistanceTo(b) < 0.1f) || (r.Line[0].DistanceTo(b) < 0.1f && r.Line[^1].DistanceTo(a) < 0.1f);
