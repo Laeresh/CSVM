@@ -1104,13 +1104,10 @@ public sealed class WeatherRig
         _wind.Step(frameDt);
         _ambience.SetWind(_wind.Velocity);
 
-        // shortcut: one field serves every pane, so a splitscreen's streaks lie for player 1's eye; a field per
-        // pane when splitscreen flies weather kinds.
+        // shortcut: one field serves every pane, so a splitscreen's grit lies for player 1's eye; a field per
+        // pane when splitscreen flies a sandstorm.
         if (rigs.Count > 0)
-        {
-            _precip?.Follow(rigs[0].SkyAnchor, frameDt);
             _grit?.Follow(rigs[0].SkyAnchor, frameDt);
-        }
 
         // Every pane's camera pose, from the session's viewer set rather than rigs[0]: the
         // puffer distance fade is a per-pane draw rule, so a trail near player 2 must draw in

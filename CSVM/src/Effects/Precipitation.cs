@@ -12,8 +12,8 @@ namespace CSVM.Effects;
 /// docs/architecture.md's entry for this file.
 /// ⚠ The sprites are procedural (<see cref="MakeFlakeTexture"/>/<see cref="MakeStreakTexture"/>):
 /// the original drew untextured coloured primitives, which no texture archive carries.
-/// ⚠ A mission's own RAIN streaks along the data's GRAVITY+WIND fall direction, not the plane-relative velocity.
-/// A weather kind's rain and grit streak along their motion past the eye (<see cref="Follow"/>).
+/// ⚠ RAIN, a mission's own or a weather kind's, streaks along the data's GRAVITY+WIND fall direction, not the plane-relative velocity.
+/// Grit alone streaks along its motion past the eye (<see cref="Follow"/>).
 /// </summary>
 public sealed partial class Precipitation : Node3D
 {
@@ -126,7 +126,7 @@ public sealed partial class Precipitation : Node3D
     // The lit tint, which grit trades for a shade of it per grain.
     private const string LitTint = "ALBEDO = min(csky_fog_color_at(CAMERA_POSITION_WORLD) * fog_light, vec3(1.0));";
 
-    // A streak along its fall, which a weather kind's field trades for its motion past the eye (CodeFor).
+    // A streak along its fall, which grit trades for its motion past the eye (CodeFor).
     private const string FallStreak = "vec3 up = normalize(fall_vel);";
     private const string FallLength = "up * VERTEX.y * streak_size.y";
 
@@ -137,7 +137,6 @@ public sealed partial class Precipitation : Node3D
     private MultiMesh _mm = null!;
     private ShaderMaterial _material = null!;
     private int _priority;
-    private bool _followsEye;
     private Vector3? _eye;
     private Vector3 _eyeVel;
 
@@ -159,12 +158,12 @@ public sealed partial class Precipitation : Node3D
         return field;
     }
 
-    /// <summary>Lays a weather kind's streaks along their motion past <paramref name="eye"/>, given once a frame with the
-    /// frame's sim seconds. From a moving cockpit rain streams from ahead and swings with a turn. A halted clock keeps the lay.
-    /// A mission's own field ignores this and keeps its authored fall.</summary>
+    /// <summary>Lays a sandstorm's grit along its motion past <paramref name="eye"/>, given once a frame with the
+    /// frame's sim seconds. From a moving cockpit it streams from ahead and swings with a turn. A halted clock keeps the lay.
+    /// Rain has no such lay: its streaks keep the authored fall.</summary>
     public void Follow(Vector3 eye, float dt)
     {
-        if (!_followsEye || dt <= 0f)
+        if (dt <= 0f)
             return;
         if (_eye is { } last)
         {
@@ -185,7 +184,7 @@ public sealed partial class Precipitation : Node3D
     /// <summary>The shader text: the flat one, or under <paramref name="stereo"/> the same text with
     /// each flake posed by <see cref="Mech3.StereoFacing"/>'s basis toward the eye.
     /// Under <paramref name="fogLit"/> the view's fog colour times <c>fog_light</c> colours the field, so a lightning flash lifts it.
-    /// Under <paramref name="grit"/> each grain takes its own shade of that colour.
+    /// Under <paramref name="grit"/> each grain takes its own shade of that colour and lies along its motion past the eye.
     /// ⚠ The text with all off is a mission's own field's, which must draw as it always did.</summary>
     internal static string CodeFor(bool stereo, bool fogLit = false, bool grit = false)
     {
@@ -198,12 +197,12 @@ public sealed partial class Precipitation : Node3D
             return code;
         code = code
             .Replace("uniform vec3 tint = vec3(0.5);", Mech3.SceneBuilder.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
-            .Replace(UnlitTint, LitTint)
+            .Replace(UnlitTint, LitTint);
+        return !grit ? code : code
             // Under a square metre a second of motion the fall stands in, so a field falling with the eye never normalizes zero.
             .Replace("uniform vec3 tint = vec3(0.5);", "uniform vec3 eye_vel = vec3(0.0);\nuniform vec3 tint = vec3(0.5);")
             .Replace(FallStreak, "vec3 along = fall_vel - eye_vel;\n                if (dot(along, along) < 1.0) along = fall_vel;\n                vec3 up = normalize(along);")
-            .Replace(FallLength, FallLength + Invariant($" * clamp(length(along) / length(fall_vel), 1.0, {MaxStretch:0.0###})"));
-        return !grit ? code : code
+            .Replace(FallLength, FallLength + Invariant($" * clamp(length(along) / length(fall_vel), 1.0, {MaxStretch:0.0###})"))
             .Replace("varying float v_alpha;", "varying float v_alpha;\nvarying float v_shade;\nuniform vec2 shade = vec2(1.0);")
             .Replace("v_alpha = peak_alpha", "v_shade = mix(shade.x, shade.y, phase / 6.2831853);\n            v_alpha = peak_alpha")
             .Replace(LitTint, LitTint.Replace("fog_light,", "fog_light * v_shade,"));
@@ -270,7 +269,6 @@ public sealed partial class Precipitation : Node3D
         float peakAlpha = p.AlphaGradient.X * OpacityTune;
 
         string code = CodeFor(Mech3.StereoFacing.Live, fogLight > 0f, grit);
-        _followsEye = fogLight > 0f || grit;
         ShaderCensus.Note(code);
         _priority = DrawPriority;
         var mat = _material = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = _priority };

@@ -293,7 +293,7 @@ before calling a step done. Light must stay byte-identical to today's sky.
 **Landed.** `WeatherState.ApplyOverlay` (`CSVM/src/Effects/Weather.cs`) lays a precipitation block when the record's
 `rain` amount is above 0 and the file authors none: the original's RAIN block (`OriginalRain`: `COLOR` 128 gray,
 `WIND_DIR` 0, `WIND_VEL` 0.8, `GRAVITY` 3, `ALPHA_GRADIENT` [0.5, 0], from C4/M05 and every RAIN mission) with
-`PARTICLES` = 100 x the amount, so the storm's 1.0 is the original's field (4000 streaks) and rain's 0.6 is 2400.
+`PARTICLES` = 100 x the amount, so rain's 1 is the original's field (4000 streaks) and a storm's 2 is 8000.
 `RainLaid` marks it. `PrecipBand` is the band the field fades out through: the `CLOUD_COVER` band as before, or
 under overlay rain on a sky with none, the lowest 150 m of the biome's `CLOUD_LAYER` (`RainIntoCloudM`, the cloud
 deck's depth), so no rain shows between the heads over the deck. `RainCeiling` is the layer's top (islands 2500 m,
@@ -344,8 +344,8 @@ cloud keep `StormMurk` (0.8, a tune) of its ambient light, so the inside of a st
 look's occlusion alone leaves a tenth, which is a near-black frame (the march's `amb_murk`, 0 under every other look;
 `weather-cloud-layer` pins it). An eye under the layer, over it, or in the sun between the heads sees the look as it
 was tuned. The rain amount is `PARTICLES` =
-100 x the amount: a storm's 2 is 8000 streaks against rain's 2400 (`Precipitation.MaxCount` is 10000), and a laid
-block's `WIND_VEL` is the original's 0.8 times the record's `wind`, so a storm's rain slants further. The wind reaches
+100 x the amount: a storm's 2 is 8000 streaks against rain's 4000 (`Precipitation.MaxCount` is 10000), and a laid
+block keeps the original's `WIND_VEL` of 0.8, so a storm's rain falls as steeply as C2B's. The wind reaches
 smoke through `WorldWind` as A1 left it and puts no force on aircraft.
 
 Lightning is `Effects.Lightning` (`CSVM/src/Effects/Lightning.cs`), engine-free: flashes at the record's rate (a
@@ -367,11 +367,11 @@ rain (0.75, 0.7) and storm (0.9, 0.5) grey and dim every zone's fog colour and t
 colour is dimmed no lower than a luminance of 0.35 (`DayFloor`) and no colour gets brighter, so no zone moves between
 day and night. The sky's own colours stay on `ZoneWeather.ClearFog` and `ClearZenith`, and an eye climbing through
 the lowest two fifths of the layer (`DeckClimb`) gets them back, with the dome's sun, moon and stars. Deleting the
-two keys from the three records rejects it. The rain's light: `rain_light` 2.2 on rain and storm colours a laid
-rain's streaks by the view's fog colour times that factor (`Precipitation.CodeFor`'s `fogLit` text), so they dim at
-night and lift in a flash; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
-A kind's rain and grit lie along their motion past the eye (`Precipitation.Follow`), stretched by that speed over the
-fall's up to `MaxStretch` (3), so a plane's speed and turns show in them; a mission's own rain keeps its authored fall.
+two keys from the three records rejects it. The rain's light: `rain_light` 0.5 on rain and storm colours a laid
+rain's streaks by the view's fog colour times that factor (`Precipitation.CodeFor`'s `fogLit` text), C2B's contrast
+(`COLOR` 128 against its 0.69 fog, in linear light), so they stand darker than the fog, dim at night and lift in a flash; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
+A kind's rain keeps the original's fall, as C2B's does. A sandstorm's grit lies along its motion past the eye
+(`Precipitation.Follow`), stretched by that speed over the fall's up to `MaxStretch` (3), so a plane's speed and turns show in it.
 
 Tests: `LightningTests`; `WeatherOverlayTests.ADimmingKindNeverMovesNight`, `RainIsTheOriginalBlockScaledUnderTheLayer`,
 `OnlyAStormFlashesAndOnlyLaidRainIsLit`, `AFogKeyOutOfRangeFails`; the engine suites `weather-lightning` and

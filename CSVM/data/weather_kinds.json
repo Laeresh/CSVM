@@ -3,7 +3,7 @@
   "light": {},
   "medium": { "cover": 2.5, "fog_range": 0.9, "sun": 0.85, "ambient": 0.95, "wind": 1.2 },
   "heavy": { "cover": 3.5, "deck": 2, "fog_range": 0.7, "sun": 0.5, "ambient": 0.85, "wind": 1.5, "fog_grey": 0.6, "fog_dim": 0.85 },
-  "rain": { "cover": 3.5, "deck": 2, "fog_range": 0.45, "sun": 0.45, "ambient": 0.8, "wind": 2, "rain": 0.6, "fog_grey": 0.75, "fog_dim": 0.7, "rain_light": 2.2 },
-  "storm": { "cover": 3.5, "deck": 2.5, "fog_range": 0.35, "sun": 0.25, "ambient": 0.55, "wind": 4, "rain": 2, "lightning": 4, "fog_grey": 0.9, "fog_dim": 0.5, "rain_light": 2.2 },
+  "rain": { "cover": 3.5, "deck": 2, "fog_range": 0.45, "sun": 0.45, "ambient": 0.8, "wind": 2, "rain": 1, "fog_grey": 0.75, "fog_dim": 0.7, "rain_light": 0.5 },
+  "storm": { "cover": 3.5, "deck": 2.5, "fog_range": 0.35, "sun": 0.25, "ambient": 0.55, "wind": 4, "rain": 2, "lightning": 4, "fog_grey": 0.9, "fog_dim": 0.5, "rain_light": 0.5 },
   "sandstorm": { "fog_altitude": 0.7, "dust_sight": 900, "sun": 0.45, "ambient": 0.95, "wind": 5, "grit": 2.5, "sun_tint": [1, 0.8, 0.6] }
 }

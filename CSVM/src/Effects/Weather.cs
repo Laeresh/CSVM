@@ -397,8 +397,7 @@ public sealed class WeatherState
         // A file that authors its own precipitation keeps it: one field only.
         if (overlay.Rain > 0f && Precip == null)
         {
-            // The fall drifts with the kind's wind, so a storm's rain slants.
-            Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain), WindVel = OriginalRain.WindVel * overlay.Wind };
+            Precip = OriginalRain with { Particles = (int)MathF.Round(OriginalRain.Particles * overlay.Rain) };
             RainLaid = true;
         }
         if (overlay.Grit > 0f)
@@ -789,7 +788,7 @@ public sealed class WeatherState
         /// <summary>A factor on the steady wind and its gusts' top speed.</summary>
         public float Wind { get; init; } = 1f;
 
-        /// <summary>Rainfall, 0 for none, 1 for a storm's downpour, which is the original's rain field.</summary>
+        /// <summary>Rainfall, 0 for none, 1 for the original's rain field.</summary>
         public float Rain { get; init; }
 
         /// <summary>Lightning flashes a minute, 0 for none.</summary>

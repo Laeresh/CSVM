@@ -20,13 +20,13 @@ public class WeatherOverlayTests
     // The shaders' night cut on a fog colour's linear luminance (csky_night_fog).
     private const float ShaderNightCut = 0.0508f;
 
-    /// <summary>A weather kind's streaks lie along their motion past the eye, whose velocity settles on a steady flight's and
-    /// ignores a camera cut. A mission's own field keeps its authored fall.</summary>
+    /// <summary>Grit lies along its motion past the eye, whose velocity settles on a steady flight's and
+    /// ignores a camera cut. Rain, a mission's own or a kind's, keeps its authored fall.</summary>
     [Fact]
-    public void AKindsStreaks_FollowTheEye_AMissionsOwnDoNot()
+    public void GritFollowsTheEye_RainDoesNot()
     {
         Assert.DoesNotContain("eye_vel", Precipitation.CodeFor(stereo: false));
-        Assert.Contains("fall_vel - eye_vel", Precipitation.CodeFor(stereo: false, fogLit: true));
+        Assert.DoesNotContain("eye_vel", Precipitation.CodeFor(stereo: false, fogLit: true));
         Assert.Contains("fall_vel - eye_vel", Precipitation.CodeFor(stereo: true, fogLit: true, grit: true));
         var flight = new Vector3(100f, 0f, 20f);
         var vel = Vector3.Zero;
@@ -314,12 +314,12 @@ public class WeatherOverlayTests
         var storm = Sky("appalachia", "night");
         storm.ApplyOverlay(Kind.Storm, Of(Kind.Storm), null);
         var r = rain.Precip!.Value;
-        Assert.Equal((WeatherState.PrecipKind.Rain, 128f / 255f, 0f, 0.8f * Of(Kind.Rain).Wind, 3f, new Vector2(0.5f, 0f)), (r.Kind, r.Color.R, r.WindDir, r.WindVel, r.Gravity, r.AlphaGradient));
+        Assert.Equal((WeatherState.PrecipKind.Rain, 128f / 255f, 0f, 0.8f, 3f, new Vector2(0.5f, 0f)), (r.Kind, r.Color.R, r.WindDir, r.WindVel, r.Gravity, r.AlphaGradient));
         Assert.Equal((int)MathF.Round(100 * Of(Kind.Rain).Rain), r.Particles);
         Assert.Equal((int)MathF.Round(100 * Of(Kind.Storm).Rain), storm.Precip!.Value.Particles);
-        // A storm's rain is at least three times a rain's and slants further on its stronger wind.
-        Assert.True(r.Particles * 3 <= storm.Precip!.Value.Particles);
-        Assert.True(r.WindVel < storm.Precip!.Value.WindVel);
+        // A storm's rain is at least twice a rain's and falls the same way, whatever its wind.
+        Assert.True(r.Particles * 2 <= storm.Precip!.Value.Particles);
+        Assert.Equal(r with { Particles = 0 }, storm.Precip!.Value with { Particles = 0 });
         // The rain ends in the deck at the layer's floor; the weather's ceiling stays the layer's top.
         Assert.Equal((rain.CloudLayer!.Value.Bottom, rain.CloudLayer!.Value.Bottom + WeatherState.RainIntoCloudM), rain.PrecipBand);
         Assert.Equal(rain.CloudLayer!.Value.Top, rain.RainCeiling);
