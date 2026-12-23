@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -102,6 +103,17 @@ public class CampaignFlightCheckPageTests
         Assert.Equal("7)", lines[6].Split("    ")[1]);
         Assert.Equal("8)", lines[7].Split("    ")[1]);
         Assert.Contains(".50-cal", lines[0]);
+    }
+
+    [Fact]
+    public void TheHoplitesTwoRocketsStandOnePerWing()
+    {
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        profile.Planes[0].Airframe = 0;
+        var page = NewPage(out _, out _, wingman: false, profile);
+
+        var rockets = page.Detail(0).Split('\n').Select(line => line.Split("    ")[1]).ToList();
+        Assert.Equal(new[] { 0, 4 }, Enumerable.Range(0, 8).Where(row => rockets[row] != $"{row + 1})"));
     }
 
     // A gun row is the calibre short name and the ammunition, nothing else. The maker's name

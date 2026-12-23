@@ -41,15 +41,17 @@ public static class ZvzBotObjective
 
     /// <summary>The target for a bot at <paramref name="position"/> flying nose <paramref name="nose"/>,
     /// <paramref name="torpedoReady"/> the gasbag gate's own test (<see cref="GunnerAcquisition.GasbagOrdnanceReady"/>),
-    /// so a locked-out torpedo bot guns the hull. Null leaves the gunner its own ranking. The bot keeps
-    /// <paramref name="current"/> while the rule that chose it still offers it. A row of cannons is
-    /// then fought one at a time. With <paramref name="pressTorpedo"/> a ready torpedo goes for a gas bag before any
-    /// attacker or pursuer. <paramref name="why"/> names the rule.</summary>
+    /// so a locked-out torpedo bot guns the hull. Null leaves the gunner its own ranking. The bot keeps <paramref name="current"/>
+    /// while the rule that chose it still offers it, so a row of cannons is fought one at a time. With <paramref name="pressTorpedo"/>
+    /// a ready torpedo goes for a gas bag before any attacker or pursuer. A target that is <paramref name="full"/>
+    /// (<see cref="GunnerAcquisition.IsFull"/>) is passed over for the next nearest. <paramref name="why"/> names the rule.</summary>
     public static object? Pick(Vector3 position, Vector3 nose, float attackRange, bool torpedoReady,
-        IReadOnlyList<EnemyPilot> enemies, IReadOnlyList<HullPart> enemyHull, object? current, out string why, bool pressTorpedo = false)
+        IReadOnlyList<EnemyPilot> enemies, IReadOnlyList<HullPart> enemyHull, object? current, Func<object, bool> full, out string why,
+        bool pressTorpedo = false)
     {
         ArgumentNullException.ThrowIfNull(enemies);
         ArgumentNullException.ThrowIfNull(enemyHull);
+        ArgumentNullException.ThrowIfNull(full);
         object? best = null;
         float bestSq = float.MaxValue;
         if (pressTorpedo && torpedoReady && Nearest(HullPartKind.Gasbag) is { } pressed)
@@ -112,7 +114,7 @@ public static class ZvzBotObjective
         void Closer(bool eligible, object source, Vector3 at)
         {
             float d = ReferenceEquals(source, current) ? -1f : position.DistanceSquaredTo(at);
-            if (eligible && d < bestSq)
+            if (eligible && d < bestSq && !full(source))
             {
                 best = source;
                 bestSq = d;

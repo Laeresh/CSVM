@@ -287,29 +287,85 @@ public class AiTargetRankingTests
             new[] { excluded, plain }, out _));
     }
 
-    // ---- deconfliction -----------------------------------------------------------------------
+    // ---- three pilots to a target --------------------------------------------------------------
 
     [Fact]
-    public void AHeldTargetIsDroppedForTheBestFreeOne()
+    public void TheSweepPassesOverATargetThreeOthersHoldAndTakesOneTwoHold()
     {
-        // The better-ranked candidate is already held by an ally: the free peer wins.
-        var held = Ahead(500f, attackers: 1);
+        // A target others hold ranks as any other up to the limit; nothing prefers a free one.
         var free = Ahead(900f, xOffset: 50f);
-        Assert.Equal(1, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: false,
-            new[] { held, free }, out var best));
-        Assert.Equal(900f, best.Distance, 1);
+        Assert.Equal(0, Sweep(Ahead(500f, holders: 2), free));
+        Assert.Equal(1, Sweep(Ahead(500f, holders: 3), free));
+
+        // With everything full there is no target, not the best of the full ones.
+        Assert.Equal(-1, Sweep(Ahead(500f, holders: 3), Ahead(900f, holders: 4, xOffset: 50f)));
     }
 
     [Fact]
-    public void AnExhaustedPoolFallsBackToTheBestOverall()
+    public void AThirdHolderMovesOnAtItsSweepAndStaysOnlyWithNothingElseToRank()
     {
-        // Every candidate is held: the design's "exhausting the pool returns to the top",
-        // the best-ranked candidate is taken anyway.
-        var a = Ahead(500f, attackers: 1);
-        var b = Ahead(900f, attackers: 2, xOffset: 50f);
-        Assert.Equal(0, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: false,
-            new[] { a, b }, out var best));
-        Assert.Equal(500f, best.Distance, 1);
+        // The original's sweep counts the asking pilot's own share, so two others and itself make the three.
+        var standing = Ahead(500f, holders: 2);
+        var free = Ahead(900f, xOffset: 50f);
+        Assert.Equal(1, SweepFrom(standing, free));
+        Assert.Equal(0, SweepFrom(standing));
+        Assert.Equal(0, SweepFrom(standing, Ahead(900f, holders: 3, xOffset: 50f)));
+
+        // A place short of the limit takes the standing target again, and three others end it whatever else ranks.
+        Assert.Equal(0, SweepFrom(Ahead(500f, holders: 1), free));
+        Assert.Equal(-1, SweepFrom(Ahead(500f, holders: 3)));
+        Assert.Equal(-1, SweepFrom(Ahead(Attack + 1f, holders: 2)));
+    }
+
+    [Fact]
+    public void AThirdHoldersAircraftStillWithdrawsAStructure()
+    {
+        // The sweep would else move it to a camp that the next tick's withdrawal takes away again.
+        var plane = Ahead(500f, holders: 2) with { IsAircraft = true };
+        var camp = Ahead(900f, xOffset: 50f) with { IsStructureClass = true };
+        Assert.Equal(0, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: true,
+            new[] { plane, camp }, out _, standing: 0));
+        Assert.Equal(1, SweepFrom(plane, camp));
+    }
+
+    [Fact]
+    public void AHeldTargetIsKeptWithTwoOthersOnItAndDroppedWithThree()
+    {
+        Assert.True(AiTargetRanking.KeepsStandingTarget(OwnPos, OwnFwd, Attack, AiScorer.Jet,
+            aircraftWithdraws: false, Ahead(500f, holders: 2)));
+        Assert.False(AiTargetRanking.KeepsStandingTarget(OwnPos, OwnFwd, Attack, AiScorer.Jet,
+            aircraftWithdraws: false, Ahead(500f, holders: 3)));
+    }
+
+    [Fact]
+    public void NoBiasOverrulesTheLimit()
+    {
+        // The refusal comes before the bias in the original, so an always-target entry does not lift it.
+        Assert.Equal(-1, Sweep(Ahead(500f, isPlayer: true, bias: AiTargetRanking.AlwaysTarget, holders: 3)));
+    }
+
+    [Fact]
+    public void ASurfaceScorerHasNoLimit()
+    {
+        // FUN_00421950 never reads the count, so a tank or a ship takes a target whoever holds it.
+        Assert.True(ScoreAs(AiScorer.Other, Ahead(500f, holders: 3)).Rank < AiTargetRanking.NotRanked);
+        Assert.Equal(AiTargetRanking.NotRanked, ScoreAs(AiScorer.Jet, Ahead(500f, holders: 3)).Rank);
+    }
+
+    [Fact]
+    public void AnAircraftThreeOthersHoldDoesNotShieldAStructure()
+    {
+        var full = Ahead(500f, holders: 3);
+        full.IsAircraft = true;
+        var camp = Ahead(900f, xOffset: 50f);
+        camp.IsStructureClass = true;
+        Assert.Equal(1, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: true,
+            new[] { full, camp }, out _));
+
+        // ABLE-TO-FAIL CONTROL: with a place left the aircraft withdraws the camp.
+        full.Holders = 2;
+        Assert.Equal(0, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: true,
+            new[] { full, camp }, out _));
     }
 
     // ---- the roster accessors ------------------------------------------------------------------
@@ -601,17 +657,24 @@ public class AiTargetRankingTests
     private static TargetScore ScoreAs(AiScorer scorer, in RankedTargetCandidate c) =>
         AiTargetRanking.Score(OwnPos, OwnFwd, Attack, scorer, c);
 
+    // A sweep whose first candidate is the target the pilot still holds.
+    private static int SweepFrom(params RankedTargetCandidate[] pool) =>
+        AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: false, pool, out _, standing: 0);
+
+    private static int Sweep(params RankedTargetCandidate[] pool) =>
+        AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: false, pool, out _);
+
     // A candidate ahead of the shooter with every ±0.2 term on the same arm as its
     // peers: ahead (unfavourable), level with the shooter (level counts as below, favourable),
     // flying away (favourable).
     private static RankedTargetCandidate Ahead(float distance, bool isPlayer = false,
-        float bias = 0f, int attackers = 0, float xOffset = 0f) => new()
+        float bias = 0f, int holders = 0, float xOffset = 0f) => new()
         {
             Position = OwnPos + new Vector3(xOffset, 0f, -Mathf.Sqrt(distance * distance - xOffset * xOffset)),
             Velocity = new Vector3(0f, 0f, -60f),
             IsPlayer = isPlayer,
             ObjectiveBias = bias,
-            AlliedAttackers = attackers,
+            Holders = holders,
         };
 
     private static float RankOf(in RankedTargetCandidate c) =>

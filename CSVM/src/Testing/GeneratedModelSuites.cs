@@ -276,6 +276,7 @@ internal static class GeneratedModelSuites
                     && (turret.Position + barrel.Position + muzzle.Position).IsEqualApprox(rig.Muzzle)
                     && new[] { turret, barrel }.All(n => n.FindChild("pm_near", recursive: false, owned: false) is Node3D { Position: var p } && p.IsZeroApprox()),
                 $"{name} builds its gun site {rig.Site} > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
+            ctx.Check(site != null && standing.All(site.IsAncestorOf), $"{name}'s {standing.Count} hull shape(s) hang under {rig.Site}, so its own gun's rounds and sight pass through them");
         }
 
         var panes = healthy.FindChild("pm_lit", recursive: false, owned: false) as Node3D;

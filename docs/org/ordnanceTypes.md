@@ -447,8 +447,9 @@ the burst through `FUN_005ac3a0`, and the loop breaks.
 
 CSVM keeps two departures. It detonates at the closest approach within the round's swept step
 rather than at the first frame in range, since several rockets author a trigger distance equal to their
-blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe hulls and a surface hull to its
-origin, the decoded point. Both branches skip the round's side as the original does, by plain id
+blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe
+hulls and a surface hull to its slot-0 point, as decoded ([targeting.md](targeting.md) "Where a
+vehicle and a turret are"). Both branches skip the round's side as the original does, by plain id
 equality with no neutral clause, and the aircraft branch also skips the shooter's own plane, which
 only matters for a shooter whose team changed while its round was in flight.
 
@@ -1295,7 +1296,9 @@ is empty and the airframe def carries `stop_props_anim` at `def+0x190`, starts t
 (`FUN_004edda0`) into `+0x6cc` and installs `LAB_00480820` as its completion callback
 (`FUN_004ee160`). That callback is four instructions: on event code 0, the code the anim runtime's
 own release emits, it writes zero back into the vehicle's `+0x6cc`, so a finished wind-down leaves no
-stale handle behind. `FUN_004b1630` is the mirror without a callback: release `+0x6cc`, and if
+stale handle behind. The runtime's step makes that release itself (`0x004ecf95`) once every sequence
+of the instance has ended, so a death after a choke's wind-down has run out starts the definition, and
+its sound, a second time; one inside it finds the slot occupied and starts nothing. `FUN_004b1630` is the mirror without a callback: release `+0x6cc`, and if
 `+0x6c8` is empty and `def+0x18c` (`spin_props_anim`) is set, start that into `+0x6c8`. Both keys are
 authored, parsed by `FUN_00479240` at `0x0047b13c` and `0x0047b163` from the strings at `0x006280dc`
 and `0x006280ec` and resolved by name through `FUN_00523820`. Twenty-three defs author the pair: 21
@@ -1355,6 +1358,14 @@ Those are the native sites. The data has one more: the zeppelin hookup film `hoo
 through the same definition, with its `snd_propstop`
 ([cutscenes.md](../formats/anim-definitions/cutscenes.md), "The Pandora's launch and hookup").
 
+**That call leaves the engine loop playing.** The compiled `stopprops` holds only a `Sound`,
+`ObjectActiveState`, `ObjectOpacityFromTo` and `ObjectMotion` events and no `CALLBACK`, and the film
+starts it on the anim runtime without passing through `FUN_004b15c0`. So neither the mask `+0x2dc` nor
+a sound handle `+0x70` to `+0x7c` is written, and `FUN_004b18a0` goes on stepping the slot at the
+posed aircraft. A recording of a docking in the original shows the same: the engine's own lines (42
+and 57 Hz, the loop's 46 and 61 Hz at one pitch) hold their level from before the cue until the
+film's cut to the hull's interior 1.9 s later.
+
 `FUN_004b1630` (`spinprops`) also has exactly two. `0x004b1739` is the falling edge in the same mask
 setter, the choke timer running out. `0x0047b9ac` is the tail of `FUN_0047b790`, the `start_anims`
 (re)start, which starts every `def+0x170` entry on the `+0x38c` node handle and then spins the discs
@@ -1389,8 +1400,14 @@ with its `OBJECT_MOTION` suppressed (`AnimRuntime.SuppressedMotionAnims`), becau
 already turns those discs procedurally at the same `-220`/`60` rates and two writers on one transform
 is one too many; the restart also puts the discs' opacity back, which the wind-down took to zero and
 the definition itself never writes. The stop call refuses while the stopped presentation already
-holds the slot, which is the original's own `+0x6cc` occupancy test, and is what keeps a choked
-aircraft's later crash from replaying the fade and re-firing `snd_propstop`.
+holds the slot, the original's own `+0x6cc` occupancy test but held for the whole choke, so a choked
+aircraft's later crash never replays the fade.
+
+**`snd_propstop` on a human's aircraft is the own-ship mix's.** A human's crash rig is muted, so
+`FlightController.StopPropellers`, which the choke, the hookup film and the death all call, plays
+`FlightAudio.OnEngineStop` when the wind-down starts. It is the one-shot alone and stops no loop. A death after a choke's wind-down has ended sounds
+it again and a death inside one does not (`PropellerSlot.WindingDown`), as the original's slot has it.
+An AI's rig plays the definition's own positional event.
 
 **The spawn is the `start_anims` tail, so it is the spin definition too**, `agyro_rotors` on an
 autogyro and `spinprops` on every other airframe. `FlightController.Respawn` plays
@@ -1403,10 +1420,10 @@ either. The scripted-path handoff (`FUN_0048a110`) never reaches `FUN_004b0f40`,
 nothing.
 
 **The death runs it from the once-per-death shutdown, beside the cue.** `EndFlightSystems` is the
-one site that ends a spent aircraft's flight systems, so `FlightAudio.OnEngineStop` and the
-`stopprops` call stand on consecutive lines there and the wind-down's two halves cannot be raised
-apart: the discs fade to the still blade wherever `snd_propstop` sounds, whether the aircraft was
-shot down, rammed or flown into the world, and whether or not its airframe def binds a destroy def.
+one site that ends a spent aircraft's flight systems, and it calls `StopPropellers`: the discs fade to
+the still blade under `snd_propstop`, whether the aircraft was shot down, rammed or flown into the
+world, and whether or not its airframe def binds a destroy def. An aircraft already choked shows the
+still blade, so its death has no fade.
 That is also the original's order, the death routine's own `stopprops` call standing ahead of the
 def's destroy anim, so the destroy choreography deactivates the healthy hull's propeller nodes over
 a wind-down that has already run rather than being undone by it. A wreck's ground contact raises

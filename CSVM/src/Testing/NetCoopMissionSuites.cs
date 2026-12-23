@@ -44,6 +44,10 @@ internal static class NetCoopMissionSuites
     // The longest a guest's door is stepped for its host's opener to arrive.
     private const int OpenerSteps = 600;
 
+    // How long the old flight's last samples travel in a restart. The lossy link's slowest pick takes 40 ms
+    // and a send interval is 50 ms, so the last sample always lands behind the pick.
+    private const double OldSampleSeconds = 0.15;
+
     private const string GuestName = "Lucy";
 
     // Lucy's place in the Voice list, Black Swan.
@@ -181,7 +185,8 @@ internal static class NetCoopMissionSuites
         "a co-op mission restarted from the host's pause sheet, host and one guest over a lossy "
         + "loopback: the guest's sheet offers no Restart while the host's does, and the host's "
         + "restart relaunches both machines into the same mission through the door, with no second "
-        + "session bound on the carrier and the guest's seat flying in the new field")]
+        + "session bound on the carrier, and a link that hands over the guest's pick before its old "
+        + "flight's last samples leaves the guest's plane flying on the host, no new sample stale")]
     internal static void BCoopRestartTakesTheGuestAlong(TestContext ctx)
     {
         var mission = Mission(ctx);
@@ -221,7 +226,14 @@ internal static class NetCoopMissionSuites
                 $"ABLE-TO-FAIL CONTROL: the host's pause sheet offers Restart");
             ctx.Check(guestEnd.Session.Boards?.PauseRestart == null && !guestEnd.Session.RestartOffered,
                 $"a guest's pause sheet offers no Restart in a network session");
-            (hostEnd, guestEnd) = Restart(ctx, mission, stock, hostEnd, guestEnd, host, guest);
+
+            // Long enough that an old sample taken into the new flight holds the guest's plane still past
+            // the end of the check on it.
+            var ends = new[] { hostEnd, guestEnd };
+            var doors = new[] { host, guest };
+            SkipAcross(ctx, "the host", hostEnd, ends, doors);
+            Fly(TravelSteps * 2, ends, doors);
+            (hostEnd, guestEnd) = Restart(ctx, mission, stock, hostEnd, guestEnd, host, guest, mesh);
         }
         finally
         {
@@ -1362,10 +1374,13 @@ internal static class NetCoopMissionSuites
 
     // The host's restart in the launcher's order: its session freed, the door's relaunch, the new
     // field on the same carrier. The guest then flies on until the new round reaches it, and
-    // follows the way its menu does.
+    // follows the way its menu does. Its last samples travel slower than its pick, so they land behind it.
     private static (Ends Host, Ends Guest) Restart(TestContext ctx, CampaignMission mission, StockLoadouts stock,
-        Ends hostEnd, Ends guestEnd, NetPlayFeature hostDoor, NetPlayFeature guestDoor)
+        Ends hostEnd, Ends guestEnd, NetPlayFeature hostDoor, NetPlayFeature guestDoor, IReadOnlyList<LoopbackTransport> mesh)
     {
+        // One send interval first, so a sample is on the slow link however soon the new round arrives.
+        mesh[1].SetConditions(0, new LoopbackConditions(OldSampleSeconds, 0.0, 0.0));
+        Fly(AircraftStateCadence.SendStepInterval, new[] { hostEnd, guestEnd }, new[] { hostDoor, guestDoor });
         hostEnd.Close();
         var launch = NetFlight.CoopRelaunch(hostDoor);
         ctx.Check(!NetFlight.CoopGuestFlightOver(guestDoor),
@@ -1398,6 +1413,11 @@ internal static class NetCoopMissionSuites
             next.Session._PhysicsProcess(GameClock.FixedDt);
             hostDoor.Step(GameClock.FixedDt);
             guestEnd.Session._PhysicsProcess(GameClock.FixedDt);
+            if (NetFlight.CoopGuestFlightOver(guestDoor))
+            {
+                mesh[1].SetConditions(0, new LoopbackConditions(0.03, 0.01, 0.25));
+            }
+
             guestDoor.Step(GameClock.FixedDt);
         }
 
@@ -1410,6 +1430,7 @@ internal static class NetCoopMissionSuites
         guestDoor.LeaveCoopMission();
         guestEnd.Close();
         guestDoor.Reclaim();
+        OldSamplesTrail(ctx, mesh[0], launch!, next, hostDoor);
         var again = Follow(ctx, mission, stock, guestDoor, default, next, hostDoor);
         ctx.Check(again.Built && guestDoor.CoopFlow?.MissionSeq == mission.Seq,
             $"the guest follows into the restarted mission (built {again.Built}, seq {guestDoor.CoopFlow?.MissionSeq} of {mission.Seq})");
@@ -1427,7 +1448,51 @@ internal static class NetCoopMissionSuites
             $"the guest's seat stands in the restarted field on both machines and flies on the host ({next.Session.NetSeats.Count}, {again.Session.NetSeats.Count} seat(s))");
         ctx.Check(hostDoor.CoopGuests.All(g => !g.Left) && guestDoor.Stage == NetDoorStage.Joined,
             $"and the guest was never taken as walking out, nor its door failed ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
+        RestartedGuestFlies(ctx, next, again, hostDoor, guestDoor);
         return (next, again);
+    }
+
+    // The host alone, as it waits while the guest loads. The guest's pick lands first, and the old flight's
+    // last samples after it.
+    private static void OldSamplesTrail(TestContext ctx, LoopbackTransport wire, MenuNetLaunch launch, Ends host, NetPlayFeature door)
+    {
+        // The guest's last sample left within the send interval before its flight ended, on this clock.
+        double latest = wire.Now + OldSampleSeconds;
+        double earliest = latest - AircraftStateCadence.SampleSeconds;
+        double picked = double.PositiveInfinity;
+        for (int i = 0; i < SettleSteps; i++)
+        {
+            host.Session._PhysicsProcess(GameClock.FixedDt);
+            door.Step(GameClock.FixedDt);
+            if (double.IsInfinity(picked) && launch.Transport is NetLobby lobby
+                && lobby.Picks.TryGetValue(1, out var pick) && pick.Epoch == door.CoopEpoch)
+            {
+                picked = wire.Now;
+            }
+        }
+
+        ctx.Check(picked < earliest && wire.Now > latest,
+            $"ABLE-TO-FAIL CONTROL: the host hears the guest's new pick at least {(earliest - picked) * 1000.0:0} ms before the old flight's last sample lands, and that lands before the guest has loaded");
+    }
+
+    // The guest's plane on the host, over the first second both machines fly past the opening film.
+    private static void RestartedGuestFlies(TestContext ctx, Ends host, Ends guest, NetPlayFeature hostDoor, NetPlayFeature guestDoor)
+    {
+        var ends = new[] { host, guest };
+        var doors = new[] { hostDoor, guestDoor };
+        SkipAcross(ctx, "the host", host, ends, doors);
+        var own = guest.Session.SeatRigs[1].Controller!;
+        var copy = host.Session.SeatRigs[1].Controller!;
+        var from = copy.WorldPosition;
+        Fly(TravelSteps / 2, ends, doors);
+        float travel = copy.WorldPosition.DistanceTo(from);
+        float gap = copy.WorldPosition.DistanceTo(own.WorldPosition);
+        var taken = copy.RemotePoses?.Tally ?? default;
+        ctx.Check(taken.Accepted > 0 && taken.Stale == 0,
+            $"the host takes the restarted guest's samples and drops none as stale ({taken.Accepted} taken, {taken.Stale} stale)");
+        ctx.Check(travel > SeatTravelM / 2f && gap < SeatReplicaM,
+            $"and the guest's plane moves with the guest there within a second ({travel:0} m flown, {gap:0.0} m from where the guest flies it)");
+        ctx.Note($"the restarted guest on the host: {travel:0} m flown in {TravelSteps / 2} steps, {gap:0.0} m from the guest, {taken.Accepted} samples taken, {taken.Stale} stale");
     }
 
     // Three seats: the fits and names reach every machine, Lucy walks out, and the host's loss

@@ -159,7 +159,7 @@ internal static class MenuOriginalConnectionSuites
         + "host in its pick. A joined guest lands in the lobby, each of the three types is described under the Type box "
         + "on both ends by its own langui line, the host's map, Time 5 and Limited Lives reach the guest, a guest's option "
         + "set is refused, a Ready guest's plane box stays live and its changed pick clears its Ready "
-        + "on both ends, the guest's second stock plane and a non-default shell build its seat "
+        + "on both ends, a stock Hoplite's live rocket boxes are 1 and 5, the guest's second stock plane and a non-default shell build its seat "
         + "in the host's field, one chat line arrives once on each end, a guest's line past the "
         + "chat's depth repaints the host's lobby with no input at the host, LAUNCH waits for every "
         + "Ready, the guest launches behind the host on the same rules, the host's options tell the "
@@ -2813,11 +2813,23 @@ internal static class MenuOriginalConnectionSuites
     private static string Boxes(IEnumerable<BoardLine> lines) =>
         string.Join(", ", lines.Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.X}+{l.Width}")));
 
-    // The guest's second stock plane and a shell of its own on its first gun, picked while Ready,
-    // which the change clears on both ends. Returns that gun's slot.
+    // The Hoplite's rocket boxes, before the guest is Ready. Then the guest's second stock plane, picked while
+    // Ready, which clears it on both ends, and a shell of its own on its first gun. Returns that gun's slot.
     private static int PickThePlane(TestContext ctx, End host, End guest, List<End> ends)
     {
         var lobby = guest.Door.Dogfight!;
+        ClickRow(ctx, guest, OriginalLobbyScreen.PlaneTabKey);
+        ClickRow(ctx, guest, OriginalLobbyScreen.PlaneKey);
+        ClickRow(ctx, guest, OriginalLobbyScreen.PlaneKey + ":0");
+        ClickRow(ctx, guest, OriginalLobbyScreen.AmmoTabKey);
+        ClickRow(ctx, guest, OriginalLobbyScreen.RocketsTabKey);
+        var live = Enumerable.Range(0, CoopFit.Cells).Where(cell => Row(guest.Shell, OriginalLobbyScreen.CellKey(cell)) is { Enabled: true }).ToList();
+        ctx.Check(live.SequenceEqual(new[] { 0, 4 }), $"a stock Hoplite's live rocket boxes are 1 and 5, the first of each wing ({string.Join(", ", live.Select(cell => cell + 1))})");
+        ClickRow(ctx, guest, OriginalLobbyScreen.CellKey(4));
+        ClickRow(ctx, guest, OriginalLobbyScreen.CellKey(4) + ":2");
+        ctx.Check(lobby.Fit.OrdnanceAt(4) == 3, $"and the right wing's box stores the rocket picked there ({lobby.Fit.OrdnanceAt(4)})");
+        ClickRow(ctx, guest, OriginalLobbyScreen.GunsTabKey);
+        ClickRow(ctx, guest, OriginalLobbyScreen.PlaneTabKey);
         ClickRow(ctx, guest, OriginalLobbyScreen.ReadyKey);
         for (int frame = 0; frame < 4; frame++)
         {

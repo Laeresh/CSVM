@@ -117,7 +117,7 @@ has turned its turret slots forward). The result is the fit a flown mod plane ca
 | Key | Rule |
 |---|---|
 | `guns` | Exactly four entries, gun slots W1 to W4 in order. `null` leaves the slot empty. An object holds `calibre`, one of 30, 40, 50, 60, 70 (.30 Zephyr, .40 Carver, .50 Barret, .60 Cheyenne, .70 Goliath, [hangar.md](../org/hangar.md)), and optionally `twin`, `true` (the default) for a gun on both of the slot's firepoints and `false` for one gun on the lower-numbered one. Slot n's firepoints are `firepoint(9-2n)` and `firepoint(10-2n)`, so W1 is `firepoint7`/`firepoint8` and W4 `firepoint1`/`firepoint2`. Absent, the parent's guns. |
-| `hardpoints_per_wing` | Pylons hung on each wing, 0 to 4, outboard first, each carrying the high explosive a hangar build hangs. Absent, the parent's pylons. |
+| `hardpoints_per_wing` | Hardpoints on each wing, 0 to 4, each carrying the high explosive a hangar build hangs. A count of n hangs `pylon1` to `pylon<n>` for the left wing and `pylon5` to `pylon<4+n>` for the right, as a hangar build does. Absent, the parent's pylons. |
 
 A slot keeps the parent's mount name and turret flag, fires slug and leaves its ammunition to Ammo
 Selection, as a hangar build does (`CustomPlaneBuild.LoadoutFor`). The Avenger's default, 2 x .60

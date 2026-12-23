@@ -46,9 +46,8 @@ public sealed class PathFollower
     /// leg is finished.</summary>
     public const float LegAdvanceDistance = 5f;
 
-    /// <summary>The ride height movement classes other than 0 and 4 take. ⚠ Classes 0 and 4 (the
-    /// aircraft classes, which is every shipped path vehicle) take the vehicle type's own field
-    /// instead, and that field is not identified in <c>vehicle.json</c>; see the docs page.</summary>
+    /// <summary>The ride height movement classes other than 0 and 4 take. The aircraft classes take
+    /// their own box's (<see cref="RideHeight"/>).</summary>
     public const float OtherClassRideHeight = 0.2f;
 
     /// <summary>What the handoff adds to the velocity's Y, m/s: FUN_0048a110's one kick to the flight model on reaching the
@@ -87,7 +86,10 @@ public sealed class PathFollower
     /// its approach faster.</summary>
     public float LegSpeed { get; set; } = TaxiSpeed;
 
-    /// <summary>The vehicle's nose: its motion direction from <see cref="Heading"/> and <see cref="Pitch"/>.</summary>
+    /// <summary>The direction the vehicle moves in, from <see cref="Heading"/> and <see cref="Pitch"/>.
+    /// ⚠ Never level this: <see cref="HandoffVelocity"/> is built from it and would lose the climb.
+    /// The original's drawn nose does stay level. Decode: docs/org/flightModel.md, "The scripted-path
+    /// follower".</summary>
     public Vector3 Nose => new(-Mathf.Sin(Heading) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), -Mathf.Cos(Heading) * Mathf.Cos(Pitch));
 
     /// <summary>The velocity the handoff gives the flight model: the run's speed along <see cref="Nose"/> and the
@@ -113,8 +115,10 @@ public sealed class PathFollower
     /// nor completes; the mission goal's release clears it.</summary>
     public bool Frozen { get; set; }
 
-    /// <summary>Ride height added to the waypoint the vehicle steers at. Left at zero because the
-    /// aircraft classes read a vehicle-type field this project has not identified.</summary>
+    /// <summary>Height added to the waypoint the vehicle steers at. An aircraft's is half its model's
+    /// stored box (<see cref="Airframe.FlightController.RideHeight"/>). ⚠ Never fit it to the drawn
+    /// wheels. The box is not centred on the origin, so the original stands some airframes clear of
+    /// the ground and some in it.</summary>
     public float RideHeight { get; init; }
 
     /// <summary>The pitch of the vehicle's motion, radians, positive climbing: the bearing to the

@@ -693,7 +693,7 @@ internal static class AiSuites
         "enemy-default team), take the Instant Action builder's subtree-scoped ACTIVATED " +
         "write on the objective zeppelin (14 rings armed and shooting back, nothing outside " +
         "the hull touched, the same call with the flag cleared stowing them again), own their " +
-        "mounting SECTION as the set their own rounds may not strike, " +
+        "rig alone as the set their own rounds may not strike, " +
         "skip same-team targets, join the aim-assist candidate list, and go permanently quiet " +
         "when the emplacement's own destructible dies")]
     internal static void WorldTurrets(TestContext ctx)
@@ -753,8 +753,7 @@ internal static class AiSuites
                 // cache never expires and the woken gun rides the one cast it took at wake.
                 Utils.GameClock.Current = new Utils.GameClock { Mode = Utils.GameClock.RunMode.FixedStep };
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
 
                 // The placement census: one entry instantiates as many turrets as its patterns
                 // match, so the counts are properties of C1's world model. Pinned as goldens.
@@ -914,23 +913,17 @@ internal static class AiSuites
                     ctx.Check(!aagun.Activated && mp2Rings.All(t => !t.Activated),
                         $"…and nothing outside that subtree woke with it");
 
-                    // A ring's own MOUNTING SECTION is what a round it fires owns, so its flak
-                    // neither strikes nor splashes its mount. ⚠ Nothing to do with the sight line,
-                    // which reads geometry by distance off the muzzle (TurretController).
+                    // A round a ring fires owns the ring's own rig alone, the subtree its NODES entry
+                    // matched. The hull section around it stops the round (turret-round-strikes-own-hull).
                     var ring = mp1Rings[0];
-                    var section = TurretController.PlatformOf(ring.Site, world.Runtime.WorldRoot);
-                    ctx.Check(section != null && section != mp1[0] && mp1[0].IsAncestorOf(section)
-                              && section.IsAncestorOf(ring.Site!),
-                        $"a ring's mounting section is a piece OF the hull ('{section?.Name}'), never the whole hull and never just its own rig");
-                    var owned = ring.PlatformColliderRids();
+                    var owned = ring.SiteColliderRids();
                     var ownMount = ring.Site!.FindChildren("*", "CollisionObject3D", true, false)
                         .OfType<CollisionObject3D>().ToList();
-                    var hullBodies = mp1[0].FindChildren("*", "CollisionObject3D", true, false)
-                        .OfType<CollisionObject3D>().ToList();
-                    ctx.Check(ownMount.Count > 0 && ownMount.All(b => owned.Contains(b.GetRid())),
+                    var section = ring.Site.GetParent<Node3D>().FindChildren("*", "CollisionObject3D", true, false);
+                    ctx.Check(ownMount.Count > 0 && owned.Count == ownMount.Count && ownMount.All(b => owned.Contains(b.GetRid())),
                         $"a round it fires owns its own mount: {ownMount.Count} body/bodies, the ones the muzzle sits in");
-                    ctx.Check(owned.Count > ownMount.Count && owned.Count < hullBodies.Count,
-                        $"…and its own section but NOT the whole hull: {owned.Count} owned of the hull's {hullBodies.Count}");
+                    ctx.Check(section.Count > owned.Count,
+                        $"…and none of the {section.Count - owned.Count} other bodies of its hull section '{ring.Site.GetParent().Name}'");
 
                     // What the player actually feels: an armed hull shoots back, on its own rig so its rounds do not
                     // touch the aagun figures. ⚠ Show the hull first, exactly as the Instant Action builder does:
@@ -1064,8 +1057,7 @@ internal static class AiSuites
             try
             {
                 var runtime = c4Emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var census = new List<string>();
                 foreach (var g in runtime.Emplacements.GroupBy(t => t.Def.Title).OrderBy(g => g.Key))
                     census.Add($"{g.Key}={g.Count()}");
@@ -1118,8 +1110,7 @@ internal static class AiSuites
                     live = new ProjectilePool(textures, null, null) { DamageSink = world.Runtime.DamageAt };
                     ctx.Host.AddChild(live);
                     emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                        world.Runtime.WorldRoot);
+                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                     ctx.Host.AddChild(emplacements);
                     var balloons = emplacements.Emplacements.Where(t => t.Label.StartsWith(Balloon)).ToList();
                     ctx.Same(6, balloons.Count, $"C3/{mission} places the six balloon turrets");
@@ -1224,8 +1215,7 @@ internal static class AiSuites
                 };
                 ctx.Host.AddChild(live);
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var guns = runtime.Emplacements.Where(t => t.Label.StartsWith("MSG_TUR_AAA@aagun")).ToList();
                 ctx.Same(5, guns.Count, $"C1 places the five aagun emplacements");
                 foreach (var g in guns)
@@ -1315,7 +1305,7 @@ internal static class AiSuites
                 var dropDir = new Vector3(0.05f, -1f, 0f).Normalized(); // off the pose's up axis
                 int before = hits.Count;
                 live.Spawn(pit.Weapon, drop, Vector3.Zero, ProjectilePool.NoShooter, null, dropDir,
-                    team: pit.Team, ownerBodies: guns[1].PlatformColliderRids());
+                    team: pit.Team, ownerBodies: guns[1].SiteColliderRids());
                 Step(30);
                 var dropped = hits.Skip(before).Where(h => h.Victim == pitName).ToList();
                 int byNeighbour = dropped.Count;
@@ -1328,7 +1318,7 @@ internal static class AiSuites
                     $"…one share per node, not per collider body shares={byNeighbour}");
                 before = hits.Count;
                 live.Spawn(pit.Weapon, drop, Vector3.Zero, ProjectilePool.NoShooter, null, dropDir,
-                    team: pit.Team, ownerBodies: pit.PlatformColliderRids());
+                    team: pit.Team, ownerBodies: pit.SiteColliderRids());
                 Step(30);
                 int byItself = hits.Skip(before).Count(h => h.Victim == pitName);
                 ctx.Same(0, byItself,
@@ -1408,8 +1398,7 @@ internal static class AiSuites
                 };
                 ctx.Host.AddChild(live);
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var guns = runtime.Emplacements.Where(t => t.Label.StartsWith("MSG_TUR_AAA@aagun")).ToList();
                 ctx.Same(5, guns.Count, $"C1/M02 places the five aagun emplacements");
                 if (guns.Count == 0)

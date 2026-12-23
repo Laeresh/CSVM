@@ -39,7 +39,7 @@ public class ZeppelinMotionTests
         var tunes = CSVM.Session.Career.CareerTunes.Default;
         var start = new Vector3(100f, 400f, -200f);
         var track = CSVM.Session.Career.Mooring.Track("track", start, Vector3.Forward, Vector3.Right, tunes);
-        var m = new ZeppelinMotion(Def() with { Position = start, MaxRateYawDeg = 5f, AccelYawDeg = 0.5f }, new AiNetFollower(CSVM.Session.Career.Opposition.NetOf(track), new Random(1), 50f, null, observesStopPoints: true)) { Drift = drift };
+        var m = new ZeppelinMotion(Def() with { Position = start, MaxRateYawDeg = 5f, AccelYawDeg = 0.5f }, new AiNetFollower(CSVM.Session.Career.Opposition.NetOf(track), new Random(1), CSVM.Session.World.ZeppelinRuntime.ArrivalFloorM, null, observesStopPoints: true)) { Drift = drift };
         m.Follower.Seat(m.Position, m.Forward);
         float flown = 0f, right = 0f, left = 0f, ends = 0f, fastest = 0f, back = float.MaxValue;
         while (flown < track.Length * 1.1f)
@@ -457,7 +457,7 @@ public class ZeppelinMotionTests
     [Fact]
     public void AZeppelinSeatedOnItsOwnArmedNodeHoldsWhereTheRecordPutIt()
     {
-        // The other half of the decoded pair: the node the hull already sits on halts, so it
+        // The other half of the decoded pair: the node the hull is seated leaving halts, so it
         // holds station where it stands. Nothing draws it onto the node, or C1/M04's Pandora
         // would slide off the pose its record authored the moment the mission started.
         var def = Def(position: new Vector3(0f, 400f, 20f));
@@ -480,9 +480,58 @@ public class ZeppelinMotionTests
             m.Step(Dt);
         }
         Assert.True(m.Follower.Holding);
-        Assert.Equal(0, m.Follower.CurrentIndex);
+        Assert.Equal(0, m.Follower.LegStartIndex);
         Assert.InRange(m.Position.DistanceTo(def.Position), 0f, 0.01f);
+
+        m.Follower.SetStopPoint(1, false);
+        for (int i = 0; i < 60 * 60; i++)
+        {
+            m.Step(Dt);
+        }
+        Assert.InRange(m.Position.DistanceTo(def.Position), 500f, 1000f);   // released, it leaves
     }
+
+    // The original seats a hull on its nearest node as the one it LEAVES and takes the edge ahead of its nose. A hull
+    // then never turns about for a node astern.
+    [Theory]
+    [InlineData(0f, 2)]
+    [InlineData(180f, 0)]
+    public void TheNosePicksTheFirstLeg(float yawDeg, int toward)
+    {
+        var m = NewMotion(Def(yawDeg, position: new Vector3(0f, 400f, -2100f)), Line(armed: false));
+        m.Step(Dt);
+        Assert.Equal((1, toward), (m.Follower.LegStartIndex, m.Follower.CurrentIndex));
+    }
+
+    // The range to a halting node runs along the leg. Read along the nose, a hull still facing away has the node astern and is
+    // pulled onto it from kilometres off by the dock glide.
+    [Fact]
+    public void AHullFacingAwayFromItsStopFliesThereInsteadOfDockingFromAfar()
+    {
+        var net = Line(armed: true);
+        var m = new ZeppelinMotion(Def(yawDeg: 150f, position: new Vector3(0f, 400f, -2050f)) with { MaxRateYawDeg = 5f }, new AiNetFollower(net, new Random(1), CSVM.Session.World.ZeppelinRuntime.ArrivalFloorM, observesStopPoints: true));
+        m.Follower.Seat(m.Position, Vector3.Forward);
+        float longest = 0f;
+        for (int i = 0; i < 60 * 600; i++)
+        {
+            var before = m.Position;
+            m.Step(Dt);
+            longest = Math.Max(longest, m.Position.DistanceTo(before));
+        }
+
+        // The dock glide's own fastest step, a hold distance's decay, and the way still on.
+        Assert.InRange(longest, 0f, (AiNetFollower.StopPointHoldM * 0.2f * Dt) + (m.Def.MaxSpeed * Dt));
+        Assert.InRange(m.Position.DistanceTo(net.Nodes[2].Position), 0f, 0.5f);
+    }
+
+    // Three nodes 2 km apart on one line, the far one halting when armed.
+    private static AiNet Line(bool armed) => new()
+    {
+        Id = 1,
+        Name = "TestLine",
+        Nodes = Enumerable.Range(0, 3).Select(i => new AiNetNode(new Vector3(0f, 400f, -2000f * i), armed && i == 2 ? new[] { 1f, 1f } : Array.Empty<float>())).ToArray(),
+        Edges = new[] { (0, 1), (1, 2) },
+    };
 
     private static ZeppelinDef Def(float yawDeg = 0f, float pitchDeg = 0f, Vector3? position = null) => new()
     {

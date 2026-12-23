@@ -181,6 +181,7 @@ internal sealed class AiFlightAssembler
                 WingLights = prepared.WingLights,
                 Surfaces = prepared.Surfaces,
                 Collider = prepared.Collider,
+                RideHeight = RideHeightOf(_aircraft.PlanesGamez, spawn.PlaneName),
                 // A built plane takes the person's zoned ledger with its bought armour: the AI def's
                 // pair has no zones to carry its damage on.
                 Damage = spawn.Build is { } armoured ? CustomPlaneBuild.DamageFor(_aircraft.StatsFor(spawn.PlaneName), armoured)
@@ -373,6 +374,13 @@ internal sealed class AiFlightAssembler
             Log.Info("flight", $"bot: '{planeName}' {tier} on ratings {ratings.DareDevil} {ratings.NaturalTouch} {ratings.SixthSense} {ratings.DeadEye} {ratings.QuickDraw} {ratings.SteadyHand} {ratings.StunRecovery} {ratings.Talker} {ratings.Constitution}");
         }
     }
+
+    /// <summary>The height an AI aeroplane stands over its path's points, 0 for a plane with no AI model
+    /// root. It is half that root's stored box, as <c>FUN_0047c210</c> takes it
+    /// (docs/org/flightModel.md). The destroy animation is keyed on the AI def's own <c>nodename</c>,
+    /// so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
+    internal static float RideHeightOf(GameZ planes, string planeName) =>
+        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } root ? planes.FindByName(root)?.BoxHalfHeight ?? 0f : 0f;
 
     /// <summary>What a bound AI loadout needs beside it: the world's structure and vehicle candidates
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>

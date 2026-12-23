@@ -881,54 +881,36 @@ public sealed class CareerDirector
         if (hull != null)
         {
             Mooring.Moor(hull, GangHull!, classed: GangClass != null);
-            if (Defence && !Replicated)
+            if (Defence)
             {
                 Site.ArmDefence(hull);
             }
         }
 
-        // A hull borrowed from another mission is posed and woken here on every machine, a guest's copy too; the host alone arms it.
+        // Every machine arms its own copy of a hull, since no turret's round crosses the wire. The host alone decides what a round costs a plane or a hull.
         if (ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             Site.Pose(client, Mission.Client, world);
             if (Guarding)
             {
-                if (Replicated)
-                {
-                    Site.Wake(client, ClientHull.Node);
-                }
-                else
-                {
-                    Site.ArmClient(client);
-                }
+                Site.ArmClient(client);
             }
         }
 
         if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
             Site.Pose(target, Mission.EnemyZeppelin, world);
-            if (Replicated)
-            {
-                Site.FindPrize(target, world);
-                Site.Wake(target, EnemyHull.Node);
-            }
-            else
-            {
-                Site.ArmAssault(target, world);
-            }
+            Site.ArmAssault(target, world);
         }
 
         ClearRoutes(world);
 
         // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
-        // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
+        // A guest launches its copies too, and its host drops the rest. Its own plane waits out the trapeze launch out of play, on every machine.
         // After the routes are cleared, which raises a flown mooring and the trapeze with it.
         if (hull != null)
         {
-            if (!Replicated)
-            {
-                Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
-            }
+            Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
 
             // G64: a guest plays the captain's launch on its copy too, both films starting at their machine's release.
             if (_rigs.Count > 0 && (Replicated ? SeatAircraft?.Invoke(0) : _rigs[0].Controller) is { } hanging)
@@ -1004,13 +986,19 @@ public sealed class CareerDirector
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
 
-            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
             var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
                 .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
+            Mooring.StepCargoBay(dt, humans);
+
+            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
             if (HookOpen && Mooring.StepHookup(humans))
             {
                 HookUp();
             }
+        }
+        else
+        {
+            Mooring.StepCargoBay(dt, null);
         }
 
         if (Ending != null)
@@ -1130,6 +1118,7 @@ public sealed class CareerDirector
 
         Opposition.StepWaves();
         Opposition.StepLeashes(gang);
+        Opposition.StepRings();
         if (Mission.Job == JobType.Recon)
         {
             Opposition.StepNets(gang);
@@ -1326,7 +1315,7 @@ public sealed class CareerDirector
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
     // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
-    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude. The gang's flown hull is seated on its track here.
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude.
     // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
     private void ClearRoutes(AnimRuntime? world)
     {
@@ -1346,8 +1335,6 @@ public sealed class CareerDirector
 
             if (node == GangHull?.Node)
             {
-                // Onto the track the way the hull points: unseated, the walk draws its first leg and may turn it about.
-                motion.Follower.Seat(motion.Position, motion.Forward);
                 SetGangSpeed(motion);
             }
 

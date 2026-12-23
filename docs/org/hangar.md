@@ -659,7 +659,9 @@ stock Bloodhawk has no injector at all, so the nitrous is the Blue Streak's own 
 property of the airframe. The in-mission hand-over agrees: C1/M02's callback 965
 (`FUN_0047e080`, case `0x3c5`) rebuilds the player on `pbloodhawk` and then writes this row's fit
 by hand, 40/30 with both twin bytes, two hardpoints of six, 20 armour on all four sections and
-the injector bit at `player+0x946`, which is the same build the debrief award copies whole
+the injector bit at `player+0x946`, which is the build the debrief award copies whole but for one
+mount: the hand-over's rockets are in cells 0 and 1 (pylons 1 and 2) and the award's in cells 0 and 4
+(pylons 1 and 5)
 ([`../formats/anim-definitions/cutscenes.md`](../formats/anim-definitions/cutscenes.md)).
 
 The paint is one authoring shared by all five, byte for byte: pattern 4, swatch rows 1, 26 and 26
@@ -670,6 +672,11 @@ described in [`../formats/paint.md`](../formats/paint.md), and every template ca
 that derivation produces from its own gun ids and hardpoint counts: `4` in the slots whose gun id
 is `5`, and a live pylon inside each wing's count with `11` past it. They restate the fields above
 rather than adding to them.
+
+The commit (`FUN_00407670` case 22) writes cell `i` of 0 to 3 as 1 where `i` is under the left count
+at `+0x34`, and cell `4 + i` as 1 where `i` is under the right count at `+0x38`, 11 otherwise. Cell n
+is `pylon(n+1)` in flight ([`../formats/saved-games.md`](../formats/saved-games.md)), so a build's
+left count opens pylons 1 up and its right count pylons 5 up (`CustomPlaneBuild.OpenPylons`).
 
 ### The eleven stock builds at `0x00619f58`
 
@@ -697,7 +704,8 @@ The four zones sum to the airframe's own armour rating base in ten of the eleven
 (100 against a base of 110) the only one parting from it, so a stock aircraft's ARMOR word comes
 out of very nearly twice its base. `CSVM/src/Flight/Hangar/HangarEconomy.cs` carries those sums as
 `StockArmourUnits`, which is all the rating needs; the guns and hardpoints of the same builds are
-in `CSVM/data/stock_loadouts.json`, where they agree with these rows slot for slot.
+in `CSVM/data/stock_loadouts.json`, where they agree with these rows slot for slot
+(`LoadoutTests` pins the counts and the pylons of all eleven).
 
 ### What Load Default Configuration loads
 

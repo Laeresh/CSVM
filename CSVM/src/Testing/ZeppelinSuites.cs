@@ -336,8 +336,8 @@ internal static class ZeppelinSuites
                 $"pitch stayed inside the steepest leg's {Mathf.RadToDeg(steepest):0.#}° and the departure lag, worst {Mathf.RadToDeg(worstPitch):0.#}°, nowhere near a ring-up");
             ctx.Check(motion.Follower.Holding && motion.Follower.CurrentIndex == farEnd,
                 $"the bare far end (node {farEnd}) holds it in {steps / 60f:0} s idx={motion.Follower.CurrentIndex} holding={motion.Follower.Holding}");
-            ctx.Check(motion.Follower.Advances == net.Nodes.Count - 1,
-                $"…having walked every edge from the near end, node 3 advances={motion.Follower.Advances}");
+            ctx.Check(motion.Follower.Advances == net.Nodes.Count - 2,
+                $"…having walked every edge from the near end, node 3, which it was seated leaving advances={motion.Follower.Advances}");
 
             // Held for good: no shuttle back toward node 4, ever.
             for (int i = 0; i < 60 * 20; i++)
@@ -1910,7 +1910,12 @@ internal static class ZeppelinSuites
                 check(session, host, generators, reserve);
         });
 
-        Fly((session, host, generators, reserve) => BayLaunches(ctx, session, host, generators, reserve, keep: 3));
+        Fly((session, host, generators, reserve) =>
+        {
+            // The hull starts at the player's height, too low over C1's airstrip plateau for a dropped plane to pull out.
+            session.ZeppelinHulls!.Raise("stonewall", 300f);
+            BayLaunches(ctx, session, host, generators, reserve, keep: 3);
+        });
         Fly((session, host, generators, reserve) =>
         {
             int launches = 0;
@@ -3097,9 +3102,9 @@ internal static class ZeppelinSuites
                 world.Runtime.Advance(dt);
                 zeps.SimStep(dt);
             }
-            ctx.Check(resumed.Follower.Holding && resumed.Follower.CurrentIndex == 0
+            ctx.Check(resumed.Follower.Holding && resumed.Follower.KeepsStation && resumed.Follower.LegStartIndex == 0
                 && host.GlobalPosition.DistanceTo(handback) < 1f,
-                $"…and holds the dock, node 0's armed stop point, moved {host.GlobalPosition.DistanceTo(handback):0.##} m in 5 s idx={resumed.Follower.CurrentIndex} holding={resumed.Follower.Holding}");
+                $"…and holds the dock, node 0's armed stop point, moved {host.GlobalPosition.DistanceTo(handback):0.##} m in 5 s idx={resumed.Follower.LegStartIndex} holding={resumed.Follower.Holding}");
         }
         finally
         {

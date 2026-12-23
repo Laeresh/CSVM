@@ -29,14 +29,13 @@ public sealed class ScriptedPathVehicles
     /// <summary>Vehicles currently placed on a path, released or not.</summary>
     public int Count => _placed.Count;
 
-    /// <summary>Places a spawned vehicle on its authored path, frozen on the first waypoint facing
-    /// down the first leg. False when the chapter carries no such path, which leaves the vehicle
-    /// flight-simulated rather than stationary. <paramref name="onComplete"/> is the handoff, raised
-    /// once with the speed the path left the vehicle at. <paramref name="setPose"/> takes the
-    /// position and heading (radians about up) in place of the body's own transform write, for a
-    /// body whose pose a simulation of its own owns.</summary>
-    public bool Place(string vehicle, string pathName, Node3D body, Action<float>? onComplete = null,
-        Action<Vector3, float>? setPose = null)
+    /// <summary>Places a spawned vehicle on its authored path, frozen <paramref name="rideHeight"/>
+    /// over the first waypoint, facing down the first leg. False when the chapter carries no such path,
+    /// which leaves the vehicle flight-simulated. Reaching the end raises <paramref name="onComplete"/>
+    /// once, with <see cref="PathFollower.HandoffVelocity"/>. A body whose pose a simulation of its own owns
+    /// takes position and heading (radians about up) through <paramref name="setPose"/> instead.</summary>
+    public bool Place(string vehicle, string pathName, Node3D body, Action<Vector3>? onComplete = null,
+        Action<Vector3, float>? setPose = null, float rideHeight = 0f)
     {
         if (ScriptedPath.Resolve(pathName, _findNodes) is not { } path)
         {
@@ -46,12 +45,12 @@ public sealed class ScriptedPathVehicles
         // ⚠ Never seed this from the body's own pose: a roster block that authors a path authors
         // coordinates hundreds of metres off it, and the original overwrites them with waypoint 0
         // and the leg into waypoint 1 (docs/org/flightModel.md, "The scripted-path follower").
-        var start = path.Waypoints[0];
-        var leg = path.Waypoints.Count > 1 ? path.Waypoints[1] - start : Vector3.Zero;
+        var start = path.Waypoints[0] + (Vector3.Up * rideHeight);
+        var leg = path.Waypoints.Count > 1 ? path.Waypoints[1] - path.Waypoints[0] : Vector3.Zero;
         float heading = new Vector2(leg.X, leg.Z).LengthSquared() > 1e-6f
             ? Mathf.Atan2(-leg.X, -leg.Z)
             : body.GlobalRotation.Y;
-        var follower = new PathFollower(path.Waypoints, start, heading);
+        var follower = new PathFollower(path.Waypoints, start, heading) { RideHeight = rideHeight };
         var entry = new Entry(follower, body, onComplete, setPose);
         _placed[vehicle] = entry;
         WritePose(entry, start, heading);
@@ -95,7 +94,7 @@ public sealed class ScriptedPathVehicles
             WritePose(entry, entry.Follower.Position, entry.Follower.Heading);
             if (!entry.Follower.Following)
             {
-                entry.OnComplete?.Invoke(entry.Follower.Speed);
+                entry.OnComplete?.Invoke(entry.Follower.HandoffVelocity);
                 (finished ??= new List<string>()).Add(name);
             }
         }
@@ -128,6 +127,6 @@ public sealed class ScriptedPathVehicles
         RenderPoses.Record(entry.Body);
     }
 
-    private readonly record struct Entry(PathFollower Follower, Node3D Body, Action<float>? OnComplete,
+    private readonly record struct Entry(PathFollower Follower, Node3D Body, Action<Vector3>? OnComplete,
         Action<Vector3, float>? SetPose);
 }

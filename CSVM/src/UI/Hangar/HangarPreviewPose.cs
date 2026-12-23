@@ -1,4 +1,6 @@
+using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 
 namespace CSVM.UI.Hangar;
@@ -61,8 +63,8 @@ public sealed record HangarPreviewPose(
         this with { Airframe = other.Airframe, Mod = other.Mod, LeftHardpoints = other.LeftHardpoints, RightHardpoints = other.RightHardpoints } == other;
 
     /// <summary>Where the camera looks after <paramref name="before"/> became <paramref name="after"/>:
-    /// the wing whose hardpoint count moved, else the area whose decal moved. A pattern or colour
-    /// edit, an airframe change and the first pose ask for none.</summary>
+    /// the model's side of the pylon a hardpoint count opened or shut, else the area whose decal
+    /// moved. A pattern or colour edit, an airframe change and the first pose ask for none.</summary>
     public static HangarPreviewFocus FocusFor(HangarPreviewPose? before, HangarPreviewPose after)
     {
         if (before == null || before.Node != after.Node)
@@ -70,8 +72,10 @@ public sealed record HangarPreviewPose(
             return HangarPreviewFocus.None;
         }
 
-        return before.LeftHardpoints != after.LeftHardpoints ? HangarPreviewFocus.LeftWing
-            : before.RightHardpoints != after.RightHardpoints ? HangarPreviewFocus.RightWing
+        var had = CustomPlaneBuild.OpenPylons(before.LeftHardpoints, before.RightHardpoints);
+        var has = CustomPlaneBuild.OpenPylons(after.LeftHardpoints, after.RightHardpoints);
+        int pylon = has.Except(had).Concat(had.Except(has)).LastOrDefault();
+        return pylon != 0 ? (Loadout.LeftWingPylons.Contains(pylon) ? HangarPreviewFocus.LeftWing : HangarPreviewFocus.RightWing)
             : before.NoseDecal != after.NoseDecal || before.NoseOwn != after.NoseOwn ? HangarPreviewFocus.Nose
             : before.TailDecal != after.TailDecal || before.TailOwn != after.TailOwn ? HangarPreviewFocus.Tail
             : before.WingDecal != after.WingDecal || before.WingOwn != after.WingOwn ? HangarPreviewFocus.Wing

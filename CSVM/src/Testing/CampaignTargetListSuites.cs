@@ -145,8 +145,7 @@ internal static class CampaignTargetListSuites
                 live = new ProjectilePool(textures, null, null);
                 ctx.Host.AddChild(live);
                 emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 foreach (var site in emplacements.Emplacements
                              .Where(t => !t.Alive).Select(t => t.Site).OfType<Node3D>().Distinct())
                 {

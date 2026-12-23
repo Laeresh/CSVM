@@ -455,8 +455,9 @@ suite pins both sides.
 
 The rule only steers a bot that is pursuing. A bot seat holds its attack dwell while a turret or
 structure quarry lies beyond the band's 900 m edge (docs/org/aiPilot.md, "What CSVM ports of the
-dwell and the leash"), so a Zeppelin vs Zeppelin bot approaching from far off stays in pursue, and in
-`net-zvz-bot` it launches at the band's edge on its first approach.
+dwell and the leash"), so that clock does not end a Zeppelin vs Zeppelin bot's approach from far off.
+The 1200 m return leash still can: a bot whose chase began more than about 2100 m out turns back once
+and attacks again from nearer.
 
 A bot seat also holds a `DAMAGES_ZEPPELIN` launch until the predicted intercept is in reach, a
 remake-only rule (`AiRocketeer.IsBotSeat`). The intercept is the rocketeer's own lead solve against
@@ -466,12 +467,8 @@ a hull that turns off the straight-line prediction; a gun's hits spend a round's
 range. A round with a motor reports no flight time and is not held, and no shipped
 `DAMAGES_ZEPPELIN` weapon has one. Every AI off a bot seat keeps the decoded gates.
 
-In `net-zvz-bot` the hold does not engage: at the 898 m launch the bag's reported velocity, which
-matches its finite-difference velocity, puts the intercept at 762 m of path. The round flies that
-lead to within 0.4 degrees. The hull has just passed a route node and keeps turning, about 110 degrees
-over the round's flight, so at the predicted time the bag is 269 m from the predicted point. The
-round chases it for its whole 1200 m `RANGE`, ends 47 m from the bag at its closest and does no
-damage. No constant-velocity lead or range margin sees that turn coming.
+A round that clears the hold can still miss. A hull that turns at a route node during the round's flight
+leaves the predicted point, and no constant-velocity lead or range margin sees that turn coming.
 
 ## What the shipped data amounts to
 

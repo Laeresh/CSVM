@@ -328,7 +328,7 @@ public class AiNetFollowerTests
     {
         // Klondike1 (piratezep's mission net): an open path whose far end authors no stop point at all.
         // The aircraft follower's own rule turns back and re-flies it (next fact); the zeppelin
-        // follower holds there instead (FUN_004bf9d0's own-node no-further-edge gate).
+        // follower holds there instead, a remake-only rule.
         var f = new AiNetFollower(Path(), new Random(1), observesStopPoints: true);
         Walk(f, 2); // 0 -> 1 -> 2, the open end
         Assert.Equal(2, f.CurrentIndex);
@@ -342,8 +342,8 @@ public class AiNetFollowerTests
     [Fact]
     public void APlacedFollowerLeavesItsOwnDeadEndSeatNodeRatherThanHoldingThere()
     {
-        // A zeppelin's own spawn can itself be a degree-1 node. At placement the follower has
-        // flown no leg yet, so its seat node's only neighbour must not read as "just flown".
+        // A follower seated without a heading targets its nearest node, which can be a degree-1 one.
+        // It has flown no leg yet, so that node's only neighbour must not read as "just flown".
         var f = new AiNetFollower(Path(), new Random(1), observesStopPoints: true);
         Assert.True(f.Update(new Vector3(0f, 0f, 0f))); // seats exactly on node 0, a dead end
         Assert.Equal(0, f.CurrentIndex);

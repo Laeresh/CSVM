@@ -59,7 +59,7 @@ unless `--decals=` names one. Tests: the `net-custom-planes` suite paints them; 
 What the hangar's live 3D plane picture shows under Enhanced, engine-free: the airframe or plane mod, the two
 hardpoint counts and the paint, as a value record the hub composes off its scratch build
 (`Menu/Original/OriginalHangarScreen.cs`'s `Preview`). `FocusFor` names the part an edit swings
-the camera to, a wing for a hardpoint count and the decal's area for a decal. The stage that draws
+the camera to: the side of the model the opened or shut pylon hangs on, or the decal's area. The stage that draws
 it is `HangarPreviewStage.cs`. Tests: `CSVM.Tests/HangarPreviewTests.cs`.
 
 ## The rules the plane painter keeps
@@ -1421,7 +1421,7 @@ operations a presentation walks, one build at a time. `Open` takes a `CustomPlan
 optional `IHangarWallet` (what `CampaignWallet` implements: funds, affordability, airframe
 availability, the owned builds, purchase and sale); the three starts pick how the scratch plane
 begins, the per-tab operations clamp and report change, and `Refusal`, `CanCommit`, `Bill` and
-`Commit` are the purchase gate and the write. An airframe at rest is seeded from its stock fit through `Flight/Hangar/CustomPlaneBuild.LoadStockWeapons`, whose per-wing pylon counts come off the rig through `Loadout.WingCounts`, so a stock plane's cells are the ones it hangs. It also owns every label the screens write, the wallet
+`Commit` are the purchase gate and the write. An airframe at rest is seeded from its stock fit through `Flight/Hangar/CustomPlaneBuild.LoadStockWeapons`, which takes its per-wing hardpoint counts from `Loadout.WingCounts`, so a stock plane's cells are the ones it hangs. It also owns every label the screens write, the wallet
 line, the would-be cost behind the mark on an over-priced row, the name rules, and `Discard`, which
 drops the build and touches nothing saved. The paint rules (`WearablePatterns`, `SetPattern`, `SetColour`, `SetShade`, `SetDecal`, `Decal`, `PatternLabel`) are statics over any `CustomPlaneDef`, which the scratch plane's members call and the career's refit paints through. Every airframe it takes is a row of `AirframeRows`: the stock ids 0-10, then each plane mod (`Mods`, else `ModPlanes.Current`), which a pick stores as the mod's id beside its parent's id and whose defaults are `ModPlane.StockLoadout`; `Price` and `ScratchStats` price a build on its mod's row. `StartFromSaved` opens a saved plane as a copy to edit, which `CanEdit` allows wallet-free on any plane the campaign does not own; its commit writes back over the plane, or under a new name moves the file (`Renames`), refused onto another saved plane's name. `ImportOriginalPlanes` copies the original game's saved planes (the folders `OriginalSaves` answers at each press) into the wallet-free store it is handed through `CustomPlaneRecord.ImportInto` and answers the line to show. Economy and strings: [../org/hangar.md](../org/hangar.md).
 

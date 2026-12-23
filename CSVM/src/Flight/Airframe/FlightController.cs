@@ -226,6 +226,7 @@ public partial class FlightController : Node3D
     public FlightControlHold ControlHold;
 
     internal const float ThrottleRate = 0.5f;    // full sweep in 2 s, the commanded and the live lever alike
+    internal const float CarrierDropThrottle = 0.1f;    // the lever a zeppelin's hangar launch leaves on (enemy-generators.md)
     // Spawn throttle/speed come from the mission's PLAYER_INIT via Setup (docs/formats/spawns.md).
     // ⚠ These two are only the no-mission fallback (labs, tests, AI rigs), and they are the OLD
     // placeholder, deliberately: the original gives an AI aircraft min(plane_speed_max, fd_speed),
@@ -233,7 +234,6 @@ public partial class FlightController : Node3D
     // invented answer rather than that rule (docs/org/flightModel.md, "What this changes" #13).
     private const float FallbackSpawnThrottle = 0.5f;
     private const float FallbackSpawnSpeed = 53.6f;
-    private const float CarrierDropThrottle = 0.1f;
 
     // The speed a cutscene's re-placement flies out at, along the placed nose. The original writes
     // it straight into the vehicle's velocity at the re-placing callback, as the placed rotation's
@@ -566,8 +566,8 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
-    /// definitions its airframe names for them. The engine-out edges, the death routine and every
-    /// spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
+    /// definitions its airframe names for them. The engine-out edges, the hookup film, the death
+    /// routine and every spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
     public PropellerSlot Propellers { get; } = new();
 
     /// <summary>The desktop mouse this seat holds while it flies, and the virtual cursor standing in
@@ -729,6 +729,11 @@ public partial class FlightController : Node3D
     /// crashed step and the HUD's respawn prompt both read this one answer, so the prompt cannot
     /// offer a respawn the step refuses.</summary>
     public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !Modes.RaceRefusesRespawn;
+
+    /// <summary>How far over its path's points this aircraft stands and rolls while a
+    /// <see cref="PathFollower"/> drives it, metres. Only an AI aircraft has one; 0 otherwise.
+    /// Decode: docs/org/flightModel.md, "The scripted-path follower".</summary>
+    public float RideHeight { get; internal set; }
 
     /// <summary>An aircraft that has been BUILT but held completely out of the session, not
     /// stepped, drawn, collidable, hittable, or a targeting candidate. The original's wave
@@ -1348,8 +1353,8 @@ public partial class FlightController : Node3D
 
     /// <summary>Hands a held aircraft back to the flight model where it stands, at
     /// <paramref name="velocity"/>, with the lever at <paramref name="throttle"/> or the spawn lever.
-    /// This is the scripted-path handoff, where the original only clears the path flag
-    /// (<c>FUN_0048a110</c>). No respawn, no propeller start and no spawn grace.
+    /// This is the scripted-path handoff (<c>FUN_0048a110</c>): no respawn, no propeller start and no
+    /// spawn grace.
     /// <paramref name="reseatWalk"/> is the generator run's reseat. A roster path vehicle keeps the
     /// walk its placement seated (docs/org/aiPilot.md).</summary>
     public void ReleaseHeld(Vector3 velocity, float? throttle = null, bool reseatWalk = true)
@@ -1782,6 +1787,17 @@ public partial class FlightController : Node3D
         // than on the next step.
         SyncPropSlot();
         return _model.EngineDead;
+    }
+
+    /// <summary>Winds the propellers down, for a choke, the hookup film and a death. A person's crash
+    /// rig is muted, so their own mix plays the <c>snd_propstop</c> here. Answers whether the slot
+    /// took it.</summary>
+    public bool StopPropellers()
+    {
+        if (!Propellers.Stop(PlaneModel, _rigOnDemand))
+            return false;
+        Presentation.Audio?.OnEngineStop();
+        return true;
     }
 
     /// <summary>The receiving half of a plane-versus-plane ram: the striker's decoded
@@ -2670,7 +2686,13 @@ public partial class FlightController : Node3D
 
     // The slot's engine-out edges, off the model's own state, so the choke, its extension and its
     // expiry all reach the same call.
-    private void SyncPropSlot() => Propellers.Sync(_model.EngineDead, PlaneModel, _rigOnDemand);
+    private void SyncPropSlot()
+    {
+        if (_model.EngineDead)
+            StopPropellers();
+        else
+            Propellers.Restart(PlaneModel, _rigOnDemand);
+    }
 
     // Space / gamepad B, the gun trigger (caller drives the fire-rate clock);
     // `--fire` holds it down for unattended runs, and stays outside the latch because no re-entry
@@ -3250,13 +3272,11 @@ public partial class FlightController : Node3D
         // The positional loops end here: the animation's own authored sound events are what is
         // audible from now on. A respawned seat's next in-range frame restarts the engine loop.
         StopPositionalLoops();
-        // The engine wind-down cue layers over the explosion, replacing the loops' abrupt cut with
-        // snd_propstop.
-        Presentation.Audio?.OnEngineStop();
-        // ⚠ Keep the visual wind-down beside the cue. They are two halves of one event, and a
-        // caller raising one alone would spin a dead aeroplane's propeller over snd_propstop. The
-        // original's death routine runs it here too (docs/org/ordnanceTypes.md).
-        Propellers.Stop(PlaneModel, _rigOnDemand);
+        // The wind-down and its cue layer over the explosion, as in the original's death routine
+        // (docs/org/ordnanceTypes.md). A choke leaves the blade still, so its later death has the cue
+        // alone. A choke's wind-down still running has already sounded it.
+        if (!StopPropellers() && !Propellers.WindingDown(CrashRig.Built))
+            Presentation.Audio?.OnEngineStop();
         // No plume survives a dead engine.
         Presentation.ExhaustSmoke?.Reset();
         Presentation.SpeedCue?.Reset();

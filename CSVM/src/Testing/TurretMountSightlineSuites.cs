@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
@@ -64,7 +65,7 @@ internal static class TurretMountSightlineSuites
             built = TurretController.BuildEmplacements(turretDefs, weapons,
                 (pattern, scope) => scope == null && pattern == "aagun**"
                     ? new[] { site } : Array.Empty<Node3D>(),
-                live, root);
+                live);
             var emplacement = built.FirstOrDefault(t => t.Site == site);
             ctx.Check(emplacement != null, $"the aagun entry builds a gunner on the synthetic site built={built.Length}");
             if (emplacement == null)
@@ -72,9 +73,9 @@ internal static class TurretMountSightlineSuites
                 return;
             }
 
-            var owned = emplacement.PlatformColliderRids();
+            var owned = emplacement.SiteColliderRids();
             ctx.Check(owned.Count == 1 && owned.Contains(ownBody.GetRid()),
-                $"a gun on the world root owns its own rig as its platform bodies={owned.Count}");
+                $"a gun on the world root owns its own rig bodies={owned.Count}");
 
             // Overhead, past the box: the ray leaves the gun's node inside its own box, and the
             // skirt alone ends 0.5 m short of the box's top face.
@@ -91,7 +92,7 @@ internal static class TurretMountSightlineSuites
             ctx.Check(emplacement.OwnSightLineBlocked(target),
                 $"an identical box standing on the line as a separate world node reads blocked");
             ctx.Check(!owned.Contains(stranger.GetRid()),
-                $"…and it is not in the gun's own platform set");
+                $"…and it is not in the gun's own set");
         }
         finally
         {
@@ -107,7 +108,7 @@ internal static class TurretMountSightlineSuites
         + "does not count its own rig as cover, which is how a chapter parks its guns: the "
         + "aagun-pattern site is built under a group that also carries a building body, the gun's "
         + "own 4 m box reads a target overhead as clear, and the neighbouring body moved onto that "
-        + "same line reads blocked although the group is this gunner's platform")]
+        + "same line reads blocked although it hangs off the same group")]
     internal static void GroupedSiteExcludesItsOwnRigOnly(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -143,7 +144,7 @@ internal static class TurretMountSightlineSuites
             var built = TurretController.BuildEmplacements(turretDefs, weapons,
                 (pattern, scope) => scope == null && pattern == "aagun**"
                     ? new[] { site } : Array.Empty<Node3D>(),
-                live, root);
+                live);
             var emplacement = built.FirstOrDefault(t => t.Site == site);
             ctx.Check(emplacement != null, $"the aagun entry builds a gunner on the grouped site built={built.Length}");
             if (emplacement == null)
@@ -153,10 +154,7 @@ internal static class TurretMountSightlineSuites
 
             var own = emplacement.SiteColliderRids();
             ctx.Check(own.Count == 1 && own.Contains(ownBody.GetRid()),
-                $"the sight-line exclusion is the site's own rig alone bodies={own.Count}");
-            var platform = emplacement.PlatformColliderRids();
-            ctx.Check(platform.Contains(neighbour.GetRid()),
-                $"…while this gunner's platform is the group, which carries the neighbour too bodies={platform.Count}");
+                $"what its rounds and its sight line ignore is the site's own rig alone bodies={own.Count}");
 
             // Overhead, past the box: the ray leaves the gun's node inside its own rig, and the
             // skirt alone ends 0.5 m short of the box's top face.
@@ -165,7 +163,7 @@ internal static class TurretMountSightlineSuites
                 $"the grouped gun's sight line through its own rig reads clear");
 
             // The able-to-fail half, and the real cover case: the neighbour on the line blocks,
-            // although it shares the platform the gun's rounds own.
+            // although it hangs off the gun's own group.
             var span = target + (Vector3.Up * 0.2f) - emplacement.WorldPosition;
             neighbour.GlobalPosition = emplacement.WorldPosition + (span.Normalized() * 30f);
             neighbour.ForceUpdateTransform();
@@ -177,6 +175,263 @@ internal static class TurretMountSightlineSuites
             pool?.Free();
             ctx.Host.RemoveChild(root);
             root.Free();
+            textures.Dispose();
+        }
+    }
+
+    [Suite("turret-cannon-sightline",
+        "a CANNON gun's own sight test runs against any target: a gun and the hostile turret it shoots at each stand inside a "
+        + "4 m box of their own and the gun fires, a third box standing on the line stops it, its verdict holds 3 s flat after "
+        + "that box is gone, and the same gun with a rocket that is not CANNON fires into the box. "
+        + "A hull's gun with a hull part behind the box takes the farther part it can see, whether or not its rounds pierce the "
+        + "hull's gas bags")]
+    internal static void CannonSightLine(TestContext ctx)
+    {
+        const float dt = 1f / 60f;
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+        var textures = new TextureArchive(texturesPath);
+        var savedClock = Utils.GameClock.Current;
+        var struck = new List<Node?>();
+        Node3D? gunSite = null, targetSite = null, clearSite = null, rocketSite = null;
+        var pool = new ProjectilePool(textures, null, null)
+        {
+            DamageSink = (body, _) =>
+            {
+                struck.Add(body);
+                return true;
+            },
+        };
+        var wall = Box("cannon_wall");
+        try
+        {
+            ctx.Host.AddChild(pool);
+            ctx.Host.AddChild(wall);
+            Utils.GameClock.Current = new Utils.GameClock { Mode = Utils.GameClock.RunMode.FixedStep };
+            TurretController? Gun(string weapon, Vector3 at, out Node3D site)
+            {
+                var defs = TurretDefs.Load(ctx.Zrdr);
+                var gun = TorpedoInterceptSuites.BuildGun(ctx, defs, defs.All.First(d => !d.Carried && weapons.Get(d.WeaponName)?.Id == weapon), weapons, pool, at, out site);
+                site.AddChild(Box("own"));
+                return gun;
+            }
+
+            var gun = Gun("wep_23", GroupedSiteAt + new Vector3(400f, 0f, 0f), out gunSite);
+            var target = Gun("wep_23", GroupedSiteAt + new Vector3(400f, 0f, -300f), out targetSite);
+            if (gun == null || target == null)
+                return;
+            target.SetTeam(Session.InstantAction.InstantActionRuntime.EnemyTeam);
+            pool.RegisterWorldTurrets(new[] { target });
+            void Stand(Vector3 at)
+            {
+                wall.Position = at;
+                ctx.SyncPhysics();
+            }
+
+            // Steps one gun until the condition holds, and returns the seconds it took, or the limit.
+            float Step(TurretController one, float limit, Func<bool> until)
+            {
+                float t = 0f;
+                while (t < limit && !until())
+                {
+                    Utils.GameClock.Current!.BeginFrame(dt);
+                    one.SimStep(dt);
+                    pool.SimStep(dt);
+                    t += dt;
+                }
+                return t;
+            }
+
+            var aside = GroupedSiteAt + new Vector3(500f, 0f, -150f);
+            var between = GroupedSiteAt + new Vector3(400f, 0f, -150f);
+            Stand(aside);
+            Step(gun, 6f, () => false);
+            ctx.Check(gun.ShotsFired > 3 && ReferenceEquals(gun.TargetSource, target) && struck.Count > 0 && struck.All(b => b != null && targetSite.IsAncestorOf(b)),
+                $"both guns' own boxes stand on the line and neither blocks it: {gun.ShotsFired} shot(s), {struck.Count} strike(s), all on the target");
+
+            Stand(between);
+            float toBlock = Step(gun, 4f, () => gun.Gate == TurretGate.Blocked);
+            ctx.Check(gun.Gate == TurretGate.Blocked && toBlock <= TurretController.CannonSightRecheckS + 1f,
+                $"a stranger's box on the line stops the gun once its verdict runs out ({toBlock:0.00} s, {gun.Gate})");
+            Stand(aside);
+            int before = gun.ShotsFired;
+            float held = Step(gun, 6f, () => gun.ShotsFired > before);
+            ctx.Check(Mathf.Abs(held - TurretController.CannonSightRecheckS) < 0.1f,
+                $"with the box gone the verdict still holds {TurretController.CannonSightRecheckS:0} s flat ({held:0.00} s to the next shot)");
+
+            // Two guns of a hull, the nearer one behind the box. A gun that kept to the nearer would hold its fire for good, and so
+            // would one whose rounds pierce that hull's gas bags.
+            var clear = Gun("wep_23", GroupedSiteAt + new Vector3(520f, 0f, -290f), out clearSite);
+            if (clear == null)
+                return;
+            clear.SetTeam(Session.InstantAction.InstantActionRuntime.EnemyTeam);
+            pool.Structures = new DestructibleRegistry();
+            pool.RegisterWorldTurrets(new[] { clear });
+            Stand(between);
+            foreach (var grade in new[] { ArmorGrade.Heavy, ArmorGrade.None })
+            {
+                foreach (var part in new[] { gun, target, clear })
+                    part.HullArmor = grade;
+                before = gun.ShotsFired;
+                Step(gun, 8f, () => gun.ShotsFired > before + 1);
+                ctx.Check(ZeppelinDamage.MayDamageGasbag(gun.Weapon, grade) == (grade == ArmorGrade.None) && gun.ShotsFired > before + 1 && ReferenceEquals(gun.TargetSource, clear),
+                    $"a hull's gun with the box before the nearer of two parts of a hull of armor {grade} fires at the farther ({gun.ShotsFired - before} shot(s), {gun.Gate}, on the {(ReferenceEquals(gun.TargetSource, clear) ? "farther" : "nearer")})");
+            }
+
+            // The second gun takes the first one's place, whose box would stand on its line.
+            gunSite.Free();
+            gunSite = null;
+            var rocket = Gun("wep_06", GroupedSiteAt + new Vector3(400f, 0f, 0f), out rocketSite);
+            if (rocket == null)
+                return;
+            ctx.SyncPhysics();
+            pool.Clear();
+            struck.Clear();
+            Step(rocket, 8f, () => false);
+            ctx.Check(gun.Weapon.IsCannon && !rocket.Weapon.IsCannon && rocket.ShotsFired > 0 && struck.Count > 0 && struck.All(b => b == wall),
+                $"a gun whose round is not CANNON ({rocket.Weapon.Id}) takes no such test: {rocket.ShotsFired} shot(s), {struck.Count} strike(s), all on the box between");
+        }
+        finally
+        {
+            Utils.GameClock.Current = savedClock;
+            gunSite?.Free();
+            targetSite?.Free();
+            clearSite?.Free();
+            rocketSite?.Free();
+            wall.Free();
+            pool.Free();
+            textures.Dispose();
+        }
+    }
+
+    [Suite("turret-cannon-line-end",
+        "a CANNON gun's own sight line ends where its target will be in the world, whatever its platform does: the gunner of a "
+        + "climbing Kestrel fires at a gun that stands on the ground, and a gun under way sideways fires past a box that stands "
+        + "as far off its target as the platform moves during the round's flight. Both lines would end in the obstacle if "
+        + "they left the platform's own speed out")]
+    internal static void CannonLineEnd(TestContext ctx)
+    {
+        const float dt = 1f / 60f;
+        const float way = 25f;
+        const string carrier = "player_kestrel";
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+        var stats = PlaneStats.Load(ctx.Zrdr, carrier);
+        var textures = new TextureArchive(texturesPath);
+        var savedClock = Utils.GameClock.Current;
+        var struck = new List<Node?>();
+        var stage = new Node3D { Name = "line_end_stage" };
+        var pool = new ProjectilePool(textures, null, null)
+        {
+            DamageSink = (body, _) =>
+            {
+                struck.Add(body);
+                return true;
+            },
+        };
+        try
+        {
+            ctx.Host.AddChild(pool);
+            ctx.Host.AddChild(stage);
+            Utils.GameClock.Current = new Utils.GameClock { Mode = Utils.GameClock.RunMode.FixedStep };
+            TurretController? Gun(Vector3 at, out Node3D site)
+            {
+                var defs = TurretDefs.Load(ctx.Zrdr);
+                var gun = TorpedoInterceptSuites.BuildGun(ctx, defs, defs.All.First(d => !d.Carried && weapons.Get(d.WeaponName)?.Id == "wep_23"), weapons, pool, at, out site);
+                site.Reparent(stage);
+                return gun;
+            }
+
+            // Eight seconds, the last four counted. A gun reads its platform's speed from its second tick on, and the verdict of its
+            // first tick stands for three seconds.
+            int Fire(TurretController gun, Vector3 velocity)
+            {
+                int before = 0;
+                pool.Clear();
+                for (int i = 0; i < 480; i++)
+                {
+                    if (i == 240)
+                    {
+                        before = gun.ShotsFired;
+                        struck.Clear();
+                    }
+                    if (gun.Site != null)
+                        gun.Site.Position += velocity * dt;
+                    Utils.GameClock.Current!.BeginFrame(dt);
+                    gun.SimStep(dt);
+                    pool.SimStep(dt);
+                }
+                return gun.ShotsFired - before;
+            }
+
+            // The target stands with its node on the ground and its model over it, as a shipped ground gun does.
+            var at = GroupedSiteAt + new Vector3(3000f, 0f, 0f);
+            var ground = Box("ground", new Vector3(2000f, BoxSide, 2000f));
+            ground.Position = at + (Vector3.Down * (BoxSide / 2f));
+            stage.AddChild(ground);
+            var target = Gun(at, out var targetSite);
+            if (target == null)
+                return;
+            target.SetTeam(Session.InstantAction.InstantActionRuntime.EnemyTeam);
+            var own = Box("own");
+            own.Position = Vector3.Up * (BoxSide / 2f);
+            own.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One * BoxSide } });
+            targetSite.AddChild(own);
+            pool.RegisterWorldTurrets(new[] { target });
+            ctx.Check(target.WorldPosition.IsEqualApprox(at) && target.Centre.IsEqualApprox(own.GlobalPosition),
+                $"the ground gun is a target at the middle of its model, {target.Centre.Y - at.Y:0.0} m over its node");
+
+            // Placed and never stepped, the aeroplane keeps the speed and the climb it was set up with.
+            var from = at + new Vector3(0f, 120f, 250f);
+            var model = new PlaneBuilder(ctx.Planes, textures).Build(carrier);
+            var host = new FlightController
+            {
+                PlaneModel = model,
+                Collider = PlaneCollider.Build(model),
+                PlayerIndex = 1,
+                Team = AimAssist.PlayerTeam,
+                Weapons = { Projectiles = pool },
+                Seat = { UseKeyboard = false, AllowPause = false },
+                IsHumanPiloted = false,
+            };
+            host.AddChild(model);
+            host.Setup(new FlightModel(stats), null, new CamParams(), from, from + new Vector3(0f, 1f, -1f));
+            stage.AddChild(host);
+            ctx.SyncPhysics();
+            var gunner = TurretController.BuildCarried(TurretDefs.Load(ctx.Zrdr), stats, model, weapons, host, pool).Single();
+            gunner.Def.InaccuracyDeg = 0f;
+            gunner.Def.YawMinDeg = gunner.Def.YawMaxDeg = gunner.Def.PitchMinDeg = gunner.Def.PitchMaxDeg = null;
+            int shots = Fire(gunner, Vector3.Zero);
+            ctx.Check(gunner.Weapon.IsCannon && gunner.PlatformVelocity.Y > 20f && shots > 1 && struck.Count > 0 && struck.All(b => b == own),
+                $"a gunner climbing at {gunner.PlatformVelocity.Y:0} m/s fires {shots} {gunner.Weapon.Id} round(s) at the ground gun, {struck.Count} strike(s), on [{string.Join(",", struck.Select(b => b?.Name).Distinct())}] ({gunner.Gate})");
+
+            // Clear of the ground, the same target with the box on the side the platform comes from.
+            stage.RemoveChild(host);
+            host.Free();
+            targetSite.Position += Vector3.Up * 400f;
+            var under = Gun(targetSite.Position + new Vector3(-way * 4f, BoxSide / 2f, 300f), out _);
+            if (under == null)
+                return;
+            var wall = Box("line_end_wall");
+            wall.Position = own.GlobalPosition + (Vector3.Left * way * 300f / under.Weapon.Velocity!.Value);
+            stage.AddChild(wall);
+            ctx.SyncPhysics();
+            shots = Fire(under, Vector3.Right * way);
+            ctx.Check(own.GlobalPosition.X - wall.Position.X > BoxSide && shots > 1 && struck.Count > 0 && struck.All(b => b == own),
+                $"a gun under way at {under.PlatformVelocity.X:0} m/s fires {shots} round(s) past the box {own.GlobalPosition.X - wall.Position.X:0.0} m beside its target, {struck.Count} strike(s), on [{string.Join(",", struck.Select(b => b?.Name).Distinct())}] ({under.Gate})");
+        }
+        finally
+        {
+            Utils.GameClock.Current = savedClock;
+            pool.Free();
+            stage.Free();
             textures.Dispose();
         }
     }
@@ -209,10 +464,10 @@ internal static class TurretMountSightlineSuites
 
     // One trimesh box body on the world layer, two-sided so a ray leaving it from inside registers
     // the way a world mesh's own faces do.
-    private static StaticBody3D Box(string name)
+    private static StaticBody3D Box(string name, Vector3? size = null)
     {
         var body = new StaticBody3D { Name = name, CollisionLayer = CollisionLayers.World, CollisionMask = 0 };
-        var shape = new BoxMesh { Size = new Vector3(BoxSide, BoxSide, BoxSide) }.CreateTrimeshShape();
+        var shape = new BoxMesh { Size = size ?? new Vector3(BoxSide, BoxSide, BoxSide) }.CreateTrimeshShape();
         shape.BackfaceCollision = true;
         body.AddChild(new CollisionShape3D { Shape = shape });
         return body;

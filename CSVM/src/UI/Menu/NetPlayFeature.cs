@@ -1086,8 +1086,8 @@ public sealed class NetPlayFeature : IMenuFeature
         if (IsCoopHost)
         {
             // A launch straight out of a flight is a restart, and a new round is how a guest in
-            // that flight learns it is over. Until it answers under that round, what it sends is
-            // the old flight's.
+            // that flight learns it is over. The old flight's samples can still arrive after it
+            // answers, so the lobby drops them until this host's start word.
             if (HostFlow.Screen == NetCoopScreen.InMission)
             {
                 NextRound();

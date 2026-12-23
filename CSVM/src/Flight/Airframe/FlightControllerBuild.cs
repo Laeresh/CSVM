@@ -53,6 +53,7 @@ internal sealed class FlightControllerBuild
     public WingLightBlinker? WingLights;
     public ControlSurfaceAnimator? Surfaces;
     public PlaneCollider? Collider;
+    public float RideHeight;
     public PlaneDamage? Damage;
     public Func<Node?, float, bool>? CollideDamageSink;
     public Action<string, Vector3>? GrazeEffectSink;
@@ -198,6 +199,7 @@ public partial class FlightController
         Presentation.WingLights = build.WingLights;
         Presentation.Surfaces = build.Surfaces;
         Collider = build.Collider;
+        RideHeight = build.RideHeight;
         Damage = build.Damage;
         CollideDamageSink = build.CollideDamageSink;
         GrazeEffectSink = build.GrazeEffectSink;

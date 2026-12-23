@@ -2916,6 +2916,32 @@ the attitude from the normalised leg into waypoint 1 (`FUN_0053de20`). The spawn
 coordinates and yaw are used only on the branch where no path resolves. A roster block that authors
 a path is therefore free to author coordinates nowhere near the apron, and C1/M04's four do: their
 `aiv` positions sit 140 to 240 m above an airfield whose `pp1`–`pp4` waypoints are all at y=160.
+
+**The ride height at `type+0x218` is half the height of the aircraft's stored bounding box.** The
+spawner `FUN_0047c210` is its only writer. It measures the scene node of the block's name, or its
+clone of the def's `nodename` template (`peacemaker`, not `player_peacemaker`), before it places it:
+
+    centreY    = the active box's (min.y + max.y) / 2     FUN_004cf2c0 at 0x0047c320, FUN_004d8b10
+    lowY       = the active box's min.y                   0x0047c337 to 0x0047c398
+    rideHeight = |lowY − centreY|                         0x0047c39b to 0x0047c3a3
+
+The active box is the one the gamez record names ([formats/gamez.md](../formats/gamez.md)), the
+child box on every AI airframe, and it holds pieces nobody sees, such as the destroyed variant and the
+shadow card. Three readers add it to a waypoint's Y: the spawner's placement (`0x0047c40d`),
+`FUN_004940d0`'s placement (`0x0049414a`) and the follower's steering target (`0x0048a1c0`).
+⚠ **It is not the depth of the lowest point below the node's origin.** The box is not centred on the
+origin, so the wheels meet the ground on some airframes and miss it on others. The offset belongs to
+the original; do not fit the height to the drawn model.
+
+| AI airframe | box Y | ride height | lowest drawn point against the path |
+| --- | --- | --- | --- |
+| `peacemaker` | −2.000 to 1.837 | 1.919 m | on it |
+| `piratefighter` (Devastator) | −2.305 to 1.687 | 1.996 m | 0.31 m below |
+| `autogyro` | −0.891 to 2.124 | 1.508 m | 0.70 m above |
+
+Those three are the airframes the campaign parks on a path. Over all eleven the miss runs from 0.33 m
+below (`avenger`) to 0.70 m above (`autogyro`).
+
 ⚠ **The freeze flag `+0xd4` is a separate flag from the path flag `+0xcc`.** A design folding the two
 into one boolean cannot express "placed and waiting", which is the state most authored path vehicles
 spend most of a mission in.
@@ -2940,9 +2966,23 @@ becomes `speed += 4.0302024 · dt` instead of the fixed 40 mph. The advance test
 against that replaced target, so reaching the **300 m point**, not the last waypoint, clears the
 path flag (`0x0048a863`), which is the handoff to the flight model. On a run whose final leg is
 shorter than 300 m the vehicle therefore flies past its last waypoint, accelerating and climbing
-the whole way: C1/M02's `eag31` has a 48 m final leg, so its launch hands off 252 m past the last
-point at about 53 m/s and 54 m above the strip, which is the climb-out the original's airfield
-launches make.
+the whole way. The leg's direction runs from the bare waypoint behind to the raised one ahead, so the
+ride height tilts a short leg up: C1/M02's `eag31` has a 48 m final leg, and its Peacemaker hands off
+247 m past the last point at about 53 m/s and 66 m above the strip, which is the climb-out the
+original's airfield launches make. C2/M02's `pp1` is one 6 m leg, so its Devastator starts
+climbing at 17 degrees and hands off at 48 degrees, 144 m up.
+
+**The nose stays level while the motion climbs.** The follower turns the heading at `+0x220` and only
+reads the pitch at `+0x21c` (`0x0048a5fb`). The three placements write that pitch once, from the bare
+first leg (`FUN_0053de20`; `FUN_0047c210`, `FUN_00451bf0`, `FUN_004940d0`). Every roster and warp path
+the campaign ships starts on a level leg, so its aircraft climbs out with a level nose.
+
+**The handoff** is one block for every path, whoever placed the vehicle. It writes the drawn attitude
+into the flight model's own (`+0x150`, `0x0048a795`), adds 1 m/s to the velocity's Y (`0x0048a7ad` to
+`0x0048a7da`; the getter `0x004b4430` returns `+0x924`, the follower's climbing velocity) and clears the
+path flag. The throttle lever is the placement's: the spawner's path branch (`0x0047d82d` to
+`0x0047d83b`) and the generator's launch (`0x0045215c`) both open it to 1.0, and `FUN_004940d0` leaves
+it alone.
 
 The constants: `17.8816` is 40 mph exactly, `0.020335784` is 1/110 mph and `0.95492965` is 3/π, the
 60° heading-error normaliser. ⚠ **`4.0302024` and the `83.3` climb gain were read but not
@@ -2966,12 +3006,12 @@ golden can see it.
 The altitude between waypoints and the finish test are both the decode's: the motion is pitched at
 the steering target's height over the horizontal distance to it, and the leg-advance test is
 measured to the steering target, so on the final leg the 300 m point both steers and ends the run.
-⚠ **The ride height for movement classes 0 and 4 is not identified.** Those are the aircraft classes,
-so it is the one every shipped path vehicle needs, and `vehicle.json` has no field traced to
-`type+0x218`. The port leaves it at zero and says so rather than reusing the 0.2 m the other classes
-take.
+The ride height is the airframe's own: `AiFlightAssembler.RideHeightOf` reads the AI template's box
+out of `planes.zbd`, a mod airframe takes its parent's, and both the placement and the steering target
+use it.
 The roster spawner calls `ScriptedPathVehicles.Place`, so C1/M04 really does put four aeroplanes on
-`pp1`–`pp4` and its `START_TAXI` chain really does release them.
+`pp1`–`pp4` and its `START_TAXI` chain really does release them. `CampaignDirector.PlaceOnPath` keeps
+the nose level and releases with `PathFollower.HandoffVelocity`, the lever open on a spawn placement.
 The handoff leaves the vehicle's patrol walk where the spawn seated it, at the path's first waypoint;
 [aiPilot.md](aiPilot.md) "Activation keeps the walk" has the decode.
 A surface vehicle (`mode ship`, the patrol boats) is driven by the same law for its whole life
@@ -3000,9 +3040,11 @@ is set, so the launch is placed by the run and not by its net. CSVM ports this e
 `AiGeneratorRuntime.Spawn`: the launched aircraft is held and driven by `PathFollower` over the
 path nodes' live positions from the launch pose, released into the flight model at the final leg's
 300 m point at the speed and climb the run reached with the 1.0 lever, its net reseated there. The
-ride height on this entry is the launch's own 0.2 m lift, decaying to the points' height over the
-first leg, and the nose while held is the follower's own motion, the leg's climb and then the
-final leg's climb-out.
+launch starts at its own 0.2 m lift, wheels in the strip, and comes up because the follower steers at
+the raised points. That takes more than the first leg, which on `eag31` is 9 m long and ends 5 m short
+of its point. A Peacemaker is 0.82 m up at the second point, its wheels still 1.1 m deep, and comes
+level on the second leg, 1.88 m up at the third point. ⚠ While held, and at the release, the port
+points the nose along the motion (`PathFollower.Nose`), where the original keeps the first leg's pitch.
 
 ## Collision response and `bounce_factor` (`FUN_0048d7f0`)
 

@@ -763,7 +763,10 @@ while the player is alive in mode 6, so no external view and no Nose view draws 
 CSVM stands the group up once per world under a switched-off holder (`WorldSession`'s staged
 props), and indexes the flown aircraft's interior beside its airframe (`AircraftStage.StageFlown`),
 since the cockpit pass lifts `cockpit1` out of the model. The `add_*` call then resolves `pass_st`
-by name to that interior, which is the `.t` rule's effect.
+by name to that interior, which is the `.t` rule's effect. The group sits on the seat at its authored
+pose, the identity. CM11's `lookat_pickfordpkup` calls `add_pick` with no operand, which places a
+library root at its caller, so the group's authored rest is recorded when it is stood up and the
+seating writes it back.
 
 ## The enhanced presentation's own chase cue (remake-only)
 

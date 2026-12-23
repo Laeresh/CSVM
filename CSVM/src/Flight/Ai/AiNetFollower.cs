@@ -6,16 +6,15 @@ using Godot;
 namespace CSVM.Flight.Ai;
 
 /// <summary>Walks an <see cref="AiNet"/> patrol graph as a stream of waypoints: positions in, the
-/// current target node out. Aircraft-agnostic on purpose, so <c>ZeppelinMotion</c> (F17) reuses it;
-/// <see cref="AiPilot.Patrol"/> is the aircraft consumer, and turns back and re-flies a dead end
-/// (<see cref="PickOnward"/>) as its own decoded rule. Traversal is decoded in this module's
-/// docs/architecture.md entry; the anchored-trailer ride is docs/formats/ai-nets.md.
-/// Arrival is the decoded along-leg test (<see cref="ArrivalRadius"/>). A node's stop point
+/// current target node out. Aircraft-agnostic on purpose, for <c>ZeppelinMotion</c> and
+/// <see cref="AiPilot.Patrol"/>, which re-flies a dead end (<see cref="PickOnward"/>).
+/// Traversal and the along-leg arrival test (<see cref="ArrivalRadius"/>) are decoded in this module's
+/// docs/architecture.md entry, the anchored-trailer ride in docs/formats/ai-nets.md. A node's stop point
 /// (<see cref="AiNetNode.StopPointId"/>) is live state here, armed and disarmed by
-/// <see cref="SetStopPoint"/>; a reached node's <see cref="AiNetNode.EntersDangerZone"/> is
+/// <see cref="SetStopPoint"/>. A reached node's <see cref="AiNetNode.EntersDangerZone"/> is
 /// reported through <see cref="ArrivedNode"/> for the aircraft pilot to act on.
-/// A caller observing stop points (<see cref="ObservesStopPoints"/>) also holds unconditionally at
-/// a structural dead end instead of turning back (<see cref="Update"/>, `FUN_004bf9d0`).</summary>
+/// A caller observing stop points (<see cref="ObservesStopPoints"/>) also holds at a structural
+/// dead end instead of turning back, a remake-only rule (<see cref="Update"/>).</summary>
 public sealed class AiNetFollower
 {
     /// <summary>The floor on a leg's arrival radius, metres: <c>CCENet+0x28</c>, whose constructor
@@ -48,8 +47,8 @@ public sealed class AiNetFollower
 
     /// <param name="trailerTarget">Where the net's trailer target is right now, null when it cannot
     /// be located; only a caller that WANTS the net to ride passes one. Called per node read.</param>
-    /// <param name="minArrivalRadius">The net's own floor on the per-leg radius. Raised only by a
-    /// caller whose vehicle cannot turn inside the decoded one; never lowers it.</param>
+    /// <param name="minArrivalRadius">The floor on the per-leg radius. The zeppelin's step has its own,
+    /// wider than the net's (<c>ZeppelinRuntime.ArrivalFloorM</c>); never lowers it.</param>
     /// <param name="observesStopPoints">⚠ Whether an armed stop point halts this walk. Off unless
     /// the caller is the ZEPPELIN follower, the only one that reads the flag (architecture.md).</param>
     public AiNetFollower(AiNet net, Random rng, float minArrivalRadius = MinArrivalRadiusM,
@@ -121,11 +120,14 @@ public sealed class AiNetFollower
     /// </summary>
     public bool ObservesStopPoints { get; }
 
-    /// <summary>Parked on an armed stop point, OR on a structural dead end (see
-    /// <see cref="ObservesStopPoints"/>): <see cref="Update"/> has brought the follower within
-    /// <see cref="StopPointHoldM"/> of <see cref="CurrentIndex"/> and either that node's halt
-    /// flag is set or it has no further edge to fly, so the walk goes no further. The zeppelin
-    /// law reads this to hold station.</summary>
+    /// <summary>Whether the node being flown FROM halts a caller observing stop points. The original
+    /// tests it before the node ahead and keeps station wherever the hull then is (<c>FUN_004bf9d0</c>,
+    /// docs/formats/mission-entities.md "Route ends and stop points").</summary>
+    public bool KeepsStation => ObservesStopPoints && _previousIndex >= 0 && _stops[_previousIndex];
+
+    /// <summary>The walk goes no further for now: <see cref="KeepsStation"/>, or <see cref="Update"/>
+    /// came within <see cref="StopPointHoldM"/> of <see cref="CurrentIndex"/> and that node halts
+    /// (<see cref="StopsAt"/>). The zeppelin law reads this to cut the throttle.</summary>
     public bool Holding { get; private set; }
 
     /// <summary>True when this follower rides its net's trailer target: the net has an
@@ -251,7 +253,7 @@ public sealed class AiNetFollower
             return -1;
         }
         _stops[node] = halts;
-        if (!halts && node == CurrentIndex)
+        if (!halts && (node == CurrentIndex || node == _previousIndex))
         {
             Holding = false;
         }
@@ -280,6 +282,7 @@ public sealed class AiNetFollower
                 _previousIndex = seat;
                 _legOrigin = null;
                 CurrentIndex = PickOnward(seat, avoid, heading);
+                Holding = KeepsStation;
             }
             else
             {
@@ -288,10 +291,16 @@ public sealed class AiNetFollower
             }
             return true;
         }
+        if (KeepsStation)
+        {
+            Holding = true;
+            return false;
+        }
+
         var node = CurrentTarget;
-        // ⚠ A structural dead end holds unconditionally, not via the aircraft follower's own
-        // turn-back (PickOnward's degree-1 short-circuit): decoded in
-        // docs/formats/mission-entities.md "Route ends and stop points" (FUN_004bf9d0).
+        // ⚠ A structural dead end holds here instead of turning back (PickOnward's degree-1
+        // short-circuit), a remake-only rule
+        // (docs/formats/mission-entities.md "Route ends and stop points").
         if (ObservesStopPoints && StopsAt(CurrentIndex))
         {
             // An armed stop point (or a structural dead end) is never advanced past, however far

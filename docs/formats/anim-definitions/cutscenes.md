@@ -212,9 +212,9 @@ clears that flag and writes the frame's rest pose back as its local transform. G
 global pose when `TopLevel` is cleared, so a rest first recorded at that point is the inverse of
 the parent's rotation, and the whole shot stays world-aligned while the zeppelin turns.
 `WorldSession.BuildCompositionFrames` therefore records the frame's authored rest when it stands
-the frame up. A template copy the stage placed `TopLevel` is a different case: its pool records
-its rest when the copy is built, and `apassengers`, adopted under `pass_st` after a placement, keeps
-the adoption's existing reading.
+the frame up, and `BuildStagedProps` does the same for `apassengers`, which a call naming no operand
+places at its caller before the adoption under `pass_st`. A template copy the stage placed `TopLevel`
+is a different case: its pool records its rest when the copy is built.
 
 ### `AT_NODE_XYZ` takes the host's ROTATION FIELDS, `AT_NODE_MATRIX` its composed matrix
 
@@ -825,7 +825,10 @@ it out and down. Their callers:
   blade over 2 s with `snd_propstop`, and `move_camera` calls `pzep_engines_stop` for the hull's own.
   CSVM's `player` is a bodiless marker that carries none of the flown airframe's discs, so the
   world runtime hands a call on it to `AnimRuntime.OperandCall`, where the cutscene host plays the
-  episode owner's own stop definition through its `PropellerSlot`, as a choke does.
+  episode owner's own stop definition through its `PropellerSlot`, as a choke does. That rig is muted
+  for a human, so the host plays `snd_propstop` on the owner's `FlightAudio`. The film's engine voice
+  plays on through it, as the original's does ([ordnanceTypes.md](../../org/ordnanceTypes.md), "What
+  the mask's bit-2 edges run").
 
 **CSVM.** Every career sortie admits `player_extend_hook` and `player_retract_hook` with their airframe branches (`Mooring.HookAnims`), compiled from the world's mooring mission: no `IA1` compiles the NAME1 hook definitions and no hookup film calls the retract. A career sortie at the gang's Pandora also admits these closures (`Mooring.HookupAnims`)
 compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
@@ -1056,7 +1059,8 @@ Each case does the same five things, in this order.
    They are `wep_NN` **ids**, not counts: `FUN_004b2550` renders the value's two digits into the
    template `wep_??` at `0x0062ae5c`, resolves that name, and derives the round count from the
    resolved weapon through `FUN_004bad90` whenever the caller passes `−1` for it, which all three
-   cases do. The Bloodhawk case (`0x0047e7d4`) writes 40, 30, −1, −1 and six into two hardpoints;
+   cases do. The Bloodhawk case (`0x0047e7d4`) writes 40, 30, −1, −1
+   and six into the first two hardpoints, pylons 1 and 2;
    the Warhawk (`0x0047ea55`) 70, 50, −1, −1 and six into all eight; the Balmoral (`0x0047ed00`)
    50, 50, 30, 30 and six into all eight. In the `wep_30`–`wep_73` gun matrix the low digit is the
    ammunition (`0` slug, `1` dumdum, `2` armour-piercing, `3` magnesium), so every case hands over
@@ -1147,8 +1151,9 @@ three codes. Three divergences, each deliberate:
   (40/30 with both twin bytes, two hardpoints of six, 20 armour across, the injector bit) are the
   special-plane template for airframe 3 (`docs/org/hangar.md`), so CSVM assembles the rebuild
   from `CampaignProgression.AwardBuild(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
-  stock fit, and the same swap onto `player_bhawk` with no build stays a stock Bloodhawk with no
-  injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and
+  stock fit, with its two rockets on the case's own pylons 1 and 2 (`AirframeSwapCode.Hardpoints`)
+  where the template's 1/1 is 1 and 5, and the same swap onto `player_bhawk` with no build stays a
+  stock Bloodhawk with no injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and
   `FUN_0047c210` tests the pattern string's length and jumps past the whole scheme composite on
   zero (`0x0047db0c`; the `player_fortune` branch that copies the launched plane's scheme from
   `0x0071db08` is never reached), so the original draws the `blo_*` skin textures as shipped: the

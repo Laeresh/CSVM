@@ -273,7 +273,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     /// <summary>While set, <see cref="DamageAt"/> still reports a hit as landed but spends nothing.
     /// A network guest's world runs this way, and its pools move only through
-    /// <see cref="ApplyReplicatedHealth"/>.</summary>
+    /// <see cref="ApplyReplicatedHealth"/>, self-sealing gas bags apart.</summary>
     public bool DamageReplicated;
 
     /// <summary>Where a replicated world sends health damage it asks the owning machine to spend,

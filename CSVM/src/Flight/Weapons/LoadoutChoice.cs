@@ -25,15 +25,15 @@ public sealed class LoadoutOptions
 
 /// <summary>
 /// One pilot's edits to a fit, keyed by <b>slot identity</b> and never by position in a def's
-/// arrays: gun slots 1–4 and pylons 1–8 are the formats' own ceilings (eight firepoints taken in
-/// pairs, <see cref="Loadout.PylonFillOrder"/>'s eight). That is what lets one choice apply to a
-/// base it was not built against, a custom plane's saved fit as much as a stock one, with a
-/// pick for a slot the base lacks simply dropped.
+/// arrays. Gun slots 1–4 and pylons 1–8 are the formats' own ceilings (eight firepoints taken in
+/// pairs, <see cref="Loadout.PylonFillOrder"/>'s eight). One choice therefore applies to a base it
+/// was not built against, a custom plane's saved fit as much as a stock one. A pick for a slot the
+/// base lacks is dropped.
 ///
-/// Ordnance rides two keyings: a physical pylon (<see cref="SetPylon"/>), and a saved
-/// record's wing cell (<see cref="SetWingCell"/>), which names a pylon only against a fit.
-/// A null entry means "as the base authored it", which is what makes reset-to-stock a clear
-/// rather than a rebuild. <see cref="None"/> is a different thing: an explicit empty mount.
+/// Ordnance rides two keyings: a pylon (<see cref="SetPylon"/>), and a saved record's cell
+/// (<see cref="SetWingCell"/>), whose cell n is pylon n+1.
+/// A null entry means "as the base authored it", so reset-to-stock is a clear, not a rebuild.
+/// <see cref="None"/> is a different thing: an explicit empty mount.
 /// </summary>
 public sealed class LoadoutChoice
 {
@@ -47,9 +47,7 @@ public sealed class LoadoutChoice
     /// <summary>Pylons 1–8, <see cref="Loadout.PylonFillOrder"/>'s length.</summary>
     public const int MaxPylon = 8;
 
-    /// <summary>A saved record's ordnance cells, four a wing (docs/formats/saved-games.md). A cell
-    /// is a wing and an ordinal, which names a physical pylon only once a fit is known, so those
-    /// picks ride <see cref="SetWingCell"/> rather than <see cref="SetPylon"/>.</summary>
+    /// <summary>A saved record's ordnance cells, four a wing (docs/formats/saved-games.md).</summary>
     public const int OrdnanceCells = 8;
 
     private readonly string?[] _gunAmmo = new string?[MaxGunSlot];
@@ -122,11 +120,9 @@ public sealed class LoadoutChoice
     /// left wing and 4-7 the right), null for none picked. Out of range reads null.</summary>
     public string? WingCellFor(int cell) => cell >= 0 && cell < OrdnanceCells ? _cells[cell] : null;
 
-    /// <summary>Picks the weapon a saved record's ordnance cell carries: the cell is the Nth pylon
-    /// of its wing, and which pylon that is depends on what the aircraft hangs, so this pick is
-    /// resolved against the base fit in <see cref="ApplyTo"/> (<see cref="Loadout.PylonForCell"/>)
-    /// rather than against a pylon number here. A <see cref="SetPylon"/> pick for the pylon a cell
-    /// lands on wins, since it names the mount outright.</summary>
+    /// <summary>Picks the weapon a saved record's ordnance cell carries, on the pylon
+    /// <see cref="Loadout.PylonForCell"/> names. A <see cref="SetPylon"/> pick for the same pylon
+    /// wins.</summary>
     public void SetWingCell(int cell, string? weaponId)
     {
         if (cell >= 0 && cell < OrdnanceCells)
@@ -194,18 +190,6 @@ public sealed class LoadoutChoice
 
     private HardpointSpec ApplyPylons(HardpointSpec hardpoints)
     {
-        // A record's cells name a wing and an ordinal, so they become pylon numbers here, where the
-        // fit that decides which pylons each wing carries is in hand.
-        var ofCell = new string?[MaxPylon + 1];
-        for (int cell = 0; cell < OrdnanceCells; cell++)
-        {
-            int pylon = _cells[cell] != null ? Loadout.PylonForCell(cell, hardpoints) : 0;
-            if (pylon > 0 && pylon <= MaxPylon)
-            {
-                ofCell[pylon] = _cells[cell];
-            }
-        }
-
         var stock = new string[hardpoints.Count];
         for (int i = 0; i < stock.Length; i++)
         {
@@ -218,7 +202,7 @@ public sealed class LoadoutChoice
             // ⚠ An empty mount takes no pick: the sentinel is a pylon the build never bought, and
             // the original's own commit writes it past each wing's count (docs/formats/paint.md).
             stock[i] = string.Equals(mount, None, StringComparison.OrdinalIgnoreCase) ? None
-                : PylonFor(pylon) ?? (pylon > 0 && pylon <= MaxPylon ? ofCell[pylon] : null) ?? mount;
+                : PylonFor(pylon) ?? WingCellFor(pylon - 1) ?? mount;
         }
 
         return new HardpointSpec { Count = hardpoints.Count, Stock = stock, Rounds = hardpoints.Rounds };

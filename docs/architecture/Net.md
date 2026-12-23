@@ -305,7 +305,7 @@ A carrier's first listener and itself the `INetTransport` the session later bind
 `Advertise` reaches every peer on connect and on change; a guest keeps `Advert` and `Closed`. Lobby
 messages stay here (a host's `Picks`, each seat's by `PickAt` with `SeatsWanted`, each seat's build by `BuildAt` and team actions, a guest's flow, fits, builds,
 rules, teams, wingman, career sortie (`Career`), draft (`CareerDraft`) and saved career (`CareerSaved`), film and Stunt Race `LobbyCourse`); others are held up to `HeldPayloads` until a session binds. ⚠ A new round seen while bound
-marks `FlightOver` until the next bind, so the opener survives both unbinds a restart makes. It is
+marks `FlightOver` until the next bind, so the opener survives both unbinds a restart makes. After a restart it drops a peer's unreliable payloads, clock questions aside, until the host's start word. The lobby is
 the host's admission: a clashing build, a peer `AwaitingPassword`, and one `TurnedAway` (a banned
 address after `Boot`, a wrong password, a full game) stand off every peer list at once, before the
 carrier's hang-up lands. A host's `CallOffStart` drops the link of an older build whose loaded word reaches a called-off start. `Mods` is a host's own plane mod set, sent on connect, or its guest's copy; ⚠ a host never takes a peer's. A lobby handed its mods is the host, and drops every word only a host sends (adverts, close notices, flows, hangar, fits, wingman, persist log, film, career words other than a pick or request, and the Multiplayer Lobby's options, course, teams, roster and rules) when a guest sends it. Read `NetLobbyTests.cs` and `NetLobbyAdmissionTests.cs`.

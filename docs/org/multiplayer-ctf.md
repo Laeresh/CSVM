@@ -271,7 +271,9 @@ and every step the host re-decides each bot's order by the first rule that holds
 
 1. A bot carrying a flag flies home, its own flag returned or the enemy's captured.
 2. An enemy carries the bot's team's flag: the bot chases the carrier, written onto its gunner as an
-   ordered target that the ranking keeps while the carrier lives, wherever it is.
+   ordered target that the ranking keeps while the carrier lives, wherever it is. Three pilots at
+   most hold it ([`aiPilot.md`](aiPilot.md) "Three pilots to a target"); a further chaser flies at the
+   carrier and takes what its own ranking finds on the way.
 3. On a team of three or more pilots, people and bots together (`DefenderTeamSize`), the team's bot
    nearest its own flag defends it. It flies 150 m over the flag (`DefendAboveM`) and dogfights by
    its ordinary ranking, but past 1000 m of the flag, measured flat (`DefendRadiusM`), it drops its

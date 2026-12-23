@@ -234,9 +234,8 @@ public class ZeppelinsTests
         Assert.False(zep.Deactivated);   // the key is authored 0 here, the value decides
     }
 
-    // BL-670: the arrival floor has to clear every shipped zeppelin leg, campaign and
-    // Instant Action alike. Otherwise a short leg advances the walk before the hull is
-    // underway (docs/formats/mission-entities.md, "Steering").
+    // The original's arrival floor clears every leg the original ships, campaign and Instant Action
+    // alike, so no leg is skipped at its start (docs/formats/mission-entities.md, "Steering").
     [ExtractedDataFact]
     public void TheArrivalFloorClearsEveryShippedZeppelinLeg()
     {
@@ -279,8 +278,41 @@ public class ZeppelinsTests
         Assert.Equal(143.9f, shortest, 1);
     }
 
+    // C4's Instant Action ring climbs, with legs shorter than a hull's turn. It is flown here at the record's turn rate and at
+    // the career's cap, each way round. A smaller arrival floor lets the hull overfly its nodes and pitch at them from close
+    // by, past 60 degrees.
+    [ExtractedDataTheory]
+    [InlineData(15f, 0f)]
+    [InlineData(15f, 180f)]
+    [InlineData(5f, 0f)]
+    [InlineData(5f, 180f)]
+    public void TheClimbingIslandRingIsFlownNearItsAuthoredSlope(float turnRate, float turned)
+    {
+        var def = Zeppelins.Load(TestZrdr.Mission("C4", "IA1")).Single(d => d.Net == "IAZep");
+        var net = AiNets.ByName(AiNets.Load(TestZrdr.Chapter("C4")), def.Net)!;
+        Assert.Equal(15f, def.MaxRateYawDeg);
+        float steepest = net.Edges.Max(e =>
+        {
+            var d = net.Nodes[e.B].Position - net.Nodes[e.A].Position;
+            return Mathf.RadToDeg(Mathf.Atan2(Mathf.Abs(d.Y), new Vector2(d.X, d.Z).Length()));
+        });
+        Assert.Equal(17.7f, steepest, 1);
+
+        var motion = new ZeppelinMotion(def with { MaxRateYawDeg = turnRate, YawDeg = def.YawDeg + turned },
+            new AiNetFollower(net, new Random(1), ZeppelinRuntime.ArrivalFloorM, observesStopPoints: true));
+        float worst = 0f;
+        for (int i = 0; i < 60 * 1800; i++)
+        {
+            motion.Step(1f / 60f);
+            worst = Mathf.Max(worst, Mathf.RadToDeg(Mathf.Abs(motion.PitchRad)));
+        }
+
+        Assert.True(motion.Follower.Advances >= 2 * net.Edges.Count, $"two laps, {motion.Follower.Advances} nodes");
+        Assert.True(worst <= steepest + 6f, $"pitched to {worst:0.0} degrees over a route whose steepest leg is {steepest:0.0}");
+    }
+
     // C1B/MP3's ZVZ1a turns 67.7 degrees at node 6 on a 205 m leg, against a 343.8 m turn
-    // circle: BL-670's own worst-case shortfall. Flying it real confirms the hull turns
+    // circle, the widest shortfall the original ships. Flying it real confirms the hull turns
     // through and carries on, never orbiting the node.
     [ExtractedDataFact]
     public void TheWorstShippedTurnBreaksOutRatherThanOrbits()
