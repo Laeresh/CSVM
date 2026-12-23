@@ -4,13 +4,13 @@ using Godot;
 
 namespace CSVM.Effects;
 
-/// <summary>A storm's lightning: flashes on a seeded timer, each a short rise in light with one or two flickers and a
-/// decay. It damages nothing. <c>WeatherRig</c> steps one per session off
-/// <see cref="CSVM.Utils.Rng.Lightning"/> while the flown weather kind names a flash rate.
-/// The rig lights the fog, the ground, the clouds and the dome by <see cref="Intensity"/>, and draws
-/// <see cref="Bolt"/>'s channels through <see cref="LightningBolt"/>. Engine-free.
-/// ⚠ Photosensitivity: a stroke rises over <see cref="RiseSeconds"/>, never in one frame, a flash holds at most
-/// <see cref="MaxStrokes"/> strokes, and two flashes stand at least <see cref="MinGapSeconds"/> apart.</summary>
+/// <summary>A storm's lightning, engine-free: strikes on a seeded timer, each of one to three flashes that may overlap. It damages
+/// nothing. <c>WeatherRig</c> steps one per session off <see cref="CSVM.Utils.Rng.Lightning"/> while the weather kind
+/// names a strike rate. It lights the world by <see cref="Intensity"/> and draws <see cref="Bolt"/>'s channels through
+/// <see cref="LightningBolt"/>.
+/// ⚠ Photosensitivity: a stroke rises over <see cref="RiseSeconds"/>, never in one frame, and a flash holds at most
+/// <see cref="MaxStrokes"/> strokes. A calm lightning (Reduce Flashing) strikes single flashes at half the rate, at
+/// least <see cref="MinGapSeconds"/> apart.</summary>
 public sealed class Lightning
 {
     /// <summary>The strongest a flash gets: <see cref="Intensity"/> never passes it.</summary>
@@ -22,14 +22,31 @@ public sealed class Lightning
     /// <summary>The most strokes in one flash: the first and up to two flickers.</summary>
     public const int MaxStrokes = 3;
 
-    /// <summary>The least time from one flash's start to the next, seconds, whatever the rate.</summary>
+    /// <summary>The least time from one flash's start to the next in a calm lightning, seconds, whatever the rate.</summary>
     public const float MinGapSeconds = 2f;
+
+    /// <summary>The most flashes in one strike: the first and up to two that follow it.</summary>
+    public const int MaxFlashes = 3;
+
+    /// <summary>The longest a flash follows the one before it in its strike, seconds. The least is over a frame.</summary>
+    public const float FollowSeconds = 0.45f;
 
     /// <summary>The nearest and farthest a flash stands from the eye, metres along the ground.</summary>
     public const float NearM = 800f, FarM = 6000f;
 
     /// <summary>The farthest any point of a bolt stands from the vertical under its top, as a share of its drop.</summary>
     public const float BoltSpread = 0.75f;
+
+    // TUNE: the shares of strikes that hold two and three flashes. A following flash stands near
+    // the one before it, so one look holds both: radians either way, and a share of the distance.
+    private const float TwoShare = 0.3f;
+    private const float ThreeShare = 0.2f;
+    private const float FollowTurn = 0.45f;
+    private const float FollowReach = 0.3f;
+    private const float FollowLeastSeconds = 0.05f;
+
+    // A calm lightning's mean gap, in the record's.
+    private const float CalmGap = 2f;
 
     // TUNE: a bolt's shape. A piece's middle moves aside by up to a share of the piece's length, and each half's again.
     // Pieces under BoltKinkM take the larger share, so the channel wanders at large and kinks sharply up close.
@@ -44,12 +61,15 @@ public sealed class Lightning
 
     private readonly Random _rng;
     private readonly float _meanGap;
-    private readonly List<(double At, float Peak, float Decay)> _strokes = new();
+    // The flashes now lit, oldest first.
+    private readonly List<Struck> _struck = new();
     // The clock and the next flash's start in doubles, so an hours-long sortie still steps whole frames.
     private double _clock;
     private double _next;
+    // The flashes still to come in the running strike.
+    private int _more;
 
-    /// <param name="perMinute">Flashes a minute, the weather record's <c>lightning</c>.</param>
+    /// <param name="perMinute">Strikes a minute, the weather record's <c>lightning</c>.</param>
     /// <param name="rng">The draw stream, so a pinned run repeats its flashes.</param>
     public Lightning(float perMinute, Random rng)
     {
@@ -64,7 +84,7 @@ public sealed class Lightning
     /// <summary>Seconds stepped since the sky was loaded, the clock <see cref="Flash.Time"/> reads.</summary>
     public float Time => (float)_clock;
 
-    /// <summary>The flash's light now, 0 between flashes and at most <see cref="PeakCap"/>.</summary>
+    /// <summary>The light of the brightest flash now, 0 between flashes and at most <see cref="PeakCap"/>.</summary>
     public float Intensity { get; private set; }
 
     /// <summary>The flash last begun, null before the first.</summary>
@@ -126,22 +146,40 @@ public sealed class Lightning
         }
     }
 
-    /// <summary>Advances the clock by <paramref name="dt"/> seconds and returns the flash that began in the step, else null.</summary>
-    public Flash? Step(float dt)
+    /// <summary>Advances the clock by <paramref name="dt"/> seconds. Returns the flash that began in the step, else null.
+    /// The Reduce Flashing option is <paramref name="calm"/>, which may change between steps.</summary>
+    public Flash? Step(float dt, bool calm)
     {
         _clock += dt;
+        if (calm)
+        {
+            _more = 0;
+            if (Last is { } last)
+                _next = Math.Max(_next, last.Time + MinGapSeconds);
+        }
         Flash? begun = null;
         if (_clock >= _next)
         {
-            begun = Last = Strike(_next);
-            _next += MathF.Max(_meanGap * Draw(0.3f, 1.7f), MinGapSeconds);
+            bool follows = _more > 0;
+            begun = Last = Strike(_next, follows ? Last : null);
+            _more = follows ? _more - 1 : calm ? 0 : Followers();
+            _next += _more > 0 ? Draw(FollowLeastSeconds, FollowSeconds) : (calm ? CalmGap : 1f) * _meanGap * Draw(0.3f, 1.7f);
         }
-        float light = 0f;
-        foreach (var (at, peak, decay) in _strokes)
-            light = MathF.Max(light, Stroke((float)(_clock - at), peak, decay));
-        Intensity = light < Dark ? 0f : MathF.Min(light, PeakCap);
+        _struck.RemoveAll(s => Time > s.Flash.Time + s.Flash.Duration);
+        Intensity = 0f;
+        foreach (var struck in _struck)
+        {
+            float light = 0f;
+            foreach (var (at, peak, decay) in struck.Strokes)
+                light = MathF.Max(light, Stroke((float)(_clock - at), peak, decay));
+            struck.Light = light < Dark ? 0f : MathF.Min(light, PeakCap);
+            Intensity = MathF.Max(Intensity, struck.Light);
+        }
         return begun;
     }
+
+    /// <summary>The light of <paramref name="flash"/> now, null once its length has passed.</summary>
+    public float? LightOf(Flash flash) => _struck.Find(s => s.Flash == flash)?.Light;
 
     // A channel from `from` to `to` in 2^levels pieces, each piece's middle moved level by its share of the piece's length.
     private static Vector3[] Jagged(Random rng, Vector3 from, Vector3 to, int levels)
@@ -162,13 +200,21 @@ public sealed class Lightning
         return points;
     }
 
-    // One flash at `time`: its strength, where it stands, and its strokes. Every draw of a flash is made here, in this order.
-    private Flash Strike(double time)
+    // How many flashes follow a strike's first.
+    private int Followers()
     {
-        _strokes.Clear();
+        float roll = Draw(0f, 1f);
+        return roll < ThreeShare ? MaxFlashes - 1 : roll < ThreeShare + TwoShare ? 1 : 0;
+    }
+
+    // One flash at `time`: its strength, where it stands (beside `before`, where it follows one), and its strokes.
+    // Every draw of a flash is made here, in this order.
+    private Flash Strike(double time, Flash? before)
+    {
+        var strokes = new List<(double At, float Peak, float Decay)>();
         float strength = Draw(0.55f, PeakCap);
-        float bearing = Draw(0f, MathF.Tau);
-        float distance = Draw(NearM, FarM);
+        float bearing = before is { } b ? b.Bearing + Draw(-FollowTurn, FollowTurn) : Draw(0f, MathF.Tau);
+        float distance = before is { } d ? Math.Clamp(d.Distance * Draw(1f - FollowReach, 1f + FollowReach), NearM, FarM) : Draw(NearM, FarM);
         int flickers = _rng.Next(1, MaxStrokes);
         double at = time;
         float end = 0f;
@@ -178,10 +224,12 @@ public sealed class Lightning
             float peak = i == 0 ? strength : strength * Draw(0.35f, 0.8f);
             float decay = Draw(0.04f, 0.09f);
             at += i == 0 ? 0f : Draw(0.07f, 0.16f);
-            _strokes.Add((at, peak, decay));
+            strokes.Add((at, peak, decay));
             end = MathF.Max(end, (float)(at - time) + RiseSeconds + (decay * MathF.Log(peak / Dark)));
         }
-        return new Flash((float)time, strength, bearing, distance, end);
+        var flash = new Flash((float)time, strength, bearing, distance, end, before != null);
+        _struck.Add(new Struck(flash, strokes));
+        return flash;
     }
 
     private float Draw(float from, float to) => from + ((to - from) * (float)_rng.NextDouble());
@@ -192,6 +240,17 @@ public sealed class Lightning
 
     /// <summary>One flash. <see cref="Time"/> is its start on <see cref="Lightning.Time"/>'s clock, <see cref="Strength"/>
     /// its first stroke's peak, at most <see cref="PeakCap"/>. <see cref="Bearing"/> (radians from +Z toward +X) and <see cref="Distance"/>
-    /// (metres along the ground) say where it stands from the eye. <see cref="Duration"/> is its length in seconds.</summary>
-    public readonly record struct Flash(float Time, float Strength, float Bearing, float Distance, float Duration);
+    /// (metres along the ground) say where it stands from the eye. It lasts <see cref="Duration"/> seconds.
+    /// One with <see cref="Follows"/> set follows another in its strike.</summary>
+    public readonly record struct Flash(float Time, float Strength, float Bearing, float Distance, float Duration, bool Follows);
+
+    // A lit flash, its strokes and its light now.
+    private sealed class Struck(Flash flash, List<(double At, float Peak, float Decay)> strokes)
+    {
+        public Flash Flash { get; } = flash;
+
+        public List<(double At, float Peak, float Decay)> Strokes { get; } = strokes;
+
+        public float Light { get; set; }
+    }
 }

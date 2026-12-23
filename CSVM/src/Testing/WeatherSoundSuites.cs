@@ -111,7 +111,7 @@ internal static class WeatherSoundSuites
                     played = stormRig.Lightning!.Time;
             }
             ctx.Check(first is { } f && scheduled is { } at && MathF.Abs(at - (f.Time + (f.Distance / 343f))) < 1e-4f
-                && MathF.Abs(f.Time - 4.27f) < 0.01f,
+                && MathF.Abs(f.Time - 2.135f) < 0.01f,
                 $"the first flash at {first?.Time:0.000} s, {first?.Distance:0} m off, schedules its clap at {scheduled:0.000} s");
             ctx.Check(played is { } p && scheduled is { } s && p >= s && p < s + (GameClock.FixedDt * 1.5f),
                 $"the clap plays at {played:0.000} s on the lightning's clock");

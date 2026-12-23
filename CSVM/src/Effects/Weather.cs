@@ -795,7 +795,7 @@ public sealed class WeatherState
         /// <summary>Rainfall, 0 for none, 1 for the original's rain field.</summary>
         public float Rain { get; init; }
 
-        /// <summary>Lightning flashes a minute, 0 for none.</summary>
+        /// <summary>Lightning strikes a minute, 0 for none.</summary>
         public float Lightning { get; init; }
 
         /// <summary>The share of the fog and zenith colours greyed under the kind's cloud, 0 to 1 (<see cref="Clouded"/>).</summary>

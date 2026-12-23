@@ -88,8 +88,12 @@ internal sealed partial class WeatherAudio : Node
 
     public override void _ExitTree() => _rig.Flashed -= Schedule;
 
-    private void Schedule(Lightning.Flash flash) =>
-        _due.Add((WeatherSound.ClapAt(flash), WeatherSound.ClapPick(flash, _claps.Length), WeatherSound.ClapLevel(flash)));
+    // One clap a strike: its flashes stand close together, so their claps would only pile up.
+    private void Schedule(Lightning.Flash flash)
+    {
+        if (!flash.Follows)
+            _due.Add((WeatherSound.ClapAt(flash), WeatherSound.ClapPick(flash, _claps.Length), WeatherSound.ClapLevel(flash)));
+    }
 
     private AudioStreamPlayer? Player(string path, bool loop)
     {
@@ -98,8 +102,8 @@ internal sealed partial class WeatherAudio : Node
             Log.Warn("sound", $"weather sound: {path} is missing, that sound stays silent");
             return null;
         }
-        // Two voices, so a clap still ringing is not cut off by the next one on the same file.
-        var player = new AudioStreamPlayer { Stream = stream, VolumeDb = -60f, Bus = AudioBuses.Effects, MaxPolyphony = 2 };
+        // Four voices, so a clap still ringing is not cut off by the next ones on the same file.
+        var player = new AudioStreamPlayer { Stream = stream, VolumeDb = -60f, Bus = AudioBuses.Effects, MaxPolyphony = 4 };
         AddChild(player);
         return player;
     }

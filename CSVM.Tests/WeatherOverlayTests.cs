@@ -340,7 +340,7 @@ public class WeatherOverlayTests
         Assert.Equal((before.CloudBottom, before.CloudTop), after.PrecipBand);
     }
 
-    /// <summary>Only a storm names a flash rate, and only rain a kind lays takes the zone's light on its streaks.</summary>
+    /// <summary>Only a storm names a strike rate, and only rain a kind lays takes the zone's light on its streaks.</summary>
     [Fact]
     public void OnlyAStormFlashesAndOnlyLaidRainIsLit()
     {

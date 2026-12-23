@@ -64,6 +64,7 @@ launches and every golden keep their sky.
 | 20 | What happens to a career in progress? | **Its open contracts gain a weather after the update**, since the new draw reads the existing seeds. Accepted. |
 | 21 | How does a co-op guest get the weather? | **From the contract seed or scenario it already receives.** Nothing new is sent. |
 | 23 | Does a storm draw lightning bolts? | **Yes, a visible bolt with each flash**, between the deck and the ground at the flash's bearing and distance. This replaces decision 4's "no bolt geometry". A bolt damages nothing. |
+| 24 | How often does a storm strike, and may flashes overlap? | **Often, and yes.** 8 strikes a minute, each of one to three overlapping flashes close together. With Reduce Flashing on: single flashes, half as many strikes, at least 2 s apart. |
 | 22 | Do career air races roll bad weather? | **Yes, every kind their biome lists**, storms and sandstorms included. A race pays no hazard share, since a race contract is unpaid. |
 
 ## Ground rules
@@ -336,7 +337,7 @@ no biome sky authors, so `WeatherState.PrecipBand` hands it the biome's `CLOUD_L
 ## A4 ☑ Storm: the darkest cloud, heavier rain, wind and lightning flashes
 
 **Landed.** The storm record (`CSVM/data/weather_kinds.json`) flies `sun` 0.25, `ambient` 0.55, `fog_range` 0.35,
-`rain` 2 and `lightning` 4. Under Enhanced the storm kind lays `KindStormLook` over `StormPreset`
+`rain` 2 and `lightning` 8. Under Enhanced the storm kind lays `KindStormLook` over `StormPreset`
 (`CSVM/src/Session/World/VolumetricClouds.cs`): a dark underside whose thick parts stand darker, under broader heads.
 A mission's own rain keeps `StormPreset` as it was, so no chapter's look moves. An eye inside the storm kind's layer
 that stands in the cloud's shadow itself (in the deck, in a head, or in clear air under the heads) sees the shadowed
@@ -350,8 +351,10 @@ its ambient share from the ground. One pair of values serves global illumination
 block keeps the original's `WIND_VEL` of 0.8, so a storm's rain falls as steeply as C2B's. The wind reaches
 smoke through `WorldWind` as A1 left it and puts no force on aircraft.
 
-Lightning is `Effects.Lightning` (`CSVM/src/Effects/Lightning.cs`), engine-free: flashes at the record's rate (a
-minute) at gaps of 0.3 to 1.7 times the mean, each a first stroke and one or two weaker flickers 70 to 160 ms apart.
+Lightning is `Effects.Lightning` (`CSVM/src/Effects/Lightning.cs`), engine-free: strikes at the record's rate (a
+minute) at gaps of 0.3 to 1.7 times the mean. Half the strikes are one flash, three in ten are two and two in ten are
+three; a following flash begins 0.05 to 0.45 s after the one before it, within 0.45 rad and 30 % of its distance, so
+the two overlap and one look holds both. A flash is a first stroke and one or two weaker flickers 70 to 160 ms apart.
 `WeatherRig.LoadWeather` builds one off the `lightning` stream (`Rng.Lightning`) only while `Overlaid.Lightning` is
 above 0, so every other sky draws nothing from it. `WeatherRig.TickSkyLight` steps it once a frame and raises
 `Flashed` as a flash begins. While it is lit the rig lifts the plain fog colour, the ground's light
@@ -359,8 +362,9 @@ above 0, so every other sky draws nothing from it. `WeatherRig.TickSkyLight` ste
 `csky_sun_ambient_rgb` under Original) and the new `csky_flash` global, which the volumetric clouds
 (`csky_pc_flash_glow`) and the biome dome read; a zero `csky_flash` leaves both as they were. The bolt is A18's and
 nothing is damaged. The limits are `Lightning`'s constants: light at most `PeakCap` (1), a stroke's rise over
-`RiseSeconds` (0.05 s, three frames at 60 a second), at most `MaxStrokes` (3) strokes a flash, and `MinGapSeconds`
-(2 s) between flashes, so no second holds more than three flashes. At full light beside the eye the fog colour
+`RiseSeconds` (0.05 s, three frames at 60 a second) and at most `MaxStrokes` (3) strokes a flash. With Reduce
+Flashing on, a strike is one flash, strikes come at half the rate, and `MinGapSeconds` (2 s) stands between them, so no
+second holds more than three strokes; with it off a strike of three flashes can hold nine. At full light beside the eye the fog colour
 rises by 0.3 of the flash's colour (linear), the Enhanced ground by 0.7 times its albedo, and the Original world
 light by 0.36, never past fullbright. A night zone's fog stays under the shaders' night cut through a flash.
 
@@ -395,7 +399,7 @@ storm kind where a kind is laid, else the mission's own precipitation.
 From A2: the storm kind already picks `StormPreset` through `WeatherState.CloudLookOver`, over a closed deck at the record's `deck`
 times the preset's `deck_k`, and with no kind laid the mission's own precipitation still picks it. That look is untuned
 (`islands-day-storm-*.png` among A2's captures); `StormPreset` and the record's `deck` are A4's to tune.
-Wiring contract (A1): flashes a minute are `WeatherState.Overlaid.Lightning`; the wind factor is already in
+Wiring contract (A1): strikes a minute are `WeatherState.Overlaid.Lightning`; the wind factor is already in
 `WindStatic` and `WindRandomMaxSpeed` before `LoadWeather` builds the `WorldWind`. A darker storm must not darken a
 day zone's fog colour below the night tests (`ADimmingKindNeverMovesNight`).
 
@@ -409,7 +413,7 @@ its time so B9 can delay the thunder after it. No bolt is drawn and nothing is d
 **Model recommendation.** Fable.
 
 **Verify.** `LightningTests` pins a seed's flash times and the rate; `weather-lightning` pins a rewound stream's
-flashes on the rig and that no other sky draws from the stream. A `--det` storm's first flash begins at 4.27 s. The
+flashes on the rig and that no other sky draws from the stream. A `--det` storm's first flash begins at 2.14 s. The
 goldens-only pass shows the identity, and the captures show a flash by day, at night and from above the deck.
 
 **⚠ Traps.** The flash timer needs its own seeded stream so `--det` reproduces it and goldens hold
@@ -672,7 +676,8 @@ stays night under every overlay.
 
 **Landed.** A flash within sight hangs one bolt under the world root (`WeatherRig.ShowBolt`, node `lightning_bolt`)
 from where the flash stands in the cloud, 120 m over the deck's floor (`WeatherState.DeckClimb`, a biome's layer or
-a chapter's `CLOUD_COVER` band), down to the surface under it. The surface is a generated world's `HeightAt`, never
+a chapter's `CLOUD_COVER` band), down to the surface under it, so the flashes of one strike stand as bolts side by
+side. The surface is a generated world's `HeightAt`, never
 under its sea (`WeatherRig.GroundAt`, set by `SkyStage`), else the first `CollisionLayers.World` collider under the
 flash, else height 0. The bolt stands for the flash's `Duration` and is freed on the frame after it. Nothing is
 built, drawn or ticked under a sky with no lightning, and nothing is damaged, pushed or collided with.
@@ -803,7 +808,7 @@ rain's ceiling. The wind loop plays by the record's `wind` between `WindQuiet` (
 sandstorm's), up to `WindGain` (3): a storm 2, a sandstorm 3. A clap's `ThunderGain` is 3. The three gains are set
 against a cockpit's engine, which measured -15 dBFS. `WorldWind` has no height term (its gust is
 horizontal and the same everywhere), so a storm's wind plays at every height. A sandstorm's falls by
-`smoothstep(Bottom, Top, eye height)` of its `DustLayer` to `DustFloor` (0.2) over the top. A clap is due at the flash's
+`smoothstep(Bottom, Top, eye height)` of its `DustLayer` to `DustFloor` (0.2) over the top. A strike sounds one clap, its first flash's, and up to four ring at once. It is due at the flash's
 `Time` plus its `Distance` over 343 m/s, clamped to 1 to 18 s, at the flash's `Strength` times the root of `NearM` over
 its distance (a line source). It plays once `WeatherRig.Lightning.Time`, the sim's clock, passes that time, so a paused
 sortie claps nothing. One clap ships; `ClapPick` chooses among several from the flash's own `Time` and `Distance` bits, so
@@ -813,7 +818,7 @@ Limits: one mix per machine at the first player's eye, so a second pane hears th
 mission's own rain with no kind laid is not heard, since only a kind's record sounds. The wind loop's seam and the
 clap's tail are the previews' own, uncut. Tests: the engine suite `weather-sound` (`CSVM/src/Testing/WeatherSoundSuites.cs`).
 
-Measured with the files shipped before the pick (B8 holds the picked files' readings): a `--det` freecam storm on islands at 300 m, recorded through `RunProbe.ps1` with `--write-movie` at
+Measured with the files shipped before the pick (B8 holds the picked files' readings) and a `lightning` of 4: a `--det` freecam storm on islands at 300 m, recorded through `RunProbe.ps1` with `--write-movie` at
 `--volume=1.0`, holds the loops from the first second (about -45 to -35 dBFS) where the same recording with no kind is
 digital silence for all 25 s. The first flash at 4.27 s, 1880 m off, logs its clap at 9.75 s (4.27 + 1880 / 343), and the
 recording's level jumps 14 dB at 10.0 to 10.1 s. A rise at 4.4 s is the wind recording's own gust: a sandstorm, which has no

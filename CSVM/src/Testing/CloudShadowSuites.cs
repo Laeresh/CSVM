@@ -252,7 +252,8 @@ internal static class CloudShadowSuites
         + "the lightning holds, and a rewound stream repeats their times. A flash lifts the written fog colour and the frame after it "
         + "puts the zone's own back. At night the lifted fog stays under the shaders' night cut. An eye over the deck gets the sky's own fog colour. "
         + "A flash within the bolt's sight through the fog hangs one bolt under the world root, from its place in the cloud down to the surface, "
-        + "for the flash's length; no bolt stands between flashes, past that sight, or under a sky with no lightning")]
+        + "for the flash's length; no bolt stands between flashes, past that sight, or under a sky with no lightning. Two bolts of a strike "
+        + "stand at once, and with Reduce Flashing on none do")]
     internal static void WeatherLightning(TestContext ctx)
     {
         const int Frames = 7200;
@@ -262,12 +263,14 @@ internal static class CloudShadowSuites
         var sun = new DirectionalLight3D { Name = "lightning-sun" };
         var root = new Node3D { Name = "lightning-root" };
         var owned = new Node[] { camera, hud, sun, root };
+        var context = new SettingContext(true, GraphicsMode.Enhanced, 1);
         foreach (var node in owned)
         {
             ctx.Host.AddChild(node);
         }
         try
         {
+            ReduceFlashingSetting.Lookup.ResolveFrom(null, null, context);
             var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
             var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
             WeatherRig Fly(string sky, string? kind)
@@ -284,23 +287,23 @@ internal static class CloudShadowSuites
             static float Luminance(Vector3 linear) => linear.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
 
             // A flown minute: every flash raised, and the brightest fog colour written.
-            (System.Collections.Generic.List<Lightning.Flash> Flashes, float Peak, bool Restored) Run(WeatherRig rig)
+            (System.Collections.Generic.List<Lightning.Flash> Flashes, float Peak, bool Restored, int Together) Run(WeatherRig rig)
             {
                 var flashes = new System.Collections.Generic.List<Lightning.Flash>();
                 bool held = true, hung = true;
-                int bolts = 0;
+                int bolts = 0, together = 0;
                 float sight = rig.FogGlobals.Range.Y * LightningBolt.SightScale;
                 float cloud = rig.Mission!.DeckClimb!.Value.Bottom;
                 rig.Flashed += flash =>
                 {
                     held &= rig.Lightning?.Last == flash;
                     flashes.Add(flash);
-                    if (rig.Bolt is not { } bolt)
+                    if (flash.Distance >= sight || System.Linq.Enumerable.LastOrDefault(rig.Bolts) is not { } bolt)
                         return;
                     // No ground hook and no collider stand here, so the bolt runs down to height 0.
                     var box = bolt.Mesh.GetAabb();
                     bolts++;
-                    hung &= bolt.GetParent() == root && bolt.Name == LightningBolt.NodeName && bolt.Position.Y > cloud
+                    hung &= bolt.GetParent() == root && bolt.Name.ToString().StartsWith(LightningBolt.NodeName, StringComparison.Ordinal) && bolt.Position.Y > cloud
                         && MathF.Abs(box.End.Y) < 0.01f && MathF.Abs(bolt.Position.Y + box.Position.Y) < 0.01f;
                 };
                 float peak = 0f;
@@ -311,13 +314,15 @@ internal static class CloudShadowSuites
                     rig.Tick(rigs);
                     peak = MathF.Max(peak, rig.LitFogColor is { } lit ? Luminance(lit) : 0f);
                     restored &= rig.Lightning!.Intensity > 0f == (rig.LitFogColor != null);
-                    timed &= rig.Bolt != null == (rig.Lightning.Last is { } last && last.Distance < sight && rig.Lightning.Time <= last.Time + last.Duration);
+                    int standing = System.Linq.Enumerable.Count(rig.Bolts);
+                    timed &= standing == System.Linq.Enumerable.Count(flashes, f => f.Distance < sight && rig.Lightning.Time <= f.Time + f.Duration);
+                    together = Math.Max(together, standing);
                 }
                 ctx.Check(held, $"each flash raised is the one the lightning holds as its last");
                 int near = System.Linq.Enumerable.Count(flashes, f => f.Distance < sight);
                 ctx.Check(bolts > 0 && bolts == near && hung && timed,
                     $"{bolts} of {flashes.Count} flashes hang a bolt, the {near} within {sight:0} m, from over the cloud's floor at {cloud:0} m to the surface, each for its flash's length alone");
-                return (flashes, peak, restored);
+                return (flashes, peak, restored, together);
             }
 
             Rng.Rewind();
@@ -334,7 +339,7 @@ internal static class CloudShadowSuites
                     clock.BeginFrame(GameClock.FixedDt);
                     calm.Tick(rigs);
                 }
-                ctx.Check(calm.Bolt == null && root.FindChild(LightningBolt.NodeName, true, false) == null, $"{kind ?? "no kind"}: ten seconds of frames build no bolt");
+                ctx.Check(!System.Linq.Enumerable.Any(calm.Bolts) && root.FindChild(LightningBolt.NodeName, true, false) == null, $"{kind ?? "no kind"}: ten seconds of frames build no bolt");
                 var stormy = Fly("day", "storm");
                 ctx.Check(stormy.Lightning != null && Rng.NewIntSeed(Rng.Wind) == wind,
                     $"a storm after {kind ?? "no kind"}: a lightning, and the wind's stream is where that sky left it");
@@ -342,10 +347,11 @@ internal static class CloudShadowSuites
 
             var day = Fly("day", "storm");
             float rest = Luminance(day.FogGlobals.ColorLinear);
-            var (flashes, peak, restored) = Run(day);
+            var (flashes, peak, restored, together) = Run(day);
+            int strikes = System.Linq.Enumerable.Count(flashes, f => !f.Follows);
             float rate = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Storm).Lightning;
-            ctx.Check(flashes.Count >= rate && flashes.Count <= rate * 3f,
-                $"two minutes of a storm at {rate} a minute raise {flashes.Count} flashes, the first at {(flashes.Count > 0 ? flashes[0].Time : -1f):0.00} s");
+            ctx.Check(strikes >= rate && strikes <= rate * 3f && flashes.Count > strikes && together > 1,
+                $"two minutes of a storm at {rate} strikes a minute raise {strikes} strikes of {flashes.Count} flashes, up to {together} bolts at once, the first at {(flashes.Count > 0 ? flashes[0].Time : -1f):0.00} s");
             ctx.Check(peak > rest * 1.1f && peak < 1f && restored,
                 $"by day a flash lifts the fog's luminance from {rest:0.000} to at most {peak:0.000}, and only while it is lit");
             var again = Run(Fly("day", "storm")).Flashes;
@@ -356,6 +362,12 @@ internal static class CloudShadowSuites
             var lifted = Run(night);
             ctx.Check(lifted.Peak > dark && lifted.Peak < 0.0508f && lifted.Restored,
                 $"at night a flash lifts the fog's luminance from {dark:0.0000} to at most {lifted.Peak:0.0000}, under the shaders' night cut 0.0508");
+
+            ReduceFlashingSetting.Lookup.ResolveFrom(ReduceFlashingSetting.On, null, context);
+            var soft = Run(Fly("day", "storm"));
+            ReduceFlashingSetting.Lookup.ResolveFrom(null, null, context);
+            ctx.Check(soft.Flashes.Count > 0 && soft.Flashes.Count < strikes && soft.Together <= 1 && !System.Linq.Enumerable.Any(soft.Flashes, f => f.Follows),
+                $"with Reduce Flashing on the same two minutes raise {soft.Flashes.Count} single flashes, {soft.Together} bolt at a time");
 
             // Over the deck: the sky's own fog colour, which the unnamed sky wears.
             var own = Fly("day", null).FogGlobals.ColorLinear;
@@ -372,6 +384,7 @@ internal static class CloudShadowSuites
         }
         finally
         {
+            ReduceFlashingSetting.Lookup.ResolveFrom(null, null, context);
             GameClock.Current = savedClock;
             RenderingServer.GlobalShaderParameterSet(WeatherRig.FlashParam, Vector4.Zero);
             FogViewTable.Clear();

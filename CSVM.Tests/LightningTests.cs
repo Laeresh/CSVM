@@ -18,22 +18,25 @@ public class LightningTests
     [Fact]
     public void ASeedRepeatsItsFlashes()
     {
-        var (first, light, _) = Run(4f, 1, 600f);
-        var (again, lightAgain, _) = Run(4f, 1, 600f);
+        var (first, light, _) = Run(4f, 1, 600f, calm: false);
+        var (again, lightAgain, _) = Run(4f, 1, 600f, calm: false);
         Assert.NotEmpty(first);
         Assert.Equal(first, again);
         Assert.Equal(light, lightAgain);
-        Assert.NotEqual(first, Run(4f, 2, 600f).Flashes);
+        Assert.NotEqual(first, Run(4f, 2, 600f, calm: false).Flashes);
     }
 
-    /// <summary>Over two hours the flashes come at the record's rate, at uneven gaps, the first within the first mean gap.</summary>
+    /// <summary>Over two hours the strikes come at the record's rate, a calm lightning's at half of it. The gaps are
+    /// uneven, and the first strike comes within the first mean gap.</summary>
     [Theory]
-    [InlineData(4f)]
-    [InlineData(1.5f)]
-    public void TheMeanRateIsTheRecords(float perMinute)
+    [InlineData(8f, false)]
+    [InlineData(1.5f, false)]
+    [InlineData(8f, true)]
+    public void TheMeanRateIsTheRecords(float perMinute, bool calm)
     {
-        var flashes = Run(perMinute, 7, 7200f).Flashes;
-        Assert.InRange(flashes.Count / 120f, perMinute * 0.9f, perMinute * 1.1f);
+        var flashes = Run(perMinute, 7, 7200f, calm).Flashes.Where(f => !f.Follows).ToList();
+        float rate = calm ? perMinute / 2f : perMinute;
+        Assert.InRange(flashes.Count / 120f, rate * 0.9f, rate * 1.1f);
         var gaps = flashes.Zip(flashes.Skip(1), (a, b) => b.Time - a.Time).ToList();
         Assert.True(gaps.Max() > gaps.Min() * 2f);
         Assert.InRange(flashes[0].Time, 0f, 60f / perMinute);
@@ -49,7 +52,7 @@ public class LightningTests
         while (begun == null)
         {
             Assert.Equal(0f, lightning.Intensity);
-            begun = lightning.Step(Frame);
+            begun = lightning.Step(Frame, calm: false);
         }
 
         var flash = begun.Value;
@@ -58,17 +61,70 @@ public class LightningTests
         Assert.InRange(flash.Strength, 0.5f, Lightning.PeakCap);
         Assert.InRange(flash.Distance, Lightning.NearM, Lightning.FarM);
         Assert.InRange(flash.Duration, 0.1f, 1.5f);
-        Assert.Null(lightning.Step(Frame));
+        Assert.Null(lightning.Step(Frame, calm: false));
     }
 
-    /// <summary>The light never passes the cap and climbs at most half the cap in a frame. A flash peaks at most three
-    /// times and is dark again within its length. Two flashes stand two seconds apart at any rate.</summary>
+    /// <summary>A strike holds up to three flashes, each beginning close after the one before and beside it, and some
+    /// overlap. Each has its own light, and the brightest is the lightning's.</summary>
+    [Fact]
+    public void AStrikesFlashesOverlap()
+    {
+        var lightning = new Lightning(8f, new Random(9));
+        var flashes = new List<Lightning.Flash>();
+        int together = 0;
+        float before = 0f;
+        for (int i = 0; i < 3600f / Frame; i++)
+        {
+            if (lightning.Step(Frame, calm: false) is { } flash)
+                flashes.Add(flash);
+            var lit = flashes.TakeLast(Lightning.MaxFlashes).Select(lightning.LightOf).OfType<float>().ToList();
+            Assert.Equal(lit.DefaultIfEmpty(0f).Max(), lightning.Intensity);
+            Assert.True(lightning.Intensity <= Lightning.PeakCap && lightning.Intensity - before <= Lightning.PeakCap * 0.5f);
+            together += lit.Count(l => l > 0f) > 1 ? 1 : 0;
+            before = lightning.Intensity;
+        }
+
+        Assert.True(together > 100);
+        int run = 1, longest = 1;
+        foreach (var (a, b) in flashes.Zip(flashes.Skip(1)))
+        {
+            run = b.Follows ? run + 1 : 1;
+            longest = Math.Max(longest, run);
+            if (!b.Follows)
+                continue;
+            Assert.InRange(b.Time - a.Time, Frame, Lightning.FollowSeconds + 0.001f);
+            Assert.InRange(MathF.Abs(b.Bearing - a.Bearing), 0f, 0.5f);
+            Assert.InRange(b.Distance, Lightning.NearM, Lightning.FarM);
+        }
+
+        Assert.Equal(Lightning.MaxFlashes, longest);
+    }
+
+    /// <summary>Reduce Flashing switched on in the middle of a strike ends it: the next flash keeps the calm gap.</summary>
+    [Fact]
+    public void CalmEndsARunningStrike()
+    {
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var lightning = new Lightning(8f, new Random(seed));
+            Lightning.Flash? first = null, next = null;
+            while (first == null)
+                first = lightning.Step(Frame, calm: false);
+            while (next == null)
+                next = lightning.Step(Frame, calm: true);
+            Assert.False(next.Value.Follows);
+            Assert.True(next.Value.Time - first.Value.Time >= Lightning.MinGapSeconds - 0.001f);
+        }
+    }
+
+    /// <summary>In a calm lightning the light never passes the cap and climbs at most half the cap in a frame. A flash peaks
+    /// at most three times and is dark again within its length. Two flashes stand two seconds apart at any rate.</summary>
     [Theory]
     [InlineData(4f)]
     [InlineData(240f)]
     public void AFlashStaysSoft(float perMinute)
     {
-        var (flashes, light, times) = Run(perMinute, 11, 1200f);
+        var (flashes, light, times) = Run(perMinute, 11, 1200f, calm: true);
         Assert.InRange(light.Max(), 0.5f, Lightning.PeakCap);
         Assert.True(light.Zip(light.Skip(1), (a, b) => b - a).Max() <= Lightning.PeakCap * 0.5f);
         Assert.All(flashes.Zip(flashes.Skip(1), (a, b) => b.Time - a.Time), gap => Assert.True(gap >= Lightning.MinGapSeconds - 0.001f));
@@ -101,7 +157,7 @@ public class LightningTests
     [Fact]
     public void ABoltIsItsFlashesShape()
     {
-        var flashes = Run(4f, 5, 3600f).Flashes;
+        var flashes = Run(4f, 5, 3600f, calm: false).Flashes;
         Assert.True(flashes.Count > 100);
         foreach (var flash in flashes)
         {
@@ -135,14 +191,14 @@ public class LightningTests
     }
 
     // A run of frames: its flashes, and each frame's light beside the lightning's clock.
-    private static (List<Lightning.Flash> Flashes, List<float> Light, List<float> Times) Run(float perMinute, int seed, float seconds)
+    private static (List<Lightning.Flash> Flashes, List<float> Light, List<float> Times) Run(float perMinute, int seed, float seconds, bool calm)
     {
         var lightning = new Lightning(perMinute, new Random(seed));
         var flashes = new List<Lightning.Flash>();
         var (light, times) = (new List<float> { 0f }, new List<float> { 0f });
         for (int i = 0; i < seconds / Frame; i++)
         {
-            if (lightning.Step(Frame) is { } flash)
+            if (lightning.Step(Frame, calm) is { } flash)
                 flashes.Add(flash);
             light.Add(lightning.Intensity);
             times.Add(lightning.Time);

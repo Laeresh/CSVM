@@ -63,7 +63,7 @@ public static class Rng
     // function of how many frames the wind had been blowing.
     public const string Wind = "wind";
     // A storm's lightning flashes (Effects.Lightning). Its own stream, so no other stream moves under a storm.
-    // It opens only while a weather kind names a flash rate: a sky without lightning draws nothing here.
+    // It opens only while a weather kind names a strike rate: a sky without lightning draws nothing here.
     public const string Lightning = "lightning";
     // The plane wobble's random kick steps (PlaneShake's fire walk and its component blocks).
     // Its own stream, so a draw here never shifts what another subsystem rolls. Under --det it
