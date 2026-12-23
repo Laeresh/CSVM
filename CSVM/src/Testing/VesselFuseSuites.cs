@@ -30,7 +30,7 @@ internal static class VesselFuseSuites
     // one frame (INSTR-13), and the blast reaches the hull only through that query.
     [Suite("vessel-fuse",
         "the proximity fuse arms against a surface hull: over CM08's built patrolboat_1 in C1B, a "
-        + "dumbfire fused rocket flown level past the hull origin inside its DETONATION_DISTANCE, "
+        + "dumbfire fused rocket flown level past the hull's middle inside its DETONATION_DISTANCE, "
         + "on a line the space proves clear of every collider, detonates in the step holding its "
         + "closest approach rather than at first entry and its blast takes HP off the hull's "
         + "destructible pool; the same pass flies on with the hull on the round's own team, and "
@@ -104,19 +104,19 @@ internal static class VesselFuseSuites
                     $"'{Boat}' is a live hostile hull with a destructible pool: team {boatTeam}, HP {boat.Health:0.#}");
 
                 var space = ctx.Host.GetWorld3D().DirectSpaceState;
-                var origin = boat.Position;
-                report.AppendLine($"{Boat}: origin {origin}, colliders {boat.Body.FindChildren("*", "CollisionObject3D", recursive: true, owned: false).Count}");
+                var centre = boat.Centre;
+                report.AppendLine($"{Boat}: centre {centre}, colliders {boat.Body.FindChildren("*", "CollisionObject3D", recursive: true, owned: false).Count}");
                 foreach (var (name, hull) in director.Vessels)
-                    report.AppendLine($"hull {name}: at {hull.Position}, {hull.Position.DistanceTo(origin):0.#} m off, team {hull.Team}");
+                    report.AppendLine($"hull {name}: at {hull.Position}, {hull.Position.DistanceTo(centre):0.#} m off, team {hull.Team}");
                 var down = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                    origin + new Vector3(0f, 200f, 0f), origin - new Vector3(0f, 50f, 0f)));
+                    centre + new Vector3(0f, 200f, 0f), centre - new Vector3(0f, 50f, 0f)));
                 var deckBody = down.Count > 0 ? down["collider"].Obj as Node : null;
                 ctx.Check(deckBody != null && boat.Body.IsAncestorOf(deckBody),
-                    $"a ray down over the hull origin meets the hull's own collider ({deckBody?.GetParent()?.Name}/{deckBody?.Name})");
+                    $"a ray down over the hull's middle meets the hull's own collider ({deckBody?.GetParent()?.Name}/{deckBody?.Name})");
                 if (deckBody == null || !boat.Body.IsAncestorOf(deckBody))
                     return;
 
-                // A level line at gap G over the origin passes within G of it; the first gap and
+                // A level line at gap G over the centre passes within G of it. The first gap and
                 // axis that crosses the whole hull without a strike is the fly-by.
                 Vector3 start = default, dir = default, over = default;
                 float gap = 0f;
@@ -125,7 +125,7 @@ internal static class VesselFuseSuites
                 {
                     foreach (var axis in new[] { Vector3.Right, Vector3.Back, new Vector3(1f, 0f, 1f).Normalized(), new Vector3(1f, 0f, -1f).Normalized() })
                     {
-                        var through = origin + new Vector3(0f, fuseRange * frac, 0f);
+                        var through = centre + new Vector3(0f, fuseRange * frac, 0f);
                         var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                             through - axis * Lead, through + axis * Lead));
                         report.AppendLine($"gap {fuseRange * frac:0.##} along {axis}: {(hit.Count == 0 ? "clear" : $"strikes {(hit["collider"].Obj as Node)?.GetParent()?.Name}/{(hit["collider"].Obj as Node)?.Name} at {hit["position"].AsVector3()}")}");
@@ -139,7 +139,7 @@ internal static class VesselFuseSuites
                         break;
                 }
                 ctx.Check(clear && gap < fuseRange,
-                    $"a level line {gap:0.##} m over the hull origin, inside the {fuseRange:0.#} m fuse, crosses the hull clear of every collider");
+                    $"a level line {gap:0.##} m over the hull's middle, inside the {fuseRange:0.#} m fuse, crosses the hull clear of every collider");
                 if (!clear)
                     return;
 

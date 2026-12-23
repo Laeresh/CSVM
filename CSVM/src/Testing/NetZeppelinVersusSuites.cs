@@ -142,7 +142,8 @@ internal static class NetZeppelinVersusSuites
         + "every turret's rounds carry its hull's turret id, and a pilot they down takes a death and no "
         + "suicide charge, no seat or side is credited, and every machine posts Killed by the hull's "
         + "side's Turret; the same seat's own crash still costs score_suicide, and the hull's broadside "
-        + "still sets its side's term")]
+        + "still sets its side's term; on the host a turret round spends nothing on its own hull's "
+        + "broadside cannon, where it spends the other hull's and a pilot of its side spends it")]
     internal static void HullTurretsFireAtTheOtherSide(TestContext ctx)
     {
         var spec = Spec(ctx);
@@ -160,6 +161,7 @@ internal static class NetZeppelinVersusSuites
             Park(peers);
             Lockstep(SettleSteps, peers);
             HullTurrets(ctx, peers);
+            OwnTurretRounds(ctx, peers[0]);
             TurretKill(ctx, peers);
         }
         finally
@@ -171,6 +173,25 @@ internal static class NetZeppelinVersusSuites
 
             ambient.Restore();
         }
+    }
+
+    // The host's own damage path, one point at a time on each hull's first broadside cannon.
+    private static void OwnTurretRounds(TestContext ctx, GameSession host)
+    {
+        var sink = host.SeatRigs[0].Controller!.Weapons.Projectiles!.ShooterDamageSink!;
+        float Spent(string hull, int shooter)
+        {
+            var cannon = Pool(host, hull, "lbroad1")!;
+            float before = cannon.Health;
+            sink(cannon.DamageNode, 1f, shooter);
+            return before - cannon.Health;
+        }
+
+        float own = Spent("multiplayer1zep", ZeppelinVersus.TurretShooter(0));
+        float other = Spent("multiplayer2zep", ZeppelinVersus.TurretShooter(0));
+        float pilot = Spent("multiplayer1zep", host.SeatRigs[1].Controller!.PlayerIndex);
+        ctx.Check(own == 0f && other > 0f && pilot > 0f,
+            $"multiplayer1zep's turret round spends {own:0.#} on its own lbroad1 and {other:0.#} on multiplayer2zep's, and its own side's pilot spends {pilot:0.#} on it");
     }
 
     // Seat 1 (team 2, flown on guest 1) then seat 2 (team 1, flown on guest 2) held under

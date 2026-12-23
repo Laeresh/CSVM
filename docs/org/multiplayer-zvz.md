@@ -215,6 +215,12 @@ remake wakes every turret on both hulls at the match's start on every machine
 ring fires at the other side's aircraft and never its own. Like the broadsides, every machine runs
 its own copy and the host decides each hit, sending it to the machine that flies the victim.
 
+**Remake-only rule, a turret's round on its own hull.** A turret's round can strike the hull it was
+fired from ([turrets.md](../formats/turrets.md) "Firing"), and elsewhere that spends the struck part
+as in the original. Here it spends nothing (`ZeppelinRuntime.IsOwnTurretRound`), because the
+original's hull, its turrets asleep, never hurts itself in this mode. The round still stops there. A
+pilot's round spends either hull.
+
 **Remake-only rule, a turret's kill.** The original never fires these turrets in this mode, so it
 has no scoring for them. A pilot a hull's turret downs takes a death and nothing else: no
 `score_suicide`, no kill for any seat, and no side term. The death still counts toward Limited

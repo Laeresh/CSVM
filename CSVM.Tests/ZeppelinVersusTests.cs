@@ -35,6 +35,12 @@ public sealed class ZeppelinVersusTests
         Assert.Equal(-1, ZeppelinVersus.HullOfShooter(CSVM.Flight.Weapons.ProjectilePool.NoShooter));
         Assert.Equal(-1, ZeppelinVersus.HullOfShooter(0));
         Assert.Equal(-1, ZeppelinVersus.HullOfShooter(100));
+
+        // A turret's id names its hull through its own reader, and a broadside's id names none there.
+        Assert.Equal(0, ZeppelinVersus.TurretHullOfShooter(ZeppelinVersus.TurretShooter(0)));
+        Assert.Equal(1, ZeppelinVersus.TurretHullOfShooter(ZeppelinVersus.TurretShooter(1)));
+        Assert.Equal(-1, ZeppelinVersus.TurretHullOfShooter(ZeppelinVersus.BroadsideShooter(1)));
+        Assert.Equal(-1, ZeppelinVersus.TurretHullOfShooter(0));
     }
 
     [Fact]

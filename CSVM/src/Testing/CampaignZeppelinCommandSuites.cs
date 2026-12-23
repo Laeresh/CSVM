@@ -266,8 +266,7 @@ internal static class CampaignZeppelinCommandSuites
 
             emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr),
                 WeaponDefs.Load(ctx.Zrdr, null),
-                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                world.Runtime.WorldRoot);
+                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
             runtime.FanTeamsOntoTurrets(emplacements);
 
             var poolsBefore = PoolTeams(world, Cargozep);

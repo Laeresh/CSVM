@@ -472,7 +472,8 @@ requires the turret's `+0x6c` (`0x004a5bd3`) and `+0x6d` (`0x004a5bda`) before t
 So a gun carried by an aeroplane is in `DAT_0071d914` and never a candidate, of a turret or of an
 AI pilot, while an airship's guns, which are `NODES` emplacements on the hull's nodes, are. Two
 hulls' guns inside each other's `DETECTION_RANGE` duel. The pass adds no line-of-sight test; the
-range gate is the cost function's, on the true distance.
+range gate is the cost function's, on the true distance. A `CANNON` gun then holds its fire while
+anything but the two guns stands on the line ([turrets.md](../formats/turrets.md) "Acquiring").
 
 ⚠ **CSVM's reading of a hidden gun is a remake-only rule.** `TurretController.Alive` reads the
 healthy node's visibility in the tree, so a gun under a hidden hull root is never a candidate, on
@@ -822,6 +823,34 @@ gun convergence are one point. CSVM keeps them one point with `DestructibleRegis
 the box centre of the pool's damage node, which the gun assist, the selection marker and the AI all
 read. C2/M05's towing cranes show why the anchor is the wrong point: `zcraneN` stands at the joint
 on the zeppelin, and its flagged `healthy` child, the yellow striped arm, hangs 23 m below it.
+
+### Where a vehicle and a turret are
+
+The other two target classes publish a point off their node's origin as well, through the same slots
+0 and 1. The turret's gunner reads them too (`FUN_004aabb0`, into turret `+0x1f4` and `+0x1f8`), and
+ends its sight line there ([turrets.md](../formats/turrets.md) "Acquiring").
+
+**A vehicle** (`VehicleList` entry, vtable `0x00608b88`): slot 0 is `0x004b4420`, which returns
+`+0x240`, and slot 1 is `0x004b4430`, which returns the velocity at `+0x924`. `+0x240` is the position
+`+0x204` plus a fixed offset `+0x234`. The builder sets that offset once (`0x0047680f` to `0x0047691c`):
+
+- the translation of a child node named `target`, when the model has one;
+- else the middle of the box of its `healthy` child (`+0x3a0`), its height only, with x and z zeroed;
+- else zero.
+
+`patrolboat` and `t_truck` carry no `target` node. The boat's `healthy` box spans y −1.411 to 4.070,
+which puts its point **1.33 m** above its origin, and the truck's spans −0.174 to 4.452, which puts it
+at **2.14 m**. CSVM publishes the same point as `SurfaceVehicle.Centre`. The airframes in `planes.zbd`
+do carry `target` nodes, which CSVM does not read: it aims at an aeroplane's origin.
+
+**A turret**: slot 0 is `0x004acbb0`, which returns `+0x220`, and slot 1 is `0x004acbc0`, which returns
+`+0x22c`. The tick `FUN_004aabb0` writes `+0x220` every frame with `FUN_004cf2c0` of the turret's own
+node, the middle of its box. CSVM publishes it as `TurretController.Centre`.
+
+⚠ **Neither point is the node's origin, and the origin is unusable for a sight line.** A boat's origin
+lies in the water and an `aagun`'s on the terrain. Of 300 m lines from twelve bearings at four
+elevations, about two thirds of those to a boat's or a truck's origin end in the water or the ground, and
+none of those to its published point do.
 
 ## The cycle order
 

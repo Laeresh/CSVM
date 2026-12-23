@@ -634,7 +634,7 @@ public sealed partial class ZeppelinRuntime : Node
         {
             if (turret.Site is { } site && GodotObject.IsInstanceValid(site) && (site == zep.Host || zep.Host.IsAncestorOf(site)))
             {
-                into.Add(new HullPart(turret, HullPartKind.Turret, turret.Alive ? turret.WorldPosition : default, turret.Alive));
+                into.Add(new HullPart(turret, HullPartKind.Turret, turret.Alive ? turret.Centre : default, turret.Alive));
             }
         }
 
@@ -724,6 +724,16 @@ public sealed partial class ZeppelinRuntime : Node
             }
             return true;
         }
+    }
+
+    /// <summary>Whether a round struck the very hull whose turret fired it, by the shooter id <see cref="NamesHullRounds"/> gives
+    /// it. Such a round spends nothing. A remake-only rule: the original leaves these turrets asleep in Zeppelin vs Zeppelin, so
+    /// no hull hurts itself there. In the campaign and in Instant Action one does, as in the original. A career's hull is spared by
+    /// <see cref="OwnTeamRefused"/>.</summary>
+    public bool IsOwnTurretRound(Node? struck, int shooter)
+    {
+        int hull = NamesHullRounds ? Flight.Modes.ZeppelinVersus.TurretHullOfShooter(shooter) : -1;
+        return hull >= 0 && hull < _live.Count && _runtime?.Destructibles.Resolve(struck) is { } inst && OnHull(_live[hull], inst);
     }
 
     /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the

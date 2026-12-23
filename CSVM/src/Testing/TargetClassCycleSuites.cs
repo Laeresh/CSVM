@@ -121,8 +121,7 @@ internal static class TargetClassCycleSuites
                 }
 
                 emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), pool,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), pool);
                 foreach (var site in emplacements.Emplacements
                              .Where(t => !t.Alive).Select(t => t.Site).OfType<Node3D>().Distinct())
                 {

@@ -120,15 +120,15 @@ One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehic
 matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
 `TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
-arcs and runs the fire gates, renewing its `GunVoice` per round. A carried gunner reports its rounds
-to its host rig, the network path; an acquired human goes once per episode to `ProjectilePool`.
+arcs and runs the fire gates, renewing its `GunVoice` per round. As a target it stands at `Centre`. A carried
+gunner reports its rounds to its host rig, the network path; an acquired human goes once per episode to `ProjectilePool`.
 Decode: [../org/targeting.md](../org/targeting.md), [../formats/turrets.md](../formats/turrets.md).
 
 ## src/Flight/Ai/SurfaceVehicle.cs
 One built hull: no pilot, no flight model, no `FlightController`. Its movement is the scripted-path
 follower's law (`PathFollower.cs`, [../org/flightModel.md](../org/flightModel.md)) over an
 unbounded route, the generator's take-off run then a lazy walk of the patrol net's edges, height
-pinned to the water. `Patrol` is the roster and `SET_AI_NET` assignment, `Launch` the generator's,
+pinned to the water. As a target it stands at `Centre`, off its origin. `Patrol` is the roster and `SET_AI_NET` assignment, `Launch` the generator's,
 `Wake` the `WAKEUP_ENEMIES` arm a block's `deactivated` waits on. Damage is the chapter's pool on
 the root, a rung of the injure ladder playing as it falls, the death leaving the parts to the death
 sequence. Its gun is `SurfaceGunner.cs`, stepped for a woken, undestroyed hull; `Session/World/SurfaceVehicleRuntime.cs`

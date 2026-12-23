@@ -60,6 +60,9 @@ public sealed class ZeppelinVersus
     public static int HullOfShooter(int shooter) =>
         shooter < ProjectilePool.NoShooter ? ProjectilePool.NoShooter - 1 - shooter : -1;
 
+    /// <summary>The hull whose turret fired under <paramref name="shooter"/>, -1 for any other shooter id.</summary>
+    public static int TurretHullOfShooter(int shooter) => Math.Max(-1, HullOfShooter(shooter) - TurretRound);
+
     /// <summary>The first two distinct lobby teams in seat order, 0 where fewer are flying. Any
     /// further team flies without a hull.</summary>
     public static (int First, int Second) Sides(IReadOnlyList<int> seatTeams)

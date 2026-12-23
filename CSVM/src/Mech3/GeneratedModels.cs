@@ -1424,13 +1424,16 @@ public sealed partial class GeneratedModels : Node
             if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
                 || Footprint(o.Name) is not { } box)
                 return null;
+            // A sited gun's hull hangs under its gun's node, as a chapter gun's does: the gunner's rounds and sight pass through it.
+            int? near = Node("pm_near", o.Name, stand, "near0", false, false), hull = Node("pm_collision", o.Name, stand, "collision", false, true);
+            var rig = Specs[intact].Gun;
             var standing = new List<int?>
             {
-                Node("pm_near", o.Name, stand, "near0", false, false),
-                Node("pm_collision", o.Name, stand, "collision", false, true),
+                near,
+                rig?.Site != null ? null : hull,
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is not { } rig ? null : rig.Site != null ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
+                rig == null ? null : rig.Site != null ? GunSite(o.Name, stand, rig, hull) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
             if (Lit && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
@@ -1566,7 +1569,7 @@ public sealed partial class GeneratedModels : Node
 
         // A gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
-        private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
+        private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig, int? hull)
         {
             int At(int node, Vector3 at)
             {
@@ -1579,7 +1582,7 @@ public sealed partial class GeneratedModels : Node
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
-            return Group(rig.Site!, true, turret);
+            return Group(rig.Site!, true, hull, turret);
         }
 
         // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.

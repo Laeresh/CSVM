@@ -2150,7 +2150,7 @@ internal static class CareerSuites
             live = new ProjectilePool(world.Textures, null, null);
             ctx.Host.AddChild(live);
             emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null),
-                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
+                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
             foreach (string prefab in MissionGenerator.TargetPrefabs.Append(MissionGenerator.FlakPrefab))
             {
                 if (CareerSorties.ModelFor(world.Chapter, prefab) is { } name)

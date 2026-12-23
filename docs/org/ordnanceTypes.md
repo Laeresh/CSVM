@@ -447,8 +447,9 @@ the burst through `FUN_005ac3a0`, and the loop breaks.
 
 CSVM keeps two departures. It detonates at the closest approach within the round's swept step
 rather than at the first frame in range, since several rockets author a trigger distance equal to their
-blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe hulls and a surface hull to its
-origin, the decoded point. Both branches skip the round's side as the original does, by plain id
+blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe
+hulls and a surface hull to its slot-0 point, as decoded ([targeting.md](targeting.md) "Where a
+vehicle and a turret are"). Both branches skip the round's side as the original does, by plain id
 equality with no neutral clause, and the aircraft branch also skips the shooter's own plane, which
 only matters for a shooter whose team changed while its round was in flight.
 

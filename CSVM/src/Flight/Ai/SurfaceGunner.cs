@@ -110,7 +110,7 @@ internal sealed class SurfaceGunner
 
     /// <summary>Where a round actually leaves: the model's own <c>firepoint</c> marker. Exposed so
     /// the suite can read the muzzle rather than infer it from where rounds appear, the same
-    /// reason <see cref="TurretController.PlatformColliderRids"/> is reachable.</summary>
+    /// reason <see cref="TurretController.SiteColliderRids"/> is reachable.</summary>
     public Vector3 MuzzlePosition => _firepoint.GlobalPosition;
 
     /// <summary>The two nodes the mount poses, for the suite's rotated-from-rest reading.</summary>
@@ -386,9 +386,8 @@ internal sealed class SurfaceGunner
         _fireIn = _slot.RefireSeconds;
     }
 
-    // The hull's own colliders, walked fresh rather than cached: a hull's subtree changes as the
-    // injure ladder and the death sequence swap parts, where an emplacement's mounting section
-    // does not.
+    // The hull's own colliders, walked fresh rather than cached. A hull's subtree changes as the
+    // injure ladder and the death sequence swap parts, where an emplacement's own rig does not.
     private Godot.Collections.Array<Rid> HullColliderRids()
     {
         var rids = new Godot.Collections.Array<Rid>();

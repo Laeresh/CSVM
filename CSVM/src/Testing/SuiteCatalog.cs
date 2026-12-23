@@ -427,6 +427,7 @@ public static class SuiteCatalog
         "spyglass-sun",
         "stunt-race-bot",
         "stunt-race-bot-gate",
+        "turret-class-guns-engage",
         "turret-self-fire",
         "vegetation-hangars",
         "versus-local-bot",
