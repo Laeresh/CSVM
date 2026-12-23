@@ -336,49 +336,42 @@ public class ZeppelinMotionTests
         Assert.Equal(1, m.Follower.CurrentIndex);
     }
 
+    // The original halts a hull on a node's flag alone (FUN_004bf9d0), so an unarmed end turns it about under full power.
     [Fact]
-    public void AnUnarmedDeadEndHoldsAndLevelsInsteadOfPorpoisingForever()
+    public void AnUnarmedEndTurnsTheHullAboutUnderFullPower()
     {
-        // CM08's Klondike1 shape: an open route with a mid-route dip and no stop point
-        // at its far, level node. Without the structural dead-end hold, the follower
-        // re-picks its only neighbour and shuttles the dip back and forth forever.
-        var def = Def();
-        var net = new AiNet
+        var m = NewStoppingMotion(Def(), Line(armed: false));
+        var departed = new List<int>();
+        for (int i = 0; i < 60 * 900 && departed.Count < 6; i++)
         {
-            Id = 1,
-            Name = "TestNet",
-            Nodes = new[]
+            m.Step(Dt);
+            if (departed.Count == 0 || departed[^1] != m.Follower.LegStartIndex)
             {
-                new AiNetNode(new Vector3(0f, 400f, 0f), Array.Empty<float>()),
-                new AiNetNode(new Vector3(2000f, 400f, 800f), Array.Empty<float>()),
-                new AiNetNode(new Vector3(4000f, 400f, 0f), Array.Empty<float>()), // unarmed far end
-            },
-            Edges = new[] { (0, 1), (1, 2) },
-        };
-        var m = new ZeppelinMotion(def, new AiNetFollower(net, new Random(1), 250f,
-            observesStopPoints: true));
+                departed.Add(m.Follower.LegStartIndex);
+            }
 
-        int steps = 0;
-        while (!m.Follower.Holding && steps < 60 * 900)
+            Assert.True(departed.Count == 1 || m.Speed == m.Def.MaxSpeed, $"slowed to {m.Speed:0.0} m/s leaving node {departed[^1]}");
+        }
+
+        Assert.Equal(new[] { 0, 1, 2, 1, 0, 1 }, departed);
+    }
+
+    // An end the file arms under id 0 can never be released, and a script can arm any other end later.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(4, false)]
+    public void AnArmedEndHoldsTheHull(int id, bool inTheFile)
+    {
+        var net = Line(inTheFile, id);
+        var m = NewStoppingMotion(Def(), net);
+        Assert.Equal(inTheFile ? -1 : 2, m.Follower.SetStopPoint(id, true));
+        for (int i = 0; i < 60 * 900; i++)
         {
             m.Step(Dt);
-            steps++;
-            // A level route: the pitch never leaves the few degrees the seat offset asks for.
-            Assert.True(Mathf.Abs(m.PitchRad) <= Mathf.DegToRad(8f),
-                $"pitch rang up at step {steps}: {Mathf.RadToDeg(m.PitchRad):0.#}");
         }
-        Assert.True(m.Follower.Holding, $"never held in {steps / 60f:0} s");
-        Assert.Equal(2, m.Follower.CurrentIndex); // the far end, not a re-picked node 1
 
-        // Once reached the walk goes no further and the throttle stays cut, whatever the
-        // rate-limited pitch/yaw law is still settling (its own band compliance is
-        // ThePitchBandHoldsOnASteepClimbTarget's).
-        for (int i = 0; i < 60 * 30; i++)
-        {
-            m.Step(Dt);
-            Assert.Equal(2, m.Follower.CurrentIndex); // held, never shuttled back toward node 0
-        }
-        Assert.Equal(0f, m.Speed);
+        Assert.Equal((true, 2, 0f), (m.Follower.Holding, m.Follower.CurrentIndex, m.Speed));
+        Assert.InRange(m.Position.DistanceTo(net.Nodes[2].Position), 0f, 0.5f);
     }
 
     [Fact]
@@ -509,7 +502,7 @@ public class ZeppelinMotionTests
     public void AHullFacingAwayFromItsStopFliesThereInsteadOfDockingFromAfar()
     {
         var net = Line(armed: true);
-        var m = new ZeppelinMotion(Def(yawDeg: 150f, position: new Vector3(0f, 400f, -2050f)) with { MaxRateYawDeg = 5f }, new AiNetFollower(net, new Random(1), CSVM.Session.World.ZeppelinRuntime.ArrivalFloorM, observesStopPoints: true));
+        var m = NewStoppingMotion(Def(yawDeg: 150f, position: new Vector3(0f, 400f, -2050f)) with { MaxRateYawDeg = 5f }, net);
         m.Follower.Seat(m.Position, Vector3.Forward);
         float longest = 0f;
         for (int i = 0; i < 60 * 600; i++)
@@ -524,12 +517,12 @@ public class ZeppelinMotionTests
         Assert.InRange(m.Position.DistanceTo(net.Nodes[2].Position), 0f, 0.5f);
     }
 
-    // Three nodes 2 km apart on one line, the far one halting when armed.
-    private static AiNet Line(bool armed) => new()
+    // Three nodes 2 km apart on one line, the far one carrying a stop point and halting when armed.
+    private static AiNet Line(bool armed, float id = 1f) => new()
     {
         Id = 1,
         Name = "TestLine",
-        Nodes = Enumerable.Range(0, 3).Select(i => new AiNetNode(new Vector3(0f, 400f, -2000f * i), armed && i == 2 ? new[] { 1f, 1f } : Array.Empty<float>())).ToArray(),
+        Nodes = Enumerable.Range(0, 3).Select(i => new AiNetNode(new Vector3(0f, 400f, -2000f * i), i == 2 ? new[] { id, armed ? 1f : 0f } : Array.Empty<float>())).ToArray(),
         Edges = new[] { (0, 1), (1, 2) },
     };
 
@@ -560,6 +553,10 @@ public class ZeppelinMotionTests
 
     private static ZeppelinMotion NewMotion(ZeppelinDef def, AiNet net) =>
         new(def, new AiNetFollower(net, new Random(1), 250f));
+
+    // The follower a session gives its hulls, which halts on armed stop points.
+    private static ZeppelinMotion NewStoppingMotion(ZeppelinDef def, AiNet net) =>
+        new(def, new AiNetFollower(net, new Random(1), CSVM.Session.World.ZeppelinRuntime.ArrivalFloorM, observesStopPoints: true));
 
     // A 1 km square patrol ring at the def's altitude.
     private static AiNet SquareNet() => Net(

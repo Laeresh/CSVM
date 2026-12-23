@@ -531,7 +531,7 @@ target node out, with `AiPilot.Patrol` and `ZeppelinMotion` its two consumers. G
 nose it is the decoded walk, seating on the nearest node and flying the far end of the edge whose leg
 best lines up with that nose, then repeating that pick at every arrival with the edge just flown
 excluded, which is what makes a group sharing one net fly in formation. Arrival is measured along the
-leg rather than as a capture sphere. It holds the live stop points (`KeepsStation` while the node left halts) and dead-end hold (`ObservesStopPoints`).
+leg rather than as a capture sphere. It holds the live stop points, which halt a caller with `ObservesStopPoints` (`KeepsStation` while the node left halts).
 `Seat` seats a spawn at once, `Reseat` drops the seat for a zone exit, and `Carry` is an activation's trailer move.
 Decode: [../org/aiPilot.md](../org/aiPilot.md). Read `AiPilot.cs` next.
 
