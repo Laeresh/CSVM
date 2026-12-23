@@ -18,9 +18,9 @@ public sealed class ZeppelinMotion
     /// target instead of arriving at full rate and overshooting.</summary>
     public const float EaseRad = 0.43633232f;
 
-    // The stop-point approach ramp (FUN_004bf360): full speed until the along-forward range to an
-    // armed stop point falls under 250 m, then linearly down to zero, and a hold inside the
-    // follower's 30 m. Only the zeppelin follower reads a node's halt flag at all.
+    // The stop-point approach ramp (FUN_004bf360): full speed until the along-leg range to an
+    // armed stop point falls under 250 m, then linearly down to zero. Inside the follower's
+    // 30 m it holds. Only the zeppelin follower reads a node's halt flag at all.
     private const float StopApproachM = 250f;
 
     // The dock glide's decay rate (FUN_004bf360 inside 30 m: pose ← node + (pose − node)·e^(−0.2·dt),
@@ -164,16 +164,17 @@ public sealed class ZeppelinMotion
         {
             return;
         }
-        // No heading: the nose-aligned edge pick is the aeroplane AI's rule (FUN_00431e40), and a
-        // zeppelin is not a vehicle in the original at all. It keeps the nearest-node seat.
-        Follower.Update(Position - (Vector3.Up * Lift));
+        // ⚠ Keep passing the nose: the original picks every edge by it, the first included
+        // (FUN_004c0b50). A hull then starts out ahead instead of turning about for its nearest node.
+        Follower.Update(Position - (Vector3.Up * Lift), Forward);
         var to = Target() - Position;
         var flat = new Vector2(to.X, to.Z);
-        // ⚠ The glide keeps running once the follower reports the hold: dropping it there froze
-        // the hull on the 30 m sphere instead of settling it on the node. A follower still on its
-        // SEAT is the own-node law instead (FUN_004bf500), which keeps the hull where it stands.
-        if (Follower.StopsAt(Follower.CurrentIndex) && Follower.LegStartIndex >= 0
-            && (Follower.Holding || to.Dot(Forward) < AiNetFollower.StopPointHoldM))
+        // ⚠ Keep the glide running once the follower reports the hold, or the hull freezes on the
+        // 30 m sphere short of the node. A halting node the hull flies FROM is the own-node
+        // law instead (FUN_004bf500), which keeps the hull where it stands.
+        bool station = Follower.KeepsStation;
+        if (!station && Follower.StopsAt(Follower.CurrentIndex)
+            && (Follower.Holding || AlongLeg(to) < AiNetFollower.StopPointHoldM))
         {
             Dock(to, dt);
             return;
@@ -186,7 +187,7 @@ public sealed class ZeppelinMotion
         // Yaw at the node. Inside a metre the bearing is noise, so the heading holds there.
         if (flat.LengthSquared() > 1f)
         {
-            float desiredYaw = Mathf.Atan2(-to.X, -to.Z);
+            float desiredYaw = station ? YawRad : Mathf.Atan2(-to.X, -to.Z);
             _yawRate = Steer(_yawRate, Mathf.AngleDifference(YawRad, desiredYaw), dt,
                 _maxRateYaw, _accelYaw);
             YawRad = Mathf.Wrap(YawRad + (way * _yawRate * dt), -Mathf.Pi, Mathf.Pi);
@@ -234,9 +235,14 @@ public sealed class ZeppelinMotion
     // The follower's target node, raised by Lift.
     private Vector3 Target() => Follower.CurrentTarget + (Vector3.Up * Lift);
 
+    // ⚠ Measure the range to a halting node along the LEG, never along the nose (FUN_004bf360). A hull
+    // still turning onto its leg has the node abeam or astern, and would dock from kilometres away.
+    private float AlongLeg(Vector3 toNode) =>
+        toNode.Dot((Follower.CurrentTarget - (Follower.LegStart ?? Follower.CurrentTarget)).Normalized());
+
     // What the throttle asks for this step: the engine-scaled maximum, or the stop-point ramp
-    // when the node ahead halts. The range measured is ALONG the facing, not the straight-line
-    // distance, so a zeppelin that has overshot its stop point is already at zero.
+    // when the node ahead halts. The range is AlongLeg's, not the straight-line distance, so a
+    // zeppelin that has overshot its stop point is already at zero.
     private float TargetSpeed(Vector3 toNode)
     {
         if (Follower.Holding)
@@ -247,7 +253,7 @@ public sealed class ZeppelinMotion
         {
             return EffectiveMaxSpeed;
         }
-        float along = toNode.Dot(Forward);
+        float along = AlongLeg(toNode);
         if (along >= StopApproachM)
         {
             return EffectiveMaxSpeed;

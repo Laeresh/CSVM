@@ -1329,7 +1329,7 @@ public sealed class CareerDirector
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
     // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
-    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude. The gang's flown hull is seated on its track here.
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude.
     // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
     private void ClearRoutes(AnimRuntime? world)
     {
@@ -1349,8 +1349,6 @@ public sealed class CareerDirector
 
             if (node == GangHull?.Node)
             {
-                // Onto the track the way the hull points: unseated, the walk draws its first leg and may turn it about.
-                motion.Follower.Seat(motion.Position, motion.Forward);
                 SetGangSpeed(motion);
             }
 

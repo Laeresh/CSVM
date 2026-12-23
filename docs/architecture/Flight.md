@@ -531,7 +531,7 @@ target node out, with `AiPilot.Patrol` and `ZeppelinMotion` its two consumers. G
 nose it is the decoded walk, seating on the nearest node and flying the far end of the edge whose leg
 best lines up with that nose, then repeating that pick at every arrival with the edge just flown
 excluded, which is what makes a group sharing one net fly in formation. Arrival is measured along the
-leg rather than as a capture sphere. It holds the live stop points and dead-end hold (`ObservesStopPoints`).
+leg rather than as a capture sphere. It holds the live stop points (`KeepsStation` while the node left halts) and dead-end hold (`ObservesStopPoints`).
 `Seat` seats a spawn at once, `Reseat` drops the seat for a zone exit, and `Carry` is an activation's trailer move.
 Decode: [../org/aiPilot.md](../org/aiPilot.md). Read `AiPilot.cs` next.
 
@@ -589,9 +589,9 @@ forward-only along the facing, speed by `max_accel` toward `max_speed`, and yaw 
 decoded per-axis steer law, whose commanded rate eases inside 25 degrees of error and whose angle
 advances scaled by the speed fraction the hull is making, so a stopped hull cannot turn. No per-step
 pitch band (the record's pair is degrees compared against radians). `Lift` raises its net's nodes
-(the career's height rule), and `Drift` replaces the engine-scaled top speed with a crawl. Stop points: throttle cut inside the hold distance, then pose decayed
-onto the node and the leg's bearing; a seated follower station-keeps. `Follow` takes a replicated
-hull's pose. Steering: [../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
+(the career's height rule), and `Drift` replaces the engine-scaled top speed with a crawl. Stop points, their range taken along the leg: throttle cut inside the hold distance, then pose decayed
+onto the node and the leg's bearing; while the node flown from halts, the hull keeps station. `Follow`
+takes a replicated hull's pose. Steering: [../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
 
 ## src/Flight/Airframe/ZeppelinReplica.cs
 A network guest's zeppelin, the original's receiver law: each host sample sets a target position,

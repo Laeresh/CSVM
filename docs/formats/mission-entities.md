@@ -188,7 +188,31 @@ through that acceleration is an undamped oscillator, and rang up into a standing
 on C1B/M03's level `Klondike1` legs (steepest leg 6.3°), which is what read at the controls as
 the Pandora diving along its route.
 
-Inside 30 m along-facing of a halting node ahead (`FUN_004bf360`'s near branch) the throttle is
+**Arrival is a 125 m plane across the leg, not a capture sphere.** On a plain leg `FUN_004bf9d0`
+steers and moves first, then tests the node, with `along` the hull's distance from the leg's start
+projected onto the leg:
+
+```
+reached when  along + max(sqrt(edge+0x1c), 125.0) > leg length     (0x004bfc06..0x004bfc2f, 0x00608da0)
+```
+
+`edge+0x1c` is the squared radius the net load stores, a tenth of the horizontal leg floored at the
+net's 10 m (`FUN_00431a90`, [`../org/aiPilot.md`](../org/aiPilot.md)). So 125 m decides every leg up to
+1250 m, and a tenth of the leg decides a longer one. The 125 is the zeppelin's alone; the aeroplane
+walk uses the stored radius. It is also what bounds the climb: the desired pitch is the raw slope to
+the node, which steepens without limit as a hull that is not lined up closes on it. The remake's
+`ZeppelinRuntime.ArrivalFloorM` is this constant for every hull, a career's included. Every shipped
+zeppelin leg is longer than it, the shortest 143.9 m (C4/M04's `M4Piratezep`).
+
+**The nose picks every edge, the first included.** On arrival the node becomes the one flown FROM
+(`+0xd4`) and `FUN_004c0b50` takes the next edge from `FUN_00431e40`, the aeroplanes' own pick, with
+the hull's nose and the edge just flown excluded. The net assignment `FUN_004bd840` makes the same
+pick with nothing excluded, from the nearest node carrying an edge, and both the record parser
+(`FUN_004bd8d0`) and `SET_AI_NET` reach it through `FUN_004bd7a0`. So a hull placed on a net flies for
+the far end of the edge ahead of it, never back for its nearest node, and nothing draws its way round.
+
+Inside 30 m of a halting node ahead, measured along the leg and not along the facing
+(`FUN_004bf360`'s near branch, whose direction argument is the normalised leg), the throttle is
 cut and three quantities decay by `x ← target + (x − target) · e^(−0.2·dt)`: the position onto the
 node (`FUN_00460700`), the heading onto the leg's own bearing (`FUN_00460490`), and **the pitch
 onto level** (`FUN_00460470`, the same decay with the target fixed at zero), all three over
@@ -203,11 +227,12 @@ station-keep law a second chance at it, for the reason below.
 
 The `net` a zeppelin flies is a patrol graph ([ai-nets.md](ai-nets.md)) walked by the shared
 `AiNetFollower`; a zeppelin observes its nodes' STOP-POINT flags, which an aircraft on the same
-net type does not. Two routines decode the halted state (`FUN_004bf9d0`'s own-node gate, called
-every step): `FUN_004bf500` station-keeps at an armed stop it already sits ON (commanded
-pitch 0, heading kept, speed 0, and the pose left where it stands) and `FUN_004bf360` ramps the
-throttle down from 250 m out toward a halting node AHEAD, its inside-30 m branch decaying the
-pose onto that node at e^(−0.2·dt) rather than parking the hull on the 30 m sphere.
+net type does not. `FUN_004bf9d0` tests two of them every step, in this order. While the node being
+flown FROM halts, `FUN_004bf500` station-keeps wherever the hull is (commanded pitch 0, heading kept,
+speed 0, and the pose left where it stands). Otherwise, while the node AHEAD halts, `FUN_004bf360`
+ramps the throttle down from 250 m out, and its inside-30 m branch decays the pose onto that node at
+e^(−0.2·dt) rather than parking the hull on the 30 m sphere. Both ranges run along the leg, so a hull
+still turning onto its leg does not take a node abeam or astern for one it has reached.
 
 ⚠ **The station-keep law asks for level and cannot deliver it.** `FUN_004bf500` is four calls with
 no arithmetic of its own: `FUN_004bf530(0)` for the pitch, `FUN_004bf620(yaw)` for the heading it
@@ -221,8 +246,10 @@ before the airship comes to rest, and a hull seated on an armed node from the st
 flew a leg to be levelled on, begins at the record's own `pitch`, which all 58 instances author as
 0. Do not read `FUN_004bf500` as a levelling routine, and do not give it a settle term to make one.
 
-**A structural dead end, the current node's only edge is the one just flown, holds the same way,
-unconditionally, ahead of and regardless of any authored stop-point id.** Some nets author their
+**A structural dead end, the current node's only edge is the one just flown, holds the same way in
+the remake, regardless of any authored stop-point id.** ⚠ That is a remake-only rule. `FUN_004bf9d0` reads the two halt flags and a debug freeze and nothing about edges, and
+`FUN_00431e40` hands a node of one edge back the edge just flown, so the original's hull turns about at
+an unarmed dead end. Some nets author their
 far node as an armed stop under an unaddressable id (id 0, which the script side rejects before it
 ever reaches a node lookup) so the existing stop-point mechanism already parks the airship there
 for good; a net that does not author that pattern at its far node (C1B/M03's `Klondike1`, ridden by

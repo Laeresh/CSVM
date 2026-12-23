@@ -179,11 +179,11 @@ internal static class CampaignZeppelinCommandSuites
             var hull = Node(world, Hatzep)!.GlobalPosition;
             int want = NearestEdgedNode(after, hull);
             report.AppendLine($"net: '{Hatzep}' at ({hull.X:0},{hull.Y:0},{hull.Z:0}) flies "
-                + $"'{after.Net.Name}#{after.Net.Id}' seated at node {after.CurrentIndex} "
+                + $"'{after.Net.Name}#{after.Net.Id}' seated at node {after.LegStartIndex} "
                 + $"(nearest to it is {want} of {after.Net.Nodes.Count})");
             ctx.Check(after.Net.Name.Equals(AttackNet, StringComparison.OrdinalIgnoreCase),
                 $"the clause moved '{Hatzep}' onto '{after.Net.Name}'");
-            ctx.Same(want, after.CurrentIndex,
+            ctx.Same(want, after.LegStartIndex,
                 $"…seated at the node nearest where the hull stands, by the nearest-node rule");
             ctx.Check(after.ObservesStopPoints,
                 $"…and the new follower still watches the net's stop points, which only a zeppelin does");
@@ -213,14 +213,14 @@ internal static class CampaignZeppelinCommandSuites
         // A record's own `deactivated` keeps the hull placed but unstepped, and the park below
         // needs the step that writes the moved pose onto the world node.
         runtime.Wake(Hatzep);
-        int seat = motion.Follower.CurrentIndex;
+        int seat = motion.Follower.LegStartIndex;
         int far = FarthestEdgedNode(motion.Follower, Node(world, Hatzep)!.GlobalPosition);
         var park = motion.Follower.NodePosition(far);
         motion.ResumeAt(park, motion.YawRad, motion.PitchRad);
         runtime.SimStep(StepDt);   // the follower's pose reaches the hull node through Place
 
         ctx.Check(runtime.SetNet(Hatzep, AttackNet), $"a second assignment reaches the airship");
-        int parked = runtime.MotionFor(Hatzep)!.Follower.CurrentIndex;
+        int parked = runtime.MotionFor(Hatzep)!.Follower.LegStartIndex;
         report.AppendLine($"park: '{Hatzep}' moved from node {seat} to node {far} of "
             + $"'{AttackNet}' re-seats at {parked}");
         ctx.Check(far != seat,

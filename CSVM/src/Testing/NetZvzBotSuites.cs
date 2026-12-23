@@ -52,6 +52,9 @@ internal static class NetZvzBotSuites
     // radius, so the Deathmatch ranking alone never offers it a hull part.
     private const float StartRange = 2600f;
 
+    // The torpedo bot's return leash for its approach reading, as long as that approach. The decoded 1200 m would end it first.
+    private const float ApproachLeashM = StartRange;
+
     private const float QuickRespawn = 0.5f;
 
     // A part's death and its score on the guest, with room to spare.
@@ -82,7 +85,7 @@ internal static class NetZvzBotSuites
         + "cannon it picked, and the host maps a kill of that cannon in the bot's name to the bot's "
         + "seat on both machines, while no part of its own hull is ever its target or carries its "
         + "rounds; a Black Hat Warhawk bot carrying torpedoes takes the enemy hull's nearest gas bag, "
-        + "pursues it all the way in until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
+        + "pursues it all the way in, its return leash widened to that approach, until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
         + "that hull while the torpedo is locked out, sees a gun of that hull take the torpedo, "
         + "and takes a gas bag again once it is ready; an enemy's hit on the bots' "
         + "own hull turns the gun bot onto that enemy; and the "
@@ -206,6 +209,7 @@ internal static class NetZvzBotSuites
             $"{AiModeMachine.NameOf(from)}>{AiModeMachine.NameOf(to)} ({why}) at {bot.WorldPosition.DistanceTo(Where(gunner.Target)):0} m")));
         bot.Pilot.Machine!.ModeChanged += trace;
         gunner.AutoTarget = true;
+        bot.Pilot.Machine.ReturnRange = ApproachLeashM;
         Start(host, bot);
         Lockstep(1, peers);
         var want = Nearest(host, bot, HullPartKind.Gasbag);

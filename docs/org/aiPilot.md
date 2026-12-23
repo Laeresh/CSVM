@@ -543,10 +543,10 @@ quarry's class alone.
 **Remake-only rule for bot seats.** The original seats no bots, so nothing decoded says how long a
 bot chases. A bot seat (`AiModeMachine.IsBotSeat`, copied each step from
 `FlightController.IsBotSeat`) does not count down the 20 s non-vehicle dwell while its quarry lies
-beyond the wingman slot's 900 m engagement edge (`Loadout.WingmanMaxRangeM`, `FUN_00444300`). A
-torpedo bot's long approach to a gas bag therefore stays in pursue, where its rocketeer fires, and
-the dwell counts normally inside the band, so the break-off after a pass is kept. The return-range
-leash is unchanged. Campaign and Instant Action AI keep the decoded dwell.
+beyond the wingman slot's 900 m engagement edge (`Loadout.WingmanMaxRangeM`, `FUN_00444300`). The
+dwell therefore does not end a torpedo bot's long approach to a gas bag, and it counts normally inside
+the band, so the break-off after a pass is kept. The return-range leash is unchanged, and it does end
+an approach that began more than 1200 m plus that edge away. Campaign and Instant Action AI keep the decoded dwell.
 
 **Remake-only rule for a freed career wingman.** The decoded escort never pursues, so nothing
 decoded leashes a wingman a career order frees to fight. While its escort releases it
@@ -1043,9 +1043,12 @@ unanchored) is warped while dormant and wakes at the warp pose.
 
 ## Which edge a vehicle leaves a node on: the nose, never a draw
 
-`FUN_00431e40(net, nodeIndex, excludeEdgeIndex, direction)` picks the edge, and it has exactly two
-callers: the net assignment `FUN_00475fc0` at seat, with no edge excluded, and the walk step
-`FUN_0041d8f0` after an arrival, excluding the edge just flown. Both pass the same direction, the
+`FUN_00431e40(net, nodeIndex, excludeEdgeIndex, direction)` picks the edge, and it has six callers:
+the net assignment `FUN_00475fc0` at seat, with no edge excluded, the walk step `FUN_0041d8f0` after an
+arrival, excluding the edge just flown, `FUN_0048ad20`, the danger-zone exit `FUN_00490590`, the wingman
+release `FUN_0049c920`, and the zeppelin's own `FUN_004c0b50`
+([`../formats/mission-entities.md`](../formats/mission-entities.md) "Steering"). The first two pass the
+same direction, the
 vehicle's `+0x198`–`+0x1a0` basis row with each float's sign bit flipped, which is its backward axis
 negated and so its **nose**.
 
@@ -1071,9 +1074,8 @@ system ("The danger-zone run" below). The record element that would carry a goal
 from all 222 shipped files (13 or 14 elements each), so `+0x10` is 0 everywhere in this install.
 
 CSVM ports the pick as `AiNetFollower.PickOnward`, taking the nose through `AiNetFollower.Update`;
-`AiPilot.FlyPatrol` passes `−model.Attitude.Z`. A caller with no facing keeps the older
-nearest-node seat and a seeded draw, which is `ZeppelinMotion` alone, because a zeppelin is not a
-vehicle in this engine at all and does not reach `FUN_00431e40`.
+`AiPilot.FlyPatrol` passes `−model.Attitude.Z` and `ZeppelinMotion.Step` the hull's `Forward`. A caller
+with no facing gets a nearest-node seat and a seeded draw, and no shipped caller is one.
 
 ## The escort law, `FUN_0041e760`
 

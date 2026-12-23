@@ -2356,8 +2356,8 @@ public sealed class CampaignDirector
                         Log.Info("core", $"campaign: SET_AI_NET '{name}' (hull) onto '{water.Name}#{water.Id}'");
                         continue;
                     }
-                    // An airship re-seats on its own arm: no heading is offered to the seat, since
-                    // the nose-aligned edge pick is the aeroplane's rule and not a zeppelin's.
+                    // An airship re-seats on its own arm (FUN_004bd7a0): it flies no AiPilot, so
+                    // the aeroplane arm below would not find it.
                     if (_in.Zeppelins?.SetNet(name, netName) == true)
                     {
                         moved++;
