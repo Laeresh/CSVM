@@ -113,7 +113,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ The breaks drain: a floor that falls one way, clear of the airfield
 2. ☑ A river down the breaks' floor
-3. ◐ The sandy bed: bars, shallow channels, its own pictures
+3. ☑ The sandy bed: bars, shallow channels, its own pictures
 4. ☑ The rail bridges the river
 
 ### Wave B, the roads
@@ -230,13 +230,16 @@ hit the water.
 - `farms.lines` `rivers` and the forest's cut-overs ask for rivers by `parallel_ridges`. Leave their
   refusals alone; no biome needs them here.
 
-## A3 ◐ The sandy bed: bars, shallow channels, its own pictures
+## A3 ☑ The sandy bed: bars, shallow channels, its own pictures
 
 **Landed.** `river_sand` and `river_sand_edge` (`plains_ground.py`, a group of its own, so the other pictures keep their bytes).
 The bars could not split the water, so `lines.braid_share` lets the ribbon carry one thread or two
 (`GeneratedWater.Threads`). The bed is 56 to 119 m wide, and about a third of it is wet.
 
-**Open.** The author's verdict on the montage.
+Under a low sun the water mirrors the sky's dome (`GeneratedWater.MirrorLowSun`), since the horizon's colour alone is the
+sand's and made it read as a dirt track.
+
+**Verified.** The author passed the montage by day and asked for the dusk change. By night and at dawn it reads as water too.
 
 **Original approach (kept for reference).**
 

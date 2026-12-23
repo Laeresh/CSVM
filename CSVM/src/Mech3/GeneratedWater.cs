@@ -106,6 +106,16 @@ public sealed partial class GeneratedWater : Node3D
             }
             : null;
 
+    /// <summary>Has a river between open sandbars mirror the sky's own dome, <paramref name="zenith"/> overhead, while the sun
+    /// is low. The horizon's colour alone is the sand's then, and the water reads as a track. A valley's river keeps its look.</summary>
+    public void MirrorLowSun(Color? zenith)
+    {
+        if (zenith is not { } z || _grid.Profile.Lines.BraidShare <= 0f)
+            return;
+        foreach (var material in new[] { _rich, _plain })
+            material.SetShaderParameter("zenith", z);
+    }
+
     public override void _Process(double delta)
     {
         if (_richOn != Rich)
@@ -436,6 +446,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled{(rich ? ", ambient_light_
 {(shadows ? SceneBuilder.TerrainShadowInclude : "")}
 uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// The dome's colour overhead, alpha 0 where the water does not mirror it (MirrorLowSun).
+uniform vec4 zenith : source_color = vec4(0.0);
 varying vec3 v_world;
 varying vec3 v_flow;
 varying vec4 v_sky;
@@ -495,7 +507,8 @@ void fragment() {{
     float sun_path = smoothstep(0.985, 0.999, dot(normalize(v_world.xz - CAMERA_POSITION_WORLD.xz), normalize(csky_sun_dir.xz + vec2(1e-5))) + 2.0 * smoothstep(0.5, 0.9, csky_sun_dir.y))
         * (1.0 - creek * smoothstep(150.0, 600.0, eye_metres));
     // The facets keep their contrast three mip levels further out, so the far band is sparkles and not a sheen.
-    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;" + (rich ? $@"
+    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;
+    float low_sun = zenith.a * (1.0 - smoothstep(0.15, 0.45, csky_sun_dir.y));" + (rich ? $@"
     // Rocks break the surface along each ledge outside its chute, few elsewhere; white water piles round each one.
     float ledge_rock = (1.0 - smoothstep(2.0, 9.0, abs(below))) * step(0.28, chute);
     float keep = 0.06 * (f1.r - 0.5) + 0.1 * ledge_rock - 0.075 - (1.0 - onrapid) - step(edge, 1.5) - creek;
@@ -523,6 +536,11 @@ void fragment() {{
     float elev = r.y / max(length(r.xz), 1e-3);
     float light = csky_world_light_at(CAMERA_POSITION_WORLD);
     vec3 sky = csky_fog_color_at(CAMERA_POSITION_WORLD) * mix(vec3(1.0), vec3(0.78, 0.87, 1.08), smoothstep(0.05, 0.6, elev)) * light;
+    // The dome's own gradient under a low sun, the ripples bringing in some horizon. More of it shows from above too:
+    // the bed gives little light back then.
+    sky = mix(sky, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.93 - 0.93 * pow(1.0 - clamp(r.y, 0.0, 1.0), 4.0)), low_sun);
+    fres = max(fres, 0.35 * low_sun);
+    col *= 1.0 - fres * low_sun;
     vec3 refl = mix(vec3(0.05, 0.06, 0.03) * light, sky, smoothstep(rise - 0.015, rise + 0.03, elev));
     refl *= mix(0.55, 1.0, smoothstep(0.0, 15.0, edge));
     col = mix(col, vec3(0.08, 0.075, 0.065), rock);
@@ -536,7 +554,8 @@ void fragment() {{
     // The same broken band without a normal map: the flow picture's cells stand in for the facets.
     ROUGHNESS = mix(mix(1.0, 0.24, sun_path * smoothstep(0.52, 0.6, facet)), 0.8, foam);
     SPECULAR = {F(SceneBuilder.WaterSpecular)};
-    EMISSION = csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12 * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
+    col *= 1.0 - 0.4 * low_sun;
+    EMISSION = mix(csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.85) * 0.35, low_sun) * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
     col = mix(col, vec3(0.62, 0.65, 0.64), foam);
     col = mix(col, vec3(0.42, 0.38, 0.30), rim);
     ALPHA = max(max(alpha, foam * 0.95), rim);
