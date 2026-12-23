@@ -273,6 +273,8 @@ internal sealed class OppositionStage
             if (projectiles != null)
             {
                 projectiles.WorldDamageGate = zeppelins.GateWeaponDamage;
+                if (projectiles.ShooterDamageSink is { } spend)
+                    projectiles.ShooterDamageSink = (body, damage, shooter) => !zeppelins.IsOwnTurretRound(body, shooter) && spend(body, damage, shooter);
             }
         }
 
@@ -685,7 +687,7 @@ internal sealed class OppositionStage
             : null;
         var turrets = new TurretEmplacementRuntime(turretDefs, weaponDefs,
             (pattern, scope) => placedRt.FindNodes(pattern, scope), projectiles,
-            placedRt.WorldRoot, gunVoices);
+            gunVoices);
         // ⚠ Into the tree AFTER the zeppelin runtime. The physics tick follows tree order, which
         // lets a slung mount read its ride's moved pose on a realtime clock.
         _in.WorldRoot.AddChild(turrets);

@@ -265,13 +265,18 @@ CSVM-side stand-in, not this decode. Reconciling the two would migrate every exi
 profile, so the two numbering schemes are deliberately separate and neither is derived from the
 other.
 
-**A cell names a pylon only against the fit the aircraft flies.** The original has no pylons at all,
-so which mount a wing's Nth cell is belongs to CSVM's rig ([markers.md](markers.md): odd pylons to
-port, even to starboard, outboard to inboard as the number rises). `Loadout.PylonForCell` walks the
-wing's pylons that the fit actually hangs: a four-pylon stock fit is 1 and 5 to port with 2 and 6 to
-starboard, because a stock fit takes `PylonFillOrder`'s prefix, while the same airframe built two
-pylons a wing in the hangar hangs 1 and 3 against 2 and 4. A cell past what its wing hangs is
-dropped.
+**Cell n hangs on `pylon(n+1)`, for every record and every airframe.** `FUN_004b2300` caches the
+model's `pylon1` to `pylon8` nodes at vehicle `+0x544` (stride `0x18`), and the mission-start applier
+`FUN_00443de0` copies the eight cells in order into the hardpoint half of the weapon table at
+`0x0062ae38`, whose entry n `FUN_004b2550` mounts on the nth cached node. The same path serves the
+stock, the campaign and the scratch records, and `FUN_00444180` is its multiplayer twin. So a 1/1
+record hangs pylons 1 and 5, a 2/2 one 1, 2, 5 and 6, whether it is a stock airframe or a hangar
+build. CSVM follows it: `Loadout.PylonForCell` is `cell + 1` where the fit hangs that pylon, and
+`CustomPlaneBuild.OpenPylons` opens a build's counts the same way.
+
+⚠ **The record's wings are not the model's.** The left wing's cells are pylons 1 to 4 and the right
+wing's 5 to 8, while the model puts odd pylons to port and even to starboard
+([markers.md](markers.md)). The stock Hoplite reads 1/1 and hangs both its rockets to port.
 
 One asymmetry in `FUN_00443de0` is traced but not confirmed in play: the pilot's pylon results are
 stored for the `wep_%02d` path, while the wingman's go to `FUN_00444300`, which formats

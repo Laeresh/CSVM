@@ -196,8 +196,7 @@ internal static class ZeppelinIdentitySuites
                     $"every wired zone pool carries its own hull's name ({owners.Count} distinct owner(s))");
 
                 emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 int allyBefore = TeamsUnder(world, emplacements, AllyZep).Count;
                 int plainBefore = TeamsUnder(world, emplacements, PlainZep).Count;
                 ctx.Check(allyBefore > 0 && plainBefore > 0,

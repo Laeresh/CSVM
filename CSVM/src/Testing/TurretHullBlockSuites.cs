@@ -58,8 +58,7 @@ internal static class TurretHullBlockSuites
                 pool = live;
                 ctx.Host.AddChild(live);
                 var runtime = emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
 
                 var hulls = world.Runtime.FindNodes("piratezep");
                 ctx.Check(hulls.Count == 1, $"C1/M04's world carries the piratezep hull");

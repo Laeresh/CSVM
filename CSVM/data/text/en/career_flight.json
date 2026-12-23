@@ -51,6 +51,7 @@
   "destroy": "Destroy",
   "supply_dump": "Supply Dump",
   "pirate_base": "Pirate Base",
+  "bridge": "Bridge",
   "way_out": "Way Out",
   "checkpoint": "Checkpoint {0}",
   "waypoint": "Waypoint {0}",

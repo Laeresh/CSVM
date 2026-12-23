@@ -94,6 +94,9 @@ stunt scores and custom planes are kept in:
 ~/Library/Application Support/Godot/app_userdata/CSVM
 ```
 
+Installed through RecompLauncher or Quiver, CSVM keeps these files in the `recompdata` folder
+inside its install folder instead, which the launcher backs up and keeps through updates.
+
 ## What else is in this folder
 
 - `CSVM.app` is the engine, with the .NET runtime and the WebRTC library internet games run

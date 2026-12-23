@@ -93,7 +93,7 @@ internal static class GunVoiceReachSuites
                     () => (IReadOnlyList<Vector3>)ears);
                 var runtime = emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
                     (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot, home);
+                    home);
 
                 var ring = AwakenBellyRing(ctx, world, runtime);
                 if (ring?.Voice is not { } voice)

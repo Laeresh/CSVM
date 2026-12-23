@@ -135,6 +135,10 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
 - `src/Mech3/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
 - `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
+- `src/Mech3/GeneratedCrossings.cs`, level crossings: the rule for where a road may cross a rail, and the roads that carry a survey grid's tracks over an open one.
+- `src/Mech3/GeneratedDescents.cs`, the section tracks that go down through the breaks, graded into the ground, and ford the river.
+- `src/Mech3/GeneratedTrestles.cs`, the timber trestles that carry that road over the river, laid from the set-piece kit.
+- `src/Mech3/GeneratedTownRoads.cs`, the gravel road between a survey grid's towns, the cheapest tree over its tracks and crossings, and the streets inside them.
 - `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
 - `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
@@ -145,7 +149,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
 - `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
-- `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel or dam span of a given length and ground.
+- `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
 - `src/Mech3/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
@@ -291,7 +295,7 @@ rows).
 - `src/Flight/Airframe/DamageLab.cs`, the `--damage` and F19 slider panel: one slider per part, driving a parked plane's visuals or the flown plane's real ledger.
 - `src/Flight/Airframe/FlightController.cs`, the flying-aircraft node: input → FlightModel → transform, weapons, collision, crash and respawn.
 - `src/Flight/Airframe/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
-- `src/Flight/Airframe/PropellerSlot.cs`, one aircraft's propeller slot: the spinning discs or the stopped blade, and the engine-out, death and spawn edges that move it.
+- `src/Flight/Airframe/PropellerSlot.cs`, one aircraft's propeller slot: the spinning discs or the stopped blade, and the engine-out, hookup film, death and spawn edges that move it.
 - `src/Flight/Airframe/IFlightInputSource.cs`, the seam a sim step reads this frame's pilot intent through; `Bind` resolves one of its three adapters once per aircraft.
 - `src/Flight/Airframe/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
 - `src/Flight/Airframe/SeatControls.cs`, one seat's keymap and device readers: the latched commands, selectors, attitude axes, commanded lever and lab orbit.
@@ -338,7 +342,7 @@ rows).
 - `src/Flight/Ai/AiGunner.cs`, the AI's forward-gun gunnery: the intercept lead, the quick-draw cone and engagement window, the traverse clamp, the scatter.
 - `src/Flight/Ai/AiRocketeer.cs`, the AI's ordnance employment: the per-pylon gates, an aim cosine tighter than the gun's, the lockout, the per-pylon lead solve.
 - `src/Flight/Ai/AiVoiceDispatcher.cs`, the combat-voice trigger dispatch: the talker roll, the bearing halving, the broadcast election, the damage tiers.
-- `src/Flight/Ai/AiTargetRanking.cs`, the decoded target-ranking formula, minimised over weight, distance and objective bias, the deconfliction pick, and the two-scorer selector.
+- `src/Flight/Ai/AiTargetRanking.cs`, the decoded target-ranking formula, minimised over weight, distance and objective bias, the three-pilot limit on a target, and the two-scorer selector.
 - `src/Flight/Ai/GunnerAcquisition.cs`, the AI gunner's target acquisition: the decoded hold, the four-pool ranked sweep and the gasbag ordnance gate.
 - `src/Flight/Ai/AiWeaponsDrive.cs`, the AI's per-tick weapons drive: the gunner's acquisition and lead solve, then the rocketeer's pylon walk on the same target.
 - `src/Flight/Ai/DeathmatchBotObjective.cs`, where a Deathmatch bot with no target flies: the nearest live enemy aircraft at any range.
@@ -563,7 +567,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Campaign/CampaignMementoPage.cs`, the memento chooser: the awarded picture under its glass, the two arrows through the awards, and ACCEPT writing the profile's memento slot.
 - `src/UI/Campaign/CampaignBriefingPage.cs`, the mission briefing: the revealed map, the parchment objectives note, the narration a shell plays, and the three buttons.
 - `src/UI/Campaign/CampaignFlightCheckPage.cs`, the FLIGHT CHECK screen: each crew slot's plane, guns and rockets, the ammo and plane doors, and FLY MISSION.
-- `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen: four gun-group and eight pylon drop-downs over a working copy, written only by ACCEPT LOADOUT.
+- `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen, the campaign's and Instant Action's: four gun-group and eight pylon drop-downs over an `IAmmoSource`.
+- `src/UI/Campaign/AmmoSource.cs`, `IAmmoSource`: what the ammo page fits, what each list offers, and where a pick, ACCEPT and CANCEL go.
+- `src/UI/Campaign/CampaignAmmoSource.cs`, the campaign's side of the ammo page: an owned plane's picks as a working copy, written only by ACCEPT LOADOUT, the rockets filtered by progress.
 - `src/UI/Campaign/CareerSortiePages.cs`, a career contract's sortie draft and its ammo selection, which the logbook's armourer's chit edits.
 - `src/UI/Campaign/CareerDebriefPage.cs`, a flown career sortie's debrief as text: objectives, the planes' damage, pay and stock lines, and the original results block.
 - `src/UI/Campaign/CampaignPlaneSelectionPage.cs`, the PLANE SELECTION screen: a drop-down, silhouette, ratings and weapon lists per slot, EXPORT, and its refusal; the pilot's list greys the planes the mission refuses.
@@ -619,7 +625,6 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 **`UI.Hangar`**, the plane-picking tables and hangar readings the Original hangar and the campaign pages share; names only `UI.Boards` and the shared `UI.Menu`.
 
 - `src/UI/Hangar/PlanePickerRoster.cs`, the roster every human plane picker draws: the stock airframes then the store's saved customs. Engine-free.
-- `src/UI/Hangar/PlaneDiagrams.cs`, the original's plan and head-on diagram sheets sliced per airframe, shared by ammo selection, the flight check and the hangar.
 - `src/UI/Hangar/PlaneNameTables.cs`, the two authored word lists the PLANENAME screen rolls a plane name from.
 - `src/UI/Hangar/PlaneFit.cs`, what one campaign aircraft carries, resolved from its hangar build or its airframe's stock fit; engine-free.
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
@@ -759,7 +764,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalShellDialog.cs`, the standing messagebox the shell holds: the box raised and taken down, the `DIALOG:*` answer keys, its rows and how it composes over the screen.
 - `src/UI/Menu/Original/OriginalCheats.cs`, the three typed cheats the shell holds: each screen's authored region, its latch, the arming click and what a word fires.
 - `src/UI/Menu/Original/OriginalScreenHost.cs`, the two sides of the screen-module seam: what a module reads off the shell, and the dispatch members the shell calls on a module.
-- `src/UI/Menu/Original/BoardLayers.cs`, the eight lists a composed board is built out of, gathered into one collector every Original composer takes, and `AddPage`, which lays a page's own layers over the screen.
+- `src/UI/Menu/Original/BoardLayers.cs`, the eight lists a composed board is built out of, gathered into one collector every Original composer takes, `Add`, which takes a whole composed board, and `AddPage`, which lays a page's own layers over the screen.
 - `src/UI/Menu/Original/PageOverlayProbe.cs`, the `--debug-page-overlay` test board: notes under a laid page, a dialog over both, and the rows with the page's cover.
 - `src/UI/Menu/Original/OriginalWidgets.cs`, the layout-widget readings two screen modules share: a numbered widget key's slot, a section's background pane, a strip's size, a board page's rows.
 - `src/UI/Menu/Original/OriginalDropList.cs`, the one open-dropdown window rule every Original page stands on: the authored window, the hidden rows outside it, the arrows and the thumb.
@@ -825,7 +830,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalSeats.cs`, the seat rules every Original screen shares (a `partial`): joining, a later seat's frame, the campaign strip.
 - `src/UI/Menu/Original/OriginalLocalLobby.cs`, the local Free Flight and Dogfight screens on the Multiplayer Lobby's layout as one standalone module: the map, the rules, seat 0's aircraft, FLY.
 - `src/UI/Menu/Original/OriginalSeatPlane.cs`, the shell's per-seat aircraft screen (a `partial`): one joined seat picking on the plane-selection board's shape.
-- `src/UI/Menu/Original/OriginalInstantActionScreen.cs`, the Instant Action screen and its Weapon Loadout as one standalone module: the contents list, dropdowns, enemy pages, the Build door, and the decoded ammo chrome over one aeroplane's fit.
+- `src/UI/Menu/Original/OriginalInstantActionScreen.cs`, the Instant Action screen and its Weapon Loadout as one standalone module: the contents list, dropdowns, enemy pages, the Build door, and the ammo page hosted over one aeroplane's fit.
+- `src/UI/Menu/Original/InstantActionAmmoSource.cs`, Instant Action's side of the ammo page: a live `LoadoutChoice`, every option offered, CANCEL restoring the picks that stood on entry.
 - `src/UI/Menu/Original/OriginalWrapupScreen.cs`, the Instant Action wrap-up page as one standalone module: one ended mission's frozen numbers on the notepad, prints that open full size, CONTINUE back to the screen.
 - `src/UI/Menu/Original/OriginalPauseBoard.cs`, the Original presentation's pause screen: the mission's own `escape.zrd` sheet over the held world, on the same seam.
 - `src/UI/Menu/Original/OriginalRaceTable.cs`, a stunt race's standings drawn on the lobby's Game Scores page at any page corner, the piece every Original race board composes.

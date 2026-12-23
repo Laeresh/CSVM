@@ -52,6 +52,7 @@ internal sealed class BuildState
     public AnimProgram? CrashProgram;
     public SceneBuilder? WorldScene;
     public AnimRuntime? WorldRuntime;
+    public GeneratedWater? Water;
     public CraterField? Craters;
     public Effects.ScorchField? Scorches;
 

@@ -1,7 +1,8 @@
 """The generated Plains' ground recipe for ground_textures.py: short-grass
 prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
-and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track overlay that
-section roads and farm lanes draw along quad sides, and every generated world's roads along their centrelines. No chapter shows the
+and drift sand, the settlements' gravel yard, the river's sand bed, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track overlay that
+section roads and farm lanes draw along quad sides, and every generated world's roads along their centrelines, and the
+gravel road between the towns. No chapter shows the
 Plains, so the palettes were read off the look brief's pictures (k-means, k=5, outside the repo) where they are
 in colour, and coloured to the brief's black-and-white ones' brightness where they are not; each PALETTES entry
 names its picture.
@@ -28,9 +29,12 @@ from ground_textures import BASE, SCALE, SIZE, band, paint, relief  # noqa: E402
 BIOME = "plains"
 SEED = 53
 
+# The river's bed (the profile's lines.bed_texture) is no role of the profile's grounds, and its name carries no biome.
+FILES = {"river_sand": {"texture": "river_sand"}}
+
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
 RELIEF = {"sand": 0.2, "rock": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
-          "scoured": 0.15, "beach": 0.15, "yard": 0.2}
+          "scoured": 0.15, "beach": 0.15, "yard": 0.2, "river_sand": 0.12}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
 PALETTES = {
@@ -59,6 +63,9 @@ PALETTES = {
     # breaks-02's dry sandbar hue at drought-01's drift shares, darkened from the overexposed photograph.
     "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
               ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
+    # breaks-02's sandbar again, the river's: a little redder than the drift, its darkest shares the damp sand.
+    "river_sand": [((0.610, 0.510, 0.390), 0.08), ((0.690, 0.590, 0.460), 0.18), ((0.745, 0.645, 0.515), 0.30),
+                   ((0.785, 0.690, 0.560), 0.28), ((0.825, 0.735, 0.610), 0.16)],
     # A settlement's packed yard: gravel pressed into trodden dirt, a warm brown-grey, greyer than the fallow and the
     # stubble and darker than the scoured ground and the track's dust. No picture; the brief describes gravelled farmyards.
     "yard": [((0.310, 0.275, 0.235), 0.10), ((0.395, 0.355, 0.305), 0.22), ((0.465, 0.425, 0.370), 0.34),
@@ -79,6 +86,8 @@ ROW_FADE = (0.0, 0.0)
 
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
+
+RIVER_EDGE = {"from": 0.5, "ramp": 2.0, "patches": ((0.35, 48), (0.25, 14), (0.1, 4))}
 
 # Each pixel row's v and column's u in metres (a pixel is a metre at 256 px).
 V = np.arange(SIZE)[:, None] / SCALE
@@ -231,6 +240,15 @@ def yard(rng):
     return np.clip(rgb * tint, 0, 1), 0.15 * wear + gravel + 0.5 * pebble
 
 
+def river_sand(rng):
+    # A wide river's sand bed: broad bars, damp hollows between them and a ripple grain. No streaks along the flow: the bed
+    # maps its two halves as mirror images, which any direction in the picture would show.
+    bar = band(rng, 40) + 0.5 * band(rng, 14)
+    damp = np.maximum(-band(rng, 22), 0) ** 2
+    field = 0.6 * bar - 0.35 * damp + 0.35 * band(rng, 5, 0.6) + 0.3 * band(rng, 1.5, 0.7)
+    return relief(paint(field, PALETTES["river_sand"]), bar, 0.02), 0.4 * bar + band(rng, 2, 0.6)
+
+
 def smooth(lo, hi, x):
     t = np.clip((x - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
@@ -325,12 +343,95 @@ def junction(rng):
     assert max(alpha[[0, -1]].max(), alpha[:, [0, -1]].max()) == 0, "the junction reaches its picture's edge, which the world clamps"
     return np.dstack([np.clip(rgb, 0, 1), alpha])
 
-OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction}
+
+
+def river_edge(rng):
+    # The river sand's edge, over 40 m of bank in long lobes and grass islands, softer than the grounds' edges. The sand is
+    # its group's one picture, so a fresh generator on the group's seed draws it again. Those lobes leave holes at the bed's
+    # own row, so the last tenth closes to whole sand, or the join would draw as a line. No more of it may: the game draws a
+    # picture whose ink is 45 % opaque as a hard cutout (TextureArchive.AlphaIsSoft).
+    picture = ground_textures.edge(river_sand(np.random.default_rng(SEED + 2))[0], rng, RIVER_EDGE)
+    whole = np.clip(np.linspace(-9.0, 1.1, len(picture)), 0, 1)[:, None]
+    picture[..., 3] += (1 - picture[..., 3]) * whole
+    ink = picture[..., 3][picture[..., 3] >= 32 / 255]
+    assert np.mean(ink >= 200 / 255) < 0.44, "the river's edge would draw as a hard cutout"
+    return picture
+
+
+# The town road, crowned gravel between shallow ditches (sRGB). TUNE.
+GRAVEL = {"lane": (0.680, 0.640, 0.555), "loose": (0.560, 0.520, 0.435), "berm": (0.470, 0.430, 0.330),
+          "bank": (0.440, 0.430, 0.300), "ditch": (0.310, 0.310, 0.195)}
+# The share of the track's grain (track_grain) gravel takes: graded stone is more even than churned earth.
+GRAVEL_GRAIN = 0.45
+# Its picture and its junction's, as GeneratedWorld.TownRoadMetresAcross and TownJunctionMetres map them, 32 pixels a metre.
+GRAVEL_METRES = (16.0, 64.0)
+GRAVEL_PIXELS = (512, 2048)
+GRAVEL_JUNCTION_METRES = (32.0, 32.0)
+GRAVEL_JUNCTION_PIXELS = (1024, 1024)
+# How far from its line the paint reaches past the ditches, and in a town (GeneratedWorld.TownRoadHalf, TownStreetHalf).
+GRAVEL_HALF, STREET_HALF = 7.0, 4.4
+
+
+def gravel(rng, pixels, metres, lanes, loose):
+    """Gravel's colours: worn wheel lanes by weight, the loose stone between them, dusty patches and a stony grain."""
+    rgb = np.array(GRAVEL["loose"]) + np.clip(lanes, 0, 1)[..., None] * (np.array(GRAVEL["lane"]) - np.array(GRAVEL["loose"]))
+    rgb = rgb + np.clip(loose, 0, 1)[..., None] * (np.array(GRAVEL["berm"]) - rgb)
+    grain = track_grain(rng, np.clip(track_band(rng, 16, 0.5, pixels, metres), -1.6, 1.6), pixels, metres)
+    return rgb * (1 + GRAVEL_GRAIN * (grain - 1))
+
+
+def gravel_road(ditched):
+    # A whole road, its middle on the line. Traffic shares the crown and spreads to a lane either side, throwing loose stone
+    # into the ridges between and the berm. Past the berm a grass bank falls to a damp ditch and rises to the field. A town's
+    # street ends at its berm.
+    def draw(rng):
+        rows = GRAVEL_PIXELS[0]
+        here = lambda w, s=0.5: track_band(rng, w, s, GRAVEL_PIXELS, GRAVEL_METRES)  # noqa: E731
+        s = (np.arange(rows)[:, None] + 0.5) / rows * GRAVEL_METRES[0] - GRAVEL_METRES[0] / 2
+        wander = 0.2 * np.clip(here(28)[:1], -1.3, 1.3)
+        ragged = 0.12 * np.clip(here(1.5, 0.6), -2, 2)
+        d = np.abs(s - wander)
+        lanes = np.maximum(1 - smooth(0.3, 0.9, d), smooth(1.5, 1.9, d) * (1 - smooth(2.7, 3.2, d))) + 0.12 * here(3)
+        rgb = gravel(rng, GRAVEL_PIXELS, GRAVEL_METRES, lanes, smooth(3.2, 3.9, d + ragged))
+        e = np.abs(s) + ragged
+        if ditched:
+            grass = smooth(4.1, 4.5, e)
+            damp = smooth(4.7, 5.3, e) * (1 - smooth(5.7, 6.4, e))
+            green = np.array(GRAVEL["bank"]) + damp[..., None] * (np.array(GRAVEL["ditch"]) - np.array(GRAVEL["bank"]))
+            rgb = rgb + grass[..., None] * (green * (1 + 0.12 * here(1.8, 0.6) + 0.08 * here(0.4, 0.6))[..., None] - rgb)
+        half = GRAVEL_HALF if ditched else STREET_HALF
+        alpha = 1 - smooth(half - 0.7, half - 0.25, e)
+        assert alpha[np.abs(s[:, 0]) >= half].max() == 0, "the gravel road's paint reaches past its half width"
+        return np.dstack([np.clip(rgb, 0, 1), alpha])
+    return draw
+
+
+def gravel_junction(rng):
+    # The town road's crossing, on the corner where it meets a track or itself, as junction() is the tracks'. Its gravel runs a
+    # little way out along all four arms, over the ditches as over a culvert, each inside corner rounded.
+    rows, cols = GRAVEL_JUNCTION_PIXELS
+    x = np.abs((np.arange(cols)[None, :] + 0.5) / cols * GRAVEL_JUNCTION_METRES[1] - GRAVEL_JUNCTION_METRES[1] / 2)
+    z = np.abs((np.arange(rows)[:, None] + 0.5) / rows * GRAVEL_JUNCTION_METRES[0] - GRAVEL_JUNCTION_METRES[0] / 2)
+    here = lambda w, s=0.5: track_band(rng, w, s, GRAVEL_JUNCTION_PIXELS, GRAVEL_JUNCTION_METRES)  # noqa: E731
+    patch = np.clip(here(16), -1.6, 1.6)
+    ragged = 0.12 * np.clip(here(1.5, 0.6), -2, 2)
+    rf, near = 7.0, 4.4
+    inner = (x < near + rf) & (z < near + rf)
+    out = np.where(inner, rf - np.hypot(x - near - rf, z - near - rf), np.minimum(x, z) - near)
+    body = 1 - smooth(-0.4, 0.4, out + ragged)
+    alpha = np.clip(body * (1 - smooth(7.0, 12.0, np.maximum(x, z) - 0.5 * np.minimum(x, z) + 0.6 * patch)), 0, 1)
+    rgb = gravel(rng, GRAVEL_JUNCTION_PIXELS, GRAVEL_JUNCTION_METRES, 0.75 + 0.2 * here(3), smooth(-0.9, -0.2, out + ragged))
+    assert max(alpha[[0, -1]].max(), alpha[:, [0, -1]].max()) == 0, "the gravel junction reaches its picture's edge, which the world clamps"
+    return np.dstack([np.clip(rgb, 0, 1), alpha])
+
+
+OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction, "river_sand_edge": river_edge,
+            "gravel_road": gravel_road(True), "gravel_road_street": gravel_road(False), "gravel_road_junction": gravel_junction}
 
 GROUNDS = {"sand": prairie, "rock": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
-           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard}
-GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"), ("yard",))
-# The overlays keep the seed they had before the yard's group, so their bytes do not move.
+           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard, "river_sand": river_sand}
+GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"), ("yard",), ("river_sand",))
+# The overlays keep the seed they had before the yard's and the river's groups, so their bytes do not move.
 OVERLAY_SEED = SEED + 1
 
 if __name__ == "__main__":

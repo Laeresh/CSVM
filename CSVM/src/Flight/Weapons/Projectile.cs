@@ -1047,7 +1047,7 @@ public sealed partial class ProjectilePool : Node3D
         }
         foreach (var turret in _worldTurrets)
         {
-            into.AddTurret(turret.WorldPosition, turret.PlatformVelocity,
+            into.AddTurret(turret.Centre, turret.PlatformVelocity,
                 turret.Team, turret.Alive, turret);
         }
     }
@@ -1061,7 +1061,7 @@ public sealed partial class ProjectilePool : Node3D
         {
             if (AimAssist.Hostile(team, turret.Team) && turret.Alive)
             {
-                into.AddTurret(turret.WorldPosition, turret.PlatformVelocity, turret.Team, live: true, turret);
+                into.AddTurret(turret.Centre, turret.PlatformVelocity, turret.Team, live: true, turret);
             }
         }
     }
@@ -1176,9 +1176,9 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Fires one round of <paramref name="weapon"/> from the muzzle transform, along
     /// <paramref name="aimDir"/> or the muzzle axis, carrying what <see cref="InheritedAtLaunch"/>
     /// allows of <paramref name="inheritVel"/>. Drops the round silently if the pool is full.
-    /// <paramref name="shooterId"/> is the identity the hit ray excludes, <paramref name="team"/>
-    /// stamps the round once, <paramref name="target"/> is what it holds, and <paramref name="ownerBodies"/>
-    /// is a world gunner's own mount, which its rounds neither strike nor splash (org/ordnanceTypes.md).</summary>
+    /// The hit ray excludes the identity <paramref name="shooterId"/>. The round is stamped once with
+    /// <paramref name="team"/> and holds <paramref name="target"/>. A world gunner passes its own rig as
+    /// <paramref name="ownerBodies"/>, which its rounds neither strike nor splash (docs/formats/turrets.md).</summary>
     public void Spawn(WeaponDef weapon, Transform3D muzzle, Vector3 inheritVel, int shooterId = NoShooter,
         Node3D? muzzleAnchor = null, Vector3? aimDir = null, int? team = null, object? target = null,
         Godot.Collections.Array<Rid>? ownerBodies = null)
@@ -1940,7 +1940,7 @@ public sealed partial class ProjectilePool : Node3D
     private static Vector3? TargetPosition(object? target) => target switch
     {
         FlightController rig => rig.WorldPosition,
-        TurretController turret => turret.WorldPosition,
+        TurretController turret => turret.Centre,
         Node3D node => node.GlobalPosition,
         _ => null,
     };
@@ -2743,26 +2743,26 @@ public sealed partial class ProjectilePool : Node3D
         }
         if (SurfaceVehicles == null)
             return fused != null;
-        // A hull is measured to its origin, the decoded point-to-point distance. It has no airframe
+        // A hull is measured to its published point, as the decoded distance is. It has no airframe
         // hull set, and its colliders are world bodies the fuse must never query.
         foreach (var vessel in SurfaceVehicles.Vessels)
         {
             if (!GodotObject.IsInstanceValid(vessel.Body) || vessel.Inert || vessel.IsDestroyed
                 || (vessel.Team ?? AimAssist.NeutralTeam) == team)
                 continue;
-            var origin = vessel.Position;
-            float t = SegmentClosestFraction(from, to, origin);
+            var centre = vessel.Centre;
+            float t = SegmentClosestFraction(from, to, centre);
             var candidate = from + (to - from) * t;
-            float d = candidate.DistanceTo(origin);
+            float d = candidate.DistanceTo(centre);
             if (d > fuseRange || d >= best || t >= StillClosingFraction)
                 continue;
             if (!FuseDotAllows(weapon.DetonationDotProduct, BackwardAxis(vessel.Body),
-                    candidate - origin))
+                    candidate - centre))
                 continue;
             best = d;
             detonationPoint = candidate;
             fused = null;
-            towardHull = origin - candidate;
+            towardHull = centre - candidate;
         }
         return best < float.PositiveInfinity;
     }
@@ -3009,10 +3009,10 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     // Every world body the blast sphere overlaps except the struck one and the round's own owner
-    // bodies, scored from the nearest point on its own collision shape (NearestBlastPoint). The
-    // struck body's contact point is the burst, so its own share is the full figure already dealt;
-    // the owner is the original's shooter node with its intersect bit cleared for the gather, so an
-    // emplacement's flak bursting beside it never splashes the gun that fired it.
+    // bodies. Each scores from the nearest point on its own collision shape (NearestBlastPoint). The
+    // struck body's contact point is the burst, so its own share is the full figure already dealt.
+    // Sparing the owner is a remake-only rule. The original's gather hides the round's own node, never
+    // the gun's, so its flak can splash the gun that fired it (docs/org/ordnanceTypes.md).
     private void GatherWorldCandidates(PhysicsDirectSpaceState3D space, Vector3 point, float radius,
         Node? struck, Godot.Collections.Array<Rid>? owner = null)
     {
@@ -3464,9 +3464,8 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     // The exclusion list a round's hit ray carries: its shooter's own registered body,
-    // so identity, not weapon, is what keeps a pilot's rounds off their own airframe, or a
-    // world gunner's own mount bodies. An unowned round
-    // (NoShooter, no owner) excludes nothing and can hit any plane.
+    // or a world gunner's own rig. So identity, not weapon, is what keeps a round off its firer.
+    // An unowned round (NoShooter, no owner) excludes nothing and can hit any plane.
     private Godot.Collections.Array<Rid> ExcludeFor(int shooter, Godot.Collections.Array<Rid>? owner)
     {
         if (shooter != NoShooter)
@@ -3700,7 +3699,7 @@ public sealed partial class ProjectilePool : Node3D
         public int Shooter;      // who fired it (PlayerIndex); NoShooter when nobody owns it
         public int Team;         // stamped at spawn from the shooter's own Team (B7), not re-derived
         public Godot.Collections.Array<Rid>? Owner; // the world bodies that fired it (an emplacement's
-                                                    // own mount): out of its hit ray and its splash
+                                                    // own rig): out of its hit ray and its splash
     }
 
     private struct Sprite

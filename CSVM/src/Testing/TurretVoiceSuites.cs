@@ -106,7 +106,7 @@ internal static class TurretVoiceSuites
 
                 var runtime = emplacements = new TurretEmplacementRuntime(turretDefs, weapons,
                     (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot, home);
+                    home);
 
                 int voiced = runtime.Emplacements.Count(t => t.Voice != null);
                 string silent = string.Join(", ", runtime.Emplacements.Where(t => t.Voice == null)

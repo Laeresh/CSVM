@@ -28,7 +28,7 @@ public static class GeneratedSettlements
 
     // TUNE. A street lamp's metres off the main street's middle, past the track's paint and short of the stores' fronts.
     // The metres a lamp keeps clear of a model's reach, of a track's middle, the rail's, and a runway or a strip's approach.
-    private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4.5f, LampRailKeep = 8f, LampRunwayKeep = 60f;
+    private const float StreetLampOff = 5f, LampKeep = 1f, LampTrackKeep = 4f, LampRailKeep = 8f, LampRunwayKeep = 60f;
 
     // Remake-only rule: a generated camp has no original counterpart. A camp lamp's metres past its building's reach.
     private const float CampLampOff = 3f;
@@ -267,57 +267,67 @@ public static class GeneratedSettlements
         return lights;
     }
 
-    // Whether a tracked quad side passes within metres of a world point.
+    // Whether a track or a road joining two passes within metres of a world point. The town road counts as nearer by the
+    // metres its paint reaches past a track's. So what keeps off a track keeps as far off its edge.
     internal static bool TrackNear(GeneratedWorld.Grid g, Vector2 p, float metres)
     {
+        foreach (var (a, b, wide) in TracksAbout(g, p, metres))
+        {
+            if (Distance(p, a, b) < metres + wide)
+                return true;
+        }
+        return false;
+    }
+
+    // TrackNear for many points on one grid: each quad's window of tracks is read from the grid once, then
+    // only those are measured. Same tracks, same sums, so the same answer.
+    internal static Func<Vector2, float, bool> TrackNearCached(GeneratedWorld.Grid g)
+    {
+        var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B, float Wide)>>();
+        return (p, metres) =>
+        {
+            var (qx, qz) = GeneratedMap.QuadOf(g, p.X, p.Y);
+            var key = (qx, qz, WindowOf(metres));
+            if (!windows.TryGetValue(key, out var tracks))
+                windows[key] = tracks = TracksAbout(g, p, metres).ToList();
+            foreach (var (a, b, wide) in tracks)
+            {
+                if (Distance(p, a, b) < metres + wide)
+                    return true;
+            }
+            return false;
+        };
+    }
+
+    // The quads either side of a point's own that a track within metres of it may lie on.
+    private static int WindowOf(float metres) => (int)MathF.Ceiling((metres + GeneratedWorld.TownRoadHalf - GeneratedWorld.TrackHalf) / Q) + 1;
+
+    // Each tracked quad side and road segment in the window of quads about a point's, and the metres it reaches past a track's.
+    private static IEnumerable<(Vector2 A, Vector2 B, float Wide)> TracksAbout(GeneratedWorld.Grid g, Vector2 p, float metres)
+    {
         var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-        int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
-        int reach = (int)MathF.Ceiling(metres / Q) + 1;
+        var (cx, cz) = GeneratedMap.QuadOf(g, p.X, p.Y);
+        int reach = WindowOf(metres);
         for (int qz = cz - reach; qz <= cz + reach; qz++)
         {
             for (int qx = cx - reach; qx <= cx + reach; qx++)
             {
                 // The high-x and high-z sides only, so each side is read once.
-                if (g.TrackAt(qx, qz, 1, 0) && Distance(p, low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
-                if (g.TrackAt(qx, qz, 0, 1) && Distance(p, low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
+                if (g.TrackAt(qx, qz, 1, 0))
+                    yield return (low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q), g.TrackHalfAt(qx, qz, 1, 0) - GeneratedWorld.TrackHalf);
+                if (g.TrackAt(qx, qz, 0, 1))
+                    yield return (low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q), g.TrackHalfAt(qx, qz, 0, 1) - GeneratedWorld.TrackHalf);
             }
         }
-        return false;
-    }
-
-    // TrackNear for many points on one grid: each quad's window of tracked sides is read from the grid once, then
-    // only those sides are measured. Same sides, same sums, so the same answer.
-    internal static Func<Vector2, float, bool> TrackNearCached(GeneratedWorld.Grid g)
-    {
-        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-        var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B)>>();
-        return (p, metres) =>
+        var window = new Rect2(low + (new Vector2(cx - reach, cz - reach) * Q), new Vector2(1f, 1f) * ((2 * reach) + 1) * Q);
+        foreach (var road in g.Roads)
         {
-            int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
-            int reach = (int)MathF.Ceiling(metres / Q) + 1;
-            if (!windows.TryGetValue((cx, cz, reach), out var sides))
+            for (int k = 0; k + 1 < road.Line.Length; k++)
             {
-                windows[(cx, cz, reach)] = sides = new List<(Vector2, Vector2)>();
-                for (int qz = cz - reach; qz <= cz + reach; qz++)
-                {
-                    for (int qx = cx - reach; qx <= cx + reach; qx++)
-                    {
-                        if (g.TrackAt(qx, qz, 1, 0))
-                            sides.Add((low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
-                        if (g.TrackAt(qx, qz, 0, 1))
-                            sides.Add((low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
-                    }
-                }
+                if (new Rect2(road.Line[k], Vector2.Zero).Expand(road.Line[k + 1]).Grow(1f).Intersects(window))
+                    yield return (road.Line[k], road.Line[k + 1], road.Half[k] - GeneratedWorld.TrackHalf);
             }
-            foreach (var (a, b) in sides)
-            {
-                if (Distance(p, a, b) < metres)
-                    return true;
-            }
-            return false;
-        };
+        }
     }
 
     // The quarter-quarter lines strictly between two section lines, each a farm spot on the section line.

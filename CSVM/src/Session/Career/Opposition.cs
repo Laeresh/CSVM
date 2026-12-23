@@ -51,6 +51,9 @@ internal sealed class Opposition
     // Each leashed scenario plane's patrol, ranges and chase state (StepLeashes).
     private readonly Dictionary<FlightController, Leash> _leashes = new();
 
+    // The middle of the ring each hostile plane without a patrol falls back on (StepRings).
+    private readonly Dictionary<FlightController, Vector3> _rings = new();
+
     // Each recon net's middle, by its checkpoint (NetCentre).
     private readonly Dictionary<int, Vector3> _netCentres = new();
 
@@ -169,6 +172,10 @@ internal sealed class Opposition
 
         return best;
     }
+
+    /// <summary>Gives <paramref name="ai"/>, which has no patrol, a ring about <paramref name="at"/> to fall back on
+    /// (<see cref="StepRings"/>).</summary>
+    internal void AddRing(FlightController ai, Vector3 at) => _rings[ai] = at;
 
     /// <summary>The AI aircraft of engine team <paramref name="team"/> down so far, the contract's enemies and the third parties alike.</summary>
     internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);
@@ -313,11 +320,41 @@ internal sealed class Opposition
         static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
     }
 
+    /// <summary>The hostile planes without a patrol. Each flies its spawn course at the fight, or the pursuit of its target. With no
+    /// target and its course leading off, past its ring, it circles the ring until it holds one again. The original gives every
+    /// pilot a net to fall back on; a straight course would take the plane out of the fight's reach for good.</summary>
+    internal void StepRings()
+    {
+        foreach (var (plane, at) in _rings)
+        {
+            if (!plane.InPlay || plane.Pilot is not { } pilot)
+            {
+                continue;
+            }
+
+            if (pilot.Gunner?.Target != null)
+            {
+                pilot.Patrol = null;
+                continue;
+            }
+
+            var home = (at - plane.WorldPosition) with { Y = 0f };
+            float radius = _director.Tunes.DefenderRing;
+            if (pilot.Patrol == null && home.Length() > radius && home.Dot(new SpawnPoint(at, pilot.TargetHeadingDeg).Forward) <= 0f)
+            {
+                // ⚠ Keep the ids apart: pilots on one net fly as a formation and avoid nobody on it.
+                pilot.Patrol = new AiNetFollower(Orbit(at, radius, id: -2 - plane.PlayerIndex), Rng.NewSystemRandom(Rng.Ai));
+                pilot.Patrol.Seat(plane.WorldPosition, plane.NoseDirection);
+                Log.Info("core", $"career: {plane.Name} has no target {home.Length():0} m off and circles back after {_elapsed():0.0} s");
+            }
+        }
+    }
+
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
     /// They take a pursuer among <paramref name="gang"/> first, a gas bag while a torpedo can fire, else the hull's guns.
     /// Left to the ranking alone they dogfight the gang and never launch a torpedo. On a client's hull a ready torpedo
-    /// presses its run past any pursuer. Drawing the raiders off then cannot hold the escort's clock. A train defence's
-    /// raiders take a pursuer, else the nearest live car, wherever the train has run.</summary>
+    /// presses its run past any pursuer, so drawing the raiders off cannot hold the escort's clock. A train defence's
+    /// raiders take a pursuer, else the nearest live car. Three at most go for one target, so a wave spreads.</summary>
     internal void StepRaiders(IEnumerable<FlightController> gang)
     {
         _raidParts.Clear();
@@ -357,7 +394,8 @@ internal sealed class Opposition
 
             bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Weapons.Loadout, raider.Pilot.Rocketeer, raider.Weapons.InfiniteAmmo);
             if (ZvzBotObjective.Pick(raider.WorldPosition, raider.NoseDirection, raider.Pilot.Machine?.AttackRange ?? 0f, torpedo,
-                    _raidPursuers, _raidParts, gunner.Target, out string why, pressTorpedo: _director.ClientDefence || _director.Escort) is { } target && !ReferenceEquals(target, gunner.Target))
+                    _raidPursuers, _raidParts, gunner.Target, raider.Acquisition.IsFull, out string why,
+                    pressTorpedo: _director.ClientDefence || _director.Escort) is { } target && !ReferenceEquals(target, gunner.Target))
             {
                 gunner.OrderTarget(target);
                 Log.Info("core", $"career: raider {raider.Name} {why}, {TargetPool.TargetLabel(target)}");
@@ -489,12 +527,12 @@ internal sealed class Opposition
     private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
 
     // A recon or scenario plane's holding circle about a point, at its height, carried by its trailer where one is given.
-    private static AiNet Orbit(Vector3 at, float radius, AiNetTrailer? trailer = null)
+    private static AiNet Orbit(Vector3 at, float radius, AiNetTrailer? trailer = null, int id = -1)
     {
         const int nodes = 8;
         return new AiNet
         {
-            Id = -1,
+            Id = id,
             Name = "recon_net",
             Nodes = Enumerable.Range(0, nodes).Select(i => new AiNetNode(at + (new Vector3(MathF.Sin(MathF.Tau * i / nodes), 0f, MathF.Cos(MathF.Tau * i / nodes)) * radius), Array.Empty<float>())).ToList(),
             Edges = Enumerable.Range(0, nodes).Select(i => (i, (i + 1) % nodes)).ToList(),
@@ -638,6 +676,12 @@ internal sealed class Opposition
             return;
         }
 
+        // An allied flight escorts the captain instead (SpawnThird).
+        if (flight.Team != AimAssist.PlayerTeam && pilot.Patrol == null)
+        {
+            AddRing(ai, flight.Leg >= 0 ? hold : centre);
+        }
+
         if (ace != null)
         {
             Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : (paint == null ? "militia paint" : "faction paint"))}), skills {string.Join("/", ace.Skills)}{(_director.Duel ? ", guns only" : "")}");
@@ -709,7 +753,8 @@ internal sealed class Opposition
 
         var seat = Rebels[flight.Rebel];
         var forward = new SpawnPoint(flight.Position, flight.HeadingDeg).Forward;
-        var pilot = AiPilot.HoldingCourse(flight.Position, new Vector3(_director.Mission.Centre.X, flight.Position.Y, _director.Mission.Centre.Z));
+        var centre = new Vector3(_director.Mission.Centre.X, flight.Position.Y, _director.Mission.Centre.Z);
+        var pilot = AiPilot.HoldingCourse(flight.Position, centre);
         var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
         AiSkillVector? skills = seat.Pilot is { } flier ? CareerSorties.SkillsOf(flier, CareerTunes.Default) : null;
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), flight.Position, flight.Position + forward, pilot, paint,
@@ -720,6 +765,7 @@ internal sealed class Opposition
             return;
         }
 
+        AddRing(ai, centre);
         InstantActionDirector.SeatWalk(ai);
         if (pilot.Gunner != null)
         {

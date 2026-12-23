@@ -1271,9 +1271,7 @@ public sealed partial class CutsceneController : Node
         }
 
         // A slot already stopped (a choke) or without a rig declines, so the world still plays the call.
-        bool wasStopped = pilot.Propellers.Stopped;
-        pilot.Propellers.Stop(pilot.PlaneModel, () => pilot.CrashRig.Runtime);
-        return !wasStopped && pilot.Propellers.Stopped;
+        return pilot.StopPropellers();
     }
 
     // The chrome and the view target: CameraOwned is what silences the whole per-frame camera arm,

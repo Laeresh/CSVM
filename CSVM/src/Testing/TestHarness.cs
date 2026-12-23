@@ -1444,6 +1444,7 @@ public sealed class TestContext
                     Cutscenes = CutsceneRoots ? CSVM.Launch.GameSession.CutsceneWorldNames : null,
                     LandingTriggers = CutsceneRoots,
                     PlanesGamez = Data.Planes,
+                    Patterns = () => PatternLibrary.Load(RofFiles.For(DataRoot)),
                     Decode = _decode,
                     TexturesOutliveBuild = archives.TexturesOutliveBuild,
                     SoundsOutliveBuild = archives.SoundsOutliveBuild,

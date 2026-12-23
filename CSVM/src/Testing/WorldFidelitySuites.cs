@@ -61,6 +61,10 @@ internal static class WorldFidelitySuites
 
     private const string AreaMission = "M01";
 
+    // The airframe C1/M04's roster parks on its paths and every shipped airfield generator launches
+    // (blakepeace, britpeace).
+    private const string RunPlane = "player_peacemaker";
+
     // The chapter and mission whose roster puts four aircraft on takeoff paths, and the path the
     // first of them is given.
     private const string PathChapter = "C1";
@@ -263,7 +267,7 @@ internal static class WorldFidelitySuites
 
     [Suite("scripted-path",
         "the second movement law (BL-361) over C1's authored pp1 takeoff path: a placed " +
-        "vehicle sits frozen on its first waypoint however long the mission runs, START_TAXI " +
+        "vehicle sits frozen its ride height over its first waypoint however long the mission runs, START_TAXI " +
         "releases it onto a 40 mph taxi, the final leg accelerates past that speed and lifts " +
         "it off the strip, and reaching the final leg's decoded 300 m point hands it back at " +
         "the speed it reached")]
@@ -286,11 +290,13 @@ internal static class WorldFidelitySuites
             // the spawn pose.
             body.GlobalPosition = path.Waypoints[0] + new Vector3(700f, 200f, -400f);
             var registry = new ScriptedPathVehicles(name => world.Runtime.FindNodes(name));
-            float handoffSpeed = -1f;
-            ctx.Check(registry.Place(PathVehicle, PathName, body, s => handoffSpeed = s),
-                $"'{PathVehicle}' is placed on its authored path");
-            ctx.Check(body.GlobalPosition.IsEqualApprox(path.Waypoints[0]),
-                $"'{PathVehicle}' is snapped onto waypoint 0, not left at its roster pose");
+            var handoff = Vector3.Zero;
+            float ride = AiFlightAssembler.RideHeightOf(ctx.Planes, RunPlane);
+            var onStrip = path.Waypoints[0] + (Vector3.Up * ride);
+            ctx.Check(ride > 1f && registry.Place(PathVehicle, PathName, body, v => handoff = v, rideHeight: ride),
+                $"'{PathVehicle}' is placed on its authored path at a ride height of {ride:0.000} m");
+            ctx.Check(body.GlobalPosition.IsEqualApprox(onStrip),
+                $"'{PathVehicle}' is snapped onto waypoint 0 at its ride height, not left at its roster pose");
             var firstLeg = path.Waypoints[1] - path.Waypoints[0];
             ctx.Check(Mathf.Abs(Mathf.Wrap(
                     body.GlobalRotation.Y - Mathf.Atan2(-firstLeg.X, -firstLeg.Z),
@@ -317,23 +323,26 @@ internal static class WorldFidelitySuites
             ctx.Check(rolled > 0f && rolled <= PathFollower.TaxiSpeed + 0.01f,
                 $"'{PathVehicle}' rolls on release, never faster than the taxi speed");
 
-            float peak = 0f, topY = body.GlobalPosition.Y;
+            float peak = 0f, topY = body.GlobalPosition.Y, lowY = topY;
             for (int i = 0; i < 6000 && registry.Count > 0; i++)
             {
                 var was = body.GlobalPosition;
                 registry.Step(1f / 30f);
+                lowY = Mathf.Min(lowY, body.GlobalPosition.Y);
                 peak = Mathf.Max(peak, was.DistanceTo(body.GlobalPosition) * 30f);
                 topY = Mathf.Max(topY, body.GlobalPosition.Y);
             }
 
-            ctx.Note($"run: peak {peak:F2} m/s, climbed to y={topY:F1} from y={path.Waypoints[0].Y:F1}, handoff at {handoffSpeed:F2} m/s");
+            ctx.Note($"run: peak {peak:F2} m/s, climbed to y={topY:F1} from y={path.Waypoints[0].Y:F1}, handoff at {handoff.Length():F2} m/s, {handoff.Y:F2} m/s of it upward");
             ctx.Same(0, registry.Count, $"vehicles left on a path '{PathName}' has finished");
-            ctx.Check(handoffSpeed > PathFollower.TaxiSpeed,
-                $"the final leg hands '{PathVehicle}' over above the taxi speed");
+            ctx.Check(handoff.Length() > PathFollower.TaxiSpeed && handoff.Y > PathFollower.HandoffUpwardSpeed + 1f,
+                $"the final leg hands '{PathVehicle}' over above the taxi speed, still climbing: {handoff}");
             ctx.Check(peak > PathFollower.TaxiSpeed,
                 $"'{PathVehicle}' really moves faster on the final leg than while taxiing");
-            ctx.Check(topY > path.Waypoints[0].Y,
+            ctx.Check(topY > path.Waypoints[0].Y + 20f,
                 $"the final leg's climb term lifts '{PathVehicle}' off the strip");
+            ctx.Check(lowY > onStrip.Y - 0.05f,
+                $"'{PathVehicle}' keeps its ride height down the whole level strip: lowest {lowY - path.Waypoints[0].Y:0.000} m over it");
             body.QueueFree();
         });
     }
@@ -344,7 +353,8 @@ internal static class WorldFidelitySuites
     [Suite("generator-takeoff-run",
         "a surface generator's launch flies its take-off run (BL-522) over C1/M02's eairg31: " +
         "the launched aircraft is held on the run from the decoded launch pose, passes every " +
-        "eag31_aip point in order at the taxi law's speeds, and at the final leg's decoded " +
+        "eag31_aip point in order at the taxi law's speeds, up at its ride height with its wheels on " +
+        "the strip by the third point, and at the final leg's decoded " +
         "300 m overshoot point, well past the last point and climbing, is released into the " +
         "flight model well above the taxi speed with the lever open, nose up, its patrol net " +
         "reseated where it arrived")]
@@ -358,6 +368,8 @@ internal static class WorldFidelitySuites
             Array.Fill(nearest, float.MaxValue);
             int reachedInOrder = 0;
             float peak = 0f, held = 0f;
+            float drawn = LowestDrawn(rig);
+            var over = new List<float>();
             for (int i = 0; i < 60 * 120 && rig.Held; i++)
             {
                 var was = rig.WorldPosition;
@@ -379,6 +391,7 @@ internal static class WorldFidelitySuites
                     && new Vector2(now.X - points[reachedInOrder].X, now.Z - points[reachedInOrder].Z).Length()
                         <= PathFollower.LegAdvanceDistance + 1f)
                 {
+                    over.Add(now.Y - points[reachedInOrder].Y);
                     reachedInOrder++;
                 }
             }
@@ -387,8 +400,16 @@ internal static class WorldFidelitySuites
             var lastLeg = (points[^1] - points[^2]).Normalized();
             float past = (end - points[^1]).Dot(lastLeg);
             ctx.Note($"run: {held:0.0} s held, peak {peak:0.0} m/s, nearest per point [{string.Join(", ", Array.ConvertAll(nearest, n => n.ToString("0.0")))}] m, points in order {reachedInOrder}/{points.Count}, released {past:0} m past the last point at y={end.Y:0.0} (strip y={points[^1].Y:0.0})");
+            ctx.Note($"ride height {rig.RideHeight:0.000} m, origin over each point [{string.Join(", ", over.ConvertAll(o => o.ToString("0.00")))}] m, lowest drawn point {drawn:0.000} m from the origin");
             ctx.Check(held > 5f && held < 60f, $"the run takes a taxi's while: {held:0.0} s");
             ctx.Same(points.Count, reachedInOrder, $"run points passed in authored order");
+            // The launch comes up from its own 0.2 m lift and is still short of its ride height at
+            // the second point. It climbs out before the last. The points between are judged.
+            for (int p = 2; p < over.Count - 1; p++)
+            {
+                ctx.Check(Mathf.Abs(over[p] - rig.RideHeight) < 0.05f && Mathf.Abs(over[p] + drawn) < 0.1f,
+                    $"…rolling at its ride height at point {p}, the wheels on the strip: {over[p] + drawn:0.00} m over it");
+            }
             ctx.Check(peak <= PathFollower.TaxiSpeed * 3f,
                 $"the run never exceeds a plausible final-leg speed: peak {peak:0.0} m/s");
             ctx.Check(!rig.Held && rig.InPlay, $"the final leg's overshoot point hands the aircraft to the flight model");
@@ -891,6 +912,27 @@ internal static class WorldFidelitySuites
         return travel;
     }
 
+    // The lowest vertex the rig draws, in its own frame: negative is below the origin.
+    private static float LowestDrawn(FlightController rig)
+    {
+        float lowest = float.MaxValue;
+        foreach (var node in rig.FindChildren("*", nameof(MeshInstance3D), true, false))
+        {
+            if (node is not MeshInstance3D { Mesh: { } mesh } mi || !mi.IsVisibleInTree())
+            {
+                continue;
+            }
+
+            var toRig = rig.GlobalTransform.AffineInverse() * mi.GlobalTransform;
+            foreach (var v in mesh.GetFaces())
+            {
+                lowest = Mathf.Min(lowest, (toRig * v).Y);
+            }
+        }
+
+        return lowest;
+    }
+
     // The surface launch rig both suites share: C1/M02 with eairg31 alone on a real FlightRoster,
     // stepped at the sim rate until the uncredited cycle launches, then handed to the body held
     // at the decoded launch pose on its run.
@@ -968,10 +1010,10 @@ internal static class WorldFidelitySuites
                     new HumanRosterBindings());
                 generators = new AiGeneratorRuntime(new[] { def },
                     (name, scope) => world.Runtime.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
-                    nets, ctx.PlaneName,
+                    nets, RunPlane,
                     (EnemyGeneratorDef d, Vector3 pos, Vector3 look, AiPilot pilot) =>
                     {
-                        var rig = roster.SpawnAi(new AiSpawn(ctx.PlaneName, pos, look, pilot, ShippedSkins: true));
+                        var rig = roster.SpawnAi(new AiSpawn(RunPlane, pos, look, pilot, ShippedSkins: true));
                         spawned.Add(rig);
                         launched ??= rig;
                         return rig;

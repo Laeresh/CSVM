@@ -102,6 +102,21 @@ public class CampaignAmmoPageTests
     }
 
     [Fact]
+    public void ASidewaysStepUnderAnOpenListPicksNothing()
+    {
+        var (flow, page, _) = NewFlow(out string profileDir);
+        flow.SelectProfile(CampaignProfileDef.NewProfile("Zachary"));
+        flow.SetAmmoSlot(0);
+        page.Accept(0);
+
+        Assert.False(page.Step(0, 1));
+        Assert.True(page.Combo(0)!.Open);
+        Assert.Equal("Slug", page.RowText(0));
+
+        Directory.Delete(profileDir, true);
+    }
+
+    [Fact]
     public void TheOrdnanceFilterHonoursTheProgressThresholdTableOnAReplay()
     {
         var (flow, page, planes) = NewFlow(out string profileDir);
@@ -250,6 +265,8 @@ public class CampaignAmmoPageTests
         Assert.Equal(3, captions.Count);
         Assert.Equal(new[] { 105f, 147f, 189f }, captions.Select(c => c.Y));
         Assert.All(captions, c => Assert.Equal(142f, c.X));
+        var plane = Assert.Single(CaptionsSaying(page, "Gypsy Magic")); // uiData 2011: the name, then the airframe
+        Assert.Equal(("Gypsy Magic   Airframe 5", 400f, 50f), (plane.Text, plane.X, plane.Y));
 
         var field = page.Combo(0)!;
         Assert.Equal((136f, 120f, 148f, 15f), (field.X, field.Y, field.Width, field.RowHeight));
@@ -289,6 +306,33 @@ public class CampaignAmmoPageTests
         Assert.True(page.Accept(4));
         Assert.True(page.Back());
         Assert.False(field.Open);
+
+        Directory.Delete(profileDir, true);
+    }
+
+    // The Hoplite hangs one pylon a wing, and its right-hand field is cell 4, pylon 5.
+    [Fact]
+    public void ARocketPickedInTheHoplitesRightHandFieldIsCarriedInFlight()
+    {
+        var (flow, page, _) = NewFlow(out string profileDir);
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        profile.Planes[0].Airframe = 0;
+        flow.SelectProfile(profile);
+        flow.SetAmmoSlot(0);
+        flow.SetMission(0);
+
+        Assert.Equal(new[] { 4, 8 }, Enumerable.Range(4, 8).Where(row => page.Combo(row) != null));
+        Assert.True(page.Accept(8));
+        Assert.True(page.Combo(8)!.Move(-1));
+        Assert.True(page.Accept(8));
+        Assert.True(page.Accept(AcceptRow));
+
+        var stock = StockLoadouts.Load(StockLoadoutsPath);
+        var flown = CampaignLoadout.For(new CampaignProfileStore(profileDir).Load("Zachary")!.Planes[0], stock)
+            .ApplyTo(stock.For("pautogyro")!).Hardpoints!;
+        Assert.True(Loadout.Hangs(flown, 5));
+        Assert.Equal(Loadout.StockOrdnance, flown.Stock[0]);
+        Assert.NotEqual(Loadout.StockOrdnance, flown.Stock[1]);
 
         Directory.Delete(profileDir, true);
     }
@@ -438,7 +482,7 @@ public class CampaignAmmoPageTests
         // The flow carries both stores so the flight check the page returns to resolves fits
         // off-engine too, the way the shell's flow does on-engine.
         var flow = new CampaignFlow(new CampaignProfileStore(profileDir), UiStrings.Empty, null, planes, stock);
-        var page = new CampaignAmmoPage(flow, planes, stock);
+        var page = new CampaignAmmoPage(new CampaignAmmoSource(flow, planes, stock), flow.Layout);
         return (flow, page, planes);
     }
 }

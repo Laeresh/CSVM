@@ -305,6 +305,7 @@ internal sealed class SkyStage
             var own = BiomeSky.Weather(_spec.World.GeneratedBiome!, sky);
             Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
             weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
+            state.Water?.MirrorLowSun(weather.Mission?.Zenith);
             var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated?.Lines?.River) : Vector4.Zero;
             if (mist.Z > 0f)
             {

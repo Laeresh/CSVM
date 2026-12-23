@@ -40,8 +40,8 @@ public class OpenGroundCampsTests
     }
 
     /// <summary>Seeds 1 to 20 of the Plains, the desert and the islands hold the rules, and the count of worlds with each
-    /// kind is printed. No pad moves and the ground on it stays as it was. No yard is cut deeper than the profile's cut,
-    /// and a camp by no rail faces downhill.</summary>
+    /// kind is printed. The Plains have no river here (<see cref="Dry"/>). No pad moves and the ground on it stays as it was. No yard is cut
+    /// deeper than the profile's cut, and a camp by no rail faces downhill.</summary>
     [Theory]
     [InlineData("plains", 10)]
     [InlineData("desert", 20)]
@@ -49,7 +49,7 @@ public class OpenGroundCampsTests
     [Trait("Tier", "Release")]
     public void ManySeedsHoldTheRules(string biome, int least)
     {
-        var (tiles, bare) = (MixedBiomes.Tiles(biome, Profile(biome)), MixedBiomes.Tiles(biome, BiomeProfile.Named(biome)!));
+        var (tiles, bare) = (MixedBiomes.Tiles(biome, Profile(biome)), MixedBiomes.Tiles(biome, Dry(biome)));
         var worlds = new (int Hideouts, int Camps, int Tracks)[21];
         Parallel.For(1, 21, new ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
         {
@@ -171,10 +171,17 @@ public class OpenGroundCampsTests
     }
 
     // The shipped biome with Appalachia's camps on open ground.
+    // The biome with no river. Down the Plains' breaks it takes the floor, the open ground most of their hideouts stand on.
+    private static BiomeProfile Dry(string biome)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        return p with { Lines = p.Lines with { RiverSource = BiomeProfile.LineTune.RidgesRiver } };
+    }
+
     private static BiomeProfile Profile(string biome)
     {
         var a = ParallelRidgesTests.Profile;
-        var p = BiomeProfile.Named(biome)!;
+        var p = Dry(biome);
         return BiomeProfile.Parse((p with
         {
             Camps = biome == "islands" ? MixedBiomes.IslandCamps : MixedBiomes.OpenCamps,

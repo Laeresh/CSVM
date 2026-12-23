@@ -152,7 +152,7 @@ afterwards.
 
 Only the **zeppelin** follower reads it (`FUN_004bf9d0`), and it reads two nodes at once:
 
-- the node it currently sits on halts → hold station: desired pitch 0, heading kept, throttle 0
+- the node it flies from halts → hold station wherever the hull is: desired pitch 0, heading kept, throttle 0
   (`FUN_004bf500`);
 - else the node ahead halts → approach it, at full speed until 250 m out and then linearly down to
   zero, holding position inside 30 m (`FUN_004bf360`);

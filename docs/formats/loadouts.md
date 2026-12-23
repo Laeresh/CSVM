@@ -88,11 +88,12 @@ lights named `mgindicator0`…`mgindicator7` and `FUN_00454d40` lights position 
 arrow to `n × (2π/8)`, with `n` taken straight from the raw ordnance slot index. Separating the
 gauge order from the physical assignment would be a divergence, not a fix.
 
-⚠ **The two interleaved halves are not the wings.** The wings are the odd and even numbers
-([markers.md](markers.md)); the halves `{1,2,3,4}` and `{5,6,7,8}` are the outboard and inboard
-pairs. A consequence worth stating because it looks like a bug: a 2-pylon fit takes pylons 1 and 5,
-both to port, so the original hangs the Hoplite's two rockets port-heavy and CSVM reproduces that
-faithfully. The odd counts are unbalanced of necessity. Do not "correct" this on geometry alone.
+⚠ **The two interleaved halves are the record's wings and not the model's.** Every count and every
+ordnance cell reads `{1,2,3,4}` as the left wing and `{5,6,7,8}` as the right
+([saved-games.md](saved-games.md)), so the Hoplite is 1/1 and the Firebrand 3/3. On the model odd
+pylons are port and even are starboard ([markers.md](markers.md)), so a 2-pylon fit, pylons 1 and 5,
+hangs both its rockets to port, and a hangar build's second left-wing hardpoint opens pylon 2 to
+starboard. The original does the same. Do not "correct" either reading on geometry alone.
 
 ## Turrets
 

@@ -204,12 +204,12 @@ public sealed class TargetPool
                 // not a target until its WAKEUP_ENEMIES clause runs.
                 live = !hull.Inert && !hull.IsDestroyed && GodotObject.IsInstanceValid(hull.Body)
                     && hull.Body.IsInsideTree();
-                position = live ? hull.Position : Vector3.Zero;
+                position = live ? hull.Centre : Vector3.Zero;
                 velocity = hull.Velocity;
                 forward = Vector3.Zero;
                 return true;
             case TurretController t:
-                position = t.WorldPosition;
+                position = t.Centre;
                 velocity = t.PlatformVelocity;
                 forward = Vector3.Zero;
                 live = t.Alive;
@@ -247,7 +247,7 @@ public sealed class TargetPool
                 position = fc.GlobalPosition;
                 return true;
             case TurretController t:
-                position = t.WorldPosition;
+                position = t.Centre;
                 return true;
             case DestructibleRegistry.Instance inst when GodotObject.IsInstanceValid(inst.Anchor)
                 && inst.Anchor.IsInsideTree():

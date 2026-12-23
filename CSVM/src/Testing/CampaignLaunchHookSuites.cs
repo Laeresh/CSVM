@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -50,6 +51,10 @@ internal static class CampaignLaunchHookSuites
     private const string LaunchProp = "anim2_warhawk";
     private const string PlayerProp = "anim_warhawk";
 
+    // The Black Hats' own decal and the national insignia, by catalogue index (docs/org/paint.md).
+    private const int BlackHatDecal = 2;
+    private const int InsigniaDecal = 21;
+
     // The hook's own sequence runs a motion script before its callback, so the launch is not
     // instantaneous; this is the ceiling the step loop below gives it, not a measured latency.
     private const float LaunchLimitS = 10f;
@@ -77,6 +82,13 @@ internal static class CampaignLaunchHookSuites
         (71, WarhawkFamily, 12.3f), (73, WarhawkFamily, 12.3f), (74, WarhawkFamily, 4.8f),
         (75, WarhawkFamily, 7.5f),
     };
+
+    // What the original paints on the hook's two display aeroplanes (docs/org/paint.md). The count is
+    // how many of an aeroplane's textures change: the skins the pattern ships and three decals.
+    private static readonly Color[] BlackHatColors =
+        { Color.Color8(177, 130, 66), Color.Color8(119, 74, 43), Color.Color8(66, 39, 15) };
+    private static readonly (string Prop, string Anim, string Def, int Painted)[] PaintedProps =
+        { ("anim2_brigand", BrigandAnim, BrigandFamily, 12), ("anim2_autogyro", "launch_autogyro", "bhatgyro", 7) };
 
     // BL-730: the WAKE_ANIM fired and one definition started, and nothing tied that definition to
     // the dormant roster, so CM19's Black Hats never left the hook.
@@ -160,6 +172,24 @@ internal static class CampaignLaunchHookSuites
         ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
         ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
         ctx.WithWorld(Chapter, collision: false, Mission, world => DriveProps(ctx, world));
+    }
+
+    [Suite("campaign-launch-hook-paint",
+        "CM19's staged Brigand and autogyro over C4/M04's own BUILT world, once each launch definition "
+        + "shows its aeroplane: every skin the Black Hat pattern ships and all three decals are the ones a "
+        + "painter makes from the colours and decals the original's mission setup writes, the militia defs "
+        + "of the launched aircraft author the same scheme, and both Warhawks keep the chapter's textures")]
+    internal static void CampaignLaunchHookPaint(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
+        ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
+        var patterns = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
+        if (patterns.IsEmpty)
+        {
+            throw new SuiteSkippedException("no paint patterns under this data root");
+        }
+        ctx.WithWorld(Chapter, collision: false, Mission, world => DrivePaint(ctx, world, patterns));
     }
 
     private static void Cadenced(TestContext ctx, TestWorld world, CampaignDirector director,
@@ -395,6 +425,96 @@ internal static class CampaignLaunchHookSuites
         var seat = launchProp.GlobalTransform.Origin;
         ctx.Note($"{Chapter}/{Mission}: the launch hook carries a staged aeroplane rather than flying empty, seated at ({seat.X:0}, {seat.Y:0}, {seat.Z:0})");
     }
+
+    private static void DrivePaint(TestContext ctx, TestWorld world, PatternLibrary patterns)
+    {
+        var runtime = world.Runtime;
+        foreach (var (name, anim, def, painted) in PaintedProps)
+        {
+            var decoded = new PaintScheme
+            {
+                Pattern = "blackhat",
+                Color1 = BlackHatColors[0],
+                Color2 = BlackHatColors[1],
+                Color3 = BlackHatColors[2],
+                NoseDecal = InsigniaDecal,
+                TailDecal = BlackHatDecal,
+                WingDecal = BlackHatDecal,
+            };
+            string? authored = PaintScheme.ForDef(ctx.Zrdr, def)?.ToString();
+            ctx.Check(authored == decoded.ToString(),
+                $"'{def}', the aircraft '{anim}' launches, authors the scheme the setup paints, {decoded}: {authored}");
+
+            var prop = Only(runtime, name);
+            string? prefix = world.Gamez.FindByName(name) is { } node ? PlanePainter.PrefixFor(world.Gamez, node) : null;
+            ctx.Check(prop != null && prefix != null, $"'{name}' is built and its skins share the prefix '{prefix}'");
+            if (prop == null || prefix == null)
+            {
+                continue;
+            }
+
+            // The launch fades the hook in, which redraws the aeroplane through copies of its materials.
+            runtime.Play(anim);
+            for (float t = 0f; t < LaunchLimitS && !Shown(prop); t += StepDt)
+            {
+                runtime.Advance(StepDt);
+            }
+            ctx.Check(Shown(prop), $"'{anim}' shows '{name}'");
+
+            var painter = new PlanePainter(world.Textures, patterns, decoded, prefix);
+            var right = new List<string>();
+            var wrong = new List<string>();
+            foreach (var (texture, worn) in Worn(world, prop))
+            {
+                var original = world.Textures.Find(texture);
+                var expected = painter.Substitute(texture, original);
+                if (!ReferenceEquals(expected, original))
+                {
+                    bool paint = SamePixels(worn, expected) && !SamePixels(worn, original);
+                    (paint ? right : wrong).Add(texture);
+                }
+                else if (!ReferenceEquals(worn, original))
+                {
+                    wrong.Add(texture);
+                }
+            }
+            ctx.Check(wrong.Count == 0, $"no texture of '{name}' differs from the Black Hat paint: [{string.Join(", ", wrong)}]");
+            ctx.Same(painted, right.Count, $"textures '{name}' wears in Black Hat paint: {string.Join(", ", right)}");
+        }
+
+        foreach (string name in new[] { LaunchProp, PlayerProp })
+        {
+            var worn = Only(runtime, name) is { } prop ? Worn(world, prop) : new Dictionary<string, Texture2D>();
+            var changed = worn.Where(w => !ReferenceEquals(w.Value, world.Textures.Find(w.Key))).Select(w => w.Key).ToList();
+            ctx.Check(worn.Count > 0 && changed.Count == 0,
+                $"'{name}' keeps the chapter's own texture on all {worn.Count} of its skins: [{string.Join(", ", changed)}]");
+        }
+    }
+
+    // The texture every textured surface under this node draws with, by the name of the skin it is.
+    private static Dictionary<string, Texture2D> Worn(TestWorld world, Node3D prop)
+    {
+        var worn = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        foreach (var child in prop.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false))
+        {
+            var instance = (MeshInstance3D)child;
+            for (int i = 0; i < (instance.Mesh?.GetSurfaceCount() ?? 0); i++)
+            {
+                if (instance.Mesh!.SurfaceGetMaterial(i) is ShaderMaterial skin
+                    && world.Session.Builder.Scene.TextureOf(skin) is { } name
+                    && instance.GetActiveMaterial(i) is ShaderMaterial drawn
+                    && drawn.GetShaderParameter("albedo_tex").As<Texture2D>() is { } texture)
+                {
+                    worn[name] = texture;
+                }
+            }
+        }
+        return worn;
+    }
+
+    private static bool SamePixels(Texture2D? a, Texture2D? b) =>
+        a?.GetImage() is { } left && b?.GetImage() is { } right && left.GetSize() == right.GetSize()
+        && left.GetData().AsSpan().SequenceEqual(right.GetData());
 
     // Visible in the world, not merely switched on: a prop under a hidden hook draws nothing, and
     // the parent's state is half of what the reparent decides.

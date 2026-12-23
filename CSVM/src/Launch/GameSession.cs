@@ -1963,6 +1963,7 @@ public partial class GameSession : Node3D
                 ChapterAnim = () => state.Chapter.ChapterAnim,
                 MissionAnim = () => state.Chapter.MissionAnim,
                 Decode = _decode,
+                Patterns = () => _liveryResolver.Patterns,
                 EffectsParent = _worldRoot!,
                 // The one instance the weather rig publishes to and the player's own effects read.
                 // Without it the world's emitters hold the camera-less still-air null object, which
@@ -2067,6 +2068,7 @@ public partial class GameSession : Node3D
         _worldScene = session.Builder.Scene;
         _stagedProps = session.StagedProps;
         state.WorldRuntime = session.Runtime;
+        state.Water = session.Water;
         _interiorFill = Effects.InteriorFill.Build(state.Gamez, session.Runtime);
         // The mission's craters, which need world colliders both to find the terrain a round struck
         // and to cut that terrain's own trimesh. Owned by the session, so they last exactly as long
@@ -4031,6 +4033,11 @@ public partial class GameSession : Node3D
                 continue;
             }
             follow ??= ai;
+        }
+        // The wingmen still in the zeppelin's bay are not in play yet, so the loop passed them by.
+        if (_spec.Labs.DebugSpectateEnemies)
+        {
+            pinnedAllies += Career?.Mooring.KeepAboard() ?? 0;
         }
         foreach (var rig in _rigs)
         {

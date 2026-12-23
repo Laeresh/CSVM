@@ -31,8 +31,8 @@ public class HangarBlueprintTests
         Assert.Equal(new[] { shot.View.Pixel(shot.Markers["firepoint1"]), shot.View.Pixel(shot.Markers["firepoint2"]) }, pins.Guns[3]);
         Assert.All(pins.Guns, g => Assert.True(g[0].X < g[1].X, "each pair spans both sides of the centreline"));
 
-        // The odd pylons are the left wing, left of the middle, the even the right; the fit opens the first of each.
-        Assert.Equal(new[] { true, true, false, false }, pins.LeftWing.Select(p => p.Fitted));
+        // The odd pylons are the model's left wing, left of the middle, the even its right; 2 and 1 open pylons 1, 2 and 5.
+        Assert.Equal(new[] { true, false, true, false }, pins.LeftWing.Select(p => p.Fitted));
         Assert.Equal(new[] { true, false, false, false }, pins.RightWing.Select(p => p.Fitted));
         Assert.All(pins.LeftWing, p => Assert.True(p.At.X < 100f));
         Assert.All(pins.RightWing, p => Assert.True(p.At.X > 100f));

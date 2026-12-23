@@ -17,9 +17,10 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>Where an Instant Action actor's patrol walk is seated, over the real actor build. The
-/// original seats every actor's net at its spawn placement and never reseats it on activation. A
-/// wave parked at the origin keeps the walk seated there (docs/org/aiPilot.md).</summary>
+/// <summary>What the real actor build gives an Instant Action actor to fly. The original seats every
+/// actor's net at its spawn placement and never reseats it on activation. A wave parked at the origin
+/// keeps the walk seated there. Three of a wave go for the player, and the rest fall back on the
+/// ranking and that walk (docs/org/aiPilot.md).</summary>
 internal static class InstantActionNetSeatSuites
 {
     private const string Chapter = "C1";
@@ -151,6 +152,98 @@ internal static class InstantActionNetSeatSuites
             {
                 fc.Free();
             }
+            textures.Dispose();
+        }
+    }
+
+    [Suite("instant-action-wave-target-limit",
+        "a wave of six from the actor build over C1/IA1's own data, flown for 20 s against one player and two wingmen, settles at three "
+        + "on the player and never more, every other member on a wingman; each of the three shot down has its place taken on the "
+        + "next step while a member is left to take it; with both wingmen down as well, a member without a target flies the chapter's net")]
+    internal static void InstantActionWaveTargetLimit(TestContext ctx)
+    {
+        const float Dt = 1f / 60f;
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        TextureSet texturesPath = ctx.ChapterTextures(Chapter);
+        ctx.RequireData(texturesPath, $"{Chapter} textures");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
+        ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
+
+        var textures = new TextureArchive(texturesPath);
+        ProjectilePool? pool = null;
+        var built = new List<FlightController>();
+        try
+        {
+            var live = new ProjectilePool(textures, null, null);
+            pool = live;
+            ctx.Host.AddChild(live);
+            var roster = CampaignRosterSuites.Spawner(ctx, ctx.Planes, textures, live);
+            var shipped = InstantAction.Load(missionZrdr);
+            var six = shipped.Waves.Select((w, i) => w with { NumEnemies = i == 0 ? 6 : 0 }).ToList();
+            var squad = Build(roster, built, ctx, missionZrdr, InstantAction.BuildFromWizard(shipped,
+                "dogfight_squadron", shipped.PlayerPlane, numWingmen: 2, shipped.WingmanPlane, six, shipped.Lives));
+
+            // The player hangs where the wave comes in, so every member is in reach of it throughout.
+            var player = built[0];
+            player.IsHumanPiloted = true;
+            player.Pilot = null;
+            player.NoDamage = true;
+            player.Held = true;
+            var at = squad.Enemies[0].WorldPosition + (squad.Enemies[0].NoseDirection * 1500f);
+            player.PlaceHeld(at, at + Vector3.Forward);
+
+            List<FlightController> Flying() => squad.Enemies.Where(e => e.InPlay).ToList();
+            int OnPlayer() => Flying().Count(e => ReferenceEquals(e.Pilot!.Gunner!.Target, player));
+            string Held() => string.Join(", ", Flying().Select(e => TargetPool.TargetLabel(e.Pilot!.Gunner!.Target)));
+            int worst = 0;
+            void Step(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    foreach (var rig in built)
+                    {
+                        rig.SimStep(Dt);
+                    }
+
+                    live.SimStep(Dt);
+                    worst = Math.Max(worst, OnPlayer());
+                }
+            }
+
+            Step(1200);
+            ctx.Check(Flying().Count == 6 && OnPlayer() == 3 && worst == 3,
+                $"three of the wave's {Flying().Count} hold the player after 20 s, never more than {worst}: {Held()}");
+            ctx.Check(Flying().All(e => e.Pilot!.Gunner!.Target is FlightController { InPlay: true, Team: AimAssist.PlayerTeam }),
+                $"the others hold a wingman: {Held()}");
+
+            for (int left = 5; left >= 3; left--)
+            {
+                Flying().First(e => ReferenceEquals(e.Pilot!.Gunner!.Target, player)).DebugForceCrash(player.PlayerIndex);
+                Step(1);
+                ctx.Check(Flying().Count == left && OnPlayer() == 3, $"a holder down, another of the {left} left takes its place: {Held()}");
+                if (left == 5)
+                {
+                    foreach (var wingman in squad.Wingmen)
+                    {
+                        wingman.DebugForceCrash(null);
+                    }
+
+                    Step(60);
+                    var idle = Flying().Where(e => e.Pilot!.Gunner!.Target == null).ToList();
+                    ctx.Check(idle.Count == 2 && idle.All(e => e.Pilot!.SteeringPatrol) && OnPlayer() == 3,
+                        $"with the wingmen down the {idle.Count} without a place fly the net: {Held()}");
+                }
+            }
+        }
+        finally
+        {
+            pool?.Free();
+            foreach (var fc in built)
+            {
+                fc.Free();
+            }
+
             textures.Dispose();
         }
     }

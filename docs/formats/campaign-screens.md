@@ -318,10 +318,9 @@ wingman ids share one handler apiece, so only the slot differs). Row -1 returns 
   set, so a group holds one or two barrels. The row text is the calibre name plus the group's
   ammunition short name (langui `3360 + ammo`).
 - A rocket row `r` addresses **pylon cell `r`** of the record and is empty when the cell holds 11.
-  Cells 0 to 3 are one wing and 4 to 7 the other. CSVM departs here on purpose: its loadout
-  screens key the boxes by physical pylon number in fill order, so the
-  rows agree with the weapon gauge's belt lights, at the cost that a fill order crossing wings can
-  draw a starboard pylon in the port box.
+  Cells 0 to 3 are the left wing and 4 to 7 the right, and cell `r` is `pylon(r+1)`
+  ([saved-games.md](saved-games.md)), which is also the weapon gauge's belt light. CSVM's screens
+  key their rows the same way.
 
 **The calibre name is `IDS_GUNSHORTNAME` (langui `3320 + slot`), not the long name the hangar and
 the ammo screen use.** `Campaign Flight Check.png` settles it: the row reads `1)  .50-cal. Slug`,
@@ -541,8 +540,8 @@ parks the field's selection on row 0, initialises it like any other, and then de
 `uiData` 2037 writes the pick.
 
 **⚠ A field this screen deactivates is not drawn at all.** The row is hidden, not greyed and not
-left blank in its box. `Ammo Selector Hoplite.png` is the reference: a 1/1 record whose airframe's
-own fit is wider, and each ROCKETS box holds a single field at its top slot with the three slots
+left blank in its box. `Ammo Selector Hoplite.png` is the reference: the Hoplite's stock record is
+1/1, and each ROCKETS box holds a single field at its top slot with the three slots
 below it bare paper, no box, no arrow and no words. `Ammo Selector Balmoral.png` is the 4/4
 counterpart carrying all four. The empty gun group is the same act read through a second widget,
 since the script greys `ol_t_gunname<N>` to `0xff808080` *and* deactivates `ol_d_ammo<N>`: the

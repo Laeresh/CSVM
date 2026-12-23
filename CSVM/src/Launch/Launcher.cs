@@ -951,7 +951,9 @@ public partial class Launcher : Node3D
         _buildStamp.Messagebox = words => _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original && original.RaiseWarning(words);
         // Exported only, so an editor run, a worktree, the suites and agents never ask GitHub. A
         // --det capture of an export does not either, or the stamp would depend on the network.
-        if (_exported && !_spec.Det && Config.GetBool(ReleaseCheck.Key, ReleaseCheck.DefaultEnabled))
+        // RecompLauncher and Quiver install every release themselves and forbid an update check.
+        if (_exported && !_spec.Det && Config.GetBool(ReleaseCheck.Key, ReleaseCheck.DefaultEnabled)
+            && System.Environment.GetEnvironmentVariable("RECOMPLAUNCHER") != "1")
         {
             _buildStamp.Watch(ReleaseCheck.Start(BuildVersion.Current));
         }

@@ -15,8 +15,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class GeneratedFences
 {
-    // How far a fence stands inside its yard's side: past a track's paint where one runs, else just inside.
-    private const float TrackInset = 5f, Inset = 2.5f;
+    // How far a fence stands inside its yard's side: past a track's paint where one runs, or the town road's, else just inside.
+    private const float TrackInset = 5f, TownRoadInset = TrackInset + GeneratedWorld.TownRoadHalf - GeneratedWorld.TrackHalf, Inset = 2.5f;
 
     // The gate's half width round the lane, a span's length, and a post's and a pen post's height.
     private const float GateHalf = 8f, SpanMetres = 3f, PostHeight = 1.3f;
@@ -156,8 +156,9 @@ public static class GeneratedFences
             // The fence's corners, each side in from the yard's by its inset, round from the low corner.
             // A track runs along a side where one passes the middle of a quad's length of it.
             int quads = (int)MathF.Round(yard.Size.X / GeneratedWorld.MeshMetres);
-            float InsetOf(int sx, int sz) => Enumerable.Range(0, quads).Any(k => trackNear(frame * (yard.Position + (yard.Size * new Vector2(
-                sx > 0 ? 1f : sx < 0 ? 0f : (k + 0.5f) / quads, sz > 0 ? 1f : sz < 0 ? 0f : (k + 0.5f) / quads))), 1f)) ? TrackInset : Inset;
+            bool Tracked(int sx, int sz, float inside, float metres) => Enumerable.Range(0, quads).Any(k => trackNear(frame * (yard.Position + (yard.Size * new Vector2(
+                sx > 0 ? 1f : sx < 0 ? 0f : (k + 0.5f) / quads, sz > 0 ? 1f : sz < 0 ? 0f : (k + 0.5f) / quads)) - (new Vector2(sx, sz) * inside)), metres));
+            float InsetOf(int sx, int sz) => !Tracked(sx, sz, 0f, 1f) ? Inset : Tracked(sx, sz, TrackInset, TrackClear) ? TownRoadInset : TrackInset;
             float x0 = yard.Position.X + InsetOf(-1, 0), x1 = yard.End.X - InsetOf(1, 0), z0 = yard.Position.Y + InsetOf(0, -1), z1 = yard.End.Y - InsetOf(0, 1);
             var corners = new[] { new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1) };
             var sides = new[] { new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) };

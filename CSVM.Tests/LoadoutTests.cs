@@ -136,59 +136,54 @@ public class LoadoutTests
 
     [Theory]
     [InlineData(1, 1, 0)]   // pylon 1
-    [InlineData(2, 2, 0)]   // pylons 1 and 5, both port
-    [InlineData(3, 2, 1)]   // 1, 5 | 2
-    [InlineData(4, 2, 2)]   // 1, 5 | 2, 6
-    [InlineData(5, 3, 2)]   // 1, 3, 5 | 2, 6
-    [InlineData(6, 4, 2)]   // 1, 3, 5, 7 | 2, 6
-    [InlineData(7, 4, 3)]   // 1, 3, 5, 7 | 2, 4, 6
+    [InlineData(2, 1, 1)]   // 1 | 5
+    [InlineData(3, 2, 1)]   // 1, 2 | 5
+    [InlineData(4, 2, 2)]   // 1, 2 | 5, 6
+    [InlineData(5, 3, 2)]   // 1, 2, 3 | 5, 6
+    [InlineData(6, 3, 3)]   // 1, 2, 3 | 5, 6, 7
+    [InlineData(7, 4, 3)]   // 1, 2, 3, 4 | 5, 6, 7
     [InlineData(8, 4, 4)]
-    public void WingCountsSplitAFitOddToPortAndEvenToStarboard(int count, int left, int right)
+    public void WingCountsSplitAFitAtTheRecordsFourthCell(int count, int left, int right)
     {
-        // The rig pairs pylons across the centreline, so a fit's per-wing counts come off the
-        // numbers it hangs, not off the fill order's halves, which would say 1/1 at count 2.
         var fit = new HardpointSpec { Count = count, Stock = Filled(count) };
         Assert.Equal((left, right), Loadout.WingCounts(fit));
     }
 
     [Fact]
-    public void EveryWingCellNamesAPylonTheFitHangs()
+    public void ACellNamesThePylonOneAboveIt_WhereTheFitHangsIt()
     {
-        // The counts and the cell join are one walk: every cell inside a wing's count resolves to
-        // a pylon on that wing, and the first cell past the count resolves to none.
-        for (int count = 1; count <= Loadout.PylonFillOrder.Length; count++)
+        for (int count = 0; count <= Loadout.PylonFillOrder.Length; count++)
         {
             var fit = new HardpointSpec { Count = count, Stock = Filled(count) };
-            var (left, right) = Loadout.WingCounts(fit);
-            for (int cell = 0; cell < left; cell++)
+            for (int cell = -1; cell <= LoadoutChoice.OrdnanceCells; cell++)
             {
-                Assert.Contains(Loadout.PylonForCell(cell, fit), Loadout.LeftWingPylons);
+                int pylon = Loadout.PylonFillOrder.Take(count).Contains(cell + 1) ? cell + 1 : 0;
+                Assert.Equal(pylon, Loadout.PylonForCell(cell, fit));
             }
-            for (int cell = 0; cell < right; cell++)
-            {
-                Assert.Contains(Loadout.PylonForCell(4 + cell, fit), Loadout.RightWingPylons);
-            }
-            if (left < Loadout.LeftWingPylons.Length)
-            {
-                Assert.Equal(0, Loadout.PylonForCell(left, fit));
-            }
-            Assert.Equal(0, Loadout.PylonForCell(4 + right, fit));
         }
     }
 
-    [Fact]
-    public void TheHopliteHangsBothPylonsToPortAndTheFirebrandFourToTwo()
+    // The original's eleven stock records (docs/org/hangar.md): the two hardpoint counts, and the
+    // pylons the live cells name, which are the ones the stock fit flies.
+    [Theory]
+    [InlineData("pautogyro", 1, 1, new[] { 1, 5 })]
+    [InlineData("pavenger", 2, 1, new[] { 1, 2, 5 })]
+    [InlineData("pbalmoral", 4, 4, new[] { 1, 2, 3, 4, 5, 6, 7, 8 })]
+    [InlineData("pbloodhawk", 2, 1, new[] { 1, 2, 5 })]
+    [InlineData("pbrigand", 2, 2, new[] { 1, 2, 5, 6 })]
+    [InlineData("pdevastator", 2, 2, new[] { 1, 2, 5, 6 })]
+    [InlineData("pfirebrand", 3, 3, new[] { 1, 2, 3, 5, 6, 7 })]
+    [InlineData("pfury", 2, 1, new[] { 1, 2, 5 })]
+    [InlineData("pkestrel", 3, 2, new[] { 1, 2, 3, 5, 6 })]
+    [InlineData("ppeacemaker", 2, 1, new[] { 1, 2, 5 })]
+    [InlineData("pwarhawk", 4, 4, new[] { 1, 2, 3, 4, 5, 6, 7, 8 })]
+    public void EveryStockFitCountsAndHangsWhatTheOriginalsRecordDoes(string def, int left, int right, int[] pylons)
     {
-        // The two airframes whose stock count the fill-order halves are likeliest to split wrongly.
-        // The totals, and so the prices, are the authored counts either way.
-        var loadouts = Load();
-        var hoplite = loadouts.For("pautogyro")!.Hardpoints;
-        var firebrand = loadouts.For("pfirebrand")!.Hardpoints;
+        var fit = Load().For(def)!.Hardpoints!;
 
-        Assert.Equal((2, 0), Loadout.WingCounts(hoplite));
-        Assert.Equal((4, 2), Loadout.WingCounts(firebrand));
-        Assert.Equal(hoplite!.Count, 2 + 0);
-        Assert.Equal(firebrand!.Count, 4 + 2);
+        Assert.Equal((left, right), Loadout.WingCounts(fit));
+        Assert.Equal(pylons, Enumerable.Range(1, LoadoutChoice.MaxPylon).Where(p => Loadout.Hangs(fit, p)));
+        Assert.Equal(pylons, Enumerable.Range(0, LoadoutChoice.OrdnanceCells).Select(c => Loadout.PylonForCell(c, fit)).Where(p => p != 0));
     }
 
     [Fact]
@@ -199,8 +194,8 @@ public class LoadoutTests
             var (left, right) = Loadout.WingCounts(loadout.Hardpoints);
             Assert.True(left + right == loadout.Hardpoints!.Count,
                 $"{def}: {left}+{right} against {loadout.Hardpoints.Count} authored pylons");
-            Assert.InRange(left, 0, Loadout.LeftWingPylons.Length);
-            Assert.InRange(right, 0, Loadout.RightWingPylons.Length);
+            Assert.InRange(left, 0, 4);
+            Assert.InRange(right, 0, 4);
         }
     }
 

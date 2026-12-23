@@ -383,9 +383,10 @@ A sortie flown from the menu moors the save's class in the Pandora's place, at t
 seat, on its route and in the save's livery, under the node `gang_<class>`. The launch hangs
 the captain on the class's deployed trapeze for two seconds with no film and drops it. Once the
 objectives are met, the trapeze stands out for the hookup and takes a gang plane on its approach, which
-ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay; a class
-with none, as Echo, flies them from the flight's start. The `--career-seed=` launches name no class and moor
-the Pandora, whose launch and hookup films play as below.
+ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay, one after
+another ([Launch and recovery](#the-zeppelin)). Every class the gang can own has a bay. A class with none, as
+Hercules, which only `--career-own-zep=` moors, flies its wingmen from the flight's start. The `--career-seed=`
+launches name no class and moor the Pandora, whose launch and hookup films play as below.
 
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
@@ -401,7 +402,8 @@ and the flight launches from it. Two raider waves, bought as a contract's opposi
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
 here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
 does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
-guns the hull's turrets and engines. On a client defence or an escort a raider with a torpedo
+guns the hull's turrets and engines. Three raiders at most go for one gas bag, turret or plane, so a
+larger wave spreads over the hull. On a client defence or an escort a raider with a torpedo
 ready presses its run on a gas bag past any plane on its tail, so drawing the raiders off does not keep
 the client's hull safe; left alone, a threat 3 raid brings C3's escorted `cargozep1` down in about two
 minutes. Every
@@ -432,7 +434,14 @@ trip's port of departure, days and fuel (`heldFrom`, `heldDays`, `heldFuel`).
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
 relaunch](#shot-down-the-relaunch)) and recovers onto the hook. The launch plays as a mission's
 opening film does, letterboxed on its own camera with the plane hanging by its hook, and any key
-skips it, dropping the plane at once; nothing fires until the drop. Once the objectives are met the
+skips it, dropping the plane at once; nothing fires until the drop. The wingmen drop from the cargo bay
+one after another: the first at the start, each later one at least 4 s after the last, the period of five
+of the original's nine campaign hulls
+([enemy-generators.md](formats/mission-entities/enemy-generators.md#the-generator-cycle)). Until its drop
+a wingman is out of play, not drawn and not targeted. A drop also waits while a plane hangs on the
+trapeze or a person's plane flies within 150 m of the bay. That hold is a remake-only rule: a class hull's
+captain passes under the hangar bay after leaving the trapeze, and the Pandora lets its captain go
+straight below the bay. At 125 m/s a plane covers the 150 m while a wingman falls 50 m. Once the objectives are met the
 way home marks the docking hook, and the auto-land key docks from inside its sphere. A
 pause-menu Restart, even during a crash, puts the sortie back as it was launched. A job far from the mooring starts
 in the air at the area's edge, with no zeppelin and so no relaunch; moving the zeppelin closer
@@ -624,7 +633,7 @@ offer expires.
 
 | Job | Sortie | Built on |
 |---|---|---|
-| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C3's `cargozep1`, and on every other world a Cargo class ([Hulls in job slots](#hulls-in-job-slots)) on the route of the hull that world offers: C2's `cargozep2`, C5's `cargozep3`, else `multiplayer1zep` (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours. The cargo zeppelin has eight engines that can die, four turrets and five gas bags, of which three must survive; Chicago has sixteen engines, no turret and four gas bags; Liberty twelve engines, no turret and three gas bags, of which two must survive. Then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
+| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C3's `cargozep1`, and on every other world a Cargo class ([Hulls in job slots](#hulls-in-job-slots)) on the route of the hull that world offers: C2's `cargozep2`, C5's `cargozep3`, else `multiplayer1zep` (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours. The cargo zeppelin has eight engines that can die, four turrets and five gas bags, of which three must survive; Chicago has sixteen engines, no turret and four gas bags; Liberty twelve engines, eighteen turrets and three gas bags, of which two must survive. Then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
 | **Zeppelin assault** | Bring down a warship on Instant Action's `multiplayer1zep` record, which every world's `IA1` authors with three cannons a side: that hull itself or a warship class ([Hulls in job slots](#hulls-in-job-slots)), flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its gun ports open once a gang plane is within its `cannon_fire_range` (3,000 m): the broadside runs out, so its cannons can be shot, and holds its fire, since a broadside fires at zeppelins alone. Its turrets are awake from the start. The hull is marked as Instant Action labels it ("Enemy Zeppelin", "Disable Engines"). Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded at its crane hook, or at its cargo bay where it has none, once it strikes its colours (every engine dead, any gun, or its escort down with half its engines; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a client's zeppelin alive as it flies its record's route on the player's team, against the client defence's two raider waves on torpedoes. The hull is picked as the client defence's is, flying its record's route. Won when the hull is still flying 4 minutes in, or once every raider of both waves is down; lost unpaid when it falls at half its gas bags down, rounded up, or the captain is down with no relaunch. Pays the fee band times 1.3. No train: C1's and C4's trains run on an authored track animation the career does not drive | the client defence's raid and hull rule, the hull flying its own net |
@@ -899,8 +908,9 @@ brig's level's cap; the rest are released at the debrief. Any port pays a captiv
 per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
 
 Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
-own plane. Until it strikes, the prize is marked for the captain as the campaign labels it ("Enemy
-Zeppelin" or "Cargo Zeppelin", "Disable Engines"). A prize whose engines are all dead, or whose
+own plane. Until it strikes, the prize is marked for the captain with "Disable Engines" under its
+class's name, or under the campaign's "Enemy Zeppelin" or "Cargo Zeppelin" on a cargo hull and a
+world's own zeppelin. A prize whose engines are all dead, or whose
 escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
 route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
 An engine the hull's record gives no damage pool (every one of C2's `cargozep2` and C5's
@@ -932,8 +942,10 @@ the plane's hook out (the plane hauled in on the hook, then let go along its nos
 retracted), and the boarding counts once the crane lets go. A sortie that ends during the
 film still counts it. A transport or a client's hull from a mission other than the world's Instant
 Action one is posed by that mission's quiet-stage resets on every machine, a co-op guest's too. A
-record its data deactivates (C3's cargozep1) is woken on every machine at the same point, while
-the host alone arms it with its turrets, an assault's broadside and the job's fate, and decides its damage.
+record its data deactivates (C3's cargozep1) is woken on every machine at the same point, and
+every machine wakes its hulls' turrets, the gang's own in a base defence at its gunner's scatter and
+its gun deck's rate. The host alone engages an assault's broadside and decides the job's fate, every
+hull's damage and what a turret's round costs a plane.
 Any part that mission's definitions only switch on in place of a healthy twin starts hidden, so
 it shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
@@ -1479,8 +1491,8 @@ phase builds on it.
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
 The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
 is measured against the frame budget: the `career-worst-case` suite flies the heaviest sortie the
-generator makes (the captain, three AI wingmen and a threat 5 strike) for ten seconds as a smoke
-check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
+generator makes (the captain, three AI wingmen and a threat 5 strike) for twelve seconds past the launch
+film as a smoke check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
 places no enemy zeppelin.
 
 ## Decisions

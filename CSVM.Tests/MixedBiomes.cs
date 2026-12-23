@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 internal static class MixedBiomes
 {
     /// <summary>The Plains with stone farmsteads along the rail and section lines, corn and hay, and a forest in patches.</summary>
-    internal static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", PlainsMix(), 7));
+    internal static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", PlainsMix(), 12));
 
     /// <summary>The desert with everything that shares its ground: coal towns, lumber camps, hideouts and the Plains' survey
     /// grid. Its forest closes wherever it may stand, so each clearing is the work of its own rule.</summary>
@@ -56,6 +56,19 @@ internal static class MixedBiomes
             Farms = a.Farms with { Lines = new[] { "section_lines" }, Reach = 400f, Fences = true },
             Camps = IslandCamps with { CampSearch = string.Empty, CampKits = new Dictionary<string, double>(), CampsMin = 0, CampsMax = 0 },
             Roads = a.Roads,
+        }).ToJson());
+    }
+
+    // The desert with the Plains' survey grid, breaks, river and rail. Its hills leave few level sites, so towns stand on steeper ones.
+    internal static BiomeProfile RiverMix()
+    {
+        var (w, p) = (BiomeProfile.Named("plains")!, BiomeProfile.Named("desert")!);
+        return BiomeProfile.Parse((Surveyed(p) with
+        {
+            Breaks = w.Breaks with { SeedShare = 1 },
+            Lines = w.Lines,
+            Roads = w.Roads,
+            Settlements = w.Settlements with { TownsMin = 5, TownsMax = 6, TownSlope = 0.1f },
         }).ToJson());
     }
 

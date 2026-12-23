@@ -26,19 +26,15 @@ public sealed partial class TurretEmplacementRuntime : Node
     private readonly WeaponDefs _weapons;
     private readonly Func<string, Node3D?, IReadOnlyList<Node3D>> _findNodes;
     private readonly ProjectilePool _pool;
-    private readonly Node3D? _worldRoot;
     private readonly GunVoiceHome? _voices;
 
-    /// <param name="worldRoot">The built world's root, so each emplacement knows which top-level
-    /// world object it stands on. Omitted, an emplacement treats only its own site subtree as its
-    /// platform, and a gun on a modelled hull is blocked by that hull.</param>
     /// <param name="voices">Where a gun's firing voice hangs; omitted, every gun is silent.</param>
     public TurretEmplacementRuntime(TurretDefs defs, WeaponDefs weapons,
         Func<string, Node3D?, IReadOnlyList<Node3D>> findNodes, ProjectilePool pool,
-        Node3D? worldRoot = null, GunVoiceHome? voices = null)
+        GunVoiceHome? voices = null)
     {
-        (_defs, _weapons, _findNodes, _pool, _worldRoot, _voices) = (defs, weapons, findNodes, pool, worldRoot, voices);
-        _turrets = new List<TurretController>(TurretController.BuildEmplacements(defs, weapons, findNodes, pool, worldRoot, voices));
+        (_defs, _weapons, _findNodes, _pool, _voices) = (defs, weapons, findNodes, pool, voices);
+        _turrets = new List<TurretController>(TurretController.BuildEmplacements(defs, weapons, findNodes, pool, voices));
         pool.RegisterWorldTurrets(_turrets);
         Name = "turret_emplacements";
     }
@@ -87,7 +83,7 @@ public sealed partial class TurretEmplacementRuntime : Node
     /// shipped <c>ACTIVATED</c>, dormant for every AA gun, like the world's own.</summary>
     public IReadOnlyList<TurretController> Adopt(Node3D root)
     {
-        var added = TurretController.BuildEmplacements(_defs, _weapons, _findNodes, _pool, _worldRoot, _voices, root);
+        var added = TurretController.BuildEmplacements(_defs, _weapons, _findNodes, _pool, _voices, root);
         _turrets.AddRange(added);
         _pool.RegisterWorldTurrets(added);
         string guns = string.Concat(added.Select(t => Log.Format(

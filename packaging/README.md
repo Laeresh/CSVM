@@ -190,6 +190,9 @@ and custom planes are kept outside it, in:
 (paste that into Explorer's address bar). Deleting those two folders removes everything
 CSVM has written; your Crimson Skies install is never modified.
 
+Installed through RecompLauncher or Quiver, CSVM keeps these files in the `recompdata` folder
+inside its install folder instead, which the launcher backs up and keeps through updates.
+
 To keep all of it inside this folder instead, for example on a USB stick, create an empty
 file named `portable.txt` next to `CSVM.exe`. CSVM then writes everything to a `userdata`
 folder here. Starting `CSVM.exe -- --portable` does the same for one launch. Files already

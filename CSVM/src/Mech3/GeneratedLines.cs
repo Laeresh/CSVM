@@ -9,8 +9,8 @@ namespace CSVM.Mech3;
 /// A generated world's lines (<see cref="BiomeProfile.LineTune"/>): world-space polylines with a kind. Each point carries a
 /// width, a water height and a valley floor width, which placers, lanes and missions read back. On a ridge-and-valley world
 /// the river follows valleys regraded to drain its way and turns through water gaps it cuts (<see cref="ParallelRidges.Cut"/>),
-/// fed by creeks. The grid carves each line's bed and draws its bed ribbon over the ground. Lines fold at the border as the ridge field does, on hash layers 800 and up
-/// and noise channel 80. Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedLines.cs.
+/// fed by creeks. On a world with breaks it runs down their floor. The grid carves each line's bed and draws its bed
+/// ribbon over the ground. Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedLines.cs.
 /// </summary>
 public sealed class GeneratedLines
 {
@@ -293,25 +293,30 @@ public sealed class GeneratedLines
 
     /// <summary>Plans the lines of <paramref name="grid"/>, kept off the <paramref name="held"/> boxes. Over its
     /// <paramref name="ridges"/> it plans the river and cuts its gaps. That runs before the heights solve, so the gaps and
-    /// the regrade (<see cref="Fall"/>) show in the ground. A profile whose rail crosses open country (<c>rail_route</c>)
-    /// plans no water, and lays only a rail once the heights are solved. Null where the seed lays none.</summary>
+    /// the regrade (<see cref="Fall"/>) show in the ground. On a profile whose river takes the breaks (<c>river_source</c>)
+    /// it runs down their floor. A rail across open country (<c>rail_route</c>) needs no river. Null where the seed lays neither.</summary>
     internal static GeneratedLines? Plan(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
         if (grid.Hash(grid.Seed, 0, 800) >= tune.SeedShare)
         {
             return null;
         }
-        if (tune.RailRoute == BiomeProfile.LineTune.OpenRoute)
-        {
-            // The rail's own roll, so a world that lays none keeps its ground exactly.
-            return tune.RailShare > 0d && grid.Hash(grid.Seed, 0, 850) < tune.RailShare ? new GeneratedLines(grid, ridges, tune, held) : null;
-        }
-        if (ridges == null)
+        bool open = tune.RailRoute == BiomeProfile.LineTune.OpenRoute;
+        bool breaks = tune.RiverSource == BiomeProfile.LineTune.BreaksRiver && grid.BreaksDepth > 0f, valleys = !open && ridges != null;
+        // The open rail's own roll, so a world that lays no line keeps its ground exactly.
+        if (!breaks && !valleys && !(open && GeneratedRail.Rolled(grid, tune)))
         {
             return null;
         }
         var lines = new GeneratedLines(grid, ridges, tune, held);
-        lines.PlanRiver();
+        if (breaks)
+        {
+            lines.PlanBreaksRiver();
+        }
+        else if (valleys)
+        {
+            lines.PlanRiver();
+        }
         return lines;
     }
 
@@ -425,15 +430,10 @@ public sealed class GeneratedLines
 
     /// <summary>Lays each planned line's water from the solved heights <paramref name="h"/> and carves its bed into them,
     /// the river first, then the creeks over the carved river. Each metre taken out is added to <paramref name="carved"/>.
-    /// An open route lays no water and only grades its rail (<see cref="GeneratedRail.LayOpen"/>), so it may get a null <paramref name="carved"/>.</summary>
+    /// A world with no course planned only grades its open rail (<see cref="GeneratedRail.LayOpen"/>), so it may get a null <paramref name="carved"/>.</summary>
     internal void Carve(float[] h, float[] carved)
     {
-        if (_t.RailRoute == BiomeProfile.LineTune.OpenRoute)
-        {
-            Rail = GeneratedRail.LayOpen(_grid, this, _t, h);
-            return;
-        }
-        foreach (var kind in new[] { LineKind.River, LineKind.Creek })
+        foreach (var kind in new[] { LineKind.River, LineKind.Creek }.Where(k => _courses.Exists(c => c.Kind == k)))
         {
             int first = _lines.Count;
             foreach (var course in _courses.Where(c => c.Kind == kind))
@@ -463,7 +463,7 @@ public sealed class GeneratedLines
             _gaps.Add(new WaterGap(river.Id, gap.Ridge, river.Points[at].Along, gap.Crossing, gap.Drop, gap.Cut, gap.Bench));
         }
         // The rail is graded last, over the carved beds, so its earthwork can keep off their water.
-        Rail = GeneratedRail.Lay(_grid, this, Ridges, _t, _held, h);
+        Rail = _t.RailRoute == BiomeProfile.LineTune.OpenRoute ? GeneratedRail.LayOpen(_grid, this, _t, h) : GeneratedRail.Lay(_grid, this, Ridges, _t, _held, h);
     }
 
     /// <summary>Whether the ground at a world point is a water gap's wall, which the grid draws as rock where it is steep.</summary>
@@ -488,8 +488,11 @@ public sealed class GeneratedLines
 
     /// <summary>Adds the bed ribbon over one 64 m ground quad to <paramref name="mesh"/> at priority 1. The water's width draws
     /// in <paramref name="bed"/>, fading out over the bank in <paramref name="bank"/>. Corners and normals are the
-    /// quad's in BuildChunk's order. Its parts split low corner to high as the quad does, so the ribbon lies on the ground.</summary>
-    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank)
+    /// quad's in BuildChunk's order. Its parts split low corner to high as the quad does, so the ribbon lies on the ground.
+    /// A track that fords the river draws on the bed: the bed is cut where each of <paramref name="fords"/> is 0, and
+    /// <paramref name="ford"/> paints each piece.</summary>
+    internal void AddBed(GameZMesh mesh, Vector3[] corners, Vector3[] normals, Func<Vector3, Vector3, Color> colour, int bed, int bank,
+        IReadOnlyList<Func<Vector3, float>> fords, Action<GameZPolygon> ford)
     {
         var low = corners[0];
         float size = corners[2].X - low.X, part = size / Parts;
@@ -528,7 +531,17 @@ public sealed class GeneratedLines
                 {
                     var v = tri.Select(c => Point(c.Item1, c.Item2)).Select(p => (P: p, S: Signed(line, p.X, p.Z))).ToList();
                     // The bank sheet is the bed texture's top quarter, so the bed picks up at the sheet's last row and the join shows no break.
-                    Emit(mesh, Clip(Clip(v, s => s + hw), s => hw - s), bed, colour, Normal, c => new Vector2(BankU(line, c.P, fade), (1f + ((hw - MathF.Abs(c.S)) / fade)) / EdgeAspect));
+                    Vector2 Bed((Vector3 P, float S) c) => new(BankU(line, c.P, fade), (1f + ((hw - MathF.Abs(c.S)) / fade)) / EdgeAspect);
+                    var across = Clip(Clip(v, s => s + hw), s => hw - s);
+                    // The picture mirrors at the middle, which bars leave dry: a piece over it would smear, so it is cut there.
+                    var pieces = _t.BraidShare > 0f ? new[] { Clip(across, s => s), Clip(across, s => -s) } : new[] { across };
+                    foreach (var cut in fords)
+                        pieces = pieces.SelectMany(p => new[] { Clip(p, c => cut(c.P)), Clip(p, c => -cut(c.P)) }).ToArray();
+                    foreach (var piece in pieces)
+                    {
+                        if (Emit(mesh, piece, bed, colour, Normal, Bed) is { } laid)
+                            ford(laid);
+                    }
                     if (steep)
                         continue;
                     Emit(mesh, Clip(Clip(v, s => s + hw + fade), s => -s - hw), bank, colour, Normal, c => new Vector2(BankU(line, c.P, fade), 1f + ((c.S + hw) / fade)));
@@ -560,6 +573,10 @@ public sealed class GeneratedLines
         }
         return keep;
     }
+
+    /// <summary>The weight of the wash an open rail bridges at a world point. It is 1 within <paramref name="margin"/>
+    /// metres of a line's water, else the grid's dry one (<see cref="GeneratedWorld.Grid.Bed"/>).</summary>
+    internal float Wash(Vector2 p, float margin) => NearestEdge(p.X, p.Y, false) is { } n && n.Past < margin ? 1f : _grid.Bed(p.X, p.Y);
 
     /// <summary><see cref="OnBed"/>, or within <paramref name="margin"/> metres of a line's water, from one look through the index.
     /// A 32 m square whose clearance passes the margin and every fade skips the look.</summary>
@@ -614,12 +631,12 @@ public sealed class GeneratedLines
         return lo + ((hi - lo) * fv);
     }
 
-    // One polygon at priority 1 over a clipped piece, each corner a vertex of its own.
-    private static void Emit(GameZMesh mesh, List<(Vector3 P, float S)> piece, int material, Func<Vector3, Vector3, Color> colour, Func<Vector3, Vector3> normal, Func<(Vector3 P, float S), Vector2> uv)
+    // One polygon at priority 1 over a clipped piece, each corner a vertex of its own. Null where nothing is left to draw.
+    private static GameZPolygon? Emit(GameZMesh mesh, List<(Vector3 P, float S)> piece, int material, Func<Vector3, Vector3, Color> colour, Func<Vector3, Vector3> normal, Func<(Vector3 P, float S), Vector2> uv)
     {
         if (piece.Count < 3 || material < 0)
         {
-            return;
+            return null;
         }
         var poly = new GameZPolygon
         {
@@ -640,16 +657,19 @@ public sealed class GeneratedLines
             poly.VertexColors.Add(colour(p, n));
         }
         mesh.Polygons.Add(poly);
+        return poly;
     }
 
     // The part of a convex piece where `keep` of its value is 0 or above, cut along each edge crossing 0.
-    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<float, float> keep)
+    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<float, float> keep) => Clip(piece, c => keep(c.S));
+
+    private static List<(Vector3 P, float S)> Clip(List<(Vector3 P, float S)> piece, Func<(Vector3 P, float S), float> keep)
     {
         var kept = new List<(Vector3, float)>(piece.Count + 1);
         for (int k = 0; k < piece.Count; k++)
         {
             var (p, q) = (piece[k], piece[(k + 1) % piece.Count]);
-            float vp = keep(p.S), vq = keep(q.S);
+            float vp = keep(p), vq = keep(q);
             if (vp >= 0f)
             {
                 kept.Add(p);
@@ -1119,6 +1139,44 @@ public sealed class GeneratedLines
         var floors = points.Select((p, k) => gapAt[k] ? _t.GapFloor : FloorWidth(p)).ToList();
         _courses.Add(new Course(LineKind.River, points, widths, floors, gapAt, -1));
         PlanCreeks(seq, starts, ends, inside, points);
+    }
+
+    // The river's course down the breaks, mirror to mirror: control points on alternate sides of their floor, each with a
+    // width, joined by Bezier curves. Its ends lie on the middle and run along it, so it meets its image at each mirror.
+    private void PlanBreaksRiver()
+    {
+        var middle = _grid.BreaksMiddle(Step).Select(m => m.At).ToList();
+        float floor = 2f * _grid.Profile.Breaks.FloorMetres, most = Math.Min(_t.MeanderMost, _t.Meander * 0.5f * floor);
+        int last = middle.Count - 1, bends = Math.Max(1, (int)(2f * last * Step / _t.MeanderMetres));
+        int first = H(0, 802) < 0.5f ? 0 : 1;
+        var knots = Enumerable.Range(0, bends + 1).Select(i =>
+        {
+            bool end = i == 0 || i == bends;
+            int k = end ? i * last / bends : (int)((i + (0.5f * (H(i, 803) - 0.5f))) * last / bends);
+            float off = end ? 0f : most * Mathf.Lerp(0.35f, 1f, H(i, 804)) * ((i + first) % 2 == 0 ? 1f : -1f);
+            float width = Mathf.Lerp(_t.WidthMin, _t.WidthMax, (float)i / bends) * (1f + (_t.WidthSwing * ((2f * H(i, 805)) - 1f)));
+            return (At: middle[k] + (Direction(middle, k).Orthogonal() * off), Width: width, Middle: k);
+        }).ToList();
+        var ats = knots.Select(q => q.At).ToList();
+        Vector2 Tangent(int i) => i == 0 || i == bends ? Direction(middle, knots[i].Middle) : Direction(ats, i);
+
+        var points = new List<Vector2> { ats[0] };
+        var widths = new List<float> { knots[0].Width };
+        for (int i = 0; i < bends; i++)
+        {
+            var (a, b) = (knots[i], knots[i + 1]);
+            // Handles longer than a third of the chord round a bend out, as a slow river's are.
+            float chord = a.At.DistanceTo(b.At), handle = 0.4f * chord;
+            int steps = Math.Max(1, (int)(chord / (0.5f * Step)));
+            for (int m = 1; m <= steps; m++)
+            {
+                float f = (float)m / steps;
+                points.Add(a.At.BezierInterpolate(a.At + (handle * Tangent(i)), b.At - (handle * Tangent(i + 1)), b.At, f));
+                widths.Add(Mathf.Lerp(a.Width, b.Width, Mathf.SmoothStep(0f, 1f, f)));
+            }
+        }
+        var (even, from) = Even(points);
+        _courses.Add(new Course(LineKind.River, even, from.Select(k => widths[k]).ToList(), even.Select(_ => floor).ToList(), even.Select(_ => false).ToList(), -1));
     }
 
     // A course of `gaps` gaps over the valleys' inner runs, from valley `first` up or down the valleys, flowing `dir` first.

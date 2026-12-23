@@ -25,6 +25,8 @@ bottom rather than hidden.
 | `FUN_0047c210` | Assembles a spawn's scheme record from the override record and the def |
 | `FUN_0057a090` | The def's by-name property lookup, called once per key |
 | `FUN_00414f40` | Copies the finished scheme into a dispatched message (`FUN_004084a0(8, …)`) |
+| `FUN_004650d0` | Puts a registered scheme on one node's subtree, on textures made for that scheme |
+| `FUN_004735b0` | The per-mission initialiser; paints CM19's two launch-hook props |
 | `FUN_00401910` | Loads one `.BM`, applies its three tint masks and overlay, and expands the result |
 | `FUN_00401e80` | The type-8 message handler; builds each skin's `.BM` path and calls the loader (`0x00401f1a`) |
 | `0x0071db08` | The global default scheme, 17 dwords, copied wholesale on one branch |
@@ -99,6 +101,23 @@ two paths above runs, or whether any scheme is sent at all. Nothing in it reads 
    (the switch after `0x0047dc6c`, `blckswan` among the Fury's at `0x0047dd65`), and a mismatch
    only prints `Warning: invalid combination of airframe and pattern` (`0x0047de1f`); the scheme
    is still sent.
+
+## The two props a mission paints
+
+`FUN_004735b0` paints two scenery nodes, in one mission. The block at `0x00475678` compares the
+chapter with `c4` and then the mission with `m04`, and either mismatch jumps past it to
+`0x0047577f`. It builds one scheme record: the `blackhat` pattern (`0x004756bd`), decal 21 in the
+first slot (`0x004756cd`), decal 2 in the other two (`0x004756d5`, `0x004756d9`), and the colours
+(177,130,66), (119,74,43) and (66,39,15) (`0x004756dd` to `0x004756ed`). `anim2_brigand` takes it as
+airframe 4 (`0x0047570b`) and `anim2_autogyro` as airframe 0 (`0x00475754`), the two aeroplanes a
+launch hook shows before the roster aircraft replaces it
+([`enemy-generators.md`](../formats/mission-entities/enemy-generators.md)). `FUN_00414f40` registers
+the scheme under the node's name and `FUN_004650d0` puts it on that node. `bhatbrigand` and
+`bhatgyro`, the defs of the aircraft that take over, author the same seven values.
+
+`FUN_004650d0` has three callers: these two (`0x00475732`, `0x00475777`) and the vehicle spawn
+(`0x0047e035`). The hooks' two Warhawks, `anim_warhawk` and `anim2_warhawk`, are never painted. Their
+chapter skins already show the Black Hats' livery.
 
 ## Packing a colour
 
@@ -180,5 +199,7 @@ selected at runtime.
   skins on either team, as step 2 above does. A profile wingman flying a `w<plane>` twin, and every
   enemy, still follow the routing in `AiFlightAssembler.MilitiaScheme` rather than this page's
   team-blind rule.
+- CSVM reads the scheme of CM19's two hook props off `bhatbrigand` and `bhatgyro` rather than a
+  literal, and paints them as the world is built (`WorldSession.LaunchHookPaint`).
 - CSVM keeps colours as an RGB triple rather than one packed dword, so the packing formula is a
   decode of the original's storage, not a shape to reproduce.

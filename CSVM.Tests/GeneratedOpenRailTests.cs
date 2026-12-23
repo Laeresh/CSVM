@@ -156,9 +156,14 @@ public class GeneratedOpenRailTests
     [Fact]
     public void SitesKeepOffTheEarthwork() => AssertSites(Plains.Value);
 
-    /// <summary>A world that rolls no rail solves to the ground it had before the open route: no lines at all.</summary>
+    /// <summary>A world that rolls no rail lays none. With no breaks for a river either, it holds no lines at all, so its
+    /// ground is as solved.</summary>
     [Fact]
-    public void AnUnrailedWorldLaysNothing() => Assert.Null(Solve("plains", 6).Lines);
+    public void AnUnrailedWorldLaysNothing()
+    {
+        Assert.Null(Solve("plains", 6).Lines!.Rail);
+        Assert.Null(Solve("plains", 22).Lines);
+    }
 
     /// <summary>Each end reaches the grid's edge. Where it crosses the border block's middle the line meets it square. It runs
     /// level over 128 m either side and goes on as its own mirror image.</summary>

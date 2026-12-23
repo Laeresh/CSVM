@@ -138,21 +138,20 @@ public class CustomPlaneBuildTests : IDisposable
         Assert.False(built.Guns.Single(g => g.Slot == 2).Single);
     }
 
-    /// <summary>A wing's count hangs that wing's own pylons, outermost first. The halves
-    /// interleave across the centreline, so two per wing is 1 and 3 to port with 2 and 4 to
-    /// starboard, listed here in the array's fill order.</summary>
+    /// <summary>A wing's count fills that wing's first cells, and cell n is pylon n+1. Two per wing
+    /// is 1 and 2 with 5 and 6, listed here in the array's fill order.</summary>
     [Fact]
-    public void EachWingsCountHangsThatWingsOutermostPylons()
+    public void EachWingsCountHangsThatWingsFirstCells()
     {
         var def = Def();
         def.LeftHardpoints = 2;
         def.RightHardpoints = 2;
 
-        Assert.Equal(new[] { 1, 2, 3, 4 }, PylonsOf(def, "pbalmoral"));
+        Assert.Equal(new[] { 1, 5, 2, 6 }, PylonsOf(def, "pbalmoral"));
     }
 
-    /// <summary>An asymmetric build hangs what each wing asks for and nothing on the other: three
-    /// to port is 1, 3 and 5, all of them odd, with no starboard pylon at all.</summary>
+    /// <summary>An asymmetric build hangs what each wing asks for and nothing in the other's
+    /// cells.</summary>
     [Fact]
     public void TheTwoWingCountsAreIndependent()
     {
@@ -160,7 +159,7 @@ public class CustomPlaneBuildTests : IDisposable
         def.LeftHardpoints = 3;
         def.RightHardpoints = 0;
 
-        Assert.Equal(new[] { 1, 5, 3 }, PylonsOf(def, "pbalmoral"));
+        Assert.Equal(new[] { 1, 2, 3 }, PylonsOf(def, "pbalmoral"));
     }
 
     /// <summary>The record's counts alone open the pylons. The airframe's stock fit is the AI's
@@ -185,7 +184,7 @@ public class CustomPlaneBuildTests : IDisposable
         def.LeftHardpoints = 3;
         def.RightHardpoints = 3;
 
-        Assert.Equal(new[] { 1, 5, 2, 6, 3, 4 }, PylonsOf(def, "pdevastator"));
+        Assert.Equal(new[] { 1, 5, 2, 6, 3, 7 }, PylonsOf(def, "pdevastator"));
     }
 
     /// <summary>No hardpoints bought is no hardpoint block at all, not eight empty ones.</summary>
@@ -195,15 +194,26 @@ public class CustomPlaneBuildTests : IDisposable
         Assert.Null(Build(Def(), "pbalmoral").Hardpoints);
     }
 
-    /// <summary>Every hung pylon carries high explosive, what the hangar's commit writes inside a
-    /// wing's count. One a side is pylons 1 and 2, which sit at fill-order indices 0 and 2, so the
-    /// unchosen index between them keeps the sentinel rather than sliding pylon 2 down.</summary>
+    /// <summary>One hardpoint a side is pylons 1 and 5, where the original's commit writes cells 0
+    /// and 4.</summary>
     [Fact]
-    public void EveryHungPylonCarriesHighExplosive()
+    public void OneAWingHangsPylonsOneAndFive()
     {
         var def = Def();
         def.LeftHardpoints = 1;
         def.RightHardpoints = 1;
+
+        Assert.Equal(new[] { 1, 5 }, PylonsOf(def, "pbloodhawk"));
+    }
+
+    /// <summary>Every hung pylon carries high explosive, what the hangar's commit writes inside a
+    /// wing's count. Two to the left is pylons 1 and 2, at fill-order indices 0 and 2. The unchosen
+    /// index between them keeps the sentinel rather than sliding pylon 2 down.</summary>
+    [Fact]
+    public void EveryHungPylonCarriesHighExplosive()
+    {
+        var def = Def();
+        def.LeftHardpoints = 2;
 
         var hp = Build(def, "pwarhawk").Hardpoints!;
 
@@ -219,8 +229,7 @@ public class CustomPlaneBuildTests : IDisposable
         var def = Def();
         def.Guns[0] = new GunChoice(4, Twin: true);
         def.Guns[1] = new GunChoice(0, Twin: true);
-        def.LeftHardpoints = 1;
-        def.RightHardpoints = 1;
+        def.LeftHardpoints = 2;
         var choice = new LoadoutChoice();
         choice.SetGunAmmo(1, "ap");
         choice.SetGunAmmo(2, LoadoutChoice.None);
@@ -253,14 +262,13 @@ public class CustomPlaneBuildTests : IDisposable
         Assert.Equal(6, Loadout.PylonFillOrder[3]);
     }
 
-    /// <summary>A pick never reaches a pylon the build did not buy. One hardpoint a wing hangs 1
-    /// and 2, which sit either side of the empty entry pylon 5 holds open, and the Ammo Selection
-    /// screen offers a row for all three because the airframe's own fit is three wide. The empty
-    /// entry stays empty, so the aeroplane flies the two hardpoints it was priced for.</summary>
+    /// <summary>A pick never reaches a pylon the build did not buy. Two to the left hang 1 and 2,
+    /// which sit either side of the empty entry pylon 5 holds open. The empty entry stays empty, so
+    /// the aeroplane flies the two hardpoints it was priced for.</summary>
     [Fact]
     public void APickNeverReachesAnEmptyCellOfAHubBuiltPlane()
     {
-        var built = HubBuild("Blue Streak", left: 1, right: 1);
+        var built = HubBuild("Blue Streak", left: 2, right: 0);
         var choice = new LoadoutChoice();
         foreach (int pylon in new[] { 1, 5, 2 })
         {
@@ -435,6 +443,24 @@ public class CustomPlaneBuildTests : IDisposable
             CustomPlaneBuild.LoadStockWeapons(def, stock.ForModel(StockAirframes.Node(airframe)));
             int mask = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(s => def.Guns[s].Twin).Sum(s => 1 << s);
             Assert.True(decoded[airframe] == mask, $"airframe {airframe}: twin mask 0x{mask:x}, decoded 0x{decoded[airframe]:x}");
+        }
+    }
+
+    /// <summary>A default build reads each original stock record's two hardpoint counts, and hangs
+    /// the pylons the airframe's stock fit flies.</summary>
+    [Fact]
+    public void ADefaultBuildTakesTheDecodedCountsAndHangsTheStockPylons()
+    {
+        (int, int)[] decoded = { (1, 1), (2, 1), (4, 4), (2, 1), (2, 2), (2, 2), (3, 3), (2, 1), (3, 2), (2, 1), (4, 4) };
+        var stock = Stock;
+        for (int airframe = 0; airframe < decoded.Length; airframe++)
+        {
+            var fit = stock.ForModel(StockAirframes.Node(airframe))!;
+            var def = new CustomPlaneDef { Airframe = airframe };
+            CustomPlaneBuild.LoadStockWeapons(def, fit);
+            Assert.True(decoded[airframe] == (def.LeftHardpoints, def.RightHardpoints),
+                $"airframe {airframe}: {def.LeftHardpoints}/{def.RightHardpoints}, decoded {decoded[airframe]}");
+            Assert.Equal(Loadout.PylonFillOrder.Take(fit.Hardpoints!.Count), PylonsOf(def, fit.Def));
         }
     }
 

@@ -20,6 +20,11 @@ public sealed class WorldSession
     /// looping definition whose only caller in the data is the landing hookup.</summary>
     public const string HangarLightsAnim = "pzep_interior_light";
 
+    // The display aeroplanes the original's mission initialiser paints in C4/M04, each with the def
+    // that authors the same scheme (docs/org/paint.md). The hooks' Warhawks ship in Black Hat skins.
+    private static readonly (string Prop, string Def)[] PaintedProps =
+        { ("anim2_brigand", "bhatbrigand"), ("anim2_autogyro", "bhatgyro") };
+
     private WorldSession() { }
 
     /// <summary>The built world subtree (the viewer's <c>_plane</c> in world mode): the
@@ -155,7 +160,8 @@ public sealed class WorldSession
         mark = StartupProfile.Mark();
         var builder = new WorldBuilder(gamez, textures, collision: o.Collision,
             scrollOverrides: missionSetup?.ScrollByModel(gamez),
-            debugClutterFlag: o.DebugClutterFlag, hiddenAlpha: o.HiddenAlpha);
+            debugClutterFlag: o.DebugClutterFlag, hiddenAlpha: o.HiddenAlpha,
+            textureSubstitute: LaunchHookPaint(o, gamez, textures));
         // A mission-structure node authors an owner per mission of the chapter, so the build has
         // to know which mission it is standing in before it stamps any team.
         builder.MissionSlot = GameZ.MissionSlotOf(o.Mission);
@@ -240,6 +246,7 @@ public sealed class WorldSession
             clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter)
             {
                 Hangars = hangars,
+                Ways = gamez.Generated is { } ways ? new HangarFootprints(ways.Ways()) : HangarFootprints.None,
                 Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
                 AlongReach = gamez.Generated is { } reach ? reach.BedReaches : null,
                 TemplateGround = gamez.Generated?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
@@ -422,7 +429,7 @@ public sealed class WorldSession
         s.StagedProps = stagedProps;
         if (o.NodeSubtree == null)
         {
-            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated, stagedProps);
+            BuildStagedProps(root, gamez, builder, animProgram, animRuntime, o.PlanesGamez, seated, stagedProps);
         }
 
         // ⚠ Every cutscene, not an intro alone: a mid-mission definition poses the flown aeroplane
@@ -732,7 +739,8 @@ public sealed class WorldSession
     // (docs/formats/mission-entities/enemy-generators.md). A seated root lands on the flown
     // aircraft's interior: `apassengers` on `pass_st` (docs/org/cameraViews.md, "The passenger seat").
     private static void BuildStagedProps(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated, List<Node3D> props)
+        AnimProgram program, AnimRuntime runtime, GameZ? planesGamez, Dictionary<string, Node3D> seated,
+        List<Node3D> props)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Node3D? seats = null;
@@ -769,6 +777,9 @@ public sealed class WorldSession
                         if (seats.GetParent() == null)
                             root.AddChild(seats);
                         built.Transform = Transform3D.Identity;
+                        // ⚠ Bank the authored rest here. A call naming no operand places this group at its
+                        // caller, and the seating reads the rest only after that move.
+                        runtime.RestOf(built);
                         seats.AddChild(built);
                         seated[node.Name] = built;
                         Log.Info("anim", $"anim: library root '{node.Name}' (gamez {node.Index}) staged for a seat on the flown aircraft's '{parent}'");
@@ -785,6 +796,47 @@ public sealed class WorldSession
                 }
             }
         }
+    }
+
+    // The paint of the display aeroplanes on C4/M04's launch hook, or null in every other mission.
+    // ⚠ This hooks the world's shared builder, which AircraftStage must not do. Here the skin's
+    // prefix picks the painter, and no other node of C4 wears either aeroplane's skins.
+    private static Func<string, ImageTexture?, ImageTexture?>? LaunchHookPaint(Options o, GameZ gamez, TextureArchive textures)
+    {
+        if (o.Patterns == null || !o.Chapter.Equals("C4", StringComparison.OrdinalIgnoreCase)
+            || !o.Mission.Equals("M04", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var painters = new List<(string Skins, PlanePainter Painter)>();
+        foreach (var (prop, def) in PaintedProps)
+        {
+            try
+            {
+                if (gamez.FindByName(prop) is { } node && PlanePainter.PrefixFor(gamez, node) is { } prefix
+                    && PaintScheme.ForDef(o.Zrdr, def) is { } scheme)
+                {
+                    painters.Add((prefix + "_", new PlanePainter(textures, o.Patterns(), scheme, prefix)));
+                    Log.Info("world", $"[paint] staged prop '{prop}' ({prefix}) wears '{def}': {scheme}");
+                }
+            }
+            catch (Exception e)
+            {
+                // Paint is cosmetic and never blocks a build.
+                Log.Info("world", $"[paint] staged prop '{prop}' keeps the chapter's skins ({e.Message})");
+            }
+        }
+
+        return (name, original) =>
+        {
+            foreach (var (skins, painter) in painters)
+            {
+                if (name.StartsWith(skins, StringComparison.OrdinalIgnoreCase))
+                    return painter.Substitute(name, original);
+            }
+            return original;
+        };
     }
 
     // Whether the aircraft archive's first node of this name sits inside a `cockpit1` interior,
@@ -873,6 +925,10 @@ public sealed class WorldSession
         /// <summary>The shared aircraft archive, for <see cref="AircraftStage"/>. Staged only when
         /// this mission bootstraps an intro, so every other session's node census is what it was.</summary>
         public GameZ? PlanesGamez { get; init; }
+
+        /// <summary>The original's paint patterns, read only for the display aeroplanes on C4/M04's
+        /// launch hook. Null leaves them in the chapter's own skins.</summary>
+        public Func<PatternLibrary>? Patterns { get; init; }
 
         /// <summary>Parent for the effect siblings the bootstrap builds, the world's ambient
         /// SOUND_NODE emitters and every PUFFER_STATE emitter. In the viewer this is the session

@@ -98,13 +98,12 @@ internal static class CombatSuites
         }
     }
 
-    // A custom build's own half of the bind, against real geometry: a wing's hardpoint count must
-    // hang that wing's pylons and no others. Only a bound model can show it, a pylon NUMBER
-    // proves nothing, since the wings interleave across the centreline (nose -Z, right +X).
+    // A custom build's own half of the bind, against real geometry. A wing's hardpoint count hangs
+    // that wing's first cells, and the model's odd pylons sit to port (nose -Z, right +X).
     internal static void CustomBuildBind(TestContext ctx, GameZ planesGamez, TextureArchive textures,
         WeaponDefs weapons, StockLoadouts stock)
     {
-        var def = new CustomPlaneDef { Name = "Pylon Census", LeftHardpoints = 3, RightHardpoints = 1 };
+        var def = new CustomPlaneDef { Name = "Pylon Census", LeftHardpoints = 2, RightHardpoints = 2 };
         var built = CustomPlaneBuild.LoadoutFor(def, stock.For("pdevastator")!);
         Node3D? plane = null;
         try
@@ -115,11 +114,10 @@ internal static class CombatSuites
                 .Select(h => (h.Index, X: h.Pylon.Position.X))
                 .OrderBy(p => p.Index)
                 .ToList();
-            int port = sides.Count(p => p.X < 0f), starboard = sides.Count(p => p.X > 0f);
             string census = string.Join(" ", sides.Select(p => $"pylon{p.Index}@{p.X:+0.00;-0.00}"));
-            ctx.Note($"3/1 custom Devastator binds {census}");
-            ctx.Check(port == 3 && starboard == 1,
-                $"a 3/1 Devastator hangs three to port and one to starboard, got {port}/{starboard}, {census}");
+            ctx.Note($"2/2 custom Devastator binds {census}");
+            ctx.Check(sides.Select(p => p.Index).SequenceEqual(new[] { 1, 2, 5, 6 }),
+                $"a 2/2 Devastator hangs the left wing's cells 0 and 1 and the right wing's cells 4 and 5, {census}");
             ctx.Check(sides.All(p => (p.Index % 2 == 1) == (p.X < 0f)),
                 $"odd pylons sit to port and even to starboard, {census}");
         }
@@ -129,11 +127,9 @@ internal static class CombatSuites
         }
     }
 
-    // A campaign record's ordnance cells reaching the pylons, against real geometry: four cells set
-    // to flak flown on the airframe's own four-pylon fit and on the same airframe built two pylons a
-    // wing. The two hang DIFFERENT pylons (1,5,2,6 against 1,3,2,4) for the same four cells, which
-    // is why a cell is resolved against the fit; when it was not, the fit's second pylon on each
-    // wing flew the stock high explosive while the flight check showed the flak.
+    // A campaign record's ordnance cells reaching the pylons, against real geometry. Four cells set
+    // to flak fly on the airframe's own four-pylon fit and on the same airframe built two a wing.
+    // Then the Hoplite's one field a wing, whose right-hand pick is cell 4 on pylon 5.
     internal static void CampaignFitBind(TestContext ctx, GameZ planesGamez, TextureArchive textures,
         WeaponDefs weapons, StockLoadouts stock)
     {
@@ -148,6 +144,22 @@ internal static class CombatSuites
         var build = new CustomPlaneDef { Name = "Gypsy Magic", LeftHardpoints = 2, RightHardpoints = 2 };
         Census(fit.ApplyTo(stockFit), "the Devastator's own four-pylon fit");
         Census(fit.ApplyTo(CustomPlaneBuild.LoadoutFor(build, stockFit)), "a two-a-wing Devastator build");
+
+        record.Ordnance = new[] { 3, 0, 0, 0, 5, 0, 0, 0 };
+        string wanted = $"1:{stock.Options.PylonOrdnance[2].Id} 5:{stock.Options.PylonOrdnance[4].Id}";
+        var hoplite = CampaignLoadout.For(record, stock).ApplyTo(stock.For("pautogyro")!);
+        Node3D? gyro = null;
+        try
+        {
+            gyro = new PlaneBuilder(planesGamez, textures).Build(hoplite.Model);
+            string carried = string.Join(" ", Loadout.Bind(hoplite, gyro, weapons).Hardpoints
+                .OrderBy(h => h.Index).Select(h => $"{h.Index}:{h.Weapon.Id}"));
+            ctx.Check(carried == wanted, $"the Hoplite carries its left and its right field's own picks (want {wanted}, got {carried})");
+        }
+        finally
+        {
+            gyro?.Free();
+        }
 
         void Census(LoadoutDef def, string what)
         {
@@ -2665,7 +2677,8 @@ internal static class CombatSuites
         "the own-ship engine slot across heavy damage: the damage edge cuts the healthy loop on " +
         "that frame, the slot stays silent below the re-arm timer's 3 s floor, the damaged loop " +
         "starts by the 5 s ceiling at full level with no start ramp and then holds while it " +
-        "sounds, a heal restores the healthy loop on the same frame with no wait, and the spawn " +
+        "sounds, snd_propstop on its own leaving it alone, a heal restores the healthy loop on the " +
+        "same frame with no wait, and the spawn " +
         "and a respawn both start the healthy loop at the curve's full level on their first frame")]
     internal static void EngineDamagePhases(TestContext ctx)
     {
@@ -2738,6 +2751,11 @@ internal static class CombatSuites
                 held &= audio.EnginePhase == EngineSlotPhase.Damaged && audio.EngineHoldsDamagedStream;
             }
             ctx.Check(held, $"a sounding damaged loop holds for 10 s, the stutter runs without a second restart");
+
+            // The hookup film's stopprops, which carries the cue and reaches no engine slot.
+            audio.OnEngineStop();
+            ctx.Check(audio.EnginePhase == EngineSlotPhase.Damaged && audio.EngineSounding,
+                $"snd_propstop alone leaves the engine loop as it is (phase={audio.EnginePhase}, sounding={audio.EngineSounding})");
 
             audio.Update(dt, drive, 1f, 1f);
             ctx.Check(audio.EnginePhase == EngineSlotPhase.Healthy && audio.EngineSounding

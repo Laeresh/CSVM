@@ -174,7 +174,7 @@ public sealed partial class SurfaceVehicleRuntime : Node, ISurfaceVehicles
             {
                 continue;
             }
-            into.AddVehicle(vessel.Position, vessel.Velocity, vessel.Team ?? AimAssist.NeutralTeam,
+            into.AddVehicle(vessel.Centre, vessel.Velocity, vessel.Team ?? AimAssist.NeutralTeam,
                 !vessel.Inert && !vessel.IsDestroyed, vessel);
         }
     }

@@ -144,7 +144,7 @@ internal static class MenuHangarSuites
         + "panes' corner and the blueprint's size, through the board as a Live picture the view resolves to "
         + "the stage's texture, and draws no blueprint or icon art; the stage builds the hub's airframe, "
         + "follows the open airframe list's focused row, hangs one HE body per opened pylon (two left and "
-        + "three right on pylons 1, 3, 2, 4 and 6), swings its camera to the wing a count moved, repaints "
+        + "three right on pylons 1, 2, 5, 6 and 7), swings its camera to the wing the moved pylon hangs on, repaints "
         + "in place on a decal edit without a rebuild, and is freed when the hub "
         + "is left; under Original the same hub draws its blueprint art and builds no stage")]
     internal static void MenuOriginalHangarPreview(TestContext ctx)
@@ -279,10 +279,10 @@ internal static class MenuHangarSuites
             hangar.SetHardpoints(1, 3);
             host.Tick(1f / 60f);
             var pylons = stage.Rockets.Select(r => r.GetParent()?.GetMeta(Mech3.AnimRuntime.NameMeta).AsString() ?? string.Empty).ToList();
-            ctx.Check(pylons.SequenceEqual(new[] { "pylon1", "pylon3", "pylon2", "pylon4", "pylon6" }) && stage.Rockets.All(r => r.Visible),
-                $"two left and three right hang one HE body each on pylons 1, 3, 2, 4, 6 ({string.Join(",", pylons)})");
+            ctx.Check(pylons.SequenceEqual(new[] { "pylon1", "pylon2", "pylon5", "pylon6", "pylon7" }) && stage.Rockets.All(r => r.Visible),
+                $"two left and three right hang one HE body each on pylons 1, 2, 5, 6, 7 ({string.Join(",", pylons)})");
             ctx.Check(!stage.Orbit.Turning && stage.Orbit.Pitch < HangarPreviewCamera.RestPitch,
-                $"the camera holds on the right wing from below ({stage.Orbit.Pitch:0.00})");
+                $"the camera holds on the wing from below ({stage.Orbit.Pitch:0.00})");
 
             built = stage.Model;
             int repaints = stage.Repaints;

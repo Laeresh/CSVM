@@ -5,6 +5,7 @@ using System.Text;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
@@ -368,9 +369,14 @@ internal static class LandingApproachSuites
         + "reaches each one through that definition's compiled symbol table rather than by name, "
         + "read off the verdict the park itself recorded. The film's stopprops call on the player "
         + "lands after hook_impact on the flown aircraft's own propeller slot, not on the world's "
-        + "player marker, and leaves the still blade drawn in place of the blur disc")]
-    internal static void HookupAirframe(TestContext ctx) =>
+        + "player marker, and leaves the still blade drawn in place of the blur disc. The same call "
+        + "sounds snd_propstop once on the pilot's own mix, and the film's engine voice plays on "
+        + "through it without a restart")]
+    internal static void HookupAirframe(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
         DriveMission(ctx, FirstSeq, "test-hookup-airframe", DriveHookupAirframe);
+    }
 
     /// <summary>Drives CM06's docking onto the Workers' Voyage, the one shipped row whose
     /// definition raises no code of its own and calls the ones that do: the episode belongs to the
@@ -989,12 +995,13 @@ internal static class LandingApproachSuites
         }
 
         CheckHooksParked(ctx, world, report);
+        using var sounds = new SoundArchive(ctx.Sounds);
         foreach (var plane in HookupPlanes)
         {
             report.AppendLine($"--- {plane} ---");
             WithTrigger(ctx, world, director, armed,
                 (trigger, cutscene, rig, graph) => RunHookupAirframe(
-                    ctx, world, graph, script, trigger, cutscene, rig, auto, plane, report),
+                    ctx, world, graph, script, trigger, cutscene, rig, auto, plane, sounds, report),
                 planeNode: plane, aircraft: stage, props: true);
         }
     }
@@ -1004,7 +1011,7 @@ internal static class LandingApproachSuites
     private static void RunHookupAirframe(
         TestContext ctx, TestWorld world, ObjectiveGraph graph, ObjectiveScript script,
         LandingApproachRuntime trigger, CutsceneController cutscene, FlightController rig,
-        LandingApproach auto, string planeNode, StringBuilder report)
+        LandingApproach auto, string planeNode, SoundArchive sounds, StringBuilder report)
     {
         if (MountBranch(world, planeNode) is not { } branch)
         {
@@ -1017,6 +1024,13 @@ internal static class LandingApproachSuites
             ctx.Check(false, $"the rig built a '{planeNode}' model");
             return;
         }
+
+        // The own-ship mix a session gives a human, whose crash rig plays no sound of its own.
+        var audio = new FlightAudio();
+        audio.Setup(sounds, SoundDefs.Load(ctx.Zrdr), PlaneStats.Load(ctx.Zrdr, planeNode), null,
+            SoundDefs.LoadGroups(ctx.Zrdr));
+        rig.Presentation.Audio = audio;
+        rig.AddChild(audio);
 
         var hook = branch.HookAnim is { } hookAnim ? NamedIn(world, hookAnim, model) : null;
         var fold = FoldOf(world, auto.Anim, planeNode);
@@ -1063,6 +1077,7 @@ internal static class LandingApproachSuites
         var plays = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var atSwitchOn = new List<(string Node, Vector3 From, Vector3 At)>();
         bool? stoppedAtImpact = null;
+        int cuesAtImpact = -1;
         void Record(AnimDefinition def, Node3D? anchor)
         {
             if (def.AnimName is { Length: > 0 } name)
@@ -1070,6 +1085,7 @@ internal static class LandingApproachSuites
                 if (name == HookImpactAnim)
                 {
                     stoppedAtImpact ??= rig.Propellers.Stopped;
+                    cuesAtImpact = audio.EngineStops;
                 }
 
                 plays[name] = plays.TryGetValue(name, out int n) ? n + 1 : 1;
@@ -1085,10 +1101,26 @@ internal static class LandingApproachSuites
                 }
             }
         }
+        // The film ticks from the stop call on, those the engine voice sounds on, and whether the
+        // cue and the propeller slot ever disagreed.
+        int filmTicks = 0, engineTicks = 0, startsAtStop = -1, apart = 0;
+        void Listen()
+        {
+            apart += rig.Propellers.Stopped == (audio.EngineStops == 1) ? 0 : 1;
+            if (!rig.Propellers.Stopped || !cutscene.OutOfFlight)
+            {
+                return;
+            }
+
+            startsAtStop = startsAtStop < 0 ? audio.FilmEngineStarts : startsAtStop;
+            filmTicks++;
+            engineTicks += audio.FilmEngineSounding && audio.FilmEngineStarts == startsAtStop ? 1 : 0;
+        }
+
         world.Runtime.OnInstanceStarted += Record;
         try
         {
-            FlyTheAutoRow(ctx, world, graph, script, trigger, cutscene, rig, auto, planeNode, report);
+            FlyTheAutoRow(ctx, world, graph, script, trigger, cutscene, rig, auto, planeNode, report, Listen);
         }
         finally
         {
@@ -1105,6 +1137,11 @@ internal static class LandingApproachSuites
 
         report.AppendLine($"started: {string.Join(", ", started)}");
         CheckPropsStopped(ctx, rig, plays, stoppedAtImpact, report);
+        report.AppendLine($"snd_propstop: x{cuesAtImpact} at {HookImpactAnim}, x{audio.EngineStops} after, apart from the slot on {apart} tick(s); engine voice on {engineTicks}/{filmTicks} film tick(s) from the stop");
+        ctx.Check(cuesAtImpact == 0 && audio.EngineStops == 1 && apart == 0,
+            $"snd_propstop sounds once, on the film's stop call and not before it (x{cuesAtImpact} at '{HookImpactAnim}', x{audio.EngineStops} after, {apart} tick(s) apart from the slot)");
+        ctx.Check(filmTicks > 0 && engineTicks == filmTicks,
+            $"…and the engine voice plays on through it with no restart ({engineTicks}/{filmTicks} film tick(s))");
         var repeats = plays.Where(p => p.Value > 1)
             .OrderByDescending(p => p.Value).Select(p => $"{p.Key} x{p.Value}").ToList();
         report.AppendLine($"plays: {plays.Count} definition(s), repeats [{string.Join(", ", repeats)}]");
@@ -1165,7 +1202,7 @@ internal static class LandingApproachSuites
     private static void FlyTheAutoRow(
         TestContext ctx, TestWorld world, ObjectiveGraph graph, ObjectiveScript script,
         LandingApproachRuntime trigger, CutsceneController cutscene, FlightController rig,
-        LandingApproach auto, string planeNode, StringBuilder report)
+        LandingApproach auto, string planeNode, StringBuilder report, Action onFilmTick)
     {
         // The mission's own intro is still playing at t=0 and raises the same out-of-flight code
         // the hookup does, so its handoff would land in the middle of this episode and give the
@@ -1199,6 +1236,7 @@ internal static class LandingApproachSuites
             trigger.Tick();
             cutscene.Tick();
             graph.Step(StepDt);
+            onFilmTick();
             played += StepDt;
         }
 
@@ -2554,8 +2592,9 @@ internal static class LandingApproachSuites
         }, aircraft: world.Session.Aircraft, interior: true);
     }
 
-    // #267: the pickup's own add_<name> seats `apassengers` on the flown interior's `pass_st`,
+    // The pickup's own add_<name> seats `apassengers` on the flown interior's `pass_st`,
     // with that one card drawn. A null card is a pickup that seats nobody.
+    // The pose is checked as well: a group left at a call site still has the parent and the card.
     private static void CheckSeated(TestContext ctx, FlightController rig, string? card, StringBuilder report)
     {
         var seat = rig.Dressing.Interior is { } interior
@@ -2586,6 +2625,14 @@ internal static class LandingApproachSuites
 
         ctx.Check(group != null, $"the pickup seats 'apassengers' on the flown interior's 'pass_st'");
         ctx.Check(drawn.Count == 1 && drawn[0] == card, $"and '{card}' is its one card: {string.Join(", ", drawn)}");
+        if (group != null)
+        {
+            var pose = group.Transform;
+            string at = FormattableString.Invariant($"{pose.Origin.Length():0.##} interior units off the seat, turned {Mathf.RadToDeg(pose.Basis.GetRotationQuaternion().GetAngle()):0.#} degrees, scale {pose.Basis.Scale.X:0.###}, top-level {group.TopLevel}");
+            report.AppendLine($"group stands {at}");
+            ctx.Check(!group.TopLevel && ReferenceEquals(group.GetParent(), seat) && pose.IsEqualApprox(Transform3D.Identity),
+                $"and the group sits on the seat at its authored pose and size: {at}");
+        }
     }
 
     private static bool ShownUpTo(Node3D node, Node3D top)

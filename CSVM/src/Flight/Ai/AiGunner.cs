@@ -72,10 +72,10 @@ public sealed class AiGunner
     public object? TargetRankFor;
 
     /// <summary>The roster's assigned target (slot 6, <c>primary_target</c>), by node name,
-    /// mutable, the mission-script seam. A live hostile inside the activation radius is picked
-    /// outright. Ranking takes over when it dies or leaves, an assumed reading
-    /// (<c>GunnerAcquisition</c>).
-    /// <c>"player"</c> resolves to any human-piloted aircraft. Null/empty = none.</summary>
+    /// mutable, the mission-script seam. A live hostile inside the attack radius is picked outright,
+    /// tried every tick. Ranking takes over while it is dead, out of reach or held by three other pilots
+    /// (<see cref="GunnerAcquisition"/>). <c>"player"</c> resolves to the nearest human-piloted aircraft
+    /// with a place left. Null/empty = none.</summary>
     public string? PrimaryTargetName;
 
     /// <summary>The roster's <c>rating_biases</c> (slot 33), mutable; null = none. Matched
@@ -181,7 +181,8 @@ public sealed class AiGunner
     }
 
     /// <summary>Orders <paramref name="target"/> with no rank snapshot, as a bot's objective does.
-    /// The acquisition's hold then keeps it while it lives instead of re-ranking it away.</summary>
+    /// The acquisition's hold then keeps it while it lives, however many others hold it, unless it is
+    /// also the assigned target. A rule that picks for itself asks <see cref="GunnerAcquisition.IsFull"/> first.</summary>
     public void OrderTarget(object target)
     {
         Target = target;

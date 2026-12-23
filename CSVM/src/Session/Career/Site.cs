@@ -178,7 +178,7 @@ internal sealed class Site
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
 
-    /// <summary>The prize's engines that can die, null until <see cref="FindPrize"/> finds its hull. A record engine with no
+    /// <summary>The prize's engines that can die, null until <see cref="ArmAssault"/> finds its hull. A record engine with no
     /// pool cannot, and a prize of none is marked with no engine goal.</summary>
     internal int? PrizeEngines { get; private set; }
 
@@ -474,7 +474,8 @@ internal sealed class Site
                 : key == TrainSite && Running() != null
                 ? new SiteSide(_director.TrainDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam, Lines.Text("career_flight.locomotive"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: TrainRunning)
                 : dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump")
+                    : t.Prefab.Contains("trestle", StringComparison.Ordinal) ? Lines.Text("career_flight.bridge") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockHook is { } hook
                     ? new SiteSide(AimAssist.PlayerTeam, _director.GangClass is { } gang ? Lines.Format("career_flight.docking_hook", gang.Title) : messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
                     : key == BoardingSite && Dock is { } point
@@ -562,13 +563,21 @@ internal sealed class Site
     // zeppelin's. Its broadside waits for the flight to come within the record's cannon_fire_range (Step).
     internal void ArmAssault(Node3D hull, AnimRuntime world)
     {
-        FindPrize(hull, world);
+        _world = world;
+        FindHulls(hull);
         if (Zeppelins == null || _director.EnemyHull == null)
         {
             Log.Warn("core", $"career: no zeppelin runtime holds the assault's hull, it cannot be brought down");
             return;
         }
 
+        _target = hull;
+        _deck = CargoHull.DeckPointOf(hull, world);
+        _hooks = _deck == null ? ZeppelinHooks.Of(hull, world, Zeppelins) : null;
+        _hook = _hooks?.All[0];
+        _hookpoint = _hook?.Point;
+        _bay = _hookpoint == null && _deck == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
+        PrizeEngines = Zeppelins.PooledEngines(_director.EnemyHull.Node);
         int engines = PrizeEngines ?? 0;
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
 
@@ -610,38 +619,24 @@ internal sealed class Site
         Log.Info("core", $"career: {hull.Name} from {own.Mission} posed by its resets ({resets} definition(s)), destroyed-state parts hidden: {(hidden.Count == 0 ? "none" : string.Join(", ", hidden))}");
     }
 
-    /// <summary>The prize's hull, its runtime and its dock, which every machine marks. A co-op guest finds them here alone,
-    /// since its host arms the prize (<see cref="ArmAssault"/>) and decides its fate.</summary>
-    internal void FindPrize(Node3D hull, AnimRuntime world)
-    {
-        _world = world;
-        FindHulls(hull);
-        if (Zeppelins == null)
-        {
-            return;
-        }
-
-        _target = hull;
-        _deck = CargoHull.DeckPointOf(hull, world);
-        _hooks = _deck == null ? ZeppelinHooks.Of(hull, world, Zeppelins) : null;
-        _hook = _hooks?.All[0];
-        _hookpoint = _hook?.Point;
-        _bay = _hookpoint == null && _deck == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
-        PrizeEngines = _director.EnemyHull is { } def ? Zeppelins.PooledEngines(def.Node) : null;
-    }
-
-    /// <summary>Wakes the deactivated record of <paramref name="hull"/>, named <paramref name="node"/>, on a co-op guest, at the
-    /// point its host's <see cref="ArmClient"/> or <see cref="ArmAssault"/> wakes it. Its host alone arms it, and the guest's
-    /// world spends no hit on its pools, the host's word deciding what each cost.</summary>
-    internal void Wake(Node3D hull, string node)
-    {
-        FindHulls(hull);
-        Zeppelins?.Wake(node);
-    }
-
-    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61). Its route has the host's waypoints reached.</summary>
+    /// <summary>A co-op guest's prize as its host's word leaves it: struck, its guns off with it, and boarded. Its route
+    /// has the host's waypoints reached.</summary>
     internal void Follow(bool struck, bool boarded, int reached)
     {
+        if (_director.EnemyHull is { } prize)
+        {
+            if (struck && !_surrendered)
+            {
+                Zeppelins?.Surrender(prize.Node, CareerTunes.Default.HullDriftSpeed);
+            }
+
+            // Under its film the prize stays shielded until the crane lets go (EndDocking).
+            if (boarded && _docking == null)
+            {
+                Zeppelins?.Unshield(prize.Node);
+            }
+        }
+
         _surrendered = struck;
         _boarded = boarded;
         Reached = reached;

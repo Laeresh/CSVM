@@ -1307,7 +1307,7 @@ internal static class CampaignRosterSuites
     }
 
     // The four taxi-path vehicles are placed, frozen on their authored paths in the built world.
-    // A co-op grid's keep-clear list holds each where the path seated it.
+    // A co-op grid's keep-clear list holds each path point, and the aircraft stands its ride height over it.
     private static void CheckPaths(TestContext ctx, CampaignDirector director,
         IReadOnlyDictionary<string, FlightController> roster, ZrdrSet missionZrdr,
         Func<string, IReadOnlyList<Node3D>> findNodes, StringBuilder report)
@@ -1317,8 +1317,8 @@ internal static class CampaignRosterSuites
         {
             if (roster.TryGetValue(name, out var rig))
             {
-                float nearest = starts.Count == 0 ? float.MaxValue : starts.Min(s => s.DistanceTo(rig.WorldPosition));
-                ctx.Check(nearest < 0.5f, $"the grid keeps clear of {name} where its path seats it: nearest listed start {nearest:0.0} m off");
+                float nearest = starts.Count == 0 ? float.MaxValue : starts.Min(s => (s + (Vector3.Up * rig.RideHeight)).DistanceTo(rig.WorldPosition));
+                ctx.Check(rig.RideHeight > 1f && nearest < 0.5f, $"the grid keeps clear of {name} where its path seats it, {rig.RideHeight:0.00} m over the point: nearest listed start {nearest:0.0} m off");
             }
             else
             {
@@ -1805,6 +1805,7 @@ internal static class CampaignRosterSuites
         {
             PlaneModel = model,
             Collider = PlaneCollider.Build(model),
+            RideHeight = human ? 0f : AiFlightAssembler.RideHeightOf(planesGamez, planeNode),
             Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f ? PlaneDamage.For(stats) : null,
             PlayerIndex = shooterId,
             IsHumanPiloted = human,

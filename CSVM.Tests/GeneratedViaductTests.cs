@@ -137,7 +137,8 @@ public class GeneratedViaductTests
                 }
             }
 
-            if (river == null)
+            var middle = On(0.5f * length);
+            if (river == null || lines.NearestOn(river, middle.X, middle.Y) is not { } under)
             {
                 report.Add($"seed {g.Seed}: ({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) to ({s.End.X:0},{s.End.Z:0}), {length:0} m, {bays} bays, {abutments.Length} abutments, formation {datum - s.Water:0.0} m over the lowest ground, feet over the springing {string.Join(" ", feet)}");
                 continue;
@@ -175,17 +176,16 @@ public class GeneratedViaductTests
 
             // The arches over the water: the margin a side for the largest plane resting on the water, and the abutments' distance off it.
             float Dry(float along) => lines.NearestOn(river, On(along).X, On(along).Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
-            var wet = Enumerable.Range(0, bays).Where(j => Dry(abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)) < 0f).ToList();
+            var wet = Enumerable.Range(0, bays).Where(j => Dry(line0 + ((j + 0.5f) * SetPieceKit.Pitch)) < 0f).ToList();
             float springOver = datum - SetPieceKit.Spring - s.Water;
             float top = MathF.Max(PlaneHeight - springOver, 0f);
             float side = (2f * MathF.Sqrt((ArchRadius * ArchRadius) - (top * top)) - PlaneSpan) / 2f;
             Assert.True(side > 3f, $"{at}: the largest plane passes an arch with {side:0.0} m a side");
-            int inWater = Enumerable.Range(0, bays + 1).Count(k => Dry(abutments[0] + (k * SetPieceKit.Pitch)) < 0f);
-            var middle = On(0.5f * length);
-            float skew = Mathf.RadToDeg(MathF.Abs(MathF.Asin(Math.Clamp(lines.NearestOn(river, middle.X, middle.Y)!.Value.Point.Direction.Cross(dir), -1f, 1f))));
+            int inWater = Enumerable.Range(0, bays + 1).Count(k => Dry(line0 + (k * SetPieceKit.Pitch)) < 0f);
+            float skew = Mathf.RadToDeg(MathF.Abs(MathF.Asin(Math.Clamp(under.Point.Direction.Cross(dir), -1f, 1f))));
             report.Add($"seed {g.Seed}: ({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) to ({s.End.X:0},{s.End.Z:0}) water {s.Water:0.0}, {skew:0} deg to the river, {length:0} m, {bays} bays, formation {datum - s.Water:0.0} m over the water, {wet.Count} arches over water"
                 + $" passing the Balmoral with {side:0.0} m a side, {inWater} of {bays + 1} pier lines in the water,"
-                + $" abutments {Dry(abutments[0]):0}/{Dry(abutments[1]):0} m off it, feet over the springing {string.Join(" ", feet)}");
+                + $" abutments {string.Join("/", abutments.Select(a => $"{Dry(a):0}"))} m off it, feet over the springing {string.Join(" ", feet)}");
         }
         return string.Join("\n", report);
     }

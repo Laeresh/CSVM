@@ -24,12 +24,11 @@ namespace CSVM.Session.World;
 /// its own site (this module's docs/architecture.md entry).</summary>
 public sealed partial class ZeppelinRuntime : Node
 {
-    /// <summary>The zeppelin's own floor on <see cref="AiNetFollower"/>'s decoded arrival
-    /// radius. Set below the shortest shipped leg, 143.9 m (C4/M04's M4Piratezep), so a short
-    /// leg is flown rather than skipped at once. The census's sharpest turn, 67.7° on a 205 m
-    /// leg against a 343.8 m turn circle, still breaks out rather than orbiting
-    /// (<c>ZeppelinsTests.TheWorstShippedTurnBreaksOutRatherThanOrbits</c>).</summary>
-    public const float ArrivalFloorM = 50f;
+    /// <summary>The zeppelin's floor on a leg's arrival radius, metres, the original's own
+    /// (<c>0x00608da0</c>, read by <c>FUN_004bf9d0</c>; docs/formats/mission-entities.md "Steering").
+    /// ⚠ Do not lower it to have a hull pass closer to its nodes. One still turning onto its leg then
+    /// flies past the node, and pitches up or down at it from close by.</summary>
+    public const float ArrivalFloorM = 125f;
 
     /// <summary>The meta a turret's site names the engine it stands on by; the engine's death takes the turret with it.</summary>
     public const string EngineMeta = "engine";
@@ -144,8 +143,8 @@ public sealed partial class ZeppelinRuntime : Node
                 Log.Info("flight", $"zep: '{def.Node}' placed but held: net '{def.Net}' not in neindex");
                 continue;
             }
-            // A zeppelin flies its net through ZeppelinMotion, not the aeroplane executor whose
-            // along-leg test is decoded, so it keeps its own floor on the radius (ArrivalFloorM).
+            // The original walks a zeppelin's net by its own step (FUN_004bf9d0), which reads halt
+            // flags and holds a wider arrival floor than the aeroplanes' FUN_0041d1f0.
             var follower = new AiNetFollower(net, Rng.NewSystemRandom(Rng.Ai), ArrivalFloorM,
                 trailerTarget?.Invoke(net), observesStopPoints: true);
             var motion = new ZeppelinMotion(def, follower);
@@ -384,11 +383,10 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>The zeppelin arm of <c>SET_AI_NET</c> (<c>FUN_004bd7a0</c>): a fresh follower on the
-    /// named net, seated from where the hull stands, so a reassignment captures the new route
-    /// instead of restarting it at node 0. ⚠ Offer the seat no heading: the nose-aligned edge pick
-    /// is the aeroplane AI's, and a zeppelin is not a vehicle in the original. Returns whether the
-    /// airship moved: a net this chapter does not carry leaves it on its route and reads as no
-    /// move, as does a name that is no zeppelin of this mission.</summary>
+    /// named net, seated from where the hull stands. A reassignment therefore captures the new
+    /// route instead of restarting it at node 0. The nose picks the first edge (<c>FUN_004c0b50</c>).
+    /// Returns whether the airship moved. A net this chapter does not carry leaves it on its route.
+    /// That reads as no move, as does a name that is no zeppelin of this mission.</summary>
     public bool SetNet(string node, string netName)
     {
         if (Find(node) is not { } zep)
@@ -407,9 +405,9 @@ public sealed partial class ZeppelinRuntime : Node
         var from = zep.Host.GlobalPosition;
         var follower = new AiNetFollower(net, Rng.NewSystemRandom(Rng.Ai), ArrivalFloorM,
             _trailerTarget?.Invoke(net), observesStopPoints: true);
-        follower.Update(from - (Vector3.Up * zep.Motion.Lift));
+        follower.Update(from - (Vector3.Up * zep.Motion.Lift), -zep.Host.GlobalBasis.Z);
         zep.Motion.Follower = follower;
-        Log.Info("flight", $"zep: '{zep.Def.Node}' onto net '{net.Name}#{net.Id}' by the mission script, seated at node {follower.CurrentIndex} of {net.Nodes.Count} from ({from.X:0},{from.Y:0},{from.Z:0})");
+        Log.Info("flight", $"zep: '{zep.Def.Node}' onto net '{net.Name}#{net.Id}' by the mission script, seated at node {follower.LegStartIndex} of {net.Nodes.Count} toward {follower.CurrentIndex} from ({from.X:0},{from.Y:0},{from.Z:0})");
         return true;
     }
 
@@ -636,7 +634,7 @@ public sealed partial class ZeppelinRuntime : Node
         {
             if (turret.Site is { } site && GodotObject.IsInstanceValid(site) && (site == zep.Host || zep.Host.IsAncestorOf(site)))
             {
-                into.Add(new HullPart(turret, HullPartKind.Turret, turret.Alive ? turret.WorldPosition : default, turret.Alive));
+                into.Add(new HullPart(turret, HullPartKind.Turret, turret.Alive ? turret.Centre : default, turret.Alive));
             }
         }
 
@@ -726,6 +724,16 @@ public sealed partial class ZeppelinRuntime : Node
             }
             return true;
         }
+    }
+
+    /// <summary>Whether a round struck the very hull whose turret fired it, by the shooter id <see cref="NamesHullRounds"/> gives
+    /// it. Such a round spends nothing. A remake-only rule: the original leaves these turrets asleep in Zeppelin vs Zeppelin, so
+    /// no hull hurts itself there. In the campaign and in Instant Action one does, as in the original. A career's hull is spared by
+    /// <see cref="OwnTeamRefused"/>.</summary>
+    public bool IsOwnTurretRound(Node? struck, int shooter)
+    {
+        int hull = NamesHullRounds ? Flight.Modes.ZeppelinVersus.TurretHullOfShooter(shooter) : -1;
+        return hull >= 0 && hull < _live.Count && _runtime?.Destructibles.Resolve(struck) is { } inst && OnHull(_live[hull], inst);
     }
 
     /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the
