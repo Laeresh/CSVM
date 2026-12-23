@@ -7,7 +7,8 @@ using System.Text;
 
 namespace CSVM.Extraction;
 
-/// <summary>An ISO 9660 image read in place as a game-file source. Its root is the disc's
+/// <summary>An ISO 9660 image read in place as a game-file source, or one that holds a
+/// <see cref="UdfVolume"/> alone, whose names stay as stored. Its root is the disc's
 /// <c>GAME</c> folder, or the image root when it has none. Names are the primary volume's, minus
 /// the <c>;1</c> version and a trailing period, matched without regard to case. The directory
 /// tree is walked once, on <see cref="Read"/>. Each <see cref="Open"/> is a window onto the image
@@ -15,6 +16,10 @@ namespace CSVM.Extraction;
 /// <c>.CAB</c> files come out as plain files (layout: docs/formats/disc-image.md).</summary>
 public sealed class IsoImage : IGameFileSource
 {
+    /// <summary>The most bytes a directory may claim. It is far above any directory of a game disc;
+    /// a corrupt length past it is refused, not allocated.</summary>
+    internal const int MaxDirectorySize = 1 << 20;
+
     private const int SectorSize = 2048;
     private const int FirstDescriptor = 16;
 
@@ -26,8 +31,6 @@ public sealed class IsoImage : IGameFileSource
     // A directory record's fixed part is 33 bytes, and every name is at least one byte.
     private const int MinRecordSize = 34;
 
-    // Far above any directory of a game disc; a corrupt length past it is refused, not allocated.
-    private const int MaxDirectorySize = 1 << 20;
     private const byte DirectoryFlag = 0x02;
     private const byte AssociatedFlag = 0x04;
     private const byte MultiExtentFlag = 0x80;
@@ -50,7 +53,7 @@ public sealed class IsoImage : IGameFileSource
     public IReadOnlyCollection<string> Files => _files.Keys;
 
     /// <summary>Reads the directory tree of the image file <paramref name="image"/>. Throws
-    /// <see cref="InvalidDataException"/> when it is not an ISO 9660 image or a record points
+    /// <see cref="InvalidDataException"/> when it is no ISO 9660 or UDF image or a record points
     /// outside it, and <see cref="IOException"/> when the file does not read.</summary>
     public static IsoImage Read(string image)
     {
@@ -101,7 +104,12 @@ public sealed class IsoImage : IGameFileSource
 
     private static Dictionary<string, Extent> Walk(Stream image, string name)
     {
-        byte[] primary = FindPrimary(image, name);
+        if (FindPrimary(image) is not { } primary)
+        {
+            return UdfVolume.Walk(image, name)
+                ?? throw new InvalidDataException($"{name}: not an ISO 9660 or UDF image, no primary volume descriptor from sector {FirstDescriptor} and no UDF anchor");
+        }
+
         int block = BinaryPrimitives.ReadUInt16LittleEndian(primary.AsSpan(128));
         if (block is not (512 or 1024 or 2048))
         {
@@ -174,7 +182,8 @@ public sealed class IsoImage : IGameFileSource
         return files;
     }
 
-    private static byte[] FindPrimary(Stream image, string name)
+    // Null when the image has no ISO 9660 volume, as a UDF-only one.
+    private static byte[]? FindPrimary(Stream image)
     {
         var sector = new byte[SectorSize];
         for (int i = 0; i < MaxDescriptors; i++)
@@ -198,7 +207,7 @@ public sealed class IsoImage : IGameFileSource
             }
         }
 
-        throw new InvalidDataException($"{name}: not an ISO 9660 image, no primary volume descriptor from sector {FirstDescriptor}");
+        return null;
     }
 
     // Data begins after the extended attribute record, whose length in blocks is the record's byte 1.
@@ -221,7 +230,8 @@ public sealed class IsoImage : IGameFileSource
         return (version < 0 ? stored : stored.Substring(0, version)).TrimEnd('.');
     }
 
-    private readonly record struct Extent(long Offset, long Length);
+    /// <summary>One file's bytes in the image.</summary>
+    internal readonly record struct Extent(long Offset, long Length);
 
     // A read-only window onto one file's bytes in the image, owning its own handle.
     private sealed class ExtentStream : Stream

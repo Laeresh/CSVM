@@ -56,6 +56,13 @@ without the `;1` version, case-insensitive, `..` matching nothing. A malformed i
 window over a fresh handle per call, so readers never share a position. The chapter `.CAB` files
 are plain files here; the cabinet layer wraps this source. Coverage: `CSVM.Tests/IsoImageTests.cs`.
 
+## src/Extraction/UdfVolume.cs
+The fallback of `IsoImage.Read` for an image with a UDF volume and no ISO 9660 one
+([../formats/disc-image.md](../formats/disc-image.md#udf-only-images)). `Walk` answers the same
+path-to-extent table, names as stored, or null without a UDF anchor. It reads one plain partition of
+2,048-byte blocks and files whose extents lie end to end; anything else throws
+`InvalidDataException` with the reason. Coverage: `CSVM.Tests/UdfVolumeTests.cs`.
+
 ## src/Extraction/CabinetSource.cs
 The cabinet layer over a disc's source ([../formats/cabinet.md](../formats/cabinet.md)): a path
 below `ZBD/<chapter>/` is answered from `ZBD/<chapter>.CAB` when the inner source holds one, every

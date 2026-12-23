@@ -54,8 +54,8 @@ in [saved-games.md](saved-games.md), and the skip-this-mission offer it carries)
 - [zrdr.md](zrdr.md), reader archives and their family index.
 - [zbd-archive.md](zbd-archive.md), the named-entry container `zrdr.zbd` and the sound archives
   share.
-- [disc-image.md](disc-image.md), the game disc as an ISO 9660 image read in place: what the disc
-  holds, the directory records, and the name rules.
+- [disc-image.md](disc-image.md), the game disc as an ISO 9660 or UDF image read in place: what the
+  disc holds, the directory records, and the name rules.
   - [cabinet.md](cabinet.md), the chapter cabinets on the disc: the CAB tables, LZX, and the
     long `rtextureN` names restored from their 8.3 aliases.
 - [texture-archive.md](texture-archive.md), the `texture`, `rtextureN` and `rimage` archives:
