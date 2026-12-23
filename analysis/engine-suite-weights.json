@@ -121,6 +121,7 @@
     "campaign-kill-credit": 1.9,
     "campaign-launch-cadence": 23.04,
     "campaign-launch-hook": 3.309,
+    "campaign-launch-hook-paint": 1.3,
     "campaign-launch-hook-prop": 1.548,
     "campaign-loop": 1.867,
     "campaign-medusa-wake": 24.67,

@@ -1952,6 +1952,7 @@ public partial class GameSession : Node3D
                 ChapterAnim = () => state.Chapter.ChapterAnim,
                 MissionAnim = () => state.Chapter.MissionAnim,
                 Decode = _decode,
+                Patterns = () => _liveryResolver.Patterns,
                 EffectsParent = _worldRoot!,
                 // The one instance the weather rig publishes to and the player's own effects read.
                 // Without it the world's emitters hold the camera-less still-air null object, which

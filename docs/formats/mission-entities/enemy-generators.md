@@ -318,7 +318,9 @@ model the mission parks on the hook before the first launch.
 Four such props exist in the install, all in C4: `anim2_warhawk`, `anim2_brigand` and
 `anim2_autogyro` for the launch hook, and `anim_warhawk` for the Black Swan's own hook. Each is an
 `Object3d` node with its `active` bit **clear**, no parent, and a model subtree, so the `world1`
-walk never reaches it and it draws nothing until a definition moves it.
+walk never reaches it and it draws nothing until a definition moves it. The two Warhawks ship in
+Black Hat skins. The Brigand and the autogyro ship in other liveries, and the mission's setup paints
+both Black Hat ([paint.md](../../org/paint.md), "The two props a mission paints").
 
 `startanims.zrd`'s `NEW_GAME_START` list is what wakes them: it names `bm_warhawk_state`,
 `ai_warhawk_state`, `ai_brigand_state` and `ai_autogyro_state`, each anchored on its own prop. A
@@ -396,4 +398,5 @@ under it) and the event's parent must be placed content. Install-wide the rule f
 C4 nodes above and nothing else, since an unplaced root that ships **switched on** is a call
 template served by the library-root pool instead. Pinned by the `campaign-launch-hook-prop` suite,
 which reads which of the three `bmhookpoint` nodes each prop landed under and drives
-`launch_warhawk` for the reveal.
+`launch_warhawk` for the reveal. The paint is `WorldSession.LaunchHookPaint`, pinned by the
+`campaign-launch-hook-paint` suite.
