@@ -35,6 +35,11 @@ internal sealed partial class VolumetricClouds : Node3D
     // TUNE: a storm kind's deck over the storm preset. A dark underside whose thick parts stand darker, under broader,
     // softer heads the sun lights harder. A mission's own rain keeps the preset as it is.
     private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1;amb_murk=" + StormMurk;
+    // TUNE: a storm kind's deck at night, over KindStormLook. The night's world light dims that dark underside a second time, to
+    // black. This lifts it to the brightness Original's painted storm sky has, and a weaker moon keeps the tops at a heavy overcast's.
+    private const string KindStormNightLook = ";amb_gain=3.2;amb_floor=0.65;sun_gain=0.6";
+    // TUNE: the share of its DeckAmbientTaken that deck takes from the ground at night, with GI and without (csky_cloud_ao).
+    private const float StormNightDeckShare = 0.15f;
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -225,6 +230,9 @@ internal sealed partial class VolumetricClouds : Node3D
 
     private bool Storm => Picked == WeatherState.CloudLook.Storm;
 
+    // A storm kind's deck under a night sky. A mission's own rain at night keeps its look.
+    private bool StormNight => Storm && KindDeck != null && _weather.NightSkyApplied;
+
     // The flown weather kind's own deck, null where it lays none.
     private WeatherState.Overlay? KindDeck => _weather.Mission?.Overlaid is { Deck: > 0f } overlay ? overlay : null;
 
@@ -392,11 +400,11 @@ internal sealed partial class VolumetricClouds : Node3D
         return placed.Count == 0 ? (null, null, false) : (lo, Thickened(lo, hi), true);
     }
 
-    /// <summary>A float uniform as the storm kind's look leaves it: the last value its text sets, else the shader's default.</summary>
-    internal static float StormKindValue(string name)
+    /// <summary>A float uniform as the storm kind's look leaves it by day or at night: the last value its text sets, else the shader's default.</summary>
+    internal static float StormKindValue(string name, bool night = false)
     {
         float value = UniformDefaults[name];
-        foreach (string pair in (StormPreset + KindDeckLook + KindStormLook).Split(';'))
+        foreach (string pair in (StormPreset + KindDeckLook + KindStormLook + (night ? KindStormNightLook : string.Empty)).Split(';'))
         {
             if (pair.StartsWith(name + "=", StringComparison.Ordinal))
                 value = float.Parse(pair[(name.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture);
@@ -1349,7 +1357,7 @@ internal sealed partial class VolumetricClouds : Node3D
         material.SetShaderParameter("shape_tex", CloudNoise.Shape);
         material.SetShaderParameter("detail_tex", CloudNoise.Detail);
         var kind = KindDeck;
-        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook + (Storm ? KindStormLook : string.Empty) : _hasDeck ? DeckLook : string.Empty);
+        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook + (Storm ? KindStormLook + (StormNight ? KindStormNightLook : string.Empty) : string.Empty) : _hasDeck ? DeckLook : string.Empty);
         ApplySet(preset, material);
         // A kind's record scales the preset's deck density.
         if (kind != null)
@@ -1843,7 +1851,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // The slab's heads_gain and its density_gain default, so the ground marches its density, and the
         // ambient share the deck takes. In y, the bases' erosion (csky_pc_heads_body).
         RenderingServer.GlobalShaderParameterSet(CloudShadow.HeadsDensityParam,
-            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], HasDeck ? tune.DeckAmbientTaken : 0f));
+            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], HasDeck ? tune.DeckAmbientTaken * (StormNight ? StormNightDeckShare : 1f) : 0f));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.PwParam,
             new Vector4(Look("shape_m"), Look("cover_max"), Look("base_rag"), Look("pw_density")));
         // The deck's shape tile and density gain (the shader's shape_m * deck_scale and deck_k), for the veil.

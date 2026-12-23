@@ -343,7 +343,9 @@ that stands in the cloud's shadow itself (in the deck, in a head, or in clear ai
 cloud keep `StormMurk` (0.8, a tune) of its ambient light, so the inside of a storm by day is dark grey murk; the
 look's occlusion alone leaves a tenth, which is a near-black frame (the march's `amb_murk`, 0 under every other look;
 `weather-cloud-layer` pins it). An eye under the layer, over it, or in the sun between the heads sees the look as it
-was tuned. The rain amount is `PARTICLES` =
+was tuned. Under a night sky `KindStormNightLook` lifts the underside to the brightness of Original's painted storm
+sky, since the night's world light would dim the day look to black, and the deck takes `StormNightDeckShare` (0.15) of
+its ambient share from the ground. One pair of values serves global illumination off and on. The rain amount is `PARTICLES` =
 100 x the amount: a storm's 2 is 8000 streaks against rain's 4000 (`Precipitation.MaxCount` is 10000), and a laid
 block keeps the original's `WIND_VEL` of 0.8, so a storm's rain falls as steeply as C2B's. The wind reaches
 smoke through `WorldWind` as A1 left it and puts no force on aircraft.

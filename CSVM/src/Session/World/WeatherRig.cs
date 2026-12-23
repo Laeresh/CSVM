@@ -474,6 +474,9 @@ public sealed class WeatherRig
     /// (<see cref="IsNightZone"/>), false until one has.</summary>
     public bool NightApplied => _appliedZone is { } fog && IsNightZone(fog);
 
+    /// <summary>Whether the applied zone's own sky is a night's, which the volumetric clouds' hold does not change.</summary>
+    public bool NightSkyApplied => _appliedZone is { } fog && IsNightSky(fog);
+
     /// <summary>The cockpit interior's lift (<see cref="InteriorLift"/>) the last Enhanced zone apply
     /// wrote, zero until one has.</summary>
     public Vector3 InteriorLiftWritten { get; private set; }

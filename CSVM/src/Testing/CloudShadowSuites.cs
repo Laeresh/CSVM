@@ -178,7 +178,8 @@ internal static class CloudShadowSuites
         + "clear and light add no puff field and clear alone hides the deck, medium adds a field on a share of its lattice, heavy, "
         + "rain and storm fill it with darker bases, and the field draws under Original and under Enhanced with Volumetric Clouds "
         + "off and hides while the slab stands. The sun's flare is hidden from an eye under the deck of heavy, rain and storm alone. "
-        + "The storm kind's look keeps more of the ambient light for an eye in its layer's shadow than its occlusion leaves, and the march's default keeps none")]
+        + "The storm kind's look keeps more of the ambient light for an eye in its layer's shadow than its occlusion leaves, and the march's default keeps none. "
+        + "Its darkest cloud takes more of that light at night than by day")]
     internal static void WeatherCloudLayer(TestContext ctx)
     {
         var volumes = Array.Empty<FogVolumeBox>();
@@ -206,6 +207,9 @@ internal static class CloudShadowSuites
         float murk = VolumetricClouds.StormKindValue("amb_murk"), occluded = 1f - VolumetricClouds.StormKindValue("amb_occ");
         ctx.Check(VolumetricClouds.UniformDefaults["amb_murk"] == 0f && murk > occluded && murk <= 1f,
             $"storm: an eye in its layer's shadow keeps {murk} of the ambient light where the sun's depth leaves {occluded:0.##}, and every other look takes the march's default {VolumetricClouds.UniformDefaults["amb_murk"]}");
+        // The darkest cloud's ambient light, which the night's world light then dims.
+        float Dark(bool night) => VolumetricClouds.StormKindValue("amb_gain", night) * VolumetricClouds.StormKindValue("amb_floor", night);
+        ctx.Check(Dark(true) > 4f * Dark(false), $"storm: its darkest cloud takes {Dark(true):0.00} of the ambient light at night and {Dark(false):0.00} by day");
         CoverPuffsFollowTheKind(ctx);
     }
 
@@ -231,6 +235,7 @@ internal static class CloudShadowSuites
                 var painted = (env.Sky.SkyMaterial as PanoramaSkyMaterial)?.Panorama?.GetImage()?.GetPixel(0, 0);
                 ctx.Check(painted is { } sky && Mathf.Abs(sky.R - fog.R) + Mathf.Abs(sky.G - fog.G) + Mathf.Abs(sky.B - fog.B) < 1e-4f,
                     $"{kind} night: the background is {painted?.ToString() ?? "not painted"} for a fog of {fog}");
+                ctx.Check(rig.NightSkyApplied, $"{kind} night: the rig names the applied sky a night's");
             }
         }
         finally
