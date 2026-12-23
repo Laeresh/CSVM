@@ -265,9 +265,7 @@ public sealed class SourceFlow
         }
 
         InstallPath = path;
-        bool works = Validate(path, out string? refusal) != null;
-        Notice = refusal;
-        return works;
+        return Accept() != null;
     }
 
     /// <summary>The Use press: takes <see cref="InstallPath"/> when it is game files, remembers it
@@ -279,15 +277,13 @@ public sealed class SourceFlow
             return false;
         }
 
-        if (Validate(InstallPath, out string? refusal) is not { } source)
+        if (Accept() is not { } source)
         {
-            Notice = refusal;
             return false;
         }
 
         Source = source;
         Picked = true;
-        Notice = null;
         Save(options => options.InstallPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(InstallPath.Trim().Trim('"').Trim())));
         View = SourceView.Found;
         return true;
@@ -370,6 +366,19 @@ public sealed class SourceFlow
         }
 
         return Lines.Format("source.other_disc", path, Path.DirectorySeparatorChar);
+    }
+
+    // The field's game files, or null with the reason shown and logged.
+    private IGameFileSource? Accept()
+    {
+        var source = Validate(InstallPath, out string? refusal);
+        Notice = refusal;
+        if (refusal != null)
+        {
+            Log.Warn("core", $"game files refused: {refusal}");
+        }
+
+        return source;
     }
 
     private OptionsDef Saved() => _store?.Load() ?? new OptionsDef();

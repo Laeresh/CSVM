@@ -8,7 +8,7 @@ published. For which archive each reader covers and how far each is validated, s
 
 Every format is read from the original's own files through `BasePaths.Game`
 (`CSVM/src/Extraction/GameFileSource.cs`, [architecture/Extraction.md](architecture/Extraction.md)):
-an install folder, the game disc or its `GAME` folder, an ISO 9660 image, or a raw CD image. The
+an install folder, the game disc or its `GAME` folder, an ISO 9660 or UDF image, or a raw CD image. The
 disc ships each chapter folder as an LZX cabinet (`ZBD/C1.CAB`) with the texture tiers inside
 under 8.3 aliases; `CabinetSource` unpacks a chapter's cabinet in memory on first use and restores
 the `rtextureN` names. The cabinets' chapter data is byte-identical to an install's; a localized
