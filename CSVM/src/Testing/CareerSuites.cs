@@ -172,7 +172,8 @@ internal static class CareerSuites
     private const int MaxThreat = 5;
 
     // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (wingmen-market decision 23).
-    private const int SmokeSteps = 600;
+    // Long enough for the last wingman, out of the bay some 8 s in, to fly 100 m.
+    private const int SmokeSteps = 720;
 
     // Long enough for a chase begun 2.6 km off to pass the 1200 m return range and close to guns.
     private const float ChaseSeconds = 30f;
@@ -231,6 +232,13 @@ internal static class CareerSuites
     private const int SpareAirframe = 0;
     private const string SpareName = "Spare Plane";
     private const string SpareRocket = "wep_06";
+
+    // The gang's launch: how long it is watched past the last drop, and at the longest. Then the least time between two drops and
+    // the least distance between two gang planes, several wingspans.
+    private const float LaunchWatchSeconds = 15f;
+    private const float LaunchWatchLimit = 60f;
+    private const float LaunchGapSeconds = 3.9f;
+    private const float LaunchClearM = 50f;
 
     // The launch's photographed seconds, CM01's gi_1stperson start (28.3 s) plus these: in the
     // hangar, over the doors, the hold under them, the fall.
@@ -982,12 +990,31 @@ internal static class CareerSuites
     [Suite("career-worst-case",
         "a smoke check of the heaviest career sortie the generator makes: the captain and three AI wingmen, each with a seated "
         + "pilot of its own skills, on a threat 5 strike (seed 70: Veteran and Ace planes, four flak batteries, a reserve released "
-        + "by the first target down) build and spawn every enemy and every wingman on its pilot's stats, fly 10 s of fixed steps "
+        + "by the first target down) build and spawn every enemy and every wingman on its pilot's stats, fly 12 s of fixed steps past the launch film "
         + "with no new engine error, and end cleanly with a result for every gang plane; the generator places no enemy zeppelin")]
     internal static void CareerWorstCase(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, StrikeSeed, FlyWorstCase, SeatWorstCase);
+    }
+
+    [Suite("career-wingman-launch",
+        "the gang's launch from its zeppelin flown whole: on the --career-seed=14136 patrol with two and with three AI wingmen, from the Pandora "
+        + "and from Imperial's hangar bay, the wingmen leave the bay one after another, each out of play and not drawn until its own drop, and "
+        + "15 s after the last drop every wingman still flies, no two gang planes, the captain included, ever within 50 m of each other; the "
+        + "same with the Pandora's launch film skipped at 2 s and at 5 s; under --debug-spectate=enemies no wingman ever leaves the bay")]
+    internal static void CareerWingmanLaunch(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DropInTurn(c, session, career, captain, skipAt: 2f), WithWingmen(2));
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DropInTurn(c, session, career, captain, skipAt: 5f), WithWingmen(3));
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DropInTurn(c, session, career, captain), WithWingmen(3));
+        foreach (int wingmen in new[] { 2, 3 })
+        {
+            FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DropInTurn(c, session, career, captain), WithWingmen(wingmen, "--career-own-zep=imperial"));
+        }
+
+        FlySortie(ctx, PatrolSeed, StayAboard, WithWingmen(3, "--debug-spectate=enemies"));
     }
 
     [Suite("career-wingman-runs",
@@ -2993,8 +3020,8 @@ internal static class CareerSuites
             $"the crossing's {page} card reads '{draft.ChartName}', its map is the open-sea crop (sheet '{draft.Map?.Bitmap}', art {shown?.Picture.Art.Name}) and pins {pins} objective(s)");
     }
 
-    // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and
-    // every wingman drops out of its cargo bay at the hangar launch's downward speed.
+    // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and the first wingman drops
+    // out of its cargo bay at the hangar launch's downward speed. The others wait in the bay, out of play and not drawn.
     private static void Launched(TestContext ctx, CareerDirector career, FlightController captain)
     {
         var hook = career.Mooring.Trapeze;
@@ -3010,9 +3037,66 @@ internal static class CareerSuites
         }
 
         var wingmen = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).ToList();
-        ctx.Check(bay != null && wingmen.All(w => w.InPlay && w.WorldPosition.DistanceTo(bay.GlobalPosition) < 1f
-                && w.WorldVelocity.Y < -0.9f * EnemyGenerators.CarrierLaunchDownwardSpeed),
-            $"{wingmen.Count} wingmen drop from the {SiteCatalogue.CargoBayNode} ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s"))})");
+        ctx.Check(bay != null && wingmen.All(w => w.WorldPosition.DistanceTo(bay.GlobalPosition) < 1f)
+                && wingmen.Take(1).All(w => w.InPlay && w.PlaneModel?.IsVisibleInTree() == true && w.WorldVelocity.Y < -0.9f * EnemyGenerators.CarrierLaunchDownwardSpeed)
+                && wingmen.Skip(1).All(WaitsUnseen),
+            $"the first of {wingmen.Count} wingmen drops from the {SiteCatalogue.CargoBayNode} and the others wait in it unseen ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s, in play {w.InPlay}"))})");
+    }
+
+    private static bool WaitsUnseen(FlightController plane) => plane is { Inert: true, Crashed: false } && plane.PlaneModel?.IsVisibleInTree() == false;
+
+    // The patrol from the mooring with this many wingmen and any further flags.
+    private static Func<SessionSpec, SessionSpec> WithWingmen(int wingmen, params string[] flags) =>
+        _ => SessionSpec.Parse(flags.Concat(new[] { $"--career-seed={PatrolSeed}", $"--career-wingmen={wingmen}", "--det", "--mute", "--no-pads" }).ToArray());
+
+    // The gang pinned for the enemies' sake: the wingmen still in the bay stay there past the captain's launch.
+    private static void StayAboard(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        FlyLive(session, career.Mooring.TrapezeHang + LaunchGapSeconds);
+        var wingmen = career.GangFlight.Wingmen;
+        ctx.Check(wingmen.Count > 1 && wingmen.All(WaitsUnseen),
+            $"under --debug-spectate=enemies {wingmen.Count(WaitsUnseen)} of {wingmen.Count} wingmen stay out of play past the {career.Mooring.TrapezeHang:0.#} s launch");
+    }
+
+    // The whole launch, its film skipped at skipAt, flown on until the last wingman has been out for LaunchWatchSeconds. The captain
+    // leaves the trapeze on his own and, with nobody at the controls, may meet the sea later. A wingman still in the bay stays unseen.
+    // ⚠ Check the distance, not the survivors alone: a suite spends one engine frame, so two planes that overlap never ram here.
+    private static void DropInTurn(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, float skipAt = float.MaxValue)
+    {
+        var wingmen = career.GangFlight.Wingmen;
+        var dropped = new float[wingmen.Count];
+        Array.Fill(dropped, -1f);
+        dropped[0] = 0f;
+        bool unseen = true;
+        float nearest = float.MaxValue;
+        string pair = "none";
+        float t = 0f;
+        for (; t < LaunchWatchLimit && (dropped[^1] < 0f || t < dropped[^1] + LaunchWatchSeconds); t += GameClock.FixedDt)
+        {
+            if (t >= skipAt && captain.Held)
+                PastTheLaunch(session);
+            StepLive(session);
+            for (int i = 0; i < wingmen.Count; i++)
+            {
+                if (dropped[i] < 0f && wingmen[i].InPlay)
+                    dropped[i] = t;
+                unseen &= dropped[i] >= 0f || WaitsUnseen(wingmen[i]);
+            }
+
+            var flying = wingmen.Append(captain).Where(p => p is { InPlay: true, Held: false }).ToList();
+            foreach (var (a, b) in flying.SelectMany((a, i) => flying.Skip(i + 1).Select(b => (a, b))))
+            {
+                float apart = a.WorldPosition.DistanceTo(b.WorldPosition);
+                if (apart < nearest)
+                    (nearest, pair) = (apart, $"{a.Name} and {b.Name} at {t:0.0} s");
+            }
+        }
+
+        string hull = (career.GangClass?.Name ?? SiteCatalogue.PandoraNode) + (skipAt < LaunchWatchLimit ? $", the film skipped at {skipAt:0.#} s" : string.Empty);
+        ctx.Check(unseen && dropped.Zip(dropped.Skip(1)).All(p => p.Second - p.First > LaunchGapSeconds),
+            $"{hull}: {wingmen.Count} wingmen leave the bay one after another, at {string.Join(", ", dropped.Select(o => $"{o:0.0}"))} s, each unseen until then ({unseen})");
+        ctx.Check(!captain.Held && wingmen.All(w => w.InPlay) && nearest > LaunchClearM,
+            $"{hull}: {LaunchWatchSeconds:0} s after the last drop {wingmen.Count(w => w.InPlay)} of {wingmen.Count} wingmen fly, the nearest pair, the captain counted, {nearest:0} m apart ({pair})");
     }
 
     // A far sortie builds no zeppelin of the gang's (a client defence or an assault only its own) and shows no Pandora.
@@ -4728,6 +4812,13 @@ internal static class CareerSuites
             if (!built || session.Career is not { } career || session.SeatRigs.FirstOrDefault()?.Controller is not { } captain)
             {
                 ctx.Check(false, $"--career-seed={seed} builds a career sortie with a captain (built={built}, director={session.Career != null})");
+                return;
+            }
+
+            // A gang pinned out of flight never launches, and its ending asks only that. The sortie's own checks run without the flag.
+            if (spec.Labs.DebugSpectateEnemies)
+            {
+                ending(ctx, session, career, captain);
                 return;
             }
 
@@ -8344,6 +8435,8 @@ internal static class CareerSuites
             Destroy(world, targets[0]);
         }
 
+        // The last wingmen leave the bay only once the captain is out and clear of it.
+        PastTheLaunch(session);
         var from = career.GangFlight.Gang.Select(g => g.Aircraft.WorldPosition).ToList();
         int? errorsBefore = TestHarness.EngineErrorsSoFar();
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -8360,10 +8453,7 @@ internal static class CareerSuites
         ctx.Check(steps == SmokeSteps && career.Opposition.ReserveReleased,
             $"the field flies all {SmokeSteps} steps with the reserve released ({steps} flown, ending {career.Ending})");
         var moved = career.GangFlight.Gang.Zip(from, (g, p) => g.Aircraft.WorldPosition.DistanceTo(p)).ToList();
-        // The captain rides the trapeze for its whole launch, longer than this smoke flight; career-hookup flies its drop.
-        bool hangs = career.Mooring.TrapezeHang + 1f > SmokeSteps * GameClock.FixedDt;
-        ctx.Check((hangs || moved[0] > 100f) && moved.Skip(1).All(m => m > 100f),
-            $"every wingman flew and the captain flew or still rides the trapeze (hang {career.Mooring.TrapezeHang:0.#} s): {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
+        ctx.Check(moved.All(m => m > 100f), $"every gang plane flew: {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
         ctx.Check((errorsAfter ?? 0) == (errorsBefore ?? 0),
             $"with no engine error ({(errorsAfter ?? 0) - (errorsBefore ?? 0)} new line(s), log {(errorsBefore != null ? "read" : "missing")})");
 

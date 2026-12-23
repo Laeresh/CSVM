@@ -95,6 +95,18 @@ internal static class NetCoopCareerSuites
     // How far a guest's hull part may stand off its host's at the end of one motion: the pose's rounding, not a lag.
     private const float PartSlackM = 0.05f;
 
+    // How far off its bay a waiting wingman may stand: it rides with the hull.
+    private const float InBayM = 1f;
+
+    // How far the drop test puts a guest's waiting copy off its bay, far past what InBayM allows.
+    private const float PutOffM = 40f;
+
+    // The longest the second wingman waits in the bay, for the captain to hang, leave and fly clear: 20 s of fixed steps.
+    private const int BaySteps = 60 * 20;
+
+    // How far a guest's copy of a wingman may stand off the host's plane, a few samples behind it at its speed.
+    private const float CopySlackM = 40f;
+
     // How far a near sortie's guest may stand off its slot by the captain a few steps on: the captain falls as it flies level.
     private const float JoinSlackM = 40f;
 
@@ -609,7 +621,8 @@ internal static class NetCoopCareerSuites
         + "over a lossy loopback: the captain's trapeze launch, the hookup home and the crane's docking each play on both "
         + "machines, the guest's starting and ending with the host's and its own plane out of flight under it; the guest's "
         + "skip of the launch ends it on both; after each film every plane on the guest flies on from where the film left it, "
-        + "none frozen, the guest's own at its speed")]
+        + "none frozen, the guest's own at its speed; of the patrol's two AI wingmen the second waits in the cargo bay unseen on "
+        + "both machines and drops on the guest as it does on the host")]
     internal static void ECoopCareerFilms(TestContext ctx)
     {
         FlyPair(ctx, PatrolSeed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
@@ -626,11 +639,13 @@ internal static class NetCoopCareerSuites
             ctx.Check(Plays(hc, Mooring.LaunchFilm) && Plays(gc, Mooring.LaunchFilm) && gc.EpisodeOrdinal == hc.EpisodeOrdinal && own is { Held: true, Inert: true }
                       && hostEnd.Session.SeatRigs[1].Controller is { Inert: true },
                 $"at the release both machines play the captain's launch as one episode (host '{hc.Anim}' #{hc.EpisodeOrdinal}, guest '{gc.Anim}' #{gc.EpisodeOrdinal}), the guest's own plane out of flight (held {own.Held}) and the host's copy of it out of play (G62)");
+            WaitsInTheBay(ctx, host, guest);
             bool asked = gc.Skip();
             var launch = Watch(Mooring.LaunchFilm, SettleSteps * 2, hostEnd, guestEnd, ends, doors);
             ctx.Check(asked && launch.HostOff is >= 0 and <= SettleSteps && launch.GuestOff >= launch.HostOff && launch.GuestOff <= launch.HostOff + SettleSteps,
                 $"the guest's skip asks the host, which ends the launch on both (host's end {launch.HostOff}, guest's {launch.GuestOff} step(s) after the ask)");
             FliesOn(ctx, "the launch", guestEnd, guest, ends, doors);
+            DropsOnTheGuest(ctx, host, guest, ends, doors);
 
             // The hookup home once the goal is met, started by the host's landing trigger.
             own.Held = true;
@@ -666,7 +681,7 @@ internal static class NetCoopCareerSuites
             // The host's film keeps its shot through the fade, so the guest's must hold it until the same leaving.
             ctx.Check(hookup.GuestOn is >= 0 and <= SettleSteps && hookup.Apart <= SettleSteps && host.FlownOut && guest.FlownOut,
                 $"the guest plays the host's hookup '{row}' from {hookup.GuestOn} step(s) on to the leaving {hookup.Steps} step(s) in, both machines in it together but for {hookup.Apart} step(s) (flown out: host {host.FlownOut}, guest {guest.FlownOut})");
-        }, keepFilm: true);
+        }, keepFilm: true, wingmen: 3);
 
         FlyPair(ctx, 47, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
         {
@@ -753,6 +768,40 @@ internal static class NetCoopCareerSuites
         return (guestOn, hostOff, guestOff, apart, flew, i);
     }
 
+    // At the release the first AI wingman is out of the bay on both machines. The second waits in it, out of play and not drawn.
+    private static void WaitsInTheBay(TestContext ctx, CareerDirector host, CareerDirector guest)
+    {
+        static bool Waits(CareerDirector career) =>
+            career.GangFlight.Wingmen is { Count: 2 } wingmen && wingmen[0].InPlay && wingmen[1] is { Inert: true } second && second.PlaneModel?.IsVisibleInTree() == false
+            && career.Mooring.CargoBay is { } bay && second.WorldPosition.DistanceTo(bay.GlobalPosition) < InBayM;
+        ctx.Check(Waits(host) && Waits(guest),
+            $"at the release the second of {guest.GangFlight.Wingmen.Count} AI wingmen waits in the cargo bay unseen on the host ({Waits(host)}) and the guest ({Waits(guest)})");
+    }
+
+    // The host's word then drops the second wingman out of the guest's bay, and the guest's copy flies where the host's does.
+    // This mooring stands still, so the copy is first put off its bay by what a drifting hull would leave behind.
+    private static void DropsOnTheGuest(TestContext ctx, CareerDirector host, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var own = host.GangFlight.Wingmen[1];
+        var copy = guest.GangFlight.Wingmen[1];
+        int hostAt = own.InPlay ? 0 : -1;
+        int guestAt = copy.InPlay ? 0 : -1;
+        float strayed = guestAt < 0 ? 0f : float.MaxValue;
+        copy.WarpTo(copy.WorldPosition + (Vector3.Up * PutOffM), 0f, 0f);
+        for (int i = 1; i < BaySteps && (hostAt < 0 || guestAt < 0); i++)
+        {
+            FlyOnce(ends, doors);
+            strayed = copy.InPlay ? strayed : Math.Max(strayed, copy.WorldPosition.DistanceTo(guest.Mooring.CargoBay!.GlobalPosition));
+            hostAt = hostAt < 0 && own.InPlay ? i : hostAt;
+            guestAt = guestAt < 0 && copy.InPlay ? i : guestAt;
+        }
+
+        Fly(ReportSteps, ends, doors);
+        float off = copy.WorldPosition.DistanceTo(own.WorldPosition);
+        ctx.Check(hostAt >= 0 && guestAt >= hostAt && guestAt <= hostAt + SettleSteps && own.InPlay && copy.InPlay && strayed < InBayM && off < CopySlackM,
+            $"the second wingman drops on the host at step {hostAt} and on the guest at step {guestAt}, whose copy waited within {strayed:0.0} m of its bay and then flies {off:0} m from the host's");
+    }
+
     // G64: after a film every plane in play on the guest flies on from where the film left it. None is frozen, and the
     // guest's own flies at speed.
     private static void FliesOn(TestContext ctx, string film, Ends guestEnd, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
@@ -770,7 +819,8 @@ internal static class NetCoopCareerSuites
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
-        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null)
+        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null,
+        int wingmen = 1)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -800,7 +850,7 @@ internal static class NetCoopCareerSuites
             // The host's launch, the launcher's way: the co-op field, the guest in the wingman's seat, the sortie told.
             var launch = host.BuildLaunch()!;
             var fresh = CareerSorties.ResolveSpec(CareerSorties.SeatFreshGang(
-                SessionSpec.Parse(new[] { $"--career-seed={seed}", "--mute", "--no-pads" }), () => stock));
+                SessionSpec.Parse(new[] { $"--career-seed={seed}", $"--career-wingmen={wingmen}", "--mute", "--no-pads" }), () => stock));
             var gang = fresh.World.CareerSortie!.Value;
             var spareBuild = CareerState.Starter(SpareAirframe, gang.Seats!.Count, stock.ForModel(StockAirframes.Node(SpareAirframe)));
             spareBuild.Name = "Spare Plane";
@@ -824,7 +874,9 @@ internal static class NetCoopCareerSuites
             }
 
             var exit = guest.CareerGuestExit();
-            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), exit.Word, exit.Seat);
+
+            // A seed launch counts its wingmen off each machine's own flag, where a menu's sortie carries the count.
+            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(new[] { $"--career-wingmen={wingmen}", "--mute", "--no-pads" }), exit.Word, exit.Seat);
             ctx.Check(exit is { Seat: 1 } && guestSpec != null && sortie.Seats[1].Pilot != null && seated.Seats![1] is { Guest: 1 } && seated.Seats[1].Pilot == sortie.Seats[1].Pilot,
                 $"the guest's door hears the host's opener and sortie, which seats it in the wingman's seat, taking the wingman over (seat {exit?.Seat})");
             if (exit == null || guestSpec == null)

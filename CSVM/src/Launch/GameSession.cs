@@ -3985,6 +3985,11 @@ public partial class GameSession : Node3D
             }
             follow ??= ai;
         }
+        // The wingmen still in the zeppelin's bay are not in play yet, so the loop passed them by.
+        if (_spec.Labs.DebugSpectateEnemies)
+        {
+            pinnedAllies += Career?.Mooring.KeepAboard() ?? 0;
+        }
         foreach (var rig in _rigs)
         {
             if (rig.Controller is not { } pilot)

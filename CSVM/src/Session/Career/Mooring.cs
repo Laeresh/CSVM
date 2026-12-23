@@ -72,6 +72,13 @@ internal sealed class Mooring
     private const string TrapezeKind = "trapeze";
     private const string ClassBayOrigin = "hangar0_origin";
 
+    // The seconds between two wingmen's drops, ind_period + wave_period on five of the original's nine campaign zeppelins
+    // (docs/formats/mission-entities/enemy-generators.md, "The generator cycle").
+    private const float CargoBayPeriod = 4f;
+
+    // How near the bay a person's plane holds the next drop, our own rule (docs/career-mode.md, "Launch and recovery").
+    private const float CargoBayClearM = 150f;
+
     // The bars the launch's film raises.
     private const string LaunchBars = "letterbox";
 
@@ -87,6 +94,11 @@ internal sealed class Mooring
     // The planes on the trapeze: where each hangs, its ride and drop scripts, its time into the
     // launch, the launch's length and its leaving velocity. A world without the scripts has null ones.
     private readonly List<(FlightController Plane, Vector3 At, Mech3.Anim.ScriptPlayback? Carry, Mech3.Anim.ScriptPlayback? Drop, float T, float Hang, Vector3 Leave)> _hanging = new();
+
+    // The wingmen still in the cargo bay, the seconds until the next may drop, and where the bay stood a step ago.
+    private readonly Queue<FlightController> _inBay = new();
+    private float _bayWait;
+    private Vector3 _bayWas;
 
     // The launch's camera1 on gi_cam3 and gi_cam4b, and whether its episode was begun.
     private Mech3.Anim.ScriptPlayback? _carryCamera;
@@ -388,24 +400,77 @@ internal sealed class Mooring
         return true;
     }
 
-    /// <summary>The fighters' hangar launch, the generator's: each of <paramref name="wingmen"/> drops out of the bay at
-    /// the drop attitude with the launch's downward speed. The hull has no way on yet, so it adds no velocity.</summary>
+    /// <summary>The fighters' hangar launch, the generator's: the first of <paramref name="wingmen"/> drops out of the bay at
+    /// the drop attitude with the launch's downward speed. The hull has no way on yet, so it adds no velocity. The others wait
+    /// in the bay out of play for <see cref="StepCargoBay"/>, a guest's copies for their host's word.</summary>
     internal void LaunchFromCargoBay(IReadOnlyList<FlightController> wingmen)
     {
-        if (CargoBay == null)
+        if (CargoBay == null || wingmen.Count == 0)
         {
             return;
         }
 
-        // ponytail: every wingman drops from the one point at once. Stagger them if they fly as one.
-        var at = CargoBay.GlobalPosition;
+        var at = _bayWas = CargoBay.GlobalPosition;
         var drop = EnemyGenerators.DropDirection(CargoBay.GlobalTransform.Basis, CargoBayDrop);
         foreach (var wingman in wingmen)
         {
             wingman.Activate(at, at + drop, Vector3.Down * EnemyGenerators.CarrierLaunchDownwardSpeed, carrierDrop: true);
+            // ⚠ Never take the first out of play here: the wire stands up later, so no guest would hear that it came back.
+            if (wingman != wingmen[0])
+            {
+                wingman.Inert = true;
+                _inBay.Enqueue(wingman);
+            }
         }
 
-        Log.Info("core", $"career: {wingmen.Count} wingmen launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0})");
+        _bayWait = CargoBayPeriod;
+        Log.Info("core", $"career: the first of {wingmen.Count} wingmen launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0})");
+    }
+
+    /// <summary>One step of the bay, whose waiting wingmen ride with the hull. The host drops the next a period after the last,
+    /// with the hull's own way on. A plane on the trapeze, or one of <paramref name="people"/> near the bay, holds the drop. The
+    /// wingman is not respawned, since its carried damage and its load are on. A guest passes no people: its copies leave by
+    /// their host's word.</summary>
+    internal void StepCargoBay(float dt, IEnumerable<FlightController>? people)
+    {
+        while (_inBay.TryPeek(out var next) && !next.Inert)
+        {
+            _inBay.Dequeue();
+        }
+
+        if (CargoBay == null || _inBay.Count == 0)
+        {
+            return;
+        }
+
+        var at = CargoBay.GlobalPosition;
+        var way = dt > 0f ? (at - _bayWas) / dt : Vector3.Zero;
+        _bayWas = at;
+        _bayWait -= dt;
+        foreach (var waiting in _inBay)
+        {
+            waiting.PlaceHeld(at, at + EnemyGenerators.DropDirection(CargoBay.GlobalTransform.Basis, CargoBayDrop));
+        }
+
+        if (people == null || _bayWait > 0f || _hanging.Count > 0 || people.Any(p => p.InPlay && p.WorldPosition.DistanceTo(at) < CargoBayClearM))
+        {
+            return;
+        }
+
+        _bayWait = CargoBayPeriod;
+        var wingman = _inBay.Dequeue();
+        wingman.Inert = false;
+        wingman.ArmSpawnTimers(carrierDrop: true);
+        wingman.ReleaseHeld(way + (Vector3.Down * EnemyGenerators.CarrierLaunchDownwardSpeed), FlightController.CarrierDropThrottle, reseatWalk: false);
+        Log.Info("core", $"career: {wingman.Name} launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0}) after {_elapsed():0.0} s, {_inBay.Count} left in it");
+    }
+
+    /// <summary>The wingmen still in the bay stay out of play for the whole flight, for <c>--debug-spectate=enemies</c>. Answers how many.</summary>
+    internal int KeepAboard()
+    {
+        int kept = _inBay.Count;
+        _inBay.Clear();
+        return kept;
     }
 
     /// <summary>The hanging plane rides the trapeze as its scripts pose it. When its launch is up it flies off
@@ -479,6 +544,8 @@ internal sealed class Mooring
             var from = drop == null ? fallen : hook;
             velocity = drop == null ? velocity : leave;
             plane.PlaceHeld(from, from + leave);
+            // A person's spawn opens no collision-free window, and an early skip drops the plane beside the first wingman.
+            plane.ArmSpawnTimers();
             plane.ReleaseHeld(velocity);
             if (_hooks != null)
                 SwingHook(_world!, false);

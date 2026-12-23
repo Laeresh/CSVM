@@ -383,9 +383,10 @@ A sortie flown from the menu moors the save's class in the Pandora's place, at t
 seat, on its route and in the save's livery, under the node `gang_<class>`. The launch hangs
 the captain on the class's deployed trapeze for two seconds with no film and drops it. Once the
 objectives are met, the trapeze stands out for the hookup and takes a gang plane on its approach, which
-ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay; a class
-with none, as Echo, flies them from the flight's start. The `--career-seed=` launches name no class and moor
-the Pandora, whose launch and hookup films play as below.
+ends the sortie on the hook with no ferry. Wingmen drop from the class's first hangar bay, one after
+another ([Launch and recovery](#the-zeppelin)). Every class the gang can own has a bay. A class with none, as
+Hercules, which only `--career-own-zep=` moors, flies its wingmen from the flight's start. The `--career-seed=`
+launches name no class and moor the Pandora, whose launch and hookup films play as below.
 
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
@@ -432,7 +433,14 @@ trip's port of departure, days and fuel (`heldFrom`, `heldDays`, `heldFuel`).
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
 relaunch](#shot-down-the-relaunch)) and recovers onto the hook. The launch plays as a mission's
 opening film does, letterboxed on its own camera with the plane hanging by its hook, and any key
-skips it, dropping the plane at once; nothing fires until the drop. Once the objectives are met the
+skips it, dropping the plane at once; nothing fires until the drop. The wingmen drop from the cargo bay
+one after another: the first at the start, each later one at least 4 s after the last, the period of five
+of the original's nine campaign hulls
+([enemy-generators.md](formats/mission-entities/enemy-generators.md#the-generator-cycle)). Until its drop
+a wingman is out of play, not drawn and not targeted. A drop also waits while a plane hangs on the
+trapeze or a person's plane flies within 150 m of the bay. That hold is our own rule: a class hull's
+captain passes under the hangar bay after leaving the trapeze, and the Pandora lets its captain go
+straight below the bay. At 125 m/s a plane covers the 150 m while a wingman falls 50 m. Once the objectives are met the
 way home marks the docking hook, and the auto-land key docks from inside its sphere. A
 pause-menu Restart, even during a crash, puts the sortie back as it was launched. A job far from the mooring starts
 in the air at the area's edge, with no zeppelin and so no relaunch; moving the zeppelin closer
@@ -1447,8 +1455,8 @@ phase builds on it.
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
 The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
 is measured against the frame budget: the `career-worst-case` suite flies the heaviest sortie the
-generator makes (the captain, three AI wingmen and a threat 5 strike) for ten seconds as a smoke
-check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
+generator makes (the captain, three AI wingmen and a threat 5 strike) for twelve seconds past the launch
+film as a smoke check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
 places no enemy zeppelin.
 
 ## Decisions

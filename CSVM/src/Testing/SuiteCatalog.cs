@@ -283,6 +283,7 @@ public static class SuiteCatalog
         "career-waypoint-patrol",
         "career-weather",
         "career-weather-flown",
+        "career-wingman-launch",
         "career-wingman-runs",
         "career-worlds-c1-c1b",
         "career-worlds-c1c-c2",

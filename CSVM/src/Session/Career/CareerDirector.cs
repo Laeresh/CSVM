@@ -921,14 +921,11 @@ public sealed class CareerDirector
         ClearRoutes(world);
 
         // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
-        // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
+        // A guest launches its copies too, and its host drops the rest. Its own plane waits out the trapeze launch out of play, on every machine.
         // After the routes are cleared, which raises a flown mooring and the trapeze with it.
         if (hull != null)
         {
-            if (!Replicated)
-            {
-                Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
-            }
+            Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
 
             // G64: a guest plays the captain's launch on its copy too, both films starting at their machine's release.
             if (_rigs.Count > 0 && (Replicated ? SeatAircraft?.Invoke(0) : _rigs[0].Controller) is { } hanging)
@@ -1004,13 +1001,19 @@ public sealed class CareerDirector
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
 
-            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
             var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
                 .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
+            Mooring.StepCargoBay(dt, humans);
+
+            // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
             if (HookOpen && Mooring.StepHookup(humans))
             {
                 HookUp();
             }
+        }
+        else
+        {
+            Mooring.StepCargoBay(dt, null);
         }
 
         if (Ending != null)

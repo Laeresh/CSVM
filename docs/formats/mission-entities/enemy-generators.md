@@ -85,7 +85,11 @@ Three things that reading pins down:
 
 - **`ind_period` and `wave_period` compose, they do not alternate.** `ind_period` is the gap between
   individuals *within* a wave; the gap *between* waves is `ind_period + wave_period`, not
-  `wave_period` alone.
+  `wave_period` alone. Every shipped zeppelin generator has a `wave_size` of 1, so its launches come
+  that sum apart: 4 s on five of the nine campaign hulls (`cargozep1`, `cargozep2`, `blackhatzep`,
+  `beowulfzep`, `dantezep`), 1.5 s on `workersvoyagezep`, 5 s on `geminizep`, 7 s on `vostokzep` and
+  `blackswanzep`, and 7 or 12 s on Instant Action's `multiplayer1zep`. A career's wingmen leave the
+  gang's zeppelin at least 4 s apart (`Session/Career/Mooring.cs`).
 - **The door timings are hardcoded, not data.** The door opens **4 s before** a due spawn, stays
   open at least 4 s, and only closes early if the next spawn is more than 8 s away, so a
   fast-cycling generator simply leaves its hangar open.

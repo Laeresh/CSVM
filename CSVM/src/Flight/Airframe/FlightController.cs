@@ -226,6 +226,7 @@ public partial class FlightController : Node3D
     public FlightControlHold ControlHold;
 
     internal const float ThrottleRate = 0.5f;    // full sweep in 2 s, the commanded and the live lever alike
+    internal const float CarrierDropThrottle = 0.1f;    // the lever a zeppelin's hangar launch leaves on (enemy-generators.md)
     // Spawn throttle/speed come from the mission's PLAYER_INIT via Setup (docs/formats/spawns.md).
     // ⚠ These two are only the no-mission fallback (labs, tests, AI rigs), and they are the OLD
     // placeholder, deliberately: the original gives an AI aircraft min(plane_speed_max, fd_speed),
@@ -233,7 +234,6 @@ public partial class FlightController : Node3D
     // invented answer rather than that rule (docs/org/flightModel.md, "What this changes" #13).
     private const float FallbackSpawnThrottle = 0.5f;
     private const float FallbackSpawnSpeed = 53.6f;
-    private const float CarrierDropThrottle = 0.1f;
 
     // The speed a cutscene's re-placement flies out at, along the placed nose. The original writes
     // it straight into the vehicle's velocity at the re-placing callback, as the placed rotation's
