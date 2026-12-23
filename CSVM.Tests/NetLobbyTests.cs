@@ -204,6 +204,172 @@ public class NetLobbyTests
         Assert.Equal(0, lobby.Held);
     }
 
+    // A host polls nothing while it builds. Its first poll then hands over the guest's pick, and a quick
+    // guest's loaded word, ahead of the old flight's last samples.
+    [Fact]
+    public void ARestartedGuestsOldSamplesAreDroppedUntilTheHostSendsItTheStart()
+    {
+        var carrier = new RecordingTransport(localPeer: 1);
+        var host = new NetLobby(carrier, mods: NetModSet.None);
+        carrier.Connect(3);
+        carrier.Connect(7);
+        host.Bind(new RecordingListener());
+        host.AwaitPicks();
+        host.Unbind();
+        var session = new RecordingListener();
+        host.Bind(session);
+
+        carrier.Deliver(3, Bytes(new CoopPickMessage(2, false, 7)));
+        carrier.Deliver(3, Bytes(StartGateMessage.LoadedWord(0)));
+        carrier.Deliver(3, Bytes(Sample(1, 400)));
+        carrier.Deliver(3, Bytes(new FireMessage(1, 0, 90, default, default, 0)));
+        Assert.Single(session.Payloads);
+        Assert.True(StartGateMessage.TryRead(session.Payloads[0], out _));
+
+        // A guest asks for the host's clock while its start is held, and that still arrives.
+        carrier.Deliver(3, Bytes(new ClockPingMessage(1f)));
+        Assert.Equal(2, session.Payloads.Count);
+
+        // The host's hold names the round and lifts nothing. Its start does, for the peer it went to.
+        host.Send(3, Bytes(new StartGateMessage(NetStartWord.Hold, 5)), NetReliability.Reliable);
+        carrier.Deliver(3, Bytes(Sample(1, 401)));
+        Assert.Equal(2, session.Payloads.Count);
+        host.Send(3, Bytes(new StartGateMessage(NetStartWord.Start, 5)), NetReliability.Reliable);
+        carrier.Deliver(3, Bytes(Sample(1, 0)));
+        Assert.Equal(3, session.Payloads.Count);
+
+        // Peer 7 never says it has loaded. The start the host sends it after its longest wait is enough.
+        carrier.Deliver(7, Bytes(new CoopPickMessage(2, false, 7)));
+        carrier.Deliver(7, Bytes(Sample(2, 90)));
+        Assert.Equal(3, session.Payloads.Count);
+        host.Send(7, Bytes(new StartGateMessage(NetStartWord.Start, 5)), NetReliability.Reliable);
+        carrier.Deliver(7, Bytes(Sample(2, 0)));
+        Assert.Equal(4, session.Payloads.Count);
+
+        // A guest that leaves inside a restart comes back unmarked.
+        host.AwaitPicks();
+        carrier.Drop(3);
+        carrier.Connect(3);
+        host.Unbind();
+        var later = new RecordingListener();
+        host.Bind(later);
+        carrier.Deliver(3, Bytes(Sample(1, 0)));
+        Assert.Single(later.Payloads);
+    }
+
+    // Three machines over the host's star. Each one's last sample of the first flight lands after the new
+    // sessions stand. One taken there would hold that aeroplane still for as long as the flight lasted.
+    [Fact]
+    public void AfterARestartNoMachineTakesASampleOfTheFlightBefore()
+    {
+        var mesh = LoopbackTransport.Mesh(3, Clean, new Random(11));
+        mesh[1].Disconnect(2);
+        var lobbies = mesh.Select(end => new NetLobby(end)).ToArray();
+        var sessions = new NetSession[3];
+        var poses = new RemotePoseBuffer[3, 3];
+
+        void StepAll(double dt)
+        {
+            foreach (var lobby in lobbies)
+            {
+                lobby.Step(dt);
+            }
+        }
+
+        void Listen(int end, NetSession session)
+        {
+            sessions[end] = session;
+            for (int seat = 0; seat < 3; seat++)
+            {
+                poses[end, seat] = new RemotePoseBuffer();
+            }
+
+            session.On<AircraftStateMessage>((_, sample) => poses[end, sample.Seat].Receive(sample));
+        }
+
+        void OpenHost(byte round)
+        {
+            foreach (int peer in lobbies[0].AllPeers)
+            {
+                lobbies[0].Tell(peer, new CoopFlowMessage(NetCoopScreen.InMission, 3, round, (byte)peer, 0, 3, 0, false, 0, 0, 0));
+            }
+
+            var roster = NetSeats.Field(0, new[] { "player_bhawk" }, lobbies[0].AllPeers, "player_bhawk");
+            Listen(0, NetSession.Host(lobbies[0], roster, seed: 5));
+            sessions[0].RequireSeatOwner<AircraftStateMessage>(sample => sample.Seat);
+            sessions[0].RelayToOthers<AircraftStateMessage>();
+        }
+
+        void SendAll(ushort sequence)
+        {
+            for (int end = 0; end < 3; end++)
+            {
+                sessions[end].Broadcast(Sample((byte)end, sequence), NetChannels.ForSeat(end));
+            }
+        }
+
+        // What each machine's copy of each plane flown elsewhere took and dropped as stale.
+        IEnumerable<(int Accepted, int Stale)> Taken() =>
+            from end in Enumerable.Range(0, 3)
+            from seat in Enumerable.Range(0, 3)
+            where end != seat
+            select (poses[end, seat].Tally.Accepted, poses[end, seat].Tally.Stale);
+
+        OpenHost(1);
+        StepAll(0.01);
+        Listen(1, NetSession.Guest(lobbies[1]));
+        Listen(2, NetSession.Guest(lobbies[2]));
+        for (ushort sequence = 0; sequence < 20; sequence++)
+        {
+            SendAll(sequence);
+            StepAll(0.01);
+            StepAll(0.01);
+        }
+
+        Assert.All(Taken(), taken => Assert.Equal((20, 0), taken));
+
+        // The first flight's last samples, still on the link when every new session has bound.
+        var slow = new LoopbackConditions(0.1, 0.0, 0.0);
+        mesh[0].SetConditions(1, slow);
+        mesh[0].SetConditions(2, slow);
+        mesh[1].SetConditions(0, slow);
+        mesh[2].SetConditions(0, slow);
+        SendAll(20);
+        mesh[0].SetConditions(1, Clean);
+        mesh[0].SetConditions(2, Clean);
+        mesh[1].SetConditions(0, Clean);
+        mesh[2].SetConditions(0, Clean);
+        lobbies[0].AwaitPicks();
+        sessions[0].Release();
+        OpenHost(2);
+        for (int end = 1; end < 3; end++)
+        {
+            lobbies[end].Step(0.01);
+            Assert.True(lobbies[end].FlightOver);
+            sessions[end].Release();
+            lobbies[end].Tell(0, new CoopPickMessage(2, false, 7));
+            Listen(end, NetSession.Guest(lobbies[end]));
+            Assert.True(sessions[end].Joined);
+            sessions[end].Send(0, StartGateMessage.LoadedWord(0));
+        }
+
+        StepAll(0.2);
+        StepAll(0.2);
+        Assert.All(Taken(), taken => Assert.Equal((0, 0), taken));
+
+        // ABLE-TO-FAIL CONTROL: from the start word on, every machine takes every new sample.
+        sessions[0].Broadcast(new StartGateMessage(NetStartWord.Start, 9));
+        StepAll(0.01);
+        for (ushort sequence = 0; sequence < 10; sequence++)
+        {
+            SendAll(sequence);
+            StepAll(0.01);
+            StepAll(0.01);
+        }
+
+        Assert.All(Taken(), taken => Assert.Equal((10, 0), taken));
+    }
+
     // Only a host sends these words. A guest sending them must not end the host's flight, grow its
     // persist table or set its career text; the guest's own pick still lands.
     [Fact]
@@ -414,6 +580,9 @@ public class NetLobbyTests
         Assert.Equal(1, guest.LocalSeat);
         Assert.Equal(0, guest.DroppedUnknown);
     }
+
+    private static AircraftStateMessage Sample(byte seat, ushort sequence) =>
+        new(seat, sequence, default, Godot.Quaternion.Identity, default, 1f, 0f, 0f, 0f, false);
 
     private static byte[] Handshake(ulong seed)
     {

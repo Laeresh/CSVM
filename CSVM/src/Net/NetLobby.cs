@@ -60,6 +60,12 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly NetDecalInbox _decals = new();
     private readonly NetPaintShare _paint;
     private readonly List<int> _unpicked = new();
+
+    // The peers whose unreliable payloads are dropped, from a restart to the host's start word: each guest
+    // on a host, the host on a guest.
+    // ⚠ Do not lift it at a guest's pick or loaded word. A carrier may hand both over ahead of the old
+    // flight's last samples, whose high sequences then drop every new one as stale.
+    private readonly HashSet<int> _unstarted = new();
     private readonly List<CoopHangarMessage?> _hangar = new();
     private readonly Dictionary<(byte Chapter, int Node), CoopPersistMessage> _persisted = new();
 
@@ -469,6 +475,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     {
         if (!_flightOver)
         {
+            LiftAtStart(peer, payload);
             _inner.Send(peer, payload, reliability, channel);
         }
     }
@@ -620,6 +627,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _held.RemoveAll(held => held.Peer == peer);
         ForgetPicks(peer);
         _unpicked.Remove(peer);
+        _unstarted.Remove(peer);
         _teamActions.RemoveAll(asked => asked.Peer == peer);
         if (_listener != null && _bound.Remove(peer))
         {
@@ -628,12 +636,13 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     }
 
     /// <summary>A co-op host's restart: every guest's flight payloads are dropped until that guest
-    /// picks under the new round. What its old session sent meanwhile never reaches the new one.
-    /// </summary>
+    /// picks under the new round. From then its unreliable ones are dropped until the host's start word
+    /// goes to it. What its old session sent meanwhile never reaches the new one.</summary>
     public void AwaitPicks()
     {
         _unpicked.Clear();
         _unpicked.AddRange(AllPeers);
+        _unstarted.UnionWith(_unpicked);
         _held.Clear();
     }
 
@@ -661,6 +670,12 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _held.Clear();
         (_inner as IDisposable)?.Dispose();
     }
+
+    // Whether a restart drops this payload until the start word: every known type not sent reliably. A clock
+    // question or answer passes. One is asked while the start is held, and an old one is told by its own stamp.
+    private static bool DroppedUntilStart(ReadOnlySpan<byte> payload) =>
+        NetMessage.TryReadHeader(payload, out var type, out _) && type != NetMessageType.ClockPing
+        && Enum.IsDefined(type) && NetMessage.ReliabilityOf(type) != NetReliability.Reliable;
 
     // Takes one payload into the lobby's state, and says whether it was kept here. A payload passed
     // to a bound session, or dropped, is not.
@@ -725,8 +740,13 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             Flows++;
             // A flight under a new round is the host's restart. The ending of a flight names a
             // board instead, and a bound session still hears that flight's tail.
-            _flightOver |= _listener != null && _boundFlow is { Screen: NetCoopScreen.InMission } under
-                && flow.Screen == NetCoopScreen.InMission && flow.Epoch != under.Epoch;
+            if (_listener != null && _boundFlow is { Screen: NetCoopScreen.InMission } under
+                && flow.Screen == NetCoopScreen.InMission && flow.Epoch != under.Epoch)
+            {
+                _flightOver = true;
+                _unstarted.Add(peer);
+            }
+
             return true;
         }
 
@@ -825,7 +845,8 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
-        if (_unpicked.Contains(peer))
+        LiftAtStart(peer, payload);
+        if (_unpicked.Contains(peer) || (_unstarted.Contains(peer) && DroppedUntilStart(payload)))
         {
             return false;
         }
@@ -897,6 +918,16 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
 
         _held.Add((peer, channel, payload.ToArray()));
         return true;
+    }
+
+    // The host's start word to or from a peer opens its unreliable stream. The host sends one to every
+    // guest it flies with, a guest that never said it had loaded included.
+    private void LiftAtStart(int peer, ReadOnlySpan<byte> payload)
+    {
+        if (_unstarted.Contains(peer) && StartGateMessage.TryRead(payload, out var word) && word.Word == NetStartWord.Start)
+        {
+            _unstarted.Remove(peer);
+        }
     }
 
     // The Dogfight lobby's seven messages. A chat or team action inbox past the held depth drops its
