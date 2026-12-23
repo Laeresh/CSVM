@@ -1479,9 +1479,12 @@ public static class GeneratedWorld
                         .Concat(Junctions(t, qx, qz).SelectMany(j => new (int Dx, int Dz)[] { (j.Sx ? 1 : -1, 0), (0, j.Sz ? 1 : -1) }
                             .Select(s => (Side: s, Reach: (t.TownCorner(qx, qz, j.Sx, j.Sz) ? TownJunctionMetres : JunctionMetres) / 2f))))
                         .Distinct().ToArray();
+                    // The road's picture ends at the foot of a trestle.
+                    var trestles = tracked.Select(s => t.TrestleAt(qx, qz, s.Dx, s.Dz)).OfType<GeneratedTrestles.Trestle>().ToArray();
                     var from = new Dictionary<int, float[]>();
-                    pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).ToArray(), from,
-                        c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz)).ToArray())
+                    pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).Concat(trestles.Select(b => b.Half)).ToArray(), from,
+                        c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz))
+                            .Concat(trestles.Select(b => -b.OffMiddle(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z)))).ToArray())
                         .Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                 }
                 pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, Fades(p.Material, p.Ground), ramps, c => new[]
@@ -1634,13 +1637,13 @@ public static class GeneratedWorld
                 }
                 if (palette.Bed >= 0)
                 {
-                    // A track's ruts cross the bed too, the water over them. The town road's gravel is washed out there, so it fords as a track.
+                    // A track's ruts cross the bed too, the water over them. The town road's gravel is washed out there past its trestle.
                     var fords = Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray();
                     t.Lines!.AddBed(mesh, corners.Select(c => mesh.Vertices[c]).ToArray(), corners.Select(c => mesh.Normals[c]).ToArray(), (v, n) => Shade(t, v, n),
                         palette.Bed, palette.Bank, Array.ConvertAll(fords, s => (Func<Vector3, float>)(v => FromSide(v, origin, s.Dx, s.Dz) - (TrackMetresAcross / 2f))),
                         poly =>
                         {
-                            foreach (var (dx, dz) in fords)
+                            foreach (var (dx, dz) in fords.Where(s => !Carried(poly, mesh, t.TrestleAt(qx, qz, s.Dx, s.Dz))))
                                 AddTrack(poly, mesh, origin, palette.TrackEdge, TrackMetresAcross, dx, dz);
                         });
                 }
@@ -2393,6 +2396,10 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
+    // Whether a drawn piece lies under a trestle's deck, which carries the road there.
+    private static bool Carried(GameZPolygon poly, GameZMesh mesh, GeneratedTrestles.Trestle? trestle) =>
+        trestle != null && poly.VertexIndices.Average(c => trestle.OffMiddle(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z))) < trestle.Half;
+
     // Metres from the quad's side toward (dx, dz), the quad whose low corner is `origin`.
     private static float FromSide(Vector3 v, Vector3 origin, int dx, int dz) =>
         dx > 0 ? origin.X + MeshMetres - v.X : dx < 0 ? v.X - origin.X : dz > 0 ? origin.Z + MeshMetres - v.Z : v.Z - origin.Z;
@@ -2481,7 +2488,8 @@ public static class GeneratedWorld
         }
         foreach (var (way, material, span) in new[] { (TownWay.None, palette.TrackEdge, TrackMetresAcross), (TownWay.Road, palette.TownRoad, TownRoadMetresAcross), (TownWay.Street, palette.TownStreet, TownRoadMetresAcross) })
         {
-            foreach (var (dx, dz) in Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz) && t.TownRoadAt(qx, qz, s.Dx, s.Dz) == way))
+            foreach (var (dx, dz) in Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz) && t.TownRoadAt(qx, qz, s.Dx, s.Dz) == way
+                && !Carried(poly, mesh, t.TrestleAt(qx, qz, s.Dx, s.Dz))))
             {
                 AddTrack(poly, mesh, origin, material, span, dx, dz);
             }
@@ -3227,6 +3235,8 @@ public static class GeneratedWorld
                 }
                 Streets = GeneratedTownRoads.Streets(this);
                 Roads = Roads.Concat(Streets).ToList();
+                Trestles = GeneratedTrestles.Lay(this);
+                objects.AddRange(Trestles.SelectMany(b => b.Models()));
                 _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())).Select(GeneratedFarms.Plot.Of));
                 if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
                 {
@@ -3448,6 +3458,9 @@ public static class GeneratedWorld
 
         /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
         internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
+
+        /// <summary>The town road's trestles over the river (<see cref="GeneratedTrestles"/>). Empty where it crosses none.</summary>
+        internal IReadOnlyList<GeneratedTrestles.Trestle> Trestles { get; } = Array.Empty<GeneratedTrestles.Trestle>();
 
         /// <summary>How many of <see cref="Objects"/>, the first, the tiles themselves stand. The rest belong to the features laid after.</summary>
         internal int TileObjects { get; }
@@ -3986,6 +3999,10 @@ public static class GeneratedWorld
         internal bool TrackAt(int qx, int qz, int dx, int dz) => TrackSide(qx, qz, dx, dz) is int k && _tracks![k];
 
         /// <summary>The town road along a tracked quad side, as <see cref="TrackAt"/> names it.</summary>
+        /// <summary>The trestle that carries the road along a quad's side toward (dx, dz), or part of it; null where none does.</summary>
+        internal GeneratedTrestles.Trestle? TrestleAt(int qx, int qz, int dx, int dz) => Trestles.Count == 0 ? null : Trestles.FirstOrDefault(b => b.Carries(
+            new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent) + (new Vector2(qx + (0.5f * (dx + 1)), qz + (0.5f * (dz + 1))) * MeshMetres)));
+
         internal TownWay TownRoadAt(int qx, int qz, int dx, int dz) => _town != null && TrackSide(qx, qz, dx, dz) is int k ? _town[k] : TownWay.None;
 
         /// <summary>Metres either side of its line a tracked quad side's paint reaches.</summary>

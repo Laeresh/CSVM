@@ -347,8 +347,15 @@ def junction(rng):
 
 def river_edge(rng):
     # The river sand's edge, over 40 m of bank in long lobes and grass islands, softer than the grounds' edges. The sand is
-    # its group's one picture, so a fresh generator on the group's seed draws it again.
-    return ground_textures.edge(river_sand(np.random.default_rng(SEED + 2))[0], rng, RIVER_EDGE)
+    # its group's one picture, so a fresh generator on the group's seed draws it again. Those lobes leave holes at the bed's
+    # own row, so the last tenth closes to whole sand, or the join would draw as a line. No more of it may: the game draws a
+    # picture whose ink is 45 % opaque as a hard cutout (TextureArchive.AlphaIsSoft).
+    picture = ground_textures.edge(river_sand(np.random.default_rng(SEED + 2))[0], rng, RIVER_EDGE)
+    whole = np.clip(np.linspace(-9.0, 1.1, len(picture)), 0, 1)[:, None]
+    picture[..., 3] += (1 - picture[..., 3]) * whole
+    ink = picture[..., 3][picture[..., 3] >= 32 / 255]
+    assert np.mean(ink >= 200 / 255) < 0.44, "the river's edge would draw as a hard cutout"
+    return picture
 
 
 # The town road, crowned gravel between shallow ditches (sRGB). TUNE.
