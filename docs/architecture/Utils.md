@@ -820,16 +820,14 @@ suite takes either branch. `ScreenKeyboard.cs` raises its keyboard only there, a
 `FolderOpener.cs` refuses to open a folder there.
 
 ## src/Utils/UserData.cs
-The one answer to where the player's own files live. `UserData.Root` is Godot's user folder until
-`Settle`, called by the launcher right after the command line is parsed, turns portable mode on: a
-`portable.txt` in the run's root or `--portable` moves every store to `userdata/` beside the
-executable (`.scratch/userdata/` in a repo run). A non-empty `RECOMPLAUNCHER_DATA`, the folder
-RecompLauncher and Quiver back up and keep through updates, wins over both
-(`packaging/recomplauncher.json` lists the saves in it), and under `RECOMPLAUNCHER=1` the
-launcher skips `ReleaseCheck`, since those launchers install every release. Every production store resolves through it:
-`OptionsStore`, `BindingStore`, `CampaignProfileStore`, `CustomPlaneStore`, `ScoreStore`,
-`StickProfiles`, `StuntCapture` and the UPnP router memories. Godot's own files (its log,
-`Launch/XrShaderCache.cs`'s shader cache) stay in Godot's folder.
+The one answer to where the player's own files live. `UserData.Root` is Godot's user folder until `Settle`, called by the
+launcher right after the command line is parsed, turns portable mode on: a `portable.txt` in the run's root or `--portable`
+moves every store to `userdata/` beside the executable (`.scratch/userdata/` in a repo run). A non-empty
+`RECOMPLAUNCHER_DATA`, the folder RecompLauncher and Quiver back up and keep through updates, wins over both
+(`packaging/recomplauncher.json` lists the saves in it), and under `RECOMPLAUNCHER=1` the launcher skips `ReleaseCheck`,
+since those launchers install every release. Every production store resolves through it: `OptionsStore`, `BindingStore`,
+`CampaignProfileStore`, `CustomPlaneStore`, `ScoreStore`, `StickProfiles`, `StuntCapture` and the UPnP router memories.
+Godot's own files (its log, `Launch/XrShaderCache.cs`'s shader cache) stay in Godot's folder.
 
 ## src/Utils/ZeppelinGunsSetting.cs
 How fast a zeppelin's gun turrets fire, as the words `full`, `half` and `original`: a plane gun's rate for the turret's

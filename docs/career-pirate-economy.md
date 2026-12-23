@@ -1,6 +1,6 @@
 # Career: a pirate economy (ideas)
 
-Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation, brokers, the letter of marque and militia service are built
+Ideas for moving the career from mercenary work to piracy. Provisions, tips, treasure, warned targets, commissions by reputation, brokers, the letter of marque, militia service, upkeep by class and keeping a captured zeppelin are built
 ([`career-mode.md`](career-mode.md)), and nothing else here is. The points under
 [Decided](#decided) are settled, and everything else is a proposal. The
 salvage points system and the economy simulation (`scripts/SimulateEconomy.ps1`) are in place and
@@ -97,7 +97,7 @@ written for each other, for example steal the ledger, learn the route, then hit 
   where the gang fences matters, and goods trading has a purpose.
 - **Treasure:** rare, named things kept aboard until a broker finds a buyer. A job of its own could be built round
   one: hook it before it falls into the sea.
-- **Captures:** a zeppelin sold or ransomed, as today, now a main income.
+- **Captures:** a zeppelin sold or ransomed, now a main income, or kept as the gang's own hull.
 - **Ransom:** liners, important passengers, rival aces taken alive.
 - **Salvage:** as it is now, the bonus on top.
 - **Commission fees:** rarer, earned through reputation.
@@ -191,7 +191,7 @@ should grow with what the gang owns and earns, and the player should be able to 
 | Wages | Flat, or shares of the take under the Articles | Wages rise with skill and the gang's fame, so a famous crew is dear. |
 | Broker tips | One-off deals | Priced as a part of the expected haul, so the price grows with the target. |
 | Plane maintenance | 1 % of each plane's price a week, beside its repairs | Built. A full hangar is a choice, and spare hulls get sold. |
-| Zeppelin upkeep | $500 a week plus $150 for each module level | The base comes from the zeppelin's class: 2 % of its price a week keeps the starting Echo at $500 and puts the largest hull at $5,000. It waits for the zeppelin classes and their shipyard. |
+| Zeppelin upkeep | 2 % of the class's price a week plus $150 for each module level above the first | Built. The starting Echo costs $800 a week and the largest hulls $5,000. |
 | Fuel and lifting gas | Fuel for each travel day | Fuel grows with the engines and the planes aboard. Gas is used up only when cells are hit. |
 | Provisions | About $25 a week for each of the crew | Keep. It is a reason to hold cargo, not a real cost. |
 | Mooring | None | A weekly fee by the port's wealth, dearer for a gang with heat, free at an owned haven. |

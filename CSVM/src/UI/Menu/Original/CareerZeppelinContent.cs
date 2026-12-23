@@ -126,6 +126,10 @@ internal static class CareerZeppelinContent
         return lines;
     }
 
+    // A class's name as the shipyard writes it, its file's name capitalised.
+    // A class file's name joins its words with underscores (san_jacinto).
+    internal static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
+
     // The paint job the gang's hull wears, as the hull's build picks it, or null where its kind has one.
     private static string? Worn(CareerState state) =>
         state.Zeppelin.PaintJobs.Count == 0 ? null
@@ -136,10 +140,6 @@ internal static class CareerZeppelinContent
         ? Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class].PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(state.Zeppelin.Livery)))
             ?.FirstOrDefault(j => j.Name == name)?.Label ?? Title(name)
         : null;
-
-    // A class's name as the shipyard writes it, its file's name capitalised.
-    // A class file's name joins its words with underscores (san_jacinto).
-    internal static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
     // changes in numbers. The row beside it already shows the level, days, price and refusal.
