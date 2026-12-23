@@ -304,6 +304,7 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 
 | Divergence | Why |
 |---|---|
+| **The speed cue at 0.7 of its authored size** (`Puffer.SpeedCueSizeScale`) | The user's call at the controls: at full size the wisps ahead of the aircraft fill too much of the view. Every `cuepufferN` state takes it, flown or in a film; the interval, opacity and growth stay as authored |
 | **The still-host synthetic `0.1 s` cadence** on `DISTANCE_INTERVAL` states | The engine has no such fallback: a distance emitter whose host never moves emits nothing. Ours sputters, so a damaged building smokes. ⚠ It rides `PufferState.TimeInterval` but is not that field's default: `StillHostSputterInterval` is ours and `TimeIntervalDefault` is the ctor's 1.0, and merging them would either slow every static sputter tenfold or speed every unauthored state tenfold |
 | **`TrailBurnAt`**, spending *virtual* metres at a held pose | For hosts that cannot move (the damage lab's parked plane). The engine has no equivalent, which is also why the 200 m teleport guard is not applied to it: there is no motion length to test |
 | **The 1-pixel cull** (`FUN_0057c5c0`), skipped | A software-rasteriser fill defence; at modern resolutions it would discard sprites the original drew |
@@ -410,7 +411,10 @@ original's.
 `MultiMeshEmitterRenderer` therefore keeps `blend_mix` for the mixed layer and replaces its alpha:
 against the opaque background it reads from `hint_screen_texture`, the source and the background go
 to bytes and mix there, and the alpha written is the one at which a linear mix lands on that result
-(on luminance, `(out − dst) / (src − dst)`). A single sprite over the opaque world is exact. A stack
+(`|out − dst| / |src − dst|`, each channel's difference weighted by its luminance). The differences are
+taken without their signs: signed, they cancel where a grey sprite is exactly as bright as a coloured
+background, and the quotient draws a hard line of the sprite's own colour there. A single grey sprite
+over a grey opaque background is exact. A stack
 of sprites is approximate, because each layer's alpha is taken against the opaque background rather
 than against what the earlier layers left, and Godot's screen texture holds no transparent pass.
 ⚠ **The composite must stay a convex mix.** A premultiplied form that adds the byte-space change

@@ -266,6 +266,7 @@ internal static class PufferSuites
             SpeedCueBands(ctx, speedCueState, speedCue2, speedCue3);
             SpeedCueChapterVariants(ctx);
             SpeedCueLateralSpread(ctx);
+            SpeedCueSize(ctx);
             PufferStillSputter(ctx, trailState);
             PufferUnauthoredCadence(ctx);
             PufferStaticBurn(ctx, trailState);
@@ -1052,6 +1053,45 @@ internal static class PufferSuites
         }
         ctx.Check(turnedForward < 1e-3f && turnedLateral < 1e-3f,
             $"a quarter turn carries the widening onto world Z and leaves world X alone dz={turnedForward:0.000000} dx={turnedLateral:0.000000}");
+    }
+
+    // A cue's puffs are drawn at SpeedCueSizeScale of the authored size, and the same state under another
+    // name at its full size. Both run the same pinned draws, so the ratio holds per particle.
+    internal static void SpeedCueSize(TestContext ctx)
+    {
+        PufferState? Fresh() => PufferState.Load(ctx.ChapterZrdr(ctx.Chapter), "speed_cue.json", "cuepuffer1");
+        if (Fresh() is not { } cue || Fresh() is not { } other)
+            return;
+        other.Name = "smoketrail";
+        var small = SpawnSizes(ctx, cue);
+        var full = SpawnSizes(ctx, other);
+        ctx.Check(full.Count > 100 && full.All(s => s >= other.SizeMin && s <= other.SizeMax),
+            $"{full.Count} puffs of the same state under another name keep the authored {other.SizeMin}-{other.SizeMax} m");
+        ctx.Check(small.Count == full.Count && small.Zip(full).All(p => Mathf.IsEqualApprox(p.First, p.Second * Puffer.SpeedCueSizeScale, 1e-4f)),
+            $"every one of the cue's {small.Count} is {Puffer.SpeedCueSizeScale} of that size");
+    }
+
+    // The drawn sizes at birth of one emitter's population under a pinned stream, driven as CueSpawnOffsets drives it.
+    internal static List<float> SpawnSizes(TestContext ctx, PufferState state)
+    {
+        ulong master = Rng.Master;
+        bool pinned = Rng.Pinned;
+        Rng.Reset(20250101UL, true);
+        var gpu = new RecordingEmitterRenderer();
+        var puffer = Puffer.CreateWith(state, gpu);
+        ctx.Host.AddChild(puffer);
+        try
+        {
+            for (int i = 0; i < 400; i++)
+                puffer.Emit(new Vector3(0f, 700f, 0f), Basis.Identity, 0.1f);
+            puffer._Process(0f);
+            return gpu.LastFrame.Select(p => p.Size).ToList();
+        }
+        finally
+        {
+            puffer.Free();
+            Rng.Reset(master, pinned);
+        }
     }
 
     // The largest offset on each axis, which for a uniform cube over hundreds of spawns is its
@@ -1962,6 +2002,67 @@ internal static class PufferSuites
         finally
         {
             owner.QueueFree();
+        }
+    }
+
+    [Suite("puffer-mix-outline",
+        "a grey sprite drawn over a blue background leaves no line where the two are equally bright: the "
+        + "mixed blend's opacity runs smoothly across a grey ramp that passes through the background's luminance")]
+    internal static void PufferMixOutline(TestContext ctx)
+    {
+        const int Edge = 64;
+        const float Alpha = 0.2f;
+        var back = new Color(0.34f, 0.49f, 0.82f);
+        var ramp = Image.CreateEmpty(Edge, 1, false, Image.Format.Rgba8);
+        for (int x = 0; x < Edge; x++)
+        {
+            float grey = Mathf.Lerp(0.36f, 0.64f, x / (Edge - 1f));
+            ramp.SetPixel(x, 0, new Color(grey, grey, grey));
+        }
+        var view = new SubViewport
+        {
+            Size = new Vector2I(Edge, Edge),
+            OwnWorld3D = true,
+            World3D = new World3D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+        };
+        view.AddChild(new Camera3D { Current = true });
+        view.AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(8f, 8f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = back },
+            Position = new Vector3(0f, 0f, -2f),
+        });
+        var owner = new Node3D();
+        view.AddChild(owner);
+        ctx.Host.AddChild(view);
+        try
+        {
+            var renderer = new MultiMeshEmitterRenderer(TextureUpload.Create(ramp), 1, new[] { false }, softParticles: false);
+            renderer.Attach(owner, 1, cullMargin: 1f);
+            renderer.Write(0, new Vector3(0f, 0f, -1f), 2f, 0f, Alpha, Colors.White);
+            renderer.Show(1);
+            foreach (var node in view.FindChildren("*", "Node3D", owned: false))
+                ((Node3D)node).ForceUpdateTransform();
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = view.GetTexture()?.GetImage();
+            ctx.Check(image != null && !image.IsEmpty(), $"the pane reads back");
+            if (image == null || image.IsEmpty())
+                return;
+            float jump = 0f, drawn = 0f;
+            for (int x = 9; x < Edge - 8; x++)
+            {
+                var (left, here) = (image.GetPixel(x - 1, Edge / 2), image.GetPixel(x, Edge / 2));
+                jump = Mathf.Max(jump, Mathf.Max(Mathf.Abs(here.R - left.R), Mathf.Abs(here.B - left.B)));
+                drawn = Mathf.Max(drawn, back.B - here.B);
+            }
+            ctx.Check(drawn * 255f > 5f, $"the sprite draws, taking {drawn * 255f:0} levels off the blue");
+            ctx.Check(jump * 255f < 5f, $"neighbouring pixels differ by at most {jump * 255f:0} levels across the ramp");
+        }
+        finally
+        {
+            view.Free();
         }
     }
 

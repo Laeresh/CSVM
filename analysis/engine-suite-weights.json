@@ -658,6 +658,7 @@
     "puffer-fire-column": 0.044,
     "puffer-fire-glow": 3.01,
     "puffer-idle-process-gate": 0.006,
+    "puffer-mix-outline": 0.1,
     "puffer-modes": 0.058,
     "puffer-priority-size": 0.001,
     "puffer-smoke-sun": 0.159,

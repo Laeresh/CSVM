@@ -177,7 +177,9 @@ The generic distance-puffer update leaves emitted particles in world space. Cons
 aircraft passes through each puff, and its screen-visible duration falls approximately inversely
 with airspeed. This effect is separate from both chapter cloud-card populations and the
 hard-coded throttle-rise exhaust below. CSVM implements it in `Flight.Hud.SpeedCue`, loading the
-chapter reader verbatim and assigning one private renderer set to each player rig. The animation
+chapter reader and assigning one private renderer set to each player rig. It departs from the reader
+in one place: every wisp is drawn at 0.7 of its authored size (`Puffer.SpeedCueSizeScale`), in both
+graphics modes and in every world. The animation
 runtime's own `speed_cue` emitter rides CSVM's stand-in `player` marker, which parks at the world
 origin in flight. It is held stopped while parked, so its trail starts where a film first poses
 `player`, as the original's starts at the aircraft, rather than tripping the teleport guard.
@@ -185,7 +187,7 @@ origin in flight. It is held stopped while parked, so its trail starts where a f
 CSVM's opt-in enhanced presentation adds a second, camera-local streak field over these wisps
 (`Effects.WindStreaks`). It is a remake invention with nothing behind it in the original data or
 the executable, and it neither replaces the authored cue nor changes it: the wisps above keep
-emitting exactly as the reader authors them, and the faithful presentation builds no streak field
+emitting on the reader's own interval, and the faithful presentation builds no streak field
 at all.
 
 ## Aircraft throttle-rise exhaust
