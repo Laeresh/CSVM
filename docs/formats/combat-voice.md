@@ -456,8 +456,8 @@ Stand-ins and inventions, named:
   `AiSpawn.AccentId` to `RegisterVoice`), and its talker and constitution slots reach the runtime
   the same way: `RegisterVoice` takes one override per stat, and `SessionVoices.RegisterAi`
   looks up `talker_chance` at the block's own talker rating and `constitution_chance` at its own
-  constitution rating, each on its own curve. A rating a block does not author falls back to the
-  session's skill rating, same as before.
+  constitution rating, each on its own curve. A rating a block does not author is the one its def
+  gives, which the spawn leaves on the pilot (`AiPilot.Talker`, `AiPilot.Constitution`).
 - **Row 27's dispatch point is the evade episode's end** (`AiVoiceRuntime.OnModeChanged`) rather
   than the frame the flag drops, which is where the original raises it. The remake reads the flag
   when the aircraft leaves the pair of evade modes and speaks only if it has cleared, so the line

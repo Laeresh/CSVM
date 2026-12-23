@@ -656,7 +656,9 @@ internal static class CampaignRosterSuites
         + "blakepeace_2_1's authored natural touch of 9 reaches its pilot as 7 and its authored "
         + "steady hand of 0 floors at 0 instead of going negative, the ace bloodhawk_2 (slot 67) "
         + "keeps its authored 6 on both natural touch and dead eye, and wingman_3 on the player's "
-        + "own side keeps its authored dead eye of 1")]
+        + "own side keeps its authored dead eye of 1 and flies its def's pilot record on the eight "
+        + "slots it leaves unset, a quick draw of 2 and 4 elsewhere, voice included. A spawn with a "
+        + "flat rating, as every career pilot's is, flies that on its unset slots instead")]
     internal static void RosterSkillDifficulty(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -705,7 +707,8 @@ internal static class CampaignRosterSuites
 
             var ace = SpawnPlan(roster, acePlan, 0f).Pilot;
             var plain = SpawnPlan(roster, plainPlan, 600f).Pilot;
-            var friend = SpawnPlan(roster, friendPlan, 1200f).Pilot;
+            var friendRig = SpawnPlan(roster, friendPlan, 1200f);
+            var friend = friendRig.Pilot;
             if (ace?.Machine == null || plain?.Machine == null || friend?.Gunner == null
                 || ace.Gunner == null)
             {
@@ -733,6 +736,17 @@ internal static class CampaignRosterSuites
 
             ctx.Check(Mathf.IsEqualApprox(friend.Gunner.DeadEyeAngleDeg, friendCone),
                 $"'{SkillFriendBlock}' on the player's own side takes no offset either: {friend.Gunner.DeadEyeAngleDeg:0.000}° vs {friendCone:0.000}°");
+            var record = new AiSkillVector { DareDevil = 4, NaturalTouch = 4, SixthSense = 4, DeadEye = FriendDeadEye, QuickDraw = 2, SteadyHand = 4, StunRecovery = 4 };
+            ctx.Check(NetBotSkillSuites.ArmedOn(friendRig, record, skills) && friend is { Talker: 4, Constitution: 4 },
+                $"'{SkillFriendBlock}' flies the P_Wingman record on its unset slots: natural touch {friend.Machine?.NaturalTouch}, quick draw {friend.Gunner.QuickDrawAngleDeg:0}° vs {skills.QuickDrawAngleDeg(2):0}°, voice {friend.Talker} and {friend.Constitution}");
+            // The career's spawns: a flat rating beside the slots its pilot sets.
+            var careerAt = new Vector3(1800f, 900f, 0f);
+            var career = roster.SpawnAi(new AiSpawn("player_fury", careerAt, careerAt + Vector3.Forward,
+                AiPilot.HoldingCourse(careerAt, careerAt + Vector3.Forward), Team: AimAssist.PlayerTeam,
+                AttackRating: 5, RosterSkills: new AiSkillVector { DeadEye = 9 }));
+            var flat = new AiSkillVector { DareDevil = 5, NaturalTouch = 5, SixthSense = 5, DeadEye = 9, QuickDraw = 5, SteadyHand = 5, StunRecovery = 5 };
+            ctx.Check(NetBotSkillSuites.ArmedOn(career, flat, skills) && career.Pilot is { Talker: 5, Constitution: 5 },
+                $"a spawn with a flat rating of 5 flies it on its unset slots, not the def's record: natural touch {career.Pilot?.Machine?.NaturalTouch}, voice {career.Pilot?.Talker} and {career.Pilot?.Constitution}");
             ctx.Note($"{BiasChapter}/{BiasMission} at Normal: plain natural touch {PlainNaturalTouch} to {plain.Machine.NaturalTouch}, ace {AceNaturalTouch} to {ace.Machine.NaturalTouch}, friendly dead eye held at {FriendDeadEye}");
         }
         finally
@@ -1092,9 +1106,9 @@ internal static class CampaignRosterSuites
     /// <see cref="LandingApproachSuites"/>, which spawns a mission's roster for the scaffolding
     /// those rigs carry.</summary>
     internal static FlightRoster Spawner(TestContext ctx, GameZ planesGamez, TextureArchive textures,
-        ProjectilePool live)
+        ProjectilePool live, params string[] args)
     {
-        var spec = SessionSpec.Parse(Array.Empty<string>());
+        var spec = SessionSpec.Parse(args);
         var resources = new AircraftAssemblyResources
         {
             PlanesGamez = planesGamez,

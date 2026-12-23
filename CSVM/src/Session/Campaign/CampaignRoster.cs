@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
 using CSVM.Utils;
 using Godot;
@@ -431,10 +430,10 @@ public sealed class CampaignRosterPlan
         machine.ActivationRange = Mathf.Max(machine.ActivationRange, DedgActivationRangeM);
     }
 
-    /// <summary>The spawn record a planned block launches as: its representative rating arms the
-    /// gunner and machine, its authored slots outrank the def's, its objective-marker slots ride
-    /// onto the aeroplane, and it wears the livery its <see cref="RosterSpawnPlan.AiDef"/>, else
-    /// its <see cref="RosterSpawnPlan.LiveryDef"/>, authors whatever <c>ShippedSkins</c> says. ⚠ Leave <paramref name="nodeName"/> unset
+    /// <summary>The spawn record a planned block launches as. Its rating slots arm the gunner, an
+    /// unset one flying the def's, and its objective-marker slots ride onto the aeroplane. Its livery
+    /// is what <see cref="RosterSpawnPlan.AiDef"/>, else <see cref="RosterSpawnPlan.LiveryDef"/>,
+    /// authors, whatever <c>ShippedSkins</c> says. ⚠ Leave <paramref name="nodeName"/> unset
     /// outside a generator launch: <c>primary_target</c> and <c>rating_biases</c> are authored
     /// against the block's own name. ⚠ Refuses a Surface plan: a hull has no airframe.</summary>
     public static AiSpawn SpawnFor(RosterSpawnPlan plan, Vector3 pos, Vector3 lookAt, AiPilot pilot,
@@ -444,7 +443,6 @@ public sealed class CampaignRosterPlan
             : new(plan.PlaneNode, pos, lookAt, pilot, Scheme: plan.Scheme, Team: plan.Team,
             Inert: plan.Inert, ShippedSkins: plan.Team != AimAssist.PlayerTeam,
             AiDef: plan.AiDef, LiveryDef: plan.LiveryDef, Fit: plan.Fit,
-            AttackRating: InstantActionRuntime.RepresentativeRating(plan.Skills),
             Nitro: plan.Nitro, RosterSkills: plan.Skills, NodeName: nodeName ?? plan.Name,
             PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace, Bait: plan.Bait,
             ObjectiveMarker: plan.ObjectiveTarget,

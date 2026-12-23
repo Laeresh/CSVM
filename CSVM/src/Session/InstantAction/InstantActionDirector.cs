@@ -301,17 +301,16 @@ public sealed class InstantActionDirector
                     // demotes it out of wingman mode, so the escort chain below is a target
                     // assignment and not a flown formation (docs/org/aiPilot.md).
                     armIaPatrol(pilot);
-                    // ⚠ Pass an explicit rating, never null: a wingman's Gunner and Machine are only
-                    // built when one resolves, and null would arm them solely on a launch that
-                    // happened to carry --ai-attack= (docs/formats/instant-action.md).
+                    // ⚠ Pass an empty vector, never null. The original's block authors no rating, so the
+                    // def's pilot record flies, and null would leave the gunner unarmed.
 
                     // The wizard's one wingman fit, covering the whole flight as the original's
                     // Player/Wingman radio does. Passed per spawn, never as a blanket default: the
                     // stock-table branch it lands in also catches enemies on player airframes.
                     var wingman = inputs.Spawn(new AiSpawn(wingmanNode, pos, pos + wmFwd, pilot,
                         wingmanScheme, AimAssist.PlayerTeam, Inert: false, ShippedSkins: false,
-                        Fit: _spec.World.IaWingmanLoadout, AttackRating: 5, PilotName: slot.TitleKey,
-                        Difficulty: null)); // on the player's team, so the scale never reaches it
+                        Fit: _spec.World.IaWingmanLoadout, PilotName: slot.TitleKey,
+                        RosterSkills: default(AiSkillVector), Difficulty: null)); // on the player's team, so the scale never reaches it
                     wingmen[i] = wingman;
                     if (wingman == null)
                         continue;
@@ -378,8 +377,7 @@ public sealed class InstantActionDirector
                         // (docs/formats/instant-action.md). enemy_name also names the marker.
                         var enemy = inputs.Spawn(new AiSpawn(waveNode, Vector3.Zero,
                             Vector3.Forward, pilot, waveScheme, InstantActionRuntime.EnemyTeam,
-                            Inert: true, ShippedSkins: waveScheme == null,
-                            AttackRating: _spec.Aircraft.AiAttackSkill ?? 5, PilotName: wave.EnemyName,
+                            Inert: true, ShippedSkins: waveScheme == null, PilotName: wave.EnemyName,
                             RosterSkills: pinned ? null : stats, Difficulty: skill));
                         if (enemy == null)
                         {

@@ -458,7 +458,8 @@ patrol net IS assigned** (see above), and the net demotes the `w<plane>` def's `
 nine-value skill vector is left unset**, so wingmen fly on the airframe's own AI defaults: the
 `P_Wingman` record of `pilots.zrd`, 4 on every slot but a `quick_draw` of 2. `basic_airplane` names
 it in its `pilot` key, the def loader copies it to the def's `+0x1ec` run (`0x0047b169`-`0x0047b216`),
-and no `w*` def authors a rating of its own. CSVM flies them on a flat 5.
+and no `w*` def authors a rating of its own. The remake's wingman spawns with an empty `RosterSkills`,
+which flies the same record ([vehicle.md](vehicle.md), "The def's pilot").
 
 Every wingman is **team 1, group 0, not deactivated**, and is placed `100 · ((i >> 1) + 1)` metres
 from the player's spawn at `±45°` off its heading, the sign being `+` when `i & 3` is 1 or 2 and

@@ -1,7 +1,10 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Tooling;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -91,6 +94,54 @@ public class PlaneStatsAiWeaponsTests
         Assert.Equal(6, militia.AiPilotSkills.DareDevil);
         Assert.Equal(1, militia.AiPilotSkills.SteadyHand);
         Assert.NotNull(militia.AiAccentId);
+    }
+
+    // A plain airframe def authors no rating of its own, and the basic_airplane it derives from names
+    // the P_Wingman record.
+    [ExtractedDataFact]
+    public void ADefThatAuthorsNoRatingFliesItsPilotRecord()
+    {
+        var plain = PlaneStats.LoadForAi(ZrdrPath, "player_fury").AiPilotSkills;
+
+        Assert.Equal(new AiSkillVector
+        {
+            DareDevil = 4,
+            NaturalTouch = 4,
+            SixthSense = 4,
+            DeadEye = 4,
+            QuickDraw = 2,
+            SteadyHand = 4,
+            StunRecovery = 4,
+            Talker = 4,
+            Constitution = 4,
+        }, plain);
+    }
+
+    // The parent def "probe" authors a flat 5. The variant's own key beats the record it names, and
+    // that record beats everything the parent has.
+    [Fact]
+    public void ADefsOwnRatingOutranksItsPilotRecordAndBothOutrankTheParent()
+    {
+        static List<object?> L(params object?[] items) => new(items);
+        var synthetic = SyntheticZrdr.Root();
+        var vehicle = synthetic.LoadFile("vehicle.json");
+        ((List<object?>)vehicle[0]!).AddRange(L(
+            "probevariant", L("kind_of", L("probe"), "pilot", L("Nearest"), "dead_eye", L(7f))));
+        var zrdr = new ZrdrSet("test", synthetic.Files.Where(f => f.Name != "vehicle.zrd").Concat(new[]
+        {
+            new ZrdrFile("vehicle.zrd", null, vehicle),
+            new ZrdrFile("pilots.zrd", null, L(
+                L(0f, "Other", 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f),
+                L(1f, "Nearest", 3f, 3f, 3f, 3f, 2f, 3f, 3f, 3f, 4f))),
+        }).ToList());
+
+        var skills = PlaneStats.LoadForAi(zrdr, "probe_plane", "probevariant").AiPilotSkills;
+
+        Assert.Equal(7, skills.DeadEye);
+        Assert.Equal(3, skills.DareDevil);
+        Assert.Equal(2, skills.QuickDraw);
+        Assert.Equal(4, skills.Constitution);
+        Assert.Equal(5, PlaneStats.LoadForAi(zrdr, "probe_plane").AiPilotSkills.DareDevil);
     }
 
     [ExtractedDataFact]

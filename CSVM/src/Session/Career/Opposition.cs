@@ -658,7 +658,7 @@ internal sealed class Opposition
         }
 
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
-        // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the airframe's def.
+        // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the mean of the set ones.
         int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
         var ace = AceOf(flight);
         // A guest's ace is of the guest's own rivals, so it wears its militia's paint alone.

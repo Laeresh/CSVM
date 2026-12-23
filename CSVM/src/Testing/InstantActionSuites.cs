@@ -421,14 +421,15 @@ internal static class InstantActionSuites
     // Driven through the director's own BuildActors rather than hand-built AiSpawns. The name each
     // actor carries is then the one the mission build writes, not one this suite chose.
     [Suite("instant-action-actor-build",
-        "the Instant Action actor build names its aircraft the way the original's marker does and rates its wave pilots: "
+        "the Instant Action actor build names its aircraft the way the original's marker does and rates its pilots: "
         + "over C1/IA1 and C5/IA1 as dogfight_ace, the ace's display name is its ace_name resolved "
         + "through the string table (a pilot, not its airframe); over C1/IA1 as dogfight_squadron "
         + "with five wingmen and one member per wave, each wave member reads its group's resolved "
-        + "enemy_name and the wingmen read Jack, Tex, Buck, Big John and Betty in slot order; every "
+        + "enemy_name and the wingmen read Jack, Tex, Buck, Big John and Betty in slot order; the "
+        + "wingmen fly their def's pilot record, 4 on everything but a quick draw of 2, voice included; every "
         + "member of an ace-skill wave of six is armed on the personality row it drew plus two, not on "
         + "one rating, the pilot of row 2 speaks on its row's two voice ratings plus two, and "
-        + "--ai-attack= pins a member and its voice instead")]
+        + "--ai-attack= pins a member, a wingman and their voices instead")]
     internal static void InstantActionActorBuild(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -511,12 +512,14 @@ internal static class InstantActionSuites
                     $"…the pilot, not the airframe '{shipped.AcePlane}'");
             }
 
+            var skills = AiSkills.Load(ctx.Zrdr);
             var c1 = InstantAction.Load(ctx.MissionZrdr("C1", "IA1"));
             var oneEach = c1.Waves.Select(w => w with { NumEnemies = 1 }).ToList();
             var squadDef = InstantAction.BuildFromWizard(c1, "dogfight_squadron", c1.PlayerPlane,
                 numWingmen: 5, c1.WingmanPlane, oneEach, c1.Lives);
             var squad = Build("C1", squadDef);
-            var wingmen = squad.Where(s => s.Actor.Team == AimAssist.PlayerTeam).Select(s => Marker(s.Actor)).ToList();
+            var flight = squad.Where(s => s.Actor.Team == AimAssist.PlayerTeam).Select(s => s.Actor).ToList();
+            var wingmen = flight.Select(Marker).ToList();
             var waves = squad.Where(s => s.Actor.Team == InstantActionRuntime.EnemyTeam).Select(s => s.Actor).ToList();
             var wingmanNames = new[] { "Jack", "Tex", "Buck", "Big John", "Betty" };
             ctx.Check(wingmen.SequenceEqual(wingmanNames),
@@ -531,10 +534,14 @@ internal static class InstantActionSuites
                     $"wave {w + 1}'s member reads its group's resolved enemy_name '{key}' -> '{want}': '{got}'");
             }
 
+            // P_Wingman, the record basic_airplane names in pilots.zrd.
+            var record = new AiSkillVector { DareDevil = 4, NaturalTouch = 4, SixthSense = 4, DeadEye = 4, QuickDraw = 2, SteadyHand = 4, StunRecovery = 4 };
+            ctx.Check(flight.All(a => NetBotSkillSuites.ArmedOn(a, record, skills) && a.Pilot is { Talker: 4, Constitution: 4 } && voices[a] == (null, null)),
+                $"every wingman is armed on the P_Wingman record and speaks on its 4 and 4: {string.Join(", ", flight.Select(a => $"{a.Pilot!.Gunner!.DeadEyeAngleDeg:0.00} deg / {a.Pilot.Gunner.QuickDrawAngleDeg:0} deg, voice {a.Pilot.Talker} and {a.Pilot.Constitution}"))}");
+
             // Personality row 2 is 3 4 3 7 3 6 4 5 4, and the wave skill "ace" adds two to each.
-            InstantActionDef WaveOf(int n) => InstantAction.BuildFromWizard(c1, "dogfight_squadron", c1.PlayerPlane, numWingmen: 0,
+            InstantActionDef WaveOf(int n, int wingmen = 0) => InstantAction.BuildFromWizard(c1, "dogfight_squadron", c1.PlayerPlane, wingmen,
                 c1.WingmanPlane, c1.Waves.Select((w, i) => w with { NumEnemies = i == 0 ? n : 0, EnemySkill = "ace" }).ToList(), c1.Lives);
-            var skills = AiSkills.Load(ctx.Zrdr);
             Rng.Reset(1UL, pinned: true);
             var six = Build("C1", WaveOf(6));
             var rows = six.Select(s => NetBotSkillSuites.RowsArmed(s.Actor, NetBotSkill.Ace, skills).FirstOrDefault(-1)).ToArray();
@@ -545,9 +552,12 @@ internal static class InstantActionSuites
                     && row2.Pilot.Gunner.QuickDrawAngleDeg == skills.QuickDrawAngleDeg(5) && voices[row2] == (7, 6),
                 $"the pilot of row 2 aims at 7 + 2, draws at 3 + 2 and speaks on 5 + 2 and 4 + 2: {(row2 == null ? "none drew it" : $"{row2.Pilot!.Gunner!.DeadEyeAngleDeg:0.00} deg, {row2.Pilot.Gunner.QuickDrawAngleDeg:0} deg, {voices[row2]}")}");
 
-            var (pin, pinnedActor) = Build("C1", WaveOf(1), "--ai-attack=8").Single();
-            ctx.Check(pin is { AttackRating: 8, RosterSkills: null } && voices[pinnedActor] == (null, null),
-                $"--ai-attack=8 pins the wave's pilot and its voice: rating {pin.AttackRating}, roster {pin.RosterSkills != null}, voice {voices[pinnedActor]}");
+            Rng.Reset(1UL, pinned: true);
+            roster = CampaignRosterSuites.Spawner(ctx, planesGamez, textures, live, "--ai-attack=8");
+            var pinned = Build("C1", WaveOf(1, wingmen: 1), "--ai-attack=8").Select(s => s.Actor).ToList();
+            var eight = new AiSkillVector { DareDevil = 8, NaturalTouch = 8, SixthSense = 8, DeadEye = 8, QuickDraw = 8, SteadyHand = 8, StunRecovery = 8 };
+            ctx.Check(pinned.Count == 2 && pinned.All(a => NetBotSkillSuites.ArmedOn(a, eight, skills) && a.Pilot is { Talker: 8, Constitution: 8 } && voices[a] == (null, null)),
+                $"--ai-attack=8 pins the wingman, the wave's pilot and their voices: {string.Join(", ", pinned.Select(a => $"team {a.Team} natural touch {a.Pilot!.Machine!.NaturalTouch}, voice {a.Pilot.Talker} and {a.Pilot.Constitution}"))}");
         }
         finally
         {

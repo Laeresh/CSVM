@@ -116,8 +116,8 @@ internal sealed class SessionVoices
     }
 
     /// <summary>Gives a spawned AI aircraft its voice. Each chance comes from ai_skill_parameters
-    /// at its own override when given, else the session's skill rating, so talker and
-    /// constitution read two independent curves. A missing accent or skills table means a silent
+    /// at its own override, else the rating its pilot spawned with. So talker and constitution
+    /// read two independent curves. A missing accent or skills table means a silent
     /// pilot whose mode machine is still watched. The constitution chance is the aircraft's bail
     /// chance, set with or without a voice runtime.
     /// </summary>
@@ -129,7 +129,8 @@ internal sealed class SessionVoices
             return;
         }
         _aiSkills ??= _roster?.AiSkills;
-        float constitution = _aiSkills?.At("constitution_chance", constitutionOverride ?? _spec.Aircraft.AiAttackSkill ?? 5) ?? 0f;
+        int flat = _spec.Aircraft.AiAttackSkill ?? 5;
+        float constitution = _aiSkills?.At("constitution_chance", constitutionOverride ?? ai.Pilot?.Constitution ?? flat) ?? 0f;
         if (Voice == null)
         {
             ai.BailChance = constitution;
@@ -147,7 +148,7 @@ internal sealed class SessionVoices
             Voice.RegisterAi(ai, null, 0f, 0f);
             return;
         }
-        int talkerRating = talkerOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
+        int talkerRating = talkerOverride ?? ai.Pilot?.Talker ?? flat;
         Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating), constitution);
     }
 
