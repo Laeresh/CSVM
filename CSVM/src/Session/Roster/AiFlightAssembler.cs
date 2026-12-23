@@ -491,22 +491,20 @@ internal sealed class AiFlightAssembler
     {
         var pilot = spawn.Pilot;
         int flat = spawn.AttackRating ?? _policy.AiAttackSkill ?? 5;
-        // The precedence the original's roster has: a block's own slot first, then the def's. The
-        // spawn's flat rating, or the one --ai-attack= pins, stands in place of the def's.
-        int Authored(Func<AiSkillVector, int?> slot) =>
-            slot(spawn.RosterSkills ?? default)
-            ?? (_policy.AiAttackSkillExplicit || spawn.AttackRating != null ? null : slot(defStats.AiPilotSkills))
-            ?? flat;
+        // The original's order: a block's own slot, then the def's, then the difficulty's shift, an ace
+        // exempt (docs/org/aiControlLaw.md "The skill scalar"). The spawn's flat rating stands in place
+        // of the def's. So does the one --ai-attack= pins, which takes no shift.
+        int SkillFor(Func<AiSkillVector, int?> slot)
+        {
+            int rating = slot(spawn.RosterSkills ?? default)
+                ?? (_policy.AiAttackSkillExplicit || spawn.AttackRating != null ? null : slot(defStats.AiPilotSkills))
+                ?? flat;
+            return _policy.AiAttackSkillExplicit ? rating
+                : Difficulty.SkillRatingForSpawn(rating, spawn.Team, spawn.Ace, spawn.Difficulty, _policy.Difficulty);
+        }
 
-        // The difficulty then shifts what the block authored, and an ace is exempt
-        // (docs/org/aiControlLaw.md "The skill scalar"). An explicit --ai-attack= is a pin and not a
-        // roster reading, so it is left where the flag put it.
-        int SkillFor(Func<AiSkillVector, int?> slot) =>
-            _policy.AiAttackSkillExplicit ? Authored(slot)
-                : Difficulty.SkillRatingForSpawn(Authored(slot), spawn.Team, spawn.Ace, spawn.Difficulty, _policy.Difficulty);
-
-        pilot.Talker = Authored(v => v.Talker);
-        pilot.Constitution = Authored(v => v.Constitution);
+        pilot.Talker = SkillFor(v => v.Talker);
+        pilot.Constitution = SkillFor(v => v.Constitution);
         // A bare --ai= aircraft stays unarmed: it names no rating, no block and no --ai-attack.
         bool armed = spawn.AttackRating != null || spawn.RosterSkills != null || _policy.AiAttackSkill != null;
         if (armed && pilot.Gunner == null)

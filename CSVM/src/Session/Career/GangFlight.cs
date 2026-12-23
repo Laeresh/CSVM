@@ -395,7 +395,7 @@ internal sealed class GangFlight
             }
 
             // Constitution is the bail roll's rating, so Nerve decides whether this pilot bails.
-            inputs.RegisterVoice(wingman, slot.AccentId, skills?.Talker, skills?.Constitution);
+            inputs.RegisterVoice(wingman, slot.AccentId);
             spawned++;
         }
 

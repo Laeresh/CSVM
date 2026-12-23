@@ -2901,7 +2901,7 @@ public partial class GameSession : Node3D
             Campaign = _campaign,
             MinAiActiveDist = voices.MinAiActiveDist,
             AiStatsFor = AiStatsFor,
-            RegisterVoice = (ai, accent) => voices.RegisterAi(ai, accent),
+            RegisterVoice = voices.RegisterAi,
             EnsureSurfaceVehicles = () => EnsureSurfaceVehicles(state),
             PlayerPositions = PlayerPositionsSnapshot,
         });

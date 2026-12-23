@@ -222,10 +222,9 @@ public sealed class InstantActionRuntime
         return (idx, spawns[idx]);
     }
 
-    /// <summary>One flat 1–9 rating for a spawn that carries no <c>AiSpawn.RosterSkills</c>: the
-    /// average of whichever slots of an <see cref="AiSkillVector"/> are set, rounded and clamped. Every
-    /// shipped chapter's <c>ace_stats</c> is a uniform 9, so this reduces to exactly 9 in every
-    /// real case (docs/formats/spawns.md). 5 when every slot is unset.</summary>
+    /// <summary>One flat 1–9 rating for a whole <see cref="AiSkillVector"/>: the average of whichever
+    /// slots are set, rounded and clamped, 5 when none is. A career scenario's flight takes it for the
+    /// ratings it leaves out, and for its tier.</summary>
     public static int RepresentativeRating(AiSkillVector v)
     {
         int sum = 0, n = 0;
@@ -286,8 +285,8 @@ public sealed class InstantActionRuntime
     /// <summary>One wave member's nine pilot stats, the wave sequencer's own per-aircraft roll
     /// (<c>FUN_0045a280</c>): <c>row = draw % 5</c> over <see cref="PilotPersonalities"/>. Pure
     /// over the caller's own <c>rand()</c> pull, same shape as <see cref="ChooseAceSpawn"/>. The row
-    /// is the spawn's <c>AiSpawn.RosterSkills</c> and comes without the wave's skill, which each
-    /// reader adds to the ratings it takes.</summary>
+    /// is the spawn's <c>AiSpawn.RosterSkills</c> and comes without the wave's skill, which the
+    /// spawn adds.</summary>
     public static AiSkillVector RandomPilotStats(uint draw)
     {
         var row = PilotPersonalities[draw % 5];

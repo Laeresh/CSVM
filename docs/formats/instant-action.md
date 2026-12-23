@@ -555,7 +555,7 @@ They land in the same nine record fields `ace_stats` does (`+0x7c`, `+0x80`, `+0
 that run and is not one of them). Four hand-authored pilot personalities plus one flat average,
 rolled per aircraft. The spawn then adds the wave's skill to all nine, `talker` and `constitution`
 included (`0x0047cdee`-`0x0047d1d3`, the next section). `InstantActionDirector.BuildActors` hands the
-row to the spawn as its `RosterSkills` and the voice its two slots, each on that offset.
+row to the spawn as its `RosterSkills`, and `AiFlightAssembler.PreparePilot` puts the offset on all nine.
 
 ### What `novice` / `veteran` / `ace` becomes
 
@@ -580,9 +580,9 @@ So the skill names reach a rating after all, as an offset on whatever the block 
 never as a rating in their own right: nothing on this path converts `novice`/`veteran`/`ace` into a
 1-to-9 value. ⚠ **The ace takes no offset, as a campaign ace takes none.** `FUN_0045a390` sets the
 ace byte of its block (`+0xa4`, `0x0045ac49`) and clears it for a wave member (`0x0045b008`).
-`FUN_0047c210` copies it to the entity (`0x0047ca42`) and zeroes the offset on it (`0x0047cde2`). The
-remake shifts its ace by `ace_skill`. With `ace_stats` a uniform 9 that costs two points at `novice`
-and nothing above it, where the offset is 0 or the clamp holds the 9.
+`FUN_0047c210` copies it to the entity (`0x0047ca42`) and zeroes the offset on it (`0x0047cde2`). So
+`ace_skill` sets the ace's armour and health and nothing else. The remake spawns him with
+`AiSpawn.Ace` and `ace_stats` as his `RosterSkills`, so he flies all nine as authored.
 
 ## Wave sequencer and mission end
 

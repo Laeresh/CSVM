@@ -105,11 +105,11 @@ it travels to the Original presentation's page inside `UI/Menu/MenuReturnDestina
 `InstantActionDirector.cs` next.
 
 ## src/Session/InstantAction/InstantActionRuntime.cs
-Owns one Instant Action mission's actor set: the loaded `InstantActionDef`, the ace's spawn draw and
-rating, the wingmen's fan placement, each wave member's personality row and accent draw, the objective-zeppelin selection,
+Owns one Instant Action mission's actor set: the loaded `InstantActionDef`, the ace's spawn draw,
+the wingmen's fan placement, each wave member's personality row and accent draw, the objective-zeppelin selection,
 and the mission's end with the decoded `WrapupHoldS` that `Advance` spends before the `WrapupDue`
 cue for the board; a race's `WaiveLives` makes every death free and leaves the def's count. The static, engine-free helpers `InstantActionDirector` calls are here
-(`ChooseAceSpawn`, `RepresentativeRating`, `WingmanSlotFor`/`FlownWingmen`, `RandomPilotStats`/
+(`ChooseAceSpawn`, `WingmanSlotFor`/`FlownWingmen`, `RandomPilotStats`/
 `ResolveWaveAccentId`, `VoiceAccentIds` (voice prewarm), the zeppelin lookups, `ShotPercent`).
 The end half holds no engine type and calls no `GD.*`, like `VersusMatch`, and the director owns
 every log line about it. Format and decode: [../formats/instant-action.md](../formats/instant-action.md).
@@ -609,7 +609,7 @@ suite reads. It holds no spawn index, the jitter draws its own at the launch, so
 the spawn streams. Read `AiFlightAssembler.cs` for the build it calls.
 
 ## src/Session/Roster/AiFlightAssembler.cs
-`FlightRoster`'s private AI assembly path: the nine pilot ratings (`PreparePilot`: a block's own slot, then the def's, the spawn's flat `AttackRating` or a pinned `--ai-attack=` standing in place of the def's) and the maneuvers, then the airframe, controller, livery,
+`FlightRoster`'s private AI assembly path: the nine pilot ratings (`PreparePilot`: a block's own slot, then the def's, the spawn's flat `AttackRating` or a pinned `--ai-attack=` standing in place of the def's, then the difficulty's offset on all nine, an ace excepted; `Talker` and `Constitution` stay on the `AiPilot` for the voice) and the maneuvers, then the airframe, controller, livery,
 loadout (a spawn's fit through `Loadout.BindWingman` ahead of the AI def's `weapons`; a career wingman's `AiSpawn.Build` adds its engine power, its guns and pylons under the fit, and the person's zoned damage ledger with its bought armour) and ordnance (`HangLoadout`, which a bot's militia fit shares), damage visuals, the positional engine and weapon voices that stand in for the own-ship `FlightAudio`, the
 optional crash runtime, then the node placed. The airframe (painted model, hulls, prop, wing-light and surface animators) is CLAIMED
 from `AiAirframePool.cs` where one is ready and built in place otherwise, over one shared `PlaneCollider` per airframe and one shared

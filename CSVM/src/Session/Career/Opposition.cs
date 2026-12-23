@@ -689,7 +689,7 @@ internal sealed class Opposition
 
         if (third)
         {
-            SpawnThird(inputs, flight, pilot, ai, rating);
+            SpawnThird(inputs, flight, pilot, ai);
             return;
         }
 
@@ -725,7 +725,7 @@ internal sealed class Opposition
         // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
         int? accent = ace == null ? null
             : InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
-        inputs.RegisterVoice(ai, accent, skills?.Talker ?? rating, skills?.Constitution ?? rating);
+        inputs.RegisterVoice(ai, accent);
         ai.Downed += (_, killer) =>
         {
             // The result is settled at the ending, so a down in the fly-out scores nothing.
@@ -773,7 +773,7 @@ internal sealed class Opposition
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
-        inputs.RegisterVoice(ai, null, skills?.Talker, skills?.Constitution);
+        inputs.RegisterVoice(ai, null);
         ai.Downed += (_, _) =>
         {
             if (_director.Ending != null)
@@ -796,7 +796,7 @@ internal sealed class Opposition
     // B11: hunters after the gang hold the captain as the enemy do, and a rival on team 3 ranks every hostile.
     // A flight on the gang's team escorts the captain free to engage, taking no orders. Only a hostile's down
     // is the gang's to score, a team 3 one marked for its fame.
-    private void SpawnThird(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, AiPilot pilot, FlightController ai, int rating)
+    private void SpawnThird(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, AiPilot pilot, FlightController ai)
     {
         bool allied = flight.Team == AimAssist.PlayerTeam;
         InstantActionDirector.SeatWalk(ai);
@@ -815,7 +815,7 @@ internal sealed class Opposition
             InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
         }
 
-        inputs.RegisterVoice(ai, null, rating, rating);
+        inputs.RegisterVoice(ai, null);
         ai.Downed += (_, killer) =>
         {
             if (_director.Ending != null)

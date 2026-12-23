@@ -439,6 +439,10 @@ internal static class CareerSuites
             string States() => string.Join(", ", Enumerable.Range(2, 3).Select(w => $"wave {w} {(Wave(w).All(a => a.InPlay) ? "flying" : Wave(w).All(a => a.Inert) ? "waiting" : "mixed")}"));
             career.Step(GameClock.FixedDt);
             ctx.Check(Wave(2).All(a => a.InPlay) && Wave(3).All(a => a.InPlay) && Wave(4).All(a => a.Inert), $"the first step: {States()}");
+            // A Regular flies 5 on every rating less the 2 Normal takes off, its bail chance included.
+            float bail = AiSkills.Load(ctx.Zrdr).At("constitution_chance", 3);
+            ctx.Check(career.Opposition.Enemies.All(e => e.Aircraft.BailChance == bail && e.Aircraft.Pilot?.Machine?.NaturalTouch == 3),
+                $"every Regular's bail chance and natural touch take the tier's offset: {string.Join(", ", career.Opposition.Enemies.Select(e => $"{e.Aircraft.BailChance:0.000} at {e.Aircraft.Pilot?.Machine?.NaturalTouch}"))} ({bail:0.000} at 3 wanted)");
 
             void Down(int wave)
             {

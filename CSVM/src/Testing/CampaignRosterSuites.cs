@@ -7,6 +7,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -117,13 +118,13 @@ internal static class CampaignRosterSuites
     private const string SteadyHandKey = "steady_hand_chance";
 
     // BL-497: the one block in the extracted install that authors both talker and constitution
-    // (7, 8) and carries an accent, so its resolved voice chances can be told apart from the
-    // session's flat rating-5 fallback.
+    // (7, 8) and carries an accent. Its voice chances therefore differ from the 5 its def flies.
     private const string VoiceChapter = "C5";
     private const string VoiceMission = "M01";
     private const string VoiceBlock = "autogyro_1";
     private const int VoiceBlockTalker = 7;
     private const int VoiceBlockConstitution = 8;
+    private const string VoiceHostileBlock = "bhatwarhawk_5_1";
 
     private static readonly string[] BomberBlocks =
     {
@@ -642,12 +643,6 @@ internal static class CampaignRosterSuites
         ctx.Note($"{BiasChapter}/{BiasMission}'s authored rating_biases reach their spawns and move the pick");
     }
 
-    /// <summary>BL-497: a campaign spawn's authored <c>talker</c>/<c>constitution</c> ratings reach
-    /// <see cref="AiVoiceRuntime"/> through <see cref="CampaignDirector.BuildRoster"/>'s own voice
-    /// hand-off, not the session's flat rating-5 default. No chapter world is built: the roster
-    /// phase alone is under test, over <c>Spawner</c>'s lightweight rig factory.</summary>
-    // BL-497: CampaignDirector passed null where a spawn's own talker/constitution ratings
-    // would go, so every campaign pilot chattered at the session's flat rating-5 default.
     /// <summary>The difficulty's skill offset and the ace exemption, over a shipped roster and the
     /// session's own assembler. The session runs at Normal, where <c>k</c> is -2, so a hostile
     /// block's authored ratings arrive two lower while the ace's arrive as authored.</summary>
@@ -727,6 +722,8 @@ internal static class CampaignRosterSuites
             ctx.Check(Mathf.IsEqualApprox(plain.Machine.SteadyHandExponent, flooredExponent),
                 $"…and its authored steady hand of {PlainSteadyHand} floors at rating 0 rather than going negative: exponent {plain.Machine.SteadyHandExponent:0.000} vs {flooredExponent:0.000} off chance {flooredChance:0.000}");
 
+            ctx.Check(plain is { Talker: 9 + DifficultyStep, Constitution: 5 + DifficultyStep } && ace is { Talker: 5, Constitution: 5 },
+                $"…and the voice's two ratings take the same offset, the ace's none: plain {plain.Talker} and {plain.Constitution} off 9 and 5, ace {ace.Talker} and {ace.Constitution} off 5 and 5");
             ctx.Check(ace.Machine.NaturalTouch == AceNaturalTouch,
                 $"the ace '{SkillAceBlock}' flies its authored natural touch unshifted: {ace.Machine.NaturalTouch} vs {AceNaturalTouch} (a shifted ace would read {AceNaturalTouch + DifficultyStep})");
             ctx.Check(Mathf.IsEqualApprox(ace.Gunner.DeadEyeAngleDeg, aceCone),
@@ -762,10 +759,14 @@ internal static class CampaignRosterSuites
         }
     }
 
+    /// <summary>BL-497: a campaign spawn's authored <c>talker</c>/<c>constitution</c> ratings stay on
+    /// its <see cref="AiPilot"/> and reach <see cref="AiVoiceRuntime"/> from there. No chapter world is
+    /// built: the roster phase alone is under test, over <c>Spawner</c>'s lightweight rig factory.</summary>
     [Suite("roster-voice-ratings",
-        "BL-497's voice hand-off over C5/M01's shipped roster: autogyro_1 authors both talker "
+        "BL-497's voice hand-off over C5/M01's shipped roster: autogyro_1 on side 0 authors both talker "
         + "and constitution (7, 8) and an accent, and its resolved chances each read their own "
-        + "authored rating on their own curve rather than the session's rating-5 fallback")]
+        + "authored rating on their own curve, with no difficulty offset. The hostile bhatwarhawk_5_1 "
+        + "speaks and bails on its def's 5 less the 2 Normal takes off, and the same block flagged ace on 5")]
     internal static void RosterVoiceRatings(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -825,21 +826,7 @@ internal static class CampaignRosterSuites
             runtime = new AiVoiceRuntime(voice, sounds, radio, new System.Random(5));
             ctx.Host.AddChild(runtime);
 
-            // The exact conversion SessionVoices.RegisterAi applies in production: a null
-            // override falls back to rating 5, otherwise each chance is read at its OWN rating.
-            // What is under test is the two overrides CampaignDirector passes in, not this.
-            void RegisterVoice(FlightController? ai, int? accentId, int? talkerOverride, int? constitutionOverride)
-            {
-                if (ai == null || accentId is not { } acc)
-                {
-                    return;
-                }
-                int talkerRating = talkerOverride ?? 5;
-                int constitutionRating = constitutionOverride ?? 5;
-                runtime!.RegisterAi(ai, acc, skills.At("talker_chance", talkerRating),
-                    skills.At("constitution_chance", constitutionRating));
-            }
-
+            var plans = new Dictionary<string, RosterSpawnPlan>();
             director.BuildRoster(new CampaignDirector.RosterInputs
             {
                 ChapterZrdr = ctx.ChapterZrdr(VoiceChapter),
@@ -848,8 +835,11 @@ internal static class CampaignRosterSuites
                 MinAiActiveDist = skills.MinAiActiveDist,
                 NetTrailers = new NetTrailerTargets(() => null, _ => null),
                 Spawn = (plan, pos, look, pilot) =>
-                    roster!.SpawnAi(CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
-                RegisterVoice = RegisterVoice,
+                {
+                    plans[plan.Name] = plan;
+                    return roster!.SpawnAi(CampaignRosterPlan.SpawnFor(plan, pos, look, pilot));
+                },
+                RegisterVoice = (ai, accentId) => RegisterVoice(runtime, skills, ai, accentId),
                 Rng = new System.Random(1),
             });
 
@@ -875,6 +865,21 @@ internal static class CampaignRosterSuites
                 $"'{VoiceBlock}' constitution chance, the aircraft's bail chance, reads its own authored rating ({VoiceBlockConstitution}), on a curve independent of the talker rating above: {rig.BailChance:0.000} vs {expectedConstitution:0.000} (fallback {fallbackConstitution:0.000})");
             ctx.Check(!Mathf.IsEqualApprox(speaker.TalkerChance, rig.BailChance),
                 $"…and the two chances differ from each other, since the two authored ratings (7, 8) differ: talker {speaker.TalkerChance:0.000} vs constitution {rig.BailChance:0.000}");
+            // The offset, on a hostile block and on its twin with the ace flag. Neither block authors
+            // an accent, so the twin borrows the cabbie's to be heard.
+            var hostile = plans[VoiceHostileBlock];
+            ctx.Check(!hostile.Ace && Difficulty.AppliesTo(hostile.Team) && director.Roster[VoiceHostileBlock].BailChance == skills.At("constitution_chance", 5 + DifficultyStep),
+                $"the hostile '{VoiceHostileBlock}' bails on its def's constitution of 5 shifted to {5 + DifficultyStep} at Normal: {director.Roster[VoiceHostileBlock].BailChance:0.000} (unshifted {fallbackConstitution:0.000})");
+            foreach (bool ace in new[] { false, true })
+            {
+                int want = ace ? 5 : 5 + DifficultyStep;
+                var twin = SpawnPlan(roster, hostile with { Name = $"{VoiceHostileBlock}_{ace}", Ace = ace }, ace ? 600f : 0f);
+                RegisterVoice(runtime, skills, twin, plans[VoiceBlock].AccentId);
+                float talks = runtime.Dispatcher.Find(twin.PlayerIndex)?.TalkerChance ?? -1f;
+                ctx.Check(talks == skills.At("talker_chance", want) && twin.BailChance == skills.At("constitution_chance", want),
+                    $"ace flag {ace}: the block speaks and bails at rating {want}: {talks:0.000} and {twin.BailChance:0.000}");
+            }
+
             ctx.Note($"{VoiceChapter}/{VoiceMission}'s '{VoiceBlock}' authors talker={VoiceBlockTalker} constitution={VoiceBlockConstitution}, each rating reaching the voice runtime on its own curve");
         }
         finally
@@ -978,17 +983,6 @@ internal static class CampaignRosterSuites
             var human = player;
             runtime.RegisterPlayer(human);
 
-            // SessionVoices.RegisterAi's own shape: every spawn is handed over, accent or none.
-            void RegisterVoice(FlightController? ai, int? accentId, int? talkerOverride, int? constitutionOverride)
-            {
-                if (ai == null)
-                {
-                    return;
-                }
-                runtime!.RegisterAi(ai, accentId, skills.At("talker_chance", talkerOverride ?? 5),
-                    skills.At("constitution_chance", constitutionOverride ?? 5));
-            }
-
             director.BuildRoster(new CampaignDirector.RosterInputs
             {
                 ChapterZrdr = ctx.ChapterZrdr(BiasChapter),
@@ -999,7 +993,7 @@ internal static class CampaignRosterSuites
                 NetTrailers = new NetTrailerTargets(() => human.WorldPosition, _ => null),
                 Spawn = (plan, pos, look, pilot) =>
                     roster!.SpawnAi(CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
-                RegisterVoice = RegisterVoice,
+                RegisterVoice = (ai, accentId) => RegisterVoice(runtime, skills, ai, accentId),
                 Rng = new System.Random(1),
             });
 
@@ -1097,6 +1091,16 @@ internal static class CampaignRosterSuites
                 sounds.Free();
             }
             textures.Dispose();
+        }
+    }
+
+    // The conversion SessionVoices.RegisterAi applies in production. Every spawn is handed over, accent
+    // or none. Each chance is read at the rating the spawn left on its pilot.
+    private static void RegisterVoice(AiVoiceRuntime runtime, AiSkills skills, FlightController? ai, int? accentId)
+    {
+        if (ai?.Pilot is { Talker: { } talker, Constitution: { } constitution })
+        {
+            runtime.RegisterAi(ai, accentId, skills.At("talker_chance", talker), skills.At("constitution_chance", constitution));
         }
     }
 

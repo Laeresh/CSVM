@@ -116,21 +116,18 @@ internal sealed class SessionVoices
     }
 
     /// <summary>Gives a spawned AI aircraft its voice. Each chance comes from ai_skill_parameters
-    /// at its own override, else the rating its pilot spawned with. So talker and constitution
-    /// read two independent curves. A missing accent or skills table means a silent
-    /// pilot whose mode machine is still watched. The constitution chance is the aircraft's bail
-    /// chance, set with or without a voice runtime.
+    /// at the rating its pilot spawned with, so talker and constitution read two independent curves.
+    /// A missing accent or skills table means a silent pilot whose mode machine is still watched. The
+    /// constitution chance is the aircraft's bail chance, set with or without a voice runtime.
     /// </summary>
-    public void RegisterAi(FlightController? ai, int? accentId, int? talkerOverride = null,
-        int? constitutionOverride = null)
+    public void RegisterAi(FlightController? ai, int? accentId)
     {
         if (ai == null)
         {
             return;
         }
         _aiSkills ??= _roster?.AiSkills;
-        int flat = _spec.Aircraft.AiAttackSkill ?? 5;
-        float constitution = _aiSkills?.At("constitution_chance", constitutionOverride ?? ai.Pilot?.Constitution ?? flat) ?? 0f;
+        float constitution = _aiSkills?.At("constitution_chance", ai.Pilot?.Constitution ?? 5) ?? 0f;
         if (Voice == null)
         {
             ai.BailChance = constitution;
@@ -148,8 +145,7 @@ internal sealed class SessionVoices
             Voice.RegisterAi(ai, null, 0f, 0f);
             return;
         }
-        int talkerRating = talkerOverride ?? ai.Pilot?.Talker ?? flat;
-        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating), constitution);
+        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", ai.Pilot?.Talker ?? 5), constitution);
     }
 
     // One subtitle per pane over the shared radio, on a layer of its own so a cutscene's hidden HUD

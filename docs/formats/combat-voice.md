@@ -174,8 +174,9 @@ bare `snd_id%d_%s` def). A remote player's aircraft is handed that player's reco
 (`FUN_00497990`, read at `0x00497c55`, the call at `0x00497c84`). The local player's own aircraft is
 the first vehicle the mission loader builds (`FUN_004735b0`, which makes it the player at
 `0x00475397`), so it takes `FUN_00499c60`, its own record's `+0x78`. The talker chance is the
-vehicle constructor's, off the def's talker rating or, with none, the session's skill rating
-(`0x0047d170`..`0x0047d1d3`).
+vehicle constructor's: the roster block's talker rating, else the pilot def's, else the vehicle def's,
+shifted by the difficulty for a hostile and clamped to 0-9 (`0x0047d170`..`0x0047d1d3`,
+[../org/aiControlLaw.md](../org/aiControlLaw.md) "The rating the interpolation receives").
 
 **Each peer derives a remote player's lines itself** and queues them on the one flat voice channel.
 Nothing is sent. Read on the machine that hears the line, with "local side" the local player's team:
@@ -452,12 +453,12 @@ Stand-ins and inventions, named:
   whole 12 to 16 re-roll range because the roll happens at spawn, after the archive has closed
   ([instant-action.md](instant-action.md)). A dispatch refused for want of a clip is logged once
   per speaker and family: a warning when the pilot owns the family's defs and none was prewarmed,
-  an info line when it owns none. A campaign roster spawn carries its own slot 65 (`CampaignDirector` hands
-  `AiSpawn.AccentId` to `RegisterVoice`), and its talker and constitution slots reach the runtime
-  the same way: `RegisterVoice` takes one override per stat, and `SessionVoices.RegisterAi`
-  looks up `talker_chance` at the block's own talker rating and `constitution_chance` at its own
-  constitution rating, each on its own curve. A rating a block does not author is the one its def
-  gives, which the spawn leaves on the pilot (`AiPilot.Talker`, `AiPilot.Constitution`).
+  an info line when it owns none. A campaign roster spawn carries its own slot 65 (`CampaignDirector` hands the plan's `AccentId` to
+  `RegisterVoice`). The spawn resolves every AI pilot's talker and constitution with its seven flight
+  ratings, by the same precedence and on the same difficulty offset
+  ([ai-rosters.md](ai-rosters.md#the-skill-vector)), and leaves them on the pilot (`AiPilot.Talker`,
+  `AiPilot.Constitution`). `SessionVoices.RegisterAi` looks up `talker_chance` at the one and
+  `constitution_chance` at the other, each on its own curve.
 - **Row 27's dispatch point is the evade episode's end** (`AiVoiceRuntime.OnModeChanged`) rather
   than the frame the flag drops, which is where the original raises it. The remake reads the flag
   when the aircraft leaves the pair of evade modes and speaks only if it has cleared, so the line
