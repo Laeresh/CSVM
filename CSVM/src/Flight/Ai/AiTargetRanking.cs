@@ -100,7 +100,8 @@ public readonly struct TargetScore
     public float Bias { get; }
 
     /// <summary>weight × 1200 + distance + objectiveBias, minimised; <see
-    /// cref="AiTargetRanking.NotRanked"/> beyond the attack radius.</summary>
+    /// cref="AiTargetRanking.NotRanked"/> beyond the attack radius or with
+    /// <see cref="AiTargetRanking.MaxHolders"/> other pilots on it.</summary>
     public float Rank { get; }
 }
 
@@ -141,7 +142,7 @@ public static class AiTargetRanking
     /// <summary>The weight taken off a zeppelin gasbag, 600 m in its favour.</summary>
     public const float GasbagWeight = 0.5f;
 
-    /// <summary>The engine's own out-of-activation score: never picked.</summary>
+    /// <summary>The original's own score for a target out of the attack volume or with no place left: never picked.</summary>
     public const float NotRanked = 1e21f;
 
     /// <summary>How many AI pilots may hold one target. The <c>jet</c>/<c>wingman</c> scorer refuses a

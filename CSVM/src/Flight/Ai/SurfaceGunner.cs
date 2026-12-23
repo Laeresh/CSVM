@@ -236,19 +236,6 @@ internal sealed class SurfaceGunner
         return null;
     }
 
-    private static void CollectRids(Node node, Godot.Collections.Array<Rid> into)
-    {
-        if (node is CollisionObject3D body)
-        {
-            into.Add(body.GetRid());
-        }
-        // By index: a hull walk per shot through GetChildren() is an engine array per node (PERF-20).
-        for (int i = 0, count = node.GetChildCount(); i < count; i++)
-        {
-            CollectRids(node.GetChild(i), into);
-        }
-    }
-
     // Guards the desired direction into the mount's elevation band, slews the mount toward it and
     // writes the pose onto the two nodes, so the barrel a player sees is the barrel that shoots.
     private void AimAt(Basis basis, Vector3 desiredLocal, float dt)
@@ -390,7 +377,7 @@ internal sealed class SurfaceGunner
     private Godot.Collections.Array<Rid> HullColliderRids()
     {
         var rids = new Godot.Collections.Array<Rid>();
-        CollectRids(_vessel.Body, rids);
+        TurretController.CollectRids(_vessel.Body, rids);
         return rids;
     }
 }

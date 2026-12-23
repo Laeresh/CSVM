@@ -181,8 +181,8 @@ public sealed class AiGunner
     }
 
     /// <summary>Orders <paramref name="target"/> with no rank snapshot, as a bot's objective does.
-    /// The acquisition's hold then keeps it while it lives, however many others hold it. A rule that
-    /// picks for itself asks <see cref="GunnerAcquisition.IsFull"/> first.</summary>
+    /// The acquisition's hold then keeps it while it lives, however many others hold it, unless it is
+    /// also the assigned target. A rule that picks for itself asks <see cref="GunnerAcquisition.IsFull"/> first.</summary>
     public void OrderTarget(object target)
     {
         Target = target;

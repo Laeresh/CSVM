@@ -439,7 +439,7 @@ one after another: the first at the start, each later one at least 4 s after the
 of the original's nine campaign hulls
 ([enemy-generators.md](formats/mission-entities/enemy-generators.md#the-generator-cycle)). Until its drop
 a wingman is out of play, not drawn and not targeted. A drop also waits while a plane hangs on the
-trapeze or a person's plane flies within 150 m of the bay. That hold is our own rule: a class hull's
+trapeze or a person's plane flies within 150 m of the bay. That hold is a remake-only rule: a class hull's
 captain passes under the hangar bay after leaving the trapeze, and the Pandora lets its captain go
 straight below the bay. At 125 m/s a plane covers the 150 m while a wingman falls 50 m. Once the objectives are met the
 way home marks the docking hook, and the auto-land key docks from inside its sphere. A
@@ -876,8 +876,9 @@ brig's level's cap; the rest are released at the debrief. Any port pays a captiv
 per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
 
 Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
-own plane. Until it strikes, the prize is marked for the captain as the campaign labels it ("Enemy
-Zeppelin" or "Cargo Zeppelin", "Disable Engines"). A prize whose engines are all dead, or whose
+own plane. Until it strikes, the prize is marked for the captain with "Disable Engines" under its
+class's name, or under the campaign's "Enemy Zeppelin" or "Cargo Zeppelin" on a cargo hull and a
+world's own zeppelin. A prize whose engines are all dead, or whose
 escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
 route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
 An engine the hull's record gives no damage pool (every one of C2's `cargozep2` and C5's

@@ -76,7 +76,7 @@ internal sealed class Mooring
     // (docs/formats/mission-entities/enemy-generators.md, "The generator cycle").
     private const float CargoBayPeriod = 4f;
 
-    // How near the bay a person's plane holds the next drop, our own rule (docs/career-mode.md, "Launch and recovery").
+    // How near the bay a person's plane holds the next drop, a remake-only rule (docs/career-mode.md, "Launch and recovery").
     private const float CargoBayClearM = 150f;
 
     // The bars the launch's film raises.

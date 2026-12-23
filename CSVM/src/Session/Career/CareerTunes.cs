@@ -1204,7 +1204,8 @@ public sealed record CareerTunes
     /// <summary>The lowest altitude, in metres, the flight or an enemy starts at.</summary>
     public float MinStartAltitude { get; init; } = 300f;
 
-    /// <summary>The radius, in metres, of the ring a strike's defenders start on.</summary>
+    /// <summary>The radius, in metres, of the ring a strike's defenders start on. A defender with no target turns back past it
+    /// and circles at it (<c>Opposition.StepRings</c>).</summary>
     public float DefenderRing { get; init; } = 800f;
 
     /// <summary>The fewest metres, on the ground plane, between an enemy live at the start and the gang's launch point.

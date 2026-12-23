@@ -20,9 +20,9 @@ internal static class AiTargetHolderSuites
     private const string PlaneNode = "player_bhawk";
 
     [Suite("ai-target-holders",
-        "no more than three AI pilots hold one target, over held rigs: the 'player' role, a name, the held pick and the sweep "
+        "no more than three AI pilots hold one target, over rigs standing in the air: the 'player' role, a name, the held pick and the sweep "
         + "each take a target two others hold and refuse one three others hold; a third holder keeps its own, a third team's pilot counts, "
-        + "a refused 'player' goes to the next human and only then to the ranking, a third holder whose hold ends moves on, a place freed by a crash or by a change of target is taken on the next tick, "
+        + "a refused 'player' goes to the next human and only then to the ranking, a third holder whose hold ends moves on, a place freed by a crash or by a change of target is taken on the next tick, a pilot held on the ground takes none, "
         + "and an order holds past the limit")]
     internal static void AiTargetHolders(TestContext ctx)
     {
@@ -46,8 +46,7 @@ internal static class AiTargetHolderSuites
                 var rig = roster.SpawnAi(new AiSpawn(PlaneNode, at, at + Vector3.Forward,
                     AiPilot.HoldingCourse(at, at + Vector3.Forward), Team: team, AttackRating: 5))!;
                 built.Add(rig);
-                rig.Held = true;
-                rig.PlaceHeld(at, at + Vector3.Forward);
+                rig.PlaceHeld(at, at + Vector3.Forward); // ⚠ Not Held as well: a held pilot takes no place.
                 if (human)
                 {
                     rig.IsHumanPiloted = true;
@@ -94,6 +93,12 @@ internal static class AiTargetHolderSuites
             ctx.Check(ReferenceEquals(Tick(late), far), $"with a second human in reach 'player' resolves to it mid-hold: {Held()}");
             far.DebugForceCrash(null);
             ctx.Check(ReferenceEquals(Tick(late), ally), $"with the second human down the fourth ranks again: {Held()}");
+
+            // A pilot parked or rolling on its path takes no place until it flies.
+            wave[0].Held = true;
+            ctx.Check(ReferenceEquals(Tick(late), near), $"a third holder held on the ground leaves its place to the fourth: {Held()}");
+            wave[0].Held = false;
+            ctx.Check(ReferenceEquals(Tick(late), ally), $"and takes it back as it flies: {Held()}");
 
             // A place freed by a change of target, then one freed by a crash, each taken on the next tick.
             Gunner(wave[0]).PrimaryTargetName = null;

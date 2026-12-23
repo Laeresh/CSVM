@@ -239,12 +239,13 @@ public sealed class GunnerAcquisition
     // Files the target of every other live AI pilot in the scan, whatever its team. Read afresh, a
     // pilot that dies, leaves or changes target frees its place with no counter to keep. An aircraft
     // another machine flies holds nothing here: only the machine that flies a pilot picks its target.
+    // Nor does a plane parked or rolling on its path (Held), on which the original runs no AI (docs/org/aiPilot.md).
     private void FileOthersTargets(AimCandidateSet scan)
     {
         _othersTargets.Clear();
         foreach (var c in scan.Vehicles)
         {
-            if (c.Live && c.Source is FlightController { IsHumanPiloted: false } fc && !ReferenceEquals(fc, _self)
+            if (c.Live && c.Source is FlightController { IsHumanPiloted: false, Held: false } fc && !ReferenceEquals(fc, _self)
                 && fc.Pilot?.Gunner?.Target is { } theirs)
                 _othersTargets.Add(theirs);
         }

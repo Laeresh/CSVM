@@ -114,6 +114,7 @@ public sealed class TurretController
     private static PhysicsRayQueryParameters3D? _emplacementRay;
     private static PhysicsRayQueryParameters3D? _partRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
+    private static Godot.Collections.Array<Rid>? _hidden;    // BodiesHiddenFor's list, refilled for each cast
 
     private readonly FlightController? _host;
     private readonly IWorldQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
@@ -786,39 +787,43 @@ public sealed class TurretController
     internal static float VehicleWeight(bool human, bool wingman) =>
         human ? PlayerWeight : wingman ? WingmanWeight : 1f;
 
+    /// <summary>Adds the collider RIDs of <paramref name="node"/> and everything under it to <paramref name="into"/>.</summary>
+    internal static void CollectRids(Node? node, Godot.Collections.Array<Rid> into)
+    {
+        if (!GodotObject.IsInstanceValid(node))
+        {
+            return;
+        }
+        if (node is CollisionObject3D body)
+        {
+            into.Add(body.GetRid());
+        }
+        // By index: GetChildren() is an engine array per node (PERF-20).
+        for (int i = 0, count = node.GetChildCount(); i < count; i++)
+        {
+            CollectRids(node.GetChild(i), into);
+        }
+    }
+
     /// <summary>This gunner's own rig: the collider RIDs under its site, collected once. Its rounds
     /// pass through them and its sight lines ignore them, as the original hides the turret's own node.
     /// ⚠ Never widen it to the site's PARENT. That group holds the rest of the hull, a second gun on
     /// the same pad or an airbase, and all of it blocks (docs/formats/turrets.md "Acquiring").</summary>
-    internal Godot.Collections.Array<Rid> SiteColliderRids() =>
-        _siteColliders ??= ColliderRidsUnder(_site);
+    internal Godot.Collections.Array<Rid> SiteColliderRids()
+    {
+        if (_siteColliders == null)
+        {
+            _siteColliders = new();
+            CollectRids(_site, _siteColliders);
+        }
+
+        return _siteColliders;
+    }
 
     /// <summary>Whether this gunner's own sight-line rule reads <paramref name="target"/> as
     /// blocked right now, uncached. Internal for the suite that proves a ground gun sees past its
     /// own rig and not past a stranger's.</summary>
     internal bool OwnSightLineBlocked(Vector3 target) => WorldRayBlocked(WorldPosition, target + Vector3.Up * 0.2f);
-
-    private static Godot.Collections.Array<Rid> ColliderRidsUnder(Node3D? root)
-    {
-        var rids = new Godot.Collections.Array<Rid>();
-        if (root == null || !GodotObject.IsInstanceValid(root))
-        {
-            return rids;
-        }
-        void Walk(Node node)
-        {
-            if (node is CollisionObject3D body)
-            {
-                rids.Add(body.GetRid());
-            }
-            foreach (var child in node.GetChildren())
-            {
-                Walk(child);
-            }
-        }
-        Walk(root);
-        return rids;
-    }
 
     private static ArmorGrade? ArmorOf(object? source) => source switch
     {
@@ -1041,15 +1046,27 @@ public sealed class TurretController
     }
 
     // The bodies a cast at a target ignores: the target's own, and this gun's own rig.
+    // ⚠ Good for one cast: every gun refills the one list, since a list per cast is an engine array to finalize (PERF-20).
+    // A structure or a hull is walked each time, because its death and injury stages swap parts.
     private Godot.Collections.Array<Rid> BodiesHiddenFor(object? target)
     {
-        var hidden = ColliderRidsUnder(target switch
+        var hidden = _hidden ??= new();
+        hidden.Clear();
+        switch (target)
         {
-            TurretController gun => gun._site,
-            DestructibleRegistry.Instance pool => pool.DamageNode,
-            SurfaceVehicle hull => hull.Body,
-            _ => null, // an aeroplane or a round has no body on the world layer
-        });
+            case TurretController gun:
+                hidden.AddRange(gun.SiteColliderRids());
+                break;
+            case DestructibleRegistry.Instance pool:
+                CollectRids(pool.DamageNode, hidden);
+                break;
+            case SurfaceVehicle hull:
+                CollectRids(hull.Body, hidden);
+                break;
+            default:
+                return SiteColliderRids(); // an aeroplane or a round has no body on the world layer
+        }
+
         hidden.AddRange(SiteColliderRids());
         return hidden;
     }
