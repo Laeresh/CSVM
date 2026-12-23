@@ -59,6 +59,19 @@ internal static class MixedBiomes
         }).ToJson());
     }
 
+    // The desert with the Plains' survey grid, breaks, river and rail. Its hills leave few level sites, so towns stand on steeper ones.
+    internal static BiomeProfile RiverMix()
+    {
+        var (w, p) = (BiomeProfile.Named("plains")!, BiomeProfile.Named("desert")!);
+        return BiomeProfile.Parse((Surveyed(p) with
+        {
+            Breaks = w.Breaks with { SeedShare = 1 },
+            Lines = w.Lines,
+            Roads = w.Roads,
+            Settlements = w.Settlements with { TownsMin = 5, TownsMax = 6, TownSlope = 0.1f },
+        }).ToJson());
+    }
+
     // The Plains with Appalachia's valley farms along `lines`, half its quarter sections left to them. The
     // sections are larger and the blocks shallower, so the world holds few enough plots to check.
     internal static BiomeProfile Farmed(params string[] lines)

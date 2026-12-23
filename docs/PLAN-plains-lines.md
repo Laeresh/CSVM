@@ -126,7 +126,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, use and close
 
 21. ☑ The bridge as a landmark and strike site, and a river patrol
-22. ☐ Steam Deck cost, the look round, the guide, close
+22. ◐ Steam Deck cost, the look round, the guide, close
 
 ## Dependency and parallelism notes
 
@@ -503,7 +503,13 @@ and a patrol on the river, from the Amarillo board.
   another place. Put new entries on a stream or at an end where they move the fewest.
 - The mission text needs the bridge's name in `data/text/en`.
 
-## C22 ☐ Steam Deck cost, the look round, the guide, close
+## C22 ◐ Steam Deck cost, the look round, the guide, close
+
+**Done.** The guide's features table, its refusals and its worked example name the roads, the ways down, the trestle and the river
+patrol. `MixedBiomeTests` lays the breaks' river, two ways down, a town road and a trestle in the desert (`MixedBiomes.RiverMix`).
+
+**Open.** The Deck's cost. The author's word on the fords, the cuts and the trestle. The truck convoy issue, filed once the
+roads are on main. Landing.
 
 **Goal.** The cost is known, every look has the author's verdict, and the guide says what exists.
 

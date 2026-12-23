@@ -148,11 +148,14 @@ Copy the values from the biome in the last column.
 | Rail with bridges, viaducts and tunnels | `lines.rail_share` above 0 | Nothing on the `open` route; a river on the `river` route | Plains, desert, Appalachia |
 | Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges` | Appalachia |
 | A river down the breaks | `lines.river_source` `breaks` | `breaks`, and an open rail or none | Plains |
+| A road between the towns, with streets in them | `fields.town_road`, its picture's name | The survey grid, towns, and the picture with its `_street` and `_junction` | Plains |
+| Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
+| A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
-with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, and the
-islands with valley farms and hideouts. Their values are a starting point for a biome that wants the same.
+with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the
+desert with the breaks, their river, a town road and a trestle, and the islands with valley farms and hideouts. Their values are a starting point for a biome that wants the same.
 
 ### Giving a biome an existing feature
 
@@ -175,6 +178,7 @@ A profile is refused at load, with its name and the key, where the profile alone
 
 - a kit no table of that kind holds, a share not above 0, or a feature that is laid and names no kit;
 - a river down breaks the profile never cuts, or beside a rail on the river route;
+- a town road or ways through the breaks with no survey grid, or such ways with no grade;
 - a kind of line or a ground search that does not exist, or one the profile's worlds can never hold;
 - farms that name no line, or one twice;
 - coal towns with no rail, no siding or no waste ground, or beside farm yards drawn in the same ground as their waste;
