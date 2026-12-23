@@ -320,7 +320,7 @@
     "emitter-prewarm": 0.191,
     "empty-stage-net": 0.125,
     "enet-dual-stack": 1.029,
-    "enet-load-stall": 7.55,
+    "enet-load-stall": 13.0,
     "enet-quit-close": 0.295,
     "enet-shaped-link": 0.632,
     "enet-stable-ipv6-reply": 3.052,
