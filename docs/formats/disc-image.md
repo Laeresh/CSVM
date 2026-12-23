@@ -195,8 +195,9 @@ image (an `.iso`, or a `.cue`/`.ccd`) or `CSVM_TEST_DISC` a disc folder
 `CSVM.Tests/UdfVolumeTests.cs` builds UDF-only images in code, with each allocation kind and both
 file entry forms, and covers the lookups, a directory loop, adjoining extents and the refusals. An
 IMAPI2 image (UDF 1.02 only) of the German file copy passes `IsoImageDataTests`. The archive.org
-"Modernized Edition" image `Crimson Skies v.1.02.iso` is UDF 1.02 alone with every file in one
-extent; only its volume and directory blocks were read.
+"Modernized Edition" image `Crimson Skies v.1.02.iso` (CRC-32 `f97c74b0`) is UDF 1.02 alone with
+every file in one extent. It passes the same test with all 184 archives byte-identical to the
+English install, and a flight and a copy run from it.
 
 `CSVM.Tests/RawCdImageTests.cs` stores that built image as `MODE1/2352`, `MODE2/2352`,
 `MODE2/2336` and `MODE1/2048` tracks, with noise in every header and error-correction byte, and
