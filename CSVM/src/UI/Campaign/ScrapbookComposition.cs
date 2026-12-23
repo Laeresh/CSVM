@@ -65,14 +65,14 @@ public readonly record struct ScrapbookZoomFamily(
     float TextX, float TextY, float TextWidth, float TextHeight);
 
 /// <summary>
-/// The scrapbook's per-spread scrap layout, read from the shipped <c>SCRAPBOOK.CSV</c> rather than
-/// invented: one <c>[SCRAPBOOK]</c> section keyed <c>&lt;mission&gt;_&lt;spread&gt;_&lt;item&gt;</c>,
-/// enumerated upward from item 1 and stopped at the first missing key, the way the original's own
-/// reader does (<c>docs/org/debrief.md#navigation-and-page-composition-a-data-file-not-code</c>).
+/// The scrapbook's per-spread scrap layout, read from the shipped <c>SCRAPBOOK.CSV</c>. It is one
+/// <c>[SCRAPBOOK]</c> section keyed <c>&lt;mission&gt;_&lt;spread&gt;_&lt;item&gt;</c>. The keys are
+/// enumerated upward from item 1 and stop at the first missing one, as the original's reader does
+/// (<c>docs/org/debrief.md#navigation-and-page-composition-a-data-file-not-code</c>).
 /// Whether a scrap opens into a detail view is the <c>Zoom</c> column alone
 /// (<see cref="ScrapbookScrap.Opens"/>), not <c>ImageType</c>'s second letter
 /// (<c>docs/formats/campaign-screens.md</c>, "The scrapbook"). Parsed rows are cached per file
-/// path, misses included (<see cref="Hangar.PlaneDiagrams"/>'s own precedent).
+/// path, misses included.
 /// </summary>
 public static class ScrapbookComposition
 {
