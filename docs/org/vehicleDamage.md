@@ -884,7 +884,7 @@ What each downstream item consumes:
   pair (armour damage, health damage) plus an optional zone; zone hits spend the part then
   recompute the summary, THE LEFTOVER THEN RE-ENTERS ZONE-LESS and drains the whole pair
   directly; a dead zone redirects to a surviving one. The remake's zone supplier is
-  `PlaneDamage.MapStruckPart` standing in for `FUN_004b3950`'s geometric half (untraced); the
+  `PlaneDamage.MapStruckPart` standing in for `FUN_004b3950`'s geometric half; the
   resolver's live-only rule and random-survivor fallback are ported exactly. D14 also retires
   the `critical` kill divergence above.
 - **A2's spawned aircraft** seed the ledger exactly as "Where the numbers come from at spawn":
@@ -1002,9 +1002,12 @@ airframes and a real spawn.
   Either the flag is consumed somewhere not yet found or the reading is wrong; it is not settled
   here.
 - **Who supplies the zone id** a hit is matched against (`FUN_004b9bc0`'s parameter, against part
-  `+0x34`) is on the hit-detection side. Partially resolved 2026-08-14: a caller passing -1 has
-  it resolved by `FUN_004b3950` (live parts only, random-survivor fallback); that function's
-  geometric matchers (`FUN_004b39d0`/`FUN_004b3aa0`) remain untraced.
+  `+0x34`) is on the hit-detection side, and only one case is read. A caller passing -1 has
+  it resolved by `FUN_004b3950` (live parts only, random-survivor fallback). That function first
+  walks from the hit record's node up its parents for one that is a part's own node (`FUN_004b39d0`),
+  then takes the part whose node stands nearest the record's point (`FUN_004b3aa0`). A gun round
+  judged as it was fired names the `healthy` node, which is no part's, so it takes the nearest part
+  ([`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves)).
 - **What sets the surface-vehicle drain flags**, as above.
 - **What `DAT_00654120` gates.** It branches the death and ground-impact paths at `0x004b845b`,
   `0x004b84d3` and `0x0048ba95`. Its only writer is `FUN_00450550` (sets 1, never cleared), and the

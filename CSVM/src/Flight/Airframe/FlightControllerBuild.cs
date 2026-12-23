@@ -54,6 +54,7 @@ internal sealed class FlightControllerBuild
     public ControlSurfaceAnimator? Surfaces;
     public PlaneCollider? Collider;
     public float RideHeight;
+    public Vector3 SphereHalfBox;
     public PlaneDamage? Damage;
     public Func<Node?, float, bool>? CollideDamageSink;
     public Action<string, Vector3>? GrazeEffectSink;
@@ -200,6 +201,7 @@ public partial class FlightController
         Presentation.Surfaces = build.Surfaces;
         Collider = build.Collider;
         RideHeight = build.RideHeight;
+        SphereHalfBox = build.SphereHalfBox;
         Damage = build.Damage;
         CollideDamageSink = build.CollideDamageSink;
         GrazeEffectSink = build.GrazeEffectSink;

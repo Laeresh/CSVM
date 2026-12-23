@@ -349,6 +349,7 @@ internal sealed class HumanFlightAdapter
             Surfaces = ControlSurfaceAnimator.Build(planeModel),
             // A seat's model is built with a cockpit and a hook, so it keeps its own entry beside the AI's.
             Collider = _botPilots.HullsFor($"seat {planeName} xr={xrInterior}", planeModel),
+            SphereHalfBox = bot ? AiFlightAssembler.AiModelBoxesOf(_aircraft.PlanesGamez, planeName).SphereHalfBox : Vector3.Zero,
             // A custom plane's four bought zones stand in for the airframe's stock ARMOUR pools,
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.

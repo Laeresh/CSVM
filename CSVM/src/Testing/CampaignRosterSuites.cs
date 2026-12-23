@@ -1805,7 +1805,7 @@ internal static class CampaignRosterSuites
         {
             PlaneModel = model,
             Collider = PlaneCollider.Build(model),
-            RideHeight = human ? 0f : AiFlightAssembler.RideHeightOf(planesGamez, planeNode),
+            RideHeight = human ? 0f : AiFlightAssembler.AiModelBoxesOf(planesGamez, planeNode).RideHeight,
             Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f ? PlaneDamage.For(stats) : null,
             PlayerIndex = shooterId,
             IsHumanPiloted = human,

@@ -10,6 +10,19 @@ using Godot;
 
 namespace CSVM.Flight.Weapons;
 
+/// <summary>What a round whose hit was decided as it was fired carries (<c>FUN_005aef40</c>'s last
+/// three arguments, docs/org/ordnanceTypes.md "What a round collides with"). It lands on
+/// <paramref name="Target"/> at <paramref name="Point"/> once it has flown
+/// <paramref name="LandsAtM"/> metres, positive infinity for a miss, and meets nothing on the way. A
+/// null target is another machine's round, which bursts on its own path instead: its owner spends the
+/// damage and this copy is the look.</summary>
+public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, FlightController? Target)
+{
+    /// <summary>The copy of a round another machine fired, or null for one it did not judge.</summary>
+    public static JudgedRound? Replayed(float? landsAtM) =>
+        landsAtM is { } at ? new JudgedRound(at, default, null) : null;
+}
+
 /// <summary>
 /// The weapon-fire subsystem for a shared world: a pool of projectiles integrated with the data's
 /// own ballistics, plus their visuals and impacts, tracer streaks, muzzle flashes, per-surface
@@ -1181,7 +1194,7 @@ public sealed partial class ProjectilePool : Node3D
     /// <paramref name="ownerBodies"/>, which its rounds neither strike nor splash (docs/formats/turrets.md).</summary>
     public void Spawn(WeaponDef weapon, Transform3D muzzle, Vector3 inheritVel, int shooterId = NoShooter,
         Node3D? muzzleAnchor = null, Vector3? aimDir = null, int? team = null, object? target = null,
-        Godot.Collections.Array<Rid>? ownerBodies = null)
+        Godot.Collections.Array<Rid>? ownerBodies = null, JudgedRound? judged = null)
     {
         // The launch bark: only ordnance carries a FIRE.SOUND, every cannon's is null (its loop covers
         // continuous fire), so this one-shot never doubles up. A bomb leaves whistling, as its FLYOUT binds.
@@ -1284,6 +1297,7 @@ public sealed partial class ProjectilePool : Node3D
                 Owner = ownerBodies is { Count: > 0 } ? ownerBodies : null,
                 Inherited = inherited,
                 Target = target,
+                Judged = judged,
             };
             if (slot >= _projHigh)
                 _projHigh = slot + 1;
@@ -1467,7 +1481,21 @@ public sealed partial class ProjectilePool : Node3D
                 continue;
             }
 
-            if (stepLen > 1e-5f)
+            if (p.Judged is { } judged)
+            {
+                // ⚠ Test no geometry here, not even terrain. The original's judged round meets
+                // nothing on its way (FUN_005b03f0). The clear line was asked for at the shot.
+                if (p.Travelled >= judged.LandsAtM)
+                {
+                    // The copy of another machine's round bursts where its own path passes the distance.
+                    var at = judged.Target is null
+                        ? prev.MoveToward(next, stepLen - (p.Travelled - judged.LandsAtM)) : judged.Point;
+                    LandJudged(in p, judged.Target, at, vel);
+                    RetireRound(ref p);
+                    continue;
+                }
+            }
+            else if (stepLen > 1e-5f)
             {
                 // A live flyout is in the same intersect database as the world, so the two answers
                 // compete on distance and the nearer wins (FUN_005b03f0). The round excludes its
@@ -2379,19 +2407,28 @@ public sealed partial class ProjectilePool : Node3D
         return true;
     }
 
+    // A judged hit reaches the target wherever it has flown since. The struck part is the hull nearest
+    // the lead point (FUN_004b3aa0's nearest-part rule), and the normal is the stored record's, down.
+    private void LandJudged(in Proj p, FlightController? target, Vector3 point, Vector3 velocity)
+    {
+        var body = target is not null && IsInstanceValid(target) && target.Shootable ? target.Body : null;
+        Impact(p.Weapon, point, body, Vector3.Down, velocity, body?.NearestShape(point, out _, out _) ?? -1,
+            p.Shooter, p.Team, p.Owner, onAircraft: true);
+    }
+
     private void Impact(WeaponDef weapon, Vector3 point, Node? collider, Vector3 normal, Vector3 velocity,
         int shapeIdx = -1, int shooter = NoShooter, int team = AimAssist.NeutralTeam,
-        Godot.Collections.Array<Rid>? owner = null)
+        Godot.Collections.Array<Rid>? owner = null, bool onAircraft = false)
     {
-        // A cannon round only ever reaches Impact through the direct-hit ray, so this one guard
-        // covers the decode's three hit sites without distinguishing them.
+        // A cannon round only ever reaches Impact as a hit, through the direct-hit ray or a landed
+        // judgement. This one guard covers the decode's three hit sites without distinguishing them.
         if (weapon.IsCannon && ScoredShooters.Contains(shooter))
             CannonHits++;
         // A ray hit reads the struck material, and a struck aircraft's is `default`. Every
         // self-ended round reads `default` as well: FUN_005ac3a0's hit record carries id 0
         // (org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
-        bool aircraft = shapeIdx >= 0 && collider is AircraftBody;
+        bool aircraft = onAircraft || (shapeIdx >= 0 && collider is AircraftBody);
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -3700,6 +3737,7 @@ public sealed partial class ProjectilePool : Node3D
         public int Team;         // stamped at spawn from the shooter's own Team (B7), not re-derived
         public Godot.Collections.Array<Rid>? Owner; // the world bodies that fired it (an emplacement's
                                                     // own rig): out of its hit ray and its splash
+        public JudgedRound? Judged; // the hit or miss decided at the shot; null = the round is swept
     }
 
     private struct Sprite

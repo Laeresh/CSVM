@@ -20,6 +20,7 @@
     "ai-engine-listeners": 0.118,
     "ai-engine-rearm": 0.08,
     "ai-far-field-plant": 0.035,
+    "ai-gun-sphere": 1.8,
     "ai-gunnery": 0.166,
     "ai-modes": 0.116,
     "ai-net-follow": 0.222,

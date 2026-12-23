@@ -754,6 +754,25 @@ public class NetMessagesTests
         Assert.Equal(sent.Position, sample.Position);
     }
 
+    // 0 stays "nobody judged it", which is also what a build that knows no landing writes.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(float.PositiveInfinity, float.PositiveInfinity)]
+    [InlineData(0f, 4f)]
+    [InlineData(201f, 200f)]
+    [InlineData(1000f, 1000f)]
+    [InlineData(5000f, 1016f)]
+    public void AJudgedRoundsLandingCrossesInFourMetreSteps(float? sent, float? read)
+    {
+        Span<byte> buffer = stackalloc byte[FireMessage.Size];
+        new FireMessage(1, 2, 3, Vector3.Zero, Vector3.Forward, NetMessage.NoSeat, sent).Write(buffer);
+        Assert.True(FireMessage.TryRead(buffer, out var seat));
+        Assert.Equal(read, seat.LandsAtM);
+        new AiFireMessage(1, 2, Vector3.Zero, Vector3.Forward, sent).Write(buffer);
+        Assert.True(AiFireMessage.TryRead(buffer, out var ai));
+        Assert.Equal(read, ai.LandsAtM);
+    }
+
     [Fact]
     public void AiFireAndAiHitRoundTrip()
     {

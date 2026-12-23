@@ -18,6 +18,18 @@ public class AiGunnerTests
     private static readonly Vector3 TargetPos = Vector3.Zero;
     private static readonly Vector3 TargetForward = Vector3.Forward; // nose on -Z
 
+    // The Fury's box from its AI model. The original's integer square root reads 6.83 where the
+    // exact diagonal is 6.73, and a bank turns the long axes into the world's.
+    [Theory]
+    [InlineData(0f, 6.74f, 6.9f)]
+    [InlineData(45f, 7.5f, 8.2f)]
+    [InlineData(90f, 6.74f, 6.9f)]
+    public void TheSphereIsTheWorldBoxesHalfDiagonal(float bankDeg, float low, float high)
+    {
+        var bank = new Basis(Vector3.Back, Mathf.DegToRad(bankDeg));
+        Assert.InRange(Mathf.Sqrt(AiGunner.SphereRadiusSquared(new Vector3(5.46f, 1.37f, 3.70f), bank)), low, high);
+    }
+
     // A shooter dead astern (on +Z), nose on the target: every gate passes.
     [Fact]
     public void ADeadAsternShotPassesEveryGate()

@@ -424,7 +424,7 @@ public partial class FlightController : Node3D
             Loadout: Weapons.Loadout,
             Rocketeer: Pilot?.Rocketeer,
             InfiniteAmmo: Weapons.InfiniteAmmo));
-        _aiWeapons = new AiWeaponsDrive(Acquisition);
+        _aiWeapons = new AiWeaponsDrive(Acquisition, ShotLineBlocked);
     }
 
     /// <summary>Raised once per crash, at <see cref="Crash"/>: (victim <see cref="PlayerIndex"/>,
@@ -458,10 +458,10 @@ public partial class FlightController : Node3D
 
     /// <summary>Raised once per round this aircraft puts into the world, with the weapon, the
     /// muzzle point and the direction the round was given. That direction is the assist's answer,
-    /// not the barrel's axis. A carried turret's rounds come through <see cref="ReportWeaponFired"/> and
-    /// raise it too. A networked session sends the event; nothing else subscribes, so a round is
-    /// spawned here exactly as before.</summary>
-    public event Action<WeaponDef, Vector3, Vector3>? WeaponFired;
+    /// not the barrel's axis. A judged round adds where it lands
+    /// (<see cref="JudgedRound.LandsAtM"/>), null for any other. A carried turret's rounds come through
+    /// <see cref="ReportWeaponFired"/> and raise it too. A networked session sends the event.</summary>
+    public event Action<WeaponDef, Vector3, Vector3, float?>? WeaponFired;
 
     /// <summary>This aircraft's team, everywhere "is this hostile" is asked reads this instead of
     /// deriving a team from <see cref="PlayerIndex"/> (shooter ids are not team ids). Unset, it
@@ -734,6 +734,11 @@ public partial class FlightController : Node3D
     /// <see cref="PathFollower"/> drives it, metres. Only an AI aircraft has one; 0 otherwise.
     /// Decode: docs/org/flightModel.md, "The scripted-path follower".</summary>
     public float RideHeight { get; internal set; }
+
+    /// <summary>Half the stored box of this airframe's AI model, from which a computer pilot's rounds
+    /// take the sphere they are judged on (<see cref="AiGunner.SphereRadiusSquared"/>). Zero on a
+    /// person's aircraft, and on a rig built without a session, whose hull then decides.</summary>
+    public Vector3 SphereHalfBox { get; internal set; }
 
     /// <summary>An aircraft that has been BUILT but held completely out of the session, not
     /// stepped, drawn, collidable, hittable, or a targeting candidate. The original's wave
@@ -1748,7 +1753,7 @@ public partial class FlightController : Node3D
     /// spawn this node does not perform. The turret spawns as it always did; this is only how the
     /// round reaches <see cref="WeaponFired"/> so a networked session can send it.</summary>
     public void ReportWeaponFired(WeaponDef weapon, Vector3 origin, Vector3 direction) =>
-        WeaponFired?.Invoke(weapon, origin, direction);
+        WeaponFired?.Invoke(weapon, origin, direction, null);
 
     /// <summary>The AI stun's entry for a struck aircraft (decoded: <c>FUN_004200d0</c>; a
     /// <c>SONIC</c>/<c>FLASH</c> burst passes <see cref="DisablingIntensity"/>'s stun seconds, the
@@ -2507,6 +2512,14 @@ public partial class FlightController : Node3D
     internal bool WorldBlocksLine(Vector3 from, Vector3 to) =>
         World.Ray(from, to, CollisionLayers.World, null, out _);
 
+    /// <summary>Whether anything but <paramref name="target"/> stands on the segment from here: the
+    /// world, or another aircraft. The original takes both ends' own nodes out of its test
+    /// (<c>FUN_004a5850</c>), so a line that meets the target goes on behind it.</summary>
+    internal bool ShotLineBlocked(Vector3 to, FlightController target) =>
+        World.Ray(WorldPosition, to, CollisionLayers.WorldAndAircraft, Body?.ExcludeSelf, out var report)
+        && (target.Body is not { } body || report.Collider != body
+            || World.Ray(report.Position, to, CollisionLayers.WorldAndAircraft, body.ExcludeSelf, out _));
+
     /// <summary>Whether this plane's hulls, held at <paramref name="attitude"/> and swept down the straight,
     /// meet static world geometry. A stunt race bot's course lines are fitted with it, since rays pass
     /// between thin structures a wing strikes.</summary>
@@ -2895,13 +2908,14 @@ public partial class FlightController : Node3D
     // gunner's lead instead; a gunner-less AI and a barrel with no slot fall back to the muzzle
     // axis.
     private Vector3 AssistedGunDirection(WeaponDef weapon, int gi, int mi, Node3D muzzle,
-        Basis planeBasis, Vector3 inheritVel, double now)
+        Basis planeBasis, Vector3 inheritVel, double now, out JudgedRound? judged)
     {
+        judged = null;
         var muzzleXf = muzzle.GlobalTransform;
         if (!IsHumanPiloted)
         {
             return Pilot?.Gunner is { WantsFire: true } gunner
-                ? gunner.ShotDirection(muzzleXf.Origin)
+                ? gunner.ShotDirection(muzzleXf.Origin, out judged)
                 : -muzzleXf.Basis.Z.Normalized();
         }
         var slots = gi >= 0 && gi < _aimSlots.Length ? _aimSlots[gi] : null;
@@ -2980,11 +2994,11 @@ public partial class FlightController : Node3D
         {
             var g = _firableGuns[gi];
             var muzzle = g.Muzzles[mi];
-            var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow);
-            Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team);
+            var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow, out var judged);
+            Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team, judged: judged);
             // The assisted direction, not the barrel's. Every other machine spawns the round this
             // machine decided on rather than re-running a scan against its own world.
-            WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir);
+            WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir, judged?.LandsAtM);
             // One of three effects by calibre, each restarted per round. The original's loop is
             // infinite and its own timer stops it 0.3 s after the last shot.
             if (IsHumanPiloted)
@@ -3026,7 +3040,7 @@ public partial class FlightController : Node3D
             // A missing aim vector takes the spawn's own fallback, so another machine's round
             // leaves down the direction this one gave it.
             WeaponFired?.Invoke(hp.Weapon, hp.Pylon.GlobalPosition,
-                rocketAim ?? -hp.Pylon.GlobalTransform.Basis.Z.Normalized());
+                rocketAim ?? -hp.Pylon.GlobalTransform.Basis.Z.Normalized(), null);
             // After the spawn branch, so a SMOKE_SCREEN launch rumbles too. The cue hangs on the
             // pylon firing, where the original hangs it, not on a round appearing.
             if (IsHumanPiloted)

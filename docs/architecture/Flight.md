@@ -484,7 +484,7 @@ offers it, and read by `ProjectilePool.Impact`. Decode: [../org/craters.md](../o
 ## src/Flight/Weapons/Projectile.cs
 `ProjectilePool`, the shared-world weapon-fire subsystem: a fixed pool of rounds integrated off the
 weapon data (launch and inherited velocity with its decay, acceleration, gravity, the steering step,
-the two fuses and the three end conditions), the swept hit ray over world and aircraft, and the
+the two fuses and the three end conditions), the swept hit ray over world and aircraft (none for a `JudgedRound`, which lands by the path flown), and the
 impact that follows, the struck material's `IMPACT` row for a ray hit and the `default` row for a
 self-ended round ([../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Which row a burst reads").
 Visuals: tracers and tip discs, the flash triad (none from the firing pilot's Cockpit view), the
@@ -668,7 +668,7 @@ answers with the trigger (`WantsFire`) and the intercept, and each round leaves 
 line from that barrel to the intercept point so wing guns converge, perturbed inside the dead-eye cone by one seeded
 draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
 the slot's authored engagement window, then the airframe's traverse clamp on the lead with the residual the clamp
-leaves gated in turn, so the employable cone is the traverse limit plus that gate. It also carries the standing target:
+leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared`, about the clamped mount aim, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
 `TakeTarget` stamps the engine's 20 s `TargetHoldSeconds` and keeps the rank the host re-scores while the hold stands, `OrderTarget` writes a bot objective's target with no rank so the hold keeps it, and `IsPrimaryTarget` says whether a target is the roster's assigned `PrimaryTargetName`. `PlayersPreferred` is the pilot's own switch for the ranking's player weight: on for every campaign, Instant Action and `--ai=` pilot, off for a bot seat's, since a Dogfight ranks every pilot alike. `Disengaged`, set by the pilot each step while a rearm run stands, holds acquisition off.
 Engine-free; the live half is the `ai-gunnery` suite. Decode: [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md).
 
@@ -696,7 +696,8 @@ numbers so a host logs a gate change. `Reset` clears both lockouts for a respawn
 One AI aircraft's weapons tick, run on the sim step before the fire step reads the triggers. The
 gunner keeps or re-acquires its standing target through `GunnerAcquisition` and solves the selected
 gun group's lead off the sim pose; the rocketeer then walks the pylons against that same target and
-names the pylon `FireControl` selects. Only Pursue shoots, for both classes. It owns the pylon walk's
+names the pylon `FireControl` selects. Only Pursue shoots, for both classes. Before a burst at a computer pilot is
+judged, it asks the host for a clear line and keeps that verdict three seconds. It owns the pylon walk's
 list and the per-shooter breadcrumbs and holds no node: `FlightController` hands it one
 `AiWeaponsShooter` per tick. Read `AiGunner.cs` and `AiRocketeer.cs` next.
 

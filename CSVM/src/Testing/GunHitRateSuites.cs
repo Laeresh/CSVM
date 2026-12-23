@@ -45,8 +45,19 @@ internal static class GunHitRateSuites
     private const float PipperHitFloor = 0.8f;
     private const float PipperRayGapDeg = 0.5f;
 
+    // The sphere check: the pilot's rating, rounds per burst, and how far a share may stray. Four hundred
+    // rounds carry a binomial spread near 0.024.
+    private const int SphereRating = 4;
+    private const int SphereRounds = 400;
+    private const float SphereSlack = 0.08f;
+
     // A full pack folder to compare the hulls under as well, e.g. the Deck's Corvette pack. Opt-in only.
     private const string PackEnv = "CSVM_GUN_HIT_HD_PACK";
+
+    private static readonly float[] SphereRanges = { 200f, 400f };
+
+    // Each target's sphere in level flight, off its AI model's own box (docs/org/aiPilot/aiWeapons.md).
+    private static readonly (string Plane, float Radius)[] SphereTargets = { ("player_fury", 6.83f), ("player_fbrand", 11.68f) };
 
     [Suite("gun-hit-rate",
         "the player_pfighter's stock gun groups, fired through the human trigger, FireControl and the " +
@@ -128,7 +139,7 @@ internal static class GunHitRateSuites
                 // Swallowed unless live: a struck AI breaks away, which is not the straight target asked for.
                 return !liveDamage;
             };
-            shooter.WeaponFired += (w, at, dir) =>
+            shooter.WeaponFired += (w, at, dir, landsAt) =>
             {
                 fired++;
                 var vs = sh.WorldVelocity;
@@ -331,6 +342,205 @@ internal static class GunHitRateSuites
             roster?.ClearMembership();
             target?.Free();
             pool?.Free();
+            textures.Dispose();
+        }
+    }
+
+    [Suite("ai-gun-sphere",
+        "a computer pilot at dead-eye rating 4, its stock guns held dead astern of a Fury and a Firebrand at " +
+        "200 and 400 m: against a computer pilot the share of rounds that land is the original's sphere " +
+        "round the target, whatever its hull and larger on a turned target, and against a person, flown here or on another machine, " +
+        "the same rounds land on the hull alone; a lead past the traverse limit spends its residual, a " +
+        "wall in the line holds fire, a round judged before the wall stood passes it and lands, another " +
+        "machine's copy bursts on its own path, and a target lost while the round flies takes nothing")]
+    internal static void AiGunSphere(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+
+        var textures = new TextureArchive(texturesPath);
+        float deadEyeDeg = AiSkills.Load(ctx.Zrdr).DeadEyeAngleDeg(SphereRating);
+        var pool = new ProjectilePool(textures, null, null);
+        var rigs = new List<FlightController>();
+        var wall = new StaticBody3D { Name = "sphere_wall", CollisionLayer = CollisionLayers.World, CollisionMask = 0, Position = new Vector3(0f, -AltitudeM, 0f) };
+        wall.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(60f, 60f, 1f) } });
+        FlightRoster? roster = null;
+        try
+        {
+            ctx.Host.AddChild(pool);
+            ctx.Host.AddChild(wall);
+            var spec = SessionSpec.Parse(Array.Empty<string>());
+            roster = new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot),
+                null, ctx.Host, SuiteConstants.AircraftResources(ctx, ctx.Planes, textures),
+                new FlightWorldBindings { Projectiles = pool, Gamez = ctx.Planes }, new HumanRosterBindings());
+            FlightController Held(string plane, Vector3 at, int team)
+            {
+                var rig = roster.SpawnAi(new AiSpawn(plane, at, at + Vector3.Forward,
+                    AiPilot.HoldingCourse(at, at + Vector3.Forward), Team: team, AttackRating: SphereRating));
+                rigs.Add(rig);
+                rig.Held = true;
+                rig.PlaceHeld(at, at + Vector3.Forward);
+                return rig;
+            }
+
+            var shooter = Held(ShooterPlane, new Vector3(0f, AltitudeM, 0f), AimAssist.PlayerTeam);
+            shooter.Weapons.InfiniteAmmo = true;
+            shooter.Pilot!.Machine = null;
+            var gunner = shooter.Pilot.Gunner!;
+            gunner.AutoTarget = false;
+            gunner.DeadEyeAngleDeg = deadEyeDeg;
+            int fired = 0, hits = 0;
+            WeaponDef? gun = null;
+            shooter.WeaponFired += (w, _, _, _) =>
+            {
+                gun = w;
+                fired++;
+            };
+            foreach (var (plane, radius) in SphereTargets)
+            {
+                var target = Held(plane, new Vector3(0f, AltitudeM, -200f), AimAssist.PlayerTeam + 1);
+                target.HitRouter = hit =>
+                {
+                    hits += hit.Shooter == shooter.PlayerIndex ? 1 : 0;
+                    return true;
+                };
+                // The harness runs in one frame, so a kinematic body never moves on the server; a static one does.
+                var rid = target.Body!.GetRid();
+                PhysicsServer3D.BodySetMode(rid, PhysicsServer3D.BodyMode.Static);
+                void Stand(Vector3 at, Vector3? nose = null)
+                {
+                    target.PlaceHeld(at, at + (nose ?? Vector3.Forward));
+                    PhysicsServer3D.BodySetState(rid, PhysicsServer3D.BodyState.Transform, target.Body.GlobalTransform);
+                }
+
+                float Share(float range, Vector3? nose = null)
+                {
+                    Stand(new Vector3(0f, AltitudeM, -range), nose);
+                    pool.Clear();
+                    fired = hits = 0;
+                    gunner.Target = target;
+                    for (int i = 0; fired < SphereRounds && i < 3600; i++)
+                    {
+                        shooter.SimStep(StepDt);
+                        pool.SimStep(StepDt);
+                    }
+
+                    gunner.Target = null;
+                    for (int i = 0; i < 60; i++)
+                        pool.SimStep(StepDt);
+                    return fired > 0 ? (float)hits / fired : 0f;
+                }
+
+                foreach (float range in SphereRanges)
+                {
+                    float sphere = Mathf.Min(1f, Mathf.RadToDeg(Mathf.Atan(radius / range)) / deadEyeDeg);
+                    float judged = Share(range);
+                    int rounds = fired;
+                    target.IsHumanPiloted = true;
+                    float person = Share(range);
+                    target.RemotePoses = new Net.RemotePoseBuffer();
+                    float remote = Share(range);
+                    target.RemotePoses = null;
+                    target.IsHumanPiloted = false;
+                    ctx.Note($"{plane} at {range:0} m, rating {SphereRating} ({deadEyeDeg:0.00} deg): sphere {sphere:0.000}, computer pilot hit {judged:0.000} of {rounds}, a person {person:0.000}, a person flown elsewhere {remote:0.000}");
+                    ctx.Check(rounds >= SphereRounds && Mathf.Abs(judged - sphere) <= SphereSlack,
+                        $"{plane} at {range:0} m: a computer pilot is hit by the sphere's share {sphere:0.000} of the rounds ({judged:0.000} of {rounds})");
+                    ctx.Check(person > 0f && person < sphere - (2f * SphereSlack) && remote > 0f && remote < sphere - (2f * SphereSlack),
+                        $"{plane} at {range:0} m: a person is hit on the hull alone, flown here ({person:0.000}) or elsewhere ({remote:0.000})");
+                }
+
+                if (plane == SphereTargets[0].Plane)
+                {
+                    // Turned 45 degrees, the Fury's box grows in world axes from a radius of 6.83 m to 9.3 m.
+                    float quickDraw = gunner.QuickDrawAngleDeg;
+                    gunner.QuickDrawAngleDeg = 90f;
+                    float turned = Share(200f, new Vector3(1f, 0f, -1f));
+                    gunner.QuickDrawAngleDeg = quickDraw;
+                    ctx.Check(fired >= SphereRounds && turned > 0.84f,
+                        $"a Fury turned 45 degrees is hit on its larger sphere, over 0.84 where level flight gives 0.68 ({turned:0.000} of {fired})");
+
+                    // 16.5 degrees off the nose clamps to 11. The 5.5 left over is past the dead-eye cone and
+                    // the sphere together, so the burst still fires and no round of it may land.
+                    var ahead = new Vector3(0f, AltitudeM, 0f);
+                    shooter.PlaceHeld(ahead, ahead + Vector3.Forward.Rotated(Vector3.Up, Mathf.DegToRad(16.5f)));
+                    float residual = Share(200f);
+                    ctx.Check(fired >= SphereRounds && residual == 0f,
+                        $"a lead 5.5 degrees past the traverse limit is fired on and never lands ({residual:0.000} of {fired})");
+                    shooter.PlaceHeld(ahead, ahead + Vector3.Forward);
+
+                    wall.Position = new Vector3(0f, AltitudeM, -100f);
+                    ctx.SyncPhysics();
+                    for (int i = 0; i < 200; i++)
+                        shooter.SimStep(StepDt); // the last burst's clear verdict stands three seconds
+                    Share(200f);
+                    ctx.Check(fired == 0, $"a wall in the line holds the burst at a computer pilot ({fired} round(s))");
+
+                    var muzzle = new Transform3D(Basis.Identity, ahead);
+                    int Lands(JudgedRound? judged, Vector3 inherit = default)
+                    {
+                        hits = 0;
+                        pool.Spawn(gun!, muzzle, inherit, shooter.PlayerIndex, null, Vector3.Forward, shooter.Team, judged: judged);
+                        for (int i = 0; i < 60; i++)
+                            pool.SimStep(StepDt);
+                        return hits;
+                    }
+
+                    ctx.Check(Lands(new JudgedRound(200f, target.WorldPosition, target)) == 1
+                              && Lands(new JudgedRound(float.PositiveInfinity, target.WorldPosition, target)) == 0 && Lands(null) == 0,
+                        $"behind the wall a judged hit lands once, and a judged miss and a swept round never");
+
+                    // The shooter slides across its own line, so the round's path is not the line it was aimed along.
+                    var slide = Vector3.Right * 100f;
+                    var burst = Vector3.Inf;
+                    pool.EffectSink = (_, at, _, _, _) => burst = at;
+                    int spent = Lands(JudgedRound.Replayed(200f), slide);
+                    pool.EffectSink = null;
+                    var path = (Vector3.Forward * (gun!.Velocity ?? ProjectilePool.DefaultVelocity)) + slide;
+                    float off = burst.DistanceTo(ahead + (path.Normalized() * 200f));
+                    ctx.Check(spent == 0 && off < 0.5f,
+                        $"another machine's copy bursts on its own path and spends nothing here ({off:0.00} m off it)");
+                    wall.Position = new Vector3(0f, -AltitudeM, 0f);
+                    ctx.SyncPhysics();
+                }
+
+                Stand(new Vector3(5000f, AltitudeM, 0f));
+            }
+
+            // The target dies while the round flies: once by a crash, once with its node freed as at a session's end.
+            var live = new List<(Vector3 Pos, Vector3 Velocity)>();
+            int LandsAfter(FlightController target, Action fate)
+            {
+                pool.Clear();
+                hits = 0;
+                pool.Spawn(gun!, new Transform3D(Basis.Identity, new Vector3(0f, AltitudeM, 0f)), Vector3.Zero, shooter.PlayerIndex,
+                    null, Vector3.Forward, shooter.Team, judged: new JudgedRound(200f, target.WorldPosition, target));
+                pool.SimStep(StepDt);
+                fate();
+                for (int i = 0; i < 60; i++)
+                    pool.SimStep(StepDt);
+                live.Clear();
+                pool.CollectLiveRounds(live);
+                return hits + live.Count;
+            }
+
+            var (freed, downed) = (rigs[1], rigs[2]);
+            int alive = LandsAfter(downed, () => { });
+            int crashed = LandsAfter(downed, () => downed.DebugForceCrash());
+            roster.ClearMembership();
+            rigs.Remove(freed);
+            int gone = LandsAfter(freed, freed.Free);
+            ctx.Check(alive == 1 && crashed == 0 && gone == 0,
+                $"a judged round reaches a living target ({alive}) and spends nothing on one that crashed ({crashed}) or was freed ({gone}) while it flew");
+        }
+        finally
+        {
+            roster?.ClearMembership();
+            foreach (var rig in rigs)
+                rig.Free();
+            wall.Free();
+            pool.Free();
             textures.Dispose();
         }
     }

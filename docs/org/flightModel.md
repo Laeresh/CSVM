@@ -3006,7 +3006,7 @@ golden can see it.
 The altitude between waypoints and the finish test are both the decode's: the motion is pitched at
 the steering target's height over the horizontal distance to it, and the leg-advance test is
 measured to the steering target, so on the final leg the 300 m point both steers and ends the run.
-The ride height is the airframe's own: `AiFlightAssembler.RideHeightOf` reads the AI template's box
+The ride height is the airframe's own: `AiFlightAssembler.AiModelBoxesOf` reads the AI template's box
 out of `planes.zbd`, a mod airframe takes its parent's, and both the placement and the steering target
 use it.
 The roster spawner calls `ScriptedPathVehicles.Place`, so C1/M04 really does put four aeroplanes on

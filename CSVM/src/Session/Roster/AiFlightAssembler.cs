@@ -171,6 +171,7 @@ internal sealed class AiFlightAssembler
                 Presentation = { Scheme = scheme, ShippedSkins = spawn.ShippedSkins, Painter = planeBuilder.Painter },
                 Modes = { Racing = _world.Racing },
             };
+            var (rideHeight, sphereHalfBox) = AiModelBoxesOf(_aircraft.PlanesGamez, spawn.PlaneName);
             controller.Bind(new FlightControllerBuild
             {
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
@@ -181,7 +182,8 @@ internal sealed class AiFlightAssembler
                 WingLights = prepared.WingLights,
                 Surfaces = prepared.Surfaces,
                 Collider = prepared.Collider,
-                RideHeight = RideHeightOf(_aircraft.PlanesGamez, spawn.PlaneName),
+                RideHeight = rideHeight,
+                SphereHalfBox = sphereHalfBox,
                 // A built plane takes the person's zoned ledger with its bought armour: the AI def's
                 // pair has no zones to carry its damage on.
                 Damage = spawn.Build is { } armoured ? CustomPlaneBuild.DamageFor(_aircraft.StatsFor(spawn.PlaneName), armoured)
@@ -375,12 +377,14 @@ internal sealed class AiFlightAssembler
         }
     }
 
-    /// <summary>The height an AI aeroplane stands over its path's points, 0 for a plane with no AI model
-    /// root. It is half that root's stored box, as <c>FUN_0047c210</c> takes it
-    /// (docs/org/flightModel.md). The destroy animation is keyed on the AI def's own <c>nodename</c>,
-    /// so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
-    internal static float RideHeightOf(GameZ planes, string planeName) =>
-        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } root ? planes.FindByName(root)?.BoxHalfHeight ?? 0f : 0f;
+    /// <summary>What an airframe's AI model stores in its boxes, zero for a plane without one. The ride
+    /// height over a path's points is half the root's box (<c>FUN_0047c210</c>, docs/org/flightModel.md).
+    /// The sphere round a target aircraft comes from the <c>healthy</c> node's (<c>FUN_004a5dc0</c>,
+    /// docs/org/aiPilot/aiWeapons.md), on a bot seat too. The destroy animation is keyed on the AI def's
+    /// own <c>nodename</c>, so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
+    internal static (float RideHeight, Vector3 SphereHalfBox) AiModelBoxesOf(GameZ planes, string planeName) =>
+        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } name && planes.FindByName(name) is { } root
+            ? (root.BoxHalf.Y, planes.ChildrenOf(root).Find(n => n.Name == "healthy")?.BoxHalf ?? Vector3.Zero) : default;
 
     /// <summary>What a bound AI loadout needs beside it: the world's structure and vehicle candidates
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>

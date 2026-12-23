@@ -660,14 +660,16 @@ public readonly record struct AircraftStateMessage(
 /// Unreliable, because every peer spawns the projectile locally from this event and a lost burst
 /// is cosmetic. Not sequenced: rounds fired on one step race each other under jitter. A burst is
 /// a burst whichever lands first, so none is dropped for arriving behind another. A target
-/// seat of <see cref="NetMessage.NoSeat"/> means no lock.</summary>
+/// seat of <see cref="NetMessage.NoSeat"/> means no lock. A bot seat's judged round carries where
+/// it lands, as <see cref="NetMessage.PackLanding"/> packs it.</summary>
 public readonly record struct FireMessage(
     byte Seat,
     byte Weapon,
     ushort Sequence,
     Vector3 Origin,
     Vector3 Direction,
-    byte TargetSeat) : INetMessage<FireMessage>
+    byte TargetSeat,
+    float? LandsAtM = null) : INetMessage<FireMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 28;
@@ -694,7 +696,7 @@ public readonly record struct FireMessage(
         var origin = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var direction = new Vector3(reader.ReadUnit(), reader.ReadUnit(), reader.ReadUnit());
         byte target = reader.ReadByte();
-        message = new FireMessage(seat, weapon, sequence, origin, direction, target);
+        message = new FireMessage(seat, weapon, sequence, origin, direction, target, NetMessage.UnpackLanding(reader.ReadByte()));
         return reader.Valid;
     }
 
@@ -712,7 +714,7 @@ public readonly record struct FireMessage(
         writer.WriteUnit(Direction.Y);
         writer.WriteUnit(Direction.Z);
         writer.WriteByte(TargetSeat);
-        writer.WriteByte(0);
+        writer.WriteByte(NetMessage.PackLanding(LandsAtM));
         return writer.Close();
     }
 }
@@ -1781,6 +1783,27 @@ public static class NetMessage
     /// current layout plus one spare field, not a measured limit. A change that needs more has
     /// to argue for the bytes at the send rate rather than widen this quietly.</summary>
     public const int AircraftStateBudget = 48;
+
+    private const byte LandingMiss = 0xFF;
+    private const float LandingStepM = 4f;
+
+    /// <summary>A judged round's landing distance (<c>JudgedRound.LandsAtM</c>) in one byte. 0 is a
+    /// round nobody judged and 255 a judged miss. The rest are 4 m steps, which cover the guns' 1000 m
+    /// range. ⚠ Keep 0 for "not judged": a build without this field writes 0 there.</summary>
+    public static byte PackLanding(float? landsAtM) => landsAtM switch
+    {
+        null => 0,
+        float.PositiveInfinity => LandingMiss,
+        { } at => (byte)Math.Clamp(Math.Round(at / LandingStepM), 1d, LandingMiss - 1),
+    };
+
+    /// <summary><see cref="PackLanding"/> undone. Every byte reads as something.</summary>
+    public static float? UnpackLanding(byte packed) => packed switch
+    {
+        0 => null,
+        LandingMiss => float.PositiveInfinity,
+        _ => packed * LandingStepM,
+    };
 
     /// <summary>What the transport must promise a message of <paramref name="type"/>.</summary>
     public static NetReliability ReliabilityOf(NetMessageType type) => type switch

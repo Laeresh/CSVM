@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -30,19 +31,28 @@ public readonly record struct AiWeaponsShooter(
 public sealed class AiWeaponsDrive
 {
     private const int VerdictLogCap = 12;          // verdict changes logged per shooter
+    private const float LineRecheckS = 3f;         // how long a line-of-fire verdict stands (FUN_004b6820)
 
     private readonly GunnerAcquisition _acquisition;
+    private readonly Func<Vector3, FlightController, bool> _lineBlocked;
     private readonly List<RocketPylonView> _pylonViews = new();          // the AI rocketeer's pylon walk
     private bool _gunnerLoggedFire;              // verification breadcrumb: the AI gunner's first open fire
     private bool _rocketeerLoggedFire;           // verification breadcrumb: the AI's first ordnance launch
     private string _rocketeerLastVerdict = "";   // the last rocketeer verdict KEY logged, so a repeat is silent
     private int _rocketeerVerdictsLogged;        // capped per shooter: a flight of twelve must not flood the log
+    private FlightController? _lineTarget;       // whom the standing line-of-fire verdict is for
+    private bool _lineHeld;                      // that verdict: something stands in the line
+    private float _lineRecheckIn;                // s until it is taken again
 
-    /// <summary>Builds the drive over the aircraft's own target acquisition.</summary>
-    public AiWeaponsDrive(GunnerAcquisition acquisition)
+    /// <summary>Builds the drive over the aircraft's own target acquisition.
+    /// <paramref name="lineBlocked"/> answers whether anything but the target stands between the
+    /// aircraft and a point.</summary>
+    public AiWeaponsDrive(GunnerAcquisition acquisition, Func<Vector3, FlightController, bool> lineBlocked)
     {
         ArgumentNullException.ThrowIfNull(acquisition);
+        ArgumentNullException.ThrowIfNull(lineBlocked);
         _acquisition = acquisition;
+        _lineBlocked = lineBlocked;
     }
 
     /// <summary>One tick of <paramref name="pilot"/>'s gunner, then its rocketeer if it has one.
@@ -52,6 +62,7 @@ public sealed class AiWeaponsDrive
     {
         ArgumentNullException.ThrowIfNull(pilot);
         ArgumentNullException.ThrowIfNull(gunner);
+        _lineRecheckIn -= dt;
         DriveGunner(pilot, gunner, shooter);
         // The ordnance half runs off the gunner's target, never its own acquisition. The two weapon
         // classes then cannot chase different aircraft, as the original's never do.
@@ -90,12 +101,39 @@ public sealed class AiWeaponsDrive
         gunner.Solve(muzzlePos, shooter.Velocity, shooter.Attitude,
             targetPos, targetVel, targetFwd,
             group.Weapon.Velocity ?? ProjectilePool.DefaultVelocity);
+        if (gunner.WantsFire && gunner.AircraftTarget is { IsHumanPiloted: false } quarry && quarry.SphereHalfBox != Vector3.Zero)
+        {
+            // ⚠ A judged round tests nothing on its way, so the clear line is asked for here.
+            // Without it computer pilots shoot each other down through hills.
+            if (LineHeld(gunner.InterceptPoint, quarry))
+            {
+                gunner.HoldFire();
+                return;
+            }
+
+            gunner.JudgeOnSphere(shooter.Position, quarry);
+        }
+
         if (gunner.WantsFire && !_gunnerLoggedFire)
         {
             _gunnerLoggedFire = true; // verification breadcrumb: the gates first opened
             Log.Info("flight",
                 $"ai gunner: shooter {shooter.ShooterId} opens fire on {TargetPool.TargetLabel(StandingTarget(gunner))} at {shooter.Position.DistanceTo(targetPos):0} m ({group.Weapon.Id})");
         }
+    }
+
+    // The original's own cache: one cast per target every three seconds, and a new target takes a
+    // fresh one. A verdict that says blocked holds fire until the next cast.
+    private bool LineHeld(Vector3 intercept, FlightController target)
+    {
+        if (_lineTarget != target || _lineRecheckIn <= 0f)
+        {
+            _lineTarget = target;
+            _lineRecheckIn = LineRecheckS;
+            _lineHeld = _lineBlocked(intercept, target);
+        }
+
+        return _lineHeld;
     }
 
     // One AI-rocketeer tick. The lockout ages unconditionally: it is a vehicle timer, not one that
