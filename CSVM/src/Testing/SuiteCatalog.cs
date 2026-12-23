@@ -267,6 +267,7 @@ public static class SuiteCatalog
         "career-legends",
         "career-mooring",
         "career-multi-site-strike",
+        "career-night-sight",
         "career-orders",
         "career-overland",
         "career-placement-spawns",
