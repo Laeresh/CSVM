@@ -35,6 +35,9 @@ public static class SetPieceKit
     /// <summary>One dam block or spillway bay along the crest.</summary>
     public const float Module = 15f;
 
+    /// <summary>A road trestle's bay, its deck over its origin and what a ramp bay falls along it.</summary>
+    public const float TrestleBay = 18f, TrestleDeck = 5.6f, TrestleDrop = 1.5f;
+
     /// <summary>The spillway bays a dam lays over its deepest ground, where the river runs.</summary>
     public const int SpillwayBays = 4;
 
@@ -50,6 +53,9 @@ public static class SetPieceKit
 
     // Where the viaduct's and tunnel's works stand, metres from the abutment or portal, and across the line.
     private const float BoxBack = 30f, BoxAcross = 13f, TowerBack = 64f, TowerAcross = -15f;
+
+    // The most ramp bays at a trestle's end, 12 m of fall.
+    private const int RampMost = 8;
 
     private static readonly int[] PierHeights = { 4, 8, 12, 16, 20, 24, 28, 32 };
     private static readonly int[] BlockHeights = { 10, 20, 30, 40, 50 };
@@ -137,6 +143,22 @@ public static class SetPieceKit
     {
         int h = Fit(PierHeights, need);
         return new Piece($"viaduct_pier_{h}", along, 0f, -Spring - h, 0f);
+    }
+
+    /// <summary>The road trestle of whole bays, level at least between <paramref name="from"/> and <paramref name="to"/> metres along
+    /// its road. Ramp bays lead down from both ends until the deck runs into the ground. The ground lies <paramref name="depth"/>
+    /// metres under the level deck at a place along the road. The datum is that deck.</summary>
+    public static List<Piece> Trestle(float from, float to, Func<float, float> depth)
+    {
+        int bays = Math.Max(1, (int)MathF.Ceiling((to - from) / TrestleBay));
+        float first = 0.5f * (from + to - (bays * TrestleBay));
+        var pieces = Enumerable.Range(0, bays).Select(k => new Piece("trestle_bay", first + ((k + 0.5f) * TrestleBay), 0f, -TrestleDeck, 0f)).ToList();
+        foreach (var (end, down) in new[] { (first, -1), (first + (bays * TrestleBay), 1) })
+        {
+            for (int k = 0; k < RampMost && depth(end + (down * k * TrestleBay)) > k * TrestleDrop; k++)
+                pieces.Add(new Piece("trestle_ramp", end + (down * (k + 0.5f) * TrestleBay), 0f, -TrestleDeck - (k * TrestleDrop), down > 0 ? 0f : 180f));
+        }
+        return pieces;
     }
 
     /// <summary>The tunnel over a straight span <paramref name="length"/> metres long: a portal at each end facing out

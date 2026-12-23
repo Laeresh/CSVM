@@ -33,6 +33,9 @@ public sealed class GeneratedRail
     /// <summary>Half the built bore's width over its lining, metres: the large bore's 20 and 1.2.</summary>
     public static readonly float BoreHalf = SetPieceKit.Bore(false).HalfWidth + 1.2f;
 
+    /// <summary>Metres past a line's water edge a cut keeps off entirely.</summary>
+    internal const float WaterInner = 8f;
+
     // Metres between the line's points, as the water lines'.
     private const float Step = 16f;
 
@@ -68,6 +71,12 @@ public sealed class GeneratedRail
     // The most bays a river viaduct takes, and the metres its abutments' pier lines keep off the water.
     private const int ViaductBays = 7;
     private const float AbutmentClear = 10f, CreekClear = 60f;
+
+    // The most spans a trestle over a river runs on either side of its water, about 700 m.
+    private const int TrestleSpans = 60;
+
+    // The highest fill a trestle over a river ends on, metres.
+    private const float TrestleBank = 8f;
 
     // Metres the grade's limit may lift a viaduct's formation over its planned height, read as the end fills are planned.
     // Over seeds 1 to 40 it lifts it up to 9 m.
@@ -120,8 +129,8 @@ public sealed class GeneratedRail
     // Metres an open route is held level either side of each mirror, so it meets its image without a crease.
     private const float MirrorLevel = 200f;
 
-    // Metres past a line's water edge a cut keeps off entirely, and where it is whole again.
-    private const float WaterInner = 8f, WaterOuter = 32f;
+    // Metres past a line's water edge where a cut is whole again.
+    private const float WaterOuter = 32f;
 
     // The same for a fill. A raised ground corner tilts every 64 m triangle it shares, so a fill keeps a diagonal off the
     // water. The formation stands on its drawn embankment there.
@@ -417,7 +426,7 @@ public sealed class GeneratedRail
     /// to its formation. Null where the seed lays none (rail_share), there is no river, or the river's inner run is too short.</summary>
     internal static GeneratedRail? Lay(GeneratedWorld.Grid grid, GeneratedLines lines, ParallelRidges ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held, float[] h)
     {
-        if (lines.River is not { } river || tune.RailShare <= 0d || grid.Hash(grid.Seed, 0, 850) >= tune.RailShare)
+        if (lines.River is not { } river || !Rolled(grid, tune))
         {
             return null;
         }
@@ -425,12 +434,16 @@ public sealed class GeneratedRail
         return rail.Plan(river, ridges, h) ? rail : null;
     }
 
-    /// <summary>Lays a rail across open country with no river (<see cref="RailRoute"/>) and grades the solved heights
+    /// <summary>Lays a rail across open country, along no river (<see cref="RailRoute"/>) and grades the solved heights
     /// <paramref name="h"/> to its formation. A wash it crosses is bridged, a fill deeper than a viaduct's springing is a
     /// viaduct's span, straight and level. Null where every route is barred, needs more than OpenSpansMost of viaduct and tunnel, or
     /// curves over a span its relays cannot straighten.</summary>
     internal static GeneratedRail? LayOpen(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune, float[] h)
     {
+        if (!Rolled(grid, tune))
+        {
+            return null;
+        }
         // The routes in RailRoute's order, the first one that plans. A failed plan grades nothing.
         foreach (var route in RailRoute.Plan(grid, lines, tune, h))
         {
@@ -442,6 +455,9 @@ public sealed class GeneratedRail
         }
         return null;
     }
+
+    /// <summary>Whether the seed rolls a rail, on the rail's own hash layer.</summary>
+    internal static bool Rolled(GeneratedWorld.Grid grid, BiomeProfile.LineTune tune) => tune.RailShare > 0d && grid.Hash(grid.Seed, 0, 850) < tune.RailShare;
 
     // The radius of the circle through three points, metres; infinite on a straight.
     internal static float Radius(Vector2 a, Vector2 b, Vector2 c)
@@ -1073,7 +1089,7 @@ public sealed class GeneratedRail
             alongs[k] = alongs[k - 1] + p[k].DistanceTo(p[k - 1]);
         }
         var g = p.Select(q => _lines.Ground(h, q.X, q.Y)).ToArray();
-        var bed = p.Select(q => _grid.Bed(q.X, q.Y)).ToArray();
+        var bed = p.Select(q => _lines.Wash(q, WaterInner)).ToArray();
         var washes = Runs(count, k => bed[k] > RailRoute.WashBed);
 
         // A wash's bridge stands its clearance and a girder's depth over the wash's floor.
@@ -1264,19 +1280,24 @@ public sealed class GeneratedRail
     }
 
     // A bridge over the wash met from `from` to `to` metres along the line, in whole spans with the earthwork's margin either
-    // side. As a creek's bridge, it takes a span more at an end whose ground lies more than 4 m under the formation.
+    // side. As a creek's bridge, it takes a span more at an end whose ground lies more than 4 m under the formation,
+    // up to three. Over a line's water it runs on as a trestle until the fill is no higher than TrestleBank.
     private void AddWashBridge(float from, float to)
     {
         float end = Line.Points[^1].Along, mid = 0.5f * (from + to);
+        var over = GeneratedLines.At(Line, mid).At;
+        bool river = _lines.WaterAt(over.X, over.Y) != null;
+        int most = river ? TrestleSpans : 3;
+        float deep = river ? TrestleBank : 4f;
         int spans = Math.Max(2, (int)MathF.Ceiling((to - from + (2f * WaterInner) + 4f) / _t.RailSpan));
         float half = 0.5f * spans * _t.RailSpan;
         (from, to) = (Math.Max(mid - half, 0f), Math.Min(mid + half, end));
-        bool Low(float a) => a > 0f && a < end && GeneratedLines.At(Line, a) is var q && _grid.HeightAt(q.At.X, q.At.Y) < q.Water - 4f;
-        for (int k = 0; k < 3 && Low(from); k++)
+        bool Low(float a) => a > 0f && a < end && !Unbuilt(a) && GeneratedLines.At(Line, a) is var q && _grid.HeightAt(q.At.X, q.At.Y) < q.Water - deep;
+        for (int k = 0; k < most && Low(from); k++)
         {
             from = Math.Max(from - _t.RailSpan, 0f);
         }
-        for (int k = 0; k < 3 && Low(to); k++)
+        for (int k = 0; k < most && Low(to); k++)
         {
             to = Math.Min(to + _t.RailSpan, end);
         }
@@ -2076,9 +2097,10 @@ public sealed class GeneratedRail
             }
             float to = from + length + (2f * Turnout), mid = 0.5f * (from + to);
             var at = GeneratedLines.At(Line, mid);
-            // Away from the river; on open country to the seed's side, where GeneratedTrack stands its poles.
-            var near = _lines.River is { } river ? _lines.NearestOn(river, at.At.X, at.At.Y) : null;
-            int side = _lines.River == null ? (_grid.Hash(_grid.Seed, 6, 850) < 0.5f ? -1 : 1) : near is { } r ? (at.At - r.Point.At).Dot(new Vector2(-at.Direction.Y, at.Direction.X)) > 0f ? 1 : -1 : 1;
+            // Away from the river it runs beside; on open country to the seed's side, where GeneratedTrack stands its poles.
+            bool open = _t.RailRoute == BiomeProfile.LineTune.OpenRoute;
+            var near = !open && _lines.River is { } river ? _lines.NearestOn(river, at.At.X, at.At.Y) : null;
+            int side = open ? (_grid.Hash(_grid.Seed, 6, 850) < 0.5f ? -1 : 1) : near is { } r ? (at.At - r.Point.At).Dot(new Vector2(-at.Direction.Y, at.Direction.X)) > 0f ? 1 : -1 : 1;
             var off = at.At + (new Vector2(-at.Direction.Y, at.Direction.X) * side * SidingOffset);
             _sidings.Add(new Siding(from, to, side, new Vector3(off.X, at.Water, off.Y), Heading(at.Direction), length));
         }

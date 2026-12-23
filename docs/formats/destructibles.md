@@ -457,7 +457,7 @@ tiling materials (`farm_town.py`'s) keep the chapter sets.
 | Small | `genfx_small_blast`, `genfx_small_fire`, `genfx_small_smoke` | the cars of a train, sheds and small props |
 | Engine | `genfx_house_blast`, `genfx_small_fire`, `genfx_house_smoke` | locomotive |
 | Fuel | `genfx_oil_blast`, `genfx_oil_fire`, `genfx_oil_smoke`, then three `genfx_small_blast` | fuel dump, still |
-| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
+| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, road trestle, fences |
 | Mast | `genfx_small_fire`; the model tips over whole and lands in `genfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
 
 Each set also names the original sounds its death plays (`ModelEffects.Sounds`, `GeneratedModels.SoundsOf`),

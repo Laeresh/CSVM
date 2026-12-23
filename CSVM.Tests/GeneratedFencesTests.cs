@@ -48,7 +48,7 @@ public class GeneratedFencesTests
                 return false;
             }
             Assert.Equal(g.Settlements.Count(s => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base), steads.Count);
-            var boxes = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind).Select(GeneratedFences.Footprint).ToList();
+            var boxes = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name)).Select(GeneratedFences.Footprint).ToList();
             foreach (var s in steads)
             {
                 // The gate: the front line carries no rail within 6 m of the lane, and the lane meets the front.
