@@ -249,7 +249,8 @@ on the decoded 860 m/s gun solution, so it launches far out from any angle
 Every other bot, a torpedo bot between launches included, takes a broadside cannon that is out of
 the hull, then a turret, then an engine, nearest first. A torpedo bot returns to a gas bag
 the step its torpedo is ready. A bot keeps its part while the same
-rule still offers it. The broadsides' arcs are not avoided, since they aim at the other hull. A team
+rule still offers it. A part or an enemy three other pilots hold is passed over for the next
+([`aiPilot.md`](aiPilot.md) "Three pilots to a target"). The broadsides' arcs are not avoided, since they aim at the other hull. A team
 holds at most one torpedo bot, the Black Hat Warhawk. Known gap: the attacker is read off pool
 health, so a raider whose rounds strike a turret (no pool) or a gas bag with no `DAMAGES_ZEPPELIN`
 round (no damage) goes unseen by the defence rule.

@@ -1324,8 +1324,8 @@ public sealed record CareerTunes
     /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
     public string DefenceRaiderOrdnance { get; init; } = "wep_14";
 
-    /// <summary>The nearest a raider launches a torpedo from, metres. The torpedo cannot be shot for its first
-    /// 300 m and flies 900, so the gang gets part of its flight to shoot it down. Provisional.</summary>
+    /// <summary>The nearest a raider launches a torpedo from, metres. A torpedo flies 1200 (its <c>RANGE</c>).
+    /// It cannot be shot for its first 300, so the gang gets part of its flight to shoot it down. Provisional.</summary>
     public float RaiderTorpedoMinRangeM { get; init; } = 600f;
 
     /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is clear of

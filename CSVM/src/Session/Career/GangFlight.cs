@@ -464,6 +464,7 @@ internal sealed class GangFlight
         if (ai.Pilot is { } pilot)
         {
             pilot.Escort = null;
+            _director.Opposition.AddRing(ai, _director.Mission.Centre with { Y = ai.WorldPosition.Y });
             InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null && Rigs.Count > 0 && Rigs[0].Controller is { } captain)
             {
@@ -710,7 +711,7 @@ internal sealed class GangFlight
         bool cover = _orders.Order(wingman) == FlightOrder.CoverMe;
         if (cover && pilot.Gunner is { } gunner && !Attacks(gunner.Target) && NearestAttacker(plane.Aircraft.WorldPosition) is { } attacker)
         {
-            gunner.Target = attacker;
+            gunner.OrderTarget(attacker);
         }
 
         if (pilot.Escort is { } escort)

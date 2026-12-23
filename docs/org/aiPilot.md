@@ -203,8 +203,9 @@ same code, so both take an incoming torpedo on the same terms.
 - **Geometry.** The object's vtable `0x006063c4` answers position from round `+0x48`
   (`0x004416e0`) and its second slot from round `+0x60`, the velocity (`0x004416f0`). So the
   scorer's closing term dots the round's velocity, and a torpedo flying at the scorer is the
-  unfavourable arm. The object's `+0x04` is 0 from `FUN_00441b90`, so `FUN_00421ad0`'s `+0x04 >= 3`
-  reject never fires on a round.
+  unfavourable arm. The object's `+0x04` starts at 0 (`FUN_00441b90`) and counts the pilots on the
+  round as it does on any other target, so the refusal at three applies to a round too ("Three
+  pilots to a target").
 - **Score.** The pass compares the scorer's cost straight against the running minimum: no
   `target_bias` (`+0x340` is added on the vehicle pass only) and no `struct_bias` (the second
   argument is added on the turret and structure passes only). The weight is the plain `1.0`: a round
@@ -309,8 +310,8 @@ and not normalised:
 
 The admission test is a **cylinder**, not a radius: horizontal `d.x² + d.z²` at or under
 `+0x328`, and `+0x32c ≤ d.y ≤ +0x330`. Outside it the score is `1e21` and the candidate is never
-picked. `FUN_00421ad0` also returns `1e21` when the candidate object's `+0x04` field is 3 or more,
-and `FUN_00422890` is a validity check whose failure scores the same.
+picked. `FUN_00421ad0` also returns `1e21` when the candidate object's `+0x04` field is 3 or more
+("Three pilots to a target"), and `FUN_00422890` is a validity check whose failure scores the same.
 
 ⚠ **That cylinder is the ATTACK volume and it is the SCORER's own.** The base of all three loads
 is `*(param_1 + 0x18)`, the scoring vehicle, so the volume belongs to the pilot doing the looking
@@ -653,10 +654,31 @@ engines, turrets and cannons, which are ordinary members of the turret and struc
    the pool is swept whole only once the hold has run out or that re-score fails. A re-take stamps
    the hold again, so a pilot that re-picks the same object holds it another twenty seconds.
 
-⚠ **Deconfliction is a count, not a pool drop.** `FUN_0041fe10` decrements `target+0x8` and
-`target->object+0x4` before scoring and restores them after (`0x0041fece`, `0x0041ff0b`), so
-`object+0x4` is a live count of how many AI hold that target and the scorer simply excludes its own
-contribution. There is no drop-and-reselect pass.
+### Three pilots to a target
+
+`object+0x4` is a live count of the AI pilots that hold an object as their target, and a `jet` or a
+`wingman` takes no target three others hold.
+
+- **Who refuses.** `FUN_00421ad0` returns `1e21` (`0x00421aeb`) when the count is 3 or more
+  (`0x00421ae5`). It is the scorer's first test, ahead of the attack cylinder and of every bias, so
+  no `rating_biases` entry lifts it. `FUN_00421950`, the scorer of a `ship`, `plane`, `heli` or
+  `tank`, has no such test.
+- **Who counts.** `FUN_0041fe10` sets a flag for a scorer in mode 0 or 4 (`+0x67c`,
+  `0x0041fe93`–`0x0041fea0`) and gates every increment and decrement on it. So a `jet` or `wingman`
+  of any team counts, and a surface vehicle or a turret does not.
+- **What is counted.** Every class of target: the take at `0x00420051`/`0x00420054` increments
+  `target+0x8` and `object+0x4` whatever was picked. The player is no exception.
+- **The pilot's own share.** It is taken off before the assigned target is re-scored and put back
+  after (`0x0041fece`, `0x0041ff0b`), and the same around the held target's re-score (`0x0041ffb6`,
+  `0x0041ffef`). ⚠ It is **not** taken off around the sweep: `FUN_0041f9c0` runs at `0x00420014`,
+  and the old target is released only at `0x0042002c`. A third holder whose 20 seconds are up is
+  therefore refused its own target in that sweep and moves to the next best. With nothing else to
+  rank it has no target for one frame. Its share is gone on the next, so that frame's sweep takes the
+  same target again.
+- **What a refused pilot does.** The assigned target is tried at the head of every frame, ahead of
+  the hold (`0x0041fea2`–`0x0041ff89`), so a pilot on another target takes its assigned one on the
+  frame a place frees. Refused, it keeps its standing target through the hold, then sweeps, and with
+  nothing left to rank it flies its net.
 
 ### What pursue does with a non-vehicle target
 
@@ -704,7 +726,40 @@ The hold is ported too. `AiGunner.TakeTarget` stamps `AiGunner.TargetHoldSeconds
 re-scores that one candidate at the target's live position every tick, dropping it and sweeping the
 pool whole the moment the rank fails or the hold runs out. A target written straight onto
 `AiGunner.Target` by a mission order or an airframe swap carries no rank snapshot and keeps the
-older rule that alive is enough, which is what an assigned `primary_target` gets in the original.
+older rule that alive is enough.
+
+The three-pilot limit is ported in every mode. `RankedTargetCandidate.Holders` is how many other AI
+pilots hold the candidate, and `AiTargetRanking.Score` refuses it at `AiTargetRanking.MaxHolders` for
+`AiScorer.Jet` alone, so a surface hull's gun has no limit and counts toward none.
+`GunnerAcquisition` keeps no counter. It reads the current target of every other live AI pilot off
+the aircraft roster, on each tick of the hold and on each sweep, so a pilot that is shot down, leaves
+or changes target frees its place at once. The assigned target, tried every tick, the held one and
+the sweep all go through the limit, and `SelectBest` is one running minimum that prefers no target for
+being free. The pilot's own share is off for the first two and on for the sweep, as decoded, so a
+third holder moves to the next best at the end of its hold. In co-op the host flies every AI pilot, so
+it alone decides the count. The `ai-target-holders` and `instant-action-wave-target-limit` suites pin
+it.
+
+Four remake-only rules stand beside the limit:
+
+- **A third holder with nothing else to rank keeps its target.** The original's frame without one
+  would be visible here: `AiModeMachine` breaks the chase off for the 5 s of `not_pursuit_dwell` and
+  the pilot turns back to its net. The aircraft it keeps still withdraws every
+  structure under the aircraft-first preference below, so it does not turn to a gun for one tick.
+- **`"player"` with several humans** is the nearest human in reach that has a place. The original has
+  one player; here a human three pilots hold hands the role to the next nearest.
+- **An order stands past the limit** and counts toward it (`AiGunner.OrderTarget`, the captain's
+  Attack my target and Cover me). An ordered target that is also the assigned one stays under the
+  limit, as the captain does for a career traitor and for a patrol's reserve that hunts him. A
+  rule that picks for itself asks `GunnerAcquisition.IsFull` first: a career raider's, a Zeppelin vs
+  Zeppelin bot's and a Capture the Flag chaser's. A raid therefore spreads over the hull's gas bags,
+  three raiders to a bag, and one with no bag left takes the guns' order.
+- **An aircraft three others hold shields no structure**: the aircraft-first preference below asks for
+  an aircraft this pilot may take, so a pilot the limit leaves over may fight a turret or a structure.
+
+A refused pilot flies its net. A generated career flight has none and flies its spawn course, so
+`Opposition.StepRings` turns an enemy that leaves the sortie's area with no target onto a circle of
+`CareerTunes.DefenderRing` about it.
 
 CSVM then departs from the original deliberately. `AiTargetRanking.AircraftFirst`, on by default and
 settled once per launch from `--ai-targeting=` ([`../cli.md`](../cli.md)), withdraws every turret and
@@ -751,11 +806,8 @@ and reaches the ranking nowhere.
 Unmodelled, named rather than guessed: the attack volume is scored as a sphere where the engine
 tests a cylinder (`+0x328`, `+0x32c`–`+0x330`), so the altitude band is unported on both the
 acquisition and the awake test (the return volume is the one triple CSVM does test as a cylinder,
-see "The third volume, and where the leash is read"); the awake test itself, `FUN_004897c0`'s use of
-the activation volume, has no CSVM counterpart at all, since every rig ticks every frame;
-`TargetProjectile` is not
-part of the acquisition sweep; and `FUN_00421ad0`'s `1e21` on a candidate object whose `+0x04` reads
-3 or more.
+see "The third volume, and where the leash is read"); and the awake test itself, `FUN_004897c0`'s use
+of the activation volume, has no CSVM counterpart at all, since every rig ticks every frame.
 
 ## The chapter's net table, and what "the first net" means
 

@@ -716,7 +716,7 @@ a lower base weight than everyone else (unless the shooter passes `playersPrefer
 ahead/behind on a half-metre deadband, altitude sign and closing, and an effectively infinite rank
 beyond the scorer's own ATTACK radius, the volume both decoded scorers admit on (the activation volume is the engine's awake test alone and reaches admission nowhere). `AiScorer` names the engine's two implementations and is required
 because the wrong one is silent: `Other` drops those three geometry terms. Snapshots in, index and
-score out, engine-free. `SelectBest` prefers the best candidate no ally holds; `ObjectiveBiasFor` matches `rating_biases` patterns, first match wins, saturating at always-target and at exclusion; a candidate's `ClassBias` carries the def's `target_bias`/`struct_bias` in raw rank units beside the objective bias, both negative and so both attracting. `KeepsStandingTarget` is the decoded hold's own per-tick test, a standing target kept while it still scores valid. `AircraftFirst`, the launch-scoped switch behind `--ai-targeting=`, is CSVM's departure: while any aircraft ranks, every structure-class candidate is withdrawn except one whose `rating_biases` term attracts (`WithdrawnByAircraftFirst`), so a picker fights a structure only with no aeroplane in reach, and the same withdrawal runs inside the hold so an aeroplane coming into reach takes an ally off a building at once. A gunner opts out of it alone through `AiGunner.StructuresWithAircraft`, off by default and set only on a career ground defence's raiders (`CareerDirector`), so they keep a site's buildings ranked with the gang in reach; every campaign, Instant Action and multiplayer picker reads the switch unchanged.
+score out, engine-free. `Jet` also refuses a candidate `MaxHolders` (three) other AI pilots hold (`Holders`), and `SelectBest` takes the minimum of the rest; `ObjectiveBiasFor` matches `rating_biases` patterns, first match wins, saturating at always-target and at exclusion; a candidate's `ClassBias` carries the def's `target_bias`/`struct_bias` in raw rank units beside the objective bias, both negative and so both attracting. `KeepsStandingTarget` is the decoded hold's own per-tick test, a standing target kept while it still scores valid. `AircraftFirst`, the launch-scoped switch behind `--ai-targeting=`, is CSVM's departure: while any aircraft ranks, every structure-class candidate is withdrawn except one whose `rating_biases` term attracts (`WithdrawnByAircraftFirst`), so a picker fights a structure only with no aeroplane in reach, and the same withdrawal runs inside the hold so an aeroplane coming into reach takes an ally off a building at once. A gunner opts out of it alone through `AiGunner.StructuresWithAircraft`, off by default and set only on a career ground defence's raiders (`CareerDirector`), so they keep a site's buildings ranked with the gang in reach; every campaign, Instant Action and multiplayer picker reads the switch unchanged.
 
 ## src/Flight/Ai/GunnerAcquisition.cs
 One AI aircraft's target acquisition, stepped from the sim step before the guns: the decoded hold
@@ -725,7 +725,7 @@ VehicleList, the turrets, the structures and the `TARGETABLE` rounds, each carry
 bias, handed with the machine's ATTACK radius, the gunner's `PlayersPreferred` and the aircraft-first switch less the gunner's `StructuresWithAircraft` (the hold's withdrawal reads the same) to `AiTargetRanking.SelectBest`. A gasbag is admitted only past the
 ordnance gate. `AcquiringShooter` is the shooter's view the host answers once per tick; `Step`
 leaves the pick on `AiGunner.Target`, or drops it for a `Disengaged` gunner, and `RankedSources`/`ScannedStructureCount` expose the last
-sweep. `ReadyGasbagPylon` names the pylon that gate passes. `FlightController` owns one as `Acquisition`. Decode: [../org/aiPilot.md](../org/aiPilot.md).
+sweep. It counts who holds what off the live roster on every tick and sweep, never in a counter, and tries the assigned target first; `IsFull` answers the limit for a rule that orders targets itself. `ReadyGasbagPylon` names the pylon that gate passes. `FlightController` owns one as `Acquisition`. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
 ## src/Flight/Ai/ZvzBotObjective.cs
 A Zeppelin vs Zeppelin bot's target, a remake-only rule decided each step and engine-free: an enemy
@@ -734,7 +734,8 @@ shooting at the bot's own hull, then an enemy on its tail inside its attack radi
 live gas bag; otherwise its guns take broadside cannons, then turrets, then engines. `HullPart` and
 `EnemyPilot` are the snapshots it reads. `Session/World/ZeppelinVersusRuntime.cs` feeds it on the
 host and writes the pick onto `AiGunner.Target`; the career's raiders (`Opposition.StepRaiders`) pass
-`pressTorpedo`, which puts a ready torpedo's gas bag ahead of both enemy rules. Read `ZvzBotObjectiveTests.cs`.
+`pressTorpedo`, which puts a ready torpedo's gas bag ahead of both enemy rules. Both pass
+`GunnerAcquisition.IsFull` as `full`, so a target three pilots hold is passed over for the next. Read `ZvzBotObjectiveTests.cs`.
 
 ## src/Flight/Ai/DeathmatchBotObjective.cs
 Where a Deathmatch bot with no target flies, a remake-only rule decided each step and engine-free:

@@ -1133,6 +1133,7 @@ public sealed class CareerDirector
 
         Opposition.StepWaves();
         Opposition.StepLeashes(gang);
+        Opposition.StepRings();
         if (Mission.Job == JobType.Recon)
         {
             Opposition.StepNets(gang);

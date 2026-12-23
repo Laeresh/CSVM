@@ -27,10 +27,11 @@ public readonly record struct AcquiringShooter(
 
 /// <summary>One AI aircraft's target acquisition. The decoded hold keeps a standing target while it
 /// re-scores valid. Once it does not, the sweep ranks the VehicleList, the turrets, the structures
-/// and the TARGETABLE rounds in flight for one global minimum. The gasbag gate admits a gasbag only while the shooter's zeppelin ordnance
-/// is ready. It runs on the sim step and shares no accumulator with forces, contact or damage. The
-/// host supplies the shooter's view and fires on the target this leaves on the gunner
-/// (docs/org/aiPilot.md "Target acquisition").</summary>
+/// and the TARGETABLE rounds in flight for one global minimum. A target three other AI pilots hold
+/// is refused, and so is a gasbag while the shooter's zeppelin ordnance is not ready. It runs on the
+/// sim step and shares no accumulator with forces, contact or damage. The host supplies the
+/// shooter's view and fires on the target this leaves on the gunner (docs/org/aiPilot.md "Target
+/// acquisition").</summary>
 public sealed class GunnerAcquisition
 {
     private const int RetargetLogCap = 8;   // switches logged per shooter; a flight of twelve re-scores all mission
@@ -39,12 +40,16 @@ public sealed class GunnerAcquisition
     private readonly object _self;
     private readonly Func<AcquiringShooter> _shooter;
     private readonly AimCandidateSet _scan = new();          // the sweep's own scan, rebuilt per acquisition
-    private readonly AimCandidateSet _rescoreScan = new();   // the aircraft-only walk the re-score's withdrawal reads
+    private readonly AimCandidateSet _rescoreScan = new();   // vehicles alone, for the per-tick hold and IsFull
+    private readonly List<object> _othersTargets = new();    // the target of every other AI pilot, one entry a pilot
     private readonly List<RankedTargetCandidate> _candidates = new();
     private readonly List<object?> _sources = new();         // each candidate's source, by index
     // The names one non-aircraft candidate also answers to, refilled per candidate by
     // TargetPool.CollectOwners. A field, not a fresh list: the acquisition walks every pool.
     private readonly List<string> _biasOwners = new();
+    // The entry a by-name primary_target stands for and the name it was resolved from (ResolveAssigned).
+    private object? _assigned;
+    private string? _assignedName;
     private bool _loggedTarget;      // verification breadcrumb: the first acquisition logs once
     private int _retargetsLogged;
 
@@ -56,7 +61,14 @@ public sealed class GunnerAcquisition
         ArgumentNullException.ThrowIfNull(shooter);
         _self = self;
         _shooter = shooter;
+        IsFull = ReadsFull;
     }
+
+    /// <summary>Whether a target has no place left for this pilot: <see cref="AiTargetRanking.MaxHolders"/>
+    /// other AI pilots hold it. A rule that orders targets past the ranking, a raider's or a bot's
+    /// objective, asks it before it orders. One delegate per acquisition, so passing it on allocates
+    /// nothing.</summary>
+    public Func<object, bool> IsFull { get; }
 
     /// <summary>The last sweep's ranked pool, one source per candidate in the order ranked: a
     /// <see cref="FlightController"/>, a <see cref="SurfaceVehicle"/>, a
@@ -177,11 +189,21 @@ public sealed class GunnerAcquisition
         return null;
     }
 
-    // Whether this tick keeps the standing target. The decoded hold: a picked target is re-scored
-    // every tick and kept while it scores valid. Once the hold runs out the pool is swept whole
-    // (docs/org/aiPilot.md). A target written straight onto AiGunner.Target carries no rank
-    // snapshot and keeps to the simpler rule that alive is enough. An assigned primary_target is
-    // kept while it is inside the attack radius.
+    private bool ReadsFull(object target)
+    {
+        if (_shooter().Pools is not { } pools)
+            return false;
+        _rescoreScan.Clear();
+        pools.CollectAircraft(_rescoreScan);
+        FileOthersTargets(_rescoreScan);
+        return HasNoPlace(target);
+    }
+
+    // Whether this tick keeps the standing target. The assigned primary_target is tried first, every
+    // tick, so a pilot holding anything else leaves it once the assigned one has a place. Then the
+    // decoded hold: a picked target is re-scored every tick and kept while it scores valid. Once the
+    // hold runs out the pool is swept whole (docs/org/aiPilot.md). An order carries no rank snapshot
+    // and keeps to the simpler rule that alive is enough, whoever else holds it.
     private bool Holds(AiGunner gunner, in AcquiringShooter shooter, out Vector3 pos, out Vector3 vel,
         out Vector3 fwd)
     {
@@ -189,42 +211,121 @@ public sealed class GunnerAcquisition
             || !live)
             return false;
         float attack = shooter.AttackRange;
+        bool assigned = gunner.AutoTarget && gunner.IsPrimaryTarget(gunner.Target);
+        if (!assigned && (!gunner.AutoTarget || !ReferenceEquals(gunner.TargetRankFor, gunner.Target)))
+            return true;
+        _rescoreScan.Clear();
+        shooter.Pools?.CollectVehicleList(_rescoreScan);
+        FileOthersTargets(_rescoreScan);
         // The assigned target is re-scored every tick in the original (FUN_0041fe10's primary arm),
         // so it stays only inside the attack volume. This is the range the promotion does not read.
-        if (gunner.AutoTarget && gunner.IsPrimaryTarget(gunner.Target))
-            return shooter.Position.DistanceSquaredTo(pos) <= attack * attack;
-        if (!gunner.AutoTarget || !ReferenceEquals(gunner.TargetRankFor, gunner.Target))
-            return true;
-        if ((GameClock.Current?.Time ?? 0.0) >= gunner.TargetHoldUntil)
+        if (assigned)
+            return !HasNoPlace(gunner.Target!) && shooter.Position.DistanceSquaredTo(pos) <= attack * attack;
+        if (FindAssigned(gunner, shooter, _rescoreScan) != null
+            || (GameClock.Current?.Time ?? 0.0) >= gunner.TargetHoldUntil)
             return false;
         var rank = gunner.TargetRank;
         rank.Position = pos;   // the re-score runs on the live geometry; the bias terms stand
         rank.Velocity = vel;
-        // ⚠ The withdrawal argument is CSVM's layer, not the decode. Evaluated last, and only for a
-        // structure target, so the aircraft walk costs nothing on the ordinary aeroplane duel.
+        rank.Holders = HoldersOf(gunner.Target!);
+        // ⚠ The withdrawal argument is CSVM's layer, not the decode. It is evaluated last, and only a
+        // structure target has the aircraft judged one by one.
         return AiTargetRanking.KeepsStandingTarget(shooter.Position, shooter.Forward,
             attack, AiScorer.Jet,
             AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft && AiTargetRanking.WithdrawnByAircraftFirst(rank) && EnemyAircraftRanks(gunner, shooter),
             rank);
     }
 
-    // Whether one live enemy aeroplane is in reach, the withdrawal's test, over the aircraft roster
-    // alone: a hull is neither class the preference suppresses. It asks the two things
-    // AiTargetRanking.SelectBest asks, the attack radius and an authored hard exclusion.
+    // Files the target of every other live AI pilot in the scan, whatever its team. Read afresh, a
+    // pilot that dies, leaves or changes target frees its place with no counter to keep. An aircraft
+    // another machine flies holds nothing here: only the machine that flies a pilot picks its target.
+    private void FileOthersTargets(AimCandidateSet scan)
+    {
+        _othersTargets.Clear();
+        foreach (var c in scan.Vehicles)
+        {
+            if (c.Live && c.Source is FlightController { IsHumanPiloted: false } fc && !ReferenceEquals(fc, _self)
+                && fc.Pilot?.Gunner?.Target is { } theirs)
+                _othersTargets.Add(theirs);
+        }
+    }
+
+    // How many of the pilots FileOthersTargets last read are on this target.
+    private int HoldersOf(object target)
+    {
+        int holders = 0;
+        foreach (var theirs in _othersTargets)
+        {
+            if (ReferenceEquals(theirs, target))
+                holders++;
+        }
+
+        return holders;
+    }
+
+    private bool HasNoPlace(object target) => HoldersOf(target) >= AiTargetRanking.MaxHolders;
+
+    // The entry the assigned name stands for: the first live one that answers to it, else one that may
+    // wake later. FindAssigned tests whether it is live. ⚠ Once per sweep and per new name, never per
+    // tick: a Godot name read allocates (PERF-20).
+    private void ResolveAssigned(string? wanted, AimCandidateSet scan)
+    {
+        _assignedName = wanted;
+        _assigned = null;
+        if (wanted is not { Length: > 0 } || wanted.Equals(AiTargetRanking.PlayerRole, StringComparison.OrdinalIgnoreCase))
+            return;
+        foreach (var c in scan.Vehicles)
+        {
+            if (c.Source == null || !string.Equals(TargetPool.NameOf(c.Source), wanted, StringComparison.OrdinalIgnoreCase))
+                continue;
+            _assigned = c.Source;
+            if (c.Live)
+                return;
+        }
+    }
+
+    // The assigned target of this scan, or null when none is live, hostile, in reach and has a place.
+    // "player" is a role: the nearest human that passes, so a human three pilots hold already hands
+    // the role to the next one. A name stands for the one entry ResolveAssigned found.
+    private object? FindAssigned(AiGunner gunner, in AcquiringShooter shooter, AimCandidateSet scan)
+    {
+        if (gunner.PrimaryTargetName is not { Length: > 0 } wanted)
+            return null;
+        if (wanted != _assignedName)
+            ResolveAssigned(wanted, scan);
+        bool role = wanted.Equals(AiTargetRanking.PlayerRole, StringComparison.OrdinalIgnoreCase);
+        float reachSq = shooter.AttackRange * shooter.AttackRange;
+        object? found = null;
+        foreach (var c in scan.Vehicles)
+        {
+            if (!c.Live || c.Source == null || ReferenceEquals(c.Source, _self) || !AimAssist.Hostile(shooter.Team, c.Team)
+                || !(role ? c.Source is FlightController { IsHumanPiloted: true } : ReferenceEquals(c.Source, _assigned)))
+                continue;
+            float d = shooter.Position.DistanceSquaredTo(c.Position);
+            if (d <= reachSq && !HasNoPlace(c.Source))
+            {
+                reachSq = d;
+                found = c.Source;
+            }
+        }
+
+        return found;
+    }
+
+    // Whether one enemy aeroplane this pilot may take is in reach, the withdrawal's test. It reads the
+    // aircraft alone: a hull is neither class the preference suppresses. It asks what
+    // AiTargetRanking.SelectBest asks: the attack radius, the holder limit and an authored exclusion.
     private bool EnemyAircraftRanks(AiGunner gunner, in AcquiringShooter shooter)
     {
-        if (shooter.Pools == null)
-            return false;
         float attack = shooter.AttackRange;
         var ownPos = shooter.Position;
-        _rescoreScan.Clear();
-        shooter.Pools.CollectAircraft(_rescoreScan);
         foreach (var c in _rescoreScan.Vehicles)
         {
             if (!c.Live || c.Source is not FlightController fc || ReferenceEquals(fc, _self))
                 continue;
             if (!AimAssist.Hostile(shooter.Team, c.Team)
-                || ownPos.DistanceSquaredTo(c.Position) > attack * attack)
+                || ownPos.DistanceSquaredTo(c.Position) > attack * attack
+                || HasNoPlace(fc))
                 continue;
             float bias = AiTargetRanking.ObjectiveBiasFor(
                 fc.IsHumanPiloted ? AiTargetRanking.PlayerRole : BiasNameOf(c.Source, gunner),
@@ -238,9 +339,8 @@ public sealed class GunnerAcquisition
 
     // The sweep: the decoded ranking over the VehicleList, the turrets, the structures and the
     // rounds (TargetVehicle/TargetTurret/TargetStruct/TargetProjectile), for one global minimum. It uses the aim assist's
-    // roster and team gate. A live PrimaryTargetName is picked outright; its "player" token resolves
-    // to the nearest human, which only an aeroplane can be. Decode: docs/org/aiPilot.md.
-    // ⚠ Deconfliction (AiTargetRanking) stays zero outside a mission.
+    // roster and team gate. A live PrimaryTargetName with a place left is picked outright; its
+    // "player" token resolves to the nearest such human. Decode: docs/org/aiPilot.md.
     private object? Select(AiGunner gunner, in AcquiringShooter shooter, out TargetScore score, out string how)
     {
         score = default;
@@ -264,9 +364,8 @@ public sealed class GunnerAcquisition
         var ownFwd = shooter.Forward;
         _candidates.Clear();
         _sources.Clear();
-        object? primary = null;
-        FlightController? nearestHuman = null;
-        float nearestHumanDistSq = float.MaxValue;
+        FileOthersTargets(_scan);
+        ResolveAssigned(gunner.PrimaryTargetName, _scan);
         foreach (var c in _scan.Vehicles)
         {
             if (!c.Live || c.Source == null || ReferenceEquals(c.Source, _self))
@@ -276,27 +375,6 @@ public sealed class GunnerAcquisition
             // ⚠ Read the source's TYPE, never gate on it. A hull is on this list as no
             // FlightController, so the terms that belong to an aeroplane do not apply to it.
             var fc = c.Source as FlightController;
-            if (gunner.PrimaryTargetName is { Length: > 0 } wanted
-                && ownPos.DistanceSquaredTo(c.Position) <= attack * attack)
-            {
-                if (primary == null
-                    && string.Equals(TargetPool.NameOf(c.Source), wanted, StringComparison.OrdinalIgnoreCase))
-                {
-                    primary = c.Source; // a by-NAME assignment names one entry: first match is it
-                }
-                else if (fc is { IsHumanPiloted: true }
-                    && wanted.Equals(AiTargetRanking.PlayerRole, StringComparison.OrdinalIgnoreCase))
-                {
-                    // "player" is a role, not a name; resolved ONCE per acquisition.
-                    float d = ownPos.DistanceSquaredTo(c.Position);
-                    if (d < nearestHumanDistSq)
-                    {
-                        nearestHumanDistSq = d;
-                        nearestHuman = fc;
-                    }
-                }
-            }
-
             // Wingman mode is the netless escort: a net demotes the mode to jet at spawn
             // (docs/org/aiPilot.md "Net assignment"). A hull flies neither, so both flags read false.
             bool human = fc is { IsHumanPiloted: true };
@@ -313,7 +391,7 @@ public sealed class GunnerAcquisition
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(
                     human ? AiTargetRanking.PlayerRole : BiasNameOf(c.Source, gunner),
                     gunner.RatingBiases),
-                AlliedAttackers = AlliedAttackers(c.Source, ownTeam),
+                Holders = HoldersOf(c.Source),
             });
             _sources.Add(c.Source);
         }
@@ -325,23 +403,22 @@ public sealed class GunnerAcquisition
         AddRankedNonAircraft(_scan.Structures, isTurret: false, ownTeam, gunner, shooter.StructBias, gasbagsAdmitted);
         AddRankedOrdnance(shooter.Pools, ownTeam);
 
-        bool byRole = primary == null && nearestHuman != null;
-        primary ??= nearestHuman;
-        if (primary != null)
+        if (FindAssigned(gunner, shooter, _scan) is { } primary)
         {
             // Log the assigned pick with its own rank inputs (informational, rank not consulted).
             int idx = _sources.IndexOf(primary);
             if (idx >= 0)
                 score = AiTargetRanking.Score(ownPos, ownFwd, attack, AiScorer.Jet, _candidates[idx],
                     gunner.PlayersPreferred);
-            how = byRole ? "primary target: nearest human" : "primary target";
+            how = _assigned == null ? "primary target: nearest human" : "primary target";
             return primary;
         }
 
         // ⚠ Jet is asserted, not derived: the engine picks the scorer off the SHOOTER's own mode.
         // Deriving it would change what a mode plane or heli targets, a claim wanting its own evidence.
+        int standing = gunner.Target == null ? -1 : _sources.IndexOf(gunner.Target);
         int best = AiTargetRanking.SelectBest(ownPos, ownFwd, attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft, _candidates, out score, gunner.PlayersPreferred);
+            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft, _candidates, out score, gunner.PlayersPreferred, standing);
         if (best < 0)
             return null;
         // Only the ranked arm stamps the hold. An assigned primary_target wins outright at every
@@ -351,7 +428,7 @@ public sealed class GunnerAcquisition
     }
 
     // Files one turret or structure candidate into the shared rank pool, on the vehicle loop's team
-    // gate and allied-attacker count (TargetTurret/TargetStruct). A gasbag is dropped at admission
+    // gate and holder count (TargetTurret/TargetStruct). A gasbag is dropped at admission
     // unless the gate admitted gasbags, the original's FUN_0041f9c0 third argument.
     private void AddRankedNonAircraft(List<AimCandidate> pool, bool isTurret, int ownTeam,
         AiGunner gunner, float structBias, bool gasbagsAdmitted)
@@ -389,7 +466,7 @@ public sealed class GunnerAcquisition
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(
                     BiasNameOf(c.Source, gunner), _biasOwners,
                     gunner.RatingBiases, isTurret),
-                AlliedAttackers = AlliedAttackers(c.Source, ownTeam),
+                Holders = HoldersOf(c.Source),
             });
             _sources.Add(c.Source);
         }
@@ -409,24 +486,9 @@ public sealed class GunnerAcquisition
             {
                 Position = c.Position,
                 Velocity = c.Velocity,
-                AlliedAttackers = AlliedAttackers(c.Source!, ownTeam),
+                Holders = HoldersOf(c.Source!),
             });
             _sources.Add(c.Source);
         }
-    }
-
-    // Allied gunners already on this candidate, the deconfliction input.
-    private int AlliedAttackers(object source, int ownTeam)
-    {
-        int attackers = 0;
-        foreach (var a in _scan.Vehicles)
-        {
-            if (a.Team == ownTeam && a.Source is FlightController ally
-                && !ReferenceEquals(ally, _self)
-                && ReferenceEquals(ally.Pilot?.Gunner?.Target, source))
-                attackers++;
-        }
-
-        return attackers;
     }
 }

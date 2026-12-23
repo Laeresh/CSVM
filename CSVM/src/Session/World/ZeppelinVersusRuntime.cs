@@ -289,7 +289,7 @@ internal sealed class ZeppelinVersusRuntime
 
             var target = ZvzBotObjective.Pick(bot.WorldPosition, bot.NoseDirection, bot.Pilot.Machine?.AttackRange ?? 0f,
                 GunnerAcquisition.GasbagOrdnanceReady(bot.Weapons.Loadout, bot.Pilot.Rocketeer, bot.Weapons.InfiniteAmmo),
-                _enemies, _hullParts[1 - own], gunner.Target, out string why);
+                _enemies, _hullParts[1 - own], gunner.Target, bot.Acquisition.IsFull, out string why);
             if (target == null)
             {
                 continue;

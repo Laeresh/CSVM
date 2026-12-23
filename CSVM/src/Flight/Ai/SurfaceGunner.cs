@@ -357,7 +357,6 @@ internal sealed class SurfaceGunner
                 // spends nothing.
                 ClassBias = (c.Source as FlightController)?.Stats?.AiTargetBias ?? 0f,
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(name, null, isTurret),
-                AlliedAttackers = 0,
             });
             _sources.Add(c);
         }

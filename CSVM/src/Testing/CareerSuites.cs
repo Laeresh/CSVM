@@ -1916,8 +1916,8 @@ internal static class CareerSuites
 
     [Suite("career-unique-contracts",
         "two --career-seed= sorties on C1 from seed 10, each forced to a unique contract's Instant Action preset. Hat Trick: a patrol "
-        + "against the preset's three Black Hat Warhawks at veteran, all in the first wave; downed, they win the sortie and the settlement "
-        + "pays the fee. Swan's Gauntlet: an exhibition over IA1's danger zones, flown in any order through both gates by one person, with the preset's four Black Swan "
+        + "against the preset's three Black Hat Warhawks at veteran, all in the first wave, with no patrol until one with no target flies off "
+        + "past its ring; downed, they win the sortie and the settlement pays the fee. Swan's Gauntlet: an exhibition over IA1's danger zones, flown in any order through both gates by one person, with the preset's four Black Swan "
         + "Furies at ace and the studio's two camera autogyros on the gang's team; every zone flown wins it and the settlement pays the "
         + "whole fee and the exhibition's fame")]
     internal static void CareerUniqueContracts(TestContext ctx)
@@ -2383,14 +2383,19 @@ internal static class CareerSuites
                 && HudLines(captain).Contains("RIVAL GANG INBOUND, HOSTILE TO ALL", StringComparison.Ordinal),
             $"at their time the hunters and the rival fly in, called on the HUD ({HudLines(captain)})");
 
-        // The rival with only the captain near, then with only an enemy near, the captain held 10 km off.
+        // The rival with only the captain near, then with only an enemy near, the captain held 10 km off. Everyone
+        // else stands down for the first: three of them on the captain leave the rival no place (AiTargetRanking.MaxHolders).
         var rival = rivals[0];
+        var others = career.Opposition.Enemies.Concat(third).Select(e => e.Aircraft.Pilot?.Gunner).OfType<AiGunner>()
+            .Where(g => !ReferenceEquals(g, rival.Pilot?.Gunner) && g.AutoTarget).ToList();
+        others.ForEach(g => (g.AutoTarget, g.Target) = (false, null));
         var far = mission.Centre + new Vector3(0f, 1500f, 8000f);
         captain.Held = true;
         captain.PlaceHeld(far, far + Vector3.Forward);
         Engage(session, rival, captain, far, AimAssist.PlayerTeam);
         ctx.Check(rival.Pilot?.Gunner?.Target is FlightController { Team: AimAssist.PlayerTeam },
             $"team 3 engages the gang: {rival.Name} holds {TargetPool.TargetLabel(rival.Pilot?.Gunner?.Target)} with the captain {rival.WorldPosition.DistanceTo(captain.WorldPosition):0} m off");
+        others.ForEach(g => g.AutoTarget = true);
         enemy = career.Opposition.Enemies.Select(e => e.Aircraft).First(e => e.InPlay);
         Engage(session, rival, enemy, far + new Vector3(10000f, 0f, 0f), InstantActionRuntime.EnemyTeam);
         ctx.Check(rival.Pilot?.Gunner?.Target is FlightController { Team: InstantActionRuntime.EnemyTeam },
@@ -2697,6 +2702,7 @@ internal static class CareerSuites
     private static void DownTheSquadron(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         FliesThePreset(ctx, career, 4, JobType.Patrol);
+        RingsOnlyTheLost(ctx, career, captain);
         foreach (var (_, plane) in career.Opposition.Enemies)
         {
             plane.DebugForceCrash(captain.PlayerIndex);
@@ -2708,6 +2714,29 @@ internal static class CareerSuites
         {
             Settle(ctx, career, 1.0);
         }
+    }
+
+    // Opposition.StepRings on a preset's plane, authored with no patrol: its ring comes only with no target, past the ring and flying off.
+    private static void RingsOnlyTheLost(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        var plane = career.Opposition.Enemies[0].Aircraft;
+        var pilot = plane.Pilot!;
+        ctx.Check(career.Opposition.Enemies.All(e => e.Flight.Ring == 0f && e.Aircraft.Pilot?.Patrol == null), $"the preset's planes fly no patrol");
+
+        // South of the centre, so heading 0 leads home and 180 leads off.
+        bool Ringed(float off, float heading, object? target)
+        {
+            plane.WarpTo(career.Mission.Centre + new Vector3(0f, 1500f, off), heading, 70f);
+            (pilot.TargetHeadingDeg, pilot.Gunner!.Target) = (heading, target);
+            career.Step(1f / 60f);
+            return pilot.Patrol != null;
+        }
+
+        float ring = CareerTunes.Default.DefenderRing;
+        ctx.Check(!Ringed(ring * 3f, 0f, null) && !Ringed(ring * 0.5f, 180f, null) && !Ringed(ring * 1.5f, 180f, captain),
+            $"heading in, inside its ring or with a target it keeps its course");
+        ctx.Check(Ringed(ring * 1.5f, 180f, null) && Ringed(ring * 0.9f, 0f, null) && !Ringed(ring * 0.9f, 0f, captain),
+            $"with no target and flying off past its ring it circles back, until it holds a target again");
     }
 
     // An exhibition: IA1's danger zones, last first, filmed by two camera autogyros, every one flown for the whole fee.

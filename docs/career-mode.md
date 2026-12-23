@@ -402,7 +402,8 @@ and the flight launches from it. Two raider waves, bought as a contract's opposi
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
 here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
 does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
-guns the hull's turrets and engines. On a client defence or an escort a raider with a torpedo
+guns the hull's turrets and engines. Three raiders at most go for one gas bag, turret or plane, so a
+larger wave spreads over the hull. On a client defence or an escort a raider with a torpedo
 ready presses its run on a gas bag past any plane on its tail, so drawing the raiders off does not keep
 the client's hull safe; left alone, a threat 3 raid brings C3's escorted `cargozep1` down in about two
 minutes. Every

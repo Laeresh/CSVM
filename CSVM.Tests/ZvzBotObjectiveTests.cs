@@ -17,6 +17,7 @@ public class ZvzBotObjectiveTests
     private static readonly object FarCannon = "rbroad3";
     private static readonly object Turret = "gun1";
     private static readonly object Engine = "leng11";
+    private static readonly Func<object, bool> None = _ => false;
 
     [Fact]
     public void GunsTakeTheNearestCannonThenTurretsThenEngines()
@@ -35,10 +36,10 @@ public class ZvzBotObjectiveTests
     public void ACannonUnderAttackIsKeptWhileItStands()
     {
         var none = Array.Empty<EnemyPilot>();
-        Assert.Same(FarCannon, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, none, Hull(), FarCannon, out _));
+        Assert.Same(FarCannon, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, none, Hull(), FarCannon, None, out _));
 
         // ABLE-TO-FAIL CONTROL: a held target the rule no longer offers gives way to the nearest one.
-        Assert.Same(Cannon, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, none, Hull(), Engine, out _));
+        Assert.Same(Cannon, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, none, Hull(), Engine, None, out _));
     }
 
     [Fact]
@@ -52,7 +53,7 @@ public class ZvzBotObjectiveTests
         Assert.Same(Cannon, Pick(false, none, Hull()));
 
         // The step the torpedo is ready again, the bag beats the cannon the bot was gunning.
-        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, none, Hull(), Cannon, out _));
+        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, none, Hull(), Cannon, None, out _));
     }
 
     [Fact]
@@ -78,10 +79,29 @@ public class ZvzBotObjectiveTests
     public void APressedTorpedoRunTakesAGasBagPastAPursuer()
     {
         var onTail = new[] { new EnemyPilot("chaser", new Vector3(0, 0, 300), new Vector3(0, 0, -100), false) };
-        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, onTail, Hull(), null, out _, pressTorpedo: true));
+        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, onTail, Hull(), null, None, out _, pressTorpedo: true));
 
         // ABLE-TO-FAIL CONTROL: between launches the pressing raider still turns on its pursuer.
-        Assert.Equal("chaser", ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, onTail, Hull(), null, out _, pressTorpedo: true));
+        Assert.Equal("chaser", ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, onTail, Hull(), null, None, out _, pressTorpedo: true));
+    }
+
+    [Fact]
+    public void AFullTargetIsPassedOverForTheNextOne()
+    {
+        var bags = new[]
+        {
+            new HullPart(Gasbag, HullPartKind.Gasbag, new Vector3(0, 0, -300), true),
+            new HullPart("gasbag2", HullPartKind.Gasbag, new Vector3(0, 0, -600), true),
+            new HullPart(Cannon, HullPartKind.Cannon, new Vector3(0, 0, -400), true),
+        };
+        var none = Array.Empty<EnemyPilot>();
+        Assert.Equal("gasbag2", ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, none, bags, null, t => t == Gasbag, out _));
+
+        // With every bag full a ready torpedo bot takes the guns' order.
+        Assert.Same(Cannon, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, none, bags, null, t => t != Cannon, out _));
+
+        // ABLE-TO-FAIL CONTROL: with a place left the nearest bag is the pick.
+        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, none, bags, null, _ => false, out _));
     }
 
     private static HullPart[] Hull(bool cannons = true, bool turrets = true) => new[]
@@ -94,5 +114,5 @@ public class ZvzBotObjectiveTests
     };
 
     private static object? Pick(bool torpedoReady, EnemyPilot[] enemies, HullPart[] hull) =>
-        ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, torpedoReady, enemies, hull, null, out _);
+        ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, torpedoReady, enemies, hull, null, None, out _);
 }
