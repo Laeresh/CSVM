@@ -119,7 +119,7 @@ One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehic
 `TurretMount`s, ticked by `FlightController.SimStep`) and world emplacement (`BuildEmplacements` per
 matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
-`TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
+`TARGETABLE` rounds, leads it with a `CANNON` weapon or aims straight at it with any other (`AimAt`), slews the PARTS nodes inside the
 arcs and runs the fire gates, renewing its `GunVoice` per round. As a target it stands at `Centre`. A carried
 gunner reports its rounds to its host rig, the network path; an acquired human goes once per episode to `ProjectilePool`.
 Decode: [../org/targeting.md](../org/targeting.md), [../formats/turrets.md](../formats/turrets.md).

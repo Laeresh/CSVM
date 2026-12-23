@@ -52,8 +52,9 @@ internal static class NetZvzBotSuites
     // radius, so the Deathmatch ranking alone never offers it a hull part.
     private const float StartRange = 2600f;
 
-    // The torpedo bot's return leash for its approach reading, as long as that approach. The decoded 1200 m would end it first.
-    private const float ApproachLeashM = StartRange;
+    // The torpedo bot's return leash for its approach reading, longer than that approach, since the hull may fly on ahead of it.
+    // The decoded 1200 m would end it first.
+    private const float ApproachLeashM = 2f * StartRange;
 
     private const float QuickRespawn = 0.5f;
 
@@ -82,10 +83,10 @@ internal static class NetZvzBotSuites
         "a host and a guest on the chapter's MP3 map with two bots on the guest's team: a stock gun "
         + "bot started past its attack radius takes the enemy hull's nearest cannon out of the hull, "
         + "else turret, else engine, flies in until its guns open and its own rounds land on a "
-        + "cannon it picked, and the host maps a kill of that cannon in the bot's name to the bot's "
+        + "cannon it picked, with the enemy hull's guns asleep, and the host maps a kill of that cannon in the bot's name to the bot's "
         + "seat on both machines, while no part of its own hull is ever its target or carries its "
         + "rounds; a Black Hat Warhawk bot carrying torpedoes takes the enemy hull's nearest gas bag, "
-        + "pursues it all the way in, its return leash widened to that approach, until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
+        + "pursues it all the way in, its return leash longer than that approach, until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
         + "that hull while the torpedo is locked out, sees a gun of that hull take the torpedo, "
         + "and takes a gas bag again once it is ready; an enemy's hit on the bots' "
         + "own hull turns the gun bot onto that enemy; and the "
@@ -291,6 +292,10 @@ internal static class NetZvzBotSuites
         var cannons = Cannons(host);
         var picked = new HashSet<object>();
         var scores = host.Dogfight!.Match.Scores;
+        // The enemy hull's guns sleep through this reading. A bot they hit breaks off, so whether it is back in time depends on
+        // the seed.
+        var enemyGuns = enemy.OfType<TurretController>().Where(t => t.Activated).ToList();
+        enemyGuns.ForEach(t => t.SetActivated(false));
         Start(host, bot);
         Lockstep(1, peers);
         var first = Nearest(host, bot, HullPartKind.Cannon) ?? Nearest(host, bot, HullPartKind.Turret) ?? Nearest(host, bot, HullPartKind.Engine);
@@ -335,6 +340,7 @@ internal static class NetZvzBotSuites
         var struck = Struck(own, bot).ToArray();
         ctx.Check(!ownTargeted && struck.Length == 0,
             $"and no part of {OwnHull} was ever its target or took its round (targeted {ownTargeted}, struck {struck.Length})");
+        enemyGuns.ForEach(t => t.SetActivated(true));
 
         void Watch()
         {
