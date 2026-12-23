@@ -1562,9 +1562,9 @@ internal static class CareerSuites
     [Suite("career-weather-sight",
         "a career sortie's rain, storm or sandstorm cuts every notice range while the watcher or the target is inside the weather: "
         + "over generated Islands a strike rolling a stormy night flies its storm under the cloud layer's top, and an enemy pilot's "
-        + "night attack range (6000 m) ranks a target at 36 % of the decoded 10000 m in every case but neither ranks one between that "
-        + "and 6000 m while either is below the ceiling, where both above rank it; every world gun's live gate takes the storm's "
-        + "60 % of its range with either below the ceiling and all of it with both above. Over generated Plains a strike rolling a sandstorm cuts the same way, by half, "
+        + "night attack range (6000 m) ranks a target inside 40 % of the decoded 10000 m in every case but neither ranks one between that "
+        + "and 6000 m while either is below the ceiling, where both above rank it; every world gun's live gate takes that same "
+        + "share of its range with either below the ceiling and all of it with both above. Over generated Plains a strike rolling a sandstorm cuts the same way, by half, "
         + "under its dust layer's top. Each sortie's end clears the cut")]
     internal static void CareerWeatherSight(TestContext ctx)
     {
@@ -1578,7 +1578,7 @@ internal static class CareerSuites
         var tunes = CareerTunes.Default;
         foreach (var (contract, chapter, kind, night, share) in new[]
         {
-            (Rolling("islands", islands, BiomeProfile.WeatherKind.Storm, true), islands, BiomeProfile.WeatherKind.Storm, tunes.NightSight, tunes.StormSight),
+            (Rolling("islands", islands, BiomeProfile.WeatherKind.Storm, true), islands, BiomeProfile.WeatherKind.Storm, tunes.NightSight, tunes.MinSight / tunes.NightSight),
             (Rolling("plains", plains, BiomeProfile.WeatherKind.Sandstorm, false), plains, BiomeProfile.WeatherKind.Sandstorm, 1f, tunes.SandstormSight),
         })
         {

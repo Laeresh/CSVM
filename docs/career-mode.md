@@ -805,8 +805,9 @@ profile lists ([`generated-biomes.md`](generated-biomes.md), "A biome's weather"
 session and a co-op guest compute the same kind from the seed. A contract over a chapter rolls its kind over its mission
 sky ([Procedural mission generation](#procedural-mission-generation), step 4).
 
-- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"), and the briefing lists it
-  among the known threats as "Weather: storm". Light cloud and a chapter's sky as authored are named by nothing.
+- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"), once where a chapter's own label already says it ("clear, bright").
+  The briefing lists rain, a storm and a sandstorm among the known threats as "Weather: storm", and no other weather.
+  Light cloud and a chapter's sky as authored are named by nothing.
 - **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %
   (`CareerTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
   night pays 25 % more. No kind adds a skull, and a cloud cover pays nothing. A kind the sortie does not fly, under a
@@ -821,7 +822,7 @@ A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 
 `StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
 rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below
 the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
-night's, so a stormy night inside the weather notices at 36 %. It follows the kind that flies, rolled or named with
+night's, but the two leave no less than 40 % (`CareerTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
 `--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
 
 ### Added ground targets

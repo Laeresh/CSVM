@@ -551,7 +551,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     }
 
     // The slip's sections. The objectives are the sortie's, numbered as their pins, then the bonuses the radio revealed. The
-    // threats are the revealed ambush or double-cross, the weather and the night or rolled time. The terms are those bought with points.
+    // threats are the revealed ambush or double-cross, a bad weather and the night or rolled time. The terms are those bought with points.
     // An empty objectives or terms section is left out, the threats read None.
     private static List<(string Heading, List<string> Lines)> Sections(CareerSortieDraft draft, Contract job)
     {
@@ -562,7 +562,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             .Concat(CareerContractsContent.RevealedBonuses(state, job, weather).Select(l => char.ToUpperInvariant(l[0]) + l[1..])).ToList();
         var m = CareerContractsContent.Modifiers(state, job, weather);
         var threats = CareerContractsContent.RevealedThreats(state, job, weather);
-        threats.AddRange(CareerContractsContent.WeatherLabels(m).Select(l => Lines.Format("career_sortie.weather", l)));
+        threats.AddRange(CareerContractsContent.WeatherThreats(m).Select(l => Lines.Format("career_sortie.weather", l)));
 
         if (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night)
         {

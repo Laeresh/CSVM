@@ -54,7 +54,7 @@ launches and every golden keep their sky.
 | 10 | What flies when no weather is named? | **Light cloud**, which is today's look, so nothing existing changes. |
 | 11 | Where do a kind's look values live? | **One shared table of factors for all biomes.** Only the sandstorm's dust colour is set per biome. |
 | 12 | Does weather make sound? | **A rain loop, a wind loop and thunder claps, CC0 only.** Candidates are searched for and the user picks by ear before anything ships. |
-| 13 | Start values for sight and pay? | **Rain 80 % sight and +5 % fee, storm 60 % and +10 %, sandstorm 50 % and +10 %.** Sight shares multiply with night's 60 %, fee shares add to night's 15 %. All are tunes. |
+| 13 | Start values for sight and pay? | **Rain 80 % sight and +5 % fee, storm 60 % and +10 %, sandstorm 50 % and +10 %.** Sight shares multiply with night's 60 % down to a floor of 40 %, fee shares add to night's 15 %. All are tunes. |
 | 14 | Where does the sight cut apply? | **Only when the watcher or the target is inside the weather.** Inside means below the dust layer's top for a sandstorm and below the cloud layer's top for rain and storm. |
 | 15 | Do chapters take weather? | **Yes, outside the campaign.** The campaign's skies stay as authored. |
 | 16 | What does a chapter offer? | **"As authored" by default, plus clear, medium, heavy, rain and storm.** No sandstorm on any chapter. An overlay multiplies the mission's authored fog and light. |
@@ -993,13 +993,13 @@ line from `data/text/en/career_contracts.json` (`weather_clear` "clear", `weathe
 "overcast", `weather_rain` "rain", `weather_storm` "storm", `weather_sandstorm` "sandstorm"). Light cloud, "as authored"
 and no kind name nothing, so a chapter, unique or scenario contract prints what it printed before. The board's terms line
 prints each label as a "; label" clause before the night, dawn or dusk clause (an islands patrol reads "...; storm; Night"),
-and the orders slip (`CareerSortieBriefing.Sections`) lists each as its own "Weather: label" threat above the night. The
+and the orders slip (`CareerSortieBriefing.Sections`) lists those naming rain, a storm or a sandstorm (`WeatherThreats`) as a
+"Weather: label" threat above the night. A kind the variant's label already says is not repeated ("clear, bright"). The
 board reads `ContractModifiers.Roll(...).Overlay`, the value `CareerSorties.SortieOf` hands the sortie, so the label is the
 kind flown. Tests: `CareerWeatherRollTests.TheBoardNamesTheKind_TheSortieFlies` finds an islands patrol whose seed rolls a
 storm, asserts its board terms carry "; storm" and that `SessionSpec.FromCareer` flies `Storm` for it, and pins the label of
 every kind (none for light, authored and null). Captures through `RunProbe.ps1 --menu=career:<pose>` show the labels on
-`contracts-waimea` ("rain", "cloudy", "clear"), `contracts-night` ("overcast" beside Dawn) and `briefing-night` ("Weather: clear"
-above "Night"); a long terms line already clipped at the page's edge clips one clause sooner.
+`contracts-waimea` ("rain", "cloudy", "clear"), `contracts-night` ("overcast" beside Dawn); a long terms line already clipped at the page's edge clips one clause sooner.
 
 **Verified.** The complete battery on the merged tree at `2da4c865a` passes: 11432 unit tests, 616 in-engine suites with engine errors clean, and 13 goldens hash-identical against baseline `ec5062557`. The release tier did not run.
 
@@ -1096,7 +1096,8 @@ exact when both are above. Its readers: the jet scorer's gate in `AiTargetRankin
 assigned-target and withdrawal gates, `TurretController.AcquireTarget` and `OfferPass`, `ZvzBotObjective.Pick`'s pursuer
 gate, and `Opposition.StepLeashes` for a default engage range (an authored one is cut by neither). A surface hull's guns
 (`SurfaceGunner`, the `Other` scorer) keep their radius, as at night. Both sides' AI are cut; the player's view is not.
-The share multiplies with night's, since night's is already in the range handed in (a stormy night inside: 0.36). No
+The share multiplies with night's, since night's is already in the range handed in, and `WeatherSightOf` raises it so the
+two leave no less than `CareerTunes.MinSight` 0.4 (a stormy night inside: 0.4). No
 distance sleep or skip was added; the test is two comparisons. Tests: `CSVM.Tests/WeatherSightTests.cs`, the
 `career-weather-sight` suite (`CSVM/src/Testing/CareerSuites.cs`); `career-night-sight` now picks a night strike that
 rolls no rain or storm, since its first night strike rolls a storm and its wingmen then fire nothing in the suite's

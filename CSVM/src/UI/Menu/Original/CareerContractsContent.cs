@@ -213,7 +213,7 @@ internal static class CareerContractsContent
         });
 
     /// <summary>The weather a contract flies, in board order: its world's weather variant, then the kind laid over its sky.
-    /// Light cloud and the authored sky name nothing.</summary>
+    /// Light cloud and the authored sky name nothing, and a kind the variant's label already says is not repeated.</summary>
     public static IEnumerable<string> WeatherLabels(ContractModifiers m)
     {
         if (m.Weather is { } w)
@@ -231,10 +231,17 @@ internal static class CareerContractsContent
             Mech3.BiomeProfile.WeatherKind.Sandstorm => Lines.Text("career_contracts.weather_sandstorm"),
             _ => null,
         };
-        if (kind != null)
+        if (kind != null && m.Weather?.Label.Contains(kind, StringComparison.Ordinal) != true)
         {
             yield return kind;
         }
+    }
+
+    /// <summary>The <see cref="WeatherLabels"/> that are a known threat: those naming rain, a storm or a sandstorm.</summary>
+    public static IEnumerable<string> WeatherThreats(ContractModifiers m)
+    {
+        var bad = new[] { "career_contracts.weather_rain", "career_contracts.weather_storm", "career_contracts.weather_sandstorm" }.Select(Lines.Text).ToList();
+        return WeatherLabels(m).Where(l => bad.Any(b => l.Contains(b, StringComparison.Ordinal)));
     }
 
     // What the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.

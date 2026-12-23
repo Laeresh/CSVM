@@ -672,7 +672,8 @@ public sealed class CareerDirector
     }
 
     /// <summary>The share of their ranges <paramref name="spec"/>'s AI notice a target at inside the weather it flies, wherever
-    /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.</summary>
+    /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.
+    /// With night's share it leaves no less than <see cref="CareerTunes.MinSight"/>.</summary>
     internal static float WeatherSightOf(SessionSpec spec)
     {
         if (!spec.World.Career || spec.World.CareerRace != null)
@@ -681,13 +682,14 @@ public sealed class CareerDirector
         }
 
         var tunes = TunesOf(spec);
-        return spec.World.Weather switch
+        float share = spec.World.Weather switch
         {
             BiomeProfile.WeatherKind.Rain => tunes.RainSight,
             BiomeProfile.WeatherKind.Storm => tunes.StormSight,
             BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormSight,
             _ => 1f,
         };
+        return share == 1f ? 1f : MathF.Max(share, tunes.MinSight / SightOf(spec));
     }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves

@@ -29,12 +29,19 @@ public class WeatherSightTests
         Assert.Equal(2000f, WeatherSight.Cut(2000f, 500f, 500f, 0.5f, null));
     }
 
-    /// <summary>A stormy night inside the weather notices at 36 % of the decoded range: night's share is in the range already.</summary>
+    /// <summary>Night's share is in the range already. A rainy night sees the product of both, a night storm or sandstorm the 40 % floor.</summary>
     [Fact]
-    public void AStormyNight_SeesTheProduct()
+    public void ANightsWeather_SeesTheProduct_ButNoLessThanTheFloor()
     {
-        var tunes = CareerTunes.Default;
-        Assert.Equal(10000f * 0.36f, WeatherSight.Cut(10000f * tunes.NightSight, 100f, 100f, tunes.StormSight, 2700f), 1e-2f);
+        foreach (var (biome, sky, kind, share) in new[]
+        {
+            ("islands", "night", Kind.Rain, 0.48f), ("islands", "night", Kind.Storm, 0.4f), ("plains", "night", Kind.Sandstorm, 0.4f),
+            ("islands", "night", Kind.Heavy, 0.6f), ("plains", "day", Kind.Sandstorm, 0.5f),
+        })
+        {
+            var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}", $"--sky={sky}");
+            Assert.Equal(10000f * share, WeatherSight.Cut(10000f * CareerDirector.SightOf(spec), 100f, 100f, CareerDirector.WeatherSightOf(spec), 2700f), 1e-2f);
+        }
     }
 
     /// <summary>Rain, storm and sandstorm take their tunes in a career sortie, rolled or named with the flag; every other kind cuts nothing.</summary>
@@ -48,12 +55,13 @@ public class WeatherSightTests
             ("appalachia", Kind.Clear, 1f), ("islands", Kind.Light, 1f), ("plains", Kind.Medium, 1f), ("desert", Kind.Heavy, 1f),
         })
         {
-            var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}");
+            var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}", $"--sky={BiomeProfile.Named(biome)!.Sky.States.First(s => s.Time == BiomeProfile.SkyTime.Day).Name}");
             Assert.Equal(kind, spec.World.Weather);
             Assert.Equal(share, CareerDirector.WeatherSightOf(spec));
         }
 
-        var rolled = Enumerable.Range(1, 400).Select(s => Contract("islands", (ulong)s)).First(c => ContractModifiers.OverlayOf(c) == Kind.Storm);
+        var rolled = Enumerable.Range(1, 400).Select(s => Contract("islands", (ulong)s)).First(c => ContractModifiers.OverlayOf(c) == Kind.Storm
+            && ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Day);
         Assert.Equal(0.6f, CareerDirector.WeatherSightOf(SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(rolled), CareerSorties.SortieOf(rolled, 1), new[] { "player_bhawk" })));
     }
 

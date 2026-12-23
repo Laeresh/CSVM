@@ -217,6 +217,16 @@ public class CareerWeatherRollTests
                 BiomeProfile.WeatherKind.Clear, BiomeProfile.WeatherKind.Light, BiomeProfile.WeatherKind.Medium, BiomeProfile.WeatherKind.Heavy,
                 BiomeProfile.WeatherKind.Rain, BiomeProfile.WeatherKind.Storm, BiomeProfile.WeatherKind.Sandstorm, BiomeProfile.WeatherKind.Authored, null,
             }.Select(Labels));
+
+        // A world's own label that says the kind is not doubled, and only a bad weather is a known threat.
+        ContractModifiers Over(string? label, BiomeProfile.WeatherKind? kind) =>
+            new(label == null ? null : new WeatherVariant("M02", label), false, false, Array.Empty<BonusObjective>(), Overlay: kind);
+        Assert.Equal(new[] { "clear, bright" }, CareerContractsContent.WeatherLabels(Over("clear, bright", BiomeProfile.WeatherKind.Clear)));
+        Assert.Equal(new[] { "bright", "clear" }, CareerContractsContent.WeatherLabels(Over("bright", BiomeProfile.WeatherKind.Clear)));
+        Assert.Equal(new[] { "storm" }, CareerContractsContent.WeatherThreats(Over("clear, bright", BiomeProfile.WeatherKind.Storm)));
+        Assert.Equal(new[] { "sandstorm" }, CareerContractsContent.WeatherThreats(Over(null, BiomeProfile.WeatherKind.Sandstorm)));
+        Assert.Equal(new[] { "rain, fog" }, CareerContractsContent.WeatherThreats(Over("rain, fog", null)));
+        Assert.Empty(CareerContractsContent.WeatherThreats(Over("clear, bright", BiomeProfile.WeatherKind.Heavy)));
     }
 
     [Theory]

@@ -341,7 +341,7 @@ public class ScenarioContractsTests
             guest = CareerCoop.GuestSpec(cli, CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(CareerSorties.ChapterOf(offer), null, sortie)))!, 1)!;
             Assert.Equal(BiomeProfile.WeatherKind.Storm, solo.World.Weather);
             Assert.Equal(BiomeProfile.WeatherKind.Storm, guest.World.Weather);
-            Assert.Equal(Tunes.StormSight, CareerDirector.WeatherSightOf(solo));
+            Assert.Equal(Tunes.MinSight, CareerDirector.SightOf(solo) * CareerDirector.WeatherSightOf(solo), 1e-6f);
             Assert.Equal(CareerDirector.WeatherSightOf(solo), CareerDirector.WeatherSightOf(guest));
             // The board names the file's storm and pays its share; the night beside it still pays nothing.
             m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
