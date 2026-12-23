@@ -119,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 15. ☑ The scenario editor's weather field
 16. ☑ A co-op guest flies the host's weather
-17. ◐ Look round and player documentation
+17. ☑ Look round and player documentation
 
 ## Dependency and parallelism notes
 
@@ -1239,10 +1239,10 @@ Read from A4: the flash timer draws from the session's `lightning` stream, a fun
 frame count, so host and guest flash at different times and nothing is sent.
 <TODO: ask the user whether co-op flashes must match>
 
-## D17 ◐ Look round and player documentation
+## D17 ☑ Look round and player documentation
 
-**Montage and documentation landed, verdicts owed.** No code and no value in `CSVM/data/weather_kinds.json` changed:
-the tuning waits for the answers below.
+**Landed.** The owner passes every weather kind as built, a storm at night with its strikes included, so no value in
+`CSVM/data/weather_kinds.json` moves on the questions below. The headset was not named in that verdict.
 
 Documentation, each value read from the code or the data it names:
 - `docs/cli.md`: the `--weather=` bullet names the storm's bolts, the sandstorm's dust layer and the fee share an
@@ -1274,7 +1274,7 @@ off. `--det` drops the saved options, so Cloud Shadows are off in every Enhanced
 | `flash-islands.png` | The first seeded flash, frames 257, 258, 260, 268 and 278, bolt 1880 m off, by day from under the deck | One flash at one distance, by day; no thunder |
 | `islands-enhanced-volumetric-off.png`, `c1-enhanced-volumetric-off.png` | Enhanced with Volumetric Clouds off, which is the option's default and draws the cover as cloud cards, below and from the above pose | Only islands and C1 |
 
-**Owed verdicts.** Each is asked of the sheet named, and the answer tunes `weather_kinds.json` or files an issue.
+**The questions asked.** Each is of the sheet named; all are accepted as built.
 
 Biomes from below (`<biome>-below.png`):
 1. Clear, all four biomes: is a cloudless sky right for the most common roll? Under Original graphics clear and light
@@ -1325,7 +1325,7 @@ The flash and Volumetric Clouds off:
     the volumetric clouds on. Should the three ways a storm draws (volumetric, cards under Enhanced, Original) agree
     in darkness?
 
-Owed at the controls, as one batch once the answers above are in, since no still shows them: the rain and the grit
+Judged at the controls, since no still shows them, all but the headset: the rain and the grit
 in motion from the cockpit, the climb out through a deck and through the dust's top, a storm's flashes over a
 minute of flight, and each of those in the headset.
 
