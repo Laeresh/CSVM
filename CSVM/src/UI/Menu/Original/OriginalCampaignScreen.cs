@@ -471,10 +471,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
     /// over the screen, then the contents' mission list.</summary>
     public void Lists(List<OriginalList> lists)
     {
-        if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } open)
-        {
-            lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
-        }
+        OriginalWidgets.ComboList(OpenCombo, lists);
 
         if (_flow == null)
         {

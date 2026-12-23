@@ -340,6 +340,18 @@ public sealed class CampaignFlightCheckPage : CampaignPage
         return false;
     }
 
+    /// <summary>The plane line (<c>uiData</c> 2011): a named aircraft and its airframe, except where
+    /// the two are the same word. A guest's stock record is named for its airframe, and
+    /// "Devastator   Devastator" is not a second fact.</summary>
+    internal static string PlaneLine(CampaignFlow flow, OwnedPlane plane)
+    {
+        string title = plane.ModIn(flow.Feature.ModSet)?.Name ?? AirframeTitle(flow, plane.Airframe);
+        return plane.Name == title ? title : $"{plane.Name}   {title}";
+    }
+
+    private static string AirframeTitle(CampaignFlow flow, int airframe) =>
+        flow.Strings.Text(3000 + airframe, $"Airframe {airframe}");
+
     private IReadOnlyList<BoardPicture> ComposePictures(List<FlightRow> rows)
     {
         var layout = Flow.Layout;
@@ -487,7 +499,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
         }
 
         var (guns, rockets) = WeaponColumns(plane);
-        rows.Add(new FlightRow($"{heading}   {SlotLabel(plane)}",
+        rows.Add(new FlightRow($"{heading}   {PlaneLine(Flow, plane)}",
             LoadoutBlock(plane), FlightRowKind.Info, slot, plane.Airframe, guns, rockets));
         rows.Add(new FlightRow(Flow.Strings.Word(1002, "CHANGE AMMO"), string.Empty, FlightRowKind.ChangeAmmo, slot));
         if (changePlane)
@@ -497,16 +509,6 @@ public sealed class CampaignFlightCheckPage : CampaignPage
             rows.Add(new FlightRow(Flow.Strings.Word(1001, "CHANGE PLANE"), string.Empty, FlightRowKind.ChangePlane, slot));
         }
     }
-
-    // A named aircraft and its airframe, except where the two are the same word: a guest's stock
-    // record is named for its airframe, and "Devastator   Devastator" is not a second fact.
-    private string SlotLabel(OwnedPlane plane)
-    {
-        string title = plane.ModIn(Flow.Feature.ModSet)?.Name ?? AirframeTitle(plane.Airframe);
-        return plane.Name == title ? title : $"{plane.Name}   {title}";
-    }
-
-    private string AirframeTitle(int airframe) => Flow.Strings.Text(3000 + airframe, $"Airframe {airframe}");
 
     // IDS_GUNSHORTNAME, NOT the 3310 long name: the original's flight-check row reads " .50-cal.",
     // the maker's name belonging to the hangar and the ammo screen. The string owns its leading
@@ -751,7 +753,7 @@ public sealed class CampaignFlightCheckPage : CampaignPage
             if (Extraction.RofFiles.For(root).Read($"ASSETS/GRAPHICS/PX_{airframe}_BLUEPRINT.TGA") is { } bytes
                 && TgaImage.Decode(bytes) is { } image)
             {
-                art = new HangarArt(image, AirframeTitle(airframe));
+                art = new HangarArt(image, AirframeTitle(Flow, airframe));
             }
         }
 

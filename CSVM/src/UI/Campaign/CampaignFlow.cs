@@ -184,7 +184,7 @@ public sealed class CampaignFlow
         [CampaignScreen.PreviousMissions] = flow => new CampaignPreviousMissionsPage(flow),
         [CampaignScreen.Briefing] = flow => new CampaignBriefingPage(flow),
         [CampaignScreen.FlightCheck] = flow => new CampaignFlightCheckPage(flow),
-        [CampaignScreen.Ammo] = flow => new CampaignAmmoPage(flow),
+        [CampaignScreen.Ammo] = flow => new CampaignAmmoPage(new CampaignAmmoSource(flow), flow.Layout),
         [CampaignScreen.PlaneSelection] = flow => new CampaignPlaneSelectionPage(flow),
         [CampaignScreen.Scrapbook] = flow => new CampaignScrapbookPage(flow),
         [CampaignScreen.ScrapbookZoom] = flow => new CampaignScrapbookZoomPage(flow),
@@ -351,6 +351,20 @@ public sealed class CampaignFlow
     /// <summary>Whether a screen has a page of its own yet.</summary>
     public static bool HasPage(CampaignScreen screen) => Registry.ContainsKey(screen);
 
+    /// <summary>Closes every open combo of <paramref name="page"/> but the one on
+    /// <paramref name="focused"/>. ⚠ Do not narrow this to the row just left: a pointer moves the
+    /// focus any distance, and the host mirrors it here only afterwards.</summary>
+    public static void CollapseUnfocused(ICampaignPage page, int focused)
+    {
+        for (int row = 0; row < page.RowCount; row++)
+        {
+            if (row != focused && page.Combo(row) is { Open: true } combo)
+            {
+                combo.Collapse();
+            }
+        }
+    }
+
     /// <summary>Moves the row cursor, wrapping like every other launchscreen list. While a text
     /// field is armed the same axis grows and shrinks the name instead, which is how a pad enters
     /// one at all.</summary>
@@ -382,7 +396,7 @@ public sealed class CampaignFlow
         Message = string.Empty;
         Row = (((Row + dir) % count) + count) % count;
         Settle(dir);
-        CollapseUnfocused();
+        CollapseUnfocused(Page, Row);
         return true;
     }
 
@@ -720,21 +734,8 @@ public sealed class CampaignFlow
     {
         Row = Math.Clamp(Row, 0, Math.Max(0, Page.RowCount - 1));
         Settle(1);
-        CollapseUnfocused();
+        CollapseUnfocused(Page, Row);
         return Row;
-    }
-
-    // Closes every open combo but the focused row's. ⚠ Do not narrow this to the row just left.
-    // A pointer moves the focus any distance, and the shell mirrors it here only afterwards.
-    private void CollapseUnfocused()
-    {
-        for (int row = 0; row < Page.RowCount; row++)
-        {
-            if (row != Row && Page.Combo(row) is { Open: true } combo)
-            {
-                combo.Collapse();
-            }
-        }
     }
 
     // Walks the cursor along dir until it stands on a row the page takes focus on, one lap at most:
