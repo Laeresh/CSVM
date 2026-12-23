@@ -881,41 +881,26 @@ public sealed class CareerDirector
         if (hull != null)
         {
             Mooring.Moor(hull, GangHull!, classed: GangClass != null);
-            if (Defence && !Replicated)
+            if (Defence)
             {
                 Site.ArmDefence(hull);
             }
         }
 
-        // A hull borrowed from another mission is posed and woken here on every machine, a guest's copy too; the host alone arms it.
+        // Every machine arms its own copy of a hull, since no turret's round crosses the wire. The host alone decides what a round costs a plane or a hull.
         if (ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             Site.Pose(client, Mission.Client, world);
             if (Guarding)
             {
-                if (Replicated)
-                {
-                    Site.Wake(client, ClientHull.Node);
-                }
-                else
-                {
-                    Site.ArmClient(client);
-                }
+                Site.ArmClient(client);
             }
         }
 
         if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
             Site.Pose(target, Mission.EnemyZeppelin, world);
-            if (Replicated)
-            {
-                Site.FindPrize(target, world);
-                Site.Wake(target, EnemyHull.Node);
-            }
-            else
-            {
-                Site.ArmAssault(target, world);
-            }
+            Site.ArmAssault(target, world);
         }
 
         ClearRoutes(world);

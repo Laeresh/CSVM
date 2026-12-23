@@ -175,6 +175,10 @@ internal static class NetZeppelinVersusSuites
         }
     }
 
+    /// <summary>What a plane has left, its whole-plane and its parts' health and armor together.</summary>
+    internal static float Integrity(Flight.Airframe.FlightController pilot) =>
+        pilot.Damage is { } d ? d.WholeArmor + d.WholeHealth + d.Parts.Values.Sum(p => p.Hp + p.Armor) : 0f;
+
     // The host's own damage path, one point at a time on each hull's first broadside cannon.
     private static void OwnTurretRounds(TestContext ctx, GameSession host)
     {
@@ -363,9 +367,6 @@ internal static class NetZeppelinVersusSuites
         peer.ZeppelinHulls!.CollectHullParts(hull, parts);
         return parts.Select(p => p.Source).OfType<TurretController>().ToList();
     }
-
-    private static float Integrity(Flight.Airframe.FlightController pilot) =>
-        pilot.Damage is { } d ? d.WholeArmor + d.WholeHealth + d.Parts.Values.Sum(p => p.Hp + p.Armor) : 0f;
 
     // Three sessions on a fresh loopback mesh, each counting its own exits, with both hulls seated
     // on every machine. Null when a build or the sides fail.
