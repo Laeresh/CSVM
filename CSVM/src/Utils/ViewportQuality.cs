@@ -34,6 +34,8 @@ public static class ViewportQuality
         Track(viewport);
         // The headlight's shadow map is 400 m deep; at Godot's 16-bit depth its far reach stripes.
         viewport.PositionalShadowAtlas16Bits = false;
+        // Enhanced's sky, fog and clouds are gradients flatter than one 8-bit level, which contour without dither.
+        viewport.UseDebanding = GraphicsMode.Enhanced;
         var method = AntiAliasingSetting.Method;
         float scale = RenderScaleSetting.Scale;
         switch (method)
