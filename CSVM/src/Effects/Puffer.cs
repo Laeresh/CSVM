@@ -199,9 +199,10 @@ public sealed partial class Puffer : Node3D
     internal float LateralSpreadScale { get; set; } = 1f;
 
     /// <summary>An opacity each particle takes at birth and keeps for its life, multiplying its
-    /// ramp. Godot's particle holds its own reference to the ramp current when it spawned, so
+    /// ramp. Godot's particle holds its own reference to the ramp current when it spawned. So
     /// a host that rewrites the ramp per frame changes only the particles born after the change.
-    /// 1 for every authored emitter; <see cref="Flight.Airframe.ExhaustSmoke"/> alone writes it.</summary>
+    /// It is 1 for every authored emitter but the speed cue at a biome's night (<see cref="Flight.Hud.SpeedCue.NightAlpha"/>).
+    /// <see cref="Flight.Airframe.ExhaustSmoke"/> writes it per frame.</summary>
     internal float BirthAlpha { get; set; } = 1f;
 
     /// <summary>The ambience handed in at construction, so a suite can ask WHICH instance an

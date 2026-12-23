@@ -1517,7 +1517,7 @@ Loads `cuepuffer1..3` from the chapter's `speed_cue.zrd` and drives exactly one 
 `Puffer.Emit` at the aircraft pose. Camera altitude selects the authored 30/15/8/15 m density bands;
 within 50 m AGL none emits, while the script's empty branch above 1500 m keeps the current
 selection. `LateralSpreadFor` is the one aspect-dependent term in the effect, a remake rule widening
-the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. One
+the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. At a biome's night, over a day chapter's data, each wisp takes `NightAlpha` of its authored opacity, C1B's share of C3's. One
 instance is built per player, its renderers stamped onto that rig's visual layer, and it shares the
 session `EffectAmbience`, so the fade and the wind apply. `Reset` hard-clears all three on crash or
 respawn, and `Dispose` removes every puffer node when roster assembly is rolled back.

@@ -24,6 +24,10 @@ public sealed class SpeedCue
     /// original renders 4:3, so a 4:3 pane spawns every wisp exactly where the data puts it.</summary>
     public const float AuthoredAspect = 4f / 3f;
 
+    /// <summary>The share of a day chapter's wisp opacity that a biome's night flies. The original's night chapter C1B
+    /// authors <c>cuepuffer1</c> at a peak of 0.1 where C1 and C3 author 0.4, the rest of the state unchanged.</summary>
+    public const float NightAlpha = 0.1f / 0.4f;
+
     private const float SelectionIntervalSeconds = 0.1f;
 
     private readonly Puffer[] _puffers;
@@ -43,9 +47,10 @@ public sealed class SpeedCue
 
     /// <summary>Loads all three authored states and parents their world-space renderers beneath
     /// <paramref name="parent"/>. The optional decorator stamps a splitscreen visual layer after
-    /// each puffer has built its renderer subtree.</summary>
+    /// each puffer has built its renderer subtree. Under <paramref name="night"/>, a biome's night over a day
+    /// chapter's data, the wisps take <see cref="NightAlpha"/>.</summary>
     public static SpeedCue? Build(ZrdrSet chapterZrdr, TextureArchive textures, Node parent,
-        EffectAmbience? ambience = null, Action<Node>? decorate = null)
+        EffectAmbience? ambience = null, Action<Node>? decorate = null, bool night = false)
     {
         var puffers = new Puffer[3];
         for (int i = 0; i < puffers.Length; i++)
@@ -58,6 +63,8 @@ public sealed class SpeedCue
                 return null;
             }
             decorate?.Invoke(puffer);
+            if (night)
+                puffer.BirthAlpha = NightAlpha;
             puffers[i] = puffer;
         }
         Log.Info("flight", $"speed cue: {puffers.Length} authored smoke puffers ready (30/15/8 m intervals, player local offset 0,0,-60)");

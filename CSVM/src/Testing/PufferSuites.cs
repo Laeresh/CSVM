@@ -1138,6 +1138,12 @@ internal static class PufferSuites
                         $"{chapter.Chapter} cuepuffer{i + 1} keeps its authored peak alpha");
             }
         }
+
+        // The night share a biome's night flies is the original's own, its night chapter against C3's day.
+        float? Peak(string chapter) => PufferState.Load(ctx.ChapterZrdr(chapter), "speed_cue.json", "cuepuffer1")?.Colors[1].Color.A;
+        float? night = Peak("C1B"), day = Peak("C3");
+        ctx.Check(night / day is { } share && Mathf.Abs(share - SpeedCue.NightAlpha) < 0.001f,
+            $"C1B's cuepuffer1 peaks at {night:0.00} against C3's {day:0.00}, the night share {SpeedCue.NightAlpha:0.00}");
     }
 
     // Burst: the pool is sized from the calling animation's stop time, the first batch is

@@ -171,6 +171,7 @@ The controller disables the effect within 50 m of the ground. By camera altitude
 2.5–4.5 m initial size, 3–4 s lifetime, growth 1.25, and random static
 `smoke101`/`smoke102`/`smoke103` textures. Their colour ramp is transparent white → low-alpha
 white at half-life → transparent black. C1 uses peak alpha 0.4/0.5/0.5; C4 uses 0.6/0.7/0.7.
+The night chapter C1B authors `cuepuffer1` alone, at 0.1, and C5 uses 0.1/0.2/0.2.
 
 The generic distance-puffer update leaves emitted particles in world space. Consequently the
 aircraft passes through each puff, and its screen-visible duration falls approximately inversely

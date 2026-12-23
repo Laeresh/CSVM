@@ -751,6 +751,10 @@ public sealed class WeatherState
         /// 0.25 (<c>WeatherRig.IsNightZone</c>) and at a linear 0.0508 (<c>csky_night_fog</c>), which a grey of 0.25 gives.</summary>
         public const float DayFloor = 0.35f;
 
+        /// <summary>TUNE: a night's <see cref="RainLight"/>. A day streak stands darker than the fog; under a near-black
+        /// sky that streak is lost, so night rain stands a little lighter than it.</summary>
+        public const float NightRainLight = 2.2f;
+
         // The night tests' cut, WeatherRig's NightFogLuminance. A colour from here up to the floor is greyed and not dimmed.
         private const float NightLuminance = 0.25f;
 
@@ -869,6 +873,9 @@ public sealed class WeatherState
             Range = fog.Range * FogRange,
             Altitude = fog.Altitude * FogAltitude,
         };
+
+        /// <summary><see cref="RainLight"/> by day, and <see cref="NightRainLight"/> under a night sky. 0 stays 0.</summary>
+        public float RainLightUnder(bool night) => night && RainLight > 0f ? NightRainLight : RainLight;
 
         /// <summary><paramref name="colour"/> (sRGB) under this kind's cloud: greyed by <see cref="FogGrey"/> toward its own
         /// luminance, then dimmed by <see cref="FogDim"/>. A day colour is dimmed no lower than <see cref="DayFloor"/>,

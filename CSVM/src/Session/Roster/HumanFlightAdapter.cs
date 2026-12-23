@@ -589,7 +589,7 @@ internal sealed class HumanFlightAdapter
         {
             controller.Presentation.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
                 _world.Ambience,
-                rig.VisualLayer == 0 ? null : node => SplitScreen.SetVisualLayer(node, rig.VisualLayer));
+                rig.VisualLayer == 0 ? null : node => SplitScreen.SetVisualLayer(node, rig.VisualLayer), _world.BiomeNight);
         }
 
         // The enhanced streak field rides the same per-pane path for the same reason, and it

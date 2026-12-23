@@ -163,6 +163,8 @@ internal sealed class SkyStage
         // The Environment outlives its session, and a zone apply writes its colour into a panorama alone.
         if (GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is ProceduralSkyMaterial)
             _env.Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial() };
+        else if (!GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is PanoramaSkyMaterial)
+            ShowDefaultSky(); // a biome flown before this session painted it (WeatherRig.ApplyFaithfulLighting)
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);

@@ -774,6 +774,7 @@
     "weapons-fire": 0.055,
     "weather-cloud-layer": 0.9,
     "weather-cockpit-whiteout": 0.043,
+    "weather-dome-background": 0.2,
     "weather-lightning": 0.5,
     "weather-sandstorm": 0.05,
     "weather-sound": 0.12,

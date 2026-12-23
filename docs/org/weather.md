@@ -598,7 +598,8 @@ within a few units of black like their own fog. Only C3 disagrees in hue, where 
 carries almost exactly the fog's luminance (204 against 201) without its neutrality. No zone block
 carries a sky colour of its own, so nothing finer is decoded: the dome's colours live in its
 textures and vertex data, per chapter, not per zone. Enhanced mode paints its Environment sky this
-colour (`WeatherRig.WriteSkyColor`), which is what a reflection reads.
+colour (`WeatherRig.WriteSkyColor`), which is what a reflection reads. Original paints it under a
+biome's own dome, which is transparent and so missing from the screen copy the mixed sprites blend over.
 
 ## The cloud deck's two regimes
 

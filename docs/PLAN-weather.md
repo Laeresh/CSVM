@@ -369,7 +369,7 @@ day and night. The sky's own colours stay on `ZoneWeather.ClearFog` and `ClearZe
 the lowest two fifths of the layer (`DeckClimb`) gets them back, with the dome's sun, moon and stars. Deleting the
 two keys from the three records rejects it. The rain's light: `rain_light` 0.5 on rain and storm colours a laid
 rain's streaks by the view's fog colour times that factor (`Precipitation.CodeFor`'s `fogLit` text), C2B's contrast
-(`COLOR` 128 against its 0.69 fog, in linear light), so they stand darker than the fog, dim at night and lift in a flash; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
+(`COLOR` 128 against its 0.69 fog, in linear light), so they stand darker than the fog and lift in a flash; at night the factor is `Overlay.NightRainLight` (2.2), a little lighter than the sky; a mission's own block draws the unlit text. Deleting the key from the two records rejects it.
 A kind's rain keeps the original's fall, as C2B's does. A sandstorm's grit lies along its motion past the eye
 (`Precipitation.Follow`), stretched by that speed over the fall's up to `MaxStretch` (3), so a plane's speed and turns show in it.
 

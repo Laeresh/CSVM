@@ -348,6 +348,11 @@ public class WeatherOverlayTests
         Assert.Equal(new[] { Kind.Storm }, table.Where(t => t.Value.Lightning > 0f).Select(t => t.Key));
         Assert.Equal(new[] { Kind.Rain, Kind.Storm }, table.Where(t => t.Value.RainLight > 0f).Select(t => t.Key).Order());
         Assert.Equal(0f, WeatherState.Overlay.Identity.RainLight);
+        // Darker than the fog by day, lighter than it at night, and a record without the key stays unlit at night too.
+        var rain = Of(Kind.Rain);
+        Assert.Equal(rain.RainLight, rain.RainLightUnder(night: false));
+        Assert.True(rain.RainLightUnder(night: false) < 1f && rain.RainLightUnder(night: true) > 1f);
+        Assert.Equal(0f, WeatherState.Overlay.Identity.RainLightUnder(night: true));
     }
 
     /// <summary>A fog grey or dim outside 0 to 1, or a negative dust sight, fails the read.</summary>

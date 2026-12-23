@@ -799,9 +799,9 @@ public sealed class WeatherRig
         return data;
     }
 
-    /// <summary>Paints one Environment's sky a single flat colour, enhanced mode's stand-in for
-    /// the mission's horizon dome. Godot draws a reflection off a <c>Sky</c> resource only, so the
-    /// colour goes in as a panorama; a background colour alone leaves the specular with no radiance
+    /// <summary>Paints one Environment's sky a single flat colour, the stand-in for the mission's horizon
+    /// dome under Enhanced, and for a biome's transparent dome under Original. Godot draws a reflection off a <c>Sky</c> resource only, so the
+    /// colour goes in as a panorama. A background colour alone leaves the specular with no radiance
     /// at all. Public because <c>Launcher</c> builds the Environment.
     /// ⚠ Float format and an explicit linear value: an 8-bit texture's sRGB decode is the
     /// renderer's choice, and a wrong one shifts every reflection.</summary>
@@ -2255,6 +2255,14 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(fog.SunAmbient, fog.SunDiffuse));
         _sun.LightEnergy = sunEnergy;
         WriteColorAmbient(_env, fog.SunColorAmbient, ambientEnergy);
+        // A biome's own dome is transparent, and only a biome's zones carry a Night mark. The screen copy the mixed sprites
+        // blend over shows the Environment's sky in its place. Godot's daylight gradient there cuts every puff at the horizon.
+        if (_env != null && fog.Night != null)
+        {
+            if (_env.Sky?.SkyMaterial is not PanoramaSkyMaterial)
+                _env.Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial() };
+            WriteSkyColor(_env, fog.FogColor);
+        }
         foreach (var (sun, env) in _extraLighting)
         {
             sun.LightEnergy = sunEnergy;
@@ -2300,7 +2308,8 @@ public sealed class WeatherRig
         // only. Self-animating off csky_time, see this module's own docs/architecture.md entry.
         var (precipBottom, precipTop) = _weather.PrecipBand;
         // A weather kind's rain takes the zone's light; a mission's own keeps its unlit COLOR.
-        _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop, _weather.RainLaid ? _weather.Overlaid.RainLight : 0f);
+        float rainLight = !_weather.RainLaid ? 0f : _weather.Overlaid.RainLightUnder(IsNightZone(_weather.Zone(_activeZone)));
+        _precip = Precipitation.Create(_weather.Precip, precipBottom, precipTop, rainLight);
         if (_precip != null)
             _worldRoot.AddChild(_precip);
         // A sandstorm's grit: a second field, lit by the fog colour, thinning out through the dust layer's top.

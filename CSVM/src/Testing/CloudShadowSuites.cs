@@ -209,6 +209,38 @@ internal static class CloudShadowSuites
         CoverPuffsFollowTheKind(ctx);
     }
 
+    [Suite("weather-dome-background",
+        "a biome's zone apply under Original paints the Environment's sky its fog colour, the colour its transparent dome wears at the horizon, "
+        + "so a mixed sprite blends over the same sky above the horizon as below it")]
+    internal static void WeatherDomeBackground(TestContext ctx)
+    {
+        bool enhanced = GraphicsMode.Enhanced;
+        var sun = new DirectionalLight3D { Name = "dome-sun" };
+        var root = new Node3D { Name = "dome-root" };
+        ctx.Host.AddChild(sun);
+        ctx.Host.AddChild(root);
+        try
+        {
+            GraphicsMode.Set(false);
+            foreach (string kind in new[] { "clear", "storm" })
+            {
+                var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() } };
+                var rig = new WeatherRig(Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=night", $"--weather={kind}" }), root, sun, env: env);
+                rig.Build(BiomeSky.Weather("islands", "night"), Array.Empty<Flight.Camera.PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
+                var fog = rig.AppliedZone!.Value.FogColor.SrgbToLinear();
+                var painted = (env.Sky.SkyMaterial as PanoramaSkyMaterial)?.Panorama?.GetImage()?.GetPixel(0, 0);
+                ctx.Check(painted is { } sky && Mathf.Abs(sky.R - fog.R) + Mathf.Abs(sky.G - fog.G) + Mathf.Abs(sky.B - fog.B) < 1e-4f,
+                    $"{kind} night: the background is {painted?.ToString() ?? "not painted"} for a fog of {fog}");
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(enhanced);
+            root.Free();
+            sun.Free();
+        }
+    }
+
     [Suite("weather-lightning",
         "a storm over the islands sky, over no world: the rig holds a lightning off its own stream, and a rain sky and an unnamed one "
         + "hold none and draw nothing from that stream or the wind's. Two minutes of frames raise Flashed once per flash with the flash "

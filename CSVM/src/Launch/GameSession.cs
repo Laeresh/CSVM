@@ -2612,6 +2612,7 @@ public partial class GameSession : Node3D
             Projectiles = projectiles,
             HumanPositions = PlayerPositionsSnapshot,
             ChapterZrdr = state.ChapterZrdr,
+            BiomeNight = _spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             MissionZrdr = state.MissionZrdr,
             Gamez = state.Gamez,
             WorldScene = state.WorldScene,

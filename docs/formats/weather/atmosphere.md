@@ -266,7 +266,8 @@ the data→look scale factors (fall m/s, particle count, box size, streak length
 A weather kind with a `rain` amount (`CSVM/data/weather_kinds.json`) laid over a sky that authors
 no block synthesises this RAIN block with the values above, `PARTICLES` = 100 × the amount (so an
 amount of 1 is the original's field). Its streaks take the view's fog colour times the record's
-`rain_light` in place of the unlit `COLOR`; 0.5 is C2B's own contrast, `COLOR` 128 against its 0.69 fog in linear light. On a biome it fades out through the `CLOUD_LAYER` band
+`rain_light` in place of the unlit `COLOR`; 0.5 is C2B's own contrast, `COLOR` 128 against its 0.69 fog in linear light. Under a night sky
+the factor is `NightRainLight` (2.2), so the streaks stand a little lighter than the near-black fog. On a biome it fades out through the `CLOUD_LAYER` band
 instead of `CLOUD_COVER`, which a biome sky does not author; without that band the field would fall
 at every altitude.
 

@@ -219,6 +219,9 @@ internal sealed class FlightWorldBindings
     public EngineVoiceDuck? VoiceDuck { get; init; }
     public ZrdrSet ChapterZrdr { get; init; } = ZrdrSet.None;
     public ZrdrSet MissionZrdr { get; init; } = ZrdrSet.None;
+
+    /// <summary>Whether a biome's night stands over <see cref="ChapterZrdr"/>, whose data is a day chapter's.</summary>
+    public bool BiomeNight { get; init; }
     public bool DebugCollision { get; init; }
 
     /// <summary>The live fog band (near, far) the spyglass's range gate reads, for one pane by its
