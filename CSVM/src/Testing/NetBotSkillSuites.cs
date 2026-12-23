@@ -143,7 +143,7 @@ internal static class NetBotSkillSuites
     }
 
     // Each value PreparePilot derives from a rating, recomputed off the same skill tables. The
-    // career suite checks its wingmen with it too.
+    // career suite checks its wingmen with it too, and the Instant Action suite its wave pilots.
     internal static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
     {
         var gunner = bot.Pilot!.Gunner!;
@@ -161,7 +161,7 @@ internal static class NetBotSkillSuites
     }
 
     // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
-    private static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
+    internal static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
         Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
 
     private static string Readout(FlightController bot) =>

@@ -9,15 +9,11 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>One <c>groupN</c> wave: how many enemies, and the militia/aircraft/skill they are
-/// authored with. <c>EnemySkill</c> is decoded but read by nothing on this path, a wave's
-/// actual pilot stats are rolled from a 5-row table instead, and the skill string's only real
-/// effect is a global difficulty multiplier for the one spawn that used it, sourced from the
-/// SETUP SCREEN rather than this key (docs/formats/instant-action.md "What novice/veteran/ace
-/// becomes"). This reports the authored value verbatim, the same treatment
-/// <see cref="EnemyGeneratorDef.Capacity"/> gives its own unresolved key. <c>EnemyAccentId</c>
-/// IS read by the wave parser and IS this wave's voice, subject to
-/// the decoded re-roll: an authored 12 (the wingman accent range's own base) becomes
-/// <c>12 + rand() % 5</c> at spawn, not at parse time, <c>Session.InstantAction.InstantActionRuntime.ResolveWaveAccentId</c>.</summary>
+/// authored with. <c>EnemySkill</c> is no pilot rating, those nine being rolled from a 5-row table.
+/// It stands in as the difficulty of the wave's own spawns (docs/formats/instant-action.md "What
+/// novice/veteran/ace becomes"). The original sources it from the SETUP SCREEN rather than this key.
+/// <c>EnemyAccentId</c> is this wave's voice. An authored 12, the wingman accent range's own base,
+/// becomes <c>12 + rand() % 5</c> at spawn (<c>InstantActionRuntime.ResolveWaveAccentId</c>).</summary>
 public readonly record struct InstantActionWave(
     int NumEnemies, string EnemyName, string EnemyPlane, string EnemySkill, int EnemyAccentId);
 

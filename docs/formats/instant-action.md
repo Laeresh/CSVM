@@ -455,7 +455,10 @@ wave member's (`enemy_name`) do.
 said it does, and it is the shipped Instant Action wingman mechanism. ⚠ **a
 patrol net IS assigned** (see above), and the net demotes the `w<plane>` def's `wingman` mode to
 `jet`, so on this path the chain is a target assignment rather than a flown formation. **The
-nine-value skill vector is left unset**, so wingmen fly on the airframe's own AI defaults.
+nine-value skill vector is left unset**, so wingmen fly on the airframe's own AI defaults: the
+`P_Wingman` record of `pilots.zrd`, 4 on every slot but a `quick_draw` of 2. `basic_airplane` names
+it in its `pilot` key, the def loader copies it to the def's `+0x1ec` run (`0x0047b169`-`0x0047b216`),
+and no `w*` def authors a rating of its own. CSVM flies them on a flat 5.
 
 Every wingman is **team 1, group 0, not deactivated**, and is placed `100 · ((i >> 1) + 1)` metres
 from the player's spawn at `±45°` off its heading, the sign being `+` when `i & 3` is 1 or 2 and
@@ -535,7 +538,8 @@ career and bots.
 
 ⚠ **A wave enemy's nine pilot stats are drawn at random from a table of five, not from its skill.**
 `FUN_0045a280(row, k)` reads `0x00607a3c + row·36 + k·4`, and the caller picks `row = rand() % 5`
-per aircraft. The five rows, on the same 1-to-9 scale as `ace_stats`:
+per aircraft. The five rows, on the same 1-to-9 scale as `ace_stats` and in the order of
+[the skill vector](ai-rosters.md#the-skill-vector), `dare_devil` to `constitution`:
 
 | row | values |
 |---|---|
@@ -548,7 +552,9 @@ per aircraft. The five rows, on the same 1-to-9 scale as `ace_stats`:
 They land in the same nine record fields `ace_stats` does (`+0x7c`, `+0x80`, `+0x84`, `+0x88`,
 `+0x8c`, `+0x90`, `+0x94`, `+0x9c`, `+0xa0` on the roster block; the float at `+0x98` sits inside
 that run and is not one of them). Four hand-authored pilot personalities plus one flat average,
-rolled per aircraft.
+rolled per aircraft. The spawn then adds the wave's skill to all nine, `talker` and `constitution`
+included (`0x0047cdee`-`0x0047d1d3`, the next section). `InstantActionDirector.BuildActors` hands the
+row to the spawn as its `RosterSkills` and the voice its two slots, each on that offset.
 
 ### What `novice` / `veteran` / `ace` becomes
 
@@ -571,11 +577,11 @@ of the pilot's nine skill ratings before they interpolate, clamped to `[0, 9]`
 ([`org/aiControlLaw.md`](../org/aiControlLaw.md#the-rating-the-interpolation-receives-is-not-the-authored-one)).
 So the skill names reach a rating after all, as an offset on whatever the block and the def author,
 never as a rating in their own right: nothing on this path converts `novice`/`veteran`/`ace` into a
-1-to-9 value. ⚠ **The exemption the campaign's aces get does not apply here.** That is the roster's
-slot 67, and the entity field it lands in is written only by the roster spawn and by the entity
-constructor's own zero, so an Instant Action ace takes the offset like any other spawn. With
-`ace_stats` a uniform 9 the offset is invisible at the top tier (the clamp holds it at 9) and costs
-two points at `novice`.
+1-to-9 value. ⚠ **The ace takes no offset, as a campaign ace takes none.** `FUN_0045a390` sets the
+ace byte of its block (`+0xa4`, `0x0045ac49`) and clears it for a wave member (`0x0045b008`).
+`FUN_0047c210` copies it to the entity (`0x0047ca42`) and zeroes the offset on it (`0x0047cde2`). The
+remake shifts its ace by `ace_skill`. With `ace_stats` a uniform 9 that costs two points at `novice`
+and nothing above it, where the offset is 0 or the clamp holds the 9.
 
 ## Wave sequencer and mission end
 

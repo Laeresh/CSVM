@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Net;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -419,13 +420,16 @@ internal static class InstantActionSuites
 
     // Driven through the director's own BuildActors rather than hand-built AiSpawns. The name each
     // actor carries is then the one the mission build writes, not one this suite chose.
-    [Suite("instant-action-marker-names",
-        "the Instant Action actor build names its aircraft the way the original's marker does: "
+    [Suite("instant-action-actor-build",
+        "the Instant Action actor build names its aircraft the way the original's marker does and rates its wave pilots: "
         + "over C1/IA1 and C5/IA1 as dogfight_ace, the ace's display name is its ace_name resolved "
         + "through the string table (a pilot, not its airframe); over C1/IA1 as dogfight_squadron "
         + "with five wingmen and one member per wave, each wave member reads its group's resolved "
-        + "enemy_name and the wingmen read Jack, Tex, Buck, Big John and Betty in slot order")]
-    internal static void InstantActionMarkerNames(TestContext ctx)
+        + "enemy_name and the wingmen read Jack, Tex, Buck, Big John and Betty in slot order; every "
+        + "member of an ace-skill wave of six is armed on the personality row it drew plus two, not on "
+        + "one rating, the pilot of row 2 speaks on its row's two voice ratings plus two, and "
+        + "--ai-attack= pins a member and its voice instead")]
+    internal static void InstantActionActorBuild(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -438,6 +442,7 @@ internal static class InstantActionSuites
         var textures = new TextureArchive(texturesPath);
         ProjectilePool? pool = null;
         var built = new List<FlightController>();
+        var (master, wasPinned) = (Rng.Master, Rng.Pinned);
         try
         {
             var live = new ProjectilePool(textures, null, null);
@@ -447,10 +452,11 @@ internal static class InstantActionSuites
 
             // One mission build: the director spawns through the roster, and the spawns come back
             // in build order (ace, wingmen, then waves 1 to 4).
-            List<(AiSpawn Spawn, FlightController Actor)> Build(string chapter, InstantActionDef def)
+            var voices = new Dictionary<FlightController, (int? Talker, int? Constitution)>();
+            List<(AiSpawn Spawn, FlightController Actor)> Build(string chapter, InstantActionDef def, params string[] args)
             {
                 ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, "IA1");
-                var spec = SessionSpec.FromMenu(SessionSpec.Parse(System.Array.Empty<string>()),
+                var spec = SessionSpec.FromMenu(SessionSpec.Parse(args),
                     chapter, new[] { "player_bhawk" }, MenuMode.Free, def);
                 var director = InstantActionDirector.TryCreate(spec)!;
                 var leadAt = new Vector3(0f, 800f, 0f);
@@ -476,7 +482,7 @@ internal static class InstantActionSuites
                         spawned.Add((spawn, fc));
                         return fc;
                     },
-                    RegisterVoice = (_, _, _, _) => { },
+                    RegisterVoice = (ai, _, talker, constitution) => voices[ai!] = (talker, constitution),
                 });
                 return spawned;
             }
@@ -524,9 +530,28 @@ internal static class InstantActionSuites
                 ctx.Check(!want.StartsWith("MSG_", System.StringComparison.Ordinal) && got == want,
                     $"wave {w + 1}'s member reads its group's resolved enemy_name '{key}' -> '{want}': '{got}'");
             }
+
+            // Personality row 2 is 3 4 3 7 3 6 4 5 4, and the wave skill "ace" adds two to each.
+            InstantActionDef WaveOf(int n) => InstantAction.BuildFromWizard(c1, "dogfight_squadron", c1.PlayerPlane, numWingmen: 0,
+                c1.WingmanPlane, c1.Waves.Select((w, i) => w with { NumEnemies = i == 0 ? n : 0, EnemySkill = "ace" }).ToList(), c1.Lives);
+            var skills = AiSkills.Load(ctx.Zrdr);
+            Rng.Reset(1UL, pinned: true);
+            var six = Build("C1", WaveOf(6));
+            var rows = six.Select(s => NetBotSkillSuites.RowsArmed(s.Actor, NetBotSkill.Ace, skills).FirstOrDefault(-1)).ToArray();
+            ctx.Check(rows.Length == 6 && !rows.Contains(-1) && rows.Distinct().Count() > 1,
+                $"each of a wave's six is armed on a personality row, not all on one: rows [{string.Join(", ", rows)}]");
+            var row2 = six.FirstOrDefault(s => s.Spawn.RosterSkills is { DeadEye: 7, QuickDraw: 3 }).Actor;
+            ctx.Check(row2 != null && row2.Pilot!.Gunner!.DeadEyeAngleDeg == skills.DeadEyeAngleDeg(9)
+                    && row2.Pilot.Gunner.QuickDrawAngleDeg == skills.QuickDrawAngleDeg(5) && voices[row2] == (7, 6),
+                $"the pilot of row 2 aims at 7 + 2, draws at 3 + 2 and speaks on 5 + 2 and 4 + 2: {(row2 == null ? "none drew it" : $"{row2.Pilot!.Gunner!.DeadEyeAngleDeg:0.00} deg, {row2.Pilot.Gunner.QuickDrawAngleDeg:0} deg, {voices[row2]}")}");
+
+            var (pin, pinnedActor) = Build("C1", WaveOf(1), "--ai-attack=8").Single();
+            ctx.Check(pin is { AttackRating: 8, RosterSkills: null } && voices[pinnedActor] == (null, null),
+                $"--ai-attack=8 pins the wave's pilot and its voice: rating {pin.AttackRating}, roster {pin.RosterSkills != null}, voice {voices[pinnedActor]}");
         }
         finally
         {
+            Rng.Reset(master, wasPinned);
             pool?.Free();
             foreach (var fc in built)
             {

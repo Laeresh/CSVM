@@ -106,7 +106,7 @@ it travels to the Original presentation's page inside `UI/Menu/MenuReturnDestina
 
 ## src/Session/InstantAction/InstantActionRuntime.cs
 Owns one Instant Action mission's actor set: the loaded `InstantActionDef`, the ace's spawn draw and
-rating, the wingmen's fan placement, each wave's per-member draws, the objective-zeppelin selection,
+rating, the wingmen's fan placement, each wave member's personality row and accent draw, the objective-zeppelin selection,
 and the mission's end with the decoded `WrapupHoldS` that `Advance` spends before the `WrapupDue`
 cue for the board; a race's `WaiveLives` makes every death free and leaves the def's count. The static, engine-free helpers `InstantActionDirector` calls are here
 (`ChooseAceSpawn`, `RepresentativeRating`, `WingmanSlotFor`/`FlownWingmen`, `RandomPilotStats`/

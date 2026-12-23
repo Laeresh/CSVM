@@ -369,16 +369,18 @@ public sealed class InstantActionDirector
                         // member from the PLAIN AI def of its aircraft. An unnamed militia keeps
                         // its own skins, never the Fortune Hunters default.
                         var waveScheme = WaveMilitiaScheme(inputs, wave.EnemyName);
-                        int rating = InstantActionRuntime.RepresentativeRating(
-                            InstantActionRuntime.RandomPilotStats(Rng.Stream(Rng.Ai).Randi()));
-                        // The wave's skill is not a pilot rating: its whole effect is standing in
-                        // as the difficulty for this one spawn (docs/formats/instant-action.md).
-                        // enemy_name names the member on its marker as well as choosing its paint.
+                        // One draw for the pilot and its voice.
+                        var stats = InstantActionRuntime.RandomPilotStats(Rng.Stream(Rng.Ai).Randi());
+                        bool pinned = _spec.Aircraft.AiAttackSkillExplicit;
+                        int? skill = Flight.Hangar.Difficulty.Parse(wave.EnemySkill);
+                        // ⚠ Pass no RosterSkills under --ai-attack=N: a roster slot outranks the pin.
+                        // The wave's skill only stands in as the difficulty for this one spawn
+                        // (docs/formats/instant-action.md). enemy_name also names the marker.
                         var enemy = inputs.Spawn(new AiSpawn(waveNode, Vector3.Zero,
                             Vector3.Forward, pilot, waveScheme, InstantActionRuntime.EnemyTeam,
-                            Inert: true, ShippedSkins: waveScheme == null, AttackRating: rating,
-                            PilotName: wave.EnemyName,
-                            Difficulty: Flight.Hangar.Difficulty.Parse(wave.EnemySkill)));
+                            Inert: true, ShippedSkins: waveScheme == null,
+                            AttackRating: _spec.Aircraft.AiAttackSkill ?? 5, PilotName: wave.EnemyName,
+                            RosterSkills: pinned ? null : stats, Difficulty: skill));
                         if (enemy == null)
                         {
                             continue;
@@ -393,7 +395,10 @@ public sealed class InstantActionDirector
                         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
                         int accentId = InstantActionRuntime.ResolveWaveAccentId(
                             wave.EnemyAccentId, Rng.Stream(Rng.Ai).Randi());
-                        inputs.RegisterVoice(enemy, accentId, rating, rating);
+                        // The skill's offset reaches all nine slots, the voice's two included.
+                        int? Voiced(int? rating) => rating is { } r && !pinned
+                            ? Flight.Hangar.Difficulty.SkillRatingForSpawn(r, InstantActionRuntime.EnemyTeam, ace: false, skill, _spec.Aircraft.Difficulty) : null;
+                        inputs.RegisterVoice(enemy, accentId, Voiced(stats.Talker), Voiced(stats.Constitution));
                         roster.Add(enemy);
                     }
                 }
