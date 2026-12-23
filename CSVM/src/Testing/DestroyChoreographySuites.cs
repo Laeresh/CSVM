@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -1501,13 +1502,12 @@ internal static class DestroyChoreographySuites
     }
 
     // Every edge that reaches the original's two prop anim slots, on the rig a session builds and
-    // through the flight step. The disabled-systems mask's bit-2 pair: the choke puts the wind-down
-    // on the slot, and the timer expiring puts the silent restart back. The death and the respawn
-    // are the other two edges. The AI arm runs beside the human one because the original's choker
-    // branch has no player guard. ⚠ The third arm is the pair's only interaction: a choked aircraft
-    // that then crashes must not replay the wind-down. It asserts an EXECUTED state stays EXECUTED.
+    // through the flight step. They are the choke's wind-down, its expiry's silent restart, the
+    // death and the respawn. The AI arm runs beside the human one because the original's choker branch has no
+    // player guard. ⚠ A crash after a choke's wind-down has ended must not replay it, so an
+    // EXECUTED state stays EXECUTED. A crash inside a running one must add no second cue.
     [Suite("prop-slot-edges",
-        "an aircraft's two propeller slots on a session-built rig, on the human rig and the AI one alike: the choke plays stopprops, which cross-fades the blur discs out to the still blade and holds the slot for as long as the engine is out, the timer expiring plays the silent spinprops back with its endless XYZ_ROTATION suppressed so PropAnimator stays the only writer on those discs, a crash on an already choked aircraft leaves the wind-down where it is instead of playing a second one, a kill winds the discs down on the same once-per-death event the engine-stop cue rides, and a respawn taken inside that wind-down puts the spinning discs back rather than flying the still blade")]
+        "an aircraft's two propeller slots on a session-built rig, on the human rig and the AI one alike: the choke plays stopprops, which cross-fades the blur discs out to the still blade and holds the slot for as long as the engine is out, the timer expiring plays the silent spinprops back with its endless XYZ_ROTATION suppressed so PropAnimator stays the only writer on those discs, a crash on an already choked aircraft leaves the wind-down where it is instead of playing a second one, a kill winds the discs down on the same once-per-death event the engine-stop cue rides, and a respawn taken inside that wind-down puts the spinning discs back rather than flying the still blade. The human's own mix sounds snd_propstop once a choke and once a death, except that a death inside a choke's running wind-down adds none")]
     internal static void ChokePropEdges(TestContext ctx)
     {
         const string model = "player_warhawk";
@@ -1515,10 +1515,12 @@ internal static class DestroyChoreographySuites
         const int Running = 2, Executed = 3;   // AnimRuntime.AnimStateOf's ANIM_STATE numbering
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
         ctx.WithWorld(ctx.Chapter, collision: false, world =>
         {
             var planesGamez = ctx.Planes;
             var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
+            using var sounds = new SoundArchive(ctx.Sounds);
             var built = new List<FlightController>();
             try
             {
@@ -1569,6 +1571,19 @@ internal static class DestroyChoreographySuites
                 if (human == null || ai == null)
                 {
                     return;
+                }
+
+                // The human's own mix, which owns snd_propstop because that rig is muted.
+                var audio = new FlightAudio();
+                audio.Setup(sounds, SoundDefs.Load(ctx.Zrdr), stats, null, SoundDefs.LoadGroups(ctx.Zrdr));
+                human.Presentation.Audio = audio;
+                human.AddChild(audio);
+                int cues = 0;
+                void CheckCue(int added, string what)
+                {
+                    int sounded = audio.EngineStops - cues;
+                    cues = audio.EngineStops;
+                    ctx.Same(added, sounded, $"{human.Name}: snd_propstop on {what}");
                 }
 
                 void Fly(float seconds)
@@ -1640,6 +1655,8 @@ internal static class DestroyChoreographySuites
                         $"{rig.Name}: the choke put stopprops on the slot on its own frame stopped={rig.Propellers.Stopped} state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
 
+                CheckCue(1, "the choke");
+
                 // Inside the choke's own three seconds, so the reading below is the engine-out
                 // presentation and not the restart's.
                 float down = FlyUntil(
@@ -1676,6 +1693,8 @@ internal static class DestroyChoreographySuites
                         $"{rig.Name}: …with its endless XYZ_ROTATION suppressed, so PropAnimator stays the only writer on the discs");
                 }
 
+                CheckCue(0, "the rest of the choke and the restart");
+
                 // The third arm: choke, let the wind-down finish, then crash. ⚠ The choke outlasts
                 // the whole wind-down. A shorter choke or a restart inside it would clear the
                 // slot, and the crash below would take the second stopprops this arm forbids.
@@ -1683,6 +1702,8 @@ internal static class DestroyChoreographySuites
                 {
                     rig.TryChokeEngine(60f);
                 }
+
+                CheckCue(1, "the second choke");
 
                 float wind = FlyUntil(() => human.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed
                                             && ai.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed, 30f);
@@ -1694,6 +1715,9 @@ internal static class DestroyChoreographySuites
                     ctx.Check(rig.Propellers.Stopped && rig.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed,
                         $"{rig.Name}: the crash on a choked aeroplane left that wind-down where it was rather than playing a second state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
+
+                // The original's slot is free once the wind-down has ended, so the death cues again.
+                CheckCue(1, "a crash after the choke's wind-down has ended");
 
                 // Back in the air off the stopped presentation the crash above left behind. That is
                 // the respawn's spinprops job: nothing else writes those opacities back.
@@ -1728,6 +1752,8 @@ internal static class DestroyChoreographySuites
                               && rig.CrashRig.Runtime!.AnimStateOf("stopprops") == Running,
                         $"{rig.Name}: the kill put stopprops on the slot on its own frame destroyed={rig.Destroyed} stopped={rig.Propellers.Stopped} state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
+
+                CheckCue(1, "the kill");
 
                 // ⚠ Read the kill's cross-fade as OPACITY, never as visibility. The destroy def
                 // plays over the wind-down and deactivates the healthy hull's own nodes. A dead
@@ -1765,6 +1791,12 @@ internal static class DestroyChoreographySuites
                         $"{rig.Name}: the respawn took the wind-down off the slot and put the blur discs back prop1={Shown(rig, "prop1")} staticprop1={Shown(rig, "staticprop1")} stop={rig.CrashRig.Runtime!.AnimStateOf("stopprops")} after={restored:0.00} s");
                     SpawnPropsSuites.CheckSilentSpawn(ctx, rig, "the respawn inside the wind-down");
                 }
+
+                // A choke and a crash on the same frame: one running wind-down, so one cue.
+                CheckCue(0, "the wreck's fall and the respawn");
+                human.TryChokeEngine(3f);
+                human.DebugForceCrash();
+                CheckCue(1, "a choke and a crash inside its wind-down");
             }
             finally
             {

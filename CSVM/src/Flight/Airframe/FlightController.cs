@@ -566,8 +566,8 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
-    /// definitions its airframe names for them. The engine-out edges, the death routine and every
-    /// spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
+    /// definitions its airframe names for them. The engine-out edges, the hookup film, the death
+    /// routine and every spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
     public PropellerSlot Propellers { get; } = new();
 
     /// <summary>The desktop mouse this seat holds while it flies, and the virtual cursor standing in
@@ -1789,6 +1789,17 @@ public partial class FlightController : Node3D
         return _model.EngineDead;
     }
 
+    /// <summary>Winds the propellers down, for a choke, the hookup film and a death. A person's crash
+    /// rig is muted, so their own mix plays the <c>snd_propstop</c> here. Answers whether the slot
+    /// took it.</summary>
+    public bool StopPropellers()
+    {
+        if (!Propellers.Stop(PlaneModel, _rigOnDemand))
+            return false;
+        Presentation.Audio?.OnEngineStop();
+        return true;
+    }
+
     /// <summary>The receiving half of a plane-versus-plane ram: the striker's decoded
     /// pair spent through this plane's own ledger, the flow a projectile hit uses.
     /// ⚠ Do not suppress the struck plane hitting back. Each aircraft sweeps itself, so both
@@ -2675,7 +2686,13 @@ public partial class FlightController : Node3D
 
     // The slot's engine-out edges, off the model's own state, so the choke, its extension and its
     // expiry all reach the same call.
-    private void SyncPropSlot() => Propellers.Sync(_model.EngineDead, PlaneModel, _rigOnDemand);
+    private void SyncPropSlot()
+    {
+        if (_model.EngineDead)
+            StopPropellers();
+        else
+            Propellers.Restart(PlaneModel, _rigOnDemand);
+    }
 
     // Space / gamepad B, the gun trigger (caller drives the fire-rate clock);
     // `--fire` holds it down for unattended runs, and stays outside the latch because no re-entry
@@ -3255,13 +3272,11 @@ public partial class FlightController : Node3D
         // The positional loops end here: the animation's own authored sound events are what is
         // audible from now on. A respawned seat's next in-range frame restarts the engine loop.
         StopPositionalLoops();
-        // The engine wind-down cue layers over the explosion, replacing the loops' abrupt cut with
-        // snd_propstop.
-        Presentation.Audio?.OnEngineStop();
-        // ⚠ Keep the visual wind-down beside the cue. They are two halves of one event, and a
-        // caller raising one alone would spin a dead aeroplane's propeller over snd_propstop. The
-        // original's death routine runs it here too (docs/org/ordnanceTypes.md).
-        Propellers.Stop(PlaneModel, _rigOnDemand);
+        // The wind-down and its cue layer over the explosion, as in the original's death routine
+        // (docs/org/ordnanceTypes.md). A choke leaves the blade still, so its later death has the cue
+        // alone. A choke's wind-down still running has already sounded it.
+        if (!StopPropellers() && !Propellers.WindingDown(CrashRig.Built))
+            Presentation.Audio?.OnEngineStop();
         // No plume survives a dead engine.
         Presentation.ExhaustSmoke?.Reset();
         Presentation.SpeedCue?.Reset();

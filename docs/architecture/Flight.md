@@ -1482,11 +1482,12 @@ instead (`Mech3/PlaneRigPatch.cs`). `FlightController` drives it throttle-scaled
 
 ## src/Flight/Airframe/PropellerSlot.cs
 One aircraft's propeller presentation slot, the original's `+0x6cc`: the spin definition turning
-the blur discs, or the stop definition's still blade and `snd_propstop`. `Sync` is the engine-out
-pair of edges, `Stop` the death routine's wind-down and `Respawned` a fresh airframe's spin; each
-takes the rig and the model it acts on, and asks for the rig only on a change, so a slot already in
-place never forces an armed rig's build. `SpinAnim` and `StopAnim` are the two definitions the
-airframe's def names, bound from its stats. `FlightController` owns one as `Propellers`. Decode:
+the blur discs, or the stop definition's still blade and `snd_propstop`. `Stop` is the
+wind-down, `Restart` the choke's expiry and `Respawned` a fresh airframe's spin; each takes the rig
+and the model it acts on, and asks for the rig only on a change, so a slot already in place never
+forces an armed rig's build. `SpinAnim` and `StopAnim` are the two definitions the airframe's def
+names. `FlightController` owns one as `Propellers`, and its `StopPropellers` is the wind-down with
+the cue a human's muted rig lacks (`FlightAudio.OnEngineStop`). Decode:
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
 ## src/Flight/Airframe/ExhaustSmoke.cs

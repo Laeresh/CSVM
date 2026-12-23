@@ -2665,7 +2665,8 @@ internal static class CombatSuites
         "the own-ship engine slot across heavy damage: the damage edge cuts the healthy loop on " +
         "that frame, the slot stays silent below the re-arm timer's 3 s floor, the damaged loop " +
         "starts by the 5 s ceiling at full level with no start ramp and then holds while it " +
-        "sounds, a heal restores the healthy loop on the same frame with no wait, and the spawn " +
+        "sounds, snd_propstop on its own leaving it alone, a heal restores the healthy loop on the " +
+        "same frame with no wait, and the spawn " +
         "and a respawn both start the healthy loop at the curve's full level on their first frame")]
     internal static void EngineDamagePhases(TestContext ctx)
     {
@@ -2738,6 +2739,11 @@ internal static class CombatSuites
                 held &= audio.EnginePhase == EngineSlotPhase.Damaged && audio.EngineHoldsDamagedStream;
             }
             ctx.Check(held, $"a sounding damaged loop holds for 10 s, the stutter runs without a second restart");
+
+            // The hookup film's stopprops, which carries the cue and reaches no engine slot.
+            audio.OnEngineStop();
+            ctx.Check(audio.EnginePhase == EngineSlotPhase.Damaged && audio.EngineSounding,
+                $"snd_propstop alone leaves the engine loop as it is (phase={audio.EnginePhase}, sounding={audio.EngineSounding})");
 
             audio.Update(dt, drive, 1f, 1f);
             ctx.Check(audio.EnginePhase == EngineSlotPhase.Healthy && audio.EngineSounding
