@@ -1065,8 +1065,9 @@ internal static class PufferSuites
         other.Name = "smoketrail";
         var small = SpawnSizes(ctx, cue);
         var full = SpawnSizes(ctx, other);
-        ctx.Check(full.Count > 100 && full.All(s => s >= other.SizeMin && s <= other.SizeMax),
-            $"{full.Count} puffs of the same state under another name keep the authored {other.SizeMin}-{other.SizeMax} m");
+        const float Full = Puffer.SizeScaleDefault;
+        ctx.Check(full.Count > 100 && full.All(s => s >= other.SizeMin * Full && s <= other.SizeMax * Full),
+            $"{full.Count} puffs of the same state under another name span the authored {other.SizeMin}-{other.SizeMax} m radius, drawn {full.Min():0.000}-{full.Max():0.000}");
         ctx.Check(small.Count == full.Count && small.Zip(full).All(p => Mathf.IsEqualApprox(p.First, p.Second * Puffer.SpeedCueSizeScale, 1e-4f)),
             $"every one of the cue's {small.Count} is {Puffer.SpeedCueSizeScale} of that size");
     }
