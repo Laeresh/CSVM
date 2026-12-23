@@ -1,0 +1,38 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "CSVM",
+  "repo": "Laeresh/CSVM",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Crimson Skies: an installed copy, the disc, or a disc image (.iso, or .cue with its .bin or .img)",
+      "formats": [
+        { "type": "folder" },
+        { "type": "file", "extensions": ["iso", "cue", "bin", "img"] }
+      ],
+      "check": { "iso9660": "GAME" }
+    }
+  ],
+  "start": {
+    "program": ["CSVM.exe", "CSVM.x86_64", "CSVM.app"],
+    "args": ["--log-file", "{data}/logs/godot.log"],
+    "env": { "CSVM_INSTALL_ROOT": "{input:game}" }
+  },
+  "saves": [
+    "{data}/options.json",
+    "{data}/bindings_p*.json",
+    "{data}/stunt_scores.json",
+    "{data}/Profiles",
+    "{data}/Careers",
+    "{data}/Planes",
+    "{data}/stick_profiles"
+  ],
+  "folders": {
+    "logs": [{ "path": "{install}/logs" }],
+    "mods": [{ "path": "{install}/Mods" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
+  ]
+}

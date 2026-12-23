@@ -120,6 +120,8 @@ $LinuxDistro    = "Debian"
 # The Linux README, shipped as README.md at the tarball root like the zip's own. A separate
 # file because the Windows one describes SmartScreen and Direct3D 12.
 $LinuxReadme = Join-Path $RepoRoot "packaging\README-linux.md"
+# How RecompLauncher and Quiver start the game and which files they back up; every archive carries it.
+$LauncherManifest = Join-Path $RepoRoot "packaging\recomplauncher.json"
 
 # The zip payload beside the export output, from packaging/MANIFEST.md. Sources are the
 # files' one home in the repo, so a copy is byte-identical to what the manifest names.
@@ -132,7 +134,8 @@ $ReleaseFiles = @(
     @{ Source = Join-Path $Sdl2Dir "README-SDL.txt";            Dest = "README-SDL.txt" },
     @{ Source = Join-Path $Sdl2Dir "LICENSE.txt";               Dest = "LICENSE-SDL2.txt" },
     @{ Source = Join-Path $CsvmBcDir "csvm_bc.dll";             Dest = "csvm_bc.dll" },
-    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt" }
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt" },
+    @{ Source = $LauncherManifest;                              Dest = "recomplauncher.json" }
 ) + $WebRtcLicences
 
 # The tarball payload, packaging/MANIFEST.md's Linux table: the zip's list with the Linux README
@@ -145,7 +148,8 @@ $LinuxReleaseFiles = @(
     @{ Source = Join-Path $RepoRoot "packaging\LICENSE";        Dest = "LICENSE"; Lf = $true },
     @{ Source = $LinuxThirdPartyNotices;                        Dest = "LICENSE-thirdparty.txt"; Lf = $true },
     @{ Source = Join-Path $CsvmBcDir "libcsvm_bc.so";           Dest = "libcsvm_bc.so" },
-    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt"; Lf = $true }
+    @{ Source = $CsvmBcLicence;                                 Dest = "LICENSE-bc7enc_rdo.txt"; Lf = $true },
+    @{ Source = $LauncherManifest;                              Dest = "recomplauncher.json"; Lf = $true }
 ) + $WebRtcLicences
 
 # The macOS zip's payload beside CSVM.app: the tarball's list with the macOS README and notices,
@@ -156,7 +160,8 @@ $MacThirdPartyNotices = Join-Path $RepoRoot "packaging\LICENSE-thirdparty-macos.
 $MacReleaseFiles = @(
     @{ Source = Join-Path $RepoRoot "packaging\README-macos.md"; Dest = "README.md"; Lf = $true },
     @{ Source = Join-Path $RepoRoot "packaging\LICENSE";         Dest = "LICENSE"; Lf = $true },
-    @{ Source = $MacThirdPartyNotices;                           Dest = "LICENSE-thirdparty.txt"; Lf = $true }
+    @{ Source = $MacThirdPartyNotices;                           Dest = "LICENSE-thirdparty.txt"; Lf = $true },
+    @{ Source = $LauncherManifest;                               Dest = "recomplauncher.json"; Lf = $true }
 ) + $WebRtcLicences
 $MacStageDir = Join-Path $RepoRoot ".scratch\export-macos-stage"
 # Godot's built-in signer writes DER entitlements a Mac's kernel cannot parse, so it kills the app at
