@@ -112,9 +112,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the river
 
 1. ☑ The breaks drain: a floor that falls one way, clear of the airfield
-2. ☐ A river down the breaks' floor
-3. ☐ The sandy bed: bars, shallow channels, its own pictures
-4. ☐ The rail bridges the river
+2. ☑ A river down the breaks' floor
+3. ◐ The sandy bed: bars, shallow channels, its own pictures
+4. ☑ The rail bridges the river
 
 ### Wave B, the roads
 
@@ -188,7 +188,18 @@ A montage of the breaks on seeds 1, 7 and 15 beside today's.
 - The border block mirrors the map's edge. The floor must be level there, or the river meets its image in a step.
 - The butte and the mesas are placed by `BreaksAt`, so a moved draw moves them.
 
-## A2 ☐ A river down the breaks' floor
+## A2 ☑ A river down the breaks' floor
+
+**Landed.** `GeneratedLines.PlanBreaksRiver` lays the course as the author asked, like a spline river in a level editor:
+control points on alternate sides of the floor, each with a width, joined by Bezier curves. The profile's key is
+`lines.river_source` (`ridges` or `breaks`). `BiomeProfile.Parse` refuses `breaks` with no `breaks.seed_share` or with a rail on
+the river route. The bed is carved before the open rail is planned, and a world with breaks keeps its river when it rolls no rail.
+
+**Verified.** `GeneratedBreaksRiverTests` over seeds 1 to 40: 26 worlds with breaks, 26 rivers, each from mirror to mirror and
+16 to 25 km long, falling 11 to 16 m and never rising. No field, pad or settlement stands on a bed. The desert, the
+islands and Appalachia are byte-identical on seeds 1 to 6, meshes included.
+
+**Original approach (kept for reference).**
 
 **Goal.** Every world with breaks has a river along their floor, with water, a bed and colliders.
 
@@ -219,7 +230,15 @@ hit the water.
 - `farms.lines` `rivers` and the forest's cut-overs ask for rivers by `parallel_ridges`. Leave their
   refusals alone; no biome needs them here.
 
-## A3 ☐ The sandy bed: bars, shallow channels, its own pictures
+## A3 ◐ The sandy bed: bars, shallow channels, its own pictures
+
+**Landed.** `river_sand` and `river_sand_edge` (`plains_ground.py`, a group of its own, so the other pictures keep their bytes).
+The bars could not split the water, so `lines.braid_share` lets the ribbon carry one thread or two
+(`GeneratedWater.Threads`). The bed is 56 to 119 m wide, and about a third of it is wet.
+
+**Open.** The author's verdict on the montage.
+
+**Original approach (kept for reference).**
 
 **Goal.** From 100 to 600 m the river reads as a wide sand bed with one or two shallow channels
 between bars.
@@ -243,7 +262,16 @@ Original graphics. The author's verdict closes it.
 - Shallow water over pale sand can wash out under Enhanced's reflections at a low sun.
 - New noise in a ground recipe runs on its own generator, or the other pictures change their bytes.
 
-## A4 ☐ The rail bridges the river
+## A4 ☑ The rail bridges the river
+
+**Landed.** `GeneratedLines.Wash` gives the open route the river as a wash to bridge. A line 25 m over the floor crosses on a
+viaduct. A lower one crosses on a girder trestle that runs on until the bank is within 8 m of the rail, since a fill that high ended in a
+bare vertical face at the bridge.
+
+**Verified.** Over seeds 1 to 40 the rail meets the river on seeds 1 and 38 on a trestle and on 5, 11, 13 and 14 on a viaduct.
+No earthwork stands in the water, and 32 worlds keep a rail, as before.
+
+**Original approach (kept for reference).**
 
 **Goal.** Where the rail crosses the breaks, it crosses the river on a bridge or a viaduct, and its
 earthwork never dams the water.

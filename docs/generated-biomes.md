@@ -146,7 +146,8 @@ Copy the values from the biome in the last column.
 | Pirate hideouts with a landing strip | `camps.hideouts_max` above 0 | `hideout_search`, `hideout_kits`, and the same pictures | Appalachia |
 | Closed forest | `forest.seed_share` above 0 | `forest.models`, a tree set, and `forest.floor`, a ground picture | Appalachia |
 | Rail with bridges, viaducts and tunnels | `lines.rail_share` above 0 | Nothing on the `open` route; a river on the `river` route | Plains, desert, Appalachia |
-| Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges`, so no flat biome lays one | Appalachia |
+| Rivers and creeks | `lines.seed_share` above 0, with `lines.rail_route` `river` | `parallel_ridges` | Appalachia |
+| A river down the breaks | `lines.river_source` `breaks` | `breaks`, and an open rail or none | Plains |
 | Base pads | `pads` | Flat ground | all |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
@@ -173,6 +174,7 @@ on its own seeded stream, so a feature moves another only by the ground it takes
 A profile is refused at load, with its name and the key, where the profile alone shows that a feature cannot be laid:
 
 - a kit no table of that kind holds, a share not above 0, or a feature that is laid and names no kit;
+- a river down breaks the profile never cuts, or beside a rail on the river route;
 - a kind of line or a ground search that does not exist, or one the profile's worlds can never hold;
 - farms that name no line, or one twice;
 - coal towns with no rail, no siding or no waste ground, or beside farm yards drawn in the same ground as their waste;
@@ -408,21 +410,30 @@ routes.
   bridge and spans deep ground on a stone viaduct where the land forces one, straight and level, its arches springing over dry ground; a span the course curves over is relaid straight, and a course no relay straightens lays no rail. A profile with `rail_bends` (the Plains,
   3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
   500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
-  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
+  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. A river down the
+  breaks is crossed the same way: on a viaduct where the line stands 25 m over the floor, else on a girder trestle that
+  runs on until the bank is within 8 m of the rail, so no high fill stands beside the water. Its sites come after it: pads,
   fields, settlements and ground sites keep off its earthwork. Each biome names its own track picture and shoulder tint
   (`rail_texture`, `rail_skirt`): cinder and weeds on the Plains, bleached stone and drifted sand in the desert.
 
 ### Rivers and creeks
 
-Rivers and creeks need `parallel_ridges`, whose valleys they run down. They are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
+Rivers run down the valleys of `parallel_ridges`, with creeks, or down the floor of the `breaks` (`river_source`). They are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
 seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
 field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
 bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
 alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
 edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
 `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
-plane, bullets, AI and altimeter read as the sea. The other biomes lay no river or creek; the Plains and the desert use
-the group for an open rail alone, and the islands carry it inert.
+plane, bullets, AI and altimeter read as the sea.
+
+A river down the breaks is a Bezier curve through control points on alternate sides of their floor, one a bend, two to
+`meander_metres`. Each has its own swing (`meander`, `meander_most`) and width (`width_min`, `width_max`, `width_swing`).
+It falls as the floor does (`breaks.floor_fall`) and has no gaps, rapids or creeks. With `braid_share` above 0 the water
+covers only that share of the bed, in one thread or two that wind between dry bars, so `bed_texture` shows between them.
+The Plains' is a wide sand bed about 60 to 120 m across (`river_sand`, written by `plains_ground.py`). A bed picture that
+shows must have no direction in it: the bed maps its two halves as mirror images. The desert uses the group for an open rail
+alone, and the islands carry it inert.
 
 ### The ground at a distance
 
@@ -668,7 +679,8 @@ earthworks take the most, models and mission sites the fewest.
   outside the repo. The swell stands at twice the measured height, and the butte is small.
 - **Ground.** Eight pictures with row variants. Young wheat is muted toward the prairie's olive, and the rows are laid
   by eye.
-- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks, a rare butte and mesas.
+- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks with a sandy river down them, a
+  rare butte and mesas.
   The survey grid snaps to the 64 m quads at the true mile, and its tracks are an edge overlay.
 - **Models.** A Blender generator for the farm, town, barn and pirate-camp models, each with a wreck and a far
   stand-in. Their destructible definition is built in code.

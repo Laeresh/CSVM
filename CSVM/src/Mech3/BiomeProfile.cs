@@ -261,6 +261,12 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a ground's cover is grass or crop");
         }
+        bool breaks = p.Lines.RiverSource == LineTune.BreaksRiver;
+        if ((!breaks && p.Lines.RiverSource != LineTune.RidgesRiver)
+            || (breaks && (p.Breaks.SeedShare <= 0 || (p.Lines.RailShare > 0 && p.Lines.RailRoute != LineTune.OpenRoute))))
+        {
+            throw new JsonException($"the {p.Biome} profile's lines.river_source is {LineTune.RidgesRiver} or {LineTune.BreaksRiver}, the latter with a breaks.seed_share and an open rail or none");
+        }
         var names = p.Sky.States.Select(s => s.Name).ToList();
         if (names.Any(n => n.Length == 0) || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count
             || (names.Count > 0 && p.Sky.Default(SkyTime.Day) == null))
@@ -859,7 +865,18 @@ public sealed record BiomeProfile
         /// <summary>The <see cref="RailRoute"/> across open country.</summary>
         public const string OpenRoute = "open";
 
+        /// <summary>The <see cref="RiverSource"/> down the valleys of a world's parallel ridges.</summary>
+        public const string RidgesRiver = "ridges";
+
+        /// <summary>The <see cref="RiverSource"/> down the floor of a world's breaks.</summary>
+        public const string BreaksRiver = "breaks";
+
         public required double SeedShare { get; init; }
+
+        /// <summary>What the river runs down: <see cref="RidgesRiver"/> or <see cref="BreaksRiver"/>. A world with neither
+        /// has none. Down the breaks its grade is their floor's, and it joins the open rail alone. There it is a Bezier curve
+        /// through one control point a bend, two to <see cref="MeanderMetres"/>, each with its own swing and width.</summary>
+        public required string RiverSource { get; init; }
         public required int GapsMin { get; init; }
         public required int GapsMax { get; init; }
 
@@ -945,6 +962,10 @@ public sealed record BiomeProfile
         /// <summary>A gravel bar on a bend's inside rises up to <see cref="BarShare"/> of the river's depth over its bed.
         /// The water flows at <see cref="PoolSpeed"/> m/s in a pool, quickening to <see cref="RapidSpeed"/> in a rapid.</summary>
         public required float BarShare { get; init; }
+
+        /// <summary>The share of a sandy river's bed its water covers, in one thread or two that wind between bars. At 0 it
+        /// fills the bed.</summary>
+        public required float BraidShare { get; init; }
         public required float PoolSpeed { get; init; }
         public required float RapidSpeed { get; init; }
 
@@ -988,7 +1009,7 @@ public sealed record BiomeProfile
         public required string RailTexture { get; init; }
 
         /// <summary>How the rail is routed: <see cref="RiverRoute"/> beside the river, or <see cref="OpenRoute"/> across open
-        /// country between two map edges with no river (<see cref="Mech3.RailRoute"/>), which rolls <see cref="RailShare"/> alone.</summary>
+        /// country between two map edges, along no river (<see cref="Mech3.RailRoute"/>), which rolls <see cref="RailShare"/> alone.</summary>
         public required string RailRoute { get; init; }
 
         /// <summary>The radius an open route's curves take where the land gives room, metres; never under <see cref="RailRadius"/>.</summary>

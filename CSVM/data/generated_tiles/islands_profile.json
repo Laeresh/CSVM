@@ -51,7 +51,7 @@
     "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
   "lines": {
-    "seed_share": 0, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
+    "seed_share": 0, "river_source": "ridges", "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
     "width_min": 0, "width_max": 0, "gap_narrow": 1, "width_swing": 0, "width_metres": 0, "depth": 0, "freeboard": 0,
     "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
     "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
@@ -59,7 +59,7 @@
     "gap_floor": 0, "gap_slope": 1, "gap_offset": 0,
     "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0, "creek_slope_width": 0, "creek_slope_grade": 0,
     "bed_texture": "", "bank_texture": "",
-    "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
+    "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "braid_share": 0, "pool_speed": 0, "rapid_speed": 0,
     "rail_share": 0, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 0, "rail_grade": 0, "rail_radius": 0,
     "rail_core": 0, "rail_ease": 0, "rail_tunnel_depth": 0, "rail_bridge_clear": 0, "rail_span": 0,
     "sidings_min": 0, "sidings_max": 0, "siding_min": 0, "siding_max": 0, "rail_texture": "", "rail_route": "river", "rail_curve": 0, "rail_bends": 0, "rail_skirt": [0.45, 0.4, 0.33, 1.6, 1.75, 1.4, 1.45, 1.5, 1.25], "rail_detail": 0

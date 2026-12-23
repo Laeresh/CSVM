@@ -20,7 +20,7 @@ public class GeneratedWorldTests
     private static readonly Lazy<GameZ> IslandSeedOne = new(() => IslandWorld(TileSolverTests.Islands, 1));
 
     /// <summary>The Plains: breaks and mesas on seed 1 with breaks earth on walls and cliffs alone, and a butte on seed 3.
-    /// Every top is level. Seed 2 lays none and draws no breaks earth. No ground is steeper than 0.7 or under the beach top.</summary>
+    /// Every top is level. Seed 2 lays none and draws no breaks earth. No ground is steeper than 0.7, off a rail's cutting, or under the beach top.</summary>
     [Fact]
     public void APlainsWorldCutsBreaksOnSomeSeedsAndRaisesAButteOnOthers()
     {
@@ -48,7 +48,8 @@ public class GeneratedWorldTests
                 {
                     Assert.True(g.At(i, j) > g.Profile.BeachTop, $"seed {seed}: ground {g.At(i, j)} m at sample {i},{j}");
                     float gx = (g.At(i + 1, j) - g.At(i - 1, j)) / (2f * g.Spacing), gz = (g.At(i, j + 1) - g.At(i, j - 1)) / (2f * g.Spacing);
-                    Assert.True(MathF.Sqrt((gx * gx) + (gz * gz)) <= 0.7f, $"seed {seed}: slope past 0.7 at sample {i},{j}");
+                    float x = g.Centre.X - g.HalfExtent + (i * g.Spacing), z = g.Centre.Y - g.HalfExtent + (j * g.Spacing);
+                    Assert.True(MathF.Sqrt((gx * gx) + (gz * gz)) <= 0.7f || g.Lines?.Rail?.Near(x, z, g.Spacing) == true, $"seed {seed}: slope past 0.7 at sample {i},{j}");
                 }
             }
             foreach (var top in g.Butte is { } bt ? g.Mesas.Append(bt) : g.Mesas)

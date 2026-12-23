@@ -32,8 +32,11 @@ public sealed partial class GeneratedWater : Node3D
     // The water's metres along a line between its points (GeneratedLines' step).
     private const float Step = 16f;
 
-    // Ribbon columns across a river and a creek.
-    private const int RiverColumns = 16, CreekColumns = 4;
+    // Ribbon columns across a river, a creek and a river in threads, whose shores cross the ribbon.
+    private const int RiverColumns = 16, CreekColumns = 4, BraidColumns = 24;
+
+    // The depth under which the shader draws nothing, its shoals' wander included.
+    private const float DryUnder = -0.75f;
 
     // Each cell's mesh, which its copies past the edge share; the tier's material lies on the mesh so they follow it.
     private readonly Dictionary<(int, int), ArrayMesh> _cells = new();
@@ -146,7 +149,8 @@ public sealed partial class GeneratedWater : Node3D
             return;
         bool river = line.Kind == GeneratedLines.LineKind.River;
         float edgeOut = river ? t.WaterEdgeMetres : t.CreekWaterEdgeMetres, deepest = river ? t.Depth : t.CreekDepth;
-        int cols = river ? RiverColumns : CreekColumns;
+        bool braided = river && t.BraidShare > 0f;
+        int cols = braided ? BraidColumns : river ? RiverColumns : CreekColumns;
 
         // The direction averaged over 7 points, so a ribbon's sides turn smoothly.
         var dir = new Vector2[n];
@@ -252,7 +256,7 @@ public sealed partial class GeneratedWater : Node3D
             float hw = 0.5f * p[k].Width;
             // Each bank wanders on its own: coves and points of 5 to 30 m over a broad swing, cut steep on a bend's outside.
             float Rag(float seed) => (0.22f * ((2f * grid.Fbm(p[k].Along, (line.Id * 53f) + seed, 160f, 84, 2)) - 1f)) + (0.12f * ((2f * grid.Fbm(p[k].Along, (line.Id * 59f) + seed, 45f, 84, 1)) - 1f));
-            float reach = (1.3f * hw) + edgeOut;
+            float reach = braided ? hw : (1.3f * hw) + edgeOut;
             var side = Side(k);
             // Turning toward the side (+) or away (-), radians a metre; the bend's inside takes a gravel bar.
             float kappa = (dir[Math.Min(n - 1, k + 2)] - dir[Math.Max(0, k - 2)]).Dot(side) / (4f * Step);
@@ -273,6 +277,12 @@ public sealed partial class GeneratedWater : Node3D
                 if (o * kappa > 0f)
                     depth -= bar * deepest * Mathf.SmoothStep(0.15f * hw, 0.75f * hw, MathF.Abs(o));
                 depth -= island * deepest * 1.8f * (1f - Mathf.SmoothStep(0.06f * hw, 0.32f * hw, MathF.Abs(o)));
+                if (braided)
+                {
+                    (e, float half) = Threads(grid, line, p[k].Along, o, hw, t.BraidShare);
+                    // Damp sand for a few metres beside the water.
+                    depth = e < 0f ? 0.1f * e : deepest * Mathf.SmoothStep(0f, Math.Max(t.ShelfShare * half, 2f), e);
+                }
                 var at = p[k].At + (o * side);
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
                 var v = new Vertex(new Vector3(at.X, drawn[k], at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
@@ -288,6 +298,8 @@ public sealed partial class GeneratedWater : Node3D
             for (int c = 0; c < cols; c++)
             {
                 var corners = new[] { rows[k] + c, rows[k + 1] + c, rows[k + 1] + c + 1, rows[k] + c + 1 };
+                if (braided && corners.All(i => pool[i].Depth.X < DryUnder))
+                    continue;
                 var mid = corners.Aggregate(Vector3.Zero, (s, i) => s + pool[i].Position) / 4f;
                 float water = Math.Min(drawn[k], drawn[k + 1]);
                 // Under a lake the line's water is drowned; a creek's mouth inside its stem's water is the stem's.
@@ -329,6 +341,24 @@ public sealed partial class GeneratedWater : Node3D
             pool.Add(v with { Position = new Vector3(grid.Centre.X + x, v.Position.Y, grid.Centre.Y + z), Flow = flow });
             return unfolded[(i, farX, farZ)] = pool.Count - 1;
         }
+    }
+
+    // How far inside a braided river's water a place lies, metres, below 0 on a bar. With it comes the half width of the
+    // nearest thread. The first thread wanders from bank to bank. The second leaves it to round a bar and comes back, so the river
+    // runs in one thread or two. Each shore wanders on its own, or the water would read as a road.
+    private static (float Inside, float Half) Threads(GeneratedWorld.Grid grid, GeneratedLines.Line line, float along, float off, float hw, float share)
+    {
+        float Wave(float row, float metres) => Math.Clamp((grid.Fbm(along, (line.Id * 67f) + row, metres, 85, 2) - 0.5f) / 0.15f, -1f, 1f);
+        float half = share * hw, room = hw - half - 2f, a = 0.9f * room * Wave(0f, 340f), split = Wave(7f, 480f);
+        float b = Math.Clamp(a + (MathF.Sign(split) * hw * Mathf.SmoothStep(0.1f, 0.5f, MathF.Abs(split))), -room, room);
+        (float, float) In(float middle, float row, float size)
+        {
+            float wide = half * size * (1f + (0.45f * Wave(row, 190f)) + (0.35f * Wave(row + (off < middle ? 1f : 2f), 60f)));
+            // Shoaling out before the bed's edge, where the ribbon ends.
+            return (Math.Min(wide - MathF.Abs(off - middle), hw - 3f - MathF.Abs(off)), wide);
+        }
+        var (first, second) = (In(a, 11f, 1f), In(b, 21f, 0.6f));
+        return first.Item1 >= second.Item1 ? first : second;
     }
 
     // A lake's sheet: a 32 m cell at the level wherever it holds a corner, split low corner to high as the ground is. So its

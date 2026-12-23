@@ -115,6 +115,24 @@ public class BiomeProfileTests
         BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
     }
 
+    /// <summary>A river runs down ridges or breaks, and any other source is refused, with the profile and the key. So are
+    /// breaks the profile never cuts, or beside a rail that follows a river.</summary>
+    [Fact]
+    public void ARiverAWorldCannotHoldIsRefused()
+    {
+        var p = BiomeProfile.Named("plains")!;
+        foreach (var bad in new[]
+        {
+            p with { Breaks = p.Breaks with { SeedShare = 0 } },
+            p with { Lines = p.Lines with { RailRoute = BiomeProfile.LineTune.RiverRoute } },
+            p with { Lines = p.Lines with { RiverSource = "gullies" } },
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { "plains", "lines.river_source" }, part => Assert.Contains(part, refused));
+        }
+    }
+
     /// <summary>Coal towns with no rail, no siding or no waste ground of their own are refused, with the profile and the key. So
     /// are settlements and section-line belts with no survey grid, and trees whose role names no model.</summary>
     [Fact]

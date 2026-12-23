@@ -1,6 +1,6 @@
 """The generated Plains' ground recipe for ground_textures.py: short-grass
 prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
-and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track overlay that
+and drift sand, the settlements' gravel yard, the river's sand bed, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track overlay that
 section roads and farm lanes draw along quad sides, and every generated world's roads along their centrelines. No chapter shows the
 Plains, so the palettes were read off the look brief's pictures (k-means, k=5, outside the repo) where they are
 in colour, and coloured to the brief's black-and-white ones' brightness where they are not; each PALETTES entry
@@ -28,9 +28,12 @@ from ground_textures import BASE, SCALE, SIZE, band, paint, relief  # noqa: E402
 BIOME = "plains"
 SEED = 53
 
+# The river's bed (the profile's lines.bed_texture) is no role of the profile's grounds, and its name carries no biome.
+FILES = {"river_sand": {"texture": "river_sand"}}
+
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
 RELIEF = {"sand": 0.2, "rock": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
-          "scoured": 0.15, "beach": 0.15, "yard": 0.2}
+          "scoured": 0.15, "beach": 0.15, "yard": 0.2, "river_sand": 0.12}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
 PALETTES = {
@@ -59,6 +62,9 @@ PALETTES = {
     # breaks-02's dry sandbar hue at drought-01's drift shares, darkened from the overexposed photograph.
     "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
               ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
+    # breaks-02's sandbar again, the river's: a little redder than the drift, its darkest shares the damp sand.
+    "river_sand": [((0.610, 0.510, 0.390), 0.08), ((0.690, 0.590, 0.460), 0.18), ((0.745, 0.645, 0.515), 0.30),
+                   ((0.785, 0.690, 0.560), 0.28), ((0.825, 0.735, 0.610), 0.16)],
     # A settlement's packed yard: gravel pressed into trodden dirt, a warm brown-grey, greyer than the fallow and the
     # stubble and darker than the scoured ground and the track's dust. No picture; the brief describes gravelled farmyards.
     "yard": [((0.310, 0.275, 0.235), 0.10), ((0.395, 0.355, 0.305), 0.22), ((0.465, 0.425, 0.370), 0.34),
@@ -79,6 +85,8 @@ ROW_FADE = (0.0, 0.0)
 
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
+
+RIVER_EDGE = {"from": 0.5, "ramp": 2.0, "patches": ((0.35, 48), (0.25, 14), (0.1, 4))}
 
 # Each pixel row's v and column's u in metres (a pixel is a metre at 256 px).
 V = np.arange(SIZE)[:, None] / SCALE
@@ -231,6 +239,15 @@ def yard(rng):
     return np.clip(rgb * tint, 0, 1), 0.15 * wear + gravel + 0.5 * pebble
 
 
+def river_sand(rng):
+    # A wide river's sand bed: broad bars, damp hollows between them and a ripple grain. No streaks along the flow: the bed
+    # maps its two halves as mirror images, which any direction in the picture would show.
+    bar = band(rng, 40) + 0.5 * band(rng, 14)
+    damp = np.maximum(-band(rng, 22), 0) ** 2
+    field = 0.6 * bar - 0.35 * damp + 0.35 * band(rng, 5, 0.6) + 0.3 * band(rng, 1.5, 0.7)
+    return relief(paint(field, PALETTES["river_sand"]), bar, 0.02), 0.4 * bar + band(rng, 2, 0.6)
+
+
 def smooth(lo, hi, x):
     t = np.clip((x - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
@@ -325,12 +342,20 @@ def junction(rng):
     assert max(alpha[[0, -1]].max(), alpha[:, [0, -1]].max()) == 0, "the junction reaches its picture's edge, which the world clamps"
     return np.dstack([np.clip(rgb, 0, 1), alpha])
 
-OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction}
+
+
+def river_edge(rng):
+    # The river sand's edge, over 40 m of bank in long lobes and grass islands, softer than the grounds' edges. The sand is
+    # its group's one picture, so a fresh generator on the group's seed draws it again.
+    return ground_textures.edge(river_sand(np.random.default_rng(SEED + 2))[0], rng, RIVER_EDGE)
+
+
+OVERLAYS = {"dirt_track_edge": track, "dirt_track_junction": junction, "river_sand_edge": river_edge}
 
 GROUNDS = {"sand": prairie, "rock": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
-           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard}
-GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"), ("yard",))
-# The overlays keep the seed they had before the yard's group, so their bytes do not move.
+           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard, "river_sand": river_sand}
+GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"), ("yard",), ("river_sand",))
+# The overlays keep the seed they had before the yard's and the river's groups, so their bytes do not move.
 OVERLAY_SEED = SEED + 1
 
 if __name__ == "__main__":

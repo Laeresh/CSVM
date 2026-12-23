@@ -11,8 +11,8 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedBreaksTests
 {
-    /// <summary>On every seed with breaks the floor's middle never stands a metre over the ground upstream,
-    /// nor a metre off the floor's level. The railway's own bank is left out.</summary>
+    /// <summary>On every seed with breaks the floor's middle never stands a metre over the ground upstream or over the
+    /// floor's level. It lies under that level by no more than the river's bed and a metre.</summary>
     [Fact]
     public void TheBreaksFloorFallsFromOneMapEdgeToTheOther() => FloorFalls(3, 1, 2, 7, 15);
 
@@ -36,12 +36,12 @@ public class GeneratedBreaksTests
             }
             System.Threading.Interlocked.Increment(ref cut);
             Assert.True(middle[0].Floor - middle[^1].Floor > 10f, $"seed {seed}: the floor falls {middle[0].Floor - middle[^1].Floor} m");
-            float low = float.MaxValue;
-            foreach (var (at, floor) in middle.Where(m => g.Lines?.Rail?.Near(m.At.X, m.At.Y, 60f) != true))
+            float low = float.MaxValue, bed = g.Profile.Lines.Depth + g.Profile.Lines.Freeboard;
+            foreach (var (at, floor) in middle)
             {
                 float y = g.HeightAt(at.X, at.Y);
-                Assert.True(y <= low + 1f, $"seed {seed}: the floor stands {y - low} m over the ground upstream at {at}");
-                Assert.InRange(y - floor, -1f, 1f);
+                Assert.True(y <= low + bed + 1f, $"seed {seed}: the floor stands {y - low} m over the ground upstream at {at}");
+                Assert.InRange(y - floor, -1f - bed, 1f);
                 low = MathF.Min(low, y);
             }
         });

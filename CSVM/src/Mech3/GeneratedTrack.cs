@@ -132,15 +132,15 @@ public sealed partial class GeneratedTrack : Node3D
     }
 
     /// <summary>The telegraph poles by 1,024 m cell, one every PoleSpacing metres beside the built track. They stand on the
-    /// ground on the side away from the river, or on one seeded side with none. None stand on a bridge, a viaduct, in a
+    /// ground on the side away from the river it runs beside, or on one seeded side across open country. None stand on a bridge, a viaduct, in a
     /// tunnel or in a road over the rail.</summary>
     internal static Dictionary<(int, int), List<Transform3D>> Poles(GeneratedWorld.Grid grid)
     {
         var cells = new Dictionary<(int, int), List<Transform3D>>();
         if (grid.Lines?.Rail is not { } rail)
             return cells;
-        var river = grid.Lines.River;
-        // With no river the poles keep one seeded side of the line.
+        var river = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? null : grid.Lines.River;
+        // On open country the poles keep one seeded side of the line.
         float open = grid.Hash(grid.Seed, 6, 850) < 0.5f ? -1f : 1f;
         for (float a = 0.5f * PoleSpacing; a < rail.Line.Points[^1].Along; a += PoleSpacing)
         {

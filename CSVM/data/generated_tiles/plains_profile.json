@@ -57,15 +57,15 @@
     "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
   "lines": {
-    "seed_share": 1, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 250,
-    "width_min": 0, "width_max": 0, "gap_narrow": 1, "width_swing": 0, "width_metres": 0, "depth": 0, "freeboard": 0,
-    "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
+    "seed_share": 1, "river_source": "breaks", "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 250,
+    "width_min": 75, "width_max": 95, "gap_narrow": 1, "width_swing": 0.25, "width_metres": 0, "depth": 1.6, "freeboard": 0.8,
+    "channel_metres": 64, "bank_metres": 80, "fade_metres": 40,
     "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
-    "meander": 0, "meander_most": 0, "meander_metres": 1, "turn_metres": 0,
+    "meander": 0.6, "meander_most": 150, "meander_metres": 1000, "turn_metres": 0,
     "gap_floor": 0, "gap_slope": 1, "gap_offset": 0,
     "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0, "creek_slope_width": 0, "creek_slope_grade": 0,
-    "bed_texture": "", "bank_texture": "",
-    "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
+    "bed_texture": "river_sand", "bank_texture": "river_sand_edge",
+    "water_edge_metres": 4, "creek_water_edge_metres": 0, "shelf_share": 0.9, "bar_share": 0, "braid_share": 0.36, "pool_speed": 0.7, "rapid_speed": 1.5,
     "rail_share": 0.67, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 8, "rail_grade": 0.012, "rail_radius": 600,
     "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
     "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track_plains", "rail_route": "open", "rail_curve": 2000, "rail_bends": 3, "rail_skirt": [0.3, 0.28, 0.26, 1.0, 1.0, 0.95, 0.9, 0.88, 0.84], "rail_detail": 0
