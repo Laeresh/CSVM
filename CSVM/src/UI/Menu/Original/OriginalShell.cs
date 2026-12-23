@@ -1028,13 +1028,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         };
 
     // The per-seat screen's one list for the pointer: its open drop-down, which hangs over the screen.
-    private void SeatPlaneLists(List<OriginalList> lists)
-    {
-        if (_seatPage?.List is { Open: true } list && CampaignBoards.ComboWindow(list) is { } window)
-        {
-            lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", window, top => list.ScrollTo(top)));
-        }
-    }
+    private void SeatPlaneLists(List<OriginalList> lists) => OriginalWidgets.ComboList(_seatPage?.List, lists);
 
     // A click off an open per-seat list closes it and picks nothing, the rule the campaign module
     // applies to its own.

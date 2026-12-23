@@ -1017,6 +1017,36 @@ public class OriginalInstantActionTests
         Assert.Equal(12, host.Module.OpenCombo!.Entries.Count);
     }
 
+    // The list is a pick not yet made, so a sideways press under it may not write the live fit.
+    [Fact]
+    public void ASidewaysStepUnderAnOpenLoadoutListPicksNothing()
+    {
+        var host = Open(out var ia, stock: true);
+        Click(host, OriginalInstantActionScreen.WingmanRadioKey);
+        Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
+        Click(host, "FIELD:0");
+
+        Step(host, 1);
+
+        Assert.NotNull(host.Module.OpenCombo);
+        Assert.True(ia.WingmanFit.IsStock);
+    }
+
+    // Another seat may raise a box over the page. The list under it is still open when the box goes.
+    [Fact]
+    public void AMessageboxOverTheLoadoutPageKeepsItsOpenList()
+    {
+        var host = Open(out _, stock: true);
+        Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
+        Click(host, "FIELD:4");
+        var list = host.Module.OpenCombo!;
+
+        host.RaiseDialog("Leave?", CSVM.UI.Campaign.DialogIcon.Query, new OriginalDialogAnswer("NO", "mb_b_no", "No", null));
+        Compose(host);
+
+        Assert.True(list.Open);
+    }
+
     [Fact]
     public void WeaponLoadoutOnThePilotEditsSeatZerosFitWhichRidesTheLaunchAndDropsWithTheAirframe()
     {
@@ -1282,7 +1312,7 @@ public class OriginalInstantActionTests
     {
         var rows = host.Rows;
         var layers = new BoardLayers();
-        host.Module.Compose(rows, host.Focus, layers);
+        host.Module.Compose(rows, host.DialogOpen ? -1 : host.Focus, layers); // the shell's own rule under a box
         return new ComposedBoard(layers.Pictures, layers.Strokes, layers.Lines, layers.Plaques, layers.Notes,
             backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays);
     }

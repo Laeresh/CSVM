@@ -32,8 +32,8 @@ adjective is meant to read against every noun, so the pair needs no compatibilit
 The two plane-diagram sheets the original draws beside a fitted aircraft: a plan view and a head-on
 view, each one tall PNG of eleven equal frames in airframe-id order. `Frame` slices one airframe's
 frame out of a sheet, and a sheet whose height is not a whole multiple of the airframe count draws
-nothing rather than a mis-sliced picture. Shared because ammo selection, the campaign's flight
-check and the hangar's airframe list all want it; decodes are cached per process, misses included.
+nothing rather than a mis-sliced picture. Decodes are cached per process, misses included. No
+screen reads it: the boards draw the sheets through `BoardArt`'s own frames.
 
 ## src/UI/Hangar/PlaneFit.cs
 What one campaign aircraft is carrying: the four gun slots, barrels by calibre, hardpoint count,

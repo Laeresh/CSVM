@@ -300,8 +300,9 @@ public sealed class CampaignAmmoPage : ICampaignPage
 
     /// <summary>The closed field's own stepper, which takes the same door a picked list row does:
     /// the entry beside the current one, wrapping. A list holds only what its source offers, so
-    /// the step skips a locked row without knowing it exists.</summary>
-    public bool Step(int row, int dir) => dir != 0 && Combo(row) is { } combo && Take(row, combo.Next(dir));
+    /// the step skips a locked row without knowing it exists. ⚠ An open list takes no step: Back has
+    /// to leave the pick as it stood, and Instant Action's picks are live.</summary>
+    public bool Step(int row, int dir) => dir != 0 && Combo(row) is { Open: false } combo && Take(row, combo.Next(dir));
 
     /// <inheritdoc/>
     public bool Accept(int row)

@@ -227,12 +227,12 @@ internal static class MenuOriginalCampaignSuites
     }
 
     // The open field's word and its list's first entry, each against the box it draws in. The
-    // control is the one-pixel drop the field once took, which hung its descenders low.
+    // control is a one-pixel drop, which hangs the descenders low.
     internal static void FieldInk(TestContext ctx, OriginalShell shell, int field, int firstEntry)
     {
         var box = shell.Rows[field];
         var board = shell.Compose();
-        MenuSuiteHost.InkInBox(ctx, "the ammunition field",
+        MenuSuiteHost.InkInBox(ctx, $"the {box.Label} field",
             board.Lines.FirstOrDefault(l => l.Text == box.Label && l.X > box.X && l.X < box.X + 8f), box, 1f);
         var entry = firstEntry < shell.Rows.Count ? shell.Rows[firstEntry] : null;
         MenuSuiteHost.InkInBox(ctx, "the open list's entry",

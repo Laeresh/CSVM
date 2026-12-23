@@ -473,11 +473,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     {
         if (_host.Screen == OriginalScreen.InstantActionLoadout)
         {
-            if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } window)
-            {
-                lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", window, top => combo.ScrollTo(top)));
-            }
-
+            OriginalWidgets.ComboList(OpenCombo, lists);
             return;
         }
 
@@ -604,7 +600,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     {
         if (_host.Screen == OriginalScreen.InstantActionLoadout)
         {
-            ComposeLoadout(focus, layers);
+            ComposeLoadout(layers);
         }
         else
         {
@@ -725,7 +721,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         var names = new string[max + 1];
         for (int i = 0; i <= max; i++)
         {
-            string counted = LoadoutStrings.IsTranslation ? LoadoutStrings.Format(1184, i).Trim() : string.Empty;
+            string counted = Strings.IsTranslation ? Strings.Format(1184, i).Trim() : string.Empty;
             names[i] = counted.Length > 0 ? counted : i.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -760,7 +756,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private string PilotRowText(MenuAircraft row)
     {
         string airframe = AirframeOf(row) is { } stock ? AirframeWord(stock.Name) : row.Name;
-        return row.IsCustom ? row.Name + " " + airframe : LoadoutStrings.Word(134, "Stock") + " " + airframe;
+        return row.IsCustom ? row.Name + " " + airframe : Strings.Word(134, "Stock") + " " + airframe;
     }
 
     // An airframe's singular name, langui 3020 on in the dropdown order (docs/formats/instant-action.md).
@@ -771,7 +767,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         {
             if (airframes[i].Name == name)
             {
-                return LoadoutStrings.Word(3020 + i, name);
+                return Strings.Word(3020 + i, name);
             }
         }
 
@@ -786,7 +782,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         {
             if (all[i].Key == type.Key)
             {
-                return LoadoutStrings.Word(3660 + i, type.Label);
+                return Strings.Word(3660 + i, type.Label);
             }
         }
 
@@ -799,7 +795,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         var words = new string[rows.Count];
         for (int i = 0; i < rows.Count; i++)
         {
-            words[i] = LoadoutStrings.Word(baseId + i, english(rows[i]));
+            words[i] = Strings.Word(baseId + i, english(rows[i]));
         }
 
         return words;
@@ -929,7 +925,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             float column = presets.Count > window ? upSize.Width : 0f;
             for (int i = top; i < presets.Count && i < top + window; i++)
             {
-                rows.Add(new OriginalRow($"{ContentsKey}:{i}", LoadoutStrings.Word(3600 + i, presets[i].Name), OriginalRowKind.ListRow,
+                rows.Add(new OriginalRow($"{ContentsKey}:{i}", Strings.Word(3600 + i, presets[i].Name), OriginalRowKind.ListRow,
                     x, y + ((i - top) * itemHeight), width - column, itemHeight, true, 0, null));
             }
 
@@ -1340,7 +1336,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
                 // reach a list the page does not show.
                 return key == HiddenRemakeKey ? null : key == LivesKey ? LivesDropdown() : RaceTimeDropdown();
             case EnvironmentKey:
-                return new DropdownList(Names(InstantActionFeature.Environments, e => MenuChapters.Name(e.Code, LoadoutStrings)), ia.EnvironmentIndex,
+                return new DropdownList(Names(InstantActionFeature.Environments, e => MenuChapters.Name(e.Code, Strings)), ia.EnvironmentIndex,
                     i => ia.AllowsEnvironment(i, ia.MissionType.Key), i =>
                     {
                         ia.SelectEnvironment(i);
@@ -1447,7 +1443,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
                 // View Story formats the stored preset's name through IDS_IA_STORYTITLE, whose
                 // whole text is the name itself; nothing else changes.
                 _iaStoryTitle = _instantAction.PresetIndex >= 0
-                    ? LoadoutStrings.Word(3600 + _instantAction.PresetIndex, InstantActionFeature.Presets[_instantAction.PresetIndex].Name)
+                    ? Strings.Word(3600 + _instantAction.PresetIndex, InstantActionFeature.Presets[_instantAction.PresetIndex].Name)
                     : string.Empty;
                 return null;
             case PageDownKey:
@@ -1595,7 +1591,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             // and goes with its box in a race.
             if (HiddenRemakeKey != LivesKey)
             {
-                lines.Add(new BoardLine(LoadoutStrings.Word(10100, LivesLabelText.TrimEnd(':')) + ":", LivesTitleX(screen), LivesBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
+                lines.Add(new BoardLine(Strings.Word(10100, LivesLabelText.TrimEnd(':')) + ":", LivesTitleX(screen), LivesBox(screen).Y, 0f, LabelFont, BoardInk.Heading));
             }
 
             AddText(screen, lines, "IA_T_MISSIONTITLE", LabelFont);
@@ -1867,14 +1863,14 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         });
     }
 
-    private UiStrings LoadoutStrings => _host.MenuStrings;
+    private UiStrings Strings => _host.MenuStrings;
 
     // The screen over one aeroplane's fit, whichever door opened it.
     private void BeginLoadout(string node, string name, LoadoutChoice fit, PlayerSeat? seat, CustomPlaneDef? build)
     {
         _iaOpen = null;
         _loadoutSeat = seat;
-        _loadout = new InstantActionAmmoSource(fit, node, name, build, _stock?.Invoke(), () => _host.MenuStrings, LeaveLoadout);
+        _loadout = new InstantActionAmmoSource(fit, node, name, build, _stock?.Invoke(), () => Strings, LeaveLoadout);
         _loadoutPage = new CampaignAmmoPage(_loadout, _loadoutLayout);
         _host.Open(OriginalScreen.InstantActionLoadout);
     }
@@ -1903,16 +1899,18 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         return null;
     }
 
-    // The page as the shared board component composes it.
-    private void ComposeLoadout(int focus, BoardLayers layers)
+    // The page as the shared board component composes it. ⚠ Take the focus from LoadoutRow, not the
+    // shell's, which is -1 under a box and would close the open list.
+    private void ComposeLoadout(BoardLayers layers)
     {
         if (_loadoutPage is not { } page)
         {
             return;
         }
 
+        int focus = LoadoutRow;
         CampaignFlow.CollapseUnfocused(page, focus);
-        bool pressed = _host.PressedRow >= 0 && _host.PressedRow == focus;
+        bool pressed = !_host.DialogOpen && _host.PressedRow >= 0 && _host.PressedRow == focus;
         layers.Add(CampaignBoards.For(page, focus, pressed, focus >= 0 ? page.Detail(focus) : string.Empty, null, _loadoutLayout));
     }
 

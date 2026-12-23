@@ -102,6 +102,21 @@ public class CampaignAmmoPageTests
     }
 
     [Fact]
+    public void ASidewaysStepUnderAnOpenListPicksNothing()
+    {
+        var (flow, page, _) = NewFlow(out string profileDir);
+        flow.SelectProfile(CampaignProfileDef.NewProfile("Zachary"));
+        flow.SetAmmoSlot(0);
+        page.Accept(0);
+
+        Assert.False(page.Step(0, 1));
+        Assert.True(page.Combo(0)!.Open);
+        Assert.Equal("Slug", page.RowText(0));
+
+        Directory.Delete(profileDir, true);
+    }
+
+    [Fact]
     public void TheOrdnanceFilterHonoursTheProgressThresholdTableOnAReplay()
     {
         var (flow, page, planes) = NewFlow(out string profileDir);
