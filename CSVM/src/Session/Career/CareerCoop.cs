@@ -104,7 +104,7 @@ public static class CareerCoop
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
                     CareerTunes.Default, world: word.Sortie.Generated)
-                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky);
+                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky, word.Sortie.Weather);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
@@ -219,7 +219,10 @@ public static class CareerCoop
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
                 Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"));
-            return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
+            // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
+            string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;
+            sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie, chapter) };
+            return new CareerCoopWord(chapter,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)

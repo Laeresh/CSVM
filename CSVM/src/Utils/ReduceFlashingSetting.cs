@@ -6,7 +6,7 @@ namespace CSVM.Utils;
 /// Whether the lights that flash at a gun's rate stay dark, one of <see cref="Words"/>, an aid for
 /// photosensitive players. On, no muzzle and no round in flight carries a light
 /// (<c>Flight.Weapons.ProjectilePool</c>). No gun hit flashes its authored light either
-/// (<c>Mech3.Anim.LightChannel</c>), so none of them glows in a cloud. In <see cref="Lookup"/>,
+/// (<c>Mech3.Anim.LightChannel</c>), so none glows in a cloud. In <see cref="Lookup"/>,
 /// <c>--reduce-flashing=</c> beats the saved <c>reduceFlashing</c> option, which beats the
 /// <see cref="Key"/> config key, then <see cref="Default"/>. Under <c>--det</c> only the flag survives.
 /// The GAME OPTIONS page's Reduce Flashing row writes it, and each light reads it when it is lit.
@@ -16,10 +16,10 @@ public static class ReduceFlashingSetting
     /// <summary>The config key under the saved option, one of <see cref="Words"/>.</summary>
     public const string Key = "accessibility.reduceFlashing";
 
-    /// <summary>Every gun light flashes as it is drawn.</summary>
+    /// <summary>Every gun light flashes as it is drawn, and lightning strikes in overlapping flashes.</summary>
     public const string Off = "off";
 
-    /// <summary>No gun light flashes.</summary>
+    /// <summary>No gun light flashes, and lightning is calm.</summary>
     public const string On = "on";
 
     /// <summary>The word every machine runs with nothing set.</summary>
@@ -37,7 +37,7 @@ public static class ReduceFlashingSetting
     /// <summary>The word the run resolved, <see cref="Default"/> until the launch resolves it.</summary>
     public static string Word { get; private set; } = Default;
 
-    /// <summary>Whether the gun lights stay dark now.</summary>
+    /// <summary>Whether the gun lights stay dark and a storm's lightning is calm (<c>Effects.Lightning</c>) now.</summary>
     public static bool Active => Word == On;
 
     private static WordSetting Register() => new(Key, Words, "--reduce-flashing")

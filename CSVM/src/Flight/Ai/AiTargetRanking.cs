@@ -189,7 +189,9 @@ public static class AiTargetRanking
         var to = c.Position - ownPos;
         float dist = to.Length();
         float bias = c.ObjectiveBias + c.ClassBias;
-        if (dist > attackRange || (scorer == AiScorer.Jet && c.Holders >= MaxHolders))
+        // The weather cuts an aeroplane's notice alone; a surface hull's guns keep their radius, as they do at night.
+        if (dist > (scorer == AiScorer.Jet ? WeatherSight.Range(attackRange, ownPos.Y, c.Position.Y) : attackRange)
+            || (scorer == AiScorer.Jet && c.Holders >= MaxHolders))
             return new TargetScore(0f, dist, bias, NotRanked);
         float weight = c.IsPlayer && playersPreferred ? PlayerWeight : BaseWeight;
         if (c.IsWingman)

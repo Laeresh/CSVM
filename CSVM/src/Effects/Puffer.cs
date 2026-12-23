@@ -48,6 +48,13 @@ public sealed partial class Puffer : Node3D
     /// unless authored.</summary>
     public const float PriorityScaleDefault = 0.02f;
 
+    /// <summary>TUNE: the share of its authored size a speed cue's puff is drawn at, a departure from the original,
+    /// whose full size fills the view. It is keyed on the state's name, so the flown cue (<see cref="Flight.Hud.SpeedCue"/>)
+    /// and a film's, which the animation runtime builds, stay one size.</summary>
+    public const float SpeedCueSizeScale = 0.7f;
+
+    private const string SpeedCuePrefix = "cuepuffer";
+
     // Alpha-weighted mean luminance (0–1) below which the sprite a particle dies on counts as
     // smoke. ⚠ This decides only the soft-particle depth fade, never the blend: blend is the
     // texture's own additive bit (docs/org/textures.md). Dark sprites sit at ground-level sites
@@ -100,9 +107,9 @@ public sealed partial class Puffer : Node3D
     private float _trailSizeScale = SizeScaleDefault;
     private float _sustainSizeScale = SizeScaleDefault;
 
-    // 1 + K·PRIORITY, read once at Init off the authored state, not a config knob, since it
-    // is a decoded engine constant rather than a tuning surface.
-    private float _priorityFactor = 1f;
+    // 1 + K·PRIORITY, read once at Init off the authored state. It is no config knob, since it
+    // is a decoded engine constant rather than a tuning surface. A speed cue takes SpeedCueSizeScale on top.
+    private float _sizeFactor = 1f;
 
     // The three distance switches (config.json puffer.distanceFade / farCull / nearCull), read
     // once at Init. All default TRUE, every one of them reproduces the original, and a flag that
@@ -199,9 +206,10 @@ public sealed partial class Puffer : Node3D
     internal float LateralSpreadScale { get; set; } = 1f;
 
     /// <summary>An opacity each particle takes at birth and keeps for its life, multiplying its
-    /// ramp. Godot's particle holds its own reference to the ramp current when it spawned, so
+    /// ramp. Godot's particle holds its own reference to the ramp current when it spawned. So
     /// a host that rewrites the ramp per frame changes only the particles born after the change.
-    /// 1 for every authored emitter; <see cref="Flight.Airframe.ExhaustSmoke"/> alone writes it.</summary>
+    /// It is 1 for every authored emitter but the speed cue at a biome's night (<see cref="Flight.Hud.SpeedCue.NightAlpha"/>).
+    /// <see cref="Flight.Airframe.ExhaustSmoke"/> writes it per frame.</summary>
     internal float BirthAlpha { get; set; } = 1f;
 
     /// <summary>The ambience handed in at construction, so a suite can ask WHICH instance an
@@ -889,7 +897,9 @@ public sealed partial class Puffer : Node3D
             ?? Config.GetFloat("puffer.globalFadeFactor", GlobalFadeFactorDefault);
         _nearRecip = Reciprocal(state.NearFadeEnd - state.NearFadeStart);
         _farRecip = Reciprocal(state.FarFadeEnd - state.FarFadeStart);
-        _priorityFactor = 1f + PriorityScaleDefault * state.Priority;
+        _sizeFactor = 1f + PriorityScaleDefault * state.Priority;
+        if (state.Name.StartsWith(SpeedCuePrefix, StringComparison.OrdinalIgnoreCase))
+            _sizeFactor *= SpeedCueSizeScale;
         if (state.DistanceInterval > 0f)
         {
             // Distance states use the trail pool even on the sustained path: the steady-state formula
@@ -914,7 +924,7 @@ public sealed partial class Puffer : Node3D
         // The cull margin is a fact about the particles, not about the draw: it covers the largest
         // tuned size any spawn path here could produce, and the renderer only applies it.
         renderer.Attach(this, _particles.Length,
-            Mathf.Max(4f, state.SizeMax * state.GrowthFactor * _priorityFactor
+            Mathf.Max(4f, state.SizeMax * state.GrowthFactor * _sizeFactor
                 * Mathf.Max(_burstSizeScale, Mathf.Max(_trailSizeScale, _sustainSizeScale))));
         Visible = false;
     }
@@ -950,7 +960,7 @@ public sealed partial class Puffer : Node3D
                 offset += right * (right.Dot(offset) * widen);
             var pos = origin + offset;
             var vel = baseVel + new Vector3(Rand(min.X, max.X), Rand(min.Y, max.Y), Rand(min.Z, max.Z));
-            float size = Rand(_state.SizeMin, _state.SizeMax) * sizeScale * _priorityFactor;
+            float size = Rand(_state.SizeMin, _state.SizeMax) * sizeScale * _sizeFactor;
             float life = Rand(_state.LifetimeMin, _state.LifetimeMax);
             // Gated on HasStartAgeRange so the ~2,900 puffers without the key draw nothing extra and
             // stay bit-identical. ageOffset is computed, not drawn, so it costs no extra _rng call.
@@ -1016,7 +1026,7 @@ public sealed partial class Puffer : Node3D
             // ±0.5·d, not ±d, see SpawnSustained's comment.
             var pos = new Vector3(Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d));
             var vel = baseVel + new Vector3(Rand(min.X, max.X), Rand(min.Y, max.Y), Rand(min.Z, max.Z));
-            float size = Rand(_state.SizeMin, _state.SizeMax) * _burstSizeScale * _priorityFactor;
+            float size = Rand(_state.SizeMin, _state.SizeMax) * _burstSizeScale * _sizeFactor;
             float life = Rand(_state.LifetimeMin, _state.LifetimeMax);
             // START_AGE_RANGE: see SpawnSustained's comment, gated draw, right after Life.
             float age = _state.HasStartAgeRange ? Rand(_state.StartAgeMin, _state.StartAgeMax) : 0f;

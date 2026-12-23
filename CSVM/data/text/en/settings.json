@@ -50,7 +50,7 @@
   "crosshair_pick_range": "Nearest",
   "crosshair_pick_angle": "Centred",
   "crosshair_pick_detail": "Which target the nearest-to-crosshairs key picks inside its cone: the closest one, or the one nearest the nose.",
-  "reduce_flashing_detail": "Turn off the lights that flash with gunfire: the muzzles, the rounds in flight and the gun hits.",
+  "reduce_flashing_detail": "Turn off the lights that flash with gunfire: the muzzles, the rounds in flight and the gun hits. Storms flash less often, one bolt at a time.",
   "render_scale_detail": "Render the world below native to spare the GPU, or above it for cleaner edges. Applies at once.",
   "shadow_distance_detail": "How far the sun casts shadows, so a far zeppelin shades the ground. Farther costs frame rate. Applies at once.",
   "sun_shadow_original": "Enhanced Graphics only. The original world casts no sun shadows.",

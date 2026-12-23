@@ -891,7 +891,7 @@ public sealed class TurretController
                 continue;
             }
             float d = here.DistanceTo(c.Position);
-            if (d > Def.DetectionRange)
+            if (d > WeatherSight.Range(Def.DetectionRange, here.Y, c.Position.Y))
             {
                 continue;
             }
@@ -940,7 +940,7 @@ public sealed class TurretController
         foreach (var c in candidates)
         {
             float d = here.DistanceTo(c.Position);
-            if (!Admits(c) || d > Def.DetectionRange)
+            if (!Admits(c) || d > WeatherSight.Range(Def.DetectionRange, here.Y, c.Position.Y))
             {
                 continue;
             }

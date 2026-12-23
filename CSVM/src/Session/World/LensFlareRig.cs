@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Display;
+using CSVM.Effects;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Spec;
@@ -73,7 +74,10 @@ public sealed class LensFlareRig
 
     /// <summary>The share of the decoded flare and wash this rig draws. One but over a biome's low sun
     /// (<c>SkyStage.GlareOf</c>).</summary>
-    public float Glare { get; init; } = 1f;
+    public float Glare { get; set; } = 1f;
+
+    /// <summary>The mission's weather, whose kind's deck hides the sun from an eye under it. Null draws the flare whatever the kind.</summary>
+    public WeatherState? Weather { get; init; }
 
     /// <summary>Reads the chapter's <c>LensFlareTexture</c> slot registrations out of the boot
     /// scripts, returning the texture name per slot in slot order. Empty when the chapter
@@ -204,7 +208,7 @@ public sealed class LensFlareRig
 
             bool behind = cam.IsPositionBehind(sunGlobal);
             var screen = cam.UnprojectPosition(sunGlobal);
-            bool onScreen = !behind && viewport.GetVisibleRect().HasPoint(screen);
+            bool onScreen = !behind && viewport.GetVisibleRect().HasPoint(screen) && !UnderDeck(Weather, cam.GlobalPosition.Y);
 
             // Line of sight for the sprites only: one ray to the sun's centre against the world's
             // own colliders.
@@ -272,6 +276,11 @@ public sealed class LensFlareRig
 
         _instances.Clear();
     }
+
+    /// <summary>Whether <paramref name="weather"/>'s kind lays a deck between the sun and an eye at <paramref name="eyeY"/>.
+    /// A deck with no layer to climb out of covers every height.</summary>
+    internal static bool UnderDeck(WeatherState? weather, float eyeY) =>
+        weather is { Overlaid.Deck: > 0f } && (weather.DeckClimb is not var (_, top) || eyeY < top);
 
     // Instant attack, timed release, the measured shape: the rig "pops in complete" when
     // the sun core enters frame and fades over ~0.1–0.15 s as it leaves.

@@ -262,3 +262,20 @@ Rendered by `CSVM/src/Effects/Precipitation.cs` as one camera-following MultiMes
 field the plane flies through (SNOW = billboarded flakes, RAIN = fall-aligned streak quads);
 the data→look scale factors (fall m/s, particle count, box size, streak length) are marked
 `TUNE` there.
+
+A weather kind with a `rain` amount (`CSVM/data/weather_kinds.json`) laid over a sky that authors
+no block synthesises this RAIN block with the values above, `PARTICLES` = 100 × the amount (so an
+amount of 1 is the original's field). Its streaks take the view's fog colour times the record's
+`rain_light` in place of the unlit `COLOR`; 0.5 is C2B's own contrast, `COLOR` 128 against its 0.69 fog in linear light. Under a night sky
+the factor is `NightRainLight` (2.2), so the streaks stand a little lighter than the near-black fog. On a biome it fades out through the `CLOUD_LAYER` band
+instead of `CLOUD_COVER`, which a biome sky does not author; without that band the field would fall
+at every altitude.
+
+A weather kind with a `grit` amount (a sandstorm) lays a second block of the remake's own, `TYPE`
+grit: `PARTICLES` = 100 × the amount, `WIND_DIR` 0, `WIND_VEL` 5 × the record's `wind` and `GRAVITY`
+0.3, so the streaks drift near level, and `ALPHA_GRADIENT` `[0.6, 0]`. Each grain takes the view's
+fog colour, the biome's dust colour, at its own shade. The field fades out through the dust layer,
+the zone's `FOG_ALTITUDE` band times the record's `fog_altitude`, and draws nothing above its top.
+The same band is the dust itself: full below the band's low height, thinning to nothing at its high
+one, with 95 % of the light gone over the record's `dust_sight` metres of full dust
+(`csky_dust` in `CSVM/shaders/csky_atmosphere.gdshaderinc`).

@@ -727,6 +727,9 @@ ordnance gate. `AcquiringShooter` is the shooter's view the host answers once pe
 leaves the pick on `AiGunner.Target`, or drops it for a `Disengaged` gunner, and `RankedSources`/`ScannedStructureCount` expose the last
 sweep. It counts who holds what off the live roster on every tick and sweep, never in a counter, and tries the assigned target first; `IsFull` answers the limit for a rule that orders targets itself. `ReadyGasbagPylon` names the pylon that gate passes. `FlightController` owns one as `Acquisition`. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
+## src/Flight/Ai/WeatherSight.cs
+The launch's weather cut to every AI notice range, a static set once per session by `GameSession` (`CareerDirector.WeatherSightOf` and the sky's `WeatherState.WeatherCeiling`) and cleared at its end. `Range` gives a range its share when the watcher or the target is below the ceiling and the whole range when both are above, two comparisons per check. Its readers are the jet scorer's gate in `AiTargetRanking.Score`, the assigned-target and withdrawal gates of `GunnerAcquisition`, `TurretController`'s detection gate, `ZvzBotObjective`'s pursuer gate and a career leashed plane's default engage test (`Opposition.StepLeashes`; an authored engage range is cut by neither night nor weather). A surface hull's guns keep their radius, as they do at night. Pinned by `WeatherSightTests` and the `career-weather-sight` suite.
+
 ## src/Flight/Ai/ZvzBotObjective.cs
 A Zeppelin vs Zeppelin bot's target, a remake-only rule decided each step and engine-free: an enemy
 shooting at the bot's own hull, then an enemy on its tail inside its attack radius
@@ -1516,7 +1519,7 @@ Loads `cuepuffer1..3` from the chapter's `speed_cue.zrd` and drives exactly one 
 `Puffer.Emit` at the aircraft pose. Camera altitude selects the authored 30/15/8/15 m density bands;
 within 50 m AGL none emits, while the script's empty branch above 1500 m keeps the current
 selection. `LateralSpreadFor` is the one aspect-dependent term in the effect, a remake rule widening
-the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. One
+the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. At a biome's night, over a day chapter's data, each wisp takes `NightAlpha` of its authored opacity, C1B's share of C3's. `Puffer.SpeedCueSizeScale` draws every cue at 0.7 of its authored size. One
 instance is built per player, its renderers stamped onto that rig's visual layer, and it shares the
 session `EffectAmbience`, so the fade and the wind apply. `Reset` hard-clears all three on crash or
 respawn, and `Dispose` removes every puffer node when roster assembly is rolled back.

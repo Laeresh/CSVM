@@ -125,8 +125,11 @@ public static class UniqueContracts
     /// <summary>The scenario <paramref name="contract"/> was offered for, null for none or when the library no longer holds that
     /// file unchanged (its hash). A scenario edited or removed after its offer never flies under the offer's pay.</summary>
     public static Scenario? ScenarioOf(Contract contract) =>
-        (contract ?? throw new ArgumentNullException(nameof(contract))).Scenario is { } id && ScenarioLibrary.Current.Find(id) is { } held
-        && held.Hash == contract.ScenarioHash ? held.Scenario : null;
+        ScenarioOf((contract ?? throw new ArgumentNullException(nameof(contract))).Scenario, contract.ScenarioHash);
+
+    /// <summary>The library's scenario <paramref name="id"/> while its file still has <paramref name="hash"/>, else null.</summary>
+    public static Scenario? ScenarioOf(string? id, string? hash) =>
+        id != null && ScenarioLibrary.Current.Find(id) is { } held && held.Hash == hash ? held.Scenario : null;
 
     /// <summary>A unique contract's name as the board heads it: its preset's or scenario's, else the scenario's id, null for none.</summary>
     public static string? NameOf(Contract contract) =>

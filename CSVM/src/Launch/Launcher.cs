@@ -655,6 +655,9 @@ public partial class Launcher : Node3D
             RenderingServer.GlobalShaderParameterType.Sampler2D, CSVM.Session.World.BiomeSky.NoMistGround);
         RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundRectParam,
             RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
+        // A chapter's dome under a weather kind's deck (SkyStage.BuildDomes); the default greys and dims nothing.
+        RenderingServer.GlobalShaderParameterAdd(SkyStage.DeckSkyParam,
+            RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 1f, 1e8f, 1e9f));
         // The fullbright world's per-mission brightness from the weather's SUNLIGHT:
         // 1.0 = fullbright (no darkening) for static views / missions without weather; --fly
         // overrides it from WeatherState.WorldLight below.
@@ -2507,7 +2510,7 @@ public partial class Launcher : Node3D
             wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats, sortie.Spares) : wing;
             _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
             _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
-                .WithCareerRace(secondChances, wing.Sky);
+                .WithCareerRace(secondChances, wing.Sky, wing.Weather);
             _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
             _net.TellCareer(_spec);
             StepSortieSeed();

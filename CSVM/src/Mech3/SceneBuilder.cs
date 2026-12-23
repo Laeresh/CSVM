@@ -293,6 +293,28 @@ public sealed class SceneBuilder
     /// defaulting to <c>cull_back</c> where this world is <c>cull_front</c>.</summary>
     internal const string TintLine = "    ALBEDO = mix(ALBEDO, csky_tint.rgb, csky_tint.a);";
 
+    /// <summary>A painted dome's texel under a weather kind's deck, greyed and dimmed in the framebuffer's own space
+    /// as the fog colour is (<c>WeatherState.Overlay.CloudedSky</c>). The eye climbing out through the deck gets the
+    /// texel back. ⚠ Only a <see cref="SurfaceTint.SkyDecked"/> text takes it, so every other dome keeps its text.</summary>
+    internal const string DeckSkyLines = """
+            vec3 deck_sky = csky_linear_to_srgb(ALBEDO);
+            deck_sky = mix(deck_sky, vec3(dot(deck_sky, vec3(0.2126, 0.7152, 0.0722))), csky_deck_sky.x) * csky_deck_sky.y;
+            ALBEDO = mix(csky_srgb_to_linear(deck_sky), ALBEDO, smoothstep(csky_deck_sky.z, csky_deck_sky.w, CAMERA_POSITION_WORLD.y));
+        """;
+
+    /// <summary>TUNE: a lightning flash's lift of the fog colour, which <c>WeatherRig.TickSkyLight</c> and <see cref="DeckFlashLines"/>
+    /// both read. The share of the flash's colour the fog takes, linear, at full strength beside the eye.</summary>
+    internal const float FlashFogGain = 0.3f;
+
+    /// <summary>The linear luminance a night fog stays under through a flash, below the shaders' night cut (<c>csky_night_fog</c>).</summary>
+    internal const float NightFlashFogCeiling = 0.045f;
+
+    /// <summary>A flash this far along the ground, metres, lights the eye's surroundings half as much.</summary>
+    internal const float FlashHalfM = 4000f;
+
+    /// <summary>The share of the lift the clear air over a deck loses.</summary>
+    internal const float FlashOverDeckLoss = 0.8f;
+
     /// <summary><see cref="TintLine"/>'s twin under <see cref="DebugClutterFlag"/>: the same last
     /// write to ALBEDO, from the raw vertex colour <see cref="EmitTriangle"/> painted the flag into.
     /// Emitted ONLY into the fullbright world shader of a builder that asked for the debug view, so
@@ -400,6 +422,19 @@ public sealed class SceneBuilder
     /// <summary>The global the interior adds on its albedo, the linear grey fill that raises its zone's
     /// light to the floor (<c>WeatherRig.InteriorLift</c>). Zero leaves it as lit.</summary>
     internal const string InteriorLiftParam = "csky_interior_lift";
+
+    /// <summary>A lightning flash on a <see cref="SurfaceTint.SkyDecked"/> dome: the lift <c>WeatherRig.TickSkyLight</c>
+    /// puts on the fog colour, with its night ceiling and its fifth over the deck. The dome's fog-coloured band so stays
+    /// level with the fog. It follows the sky tint, as the fog's own lift does.</summary>
+    internal static readonly string DeckFlashLines = FormattableString.Invariant($$"""
+            if (csky_flash.w > 0.0) {
+                float deck_lum = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
+                float deck_gain = csky_night_fog(ALBEDO) ? min({{FlashFogGain:0.0###}}, max({{NightFlashFogCeiling:0.0###}} - deck_lum, 0.0) / dot(CSKY_FLASH_RGB, vec3(0.2126, 0.7152, 0.0722))) : {{FlashFogGain:0.0###}};
+                float deck_reach = distance(csky_flash.xz, CAMERA_POSITION_WORLD.xz) / {{FlashHalfM:0.0###}};
+                float deck_clear = smoothstep(csky_deck_sky.z, csky_deck_sky.w, CAMERA_POSITION_WORLD.y);
+                ALBEDO += CSKY_FLASH_RGB * (csky_flash.w * deck_gain * (1.0 - {{FlashOverDeckLoss:0.0###}} * deck_clear) / (1.0 + deck_reach * deck_reach));
+            }
+        """);
 
     /// <summary>Multiplies every depth bias this builder emits. Each is a fraction of VIEW
     /// DISTANCE, so a subtree mounted at a scale other than 1 has all of them compressed by that
@@ -778,8 +813,9 @@ void fragment() {
     }
 
     /// <summary>Which lighting-tune tint a built surface takes under Enhanced (<see cref="Tint"/>). The
-    /// dome takes <c>csky_tune_sky_tint</c> and the deck <c>csky_tune_cloud_tint</c>.</summary>
-    public enum SurfaceTint { None, Sky, Cloud }
+    /// dome takes <c>csky_tune_sky_tint</c> and the deck <c>csky_tune_cloud_tint</c>. A dome under a weather
+    /// kind's deck is <see cref="SkyDecked"/>, which also takes <see cref="DeckSkyLines"/> in both graphics modes.</summary>
+    public enum SurfaceTint { None, Sky, Cloud, SkyDecked }
 
     // The rendering-side spelling of ClassifyBillboard's two cylindrical cases: the mesh
     // spins about one fixed world axis to face the camera on the other two, so a tree card or
@@ -3329,9 +3365,14 @@ void fragment() {{");
         sb.AppendLine("    ALBEDO = col.rgb;");
         if (normalArm)
             sb.AppendLine(GroundNormalLines);
+        // Under the tint, as the fog colour is greyed under its own: the two orders differ on a coloured tint.
+        if (tint == SurfaceTint.SkyDecked)
+            sb.AppendLine(DeckSkyLines);
         // The lighting tune's sky or cloud tint, before the fog, so a distant tinted surface still fades to the fog colour.
         if (tint != SurfaceTint.None && GraphicsMode.Enhanced)
-            sb.AppendLine(tint == SurfaceTint.Sky ? "    ALBEDO *= csky_tune_sky_tint;" : "    ALBEDO *= csky_tune_cloud_tint;");
+            sb.AppendLine(tint == SurfaceTint.Cloud ? "    ALBEDO *= csky_tune_cloud_tint;" : "    ALBEDO *= csky_tune_sky_tint;");
+        if (tint == SurfaceTint.SkyDecked)
+            sb.AppendLine(DeckFlashLines);
         // The footprint is taken in the gate's uniform flow, never under the swash's own branches. A ramp
         // still draws past the coastline, so its film fades out there (CoastSwashCarry) instead of stopping.
         if (swash)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -428,7 +429,7 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"time\": \"day\"", "\"time\": \"dusk\"", StringComparison.Ordinal)));
 
         BiomeProfile.SkyState S(string name, BiomeProfile.SkyTime time) => new() { Name = name, Time = time };
-        var sky = new BiomeProfile.SkyTune { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day), S("haze", BiomeProfile.SkyTime.Dawn) } };
+        var sky = new BiomeProfile.SkyTune { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day), S("haze", BiomeProfile.SkyTime.Dawn) }, Weather = new Dictionary<string, int>(), DustColour = null };
         Assert.Equal(("noon", "mist", null), (sky.Default(BiomeProfile.SkyTime.Day)?.Name, sky.Default(BiomeProfile.SkyTime.Dawn)?.Name, sky.Default(BiomeProfile.SkyTime.Night)?.Name));
         var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
         Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));

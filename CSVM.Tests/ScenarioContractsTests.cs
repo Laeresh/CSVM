@@ -302,7 +302,7 @@ public class ScenarioContractsTests
     }
 
     [Fact]
-    public void ABoardScenariosTime_IsNamedAndFlown_BySoloAndGuest_AndPaysNoNightShare()
+    public void ABoardScenariosTimeAndWeather_AreNamedAndFlown_BySoloAndGuest_AndOnlyTheWeatherPays()
     {
         var was = ScenarioLibrary.Current;
         try
@@ -329,6 +329,25 @@ public class ScenarioContractsTests
             var guest = CareerCoop.GuestSpec(cli, CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(CareerSorties.ChapterOf(offer), null, sortie)))!, 1)!;
             Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Night, solo.World.SkyTime);
             Assert.Equal((BiomeProfile.SkyTime?)BiomeProfile.SkyTime.Night, guest.World.SkyTime);
+
+            // The same file with a weather: solo and guest fly it, the guest reading its own copy of the file, and cut sight alike.
+            Folder(root, "night", night.Replace("\"time\": \"night\"", "\"time\": \"night\", \"weather\": \"storm\"", StringComparison.Ordinal));
+            Open(root);
+            board = new ContractBoard(CareerPorts.Of("bluefield")!);
+            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            offer = board.Offers.Single(c => c.Unique);
+            sortie = CareerSorties.SortieOf(offer, 1) with { Seats = sortie.Seats };
+            solo = SessionSpec.FromCareer(cli, CareerSorties.ChapterOf(offer), sortie, new[] { "player_bhawk" });
+            guest = CareerCoop.GuestSpec(cli, CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(CareerSorties.ChapterOf(offer), null, sortie)))!, 1)!;
+            Assert.Equal(BiomeProfile.WeatherKind.Storm, solo.World.Weather);
+            Assert.Equal(BiomeProfile.WeatherKind.Storm, guest.World.Weather);
+            Assert.Equal(Tunes.MinSight, CareerDirector.SightOf(solo) * CareerDirector.WeatherSightOf(solo), 1e-6f);
+            Assert.Equal(CareerDirector.WeatherSightOf(solo), CareerDirector.WeatherSightOf(guest));
+            // The board names the file's storm and pays its share; the night beside it still pays nothing.
+            m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
+            Assert.Equal(BiomeProfile.WeatherKind.Storm, m.Overlay);
+            Assert.False(m.RolledNight);
+            Assert.Equal(offer.Fee + (int)Math.Round(offer.Fee * Tunes.StormFeeShare, MidpointRounding.AwayFromZero), m.Fee(offer.Fee, Tunes));
 
             // The same file with no time flies by day.
             Folder(root, "night", night.Replace(", \"time\": \"night\"", string.Empty, StringComparison.Ordinal));

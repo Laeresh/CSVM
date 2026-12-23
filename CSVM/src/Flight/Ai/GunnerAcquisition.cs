@@ -189,6 +189,8 @@ public sealed class GunnerAcquisition
         return null;
     }
 
+    private static float Sq(float x) => x * x;
+
     private bool ReadsFull(object target)
     {
         if (_shooter().Pools is not { } pools)
@@ -218,9 +220,10 @@ public sealed class GunnerAcquisition
         shooter.Pools?.CollectVehicleList(_rescoreScan);
         FileOthersTargets(_rescoreScan);
         // The assigned target is re-scored every tick in the original (FUN_0041fe10's primary arm),
-        // so it stays only inside the attack volume. This is the range the promotion does not read.
+        // so it stays only inside the attack volume. The weather cuts that as it does the sweep's.
+        // This is the range the promotion does not read.
         if (assigned)
-            return !HasNoPlace(gunner.Target!) && shooter.Position.DistanceSquaredTo(pos) <= attack * attack;
+            return !HasNoPlace(gunner.Target!) && shooter.Position.DistanceSquaredTo(pos) <= Sq(WeatherSight.Range(attack, shooter.Position.Y, pos.Y));
         if (FindAssigned(gunner, shooter, _rescoreScan) != null
             || (GameClock.Current?.Time ?? 0.0) >= gunner.TargetHoldUntil)
             return false;
@@ -295,7 +298,7 @@ public sealed class GunnerAcquisition
         if (wanted != _assignedName)
             ResolveAssigned(wanted, scan);
         bool role = wanted.Equals(AiTargetRanking.PlayerRole, StringComparison.OrdinalIgnoreCase);
-        float reachSq = shooter.AttackRange * shooter.AttackRange;
+        float nearestSq = float.MaxValue;
         object? found = null;
         foreach (var c in scan.Vehicles)
         {
@@ -303,9 +306,9 @@ public sealed class GunnerAcquisition
                 || !(role ? c.Source is FlightController { IsHumanPiloted: true } : ReferenceEquals(c.Source, _assigned)))
                 continue;
             float d = shooter.Position.DistanceSquaredTo(c.Position);
-            if (d <= reachSq && !HasNoPlace(c.Source))
+            if (d <= MathF.Min(nearestSq, Sq(WeatherSight.Range(shooter.AttackRange, shooter.Position.Y, c.Position.Y))) && !HasNoPlace(c.Source))
             {
-                reachSq = d;
+                nearestSq = d;
                 found = c.Source;
             }
         }
@@ -325,7 +328,7 @@ public sealed class GunnerAcquisition
             if (!c.Live || c.Source is not FlightController fc || ReferenceEquals(fc, _self))
                 continue;
             if (!AimAssist.Hostile(shooter.Team, c.Team)
-                || ownPos.DistanceSquaredTo(c.Position) > attack * attack
+                || ownPos.DistanceSquaredTo(c.Position) > Sq(WeatherSight.Range(attack, ownPos.Y, c.Position.Y))
                 || HasNoPlace(fc))
                 continue;
             float bias = AiTargetRanking.ObjectiveBiasFor(

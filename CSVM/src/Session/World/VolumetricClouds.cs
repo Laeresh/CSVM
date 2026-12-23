@@ -27,6 +27,19 @@ internal sealed partial class VolumetricClouds : Node3D
     // A deck mission's preset over its look: the deck's cover and the share of it torn open. A deck
     // reads as a near-solid overcast with a few tall heads over it, and the sun falls through its rifts.
     private const string DeckLook = ";deck_cover=0.92;deck_gaps=0.35";
+    // A weather kind's deck over its look: closed, with no rift.
+    private const string KindDeckLook = ";deck_cover=1;deck_gaps=0";
+    // TUNE: the share of its ambient light shadowed cloud keeps for an eye in a storm kind's layer (the shader's amb_murk).
+    // The eye stands in that shadow itself. The look's occlusion leaves a tenth, which draws that eye a black frame by day.
+    private const string StormMurk = "0.8";
+    // TUNE: a storm kind's deck over the storm preset. A dark underside whose thick parts stand darker, under broader,
+    // softer heads the sun lights harder. A mission's own rain keeps the preset as it is.
+    private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1;amb_murk=" + StormMurk;
+    // TUNE: a storm kind's deck at night, over KindStormLook. The night's world light dims that dark underside a second time, to
+    // black. This lifts it to the brightness Original's painted storm sky has, and a weaker moon keeps the tops at a heavy overcast's.
+    private const string KindStormNightLook = ";amb_gain=3.2;amb_floor=0.65;sun_gain=0.6";
+    // TUNE: the share of its DeckAmbientTaken that deck takes from the ground at night, with GI and without (csky_cloud_ao).
+    private const float StormNightDeckShare = 0.15f;
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -209,12 +222,25 @@ internal sealed partial class VolumetricClouds : Node3D
     // The zone tune's god rays scale it.
     private float ShaftGain => (_weather.Mission?.Precip != null ? RainShaftGain : HazeShaftGain) * _weather.GodRays;
 
-    private float CoverBias => _hasDeck ? -0.3f : 0.15f;
+    private float CoverBias => HasDeck ? -0.3f : 0.15f;
 
-    private bool Storm => _weather.Mission?.Precip != null;
+    // The look the flown weather picks: a kind laid over the sky, else the mission's own deck and precipitation.
+    private WeatherState.CloudLook Picked =>
+        _weather.Mission?.CloudLookOver(_hasDeck) ?? (_hasDeck ? WeatherState.CloudLook.Deck : WeatherState.CloudLook.Scattered);
+
+    private bool Storm => Picked == WeatherState.CloudLook.Storm;
+
+    // A storm kind's deck under a night sky. A mission's own rain at night keeps its look.
+    private bool StormNight => Storm && KindDeck != null && _weather.NightSkyApplied;
+
+    // The flown weather kind's own deck, null where it lays none.
+    private WeatherState.Overlay? KindDeck => _weather.Mission?.Overlaid is { Deck: > 0f } overlay ? overlay : null;
+
+    // Whether an overcast deck stands under the heads: the mission's own, or the flown weather kind's.
+    private bool HasDeck => _hasDeck || KindDeck != null;
 
     // The heads' gain under the look: a deck chapter's stand fuller over the overcast.
-    private float BaseHeadsGain => _hasDeck ? 1.15f : 1f;
+    private float BaseHeadsGain => HasDeck ? 1.15f : 1f;
 
     /// <summary>The clouds over <paramref name="worldRoot"/>'s world. They hide the deck through
     /// <paramref name="weather"/>, the cloud <paramref name="field"/> and the sprites <paramref name="scene"/>
@@ -225,10 +251,12 @@ internal sealed partial class VolumetricClouds : Node3D
         SceneBuilder? scene, IReadOnlyList<FogVolumeBox> volumes, bool hasDeck, ZeppelinRuntime? zeppelins) =>
         new(worldRoot, weather, field, scene, volumes, hasDeck, zeppelins);
 
-    /// <summary>The layer's altitudes: the weather's own layer where it names one. Else the mission's cloud band
-    /// where it authors one, else the fvol volumes' vertical union, else none.</summary>
+    /// <summary>The layer's altitudes: none under a cloudless weather kind, else the weather's own layer where it names one.
+    /// Else the mission's cloud band where it authors one, else the fvol volumes' vertical union, else none.</summary>
     public static (float? Bottom, float? Top) LayerOf(WeatherState? mission, IReadOnlyList<FogVolumeBox> volumes)
     {
+        if (mission is { Cloudless: true })
+            return (null, null);
         if (mission?.CloudLayer is { } own)
             return (own.Bottom, own.Top);
         if (mission is { HasCloudBand: true })
@@ -323,6 +351,66 @@ internal sealed partial class VolumetricClouds : Node3D
         }
         PublishGround(enhanced);
         SetProcess(enhanced);
+    }
+
+    /// <summary>The placed cloud sprites under <paramref name="root"/>, each with its world bounds: the meshes drawn
+    /// with one of <paramref name="scene"/>'s placed cloud materials. None with no scene.</summary>
+    internal static List<(MeshInstance3D Node, Aabb World)> PlacedClouds(Node root, SceneBuilder? scene)
+    {
+        var placed = new List<(MeshInstance3D Node, Aabb World)>();
+        if (scene is not { } builder)
+            return placed;
+        Walk(root);
+        return placed;
+
+        void Walk(Node node)
+        {
+            if (node is MeshInstance3D { Mesh: { } mesh } instance)
+            {
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    if ((instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is { } material && builder.IsPlacedCloudMaterial(material))
+                    {
+                        placed.Add((instance, instance.GlobalTransform * instance.GetAabb()));
+                        break;
+                    }
+                }
+            }
+            foreach (var child in node.GetChildren())
+                Walk(child);
+        }
+    }
+
+    /// <summary><see cref="LayerOf"/>'s <paramref name="layer"/> against the <paramref name="placed"/> cloud sprites. A
+    /// band standing far over them is not where the map's clouds are, so the layer is fitted to them. With none placed
+    /// there is no layer. Fitted is null where the layer stands as given: under a deck, a named layer or a cloudless kind.</summary>
+    internal static (float? Bottom, float? Top, bool? Fitted) FittedLayer((float? Bottom, float? Top) layer, WeatherState? mission,
+        bool hasDeck, IReadOnlyList<(MeshInstance3D Node, Aabb World)> placed)
+    {
+        if (hasDeck || mission?.CloudLayer != null || mission is { Cloudless: true })
+            return (layer.Bottom, layer.Top, null);
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var (_, world) in placed)
+        {
+            lo = Mathf.Min(lo, world.Position.Y);
+            hi = Mathf.Max(hi, world.End.Y);
+        }
+        if (layer.Bottom is { } b && b < hi + SpriteBandMarginM)
+            return (layer.Bottom, layer.Top, null);
+        return placed.Count == 0 ? (null, null, false) : (lo, Thickened(lo, hi), true);
+    }
+
+    /// <summary>A float uniform as the storm kind's look leaves it by day or at night: the last value its text sets, else the shader's default.</summary>
+    internal static float StormKindValue(string name, bool night = false)
+    {
+        float value = UniformDefaults[name];
+        foreach (string pair in (StormPreset + KindDeckLook + KindStormLook + (night ? KindStormNightLook : string.Empty)).Split(';'))
+        {
+            if (pair.StartsWith(name + "=", StringComparison.Ordinal))
+                value = float.Parse(pair[(name.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return value;
     }
 
     private static string Pair(string name, float value) =>
@@ -456,6 +544,10 @@ internal sealed partial class VolumetricClouds : Node3D
             vec4 m = vec4(pc_colour(trace.xy, eye), trace.z);
             if (point_lights > 0 && csky_light_count > 0 && span.y >= 0.0) {
                 m.rgb += pc_point_glow(eye, dir, span.x, min(span.y, scene));
+            }
+            // A lightning flash, here per pixel for the point lights' reason.
+            if (csky_flash.w > 0.0 && span.y >= 0.0) {
+                m.rgb += csky_pc_flash_glow(eye, dir, span, trace.xyz);
             }
             float t0 = 0.0;
             if (span.y >= 0.0) {
@@ -776,6 +868,9 @@ internal sealed partial class VolumetricClouds : Node3D
         uniform float deck_erode = 0.0;
         uniform float amb_occ = 0.0;
         uniform float amb_od_k = 0.25;
+        // The occlusion's floor for an eye inside the layer, by the share of the sun the cloud hides from that eye.
+        // At 0 the occlusion is amb_occ's alone.
+        uniform float amb_murk = 0.0;
         uniform float dither_k = 1.0;
         // The dither's golden-ratio step, one per drawn frame (FollowCamera). TIME at 60 Hz
         // would hold it over several frames above 60 fps, which TAA reads as a pulse.
@@ -1085,6 +1180,13 @@ internal sealed partial class VolumetricClouds : Node3D
             vec2 w = vec2(0.0);
             float trans = 1.0;
             float cos_theta = dot(dir, csky_sun_dir);
+            // An eye in the layer under the cloud's shadow sees shadowed cloud alone. Light scattered many times lights
+            // that cloud, which the depth toward the sun does not hold. The floor fades in over the layer's first metres.
+            float murk = 0.0;
+            if (amb_murk > 0.0 && t0 <= 0.0) {
+                float shade = 1.0 - exp(-(pc_sun_od_pw(eye, bottom, top) + pc_deck_od(eye, bottom)) * amb_od_k);
+                murk = amb_murk * shade * clamp((eye.y - bottom) / light_step_m, 0.0, 1.0);
+            }
             if (od_step > 0.0) {
                 float prev_dt = max(cloud_min_m, hit * pix_k);
                 // Every ray takes a sample at `entry`, a share of a step inside the eroded surface, so
@@ -1141,7 +1243,7 @@ internal sealed partial class VolumetricClouds : Node3D
                         if (!lit || l_acc >= light_every_a) {
                             l_acc = 0.0;
                             float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
-                            l_ao = mix(1.0, exp(-od * amb_od_k), amb_occ);
+                            l_ao = max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                             l_sun = pc_sun_ms(od, cos_theta);
                             lit = true;
                         }
@@ -1182,7 +1284,7 @@ internal sealed partial class VolumetricClouds : Node3D
                     float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
                     float h = clamp((p.y - bottom) / max(top - bottom, 1.0), 0.0, 1.0);
                     float powder = mix(1.0, 1.0 - exp(-d * density_gain * 60.0), powder_k);
-                    float amb = mix(amb_floor, 1.0, h) * mix(1.0, exp(-od * amb_od_k), amb_occ);
+                    float amb = mix(amb_floor, 1.0, h) * max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                     w += trans * a * vec2(amb, pc_sun_ms(od, cos_theta) * powder);
                     trans *= 1.0 - a;
                 }
@@ -1254,8 +1356,12 @@ internal sealed partial class VolumetricClouds : Node3D
         _lookValues.Clear();
         material.SetShaderParameter("shape_tex", CloudNoise.Shape);
         material.SetShaderParameter("detail_tex", CloudNoise.Detail);
-        string preset = (Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset) + (_hasDeck ? DeckLook : string.Empty);
+        var kind = KindDeck;
+        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook + (Storm ? KindStormLook + (StormNight ? KindStormNightLook : string.Empty) : string.Empty) : _hasDeck ? DeckLook : string.Empty);
         ApplySet(preset, material);
+        // A kind's record scales the preset's deck density.
+        if (kind != null)
+            ApplySet(Pair("deck_k", Look("deck_k") * kind.Deck), material);
         _presetValues.Clear();
         foreach (var kv in _lookValues)
             _presetValues[kv.Key] = kv.Value;
@@ -1264,14 +1370,14 @@ internal sealed partial class VolumetricClouds : Node3D
         RenderingServer.GlobalShaderParameterSet(CloudShadow.ShapeTexParam, CloudNoise.Shape);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.WarpLatticeParam, CloudNoise.WarpLattice);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TopsLatticeParam, CloudNoise.TopsLattice);
-        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : _hasDeck ? "deck" : "clear")}, saved [{saved}]");
+        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : HasDeck ? "deck" : "clear")}, saved [{saved}]");
         _savedValues.Clear();
         foreach (var kv in _lookValues)
             _savedValues[kv.Key] = kv.Value;
         _savedTop = _top;
         ApplySet(LabSetText, material);
         // A chapter's saved deck is its deck missions'. One with no deck authored draws none.
-        if (!_hasDeck)
+        if (!HasDeck)
             ApplySet("deck_cover=0;deck_gaps=0", material);
     }
 
@@ -1628,30 +1734,7 @@ internal sealed partial class VolumetricClouds : Node3D
     private void CollectPlacedSprites()
     {
         _placedSprites.Clear();
-        if (_scene == null)
-            return;
-        Walk(_worldRoot);
-
-        void Walk(Node node)
-        {
-            if (node is MeshInstance3D instance && instance != _built && IsPlacedCloud(instance))
-                _placedSprites.Add((instance, instance.GlobalTransform * instance.GetAabb()));
-            foreach (var child in node.GetChildren())
-                Walk(child);
-        }
-    }
-
-    private bool IsPlacedCloud(MeshInstance3D instance)
-    {
-        if (instance.Mesh is not { } mesh)
-            return false;
-        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
-        {
-            var material = instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i);
-            if (material != null && _scene!.IsPlacedCloudMaterial(material))
-                return true;
-        }
-        return false;
+        _placedSprites.AddRange(PlacedClouds(_worldRoot, _scene));
     }
 
     private void HideOriginals()
@@ -1745,7 +1828,7 @@ internal sealed partial class VolumetricClouds : Node3D
             return;
         }
         // The layer the effects drawn after the slab march their transmittance through (csky_pc_veil_at).
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, _hasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, HasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
         // The fog splits at the layer: the held lower zone below it, the upper zone's range above it.
         if (_weather.Mission is { } mission && !_fitted)
         {
@@ -1759,7 +1842,7 @@ internal sealed partial class VolumetricClouds : Node3D
         var sun = _weather.SunDirection;
         var tune = Tune;
         float deckY = bottom + DeckDepthM * 0.4f;
-        PublishedGround = new Vector4(deckY, _hasDeck ? tune.DeckSunTaken : 0f, _hasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
+        PublishedGround = new Vector4(deckY, HasDeck ? tune.DeckSunTaken : 0f, HasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundParam, PublishedGround);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundSunParam,
             new Vector4(sun.X, sun.Y, sun.Z, bottom + (top - bottom) * 0.3f));
@@ -1768,7 +1851,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // The slab's heads_gain and its density_gain default, so the ground marches its density, and the
         // ambient share the deck takes. In y, the bases' erosion (csky_pc_heads_body).
         RenderingServer.GlobalShaderParameterSet(CloudShadow.HeadsDensityParam,
-            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], _hasDeck ? tune.DeckAmbientTaken : 0f));
+            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], HasDeck ? tune.DeckAmbientTaken * (StormNight ? StormNightDeckShare : 1f) : 0f));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.PwParam,
             new Vector4(Look("shape_m"), Look("cover_max"), Look("base_rag"), Look("pw_density")));
         // The deck's shape tile and density gain (the shader's shape_m * deck_scale and deck_k), for the veil.
@@ -1781,28 +1864,15 @@ internal sealed partial class VolumetricClouds : Node3D
     // C5's fvols are ground fog banks, not a layer, so its fog field stays drawn (HideOriginals).
     private void FitLayerToSprites()
     {
-        if (_hasDeck || _weather.Mission?.CloudLayer != null)
+        string at = _bottom is { } a ? $"at {a:0} m" : "absent";
+        var (bottom, top, fitted) = FittedLayer((_bottom, _top), _weather.Mission, _hasDeck, _placedSprites);
+        if (fitted is not { } fit)
             return;
-        float lo = float.MaxValue, hi = float.MinValue;
-        foreach (var (_, world) in _placedSprites)
-        {
-            lo = Mathf.Min(lo, world.Position.Y);
-            hi = Mathf.Max(hi, world.End.Y);
-        }
-        float? band = _bottom;
-        if (band is { } b && b < hi + SpriteBandMarginM)
-            return;
-        string at = band is { } a ? $"at {a:0} m" : "absent";
-        if (_placedSprites.Count == 0)
-        {
-            _bottom = _top = null;
+        (_bottom, _top, _fitted) = (bottom, top, fit);
+        if (fit)
+            Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {bottom:0}-{top:0} m");
+        else
             Log.Info("world", $"volumetric clouds: band {at} has no placed cloud under it, no layer drawn");
-            return;
-        }
-        _bottom = lo;
-        _top = Thickened(lo, hi);
-        _fitted = true;
-        Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {lo:0}-{_top:0} m");
     }
 
     // Rewrites the cloud tune's taper and the zone tune's god rays onto the slab's material when a lab

@@ -522,13 +522,15 @@ public sealed class CareerDirector
         }
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
-        // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus.
-        var modifiers = scenario != null ? new ContractModifiers(null, false, false, Array.Empty<BonusObjective>(), Sky: scenario.Sky, Unpaid: true)
-            : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
-        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState).
+        // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus, and its own weather kind.
+        var modifiers = scenario != null ? ContractModifiers.Authored(scenario)
+            : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Shipped, tunes);
+        // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState), and the kind over it.
+        // A kind named by --weather= beats the rolled one, as --sky= beats the rolled sky, and is not the contract's.
+        modifiers = modifiers with { OverlayOverridden = modifiers.Overlay is { } overlay && overlay != spec.World.Weather };
         if (spec.World.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")}");
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")} under {BiomeProfile.NameOf(spec.World.Weather)}{(modifiers.OverlayOverridden ? ", asked by --weather=" : ", the contract's")}");
         }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
@@ -539,6 +541,7 @@ public sealed class CareerDirector
             WeatherMission = modifiers.Weather?.Mission,
             // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
             RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
+            OverlayFlown = modifiers.Overlay != null && !modifiers.OverlayOverridden,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
@@ -664,8 +667,29 @@ public sealed class CareerDirector
 
         bool night = spec.World.GeneratedSeed != null
             ? spec.World.SkyTime == BiomeProfile.SkyTime.Night
-            : (weather ?? CareerWeather.Load()).Night(spec.World.Chapter);
+            : (weather ?? CareerWeather.Shipped).Night(spec.World.Chapter);
         return night ? TunesOf(spec).NightSight : 1f;
+    }
+
+    /// <summary>The share of their ranges <paramref name="spec"/>'s AI notice a target at inside the weather it flies, wherever
+    /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.
+    /// With night's share it leaves no less than <see cref="CareerTunes.MinSight"/>.</summary>
+    internal static float WeatherSightOf(SessionSpec spec)
+    {
+        if (!spec.World.Career || spec.World.CareerRace != null)
+        {
+            return 1f;
+        }
+
+        var tunes = TunesOf(spec);
+        float share = spec.World.Weather switch
+        {
+            BiomeProfile.WeatherKind.Rain => tunes.RainSight,
+            BiomeProfile.WeatherKind.Storm => tunes.StormSight,
+            BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormSight,
+            _ => 1f,
+        };
+        return share == 1f ? 1f : MathF.Max(share, tunes.MinSight / SightOf(spec));
     }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
@@ -1460,6 +1484,7 @@ public sealed class CareerDirector
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
             NightFlown = Mission.RolledNight,
+            OverlayFlown = Mission.OverlayFlown,
             Alerts = Site.Alerts,
             Zones = Mission.Waypoints.Count,
             ZonesFlown = Site.Show?.Count ?? Math.Min(Site.Reached, Mission.Waypoints.Count),

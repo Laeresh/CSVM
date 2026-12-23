@@ -58,6 +58,24 @@ public sealed record BiomeProfile
         Night,
     }
 
+    /// <summary>A weather overlaid on a sky (data/weather_kinds.json, read by <c>WeatherState.Overlay</c>). The two defaults
+    /// change nothing: <see cref="Authored"/> is a chapter's own weather, <see cref="Light"/> a biome's own sky.</summary>
+    public enum WeatherKind
+    {
+        Authored,
+        Clear,
+        Light,
+        Medium,
+        Heavy,
+        Rain,
+        Storm,
+        Sandstorm,
+    }
+
+    /// <summary>The kinds a chapter offers outside the campaign, its default first. No chapter has a sandstorm.</summary>
+    public static IReadOnlyList<WeatherKind> ChapterKinds { get; } =
+        new[] { WeatherKind.Authored, WeatherKind.Clear, WeatherKind.Medium, WeatherKind.Heavy, WeatherKind.Rain, WeatherKind.Storm };
+
     /// <summary>Where the profiles sit, beside their tile sets, read through Godot so an exported build finds them in the pck.
     /// The test assembly binds the repository's folder, since <c>res://</c> needs the engine.</summary>
     public static string Folder { get; internal set; } = "res://data/generated_tiles";
@@ -185,6 +203,13 @@ public sealed record BiomeProfile
     /// <summary>The ground a coal town's spoil heaps and works draw: their own where the profile names it, else the yard's.</summary>
     internal GroundLook? Waste => Grounds.Waste ?? Grounds.Yard;
 
+    /// <summary>The kind <paramref name="name"/> names, its lower-case name in any case; null for none.</summary>
+    public static WeatherKind? KindNamed(string? name) =>
+        name is { Length: > 0 } && char.IsLetter(name[0]) && Enum.TryParse<WeatherKind>(name, ignoreCase: true, out var kind) ? kind : null;
+
+    /// <summary>The name a file and a flag spell <paramref name="kind"/> with.</summary>
+    public static string NameOf(WeatherKind kind) => kind.ToString().ToLowerInvariant();
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -280,6 +305,12 @@ public sealed record BiomeProfile
             || (names.Count > 0 && p.Sky.Default(SkyTime.Day) == null))
         {
             throw new JsonException("a sky state has a name of its own, and a biome with any lists a day sky");
+        }
+        var kinds = p.Sky.Weather.Keys.Select(KindNamed).ToList();
+        if (kinds.Any(k => k is null or WeatherKind.Authored) || !kinds.Contains(WeatherKind.Light) || p.Sky.Weather.Values.Any(w => w < 0)
+            || (kinds.Contains(WeatherKind.Sandstorm) && p.Sky.DustColour is not { Count: 3 }))
+        {
+            throw new JsonException("a biome's sky weather weighs kinds of weather other than authored, light among them, none below zero, and one with a sandstorm names a dust colour of three");
         }
         if (new[] { p.Sortie.Battery, p.Sortie.Gun }.Any(g => g != null && (!GeneratedModels.Names.Contains(g) || GeneratedModels.RigOf(g) == null))
             || (p.Sortie.Gun != null && p.Sortie.Battery == null)
@@ -1620,6 +1651,16 @@ public sealed record BiomeProfile
     public sealed record SkyTune
     {
         public required IReadOnlyList<SkyState> States { get; init; }
+
+        /// <summary>The weather kinds the biome flies, by name (<see cref="KindNamed"/>), each with its weight in a career's
+        /// roll. The list is also the set a flag or a scenario may pick from.</summary>
+        public required IReadOnlyDictionary<string, int> Weather { get; init; }
+
+        /// <summary>The sandstorm's dust, an sRGB triple 0 to 255, null on a biome with no sandstorm.</summary>
+        public required IReadOnlyList<float>? DustColour { get; init; }
+
+        /// <summary>The kinds <see cref="Weather"/> lists, in file order.</summary>
+        public IReadOnlyList<WeatherKind> Kinds => Weather.Keys.Select(k => KindNamed(k) ?? throw new InvalidOperationException($"no weather kind '{k}'")).ToList();
 
         /// <summary>The first state listed for <paramref name="time"/>, null for a time the biome has none of.</summary>
         public SkyState? Default(SkyTime time) => States.FirstOrDefault(s => s.Time == time);

@@ -133,6 +133,10 @@ public sealed class SortieResult
     /// <summary>Whether the sortie flew the night its contract rolled, which adds the weather's share.</summary>
     public bool NightFlown { get; init; }
 
+    /// <summary>Whether the sortie flew the weather kind its contract rolled, which adds the kind's share
+    /// (<see cref="ContractModifiers.OverlayShare"/>).</summary>
+    public bool OverlayFlown { get; init; }
+
     /// <summary>Whether every plane flown is ferried home for a fee: a near sortie that ended other
     /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
     /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>

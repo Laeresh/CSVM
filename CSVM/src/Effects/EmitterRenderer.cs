@@ -52,10 +52,11 @@ public interface IEmitterRenderer
 /// </summary>
 public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
 {
-    // The original's DX7 device mixes framebuffer bytes. This alpha makes Godot's linear mix land
+    // The original's DX7 device mixes framebuffer bytes, and this alpha makes Godot's linear mix land
     // on that byte over the opaque background. ⚠ Do not drop it for the raw alpha: a linear-space
     // mix draws a near-black plume at about half the original's darkening. Keep it a convex mix:
-    // an additive form blows a stack of light sprites out to white. See docs/org/puffer.md.
+    // an additive form blows a stack of light sprites out to white. ⚠ Take the abs per channel: signed,
+    // a grey sprite as bright as a blue sky divides by zero and shows its outline (docs/org/puffer.md).
     // Internal so the head-locked colour quads composite the same way (Display.HeadLockedQuads).
     internal const string GammaMixComposite = """
             vec3 src_g = csky_linear_to_srgb(clamp(ALBEDO, 0.0, 1.0));
@@ -64,10 +65,10 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             vec3 out_g = src_g * ALPHA + dst_g * (1.0 - ALPHA);
             vec3 src_l = csky_srgb_to_linear(src_g);
             vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-            float span = dot(src_l - dst_l, luma);
-            float moved = dot(csky_srgb_to_linear(out_g) - dst_l, luma);
+            float span = dot(abs(src_l - dst_l), luma);
+            float moved = dot(abs(csky_srgb_to_linear(out_g) - dst_l), luma);
             ALBEDO = src_l;
-            ALPHA = abs(span) > 1e-4 ? clamp(moved / span, 0.0, 1.0) : ALPHA;
+            ALPHA = span > 1e-4 ? clamp(moved / span, 0.0, 1.0) : ALPHA;
 """;
 
     /// <summary>Enhanced only: the volumetric slab's transmittance from the eye to the instance, which every

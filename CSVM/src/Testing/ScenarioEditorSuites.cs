@@ -64,6 +64,44 @@ internal static class ScenarioEditorSuites
         }
     }
 
+    [Suite("scenario-editor-weather-row",
+        "the scenario editor's order sheet offers a Weather pick of the map's kinds, live on a chapter as on a biome: plains lists "
+        + "its five with the saved sandstorm picked, and C2 lists the chapter's six with as authored first and picked")]
+    internal static void WeatherRow(TestContext ctx)
+    {
+        var library = ScenarioLibrary.Current;
+        string folder = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "scenario-editor-" + Guid.NewGuid().ToString("N"))).FullName;
+        var layer = new SubViewport { Name = "scenario_editor_weather_suite", Size = new Vector2I(1280, 720), Disable3D = true };
+        ctx.Host.AddChild(layer);
+        try
+        {
+            var plains = new Scenario(
+                "Weather row", "plains", 1, JobType.Patrol, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(),
+                Array.Empty<ScenarioMarker>(), new[] { new ScenarioFlight("Bloodhawk", 3, "Blake Aviation", 1, SkillTier.Regular, null) },
+                ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null, Weather: Mech3.BiomeProfile.WeatherKind.Sandstorm);
+            foreach (var (scenario, picked) in new[] { (plains, 4), (plains with { Map = "C2", Seed = null, Weather = null }, 0) })
+            {
+                ScenarioLibrary.Current = ScenarioLibrary.Open(ScenarioLibrary.ShippedRoot, folder, ModPlanes.Current);
+                string id = ScenarioLibrary.Current.Save(null, scenario, ModPlanes.Current);
+                ScenarioLibrary.Current = ScenarioLibrary.Open(ScenarioLibrary.ShippedRoot, folder, ModPlanes.Current);
+                var editor = new ScenarioEditorScreen(ctx.DataRoot, ctx.Data, id);
+                layer.AddChild(editor);
+                PauseBoardSuites.Settle(editor);
+
+                var pick = RowHeaded(editor, "Weather")?.GetChildren().OfType<OptionButton>().FirstOrDefault();
+                var items = pick == null ? Array.Empty<string>() : Enumerable.Range(0, pick.ItemCount).Select(pick.GetItemText).ToArray();
+                ctx.Check(pick != null && !pick.Disabled && items.Length == Scenario.WeatherKinds(scenario.Map).Count && pick.Selected == picked,
+                    $"{scenario.Map}: a live Weather pick of {Scenario.WeatherKinds(scenario.Map).Count} kinds with item {picked} picked ({string.Join(", ", items)}; picked {pick?.Selected})");
+                editor.QueueFree();
+            }
+        }
+        finally
+        {
+            ScenarioLibrary.Current = library;
+            layer.QueueFree();
+        }
+    }
+
     // The order sheet's row whose first child is the heading reading text.
     private static HBoxContainer? RowHeaded(Node node, string text)
     {

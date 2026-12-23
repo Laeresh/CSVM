@@ -307,8 +307,8 @@ internal sealed class Opposition
                 continue;
             }
 
-            var spotter = gang.FirstOrDefault(a => a.InPlay && !leash.Homing && Flat(a.WorldPosition - at) <= leash.Engage)
-                ?? (off <= leash.Engage ? gang.FirstOrDefault(a => a.InPlay && OffNet(leash.Patrol, a.WorldPosition) <= leash.Engage) : null);
+            var spotter = gang.FirstOrDefault(a => a.InPlay && !leash.Homing && Flat(a.WorldPosition - at) <= leash.Sees(at, a))
+                ?? (off <= leash.Engage ? gang.FirstOrDefault(a => a.InPlay && OffNet(leash.Patrol, a.WorldPosition) <= leash.Sees(at, a)) : null);
             if (spotter != null)
             {
                 pilot.Tether = null;
@@ -718,7 +718,7 @@ internal sealed class Opposition
 
         if (leashed)
         {
-            _leashes[ai] = new Leash(patrol!, EngageOf(flight, _director.Sight), flight.Leash);
+            _leashes[ai] = new Leash(patrol!, EngageOf(flight, _director.Sight), flight.Leash) { Sighted = flight.Engage <= 0f };
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
@@ -987,9 +987,15 @@ internal sealed class Opposition
 
         public float Range { get; }
 
+        /// <summary>Whether <see cref="Engage"/> is the default the sortie's sight scales, not an authored range.</summary>
+        public bool Sighted { get; init; }
+
         public Vector3? Anchor { get; set; }
 
         public bool Homing { get; set; }
+
+        /// <summary>The engage range from <paramref name="at"/> to <paramref name="plane"/>, cut by the weather as night cuts it.</summary>
+        public float Sees(Vector3 at, FlightController plane) => Sighted ? WeatherSight.Range(Engage, at.Y, plane.WorldPosition.Y) : Engage;
     }
 
     // One reserve plane's take-off run. It waits inert for its delay, then is activated on its slot and held on the run.

@@ -346,12 +346,20 @@ public static class CareerSorties
     };
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
-    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky the board names.</summary>
-    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null) =>
-        new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
+    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky and weather kind the contract rolled.</summary>
+    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null)
+    {
+        var rolled = ContractModifiers.Roll(contract, CareerWeather.Shipped, tunes ?? CareerTunes.Default);
+        return new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
             Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
-            Sky: ContractModifiers.Roll(contract, CareerWeather.None, tunes ?? CareerTunes.Default).Sky?.Name);
+            Sky: rolled.Sky?.Name, Weather: (rolled.Overlay ?? ScenarioWeather(contract.Scenario, contract.ScenarioHash)) is { } kind ? BiomeProfile.NameOf(kind) : null);
+    }
+
+    /// <summary>The weather a board scenario's file names, null for its map's default or no scenario. A scenario contract rolls
+    /// none, so this is its only kind. A co-op guest reads it from its own copy of the file, as it reads the mission.</summary>
+    public static BiomeProfile.WeatherKind? ScenarioWeather(string? id, string? hash) =>
+        UniqueContracts.ScenarioOf(id, hash) is { } scenario ? Scenario.WeatherOn(scenario.Map, scenario.Weather) : null;
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After

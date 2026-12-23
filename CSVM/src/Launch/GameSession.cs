@@ -325,6 +325,8 @@ public partial class GameSession : Node3D
     private Effects.TerrainShadow? _terrainShadow;
     private Effects.CloudShadow? _cloudShadow;
     private VolumetricClouds? _volumetricClouds;
+    private CoverPuffs? _coverPuffs;
+    private WeatherAudio? _weatherAudio;
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
@@ -968,6 +970,8 @@ public partial class GameSession : Node3D
         StartupProfile.Close("terrain_shadow", span);
         BuildCloudShadow();
         _labs!.BuildCloudLab(() => _cloudShadow, SetVolumetricCloudsForFlight);
+        BuildCoverPuffs();
+        BuildWeatherAudio();
         FollowVolumetricClouds();
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
@@ -1055,6 +1059,7 @@ public partial class GameSession : Node3D
         _sky?.CloudField?.FollowGraphicsMode();
         _sky?.FollowGraphicsMode();
         _volumetricClouds?.Follow(enhanced);
+        _coverPuffs?.Follow();
         SwitchProfile.Mark("cloudfield");
         _worldLights?.FollowGraphicsMode();
         Effects.InteriorFill.Follow(_interiorFill);
@@ -1125,6 +1130,7 @@ public partial class GameSession : Node3D
             // A static pointer, not a child: null it so a node outliving this teardown falls back
             // to its raw frame delta. The menu relaunch is a frame later, so the two never race.
             GameClock.Current = null;
+            WeatherSight.Clear();
             // Beside the clock, and for the same reason: a static book of this world's nodes would
             // otherwise be the next session's starting membership.
             RenderPoses.Clear();
@@ -1287,10 +1293,13 @@ public partial class GameSession : Node3D
         // player, one per pane in splitscreen (each on that player's own visual layer). See
         // src/Session/World/WeatherRig.cs's Tick.
         _sky?.Weather?.Tick(_rigs);
+        if (_rigs.Count > 0)
+            _weatherAudio?.Tick(_rigs[0].SkyAnchor.Y);
         // After the weather tick: that is where each rig's dome is re-centred on its camera, and
         // the flare reads the sun node inside it.
-        _sky?.Flare?.Tick(delta);
-        _sky?.WorldFlare?.Tick(delta);
+        _sky?.TickFlares(delta);
+        if (_cloudShadow != null && GodotObject.IsInstanceValid(_cloudShadow) && _sky?.Weather?.SunThroughDust is { } sunShare)
+            _cloudShadow.SunShare = sunShare;
 
         // One mirrored-tile window serves every pane (the union of the rings around each player),
         // so two players at opposite edges both get continued terrain. A no-op until one of them
@@ -1412,17 +1421,19 @@ public partial class GameSession : Node3D
         // The cloud shadows' layer first, so a slab built now reads the clouds layer's shape.
         if (_cloudShadow != null && GodotObject.IsInstanceValid(_cloudShadow))
             _cloudShadow.FollowLayer();
-        if (VolumetricCloudsSetting.Enabled == (_volumetricClouds != null))
-            return;
-        if (_volumetricClouds == null)
+        if (VolumetricCloudsSetting.Enabled && _volumetricClouds == null)
         {
             BuildVolumetricClouds();
-            return;
         }
-        // Out of the tree here, so its exit restores the originals and zeroes the ground globals now.
-        Drop(_volumetricClouds);
-        _volumetricClouds = null;
-        Log.Info("world", $"volumetric clouds: removed, the originals restored");
+        else if (!VolumetricCloudsSetting.Enabled && _volumetricClouds != null)
+        {
+            // Out of the tree here, so its exit restores the originals and zeroes the ground globals now.
+            Drop(_volumetricClouds);
+            _volumetricClouds = null;
+            Log.Info("world", $"volumetric clouds: removed, the originals restored");
+        }
+        // After the clouds' restore, which shows every original a cloudless kind hides.
+        _coverPuffs?.Follow();
     }
 
     /// <summary>The Global Illumination word on the world's Environment, then the zone, whose flat ambient
@@ -2429,6 +2440,14 @@ public partial class GameSession : Node3D
         var shakeDefs = ShakeDefs.Load(state.Zrdr);
         // The ai.zrd turret table. A missing/broken file costs the gunners, not the session.
         TurretDefs? turretDefs = null;
+        // The weather's cut, unlike night's, depends on where each watcher and target fly, so every notice check reads it live.
+        float weatherSight = CareerDirector.WeatherSightOf(_spec);
+        WeatherSight.Set(weatherSight, Weather?.Mission?.WeatherCeiling);
+        if (weatherSight != 1f && WeatherSight.Ceiling is { } ceiling)
+        {
+            Log.Info("core", $"career: {BiomeProfile.NameOf(_spec.World.Weather)}, every pilot, turret and flak gun under {ceiling:0} m or watching one there notices at {weatherSight * 100f:0} % of its range");
+        }
+
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);
@@ -2595,6 +2614,7 @@ public partial class GameSession : Node3D
             Projectiles = projectiles,
             HumanPositions = PlayerPositionsSnapshot,
             ChapterZrdr = state.ChapterZrdr,
+            BiomeNight = _spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             MissionZrdr = state.MissionZrdr,
             Gamez = state.Gamez,
             WorldScene = state.WorldScene,
@@ -3320,7 +3340,12 @@ public partial class GameSession : Node3D
         if (!_fullWorld || _plane == null || _worldScene == null || weather == null)
             return;
         var deck = _unplacedWatch?.CloudDeck;
-        bool cloudy = deck != null || _sky!.CloudField is { InstanceCount: > 0 } || _worldScene.PlacesClouds;
+        // A cloudless weather kind casts no cloud shadow, whatever the map places. One with more cover casts them over a
+        // map that places no cloud. A kind's deck shades the ground whole, so the heads over it cast none of their own.
+        bool cloudless = weather.Mission is { Cloudless: true };
+        bool decked = weather.Mission is { Overlaid.Deck: > 0f };
+        bool cloudy = !cloudless && !decked && (weather.Mission is { Overlaid.Cover: > 1f } || deck != null
+            || _sky!.CloudField is { InstanceCount: > 0 } || _worldScene.PlacesClouds);
         Vector2? ceiling = null;
         // The ceiling is the dome a camera below the band sees, zone_id 1, only where a deck stands.
         if (deck != null && weather.Mission is { HasCloudBand: true } mission && _rigs.Count > 0)
@@ -3336,10 +3361,32 @@ public partial class GameSession : Node3D
         var band = weather.Mission is { HasCloudBand: true } banded ? new Vector2(banded.CloudBottom, banded.CloudTop) : Vector2.Zero;
         _cloudShadow = Effects.CloudShadow.Create(authored, source, cloudy, weather.NightApplied,
             Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
-        _cloudShadow.PatternStands = weather.Mission?.CloudLayer != null;
+        _cloudShadow.PatternStands = !cloudless && (decked || weather.Mission?.CloudLayer != null);
+        _cloudShadow.Cover = weather.Mission?.Overlaid.Cover ?? 1f;
         _plane.AddChild(_cloudShadow);
         var drift = _cloudShadow.Drift;
         Log.Info("world", $"cloud shadows: cloudy={(cloudy ? "yes" : "no")} drift=({drift.X:0.##},{drift.Y:0.##}) m/s from {source}{(ceiling is { } c ? $" (ceiling {c.X:0.##},{c.Y:0.##})" : string.Empty)} night={(weather.NightApplied ? "yes" : "no")} {Utils.CloudShadowSetting.Lookup.Describe()} {_spec.World.SkyChapter} {(_cloudShadow.CloudsLayer ? "clouds layer " : string.Empty)}{_cloudShadow.Tune.Describe()}");
+    }
+
+    // The weather kind's rain, wind and thunder, over a full world that loads sound. A kind with none builds nothing.
+    private void BuildWeatherAudio()
+    {
+        if (!_fullWorld || _plane == null || _spec.Host.Mute || _sky?.Weather is not { } weather || WeatherAudio.Create(weather) is not { } audio)
+            return;
+        _weatherAudio = audio;
+        _plane.AddChild(audio);
+        Log.Info("sound", $"weather sound: {weather.Mission!.Kind}, {audio.Players.Count()} players");
+    }
+
+    // The weather kind's cover where cloud cards draw it, over a full weathered world alone. A sky under no kind or
+    // light cloud builds nothing.
+    private void BuildCoverPuffs()
+    {
+        var weather = _sky?.Weather;
+        if (!_fullWorld || _plane == null || weather?.Mission is not { } mission || (!mission.Cloudless && CoverPuffs.Share(mission.Overlaid) <= 0f))
+            return;
+        _coverPuffs = CoverPuffs.Create(_plane, weather, _sky!.CloudField, _worldScene, _unplacedWatch?.CloudDeck != null);
+        _plane.AddChild(_coverPuffs);
     }
 
     // The volumetric clouds, over a full weathered world alone. They hide the deck, the cloud field

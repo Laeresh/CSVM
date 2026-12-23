@@ -167,6 +167,7 @@
     "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
     "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
   },
-  "sky": { "states": [{ "name": "day", "time": "day" }, { "name": "dawn", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }] },
+  "sky": { "states": [{ "name": "day", "time": "day" }, { "name": "dawn", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }],
+    "weather": { "clear": 35, "light": 20, "medium": 15, "heavy": 10, "sandstorm": 20 }, "dust_colour": [176, 150, 112] },
   "sortie": { "battery": null, "dump": {} }
 }

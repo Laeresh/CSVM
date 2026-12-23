@@ -20,11 +20,11 @@ public class CareerModifiersTests
 
     // Two variants on C4 and none on C3, by day; C5 at night with none.
     private static readonly CareerWeather Table = CareerWeather.Parse(CareerWeather.Write(
-        new Dictionary<string, (bool Night, IReadOnlyList<WeatherVariant> Variants)>
+        new Dictionary<string, (bool Night, bool Wet, IReadOnlyList<WeatherVariant> Variants)>
         {
-            ["C3"] = (false, Array.Empty<WeatherVariant>()),
-            ["C4"] = (false, new[] { new WeatherVariant("M01", "fog"), new WeatherVariant("M05", "rain, fog") }),
-            ["C5"] = (true, Array.Empty<WeatherVariant>()),
+            ["C3"] = (false, false, Array.Empty<WeatherVariant>()),
+            ["C4"] = (false, false, new[] { new WeatherVariant("M01", "fog"), new WeatherVariant("M05", "rain, fog") }),
+            ["C5"] = (true, false, Array.Empty<WeatherVariant>()),
         }));
 
     [Fact]

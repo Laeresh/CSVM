@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
@@ -735,7 +736,8 @@ internal static class WorldFidelitySuites
         + "rig writes the zone's fog at build, playing the intro raises its RESET_STATE fog "
         + "through the runtime's own dispatch, the three fog globals change to the event's "
         + "authored 'drop_fog' values, an event raised before the rig has built lands after "
-        + "the zone, and a field the event omits is left as the zone wrote it")]
+        + "the zone, a field the event omits is left as the zone wrote it, and under --weather=storm "
+        + "the event's range, altitude and colour take the storm's factors and stay a day fog")]
     internal static void FogStateEvent(TestContext ctx)
     {
         ctx.WithWorld(DoorChapter, collision: false, DoorMission, world =>
@@ -799,6 +801,19 @@ internal static class WorldFidelitySuites
                 rig.ApplyFogState(new AnimRuntime.FogStateChange("range_only", null, null, new Vector2(2000f, 2500f)));
                 ctx.Check(rig.FogGlobals.Range == new Vector2(2000f, 2500f) && rig.FogGlobals.Altitude == FogAltitude,
                     $"a range-only event leaves the altitude global alone");
+
+                // Under a weather kind the event takes the kind's factors, as the zone did, so it cannot wipe the weather.
+                var stormy = SessionSpec.Parse(new[] { $"--chapter={DoorChapter}", $"--mission={DoorMission}", "--mute", "--weather=storm" });
+                var storm = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Storm);
+                var under = new WeatherRig(stormy, world.Stage, sun);
+                under.Build(missionZrdr, Array.Empty<PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
+                under.ApplyFogState(received[0]);
+                var laid = storm.Clouded(received[0].Color!.Value).SrgbToLinear();
+                ctx.Note($"under a storm: range {under.FogGlobals.Range.X:0}–{under.FogGlobals.Range.Y:0} m, altitude {under.FogGlobals.Altitude.X:0}–{under.FogGlobals.Altitude.Y:0} m, colour {under.FogGlobals.ColorLinear.X:0.000} (linear)");
+                ctx.Check(under.FogGlobals.Range == FogRange * storm.FogRange && under.FogGlobals.Altitude == FogAltitude * storm.FogAltitude,
+                    $"under a storm the event's range and altitude take the storm's x{storm.FogRange:0.##} and x{storm.FogAltitude:0.##}");
+                ctx.Check(Mathf.IsEqualApprox(under.FogGlobals.ColorLinear.X, laid.R) && !WeatherRig.IsNightZone(new WeatherState.ZoneWeather { FogColor = storm.Clouded(received[0].Color!.Value) }),
+                    $"under a storm the event's gray is greyed and dimmed as a zone's is, and stays a day fog");
             }
             finally
             {

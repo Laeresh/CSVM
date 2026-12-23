@@ -596,17 +596,19 @@ public partial class FlightAudio : Node
         Log.Info("sound", $"engine stop: snd_propstop MixGain={MixGain:0.00} vol={gain:0.000}");
     }
 
-    private static void PlayOneShot(AudioStreamPlayer? player, float volume)
+    // The weather's loops and claps (WeatherAudio) play through these two as well.
+    internal static void PlayOneShot(AudioStreamPlayer? player, float volume, float from = 0f)
     {
         if (player == null)
             return;
         player.VolumeDb = Mathf.LinearToDb(Mathf.Max(SilenceThreshold, volume));
-        player.Play();
+        player.Play(from);
     }
 
-    private static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
+    internal static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
     {
-        if (player == null)
+        // A held loop reads as not playing, so starting it here would play it through the pause menu.
+        if (player == null || player.StreamPaused)
             return;
         if (volume <= SilenceThreshold)
         {

@@ -765,7 +765,10 @@ Action from an `InstantActionDef`. The generator works in five steps.
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
    mission's fog, cloud band, wind and precipitation over the world's `IA1`. A chapter world keeps
-   its own day or night (C1B and C5 are night). A contract over a generated world rolls no chapter
+   its own day or night (C1B and C5 are night). Over that mission sky a chapter contract also rolls a
+   weather kind (clear 35, as authored 20, medium 15, heavy 10, rain 13, storm 7, the world's `kinds`
+   in the same file); a sky that authors its own precipitation or a nearer fog rolls none, which is
+   every sky of C1C and C2B (rain) and C4 (snow and rain), and the board names both. A contract over a generated world rolls no chapter
    weather and rolls its time of day instead ([Time of day](#time-of-day)). An ambush is one skull's worth
    of planes on top of the budget, waiting above where the flight started; it comes in once half the
    first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
@@ -801,6 +804,35 @@ range at 1200 m of 2000 m, and every turret and flak gun at 60 % of its detectio
 noticing a target stay as they are: activation and return ranges, the escort, cover and scenario leashes, a recon
 net's wake distance and leash, the zeppelin broadside's firing range, a smuggling run's ceiling and the career's
 staging distances. A career air race, the campaign, Instant Action and multiplayer keep the original's ranges.
+
+### Weather
+
+A contract over a generated world also rolls a weather kind, laid over the sky of its time: clear, light cloud, cloudy,
+overcast, then rain or a storm over Appalachia and the islands, or a sandstorm over the plains and the desert.
+`ContractModifiers.OverlayOf` rolls it from the contract's seed on a draw of its own, at the weights the biome's
+profile lists ([`generated-biomes.md`](generated-biomes.md), "A biome's weather"). Nothing is saved: every page, the
+session and a co-op guest compute the same kind from the seed. A contract over a chapter rolls its kind over its mission
+sky ([Procedural mission generation](#procedural-mission-generation), step 4).
+
+- **The board** names the kind in the terms line, ahead of the time ("...; storm; Night"). It stands in for the chapter weather's own label ("clear, bright"), which shows only with no kind to name.
+  The briefing lists rain, a storm and a sandstorm among the known threats as "Weather: storm", and no other weather.
+  Light cloud and a chapter's sky as authored are named by nothing.
+- **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %
+  (`CareerTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
+  night pays 25 % more. No kind adds a skull, and a cloud cover pays nothing. A kind the sortie does not fly, under a
+  `--weather=` override, pays nothing extra.
+- **Air races** roll every kind their world lists, a storm and a sandstorm included, named on the board. They pay
+  their purse alone, and their pilots keep their full sight.
+- **Scenarios** fly the weather their author set (`world.weather`). The board names it and it pays its share, as a
+  rolled kind does.
+- **Event sorties** (a pilot duel, a mutiny) and unique contracts roll no kind.
+
+A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
+`StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
+rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below
+the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
+night's, but the two leave no less than 40 % (`CareerTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
+`--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
 
 ### Added ground targets
 

@@ -496,7 +496,7 @@ the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.Fire
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:
 `--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply
 hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash or a round in flight, and
-`Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. The
+`Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. `Session/World/WeatherRig.cs` hands it to `Effects/Lightning.cs` each frame, which then strikes calmly. The
 GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
 
 ## src/Utils/CrosshairPickSetting.cs

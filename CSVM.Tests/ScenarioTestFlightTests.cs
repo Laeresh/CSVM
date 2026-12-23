@@ -68,6 +68,21 @@ public class ScenarioTestFlightTests
     }
 
     [Fact]
+    public void AScenario_FliesItsWeather_AndTheFlagBeatsIt()
+    {
+        var storm = Seated("appalachia", null) with { Seed = 3, Weather = BiomeProfile.WeatherKind.Storm };
+        Assert.Equal(BiomeProfile.WeatherKind.Storm, ScenarioTestFlight.SpecOf(Cli(), storm, new[] { "Warhawk" }, null, out _)!.World.Weather);
+        Assert.Equal(BiomeProfile.WeatherKind.Light, ScenarioTestFlight.SpecOf(Cli(), storm with { Weather = null }, new[] { "Warhawk" }, null, out _)!.World.Weather);
+        var flagged = SessionSpec.Parse(new[] { "--weather=clear" });
+        Assert.Equal(BiomeProfile.WeatherKind.Clear, ScenarioTestFlight.SpecOf(flagged, storm, new[] { "Warhawk" }, null, out _)!.World.Weather);
+
+        // A chapter flies its overlay on the authored sky, and as authored when it names none.
+        var rain = Seated("C2", null) with { Weather = BiomeProfile.WeatherKind.Rain };
+        Assert.Equal(BiomeProfile.WeatherKind.Rain, ScenarioTestFlight.SpecOf(Cli(), rain, new[] { "Warhawk" }, null, out _)!.World.Weather);
+        Assert.Equal(BiomeProfile.WeatherKind.Authored, ScenarioTestFlight.SpecOf(Cli(), rain with { Weather = null }, new[] { "Warhawk" }, null, out _)!.World.Weather);
+    }
+
+    [Fact]
     public void AWrongSeatCount_OrAnUnknownPlane_IsRefused()
     {
         var scenario = Seated("C1", null, new string?[] { null });

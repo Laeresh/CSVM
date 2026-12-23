@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Display;
+using CSVM.Effects;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Spec;
@@ -58,7 +59,10 @@ public sealed class WorldFlareRig
     public int InstanceCount => _instances.Count;
 
     /// <summary><see cref="LensFlareRig.Glare"/>, for this rig.</summary>
-    public float Glare { get; init; } = 1f;
+    public float Glare { get; set; } = 1f;
+
+    /// <summary><see cref="LensFlareRig.Weather"/>, for this rig.</summary>
+    public WeatherState? Weather { get; init; }
 
     /// <summary>Whether this rig places its elements for the stereo head rather than a flat camera.</summary>
     public bool Stereo => _xrHead != null;
@@ -284,9 +288,10 @@ public sealed class WorldFlareRig
                 losClear = hit.Count == 0;
             }
 
-            inst.CoreFade = Step(inst.CoreFade, at.InFrame, delta);
-            inst.RingFade = Step(inst.RingFade, at.InFrame && losClear, delta);
-            inst.WashFade = Step(inst.WashFade, at.InFrame, delta);
+            bool sunOut = at.InFrame && !LensFlareRig.UnderDeck(Weather, view.Origin.Y);
+            inst.CoreFade = Step(inst.CoreFade, sunOut, delta);
+            inst.RingFade = Step(inst.RingFade, sunOut && losClear, delta);
+            inst.WashFade = Step(inst.WashFade, sunOut, delta);
             inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade * Glare);
             Vector3 sunDir = (sunGlobal - view.Origin).Normalized();
             inst.SunDir = sunDir;

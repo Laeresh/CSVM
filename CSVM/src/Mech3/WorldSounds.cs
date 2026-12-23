@@ -100,6 +100,11 @@ public sealed partial class WorldSounds : Node3D
     /// <summary>The listener source <see cref="SetListeners"/> took, for a suite that restores it.</summary>
     internal Func<IReadOnlyList<Vector3>>? Listeners => _listeners;
 
+    /// <summary>The MP3 the repository ships at a <c>res://</c> path, repeating end to start with <paramref name="loop"/>,
+    /// or null when the file is missing.</summary>
+    public static AudioStreamMP3? Shipped(string path, bool loop = false) =>
+        FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path), Loop = loop } : null;
+
     /// <summary>Clears every <see cref="SoundGroup"/>'s last-picked memory. That memory is mutable
     /// state outside the RNG, so a re-seeded replay diverges on the first weighted pick without
     /// this, the caller re-seeding its generator calls it in the same breath.</summary>
@@ -190,7 +195,7 @@ public sealed partial class WorldSounds : Node3D
             return known != null;
         }
 
-        var stream = _defs.TryGetValue(like, out var def) && FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path) } : null;
+        var stream = _defs.TryGetValue(like, out var def) ? Shipped(path) : null;
         _streams[name] = stream;
         if (stream == null)
         {
