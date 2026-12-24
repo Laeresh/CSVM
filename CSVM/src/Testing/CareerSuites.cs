@@ -784,14 +784,16 @@ internal static class CareerSuites
     [Suite("career-rescue",
         "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) and the Appalachia world 1 "
         + "(--stage=generated:appalachia,1) hold the pickup inert until the "
-        + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
-        + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On three "
+        + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, its nose level, stops "
+        + "with its wheels on the site's ground for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with "
+        + "every objective stamped MET. An enemy's airframe flown in as the pickup stands on its wheels too. On three "
         + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path. "
         + "The plains world rolls its profile's tumbleweeds, one MultiMesh with no collider under it, moved by frame time")]
     internal static void CareerRescue(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None));
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None, otherAirframe: true));
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Pickup));
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Captain));
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.NoPath));
@@ -805,6 +807,18 @@ internal static class CareerSuites
         string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: appalachia, stage: AppalachiaRescueStage);
+    }
+
+    [Suite("career-strip-launch",
+        "a strike on an Appalachian hideout (world 1, contract 1) launches its reserve off the hideout's strip, a generator launch's law: "
+        + "each plane rolls with its lowest drawn point on the strip and its nose level, is released climbing, and is alive 30 s later "
+        + "without ever coming back down to the strip")]
+    internal static void CareerStripLaunch(TestContext ctx)
+    {
+        string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(appalachia), $"{appalachia}'s world");
+        var contract = Job(JobType.Strike, 1, appalachia) with { Generated = new GeneratedStage("appalachia", 1, false) };
+        FlySortie(ctx, contract.Seed, StripLaunch, Flying(contract), appalachia);
     }
 
     [Suite("career-rival-nation",
@@ -5520,7 +5534,7 @@ internal static class CareerSuites
         ctx.Check(moved == want, $"half a second of frame time moves every tumbleweed ({moved} of {want})");
     }
 
-    private static void FlyRescue(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Lose lose)
+    private static void FlyRescue(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Lose lose, bool otherAirframe = false)
     {
         PastTheLaunch(session);
         var tunes = career.Tunes;
@@ -5534,10 +5548,19 @@ internal static class CareerSuites
             return;
         }
 
+        if (otherAirframe)
+        {
+            pickup = career.Opposition.Enemies.First(e => e.Flight.Airframe != tunes.RescuePickupAirframe).Aircraft;
+            pickup.Inert = true;
+            career.Pickup.Aircraft = pickup;
+        }
+
         const float dt = 1f / 60f;
+        float tilt = 0f;
         void Clear()
         {
-            foreach (var (_, enemy) in career.Opposition.Enemies.Where(e => e.Aircraft.InPlay && !e.Aircraft.Crashed))
+            tilt = pickup.Held ? Mathf.Max(tilt, Mathf.Abs(pickup.NoseDirection.Y)) : tilt;
+            foreach (var (_, enemy) in career.Opposition.Enemies.Where(e => e.Aircraft != pickup && e.Aircraft.InPlay && !e.Aircraft.Crashed))
             {
                 enemy.DebugForceCrash();
             }
@@ -5628,8 +5651,10 @@ internal static class CareerSuites
 
         var landed = pickup.WorldPosition;
         float ground = career.Site.Ground?.Sample(landed.X, landed.Z)?.Height ?? float.NaN;
-        ctx.Check(career.Pickup.Waiting && Mathf.Abs(landed.Y - ground) < 1f && new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length() < 10f,
-            $"the pickup lands and stops {new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length():0.0} m from its stop after {inbound:0} s, {landed.Y - ground:0.00} m over the site's ground at {ground:0} m");
+        float wheels = landed.Y + WorldFidelitySuites.LowestDrawn(pickup) - ground;
+        ctx.Note($"{pickup.Name} waits with its lowest drawn point {wheels:0.000} m over the ground, its origin {landed.Y - ground:0.00} m over it");
+        ctx.Check(career.Pickup.Waiting && Mathf.Abs(wheels) < 0.1f && new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length() < 10f,
+            $"the pickup, {pickup.Name}, lands and stops {new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length():0.0} m from its stop after {inbound:0} s, its lowest drawn point {wheels:0.00} m over the site's ground at {ground:0} m");
         for (float t = 0f; t < tunes.RescueWaitSeconds - 1f; t += dt)
         {
             Clear();
@@ -5638,6 +5663,11 @@ internal static class CareerSuites
 
         ctx.Check(career.Pickup.Waiting && pickup.WorldPosition.DistanceTo(landed) < 0.01f && career.Ending == null,
             $"it waits on the ground {tunes.RescueWaitSeconds - 1f:0} s, unmoved, and the sortie flies on");
+        if (otherAirframe)
+        {
+            return;
+        }
+
         float run = 0f;
         for (; run < 60f && pickup.Held; run += dt)
         {
@@ -5646,6 +5676,8 @@ internal static class CareerSuites
         }
 
         float speed = pickup.WorldVelocity.Length();
+        ctx.Check(tilt < 0.001f && Mathf.Abs(pickup.NoseDirection.Y) < 0.001f && pickup.WorldVelocity.Y > PathFollower.HandoffUpwardSpeed + 1f,
+            $"its nose stays level down the approach and the take-off ({tilt:0.0000} at most) while it is released climbing at {pickup.WorldVelocity.Y:0.0} m/s");
         ctx.Check(!pickup.Held && pickup.InPlay && speed > PathFollower.TaxiSpeed && pickup.WorldPosition.Y > path[3].Y + 10f && !career.Pickup.Left,
             $"it takes off down the run and is handed to its pilot at {speed:0} m/s, {pickup.WorldPosition.Y - path[3].Y:0} m over the stop, {run:0.0} s after the wait");
         float flown = 0f;
@@ -5659,6 +5691,52 @@ internal static class CareerSuites
         var off = pickup.WorldPosition - spot;
         ctx.Check(career.Pickup.Left && career.Ending is { PrimaryMet: true, CaptainDown: false } && won.Count == 2 && won.All(met => met),
             $"the pickup {new Vector2(off.X, off.Z).Length():0} m from the site after {flown:0} s flown wins the rescue with every objective stamped MET: [{string.Join(", ", won)}] (ending {career.Ending?.ToString() ?? "none"})");
+    }
+
+    // The reserve scrambles off the strip once a target falls. The gang is held far off, so nothing but the climb-out can down a plane.
+    private static void StripLaunch(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var reserve = career.Opposition.Enemies.Where(e => e.Flight.TakeOff != null).ToList();
+        ctx.Check(reserve.Count > 1, $"{reserve.Count} reserve plane(s) stand on the hideout's strip");
+        if (reserve.Count == 0 || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        foreach (var (_, enemy) in career.Opposition.Enemies.Where(e => e.Flight.TakeOff == null))
+        {
+            enemy.DebugForceCrash();
+        }
+
+        foreach (var (_, plane) in career.GangFlight.Gang)
+        {
+            var off = reserve[0].Flight.Position + new Vector3(0f, 600f, 6000f);
+            (plane.Held, plane.Damage) = (true, null);
+            plane.PlaceHeld(off, off + Vector3.Forward);
+        }
+
+        Destroy(world, career.Site.Targets.First(t => t.Prefab != MissionGenerator.FlakPrefab));
+        var runs = reserve.Select(e => new StripRun(e.Flight, e.Aircraft)).ToList();
+        for (int i = 0; i < 60 * 180 && runs.Any(r => r.Flown < 30f && !r.Lost); i++)
+        {
+            StepLive(session);
+            foreach (var run in runs)
+            {
+                run.Read();
+            }
+        }
+
+        foreach (var run in runs)
+        {
+            string who = $"{run.Aircraft.Name} ({StockAirframes.Node(run.Flight.Airframe)})";
+            ctx.Note($"{who}: wheels {run.Wheels:0.000} m over the strip, released {run.At.Y - run.Flight.Position.Y:0} m up at {run.Released}, lowest {run.Lowest - run.Flight.Position.Y:0} m up in {run.Flown:0} s after it");
+            ctx.Check(run.Rolled && Mathf.Abs(run.Wheels) < 0.1f, $"{who} starts its roll with its lowest drawn point {run.Wheels:0.00} m over the strip");
+            ctx.Check(run.Released is { Y: > PathFollower.HandoffUpwardSpeed + 1f } && run.Tilt < 0.001f,
+                $"…its nose level ({run.Tilt:0.0000} at most) up to its release {run.At.Y - run.Flight.Position.Y:0} m up, climbing at {run.Released?.Y ?? 0f:0.0} m/s");
+            ctx.Check(!run.Lost && run.Flown >= 30f && run.Lowest > run.Flight.Position.Y + 5f,
+                $"…alive {run.Flown:0} s on, never lower than {run.Lowest - run.Flight.Position.Y:0} m over the strip (released at {run.At.Y - run.Flight.Position.Y:0} m, now {run.Aircraft.WorldPosition.Y - run.Flight.Position.Y:0} m)");
+        }
     }
 
     // B12: a smuggling run whose captain idles under the ceiling past the first checkpoint until its clock runs out.
@@ -8762,6 +8840,54 @@ internal static class CareerSuites
                 shot.SavePng(png);
                 ctx.Note($"{hull.Hull.Def.Node} in {hull.Owner.Id}'s colours: {png}");
             }
+        }
+    }
+
+    // One reserve plane's take-off off the strip, read every step: on its roll, at its release and for the flight after it.
+    private sealed class StripRun(EnemyFlight flight, FlightController aircraft)
+    {
+        public EnemyFlight Flight { get; } = flight;
+
+        public FlightController Aircraft { get; } = aircraft;
+
+        public bool Rolled { get; private set; }
+
+        public float Wheels { get; private set; }
+
+        public float Tilt { get; private set; }
+
+        public Vector3? Released { get; private set; }
+
+        public Vector3 At { get; private set; }
+
+        public float Flown { get; private set; }
+
+        public float Lowest { get; private set; } = float.MaxValue;
+
+        public bool Lost => Rolled && (!Aircraft.InPlay || Aircraft.Crashed);
+
+        public void Read()
+        {
+            if (Aircraft.Inert || Lost)
+            {
+                return;
+            }
+
+            if (!Rolled)
+            {
+                Rolled = true;
+                Wheels = Aircraft.WorldPosition.Y + WorldFidelitySuites.LowestDrawn(Aircraft) - Flight.Position.Y;
+            }
+
+            if (Aircraft.Held)
+            {
+                (Tilt, At) = (Mathf.Max(Tilt, Mathf.Abs(Aircraft.NoseDirection.Y)), Aircraft.WorldPosition);
+                return;
+            }
+
+            Released ??= Aircraft.WorldVelocity;
+            Flown += GameClock.FixedDt;
+            Lowest = Mathf.Min(Lowest, Aircraft.WorldPosition.Y);
         }
     }
 }

@@ -460,7 +460,7 @@ internal sealed class Opposition
             var at = run.Follower.Position;
             if (run.Follower.Following)
             {
-                run.Aircraft.PlaceHeld(at, at + run.Follower.Nose);
+                run.Aircraft.PlaceHeld(at, at + run.Follower.DrawnNose);
                 continue;
             }
 
@@ -1016,10 +1016,10 @@ internal sealed class Opposition
 
         public PathFollower? Follower { get; private set; }
 
-        // The run is lifted by the collider's depth below the plane's origin, so the wheels stand on the strip.
+        // The run is lifted by the collider's depth, so the wheels stand on the strip.
         public void Start()
         {
-            var lift = Vector3.Up * (Aircraft.Collider is { } collider ? -collider.Parts.SelectMany(p => p.Hull.Points.Select(q => (p.Local * q).Y)).Min() : 0f);
+            var lift = Vector3.Up * (Aircraft.Collider?.Depth ?? 0f);
             var points = Flight.TakeOff!.Prepend(Flight.Position).Select(p => p + lift).ToList();
             var nose = new SpawnPoint(Flight.Position, Flight.HeadingDeg).Forward;
             // The lever opens as a generator's surface launch opens it.

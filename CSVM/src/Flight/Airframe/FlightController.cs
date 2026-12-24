@@ -368,6 +368,7 @@ public partial class FlightController : Node3D
     private bool _cameraOwned;                   // CameraOwned's backing field, the lab's free camera has the view
     private bool _orbitPrev;                    // edge detection for entering the orbit (halt or hold)
     private bool _reseedOrbit;                   // the free camera handed the view back; re-seed from where it left it
+    private bool _wreckPlaced;                   // PlaceHeld moved the falling wreck this step, in place of the flight model
     private bool _heldPinned;                    // the pinned pose below is valid (captured on the first held step)
     private Vector3 _heldPos;                    // the pinned position, re-applied through the model every held step
     private Basis _heldAttitude;                 // the pinned attitude, ditto
@@ -1359,7 +1360,7 @@ public partial class FlightController : Node3D
     /// <summary>Hands a held aircraft back to the flight model where it stands, at
     /// <paramref name="velocity"/>, with the lever at <paramref name="throttle"/> or the spawn lever.
     /// This is the scripted-path handoff (<c>FUN_0048a110</c>): no respawn, no propeller start and no
-    /// spawn grace.
+    /// spawn grace. A wreck takes the velocity alone, never the power.
     /// <paramref name="reseatWalk"/> is the generator run's reseat. A roster path vehicle keeps the
     /// walk its placement seated (docs/org/aiPilot.md).</summary>
     public void ReleaseHeld(Vector3 velocity, float? throttle = null, bool reseatWalk = true)
@@ -1367,6 +1368,8 @@ public partial class FlightController : Node3D
         float lever = throttle ?? _spawnThrottle;
         Held = false;
         _model.SetVelocity(velocity);
+        if (Crashed)
+            return;
         SetLever(lever);
         _model.Throttle = lever;
         if (Pilot != null)
@@ -1379,14 +1382,19 @@ public partial class FlightController : Node3D
     /// <summary>Weapon lab: pin the held airframe at <paramref name="pos"/> with its nose on
     /// <paramref name="lookAt"/>, at zero speed, click-to-place and <c>--weapon-target=</c>. Goes
     /// through the same <see cref="FlightModel.Reset"/> + <see cref="SnapCamera"/> pair
-    /// <see cref="Respawn"/> uses. Sets the pin whether or not <see cref="Held"/> is on.</summary>
-    public void PlaceHeld(Vector3 pos, Vector3 lookAt)
+    /// <see cref="Respawn"/> uses. Sets the pin whether or not <see cref="Held"/> is on. A falling
+    /// wreck is placed instead of flown for this step, and its destroy def inherits
+    /// <paramref name="wreckVelocity"/>.</summary>
+    public void PlaceHeld(Vector3 pos, Vector3 lookAt, Vector3 wreckVelocity = default)
     {
         // Clicking the plane's own position keeps the attitude it already has.
         _heldAttitude = AimAttitude(pos, lookAt, _model.Attitude);
         _heldPos = pos;
         _heldPinned = true;
         _model.Reset(_heldPos, _heldAttitude, 0f, 0f);
+        _wreckPlaced = WreckFalling;
+        if (_wreckPlaced)
+            _model.SetVelocity(wreckVelocity);
         SetLever(0f);
         _simPrev = _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
         GlobalTransform = _simCurr;
@@ -3375,6 +3383,12 @@ public partial class FlightController : Node3D
     {
         if (!WreckFalling)
             return;
+        // Its scripted path moved it already, and the path excludes the flight model.
+        if (_wreckPlaced)
+        {
+            _wreckPlaced = false;
+            return;
+        }
         var prev = _model.Position;
         // The stick freezes, the range does not: the original re-tests the far-field boundary every
         // step regardless of what is flying the aircraft, so a wreck drifting past it switches too.

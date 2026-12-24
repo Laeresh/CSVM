@@ -1474,7 +1474,7 @@ on Shadow Quality. `FlightController.StepHeadlight` is the one caller. Read `Sea
 The engine's SECOND movement law and the exclusive alternative to `FlightModel`: the dispatcher picks between the two before any flight law runs, so nothing here is a steering input. Pure state and maths, driven by `Session/World/ScriptedPathVehicles.cs`.
 `Following` (the path owns this vehicle) and `Frozen` (placed and waiting) are held apart, because folding them together cannot express the state most authored path vehicles spend a mission in.
 Every constant is decoded: the final leg steers at, and ends at, the point 300 m along it from the waypoint behind, raised with speed, so a shorter final leg flies past its last waypoint climbing (`FinalLegOvershoot`). `RideHeight` is an aircraft's own (`FlightController.RideHeight`). Law, constants and ride height: [../org/flightModel.md](../org/flightModel.md).
-`Nose` and `HandoffVelocity` (with `HandoffUpwardSpeed` and `HandoffThrottle`) are the aircraft handoff, which a campaign path, the generator take-off run and a career rescue's pickup release with. The last two also point the drawn nose along `Nose`, which the original does not. `LegSpeed` is the taxi speed unless a caller flies a leg faster, which only the pickup's approach does.
+`HandoffVelocity` (with `HandoffUpwardSpeed` and `HandoffThrottle`) is the aircraft handoff, which a campaign path, the generator take-off run and a career rescue's pickup release with. `DrawnNose` is what all of them draw: the heading at the constant `DrawnPitch`, so only the motion climbs. `LegSpeed` is the taxi speed unless a caller flies a leg faster, which only the pickup's approach does.
 
 ## src/Flight/Airframe/PropAnimator.cs
 Spins the flying aircraft's prop and rotor blur discs. `Build` collects every node `PropParts`
@@ -1587,7 +1587,7 @@ wing outboard), greedy volume-guided refinement cutting one or two parallel plan
 double cut separates twin fins), then one `ConvexHull` per refined piece, judged on the pieces'
 boxes so a hull never moves a cut or a name. Single-sourced: the terrain sweep casts these hulls
 and `AircraftBody` mounts the same `ConvexPolygonShape3D` resources as the plane's hittable body. `Layout` is the engine-free half the
-`airframe-hull-coverage` suite measures; `docs/org/weaponRay.md` holds what they present over the mesh.
+`airframe-hull-coverage` suite measures; `docs/org/weaponRay.md` holds what they present over the mesh. `Depth` is their reach below the origin, which lifts a career aircraft onto its wheels.
 
 ## src/Flight/Airframe/AutoWreck.cs
 A plane mod's wreck and fire anchors when its model ships no stock `destroyed` subtree or `pdpN`
