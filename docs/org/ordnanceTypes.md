@@ -301,10 +301,12 @@ already written at `0x005af0ea`, and `FUN_005389a0` builds the round's velocity 
 
 under no flag gate at all. The motion step moves the round by `dt * velocity` and rebuilds `+0x60`
 only while the speed is below its cap, so a round seeded AT its cap is never rebuilt and carries the
-launcher's velocity for its whole flight. **This is what every gun does**: all 31 `CANNON` entries
+launcher's velocity for its whole flight. **This is what every aircraft gun does**: all 31 `CANNON` entries
 author neither `ACCELERATION` nor `LOCK_ON`, and nothing in this install authors `INSTANT`. The gun
 aim assist's relative-velocity intercept and the pipper's `muzzle + 0.5 * (VELOCITY * nose +
 planeVelocity)` ([`aim-assist.md`](aim-assist.md)) are both built on this round, and both are right.
+A turret hands the spawn a launcher velocity of zero, so its round inherits nothing
+([`turrets.md`](../formats/turrets.md), "Aiming").
 
 **`+0x30` is the motor round's base vector, not the inheritance.** A weapon authoring
 `ACCELERATION` takes the other arm and has its `+0x60` rebuilt every frame as

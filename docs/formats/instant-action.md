@@ -301,7 +301,7 @@ them in.
 Every chapter's `ia.zrd.json` names one ace in full, not a random draw: `ace_name`, `ace_plane`,
 `ace_skill` (always `"ace"`), `ace_stats` (always `[9,9,9,9,9,9,9,9,9]`), `ace_accentID`, and a
 complete `ace_pattern`/`ace_colorN`/`ace_decalN` livery, authored in all 8 of 8 chapters, censused
-The full field table, the `PaintScheme` mapping and the `ace_stats` order inference are
+The full field table, the `PaintScheme` mapping and the `ace_stats` order are
 already on [spawns.md](spawns.md); this page does not repeat them.
 
 ## Mission setup

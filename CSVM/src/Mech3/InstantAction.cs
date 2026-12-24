@@ -515,9 +515,8 @@ public sealed class InstantActionDef
 
     public required string AceSkill { get; init; }
 
-    /// <summary>The ace's nine pilot-skill modifiers, in <c>vehicle.json</c>'s stat order, an
-    /// INFERRED field order (docs/formats/spawns.md "ace_stats"): every shipped chapter carries
-    /// nine 9s, so nothing in the data can settle it.</summary>
+    /// <summary>The ace's nine pilot-skill modifiers, in the skill vector's order
+    /// (docs/formats/spawns.md "ace_stats"). Every shipped chapter carries nine 9s.</summary>
     public required AiSkillVector AceStats { get; init; }
 
     public required int AceAccentId { get; init; }

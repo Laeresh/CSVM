@@ -118,7 +118,8 @@ public sealed record AircraftSpec
 
     /// <summary>True only for <c>--ai-attack=&lt;N&gt;</c>, the typed rating. Bare <c>--ai-attack</c>
     /// arms the gunnery without an opinion on skill, so each plane flies its own vehicle def's
-    /// authored slots. A typed rating pins every plane to it instead.</summary>
+    /// authored slots. A typed rating stands in for those, unshifted by the difficulty; a rating
+    /// the spawn brings itself stays ahead of it.</summary>
     public bool AiAttackSkillExplicit { get; private set; }
 
     /// <summary><c>--difficulty=&lt;normal|hard|hardest&gt;</c> (or <c>game.difficulty</c>): the

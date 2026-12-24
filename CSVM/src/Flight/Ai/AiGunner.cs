@@ -149,11 +149,6 @@ public sealed class AiGunner
     /// <summary>True when this tick's geometry passed every fire gate, the AI's trigger.</summary>
     public bool WantsFire { get; private set; }
 
-    /// <summary>The unperturbed world-space lead direction of the last <see cref="Solve"/> with
-    /// a solution. Valid while <see cref="WantsFire"/>; each shot leaves along
-    /// <see cref="ShotDirection"/>, never along this exactly.</summary>
-    public Vector3 AimDirWorld { get; private set; }
-
     /// <summary>The world-space intercept point of the last solution, where the target will be as the
     /// round arrives. A judged round lands here, and its line of fire is cast to here.
     /// ⚠ Never lead a round with it. It carries the shooter's velocity, and so does the round.</summary>
@@ -241,7 +236,6 @@ public sealed class AiGunner
         if (!AimAssist.TryIntercept(muzzlePos, roundSpeed, targetPos,
                 targetVelocity - ownVelocity, out var aim, out float t))
             return; // a target outrunning the round is simply not shot at
-        AimDirWorld = aim;
         InterceptPoint = targetPos + targetVelocity * t; // where the target will be at impact
         _leadPoint = targetPos + ((targetVelocity - ownVelocity) * t);
         // Clamp the aim into the airframe's traverse limits, then gate on what the clamp had to

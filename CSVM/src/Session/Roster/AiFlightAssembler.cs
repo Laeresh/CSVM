@@ -493,7 +493,7 @@ internal sealed class AiFlightAssembler
         int flat = spawn.AttackRating ?? _policy.AiAttackSkill ?? 5;
         // The original's order: a block's own slot, then the def's, then the difficulty's shift, an ace
         // exempt (docs/org/aiControlLaw.md "The skill scalar"). The spawn's flat rating stands in place
-        // of the def's. So does the one --ai-attack= pins, which takes no shift.
+        // of the def's. With none, so does the one --ai-attack= pins. Under that flag nothing is shifted.
         int SkillFor(Func<AiSkillVector, int?> slot)
         {
             int rating = slot(spawn.RosterSkills ?? default)

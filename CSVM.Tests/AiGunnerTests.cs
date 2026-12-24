@@ -35,24 +35,27 @@ public class AiGunnerTests
     public void ADeadAsternShotPassesEveryGate()
     {
         var g = Gunner();
+        g.DeadEyeAngleDeg = 0f;
         var ownPos = new Vector3(0f, 0f, 500f);
         g.Solve(ownPos, Vector3.Zero, Basis.LookingAt(TargetPos - ownPos, Vector3.Up),
             TargetPos, Vector3.Zero, TargetForward, Speed);
         Assert.True(g.WantsFire);
         // Static target, static shooter: the lead IS the bearing.
-        Assert.True(g.AimDirWorld.Dot((TargetPos - ownPos).Normalized()) > 0.9999f);
+        Assert.True(g.ShotDirection(ownPos, out _).Dot((TargetPos - ownPos).Normalized()) > 0.9999f);
     }
 
     [Fact]
     public void TheLeadPointsAheadOfACrossingTarget()
     {
         var g = Gunner();
+        g.DeadEyeAngleDeg = 0f;
         var ownPos = new Vector3(0f, 0f, 500f);
         var targetVel = new Vector3(60f, 0f, 0f); // sliding left-to-right, nose still on -Z
         g.Solve(ownPos, Vector3.Zero, Basis.LookingAt(TargetPos - ownPos, Vector3.Up),
             TargetPos, targetVel, TargetForward, Speed);
         Assert.True(g.WantsFire);
-        Assert.True(g.AimDirWorld.X > 0.01f, $"the lead swings toward the target's motion x={g.AimDirWorld.X}");
+        float x = g.ShotDirection(ownPos, out _).X;
+        Assert.True(x > 0.01f, $"the lead swings toward the target's motion x={x}");
     }
 
     // The traverse clamp costs aim quality rather than vetoing: a lead past the ±11° limits
