@@ -1553,13 +1553,11 @@ its water special case.
 
 **CSVM ports the first caller.** `ProjectilePool.Spawn` takes a `JudgedRound`, and `SimStep` lands it by
 the path flown and casts nothing for it. A computer pilot's gun round carries one at an aircraft no
-person flies, a turret, a structure and a gas bag, in every mode, bot seats included. A hit is spent on
+person flies, a patrol boat, a truck, a turret, a structure and a gas bag, in every mode, bot seats included. A hit is spent on
 the target's own node, through the damage gate and the sink a swept hit takes. The rest is swept:
 
 - A round at any person's aircraft is swept against its hulls, on every machine. The original has one
   player, and its AI rounds at that player are swept too.
-- A computer pilot's round at a `mode ship` hull, a patrol boat or a truck, is swept. The original
-  judges it on the hull's own radius, as it does any vehicle.
 - A computer pilot's round at a `TARGETABLE` round in flight, a torpedo, is swept. The original judges
   it on the fixed 15 m sphere.
 - A stunt race bot's rounds are swept at any target. Races are a remake-only mode.

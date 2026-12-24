@@ -14,7 +14,7 @@ namespace CSVM.Flight.Weapons;
 /// three arguments, docs/org/ordnanceTypes.md "What a round collides with"). It lands on
 /// <paramref name="Target"/> at <paramref name="Point"/> once it has flown
 /// <paramref name="LandsAtM"/> metres, positive infinity for a miss, and meets nothing on the way. The
-/// target is an aircraft, a turret or a structure's pool. A null target is another machine's round,
+/// target is an aircraft, a surface vehicle, a turret or a structure's pool. A null target is another machine's round,
 /// which bursts on its own path instead: its owner spends the damage and this copy is the look.</summary>
 public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, object? Target)
 {

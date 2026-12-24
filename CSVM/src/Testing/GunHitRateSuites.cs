@@ -350,10 +350,14 @@ internal static class GunHitRateSuites
         "200 and 400 m: against a computer pilot the share of rounds that land is the original's sphere " +
         "round the target, whatever its hull and larger on a turned target, and against a person, flown here or on another machine, " +
         "the same rounds land on the hull alone; a lead past the traverse limit spends its residual against either, a " +
-        "wall in the line holds fire, a round judged before the wall stood passes it and lands, another " +
+        "wall in the line holds fire at either, and the guns fire again within three seconds of the wall being moved away; " +
+        "a round judged before the wall stood passes it and lands, another " +
         "machine's copy bursts on its own path, and a target lost while the round flies takes nothing; an " +
         "emplacement and a structure two metres wide are hit on a 15 m sphere, through the damage gate and " +
-        "past their own bodies, and a race bot's rounds are swept against them and take no line test")]
+        "past their own bodies, a gas bag whose armor refuses the gun is not fired at, a surface hull is hit on its " +
+        "model's own sphere, larger when it is turned, or on 15 m where that has no box, a wall in the line holds " +
+        "fire at a structure and a hull, and a race bot's rounds are swept against them and " +
+        "take no line test")]
     internal static void AiGunSphere(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -487,6 +491,13 @@ internal static class GunHitRateSuites
                         shooter.SimStep(StepDt); // the last burst's clear verdict stands three seconds
                     Share(200f);
                     ctx.Check(fired == 0, $"a wall in the line holds the burst at a computer pilot ({fired} round(s))");
+                    target.IsHumanPiloted = true;
+                    Share(200f);
+                    int here = fired;
+                    target.RemotePoses = new Net.RemotePoseBuffer();
+                    Share(200f);
+                    ctx.Check(here == 0 && fired == 0, $"and at a person, flown here ({here} round(s)) or elsewhere ({fired})");
+                    target.RemotePoses = null;
 
                     var muzzle = new Transform3D(Basis.Identity, ahead);
                     int Lands(JudgedRound? judged, Vector3 inherit = default)
@@ -514,6 +525,13 @@ internal static class GunHitRateSuites
                         $"another machine's copy bursts on its own path and spends nothing here ({off:0.00} m off it)");
                     wall.Position = new Vector3(0f, -AltitudeM, 0f);
                     ctx.SyncPhysics();
+                    fired = 0;
+                    gunner.Target = target;
+                    int wait = 0;
+                    for (; fired == 0 && wait < 240; wait++)
+                        shooter.SimStep(StepDt);
+                    ctx.Check(fired > 0 && wait * StepDt <= 3.1f, $"and the gun fires at the person again {wait * StepDt:0.0} s after the wall is gone");
+                    target.IsHumanPiloted = false;
                 }
 
                 Stand(new Vector3(5000f, AltitudeM, 0f));
@@ -544,6 +562,37 @@ internal static class GunHitRateSuites
                     $"a two metre {what} at 400 m takes {judged:0.000} of {fired} rounds, the 15 m sphere's own share {ground:0.000}");
             }
 
+            // The same pool as a gas bag. No shipped gun carries the flag an original hull's armor asks for.
+            structure.Gasbag = true;
+            structure.HullArmor = ArmorGrade.Heavy;
+            Burst(structure);
+            int armored = fired;
+            structure.HullArmor = null;
+            Burst(structure);
+            int unnamed = fired;
+            structure.HullArmor = ArmorGrade.None;
+            Burst(structure);
+            (structure.Gasbag, structure.HullArmor) = (false, null);
+            ctx.Check(armored == 0 && unnamed == 0 && fired >= SphereRounds,
+                $"no round leaves at a gas bag the gun cannot damage ({armored} at heavy armor, {unnamed} at a bag off any hull), and {fired} do at an unarmored one");
+
+            // The same body and pool as a surface hull, by the patrol boat's own `healthy` box, straight and
+            // turned 45 degrees, and with no box.
+            SurfaceVehicle Hull(Vector3 box) => new("sphere_hull", "patrolboat", structure.Team, 0, inert: false, site, anim, structure,
+                Array.Empty<string>(), Array.Empty<(float, string)>(), AltitudeM, 0f)
+            { SphereHalfBox = box };
+            var boatBox = new Vector3(2.394f, 2.741f, 8.497f);
+            foreach (var (box, turnedDeg, radius) in new[] { (boatBox, 0f, 9.34f), (boatBox, 45f, 11.88f), (Vector3.Zero, 0f, 15f) })
+            {
+                site.RotationDegrees = new Vector3(0f, turnedDeg, 0f);
+                float share = Mathf.RadToDeg(Mathf.Atan(radius / 400f)) / deadEyeDeg;
+                float judged = Burst(Hull(box));
+                ctx.Check(fired >= SphereRounds && Mathf.Abs(judged - share) < SphereSlack,
+                    $"a surface hull with a {box.Length():0.0} m half box, turned {turnedDeg:0} degrees, takes {judged:0.000} of {fired} rounds at 400 m, its {radius:0.00} m sphere's share {share:0.000}");
+            }
+
+            site.RotationDegrees = Vector3.Zero;
+
             pool.WorldDamageGate = (_, _, _) => false;
             float refused = Burst(structure);
             pool.WorldDamageGate = null;
@@ -558,6 +607,8 @@ internal static class GunHitRateSuites
                 shooter.SimStep(StepDt); // the last clear verdict stands three seconds
             Burst(structure);
             ctx.Check(fired == 0, $"a wall in the line holds the burst at a structure ({fired} round(s))");
+            Burst(Hull(boatBox));
+            ctx.Check(fired == 0, $"and at a surface hull ({fired} round(s))");
             gunner.FiresInAnyMode = true;
             Burst(structure);
             gunner.FiresInAnyMode = false;

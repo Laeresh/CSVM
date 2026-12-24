@@ -8,18 +8,16 @@ using Godot;
 
 namespace CSVM.Flight.Ai;
 
-/// <summary>
-/// The gun a <c>mode ship</c> hull carries: the acquisition, the mount and the fire decision a
-/// patrol boat and a turret truck run, decoded in docs/org/aiPilot.md ("What a <c>mode ship</c>
-/// vehicle runs") and docs/org/aiPilot/aiWeapons.md. One per armed
-/// <see cref="SurfaceVehicle"/>, stepped by it.
-/// ⚠ A hull NEVER pursues and NEVER applies the quick draw, so this carries neither
-/// <see cref="FlightController"/>'s Pursue-only gate nor a call to <see cref="AiGunner.Solve"/>,
-/// whose first act is that gate. It shoots while flying its net. What it shares with the aircraft
-/// path is the lead solver and the aim-quality threshold, not the gate order.
+/// <summary>The gun of a <c>mode ship</c> hull, a patrol boat or a turret truck, stepped by its
+/// <see cref="SurfaceVehicle"/>. Decode: docs/org/aiPilot.md ("What a <c>mode ship</c> vehicle runs") and
+/// docs/org/aiPilot/aiWeapons.md.
+/// ⚠ A hull NEVER pursues or applies the quick draw, so this has no Pursue-only gate and never
+/// calls <see cref="AiGunner.Solve"/>, which opens with it. It shoots while flying its net, and
+/// shares only the lead solver and the aim-quality threshold with the aircraft path.
+/// ⚠ NEVER cast for a clear line: the original does for aircraft alone (<c>0x004b696e</c>,
+/// docs/org/aiPilot.md), so a hull fires at a hidden target.
 /// ⚠ The def's <c>attack_dwell</c> and <c>not_pursuit_dwell</c> are deliberately unread: both feed
-/// the no-pursuit-before timestamp, which a class that never pursues never reaches.
-/// </summary>
+/// the no-pursuit-before timestamp, which a class that never pursues never reaches.</summary>
 internal sealed class SurfaceGunner
 {
     /// <summary>How long a picked target is held before the sweep may replace it, seconds, the

@@ -234,14 +234,15 @@ public sealed class TargetPool
         }
     }
 
-    /// <summary>The node a judged hit on <paramref name="target"/> lands on: an aircraft's hull, an
-    /// emplacement's site, a structure's damage node. Null for any other source and for one already
-    /// freed.</summary>
+    /// <summary>The node a judged hit on <paramref name="target"/> lands on: an aircraft's hull, a surface
+    /// vehicle's root, an emplacement's site, a structure's damage node. Null for any other source and for
+    /// one already freed.</summary>
     internal static Node? BodyOf(object? target)
     {
         Node? node = target switch
         {
             FlightController fc when GodotObject.IsInstanceValid(fc) => fc.Body,
+            SurfaceVehicle hull => hull.Body,
             TurretController gun => gun.Site,
             DestructibleRegistry.Instance pool => pool.DamageNode,
             _ => null,

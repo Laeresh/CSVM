@@ -128,7 +128,7 @@ Decode: [../org/targeting.md](../org/targeting.md), [../formats/turrets.md](../f
 One built hull: no pilot, no flight model, no `FlightController`. Its movement is the scripted-path
 follower's law (`PathFollower.cs`, [../org/flightModel.md](../org/flightModel.md)) over an
 unbounded route, the generator's take-off run then a lazy walk of the patrol net's edges, height
-pinned to the water. As a target it stands at `Centre`, off its origin. `Patrol` is the roster and `SET_AI_NET` assignment, `Launch` the generator's,
+pinned to the water. As a target it stands at `Centre`, off its origin, and `SphereHalfBox` sizes the sphere a computer pilot's rounds are judged on. `Patrol` is the roster and `SET_AI_NET` assignment, `Launch` the generator's,
 `Wake` the `WAKEUP_ENEMIES` arm a block's `deactivated` waits on. Damage is the chapter's pool on
 the root, a rung of the injure ladder playing as it falls, the death leaving the parts to the death
 sequence. Its gun is `SurfaceGunner.cs`, stepped for a woken, undestroyed hull; `Session/World/SurfaceVehicleRuntime.cs`
@@ -668,7 +668,7 @@ answers with the trigger (`WantsFire`) and the intercept, and each round leaves 
 lead from that barrel in the shooter's own frame, clamped into the traverse, so wing guns converge, perturbed inside
 the dead-eye cone by one seeded draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
 the slot's authored engagement window, then the airframe's traverse clamp on the lead with the residual the clamp
-leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot, a turret or a structure `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared` or the ground targets' fixed `GroundSphereRadiusSquared`, against that same lead, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
+leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot, a surface hull, a turret or a structure `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared` or the ground targets' fixed `GroundSphereRadiusSquared`, against that same lead, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
 `TakeTarget` stamps the engine's 20 s `TargetHoldSeconds` and keeps the rank the host re-scores while the hold stands, `OrderTarget` writes a bot objective's target with no rank so the hold keeps it, and `IsPrimaryTarget` says whether a target is the roster's assigned `PrimaryTargetName`. `PlayersPreferred` is the pilot's own switch for the ranking's player weight: on for every campaign, Instant Action and `--ai=` pilot, off for a bot seat's, since a Dogfight ranks every pilot alike. `Disengaged`, set by the pilot each step while a rearm run stands, holds acquisition off.
 Engine-free; the live half is the `ai-gunnery` suite. Decode: [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md).
 
@@ -696,8 +696,8 @@ numbers so a host logs a gate change. `Reset` clears both lockouts for a respawn
 One AI aircraft's weapons tick, run on the sim step before the fire step reads the triggers. The
 gunner keeps or re-acquires its standing target through `GunnerAcquisition` and solves the selected
 gun group's lead off the sim pose; the rocketeer then walks the pylons against that same target and
-names the pylon `FireControl` selects. Only Pursue shoots, for both classes. Before a burst at a computer pilot, a turret
-or a structure is judged, it asks the host for a clear line and keeps that verdict three seconds. It owns the pylon walk's
+names the pylon `FireControl` selects. Only Pursue shoots, for both classes. The guns are silent at a gas bag they cannot
+damage, and while the host's cast finds the line blocked, a verdict kept three seconds; a torpedo target takes no cast. It owns the pylon walk's
 list and the per-shooter breadcrumbs and holds no node: `FlightController` hands it one
 `AiWeaponsShooter` per tick. Read `AiGunner.cs` and `AiRocketeer.cs` next.
 
