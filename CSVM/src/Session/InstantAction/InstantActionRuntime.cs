@@ -222,27 +222,6 @@ public sealed class InstantActionRuntime
         return (idx, spawns[idx]);
     }
 
-    /// <summary>One flat 1–9 rating for a whole <see cref="AiSkillVector"/>: the average of whichever
-    /// slots are set, rounded and clamped, 5 when none is. A career scenario's flight takes it for the
-    /// ratings it leaves out, and for its tier.</summary>
-    public static int RepresentativeRating(AiSkillVector v)
-    {
-        int sum = 0, n = 0;
-        foreach (int? s in new[]
-                 {
-                     v.DareDevil, v.NaturalTouch, v.SixthSense, v.DeadEye, v.QuickDraw,
-                     v.SteadyHand, v.StunRecovery, v.Talker, v.Constitution,
-                 })
-        {
-            if (s is { } val)
-            {
-                sum += val;
-                n++;
-            }
-        }
-        return n > 0 ? System.Math.Clamp((int)System.MathF.Round(sum / (float)n), 1, 9) : 5;
-    }
-
     /// <summary>Puts <see cref="ActorVolumeRadiusM"/> on all three of a spawned Instant Action
     /// pilot's range gates, the attack radius times a career night's <paramref name="sight"/>.
     /// ⚠ Call after the spawn and set all three. An Instant Action block authors them, so the

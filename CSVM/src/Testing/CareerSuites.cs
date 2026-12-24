@@ -355,9 +355,10 @@ internal static class CareerSuites
     }
 
     [Suite("career-scenario-flight",
-        "a scenario's test flight with no career (C21): a placed C3 strike with waves 1, 2 and 3, a ratings-only flight, a named ace and "
+        "a scenario's test flight with no career (C21): a placed C3 strike with waves 1, 2 and 3, a flight and a named ace rated by one rating alone, and "
         + "a loaned Fury wingman, launched as the flight check's LAUNCH does. It builds on C3 with every target at its marker, every "
-        + "specced enemy spawned with the later waves as reserve stages 0 and 1, the ace named, and the wingman in the loaned Fury. "
+        + "specced enemy spawned with the later waves as reserve stages 0 and 1, the ratings left out flown at the airframe's own, "
+        + "the ace named, and the wingman in the loaned Fury. "
         + "No career or profile file is written")]
     internal static void CareerScenarioFlight(TestContext ctx)
     {
@@ -373,7 +374,7 @@ internal static class CareerSuites
             new[]
             {
                 new ScenarioFlight("Kestrel", 2, "Medusa", 1, SkillTier.Veteran, null),
-                new ScenarioFlight("Kestrel", 1, "Medusa", 2, SkillTier.Ace, null, Ace: true, AceName: "Bianca"),
+                new ScenarioFlight("Kestrel", 1, "Medusa", 2, null, new AiSkillVector { DeadEye = 9 }, Ace: true, AceName: "Bianca"),
                 new ScenarioFlight("Fury", 1, null, 3, null, new AiSkillVector { DeadEye = 9 }),
             },
             ReserveTrigger.FirstTargetDestroyed, null, null, Array.Empty<ScenarioFlight>(), null, null);
@@ -401,7 +402,13 @@ internal static class CareerSuites
             ctx.Check(mission.Enemies.Select(e => (e.Wave, e.Stage)).SequenceEqual(new[] { (EnemyWave.Initial, 0), (EnemyWave.Initial, 0), (EnemyWave.Reserve, 0), (EnemyWave.Reserve, 1) })
                     && career.Opposition.Enemies.All(e => e.Flight.Wave == EnemyWave.Initial ? e.Aircraft.InPlay : e.Aircraft.Inert),
                 $"wave 1 flies and waves 2 and 3 wait as reserve stages 0 and 1: {string.Join(", ", mission.Enemies.Select(e => $"{e.Wave}/{e.Stage}"))}");
-            ctx.Check(mission.Enemies.Last().Stats?.DeadEye == 9, $"the ratings-only flight carries its ratings");
+            // The other eight are the airframe's own, 4 and a quick draw of 2, never the 9 the flight sets.
+            var rated = career.Opposition.Enemies.Where(e => e.Flight.Stats != null).Select(e => e.Aircraft).ToList();
+            var skills = AiSkills.Load(ctx.Zrdr);
+            var flown = new AiSkillVector { DareDevil = 4, NaturalTouch = 4, SixthSense = 4, DeadEye = 9, QuickDraw = 2, SteadyHand = 4, StunRecovery = 4 };
+            ctx.Check(rated.Count == 2 && rated.All(a => a.Pilot is { Gunner: not null, Machine: not null, Talker: 4, Constitution: 4 } && NetBotSkillSuites.ArmedOn(a, flown, skills)
+                    && a.BailChance == skills.At("constitution_chance", 4)),
+                $"the ace and the flight rated by a dead eye of 9 alone fly it and the airframe's own on the rest: {string.Join("; ", rated.Select(a => $"{a.Pilot?.Gunner?.DeadEyeAngleDeg:0.00} deg, quick draw {a.Pilot?.Gunner?.QuickDrawAngleDeg:0} deg, natural touch {a.Pilot?.Machine?.NaturalTouch}, voice {a.Pilot?.Talker} and {a.Pilot?.Constitution}"))} ({skills.DeadEyeAngleDeg(9):0.00} and {skills.QuickDrawAngleDeg(2):0} deg wanted)");
             ctx.Check(mission.Ace?.Name == "Bianca" && mission.Enemies.Count(e => e.Ace) == 1, $"the ace flies as Bianca ({mission.Ace?.Name ?? "none"})");
             var seats = session.Spec.World.CareerSortie!.Value.Seats!;
             var wingman = career.GangFlight.Gang.ElementAtOrDefault(1);

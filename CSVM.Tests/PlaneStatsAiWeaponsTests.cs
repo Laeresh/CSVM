@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using CSVM.Tooling;
 using Xunit;
 
@@ -97,24 +99,26 @@ public class PlaneStatsAiWeaponsTests
     }
 
     // A plain airframe def authors no rating of its own, and the basic_airplane it derives from names
-    // the P_Wingman record.
+    // the P_Wingman record. The career values a scenario flight's open ratings at the same two numbers.
     [ExtractedDataFact]
     public void ADefThatAuthorsNoRatingFliesItsPilotRecord()
     {
-        var plain = PlaneStats.LoadForAi(ZrdrPath, "player_fury").AiPilotSkills;
-
-        Assert.Equal(new AiSkillVector
+        const int own = ScenarioMission.OwnRating;
+        var record = new AiSkillVector
         {
-            DareDevil = 4,
-            NaturalTouch = 4,
-            SixthSense = 4,
-            DeadEye = 4,
-            QuickDraw = 2,
-            SteadyHand = 4,
-            StunRecovery = 4,
-            Talker = 4,
-            Constitution = 4,
-        }, plain);
+            DareDevil = own,
+            NaturalTouch = own,
+            SixthSense = own,
+            DeadEye = own,
+            QuickDraw = ScenarioMission.OwnQuickDraw,
+            SteadyHand = own,
+            StunRecovery = own,
+            Talker = own,
+            Constitution = own,
+        };
+        Assert.Equal((4, 2), (record.DeadEye, record.QuickDraw));
+        Assert.Equal(11, StockAirframes.Nodes.Count);
+        Assert.All(StockAirframes.Nodes, node => Assert.Equal(record, PlaneStats.LoadForAi(ZrdrPath, node).AiPilotSkills));
     }
 
     // The parent def "probe" authors a flat 5. The variant's own key beats the record it names, and

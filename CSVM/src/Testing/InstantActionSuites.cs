@@ -30,8 +30,7 @@ internal static class InstantActionSuites
         "the C8/D9/E11 Instant Action runtime: an Instant Action display name (\"Warhawk\") " +
         "resolves to its gamez node and an unrecognised one resolves to null rather than a " +
         "guess, the ace's own spawn draw substitutes the LITERAL last index on a collision " +
-        "with the player's (never a re-roll), a mixed ace_stats vector averages to one " +
-        "representative AI rating, FlightRoster.SpawnAi given an authored team/livery " +
+        "with the player's (never a re-roll), FlightRoster.SpawnAi given an authored team/livery " +
         "wears them as-is (the ace lands on team 2 flying its configured airframe), the " +
         "wingman fan/escort-chain/accent-id table and the decision-8a flight-size clamp are " +
         "pure over their inputs, a real spawn census puts N wingmen on team 1 flying the " +
@@ -59,25 +58,6 @@ internal static class InstantActionSuites
             $"'Warhawk' resolves to its gamez node: {InstantAction.PlaneNodeFor("Warhawk")}");
         ctx.Check(InstantAction.PlaneNodeFor("Warhawk Mk2") == null,
             $"an unrecognised display name resolves to null, not a guess");
-
-        // RepresentativeRating: eight 9s and one 7 must average (and round) to 9, not silently pick
-        // one arbitrary slot.
-        var mixedStats = new AiSkillVector
-        {
-            DareDevil = 9,
-            NaturalTouch = 9,
-            SixthSense = 9,
-            DeadEye = 7,
-            QuickDraw = 9,
-            SteadyHand = 9,
-            StunRecovery = 9,
-            Talker = 9,
-            Constitution = 9,
-        };
-        int rating = InstantActionRuntime.RepresentativeRating(mixedStats);
-        ctx.Check(rating == 9, $"eight 9s and one 7 average (rounded) to 9: rating={rating}");
-        ctx.Check(InstantActionRuntime.RepresentativeRating(default) == 5,
-            $"every slot unset falls back to 5, the same default --ai-attack= takes");
 
         // ChooseAceSpawn: a draw landing on the player's own index substitutes the LITERAL last
         // index (never a re-roll); a non-colliding draw is used as-is.

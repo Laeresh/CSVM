@@ -658,8 +658,8 @@ internal sealed class Opposition
         }
 
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
-        // B13: a flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the mean of the set ones.
-        int rating = flight.Stats is { } stats ? InstantActionRuntime.RepresentativeRating(stats) : RatingOf(flight.Skill);
+        // A flight rated by stats flies them unshifted (Hard is the unscaled tier), an unset one at the airframe's own.
+        int? rating = flight.Stats == null ? RatingOf(flight.Skill) : null;
         var ace = AceOf(flight);
         // A guest's ace is of the guest's own rivals, so it wears its militia's paint alone.
         string? flies = flight.Faction ?? (flight.GuestAce >= 0 ? null : _session.World.CareerSortie?.Target);
@@ -684,7 +684,7 @@ internal sealed class Opposition
 
         if (ace != null)
         {
-            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : (paint == null ? "militia paint" : "faction paint"))}), skills {string.Join("/", ace.Skills)}{(_director.Duel ? ", guns only" : "")}");
+            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : (paint == null ? "militia paint" : "faction paint"))}), skills {(flight.Stats == null ? string.Join("/", ace.Skills) : "its flight's ratings")}{(_director.Duel ? ", guns only" : "")}");
         }
 
         if (third)
