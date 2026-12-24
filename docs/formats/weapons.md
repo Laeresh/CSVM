@@ -205,15 +205,16 @@ therefore a mild armor-leaning round whose *relative* bias shrinks as caliber cl
 **not** an all-round upgrade over slug, a common secondary-source claim that the data refutes,
 since it trades health damage away one-for-one.
 
-Armor / health damage per round:
+Armor / health damage per round, and the rounds a gun group carries of any one type
+(`CLUSTER_SIZE` on a twin mount, half of it on a single):
 
-| Caliber | Slug (`X0`) | Dum-dum (`X1`) | Armor-piercing (`X2`) | Magnesium (`X3`) |
-|---|---|---|---|---|
-| 30 | 3.0 / 3.0 | 1.5 / 4.5 | 4.5 / 1.5 | 3.5 / 2.5 |
-| 40 | 4.5 / 4.5 | 2.25 / 6.75 | 6.75 / 2.25 | 5.0 / 4.0 |
-| 50 | 6.25 / 6.25 | 3.125 / 9.375 | 9.375 / 3.125 | 6.75 / 5.75 |
-| 60 | 8.5 / 8.5 | 4.25 / 12.75 | 12.75 / 4.25 | 9.0 / 8.0 |
-| 70 | 11.75 / 11.75 | 5.875 / 17.625 | 17.625 / 5.875 | 12.25 / 11.25 |
+| Caliber | Slug (`X0`) | Dum-dum (`X1`) | Armor-piercing (`X2`) | Magnesium (`X3`) | Rounds, twin / single |
+|---|---|---|---|---|---|
+| 30 | 3.0 / 3.0 | 1.5 / 4.5 | 4.5 / 1.5 | 3.5 / 2.5 | 2800 / 1400 |
+| 40 | 4.5 / 4.5 | 2.25 / 6.75 | 6.75 / 2.25 | 5.0 / 4.0 | 2400 / 1200 |
+| 50 | 6.25 / 6.25 | 3.125 / 9.375 | 9.375 / 3.125 | 6.75 / 5.75 | 2000 / 1000 |
+| 60 | 8.5 / 8.5 | 4.25 / 12.75 | 12.75 / 4.25 | 9.0 / 8.0 | 1600 / 800 |
+| 70 | 11.75 / 11.75 | 5.875 / 17.625 | 17.625 / 5.875 | 12.25 / 11.25 | 1200 / 600 |
 
 Base slug damage climbs with caliber (30→3.0, 70→11.75) while fire
 rate falls (30-cal 8.0/s → 70-cal 6.0/s) and velocity drops (1000 → 750 m/s).
@@ -240,6 +241,30 @@ One slug entry per caliber (no dum-dum/AP/magnesium variants). Every AI gun is c
 | `wep_150` (50) | 3.0 / 3.0 | ≈½ of `wep_50`'s 6.25 |
 | `wep_160` (60) | 4.0 / 4.0 | ≈0.47× of `wep_60`'s 8.5 |
 | `wep_170` (70) | 5.0 / 5.0 | ≈0.43× of `wep_70`'s 11.75 |
+
+## The pylon ordnance (`wep_05`–`15`)
+
+The eleven types a pylon can be loaded with, and the glidebomb the career adds. Damage is the
+authored pair for one round, rounds are per pylon (`CLUSTER_SIZE`), and the radius is
+`IMPACT_PROXIMITY`. The blast deals the pair times `1 − d²/radius²` to what stands inside it.
+
+| Entry | Type | Armor / health | Rounds | Radius, m | Effect beside damage |
+|---|---|---|---|---|---|
+| `wep_05` | Armor-piercing | 60 / 40 | 4 | 15 | none |
+| `wep_06` | High explosive | 40 / 60 | 3 | 15 | none |
+| `wep_07` | Flak | 35 / 35 | 4 | 100 | none |
+| `wep_08` | Sonic | 0 / 0 | 2 | 35 | stuns an AI for up to 5 s, washes a player's view red |
+| `wep_09` | Flash | 0 | 2 | 450 | as Sonic, in white, and only on a victim facing the burst |
+| `wep_10` | Beeper | 0 / 0 | 4 | 15 | tags the target for 20 s |
+| `wep_11` | Seeker | 60 / 60 | 4 | 15 | homes on a beeper-tagged target |
+| `wep_12` | Choker | 0 / 0 | 2 | 35 (`TANGLER` `RADIUS`) | leaves a cloud that stops engines for 5 to 13 s |
+| `wep_13` | Smoke | 0 / 0 | 6 | none | lays an 8 s screen that stuns an AI and clouds a player's view |
+| `wep_14` | Torpedo | 200 / 200 | 1 | 30 | the one pylon type that damages a heavy zeppelin's gasbags |
+| `wep_15` | Rear flash | 0 | 2 | 500 | as Flash, on a 2 s fuse |
+| `wep_25` | Glidebomb | 10 / 10 | 1 | 155 | career only, see [The glidebomb on a pylon](#the-glidebomb-on-a-pylon) |
+
+What the no-damage types do is decoded in
+[`org/ordnanceTypes.md`](../org/ordnanceTypes.md#what-the-no-damage-types-do-to-the-player-and-to-an-ai).
 
 ## `FIRE` / `FLYOUT` / `IMPACT` bindings
 
