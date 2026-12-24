@@ -23,12 +23,14 @@ internal static class WorldQueryReuseSuites
         "GodotWorldQuery holds one ray and one shape query object across calls, so an exclusion "
         + "left on either would silently hide the world from every later caster: a ray and an "
         + "overlap are each driven three times against one block, with no exclusion, with the "
-        + "block excluded, then with no exclusion again, and the third call has to see it")]
+        + "block excluded, then with no exclusion again, and the third call has to see it. A shape "
+        + "switched back on is seen once FlushQueuedShapes has run, with no physics tick between")]
     internal static void ReusedQueriesCarryNothingOver(TestContext ctx)
     {
         var probe = new Node3D();
         var body = new StaticBody3D { CollisionLayer = CollisionLayers.World, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(BlockHalf * 2f, BlockHalf * 2f, BlockHalf * 2f) } });
+        var block = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(BlockHalf * 2f, BlockHalf * 2f, BlockHalf * 2f) } };
+        body.AddChild(block);
         ctx.Host.AddChild(probe);
         ctx.Host.AddChild(body);
         try
@@ -60,6 +62,14 @@ internal static class WorldQueryReuseSuites
             ctx.Check(touchFirst, $"an overlap test inside the block reports it, so this half has something to lose too");
             ctx.Check(!touchExcluded, $"the same test with the block excluded reports nothing");
             ctx.Check(touchAgain, $"and the test with no exclusion reports it again, so the shape object came back clean");
+
+            block.Disabled = true;
+            block.Disabled = false;
+            bool queued = world.Ray(from, to, CollisionLayers.World, null, out _);
+            GodotWorldQuery.FlushQueuedShapes();
+            bool handedIn = world.Ray(from, to, CollisionLayers.World, null, out _);
+            ctx.Check(!queued && handedIn,
+                $"a shape switched off and on is missed until FlushQueuedShapes and found after it (before={queued} after={handedIn})");
         }
         finally
         {

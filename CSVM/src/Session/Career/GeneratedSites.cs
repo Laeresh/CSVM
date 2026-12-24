@@ -614,7 +614,7 @@ public static class GeneratedSites
         var open = new List<(AiNet Net, int Start, float Level)>();
         foreach (var net in lanes)
         {
-            // A dead end would hold a flying hull for good: its follower halts on one.
+            // A dead end would turn a flying hull about, off the lane its height was cleared over.
             if (Enumerable.Range(0, net.Nodes.Count).Any(i => net.Edges.Count(e => e.A == i || e.B == i) < 2) || net.Nodes.Any(n => NearBase(n.Position)))
             {
                 continue;

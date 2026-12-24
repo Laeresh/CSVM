@@ -433,20 +433,6 @@ public class BiomeProfileTests
         Assert.Equal(("noon", "mist", null), (sky.Default(BiomeProfile.SkyTime.Day)?.Name, sky.Default(BiomeProfile.SkyTime.Dawn)?.Name, sky.Default(BiomeProfile.SkyTime.Night)?.Name));
         var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
         Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));
-
-        // A plain stage over a biome whose dawn is listed first flies the default day. The islands' own sky comes back
-        // in the finally, so no other test reads the one put in here.
-        var islands = BiomeProfile.Named("islands")!;
-        try
-        {
-            BiomeProfile.Replace(islands with { Sky = sky });
-            var world = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
-            Assert.Equal(("noon", BiomeProfile.SkyTime.Day), (world.Sky, world.SkyTime));
-        }
-        finally
-        {
-            BiomeProfile.Replace(islands);
-        }
     }
 
     /// <summary>A biome's own sky is night by its time, whatever its fog. A chapter zone keeps the dark-fog rule.</summary>
@@ -470,6 +456,36 @@ public class BiomeProfileTests
         finally
         {
             WeatherRig.NightOff = false;
+        }
+    }
+}
+
+/// <summary>The biome profiles are one table for the whole process, so a test that replaces one runs alone.</summary>
+[CollectionDefinition(nameof(SharedBiomeProfiles), DisableParallelization = true)]
+public class SharedBiomeProfiles
+{
+}
+
+/// <summary>A plain stage over a biome whose dawn is listed first flies the default day. It replaces the islands' profile
+/// for a moment, so it runs alone.</summary>
+[Collection(nameof(SharedBiomeProfiles))]
+[Trait("Tier", "Quick")]
+public class BiomeDefaultSkyTests
+{
+    [Fact]
+    public void APlainStageFliesTheDefaultDay_WhereADawnIsListedFirst()
+    {
+        BiomeProfile.SkyState S(string name, BiomeProfile.SkyTime time) => new() { Name = name, Time = time };
+        var islands = BiomeProfile.Named("islands")!;
+        try
+        {
+            BiomeProfile.Replace(islands with { Sky = islands.Sky with { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day) } } });
+            var world = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
+            Assert.Equal(("noon", BiomeProfile.SkyTime.Day), (world.Sky, world.SkyTime));
+        }
+        finally
+        {
+            BiomeProfile.Replace(islands);
         }
     }
 }

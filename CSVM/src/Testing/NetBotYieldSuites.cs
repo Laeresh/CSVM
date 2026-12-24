@@ -20,6 +20,9 @@ internal static class NetBotYieldSuites
 {
     private const ulong HostSeed = 0xB07CEDE5UL;
 
+    // The second launch's own seed, as the launcher steps it per flight.
+    private const ulong SecondSeed = 0xB07CEDE6UL;
+
     // Steps between one event and the reading on it. A lobby message crosses this link in one.
     private const int SettleSteps = 20;
 
@@ -44,7 +47,8 @@ internal static class NetBotYieldSuites
         + "Restart flies the same field while it waits; when the match lands, its Game Scores name "
         + "each seat by the session's callsign and tag the bots, the newest bot's row leaves the list "
         + "with a notice in both chats, the late guest holds the freed place on both ends, and the next launch "
-        + "seats it at seat 1 with fourteen bots on the host's roster and on its own copy")]
+        + "seats it at seat 1 with fourteen bots on the host's roster and on its own copy, and hands "
+        + "it that launch's seed")]
     internal static void ALateJoinerTakesTheNewestBotsSeat(TestContext ctx)
     {
         var spec = NetCombatSuites.MatchSpec(ctx, out _, "--vs-time=1");
@@ -207,7 +211,7 @@ internal static class NetBotYieldSuites
         ctx.Check(roster.Length == NetSeats.MaxPlayers && roster[1] is { IsBot: false, Callsign: LateName } && roster[1].PeerId == latePeer
                   && roster.Skip(2).All(s => s.IsBot) && roster.Skip(2).Select(s => s.Callsign).SequenceEqual(kept),
             $"the second launch seats the late guest at seat 1 and fourteen bots after it ({string.Join(", ", roster.Select(s => s.Callsign))})");
-        _ = NetSession.Host((NetLobby)launch.Transport, roster, HostSeed);
+        _ = NetSession.Host((NetLobby)launch.Transport, roster, SecondSeed);
         for (int step = 0; step < OpenerSteps && !lateDoor.DogfightLaunchDue; step++)
         {
             StepDoors(1, lateDoor);
@@ -231,6 +235,8 @@ internal static class NetBotYieldSuites
                   && seats.Skip(2).All(s => s is { IsBot: true, FlownHere: false })
                   && seats.Skip(2).Select(s => s.Callsign).SequenceEqual(kept),
             $"and the late guest joins it flying seat 1, the bots after it ({string.Join(", ", seats.Select(s => s.Callsign))})");
+        ctx.Check(session.Handshake.Seed == SecondSeed,
+            $"on the second launch's seed, which its bots' ratings follow from ({session.Handshake.Seed:X})");
     }
 
     // The host's field as the launcher builds it off a lobby launch.

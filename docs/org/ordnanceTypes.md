@@ -301,10 +301,12 @@ already written at `0x005af0ea`, and `FUN_005389a0` builds the round's velocity 
 
 under no flag gate at all. The motion step moves the round by `dt * velocity` and rebuilds `+0x60`
 only while the speed is below its cap, so a round seeded AT its cap is never rebuilt and carries the
-launcher's velocity for its whole flight. **This is what every gun does**: all 31 `CANNON` entries
+launcher's velocity for its whole flight. **This is what every aircraft gun does**: all 31 `CANNON` entries
 author neither `ACCELERATION` nor `LOCK_ON`, and nothing in this install authors `INSTANT`. The gun
 aim assist's relative-velocity intercept and the pipper's `muzzle + 0.5 * (VELOCITY * nose +
 planeVelocity)` ([`aim-assist.md`](aim-assist.md)) are both built on this round, and both are right.
+A turret hands the spawn a launcher velocity of zero, so its round inherits nothing
+([`turrets.md`](../formats/turrets.md), "Aiming").
 
 **`+0x30` is the motor round's base vector, not the inheritance.** A weapon authoring
 `ACCELERATION` takes the other arm and has its `+0x60` rebuilt every frame as
@@ -865,8 +867,8 @@ that record differently:
   50 m fuse, draw `flak_effect` from `default`.
 
 CSVM: `ProjectilePool.Impact` reads the struck id for a ray hit only and `default` for every
-self-ended round; the fused aircraft rides along as the beeper's tag target and the blast's damage
-anchor, never as the row.
+self-ended round and every judged landing, whatever the target; the fused aircraft rides along as the
+beeper's tag target and the blast's damage anchor, never as the row.
 
 ### Half two, the splash (`FUN_005aca30` then `FUN_005acac0`)
 
@@ -1523,14 +1525,48 @@ original reports seeing after a torpedo drop.
 
 ## What a round collides with
 
-`FUN_005b03f0` advances a round to its next hit and has two modes. If the spawn built a **precomputed
-hit list** along the flight path (`+0x608`, the sorted list `FUN_005aef40` fills for a round whose
-weapon takes that path), the step just consumes entries in order, comparing each entry's stored
-squared distance against the distance travelled so far. Otherwise it runs a live swept query
-(`FUN_004c8ec0`) from the round's current position. Either way the result goes to `FUN_005ad330`,
-which is the hit resolve already documented in [`weaponImpact.md`](weaponImpact.md), including its
-water special case. When both a list entry and a live hit are available, the **nearer** of the two
-wins, compared by squared distance.
+`FUN_005b03f0` answers what a round has met this step. The round carries one of three rules:
+
+- **A round decided at the shot** (`+0x608` = 1). It lands as soon as the path it has flown
+  (`+0x664`), squared, reaches the distance stored at `+0x60c`, and it hands back the hit record
+  stored at `+0x610`. Until then the routine returns nothing and tests no geometry. Terrain, a third
+  aircraft and the player in the line do not stop it. A miss stores `FLT_MAX` there, so the round
+  flies to its `RANGE` through everything. `RANGE` is tested first, in the motion step
+  (`FUN_005afd50`), so a hit stored beyond it never lands.
+- **A round with a precomputed hit list** (`+0x78` = 1, the sorted list `FUN_005aef40` fills: count
+  `+0x80`, entries `+0x84`, cursor `+0x604`). The step consumes entries in order, comparing each
+  entry's squared distance against the path flown, and also runs the live query. The **nearer** of the
+  two wins, compared by squared distance.
+- **Any other round** (both clear). A live swept query (`FUN_004c8ec0`) from its current position.
+
+The hit goes to `FUN_005ad330`, the hit resolve documented in [`weaponImpact.md`](weaponImpact.md) with
+its water special case.
+
+`FUN_005aef40` takes the first rule's three values as its last arguments, and two callers pass them:
+
+- *An AI vehicle's gun* (`FUN_004b6820`), for **every target that is not the player**: aircraft,
+  turrets, mission structures, gas bags and `TARGETABLE` rounds in flight alike. See
+  [`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves). Its rounds at the
+  player are swept.
+- *A turret's `CANNON` round* (`FUN_004aabb0`), for any target, the player included, when the shot
+  falls inside the sphere. A shot outside it leaves as an ordinary swept round.
+
+**CSVM ports the first caller.** `ProjectilePool.Spawn` takes a `JudgedRound`, and `SimStep` lands it by
+the path flown and casts nothing for it. A computer pilot's gun round carries one at an aircraft no
+person flies, a turret, a structure and a gas bag, in every mode, bot seats included. A hit is spent on
+the target's own node, through the damage gate and the sink a swept hit takes. The rest is swept:
+
+- A round at any person's aircraft is swept against its hulls, on every machine. The original has one
+  player, and its AI rounds at that player are swept too.
+- A computer pilot's round at a `mode ship` hull, a patrol boat or a truck, is swept. The original
+  judges it on the hull's own radius, as it does any vehicle.
+- A computer pilot's round at a `TARGETABLE` round in flight, a torpedo, is swept. The original judges
+  it on the fixed 15 m sphere.
+- A stunt race bot's rounds are swept at any target. Races are a remake-only mode.
+- ⚠ **A zeppelin's ring guns and every other turret are swept**, where the original judges their
+  `CANNON` rounds on the sphere. At 400 m that sphere takes about 24 % of a ring gun's rounds at a
+  person, and the visible hull 4 to 10 %. The hull test is a remake-only rule. Do not judge these
+  rounds in passing, because every zeppelin would become clearly more dangerous.
 
 ## Still open
 
@@ -1555,6 +1591,8 @@ engine sees; its per-polygon test (`FUN_004c9a00`) was not opened.
 - `FUN_004b9bc0` was read in full. It handles hits **on an aircraft**; whether ground objects and
   zeppelins route through the same function is unread, so the "four types deal no damage" finding is
   stated for aircraft targets.
+- `FUN_005b03f0` was read in full. `+0x608` was traced from the argument each caller of
+  `FUN_005aef40` passes to this routine's test, and `+0x78` to the list built in the same spawn.
 - `FUN_004b6820`, `FUN_004b5fb0`, `FUN_004b9770`, `FUN_005aef40`, `FUN_005af960`, `FUN_005af720`,
   `FUN_005abcf0`, `FUN_00441830`, `FUN_00441780`, `FUN_004b8b50`, `FUN_004b8ad0`, `FUN_004b89c0`,
   `FUN_004b7670`, `FUN_004b1690`, `FUN_005afd50`, `FUN_00480f50`, `FUN_005ac3a0`, `FUN_005ac7a0`,

@@ -49,7 +49,8 @@ internal sealed partial class ZeppelinDuel : Node
         OS.LowProcessorUsageModeSleepUsec = 0;
     }
 
-    public override void _PhysicsProcess(double delta)
+    // ⚠ Never on the physics tick. The wall clock paces it, so one duel would give another time each run.
+    public override void _Process(double delta)
     {
         if (_done)
             return;
@@ -60,7 +61,7 @@ internal sealed partial class ZeppelinDuel : Node
                 return;
         }
 
-        // The session's sim clock, which a det run steps apart from Godot's physics delta.
+        // The session's sim clock, which a det run steps apart from the frame's delta.
         _time = (float)((GameClock.Current?.Time ?? 0.0) - _from);
         if (_time >= _poll)
         {

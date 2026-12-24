@@ -24,6 +24,11 @@ public sealed class GodotWorldQuery : IWorldQuery
 
     public GodotWorldQuery(Node3D node) => _node = node;
 
+    /// <summary>Lets the queries see every shape shown or added since the last physics tick. The server
+    /// queues such a shape until its next tick, and the wall clock sets the ticks. A fixed-step session
+    /// therefore calls this ahead of each step. Freeing any RID empties that queue.</summary>
+    public static void FlushQueuedShapes() => PhysicsServer3D.FreeRid(PhysicsServer3D.SphereShapeCreate());
+
     public bool Sweep(IReadOnlyList<PlaneCollider.Part> parts, Transform3D baseTransform, Vector3 motion,
         uint mask, Godot.Collections.Array<Rid>? exclude, out SweepReport report)
     {

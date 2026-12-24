@@ -90,9 +90,10 @@ public sealed class PlaneStats
     public string DefName = "";          // vehicle.json def, e.g. "pbloodhawk"
     public string NodeName = "";         // GameZ node, e.g. "player_bhawk"
 
-    /// <summary>The AI def's own nine-slot pilot skill vector and voice accent, resolved down the AI
-    /// chain; every slot null on a player load. A roster block's own vector outranks these, which is
-    /// the fallback the engine takes when a slot there is unset (<see cref="AiSkillVector"/>).</summary>
+    /// <summary>The AI def's nine pilot ratings, each off the nearest def in the AI chain that gives it.
+    /// Within one def its own rating key outranks its <c>pilot</c> record (<c>pilots.zrd</c>). Every
+    /// slot is null on a player load. A roster block's set slot outranks these
+    /// (<see cref="AiSkillVector"/>).</summary>
     public AiSkillVector AiPilotSkills;
 
     /// <summary>The AI def's <c>accentID</c>, a <c>voice.zrd</c> row; null when it authors none.</summary>
@@ -788,24 +789,33 @@ public sealed class PlaneStats
         // own down the AI chain, since a militia variant overrides some and inherits the rest.
         if (aiChain != null)
         {
-            int? Skill(string key)
+            var pilots = zrdr.HasFile("pilots.json") ? zrdr.LoadFileOrEmpty("pilots.json") : new List<object?>();
+            // Rows are [id, name, the nine ratings in stat order, ...]; the slot counts from the first.
+            int? Skill(string key, int slot = -1)
             {
                 foreach (var d in aiChain)
+                {
                     if (d.TryFloat(key, out var f))
                         return (int)f;
+                    if (slot >= 0 && d.Str("pilot") is { } pilot
+                        && pilots.Find(p => p is List<object?> { Count: >= 11 } row
+                            && string.Equals(row[1] as string, pilot, StringComparison.OrdinalIgnoreCase)) is List<object?> record
+                        && record[2 + slot] is float rating)
+                        return (int)rating;
+                }
                 return null;
             }
             stats.AiPilotSkills = new AiSkillVector
             {
-                DareDevil = Skill("dare_devil"),
-                NaturalTouch = Skill("natural_touch"),
-                SixthSense = Skill("sixth_sense"),
-                DeadEye = Skill("dead_eye"),
-                QuickDraw = Skill("quick_draw"),
-                SteadyHand = Skill("steady_hand"),
-                StunRecovery = Skill("stun_recovery"),
-                Talker = Skill("talker"),
-                Constitution = Skill("constitution"),
+                DareDevil = Skill("dare_devil", 0),
+                NaturalTouch = Skill("natural_touch", 1),
+                SixthSense = Skill("sixth_sense", 2),
+                DeadEye = Skill("dead_eye", 3),
+                QuickDraw = Skill("quick_draw", 4),
+                SteadyHand = Skill("steady_hand", 5),
+                StunRecovery = Skill("stun_recovery", 6),
+                Talker = Skill("talker", 7),
+                Constitution = Skill("constitution", 8),
             };
             stats.AiAccentId = Skill("accentID");
             // The name the targeting readout prints: a militia def authors its own

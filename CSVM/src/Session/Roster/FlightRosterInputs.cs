@@ -48,8 +48,8 @@ internal sealed class FlightRosterPolicy
     public bool AiAttackSkillExplicit { get; init; }
 
     /// <summary>The session difficulty (<see cref="CSVM.Flight.Hangar.Difficulty"/>), which scales enemy
-    /// armour and health at spawn and nothing else. An Instant Action wave's skill overrides it per
-    /// spawn through <see cref="AiSpawn.Difficulty"/>.</summary>
+    /// armour and health and shifts an enemy pilot's nine ratings at spawn. An Instant Action wave's
+    /// skill overrides it per spawn through <see cref="AiSpawn.Difficulty"/>.</summary>
     public int Difficulty { get; init; } = CSVM.Flight.Hangar.Difficulty.Normal;
 
     /// <summary>The guests whose co-op flight scales enemy aircraft hulls

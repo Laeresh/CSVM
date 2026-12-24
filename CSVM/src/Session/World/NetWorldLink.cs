@@ -276,7 +276,7 @@ internal sealed class NetWorldLink
             _sequence.Add(0);
             if (_net.IsHost)
             {
-                ai.WeaponFired += (weapon, origin, direction) => SendAiFire(ordinal, weapon, origin, direction);
+                ai.WeaponFired += (weapon, origin, direction, landsAt) => SendAiFire(ordinal, weapon, origin, direction, landsAt);
                 ai.Downed += (_, killer) => SendAiDowned(ordinal, killer);
                 ai.InertChanged += changed => SendAiPresence(ordinal, changed);
                 ai.HitRouter = HostRoutes;
@@ -456,7 +456,7 @@ internal sealed class NetWorldLink
         }
     }
 
-    private void SendAiFire(int ordinal, WeaponDef weapon, Vector3 origin, Vector3 direction)
+    private void SendAiFire(int ordinal, WeaponDef weapon, Vector3 origin, Vector3 direction, float? landsAt)
     {
         int index = _seats.WeaponIndex(weapon);
         if (index is < 0 or > byte.MaxValue)
@@ -464,7 +464,7 @@ internal sealed class NetWorldLink
             return;
         }
 
-        _net.Broadcast(new AiFireMessage((ushort)ordinal, (byte)index, origin, direction), NetChannels.Events);
+        _net.Broadcast(new AiFireMessage((ushort)ordinal, (byte)index, origin, direction, landsAt), NetChannels.Events);
     }
 
     private void SendAiDowned(int ordinal, int? killer)
@@ -767,7 +767,7 @@ internal sealed class NetWorldLink
         }
 
         pool.Spawn(weapon, new Transform3D(ai.Attitude, fire.Origin), ai.WorldVelocity, ai.PlayerIndex,
-            null, fire.Direction, ai.Team);
+            null, fire.Direction, ai.Team, judged: JudgedRound.Replayed(fire.LandsAtM));
         ai.HearRemoteFire(weapon);
     }
 

@@ -283,7 +283,7 @@ public class GeneratedSitesTests
                 Assert.True(Inside(p), $"{z.Net} at {p}");
                 Assert.Equal(z.Position.Y, p.Y);
             });
-            // Loops only: a flying hull's follower would hold for good at a dead end.
+            // Loops only: a dead end would turn a flying hull about, off the lane.
             Assert.All(Enumerable.Range(0, route.Points.Count), i => Assert.True(route.Edges.Count(e => e.A == i || e.B == i) >= 2));
         });
         Assert.All(catalogue.Zeppelins, a => Assert.All(catalogue.Zeppelins.Where(b => b != a), b =>

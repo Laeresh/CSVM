@@ -291,7 +291,7 @@ internal static class WorldFidelitySuites
             body.GlobalPosition = path.Waypoints[0] + new Vector3(700f, 200f, -400f);
             var registry = new ScriptedPathVehicles(name => world.Runtime.FindNodes(name));
             var handoff = Vector3.Zero;
-            float ride = AiFlightAssembler.RideHeightOf(ctx.Planes, RunPlane);
+            float ride = AiFlightAssembler.AiModelBoxesOf(ctx.Planes, RunPlane).RideHeight;
             var onStrip = path.Waypoints[0] + (Vector3.Up * ride);
             ctx.Check(ride > 1f && registry.Place(PathVehicle, PathName, body, v => handoff = v, rideHeight: ride),
                 $"'{PathVehicle}' is placed on its authored path at a ride height of {ride:0.000} m");

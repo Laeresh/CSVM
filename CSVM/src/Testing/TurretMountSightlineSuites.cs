@@ -311,7 +311,8 @@ internal static class TurretMountSightlineSuites
         "a CANNON gun's own sight line ends where its target will be in the world, whatever its platform does: the gunner of a "
         + "climbing Kestrel fires at a gun that stands on the ground, and a gun under way sideways fires past a box that stands "
         + "as far off its target as the platform moves during the round's flight. Both lines would end in the obstacle if "
-        + "they left the platform's own speed out")]
+        + "they left the platform's own speed out. A gun with a rocket that is not CANNON strikes the same still target from that "
+        + "platform, so its round leaves without the platform's speed, and it fires at a target too fast for the CANNON gun to lead")]
     internal static void CannonLineEnd(TestContext ctx)
     {
         const float dt = 1f / 60f;
@@ -341,10 +342,10 @@ internal static class TurretMountSightlineSuites
             ctx.Host.AddChild(pool);
             ctx.Host.AddChild(stage);
             Utils.GameClock.Current = new Utils.GameClock { Mode = Utils.GameClock.RunMode.FixedStep };
-            TurretController? Gun(Vector3 at, out Node3D site)
+            TurretController? Gun(string weapon, Vector3 at, out Node3D site)
             {
                 var defs = TurretDefs.Load(ctx.Zrdr);
-                var gun = TorpedoInterceptSuites.BuildGun(ctx, defs, defs.All.First(d => !d.Carried && weapons.Get(d.WeaponName)?.Id == "wep_23"), weapons, pool, at, out site);
+                var gun = TorpedoInterceptSuites.BuildGun(ctx, defs, defs.All.First(d => !d.Carried && weapons.Get(d.WeaponName)?.Id == weapon), weapons, pool, at, out site);
                 site.Reparent(stage);
                 return gun;
             }
@@ -376,7 +377,7 @@ internal static class TurretMountSightlineSuites
             var ground = Box("ground", new Vector3(2000f, BoxSide, 2000f));
             ground.Position = at + (Vector3.Down * (BoxSide / 2f));
             stage.AddChild(ground);
-            var target = Gun(at, out var targetSite);
+            var target = Gun("wep_23", at, out var targetSite);
             if (target == null)
                 return;
             target.SetTeam(Session.InstantAction.InstantActionRuntime.EnemyTeam);
@@ -413,10 +414,12 @@ internal static class TurretMountSightlineSuites
                 $"a gunner climbing at {gunner.PlatformVelocity.Y:0} m/s fires {shots} {gunner.Weapon.Id} round(s) at the ground gun, {struck.Count} strike(s), on [{string.Join(",", struck.Select(b => b?.Name).Distinct())}] ({gunner.Gate})");
 
             // Clear of the ground, the same target with the box on the side the platform comes from.
+            pool.UnregisterAircraft(host.Body!);
             stage.RemoveChild(host);
             host.Free();
             targetSite.Position += Vector3.Up * 400f;
-            var under = Gun(targetSite.Position + new Vector3(-way * 4f, BoxSide / 2f, 300f), out _);
+            var start = targetSite.Position + new Vector3(-way * 4f, BoxSide / 2f, 300f);
+            var under = Gun("wep_23", start, out _);
             if (under == null)
                 return;
             var wall = Box("line_end_wall");
@@ -426,6 +429,33 @@ internal static class TurretMountSightlineSuites
             shots = Fire(under, Vector3.Right * way);
             ctx.Check(own.GlobalPosition.X - wall.Position.X > BoxSide && shots > 1 && struck.Count > 0 && struck.All(b => b == own),
                 $"a gun under way at {under.PlatformVelocity.X:0} m/s fires {shots} round(s) past the box {own.GlobalPosition.X - wall.Position.X:0.0} m beside its target, {struck.Count} strike(s), on [{string.Join(",", struck.Select(b => b?.Name).Distinct())}] ({under.Gate})");
+
+            // With the platform's speed the rocket would pass wide of the target by more than the box is long.
+            stage.RemoveChild(wall);
+            wall.Free();
+            var rocket = Gun("wep_06", start, out _);
+            if (rocket == null)
+                return;
+            ctx.SyncPhysics();
+            shots = Fire(rocket, Vector3.Right * way);
+            ctx.Check(!rocket.Weapon.IsCannon && way * 300f / rocket.Weapon.Velocity!.Value > BoxSide && shots > 0 && struck.Count > 0 && struck.All(b => b == own),
+                $"a {rocket.Weapon.Id} gun under way at {rocket.PlatformVelocity.X:0} m/s fires {shots} round(s) at the still target, {struck.Count} strike(s), on [{string.Join(",", struck.Select(b => b?.Name).Distinct())}] ({rocket.Gate})");
+
+            // Two ticks give the target a speed no round here can catch, and it keeps it while it stands. The rocket flies as slowly
+            // as the ring gun's round, so the same target outruns both.
+            const float outrun = 440f;
+            target.SimStep(dt);
+            targetSite.Position += Vector3.Forward * outrun * dt;
+            target.SimStep(dt);
+            targetSite.Position += Vector3.Back * outrun * dt;
+            ctx.SyncPhysics();
+            rocket.Weapon.Velocity = under.Weapon.Velocity;
+            int held = Fire(under, Vector3.Zero);
+            ctx.Check(target.PlatformVelocity.Length() > under.Weapon.Velocity!.Value && held == 0 && under.Gate == TurretGate.NoSolution,
+                $"at a target that flees at {target.PlatformVelocity.Length():0} m/s the {under.Weapon.Id} gun holds its fire ({held} shot(s), {under.Gate})");
+            shots = Fire(rocket, Vector3.Zero);
+            ctx.Check(shots > 0 && struck.Count > 0 && struck.All(b => b == own),
+                $"and the {rocket.Weapon.Id} gun fires where the target is ({shots} shot(s), {struck.Count} strike(s), {rocket.Gate})");
         }
         finally
         {

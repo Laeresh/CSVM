@@ -399,9 +399,11 @@ line-of-sight one.
 
 ### Aiming
 
-1. **Lead.** If the weapon is flagged as a leading weapon, the engine solves a true intercept from
-   the muzzle position, the projectile speed, and the target's position and velocity. Otherwise it
-   aims straight at the target's current position.
+1. **Lead, for a `CANNON` weapon only** (weapon flag `0x40`). The original solves a true intercept from
+   the projectile speed and the target's position and velocity. A weapon without the flag (the
+   `wep_27` flak, the `wep_06` rocket, the `wep_28` cannonball) aims straight at the target's current
+   position, the same published point the lead starts from. Such a round passes behind a target that
+   crosses the line of fire, and only its fuse can still reach it.
 2. **Clamp** the solved pitch and yaw to the arcs, as above, and rebuild a direction from the
    clamped angles.
 3. **Slew.** The turret's actual barrel direction is moved toward that direction at a bounded rate
@@ -409,9 +411,15 @@ line-of-sight one.
    renormalised each tick. This is what makes the original's turrets visibly swing.
 4. **Write** the resulting yaw and pitch onto the `PARTS` nodes.
 
-For a turret on a moving host (a zeppelin), the platform's own velocity is differenced from its
-position across the frame and folded into the solution, with a sanity cut that discards the
-estimate if it implies a platform speed over about 447 m/s.
+Every turret takes these steps, carried or not. The routine never reads the host vehicle, so a
+gunner's seat would aim a weapon without the flag the same way. All 16 carried entries name a `CANNON`
+weapon, so none does.
+
+In the original a turret differences its own position across the frame, and discards the estimate if it
+implies a speed over about 447 m/s. The turret publishes that velocity as a **target**
+(`+0x22c`, read through `0x004acbc0`). Its own aim does not subtract it, and no turret round inherits it. In the remake a `CANNON` round inherits it and the lead
+subtracts it to match, which is a remake-only rule: the round meets the target all the same. Every other
+round leaves without it, as in the original, since nothing in its aim would make up for the drift.
 
 ### Firing
 
@@ -419,8 +427,9 @@ Two conditions gate the shot:
 
 - The barrel must be within **15°** of the solved aim direction (the binary compares against
   `0.965926` = cos 15°). A turret that is still slewing does not fire.
-- If the weapon leads and **no intercept solution exists**, the target is too fast, or outside the
-  projectile's reach, the turret does not fire at all. It does not fall back to a straight shot.
+- If a `CANNON` weapon has **no intercept solution**, because the target is too fast, the turret does
+  not fire at all. It keeps its barrel on the target and does not fall back to a straight shot. A
+  weapon without the flag needs no solution, so nothing about the target's speed holds its fire.
 
 `WEAPON.FIRE_RATE` is the interval between shots, redrawn as `uniform(min, max)` after each one
 (the carried entries author scalars, min = max; most standalone entries author real
@@ -549,11 +558,20 @@ hides its subtree and nothing beside it. One case does not clear the owner: a we
 The first sight test's verdict is turret `+0x64` and its expiry `+0x68`. The second gates on weapon
 flag `0x40` (`CANNON`) and keeps its verdict on the turret's target object, `+0xc` with the expiry at
 `+0x10`, which is why a new target takes a fresh one. It casts from the muzzle (`+0x188`) to the lead
-point (`+0x170`). `FUN_004ab550` fills that point: it hands the solver `FUN_00460e30` the round's
-speed (weapon `+0x2c`), the target's position (`+0x1f4`) and the target's own velocity (`+0x1f8`), and
-subtracts no platform velocity. An AI vehicle's guns call the same routine (`FUN_004b6820`,
-`0x004b69e5`). A round issued with a hit verdict skips the world casts and lands on its target at the solved distance
-(`FUN_005b03f0`), so this test is the only thing that keeps a `CANNON` hit from passing through a hull.
+point (`+0x170`). `FUN_004ab550` fills that point for a `CANNON` weapon only: it hands the solver
+`FUN_00460e30` the round's speed (weapon `+0x2c`), the target's position (`+0x1f4`) and the target's
+own velocity (`+0x1f8`), and subtracts no platform velocity. An AI vehicle's guns call the same sight
+test (`FUN_004b6820`, `0x004b69e5`). A round issued with a hit verdict skips the world casts and lands
+on its target at the solved distance (`FUN_005b03f0`), so this test is the only thing that keeps a
+`CANNON` hit from passing through a hull.
+
+`FUN_004ab550` aims twice, and tests bit `0x40` of the weapon's flags (weapon `+0x210`) both times. The
+barrel is solved from the pitch node's pivot, and the round again from its own firepoint once the pose
+is written (`FUN_0053e56d`). Without the flag, both directions are the plain bearing to `*(+0x1f4)`, the
+target's published position, and the "solved" byte is set. Without a solution they are the same bearing
+and the byte is clear, which holds the shot. Its one caller is the shared tick (`0x004ab0c9`), and it
+never reads the host at `+0x150`. The velocity handed to the spawner is turret `+0x194` (`0x004ab3ae`),
+which only the constructor writes (`0x004a9c2f`, zero).
 
 `FUN_005abcf0` hands a hit to the struck node's own handler. A destroy def's handler (`0x004e7220`)
 spends armour, then health. A gas bag's (`FUN_004c0640`) wants weapon flag `0x1000`

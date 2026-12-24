@@ -366,9 +366,8 @@ internal sealed class GangFlight
             var pos = slot.Off(lead.WorldPosition, fwd);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
             var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
-            // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
-            // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
-            // built only when one resolves.
+            // The pilot's vector outranks the flat rating, and the player's team takes no difficulty
+            // shift. ⚠ Still pass the flat rating: a seat with no pilot flies it, and is unarmed without.
             AiSkillVector? skills = seat.Pilot is { } flier ? CareerSorties.SkillsOf(flier, CareerTunes.Default) : null;
             var wingman = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), pos, pos + fwd, pilot, paint,
                 AimAssist.PlayerTeam, ShippedSkins: seat.ShippedSkins, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
@@ -396,7 +395,7 @@ internal sealed class GangFlight
             }
 
             // Constitution is the bail roll's rating, so Nerve decides whether this pilot bails.
-            inputs.RegisterVoice(wingman, slot.AccentId, skills?.Talker, skills?.Constitution);
+            inputs.RegisterVoice(wingman, slot.AccentId);
             spawned++;
         }
 
