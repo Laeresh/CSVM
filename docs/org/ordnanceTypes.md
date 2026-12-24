@@ -865,8 +865,8 @@ that record differently:
   50 m fuse, draw `flak_effect` from `default`.
 
 CSVM: `ProjectilePool.Impact` reads the struck id for a ray hit only and `default` for every
-self-ended round; the fused aircraft rides along as the beeper's tag target and the blast's damage
-anchor, never as the row.
+self-ended round and every judged landing, whatever the target; the fused aircraft rides along as the
+beeper's tag target and the blast's damage anchor, never as the row.
 
 ### Half two, the splash (`FUN_005aca30` then `FUN_005acac0`)
 
@@ -1543,20 +1543,24 @@ its water special case.
 `FUN_005aef40` takes the first rule's three values as its last arguments, and two callers pass them:
 
 - *An AI vehicle's gun* (`FUN_004b6820`), for **every target that is not the player**: aircraft,
-  turrets, mission structures and gas bags alike. See
+  turrets, mission structures, gas bags and `TARGETABLE` rounds in flight alike. See
   [`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves). Its rounds at the
   player are swept.
 - *A turret's `CANNON` round* (`FUN_004aabb0`), for any target, the player included, when the shot
   falls inside the sphere. A shot outside it leaves as an ordinary swept round.
 
-**CSVM ports the first caller for aircraft only.** `ProjectilePool.Spawn` takes a `JudgedRound`, and
-`SimStep` lands it by the path flown and casts nothing for it. A computer pilot's gun round at an
-aircraft no person flies carries one, in every mode, bot seats included. The rest is swept:
+**CSVM ports the first caller.** `ProjectilePool.Spawn` takes a `JudgedRound`, and `SimStep` lands it by
+the path flown and casts nothing for it. A computer pilot's gun round carries one at an aircraft no
+person flies, a turret, a structure and a gas bag, in every mode, bot seats included. A hit is spent on
+the target's own node, through the damage gate and the sink a swept hit takes. The rest is swept:
 
 - A round at any person's aircraft is swept against its hulls, on every machine. The original has one
   player, and its AI rounds at that player are swept too.
-- A computer pilot's round at a turret, a structure or a gas bag is swept. The original judges those on
-  a fixed 15 m sphere.
+- A computer pilot's round at a `mode ship` hull, a patrol boat or a truck, is swept. The original
+  judges it on the hull's own radius, as it does any vehicle.
+- A computer pilot's round at a `TARGETABLE` round in flight, a torpedo, is swept. The original judges
+  it on the fixed 15 m sphere.
+- A stunt race bot's rounds are swept at any target. Races are a remake-only mode.
 - ⚠ **A zeppelin's ring guns and every other turret are swept**, where the original judges their
   `CANNON` rounds on the sphere. At 400 m that sphere takes about 24 % of a ring gun's rounds at a
   person, and the visible hull 4 to 10 %. The hull test is a remake-only rule. Do not judge these

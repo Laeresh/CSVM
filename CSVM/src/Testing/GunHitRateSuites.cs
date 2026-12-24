@@ -352,7 +352,9 @@ internal static class GunHitRateSuites
         "round the target, whatever its hull and larger on a turned target, and against a person, flown here or on another machine, " +
         "the same rounds land on the hull alone; a lead past the traverse limit spends its residual against either, a " +
         "wall in the line holds fire, a round judged before the wall stood passes it and lands, another " +
-        "machine's copy bursts on its own path, and a target lost while the round flies takes nothing")]
+        "machine's copy bursts on its own path, and a target lost while the round flies takes nothing; an " +
+        "emplacement and a structure two metres wide are hit on a 15 m sphere, through the damage gate and " +
+        "past their own bodies, and a race bot's rounds are swept against them and take no line test")]
     internal static void AiGunSphere(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -367,6 +369,8 @@ internal static class GunHitRateSuites
         var wall = new StaticBody3D { Name = "sphere_wall", CollisionLayer = CollisionLayers.World, CollisionMask = 0, Position = new Vector3(0f, -AltitudeM, 0f) };
         wall.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(60f, 60f, 1f) } });
         FlightRoster? roster = null;
+        Node3D? site = null;
+        var anim = new AnimRuntime();
         try
         {
             ctx.Host.AddChild(pool);
@@ -398,6 +402,23 @@ internal static class GunHitRateSuites
                 gun = w;
                 fired++;
             };
+            float Burst(object aim)
+            {
+                pool.Clear();
+                fired = hits = 0;
+                gunner.Target = aim;
+                for (int i = 0; fired < SphereRounds && i < 3600; i++)
+                {
+                    shooter.SimStep(StepDt);
+                    pool.SimStep(StepDt);
+                }
+
+                gunner.Target = null;
+                for (int i = 0; i < 60; i++)
+                    pool.SimStep(StepDt);
+                return fired > 0 ? (float)hits / fired : 0f;
+            }
+
             foreach (var (plane, radius) in SphereTargets)
             {
                 var target = Held(plane, new Vector3(0f, AltitudeM, -200f), AimAssist.PlayerTeam + 1);
@@ -418,19 +439,7 @@ internal static class GunHitRateSuites
                 float Share(float range, Vector3? nose = null)
                 {
                     Stand(new Vector3(0f, AltitudeM, -range), nose);
-                    pool.Clear();
-                    fired = hits = 0;
-                    gunner.Target = target;
-                    for (int i = 0; fired < SphereRounds && i < 3600; i++)
-                    {
-                        shooter.SimStep(StepDt);
-                        pool.SimStep(StepDt);
-                    }
-
-                    gunner.Target = null;
-                    for (int i = 0; i < 60; i++)
-                        pool.SimStep(StepDt);
-                    return fired > 0 ? (float)hits / fired : 0f;
+                    return Burst(target);
                 }
 
                 foreach (float range in SphereRanges)
@@ -513,14 +522,59 @@ internal static class GunHitRateSuites
                 Stand(new Vector3(5000f, AltitudeM, 0f));
             }
 
-            // The target dies while the round flies: once by a crash, once with its node freed as at a session's end.
+            // One pool on one site, aimed at as the emplacement standing there and as the structure itself.
+            var defs = TurretDefs.Load(ctx.Zrdr);
+            var post = TorpedoInterceptSuites.BuildGun(ctx, defs, defs.All.First(d => !d.Carried), WeaponDefs.Load(ctx.Zrdr, null),
+                pool, new Vector3(0f, AltitudeM, -400f), out site);
+            var body = new StaticBody3D { CollisionLayer = CollisionLayers.World, CollisionMask = 0 };
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = Vector3.One * 2f } });
+            site.AddChild(body);
+            var structure = anim.Destructibles.Register(new AnimDefinition { Name = "sphere_structure" }, site, 100_000f);
+            pool.DamageSink = anim.DamageAt;
+            pool.ShooterDamageSink = (struck, damage, who) =>
+            {
+                float before = structure.Health;
+                bool taken = anim.DamageAt(struck, damage, who);
+                hits += structure.Health < before && structure.LastShooter == shooter.PlayerIndex ? 1 : 0;
+                return taken;
+            };
+            ctx.SyncPhysics();
+            float ground = Mathf.RadToDeg(Mathf.Atan(15f / 400f)) / deadEyeDeg;
+            foreach (var (what, aim) in new (string What, object? Aim)[] { ("emplacement", post), ("structure", structure) })
+            {
+                float judged = Burst(aim!);
+                ctx.Check(fired >= SphereRounds && Mathf.Abs(judged - ground) < SphereSlack,
+                    $"a two metre {what} at 400 m takes {judged:0.000} of {fired} rounds, the 15 m sphere's own share {ground:0.000}");
+            }
+
+            pool.WorldDamageGate = (_, _, _) => false;
+            float refused = Burst(structure);
+            pool.WorldDamageGate = null;
+            ctx.Check(fired >= SphereRounds && refused == 0f, $"and none of {fired} spend anything where the damage gate refuses them ({refused:0.000})");
+            gunner.FiresInAnyMode = true;
+            float swept = Burst(structure);
+            gunner.FiresInAnyMode = false;
+            ctx.Check(fired >= SphereRounds && swept < ground * 0.5f, $"a race bot's rounds at it are swept against the body ({swept:0.000} of {fired})");
+            wall.Position = new Vector3(0f, AltitudeM, -100f);
+            ctx.SyncPhysics();
+            for (int i = 0; i < 200; i++)
+                shooter.SimStep(StepDt); // the last clear verdict stands three seconds
+            Burst(structure);
+            ctx.Check(fired == 0, $"a wall in the line holds the burst at a structure ({fired} round(s))");
+            gunner.FiresInAnyMode = true;
+            Burst(structure);
+            gunner.FiresInAnyMode = false;
+            ctx.Check(fired >= SphereRounds, $"a race bot takes no line test and fires on ({fired} rounds)");
+
+            // The target dies while the round flies: by a crash, as a wreck that still stands, or with its
+            // node freed.
             var live = new List<(Vector3 Pos, Vector3 Velocity)>();
-            int LandsAfter(FlightController target, Action fate)
+            int LandsAfter(object target, Vector3 at, Action fate)
             {
                 pool.Clear();
                 hits = 0;
                 pool.Spawn(gun!, new Transform3D(Basis.Identity, new Vector3(0f, AltitudeM, 0f)), Vector3.Zero, shooter.PlayerIndex,
-                    null, Vector3.Forward, shooter.Team, judged: new JudgedRound(200f, target.WorldPosition, target));
+                    null, Vector3.Forward, shooter.Team, judged: new JudgedRound(200f, at, target));
                 pool.SimStep(StepDt);
                 fate();
                 for (int i = 0; i < 60; i++)
@@ -531,19 +585,28 @@ internal static class GunHitRateSuites
             }
 
             var (freed, downed) = (rigs[1], rigs[2]);
-            int alive = LandsAfter(downed, () => { });
-            int crashed = LandsAfter(downed, () => downed.DebugForceCrash());
+            int alive = LandsAfter(downed, downed.WorldPosition, () => { });
+            int crashed = LandsAfter(downed, downed.WorldPosition, () => downed.DebugForceCrash());
             roster.ClearMembership();
             rigs.Remove(freed);
-            int gone = LandsAfter(freed, freed.Free);
+            int gone = LandsAfter(freed, freed.WorldPosition, freed.Free);
             ctx.Check(alive == 1 && crashed == 0 && gone == 0,
                 $"a judged round reaches a living target ({alive}) and spends nothing on one that crashed ({crashed}) or was freed ({gone}) while it flew");
+            int standing = LandsAfter(structure, structure.Centre, () => { });
+            int wrecked = LandsAfter(structure, structure.Centre, () => structure.Status = DestructibleRegistry.State.Destroyed);
+            structure.Status = DestructibleRegistry.State.Healthy;
+            int razed = LandsAfter(structure, structure.Centre, site.Free);
+            ctx.Check(standing == 1 && wrecked == 0 && razed == 0,
+                $"nor on a structure destroyed meanwhile, its node standing or freed ({standing} healthy, {wrecked} a wreck, {razed} freed)");
         }
         finally
         {
             roster?.ClearMembership();
             foreach (var rig in rigs)
                 rig.Free();
+            if (GodotObject.IsInstanceValid(site))
+                site.Free();
+            anim.Free();
             wall.Free();
             pool.Free();
             textures.Dispose();

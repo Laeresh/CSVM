@@ -816,6 +816,41 @@ public sealed class TurretController
         }
     }
 
+    /// <summary>The bodies a cast at <paramref name="target"/> ignores: the target's own, and
+    /// <paramref name="own"/>, the caster's. An aircraft asks too (<see cref="FlightController.ShotLineBlocked"/>).
+    /// ⚠ Good for one cast: every caster refills the one list, since a list per cast is an engine array to
+    /// finalize (PERF-20). A structure or a hull is walked each time, because its death and injury stages
+    /// swap parts.</summary>
+    internal static Godot.Collections.Array<Rid>? BodiesHiddenFor(object? target, Godot.Collections.Array<Rid>? own)
+    {
+        var hidden = _hidden ??= new();
+        hidden.Clear();
+        switch (target)
+        {
+            case FlightController { Body: { } plane }:
+                hidden.AddRange(plane.ExcludeSelf);
+                break;
+            case TurretController gun:
+                hidden.AddRange(gun.SiteColliderRids());
+                break;
+            case DestructibleRegistry.Instance pool:
+                CollectRids(pool.DamageNode, hidden);
+                break;
+            case SurfaceVehicle vessel:
+                CollectRids(vessel.Body, hidden);
+                break;
+            default:
+                return own; // a round in flight has no body
+        }
+
+        if (own != null)
+        {
+            hidden.AddRange(own);
+        }
+
+        return hidden;
+    }
+
     /// <summary>This gunner's own rig: the collider RIDs under its site, collected once. Its rounds
     /// pass through them and its sight lines ignore them, as the original hides the turret's own node.
     /// ⚠ Never widen it to the site's PARENT. That group holds the rest of the hull, a second gun on
@@ -991,7 +1026,7 @@ public sealed class TurretController
             var query = _partRay ??= new() { CollisionMask = CollisionLayers.World };
             query.From = from + ((at - from) * (MountSkirtM / len));
             query.To = at;
-            query.Exclude = BodiesHiddenFor(part);
+            query.Exclude = BodiesHiddenFor(part, SiteColliderRids());
             using var hit = space.IntersectRay(query);
             blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true });
         }
@@ -1053,33 +1088,7 @@ public sealed class TurretController
             return _cannonBlocked;
         (_cannonTarget, _cannonNext) = (TargetSource, now + CannonSightRecheckS);
         return _cannonBlocked = (_worldQuery ?? (_cannonQuery ??= new GodotWorldQuery(PitchNode)))
-            .Ray(muzzle, leadPoint, CollisionLayers.World, BodiesHiddenFor(TargetSource), out _);
-    }
-
-    // The bodies a cast at a target ignores: the target's own, and this gun's own rig.
-    // ⚠ Good for one cast: every gun refills the one list, since a list per cast is an engine array to finalize (PERF-20).
-    // A structure or a hull is walked each time, because its death and injury stages swap parts.
-    private Godot.Collections.Array<Rid> BodiesHiddenFor(object? target)
-    {
-        var hidden = _hidden ??= new();
-        hidden.Clear();
-        switch (target)
-        {
-            case TurretController gun:
-                hidden.AddRange(gun.SiteColliderRids());
-                break;
-            case DestructibleRegistry.Instance pool:
-                CollectRids(pool.DamageNode, hidden);
-                break;
-            case SurfaceVehicle hull:
-                CollectRids(hull.Body, hidden);
-                break;
-            default:
-                return SiteColliderRids(); // an aeroplane or a round has no body on the world layer
-        }
-
-        hidden.AddRange(SiteColliderRids());
-        return hidden;
+            .Ray(muzzle, leadPoint, CollisionLayers.World, BodiesHiddenFor(TargetSource, SiteColliderRids()), out _);
     }
 
     // The cast itself, either family's rule: a carried gunner reads the host's IWorldQuery seam,

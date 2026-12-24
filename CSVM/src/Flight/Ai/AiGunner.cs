@@ -36,6 +36,10 @@ public sealed class AiGunner
     /// class, ordnance takes the tighter <see cref="AiRocketeer.AimQualityCos"/>.</summary>
     public const float AimQualityCos = 0.9848f;
 
+    /// <summary>The squared radius, m², of the original's sphere round a turret, a structure or a gas bag.
+    /// It is the same for every size (<c>0x004a59a0</c>, the float at <c>0x00608860</c>).</summary>
+    public const float GroundSphereRadiusSquared = 225f;
+
     /// <summary>The standing target of any class (a <see cref="FlightController"/>, a
     /// <see cref="TurretController"/> or a <see cref="DestructibleRegistry.Instance"/>), mutable
     /// at any time; null with <see cref="AutoTarget"/> set lets the host re-acquire through
@@ -49,7 +53,8 @@ public sealed class AiGunner
     public bool AutoTarget = true;
 
     /// <summary>Whether the guns fire in every mode, not only in pursuit. Remake-only: a stunt race
-    /// bot's, whose one target is a structure on or beside the zone it runs on rails.</summary>
+    /// bot's, whose one target is a structure on or beside the zone it runs on rails. Its rounds are
+    /// swept against any target and take no line test.</summary>
     public bool FiresInAnyMode;
 
     /// <summary>Whether the pilot has broken off: no quarry is held or taken while it stands. The
@@ -129,7 +134,7 @@ public sealed class AiGunner
     private readonly RandomNumberGenerator _rng;
     private Basis _frame;                 // the airframe's attitude at the last solution
     private Vector3 _leadPoint;           // where that solution's round meets the target, in the shooter's moving frame
-    private FlightController? _judgedOn;  // whose sphere this solution's rounds are judged on; null = swept
+    private object? _judgedOn;            // whose sphere this solution's rounds are judged on; null = swept
     private Vector3 _judgedFrom;          // the shooter's position, where that judgement measures from
 
     public AiGunner(RandomNumberGenerator rng)
@@ -251,9 +256,9 @@ public sealed class AiGunner
 
     /// <summary>Has this solution's rounds judged as they are fired, on the sphere round
     /// <paramref name="target"/> (<c>FUN_004b6820</c>, docs/org/aiPilot/aiWeapons.md). Call it after
-    /// <see cref="Solve"/>, and ⚠ only for a target no person flies: a round at a person must meet the
+    /// <see cref="Solve"/>, and ⚠ never for an aircraft a person flies: a round at a person must meet the
     /// hull they see.</summary>
-    public void JudgeOnSphere(Vector3 shooterPos, FlightController target)
+    public void JudgeOnSphere(Vector3 shooterPos, object target)
     {
         _judgedOn = target;
         _judgedFrom = shooterPos;
@@ -281,7 +286,9 @@ public sealed class AiGunner
         if (_judgedOn is { } target)
         {
             float d2 = _judgedFrom.DistanceSquaredTo(InterceptPoint);
-            bool misses = dir.Dot(_frame * lead) < Mathf.Sqrt(d2 / (SphereRadiusSquared(target.SphereHalfBox, target.Attitude) + d2));
+            float r2 = target is FlightController plane
+                ? SphereRadiusSquared(plane.SphereHalfBox, plane.Attitude) : GroundSphereRadiusSquared;
+            bool misses = dir.Dot(_frame * lead) < Mathf.Sqrt(d2 / (r2 + d2));
             judged = new JudgedRound(misses ? float.PositiveInfinity : Mathf.Sqrt(d2), InterceptPoint, target);
         }
 

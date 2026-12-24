@@ -5,7 +5,7 @@ namespace CSVM.Flight.Weapons;
 
 /// <summary>Which hand-authored burst stands in for an impact when no authored asset renders it.
 /// <c>None</c> means nothing stands in: an authored gamez model was instanced, the original's own
-/// row resolves to nothing, or the struck surface is an aircraft. <c>Spark</c> is the single-sprite
+/// row resolves to nothing, or the row plays alone. <c>Spark</c> is the single-sprite
 /// base case every other surface falls back to.</summary>
 public enum ImpactStandIn { None, Spark, Explosion }
 
@@ -48,8 +48,8 @@ public readonly record struct ImpactOutcome
     public ImpactStandIn StandIn { get; init; }
 
     /// <summary>Whether a caller hands <see cref="EffectName"/> to the world-effects runtime. It is
-    /// owed wherever a stand-in is, and on a struck aircraft, where the row's own <c>*_gunhit</c>
-    /// plays with nothing beside it. Never once an authored model has rendered.</summary>
+    /// owed wherever a stand-in is, and where the row plays alone, on a struck aircraft or a judged
+    /// landing. Never once an authored model has rendered.</summary>
     public bool EffectOwed { get; init; }
 
     /// <summary>The weapon's <c>HEALTH_DAMAGE</c>, 0 when it carries none.</summary>
@@ -66,11 +66,11 @@ public readonly record struct ImpactOutcome
     /// <summary>Decides the impact from the weapon's <c>IMPACT</c> row at the struck surface id,
     /// touching no scene, sink or sound archive (docs/org/weaponImpact.md). ⚠ Add no fallback:
     /// <see cref="WeaponDefs.InheritDefaultRow"/> already backfills unnamed ids. The trailing
-    /// parameters are caller facts: the carve landed, the runtime binds the name, the body struck
-    /// is an aircraft (no stand-in).</summary>
+    /// parameters are caller facts: the carve landed, the runtime binds the name, the row plays alone.
+    /// It does on a struck aircraft and for a judged landing on any target.</summary>
     public static ImpactOutcome Resolve(WeaponDef weapon, int surfaceId, bool modelResolved,
         bool hasEffectsRuntime, ImpactSuppression suppression = ImpactSuppression.None,
-        bool cratered = false, bool effectBound = false, bool struckAircraft = false)
+        bool cratered = false, bool effectBound = false, bool rowAlone = false)
     {
         // The struck id's IMPACT row, already carrying `default`'s binding if the weapon named no
         // block for this id (WeaponDefs.InheritDefaultRow).
@@ -84,8 +84,7 @@ public readonly record struct ImpactOutcome
         string? name = cratered ? null : animation ?? effect?.SurfaceAnimation;
         var standIn = cratered
             ? ImpactStandIn.None
-            : StandInFor(weapon, surfaceId, modelResolved, hasEffectsRuntime, effectBound, struckAircraft);
-        bool aircraft = struckAircraft && !modelResolved;
+            : StandInFor(weapon, surfaceId, modelResolved, hasEffectsRuntime, effectBound, rowAlone);
 
         return new ImpactOutcome
         {
@@ -93,25 +92,25 @@ public readonly record struct ImpactOutcome
             SurfaceOriented = name != null && animation == null,
             Sound = (suppression & ImpactSuppression.Sound) != 0 ? null : effect?.Sound,
             StandIn = standIn,
-            EffectOwed = name != null && (standIn != ImpactStandIn.None || aircraft),
+            EffectOwed = name != null && (standIn != ImpactStandIn.None || (rowAlone && !modelResolved)),
             Damage = weapon.HealthDamage ?? 0f,
             BlastRadius = weapon.ImpactProximity ?? 0f,
         };
     }
 
     // The stand-in ladder, ordered. A model beats all, and a hardpoint weapon with no scene gets
-    // the explosion. An aircraft, and a gun on `buildings` whose name renders nowhere, draw nothing.
+    // the explosion. A row alone, and a gun on `buildings` whose name renders nowhere, draw nothing.
     // Everything else gets the single spark. Ground must return non-`None`: `EffectOwed` reads it.
     // ⚠ Do not stand anything in on an aircraft or for the guns' install-missing `bld_damage.flt`:
     // the original draws only the row there (docs/org/weaponImpact.md, vehicleDamage.md).
     private static ImpactStandIn StandInFor(WeaponDef weapon, int surfaceId, bool modelResolved,
-        bool hasEffectsRuntime, bool effectBound, bool struckAircraft)
+        bool hasEffectsRuntime, bool effectBound, bool rowAlone)
     {
         if (modelResolved)
             return ImpactStandIn.None;
         if (!weapon.IsGun && !hasEffectsRuntime)
             return ImpactStandIn.Explosion;
-        if (struckAircraft)
+        if (rowAlone)
             return ImpactStandIn.None;
         if (surfaceId == SurfaceRegistry.Buildings && weapon.IsGun && !effectBound)
             return ImpactStandIn.None;

@@ -34,20 +34,20 @@ public sealed class AiWeaponsDrive
     private const float LineRecheckS = 3f;         // how long a line-of-fire verdict stands (FUN_004b6820)
 
     private readonly GunnerAcquisition _acquisition;
-    private readonly Func<Vector3, FlightController, bool> _lineBlocked;
+    private readonly Func<Vector3, object, bool> _lineBlocked;
     private readonly List<RocketPylonView> _pylonViews = new();          // the AI rocketeer's pylon walk
     private bool _gunnerLoggedFire;              // verification breadcrumb: the AI gunner's first open fire
     private bool _rocketeerLoggedFire;           // verification breadcrumb: the AI's first ordnance launch
     private string _rocketeerLastVerdict = "";   // the last rocketeer verdict KEY logged, so a repeat is silent
     private int _rocketeerVerdictsLogged;        // capped per shooter: a flight of twelve must not flood the log
-    private FlightController? _lineTarget;       // whom the standing line-of-fire verdict is for
+    private object? _lineTarget;                 // whom the standing line-of-fire verdict is for
     private bool _lineHeld;                      // that verdict: something stands in the line
     private float _lineRecheckIn;                // s until it is taken again
 
     /// <summary>Builds the drive over the aircraft's own target acquisition.
     /// <paramref name="lineBlocked"/> answers whether anything but the target stands between the
     /// aircraft and a point.</summary>
-    public AiWeaponsDrive(GunnerAcquisition acquisition, Func<Vector3, FlightController, bool> lineBlocked)
+    public AiWeaponsDrive(GunnerAcquisition acquisition, Func<Vector3, object, bool> lineBlocked)
     {
         ArgumentNullException.ThrowIfNull(acquisition);
         ArgumentNullException.ThrowIfNull(lineBlocked);
@@ -72,6 +72,16 @@ public sealed class AiWeaponsDrive
 
     // The gunner's one standing target of any class, which AiPilot reads as its pursuit quarry.
     private static object? StandingTarget(AiGunner gunner) => gunner.Target;
+
+    // The target this solution's rounds are judged on, or null where the pool sweeps them with no line test.
+    // Null is whatever a race bot shoots (AiGunner.FiresInAnyMode). For any other pilot it is a person's
+    // aircraft, a `mode ship` hull and a TARGETABLE round in flight.
+    private static object? JudgedTarget(AiGunner gunner) => gunner.FiresInAnyMode ? null : gunner.Target switch
+    {
+        FlightController { IsHumanPiloted: false } plane when plane.SphereHalfBox != Vector3.Zero => plane,
+        TurretController { Site: not null } or DestructibleRegistry.Instance => gunner.Target,
+        _ => null,
+    };
 
     // One AI-gunner tick: the acquisition keeps or re-acquires the standing target. The gunner then
     // gets the SELECTED gun group's weapon and muzzle midpoint, the sim pose (never the render
@@ -102,10 +112,10 @@ public sealed class AiWeaponsDrive
         gunner.Solve(muzzlePos, shooter.Velocity, shooter.Attitude,
             targetPos, targetVel, targetFwd,
             group.Weapon.Velocity ?? ProjectilePool.DefaultVelocity);
-        if (gunner.WantsFire && gunner.AircraftTarget is { IsHumanPiloted: false } quarry && quarry.SphereHalfBox != Vector3.Zero)
+        if (gunner.WantsFire && JudgedTarget(gunner) is { } quarry)
         {
             // ⚠ A judged round tests nothing on its way, so the clear line is asked for here.
-            // Without it computer pilots shoot each other down through hills.
+            // Without it computer pilots shoot through hills.
             if (LineHeld(gunner.InterceptPoint, quarry))
             {
                 gunner.HoldFire();
@@ -125,9 +135,9 @@ public sealed class AiWeaponsDrive
 
     // The original's own cache: one cast per target every three seconds, and a new target takes a
     // fresh one. A verdict that says blocked holds fire until the next cast.
-    private bool LineHeld(Vector3 intercept, FlightController target)
+    private bool LineHeld(Vector3 intercept, object target)
     {
-        if (_lineTarget != target || _lineRecheckIn <= 0f)
+        if (!ReferenceEquals(_lineTarget, target) || _lineRecheckIn <= 0f)
         {
             _lineTarget = target;
             _lineRecheckIn = LineRecheckS;

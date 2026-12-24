@@ -264,8 +264,9 @@ What a hit on a plane plays, per shipped weapon:
   rocket (`wep_06`).
 
 CSVM follows this: `ProjectilePool.SurfaceIdOf` answers a body's own soil tag, `default` for an
-`AircraftBody`, and `ImpactOutcome.Resolve` takes "the body is an aircraft" as its own fact, which
-keeps the stand-in spark off a plane.
+`AircraftBody`, and `ImpactOutcome.Resolve` takes "the row plays alone" as its own fact, which keeps
+the stand-in spark off a plane. The same holds where a round judged as it was fired lands, on any
+target.
 
 ## What one gun round on the player's own aeroplane sounds
 

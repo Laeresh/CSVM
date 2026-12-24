@@ -2515,10 +2515,8 @@ public partial class FlightController : Node3D
     /// <summary>Whether anything but <paramref name="target"/> stands on the segment from here: the
     /// world, or another aircraft. The original takes both ends' own nodes out of its test
     /// (<c>FUN_004a5850</c>), so a line that meets the target goes on behind it.</summary>
-    internal bool ShotLineBlocked(Vector3 to, FlightController target) =>
-        World.Ray(WorldPosition, to, CollisionLayers.WorldAndAircraft, Body?.ExcludeSelf, out var report)
-        && (target.Body is not { } body || report.Collider != body
-            || World.Ray(report.Position, to, CollisionLayers.WorldAndAircraft, body.ExcludeSelf, out _));
+    internal bool ShotLineBlocked(Vector3 to, object target) =>
+        World.Ray(WorldPosition, to, CollisionLayers.WorldAndAircraft, TurretController.BodiesHiddenFor(target, Body?.ExcludeSelf), out _);
 
     /// <summary>Whether this plane's hulls, held at <paramref name="attitude"/> and swept down the straight,
     /// meet static world geometry. A stunt race bot's course lines are fitted with it, since rays pass

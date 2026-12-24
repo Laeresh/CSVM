@@ -318,7 +318,8 @@ the launcher's velocity, and the round would carry it twice.
 |---|---|---|---|
 | vehicle | `0x0060886c` | `0x004a5b70`, true for the player alone | `0x004a5dc0`: the square of the `healthy` node's radius, `+0x6c`, or 225 with no such node |
 | turret | `0x006088cc` | `0x004a5b60`, always false | 225 (the float at `0x00608860`) |
-| mission structure, gas bags included | `0x00608920` | `0x004a5b60`, always false | 225 |
+| mission structure, gas bags included | `0x0060364c` | `0x004a5b60`, always false | 225 |
+| `TARGETABLE` round in flight, a torpedo | `0x00608920` | `0x004a5b60`, always false | 225 |
 
 The vehicle radius is half the diagonal of the `healthy` node's stored box, taken **after** the node's
 eight corners are turned into world space (`FUN_004cd9d0`, then `FUN_004d8bd0`). It grows as the
@@ -339,11 +340,14 @@ The scatter is uniform in its angle, so the share of rounds that land is that an
 angle: a rating 4 pilot (2.87°) hits a level Fury with 68 % of its rounds at 200 m and 34 % at 400 m.
 
 **CSVM.** `AiGunner.JudgeOnSphere` and `ShotDirection` hold steps 1 to 4 against an aircraft no person
-flies, and `AiWeaponsDrive` runs the line of fire first. `FlightController.SphereHalfBox` carries the box
-of the airframe's AI model, on a bot seat too. ⚠ Do not judge a round without the line test: it is the
-only thing that keeps computer pilots from shooting each other through a hill. What differs:
+flies, a turret, a structure and a gas bag, and `AiWeaponsDrive` runs the line of fire first.
+`FlightController.SphereHalfBox` carries the box of the airframe's AI model, on a bot seat too. ⚠ Do not
+judge a round without the line test: it is the only thing that keeps computer pilots from shooting
+through a hill. What differs:
 
-- Rounds at a person's aircraft, a turret, a structure or a gas bag are swept, and take no line test.
+- Rounds at a person's aircraft, at a `mode ship` hull and at a `TARGETABLE` round in flight are swept,
+  and take no line test.
+- So are a stunt race bot's, at any target. Races are a remake-only mode.
 - The struck part is the hull nearest the intercept. The original's walk from the `healthy` node
   matches no part and falls through to the same nearest-part rule (`FUN_004b3aa0`), but it measures to
   the parts' nodes. Only a zoned ledger, a bot seat's or a bought plane's, can tell the two apart.
@@ -471,11 +475,12 @@ window against the separation itself, then the traverse clamp and the residual i
 window of its own, and the def's own `weapons` tuple supplies one where it does; the clamp runs
 through `TurretController.LocalDir`, the same clamp-then-cone the turret gunners use. The gates are read
 from the middle of the gun group's muzzles, and `ShotDirection` then leads and clamps each round from its
-own muzzle, whoever the target is. Against an aircraft
-no person flies, the line of fire and the sphere follow ([above](#a-gun-round-is-judged-as-it-leaves)).
+own muzzle, whoever the target is. Against an aircraft no person flies, a turret, a structure or a gas
+bag, the line of fire and the sphere follow ([above](#a-gun-round-is-judged-as-it-leaves)).
 
-Three things here have no counterpart on our side yet. The quick draw's aircraft-against-aircraft
-condition reads the target's facing axis, which a turret and a structure report as zero, so for
+Four things here have no counterpart on our side yet. A gun without `DAMAGES_ZEPPELIN` holds fire at a
+gas bag in the original (`0x004b692d`), and `AiGunner` fires at one, though an original hull's armor
+refuses the damage. The quick draw's aircraft-against-aircraft condition reads the target's facing axis, which a turret and a structure report as zero, so for
 those two classes it passes rather than being tested. Of the aim gate's two skips, the player's holds by construction
 (neither `AiGunner` nor `AiRocketeer` runs for a human pilot, and a human's rocket leaves through
 `FireControl` with no aim gate at all), while the `+0xf8` vehicle byte is not modelled. The `REAR`

@@ -13,10 +13,10 @@ namespace CSVM.Flight.Weapons;
 /// <summary>What a round whose hit was decided as it was fired carries (<c>FUN_005aef40</c>'s last
 /// three arguments, docs/org/ordnanceTypes.md "What a round collides with"). It lands on
 /// <paramref name="Target"/> at <paramref name="Point"/> once it has flown
-/// <paramref name="LandsAtM"/> metres, positive infinity for a miss, and meets nothing on the way. A
-/// null target is another machine's round, which bursts on its own path instead: its owner spends the
-/// damage and this copy is the look.</summary>
-public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, FlightController? Target)
+/// <paramref name="LandsAtM"/> metres, positive infinity for a miss, and meets nothing on the way. The
+/// target is an aircraft, a turret or a structure's pool. A null target is another machine's round,
+/// which bursts on its own path instead: its owner spends the damage and this copy is the look.</summary>
+public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, object? Target)
 {
     /// <summary>The copy of a round another machine fired, or null for one it did not judge.</summary>
     public static JudgedRound? Replayed(float? landsAtM) =>
@@ -65,10 +65,10 @@ public sealed partial class ProjectilePool : Node3D
     /// XZ.</summary>
     public static readonly Vector3 UpperRingDiscNormal = Vector3.Back;
 
-    /// <summary>Where a hit's damage goes: given the struck collider and the weapon's
-    /// <c>HEALTH_DAMAGE</c>, apply it to the destructible that collider belongs to. Wired to
-    /// <c>AnimRuntime.DamageAt</c> in flight; null when there is no destructible system (the static
-    /// viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
+    /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
+    /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
+    /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
+    /// static viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
     public System.Func<Node?, float, bool>? DamageSink;
 
     /// <summary><see cref="DamageSink"/> with the round's shooter id, taken in its place when set, so
@@ -2407,28 +2407,30 @@ public sealed partial class ProjectilePool : Node3D
         return true;
     }
 
-    // A judged hit reaches the target wherever it has flown since. The struck part is the hull nearest
-    // the lead point (FUN_004b3aa0's nearest-part rule), and the normal is the stored record's, down.
-    private void LandJudged(in Proj p, FlightController? target, Vector3 point, Vector3 velocity)
+    // A judged hit reaches the target wherever it has flown since, and nothing once it is gone. An aircraft's
+    // struck part is the hull nearest the lead point (FUN_004b3aa0's nearest-part rule). The stored record's
+    // normal is down and its surface `default`, so a structure shows no `buildings` row either.
+    private void LandJudged(in Proj p, object? target, Vector3 point, Vector3 velocity)
     {
-        var body = target is not null && IsInstanceValid(target) && target.Shootable ? target.Body : null;
-        Impact(p.Weapon, point, body, Vector3.Down, velocity, body?.NearestShape(point, out _, out _) ?? -1,
-            p.Shooter, p.Team, p.Owner, onAircraft: true);
+        var struck = target is FlightController { Shootable: false } ? null : TargetPool.BodyOf(target);
+        Impact(p.Weapon, point, struck, Vector3.Down, velocity,
+            (struck as AircraftBody)?.NearestShape(point, out _, out _) ?? -1, p.Shooter, p.Team, p.Owner, judged: true);
     }
 
     private void Impact(WeaponDef weapon, Vector3 point, Node? collider, Vector3 normal, Vector3 velocity,
         int shapeIdx = -1, int shooter = NoShooter, int team = AimAssist.NeutralTeam,
-        Godot.Collections.Array<Rid>? owner = null, bool onAircraft = false)
+        Godot.Collections.Array<Rid>? owner = null, bool judged = false)
     {
         // A cannon round only ever reaches Impact as a hit, through the direct-hit ray or a landed
         // judgement. This one guard covers the decode's three hit sites without distinguishing them.
         if (weapon.IsCannon && ScoredShooters.Contains(shooter))
             CannonHits++;
-        // A ray hit reads the struck material, and a struck aircraft's is `default`. Every
-        // self-ended round reads `default` as well: FUN_005ac3a0's hit record carries id 0
-        // (org/ordnanceTypes.md "Which row a burst reads").
+        // A ray hit reads the struck material, and a struck aircraft's is `default`. Every self-ended or
+        // judged round reads `default` as well: its hit record carries id 0 (FUN_005ac3a0,
+        // org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
-        bool aircraft = onAircraft || (shapeIdx >= 0 && collider is AircraftBody);
+        // A judged landing draws the row alone, as an aircraft hit does. Another machine's copy names no target.
+        bool rowAlone = judged || (shapeIdx >= 0 && collider is AircraftBody);
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -2447,7 +2449,7 @@ public sealed partial class ProjectilePool : Node3D
         // The decision, taken once and read twice. `modelResolved` cannot be known before the
         // attempt, so the first resolve is only for the effect NAME to attempt; the second carries
         // the answer. Everything after this line obeys `outcome`, Impact itself decides nothing.
-        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered, struckAircraft: aircraft);
+        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered, rowAlone: rowAlone);
         // A chapter gamez node name instances at the hit point and skips the spark; a reader-def
         // or unresolved name leaves the spark to stand in. A name the effects runtime binds plays
         // there instead (Apply's sink), even when a same-named gamez template exists (ballflare.flt).
@@ -2457,7 +2459,7 @@ public sealed partial class ProjectilePool : Node3D
         // The second resolve now also carries whether the runtime renders the row's own name. That
         // is what separates `wep_02`'s bound `buildings` row from the guns' unbound one.
         if (modelled || effectBound)
-            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound, aircraft);
+            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound, rowAlone);
 
         // The scorch follows the carve decision, not the effect sink. A mark is owed on struck
         // ground where either carve rule cut a bowl or a fireball burned. Water takes none.
