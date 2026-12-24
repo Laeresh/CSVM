@@ -398,8 +398,8 @@ covers it.
   attack, so with no disc up, the same pose read 2.1 ms. Read `gpu_ms` there, and a CPU cost only
   from a window whose `[perf] spyglass` line is absent (PERF-35, PERF-43).
 - **PERF-51**, **Under `--xr-sim` the `gpu_ms` term is the headset's stereo render alone: a playing
-  cutscene's two picture viewports and the spyglass disc are viewports of their own and are not in
-  it (PERF-39).** At `eye=2112x2304,fov=96` the stand-in read 11.06 ms on the C1 cockpit with the
+  cutscene's two picture viewports, the spyglass disc and the volumetric clouds' march
+  (`[perf] cloud_march`) are viewports of their own and are not in it (PERF-39).** At `eye=2112x2304,fov=96` the stand-in read 11.06 ms on the C1 cockpit with the
   author's options against 10.8 ms mean at the headset at the same eye size, and 19.9 ms at
   3072x3264 against 20.4 to 23.8 ms there: close enough to rank settings, never a substitute for the
   headset's own `xr frames` line, which also carries the runtime's compositing. The cutscene pair
