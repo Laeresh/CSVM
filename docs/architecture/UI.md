@@ -854,7 +854,7 @@ pane whose own camera stands inside the burst def's authored player-range gate. 
 `BlendWash`, addressed by the struck aircraft's player index and painting nothing for an AI; a sonic or flash hit's `PlayBlinding` also keeps its envelope alone (`BlindingFor`) for the target marker. The two
 composite at paint time alone, the blend over the ramp, so a pane with no blend wash paints exactly
 the ramp's own colour. One state per pane, never one global: in splitscreen each pane is its own
-picture. The wash keys: [../formats/anim-definitions.md](../formats/anim-definitions.md).
+picture. Under Reduce Flashing `PlayBlend` dims the colour and the release is the soft one; the `BlindingFor` envelope never changes. The wash keys: [../formats/anim-definitions.md](../formats/anim-definitions.md).
 
 ## src/UI/Boards/BlendWash.cs
 One pane's victim-routed wash state, the original's start and tick routines held per pane instead of
@@ -862,7 +862,7 @@ in their one global; pure state and arithmetic, no node, so the rules test off t
 hit takes its weight as the peak and starts the displayed weight at zero; a hit landing on a running
 wash blends both the weights and the colour by the original's own arithmetic and restarts the
 envelope without dropping what is displayed. The envelope is attack, sustain and release at fixed
-fractions of the duration, stepped on sim time, with a hard cut at the end. `Composite` is the
+fractions of the duration, stepped on sim time, with a hard cut at the end, or under Reduce Flashing (`Step`'s `soft`) a straight fall to nothing there. `Composite` is the
 paint-time rule `ScreenFlash` applies. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
 ## src/UI/Boards/ComfortQuads.cs
@@ -1017,17 +1017,17 @@ wire. Drawn on `HudLayers.Debug`, unscaled, in the top-left corner.
 
 ## src/UI/Screens/SourceScreen.cs
 Shown instead of the menu (`Launcher.ShowSourceScreen`) when `BasePaths.Game` is null, when
-`OriginalAvailability.Load` refuses the located files (`SourceFlow.Refused`), or when a question is
-owed. It lays out `SourceFlow`'s title, body and buttons per view, the first focused and Quit last
+`OriginalAvailability.Load` refuses the located files (`SourceFlow.Refused`), or when the
+photosensitivity warning or a question is owed. It lays out `SourceFlow`'s title, body and buttons per view, the first focused and Quit last
 except while a worker runs; the field shows in the asking view, the bar in the copy and delete.
 Esc cancels a copy, waits out a delete, quits otherwise. `Launcher.LeaveSourceScreen` rebinds
-`BasePaths.Game`, `GameData` and `RofFiles` after a pick or a copy, and asks again if its menus do
-not read. A pad's A or a tap on the field raises `Utils/ScreenKeyboard.cs`.
+`BasePaths.Game`, `GameData` and `RofFiles` after a pick or a copy, asks again if its menus do
+not read, and resolves the warning's Reduce Flashing choice. A pad's A or a tap on the field raises `Utils/ScreenKeyboard.cs`.
 
 ## src/UI/Screens/SourceFlow.cs
 The game-file screen's engine-free state. `Validate` opens a pick through `GameFileSource.Open` or
 names why not (`InstallLocator.Check`'s message, or the image reader's). A pick is remembered and
-offers `GameFileCopy.Run`, never onto its own folder, asking before a replace. The question asked
+offers `GameFileCopy.Run`, never onto its own folder, asking before a replace. The photosensitivity warning comes first, once (`OptionsDef.FlashWarningShown`, saved as it is shown), on a launch that plays the boot sequence for a player (`SessionSpec.WarnsOfFlashing`); its Reduce Flashing button saves the word at each press. The question asked
 once (`OptionsDef.ExtractedPromptAnswered`, never in a scripted or `--det` run): keep or delete an
 old `extracted/`, never adopted, deleted after a second confirmation by
 `DeleteWithoutFollowingLinks`, which unlinks a junction and never enters it. A missing

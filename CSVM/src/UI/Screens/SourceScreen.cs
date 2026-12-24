@@ -11,9 +11,9 @@ namespace CSVM.UI.Screens;
 
 /// <summary>
 /// What the window shows instead of the menu while the game files are not settled. That is the
-/// picker when none were found and the optional copy into the data root. Then comes the question
-/// owed once, about an old <c>extracted</c> folder. The state and each view's words and
-/// buttons are <see cref="SourceFlow"/>'s. This lays them out and hands back to the launcher once
+/// picker when none were found and the optional copy into the data root. Then come the views owed
+/// once, the photosensitivity warning and the question about an old <c>extracted</c> folder. The state
+/// and each view's words and buttons are <see cref="SourceFlow"/>'s. This lays them out and hands back to the launcher once
 /// the flow is done. Keyboard, pad, mouse and touch all drive it through Godot's own focus
 /// navigation; the folder and image picker is <see cref="InstallPicker"/>.
 /// </summary>
@@ -50,6 +50,7 @@ public sealed partial class SourceScreen : CanvasLayer
     private Label _title = null!;
     private Label _body = null!;
     private Label _hint = null!;
+    private Label _folder = null!;
     private Control _field = null!;
     private LineEdit _path = null!;
     private Button _chooseButton = null!;
@@ -57,7 +58,7 @@ public sealed partial class SourceScreen : CanvasLayer
     private Control _progress = null!;
     private ProgressBar _bar = null!;
     private Label _line = null!;
-    private HBoxContainer _row = null!;
+    private HFlowContainer _row = null!;
 
     /// <summary>Gets the flow this screen shows.</summary>
     public SourceFlow Flow => _flow;
@@ -83,11 +84,17 @@ public sealed partial class SourceScreen : CanvasLayer
     /// <summary>Gets whether the folder field is shown.</summary>
     public bool FieldShown => _field.Visible;
 
+    /// <summary>Gets whether the data folder's line is shown.</summary>
+    public bool FolderShown => _folder.Visible;
+
     /// <summary>Gets the notice under the field or the buttons.</summary>
     public string NoticeText => _notice.Visible ? _notice.Text : string.Empty;
 
     /// <summary>Gets the labels of the view's buttons, in order, Quit included.</summary>
     public IReadOnlyList<string> ButtonLabels => _buttons.Select(b => b.Text).ToList();
+
+    /// <summary>Gets the column the title, the body and the buttons stand in.</summary>
+    internal VBoxContainer Content { get; private set; } = null!;
 
     /// <summary>The screen over <paramref name="flow"/>, as one layer the caller parents. It ticks
     /// the flow itself. <paramref name="onContinue"/> runs once, when the flow is done;
@@ -263,16 +270,18 @@ public sealed partial class SourceScreen : CanvasLayer
         _body = Line(string.Empty, BodyFontSize, BodyColour);
         box.AddChild(_title);
         box.AddChild(_body);
-        box.AddChild(Line(Lines.Format("source.data_folder", _flow.DataRoot), BodyFontSize, DimColour));
+        box.AddChild(_folder = Line(Lines.Format("source.data_folder", _flow.DataRoot), BodyFontSize, DimColour));
         box.AddChild(_field = FieldView());
         box.AddChild(_progress = ProgressView());
         _notice = Line(string.Empty, BodyFontSize, NoticeColour);
         box.AddChild(_notice);
-        _row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        _row.AddThemeConstantOverride("separation", 16);
+        // A flow, so a narrow window stacks the buttons instead of cutting the last one off.
+        _row = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.Center };
+        _row.AddThemeConstantOverride("h_separation", 16);
+        _row.AddThemeConstantOverride("v_separation", 16);
         box.AddChild(_row);
         box.AddChild(_hint = Line(string.Empty, BodyFontSize - 2, DimColour));
-        margin.AddChild(box);
+        margin.AddChild(Content = box);
         AddChild(margin);
 
         Picker = NewPicker(theme, null);
@@ -399,9 +408,19 @@ public sealed partial class SourceScreen : CanvasLayer
         {
             RebuildButtons(view);
         }
+        else if (view == SourceView.FlashWarning)
+        {
+            // Its choice names the word it stands on, which a press turns over in place.
+            var choices = _flow.Choices;
+            for (int i = 0; i < choices.Count; i++)
+            {
+                _buttons[i].Text = choices[i].Label;
+            }
+        }
 
         _title.Text = _flow.Title;
         _body.Text = _flow.Body;
+        _folder.Visible = view != SourceView.FlashWarning;
         _field.Visible = view == SourceView.Asking;
         _progress.Visible = view is SourceView.Copying or SourceView.Deleting;
         _notice.Text = _flow.Notice ?? string.Empty;

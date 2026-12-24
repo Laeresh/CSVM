@@ -1968,11 +1968,14 @@ public partial class Launcher : Node3D
     }
 
     // The screen a menu launch stops at, before any sound archive opens. It is the picker when no
-    // game files were found or the menus cannot read them, else the questions still owed once.
+    // game files were found or the menus cannot read them. Otherwise it is the photosensitivity warning
+    // and the question, each owed once.
     // False when there is nothing to show. Esc leaves through _UnhandledInput, which quits.
     // ⚠ Only a player at the controls is asked a question; a scripted run never saves an answer.
     private bool ShowSourceScreen(bool ask)
     {
+        // --menu=flash-warning shows the photosensitivity warning alone, every time, and saves nothing.
+        bool warningAid = _cli.Kind.MenuStartScreen == "flash-warning";
         bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
         if (_spec.Host.SyntheticData && readable)
         {
@@ -1980,12 +1983,14 @@ public partial class Launcher : Node3D
         }
 
         string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
-        var store = _spec.IsScripted ? null : OptionsStore.UserOptions();
+        var store = _spec.IsScripted || warningAid ? null : OptionsStore.UserOptions();
         string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
         var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
         var candidates = Extraction.InstallLocator.Candidates(roots, remembered);
         string preFill = candidates.Count > 0 ? candidates[0] : remembered ?? string.Empty;
-        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask) { Refused = refused };
+        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask && !warningAid,
+            warn: warningAid || _spec.WarnsOfFlashing)
+        { Refused = refused };
         if (flow.View == UI.Screens.SourceView.Done)
         {
             return false;
@@ -2017,6 +2022,14 @@ public partial class Launcher : Node3D
         RemoveChild(_sourceScreen);
         _sourceScreen.QueueFree();
         _sourceScreen = null;
+        if (flow.Warned)
+        {
+            // The warning's Reduce Flashing choice, from the options file it was just saved to.
+            ReduceFlashingSetting.Lookup.ResolveFrom(_spec.WordFlags[ReduceFlashingSetting.Lookup],
+                WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
+                new SettingContext(_spec.Det, GraphicsMode.Enhanced, WordSettings.Panes));
+        }
+
         if (flow.Picked && flow.Source is { } source)
         {
             foreach (string missing in flow.Missing)

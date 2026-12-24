@@ -615,8 +615,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Screens/SessionStartFade.cs`, the cover a session starts under, painting `StartCover`'s ramp over the HUD and the world until the session's first real frame, then up from dark.
 - `src/UI/Screens/BuildStamp.cs`, the build's version as `CSVM v<version>` in the menu's bottom-right corner, with mouse-only icons that open the logs and user folders and a line naming a newer release, over every presentation's main menu and the extraction screen; hidden elsewhere.
 - `src/UI/Screens/ScreenKeyboardEcho.cs`, the strip across the top repeating the field Steam's on-screen keyboard types into, above everything while it is up.
-- `src/UI/Screens/SourceScreen.cs`, the game-file screen shown instead of the menu while no game files are found, the menus cannot read them, or a question is owed once: the picker, the copy, the old `extracted/` and patch questions.
-- `src/UI/Screens/SourceFlow.cs`, the game-file screen's engine-free state: pick validation, the copy and the delete on a worker marshalled by a per-frame tick, and the once-only answers.
+- `src/UI/Screens/SourceScreen.cs`, the game-file screen shown instead of the menu while no game files are found, the menus cannot read them, or something is owed once: the picker, the copy, the photosensitivity warning and the old `extracted/` question.
+- `src/UI/Screens/SourceFlow.cs`, the game-file screen's engine-free state: pick validation, the copy and the delete on a worker marshalled by a per-frame tick, the photosensitivity warning and the once-only answers.
 - `src/UI/Screens/InstallPicker.cs`, the install folder picker: Godot's own directory dialog embedded in the window, with pad buttons to go up a folder and take the one shown.
 - `src/UI/Screens/SelectionService.cs`, the shared `--freecam` and `--anim-lab` selection: click-pick, the `cs_name` ancestor ladder, a breadcrumb and a highlight box.
 - `src/UI/Screens/ExportSet.cs`, the node lab's Ctrl+click export set: cyan outlines, the breadcrumb's count, and one combined glTF at world transforms.
@@ -965,7 +965,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/GroundCoverSetting.cs`, how the Rich vegetation draws grass and crops near the camera (off, shells, cards): the flag/saved/config `WordSetting` lookup over cards (off on an integrated GPU), applied live.
 - `src/Utils/CloudGlowSetting.cs`, whether Enhanced's volumetric clouds glow round the frame's most significant point lights (off, on): the flag/saved/config `WordSetting` lookup over on (off on an integrated GPU), read every frame.
 - `src/Utils/SpeedWispsSetting.cs`, whether Enhanced draws the authored speed cue wisps (off, on): the flag/saved/config `WordSetting` lookup over off, read every step; Original always draws them.
-- `src/Utils/ReduceFlashingSetting.cs`, the Reduce Flashing accessibility option (off, on): the flag/saved/config `WordSetting` lookup that keeps the muzzle, round and gun-hit lights dark, read as each light is lit, and a storm's lightning calm.
+- `src/Utils/ReduceFlashingSetting.cs`, the Reduce Flashing accessibility option (off, on): the flag/saved/config `WordSetting` lookup that keeps the muzzle, round and gun-hit lights dark and a storm's lightning calm, and the one rule that softens explosion lights and screen flashes.
 - `src/Utils/WordSetting.cs`, one word setting's descriptor: words, key, flag, options-file field, row, fallback, store and live-apply hook, and the flag/saved/config/fallback lookup they share.
 - `src/Utils/WordSettings.cs`, the registry of word settings every settings site walks, and `WordValues`, one word per registered setting.
 - `src/Utils/SunShadow.cs`, the shadow settings one directional light hands another, which the cockpit pass and the enhanced look share.

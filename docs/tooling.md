@@ -697,7 +697,8 @@ process, which is what "Run anyway" leads to. `CSVM.exe` is started before it ca
 for the screen that asks for the game files; the README's Copy, then play runs as
 `CSVM.exe --headless -- --copy-game-files=<install>` on the mapped install (the picker needs a
 click a script may not give, and both run `GameFileCopy`), which lands the files in
-`CrimsonSkiesGame` beside `CSVM.exe`; and the menu and a C1 flight read that copy in place. The
+`CrimsonSkiesGame` beside `CSVM.exe`; and the menu and a C1 flight read that copy in place. The menu
+run passes `--skip-intro`, since a bare launch waits at the photosensitivity warning for a click. The
 summary records the mark on the zip and on the unzipped files, the copy's time, file count and
 size, the save folder, and each launch's windows and dialogs.
 

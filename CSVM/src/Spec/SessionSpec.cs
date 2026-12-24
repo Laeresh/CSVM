@@ -274,6 +274,10 @@ public sealed record SessionSpec
     /// <see cref="ModeSpec.ForceIntro"/> because a suppressor another flag can overrule is not one.</summary>
     public bool PlaysBootSequence => !Kind.SkipIntro && (Kind.ForceIntro || Args.Count == 0);
 
+    /// <summary>Whether the photosensitivity warning may stand before the boot sequence: only on a
+    /// launch that plays it, with a player there to answer.</summary>
+    public bool WarnsOfFlashing => PlaysBootSequence && !Det && !IsScripted;
+
     /// <summary>The session shape's name: the log file's, and the startup timing line's. ⚠ The
     /// "dump" arm omits <c>--dump-flight</c>, so a <c>--dump-flight</c> run logs as
     /// <c>menu-*.log</c>, on purpose.</summary>

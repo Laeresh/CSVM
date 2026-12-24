@@ -112,6 +112,52 @@ public class SourceFlowTests
     }
 
     [Fact]
+    public void TheFlashWarningComesFirstOnceAndSavesItsChoiceAtOnce()
+    {
+        string root = TestData.TempDir();
+        string install = Install(root);
+        var source = new InstallFolderSource(install);
+        string data = DataRootWithExtracted(root);
+        var store = new OptionsStore(Directory.CreateDirectory(Path.Combine(root, "user")).FullName);
+
+        // An existing player's options, saved before there was a warning.
+        store.Save(new OptionsDef { GraphicsMode = GraphicsMode.EnhancedWord });
+        var flow = new SourceFlow(data, source, string.Empty, store, ask: true, warn: true);
+        Assert.Equal(SourceView.FlashWarning, flow.View);
+        Assert.True(store.Load().FlashWarningShown);
+        Assert.Null(store.Load().Words[ReduceFlashingSetting.Lookup]);
+        Assert.Equal(new[] { "Continue", "Reduce Flashing: Off" }, flow.Choices.Select(c => c.Label));
+        Assert.Contains("does not remove it, and the films play unchanged", flow.Body);
+
+        Choose(flow, "Reduce Flashing: Off");
+        Assert.Equal(ReduceFlashingSetting.On, store.Load().Words[ReduceFlashingSetting.Lookup]);
+        Assert.Equal(SourceView.FlashWarning, flow.View);
+        Choose(flow, "Reduce Flashing: On");
+        Assert.Equal(ReduceFlashingSetting.Off, store.Load().Words[ReduceFlashingSetting.Lookup]);
+        Choose(flow, "Reduce Flashing: Off");
+        Choose(flow, "Continue");
+        Assert.Equal(SourceView.Upgrade, flow.View);
+        Assert.True(flow.Warned);
+        Assert.Equal(GraphicsMode.EnhancedWord, store.Load().GraphicsMode);
+
+        // Not a second time, and never where the launch owes none. A saved word is where the choice starts.
+        Assert.Equal(SourceView.Upgrade, new SourceFlow(data, source, string.Empty, store, ask: true, warn: true).View);
+        Assert.Equal(SourceView.Done, new SourceFlow(data, source, string.Empty, null, ask: false).View);
+        var options = store.Load();
+        options.FlashWarningShown = null;
+        store.Save(options);
+        Assert.Equal(ReduceFlashingSetting.On, new SourceFlow(data, source, string.Empty, store, ask: true, warn: true).ReduceFlashing);
+
+        // A pick's own flow leaves the warning to the next one, which reads the pick's language.
+        var pick = new SourceFlow(data, null, string.Empty, null, ask: false, warn: true);
+        Assert.True(pick.Pick(install));
+        Assert.True(pick.Use());
+        Choose(pick, "Play");
+        Assert.Equal(SourceView.Done, pick.View);
+        Assert.False(pick.Warned);
+    }
+
+    [Fact]
     public void ADeleteIsConfirmedFirstAndWithoutAStoreIsAskedOncePerFlow()
     {
         string root = TestData.TempDir();
@@ -189,11 +235,15 @@ public class SourceFlowTests
     }
 
     [Fact]
-    public void TheOnceFlagRoundTripsThroughTheOptionsFile()
+    public void TheOnceFlagsRoundTripThroughTheOptionsFile()
     {
-        var def = new OptionsDef { ExtractedPromptAnswered = true };
-        Assert.True(OptionsStore.Deserialize(OptionsStore.Serialize(def))!.ExtractedPromptAnswered);
-        Assert.Null(OptionsStore.Deserialize(OptionsStore.Serialize(new OptionsDef()))!.ExtractedPromptAnswered);
+        var def = new OptionsDef { ExtractedPromptAnswered = true, FlashWarningShown = true };
+        var read = OptionsStore.Deserialize(OptionsStore.Serialize(def))!;
+        Assert.True(read.ExtractedPromptAnswered);
+        Assert.True(read.FlashWarningShown);
+        read = OptionsStore.Deserialize(OptionsStore.Serialize(new OptionsDef()))!;
+        Assert.Null(read.ExtractedPromptAnswered);
+        Assert.Null(read.FlashWarningShown);
     }
 
     private static void Choose(SourceFlow flow, string label) =>

@@ -186,6 +186,7 @@ public static class SuiteCatalog
         "shootable-flyout",
         "smoke-screen",
         "sound-pack",
+        "source-flash-warning",
         "source-picker",
         "source-screen",
         "source-upgrade",

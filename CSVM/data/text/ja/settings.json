@@ -50,7 +50,7 @@
   "crosshair_pick_range": "最も近い",
   "crosshair_pick_angle": "照準の中心",
   "crosshair_pick_detail": "照準に最も近い目標キーが円錐内で選ぶ目標：最も近いもの、または機首に最も近いもの。",
-  "reduce_flashing_detail": "銃撃に伴う閃光（銃口、飛翔中の弾、命中）を消す。嵐の稲妻は減り、一本ずつになる。",
+  "reduce_flashing_detail": "銃撃に伴う光を消す。爆発の光と画面全体の閃光は弱まり、嵐の稲妻は減る。",
   "render_scale_detail": "世界をネイティブ未満で描いてGPU負荷を下げるか、それ以上で描いて輪郭をきれいにする。すぐに反映。",
   "shadow_distance_detail": "太陽が影を落とす距離。遠くの飛行船も地面に影を落とす。遠いほどフレームレートが下がる。すぐに反映。",
   "sun_shadow_original": "拡張グラフィック専用。オリジナルの世界に太陽の影はない。",

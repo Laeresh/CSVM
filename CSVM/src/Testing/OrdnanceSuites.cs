@@ -30,6 +30,12 @@ internal static class OrdnanceSuites
     // actually strikes. C1's buildings are its airport hangars, a different surface entirely.
     private const string FilmLotChapter = "C2";
 
+    // The effects whose definition washes the screen of a player near them.
+    private static readonly string[] WashingBursts = { "he_ground_effect", "ap_ground_effect", "flak_effect" };
+
+    // The weapons' other effects that author a light and throw no Enhanced burst light.
+    private static readonly string[] LitBursts = { "ap_ground_effect", "flak_effect", "rear_flash_effect", "scatter_effect", "sonic_ground_effect", "torpedo_water_effect" };
+
     /// <summary>The weapon a suite flies. On a real extraction it is the shipped id the suite's
     /// literal checks name. On the synthetic tree it is the first record that
     /// <paramref name="carries"/> the behaviour under test, an invented <c>wep_probe_*</c> entry
@@ -2504,6 +2510,160 @@ internal static class OrdnanceSuites
         });
     }
 
+    // Reduce Flashing on every burst a weapon or a death throws, and on every wash a hit starts. Each is
+    // played off and on over the same clock. The effect's own liveness ends the Enhanced burst, so a cut
+    // before its swell has fallen shows as a step.
+    [Suite("reduce-flashing-bursts",
+        "with Reduce Flashing on, he_ground_effect's lights in both presentations and its screen wash stand as long as "
+        + "with it off but swell once; every burst's lights and wash peak at a third with no step over a twelfth of the "
+        + "drawn peak, and no wash moves a grey picture by a tenth; the flash, sonic and smoke washes stay as opaque for as "
+        + "long, no brighter than a third grey, and fall to nothing, and the target marker hides as long; off, each jumps as authored")]
+    internal static void ReduceFlashingBursts(TestContext ctx)
+    {
+        var runs = new Dictionary<(string What, bool Reduced), List<float>>();
+        const float Dt = 1f / 60f;
+        ctx.WithWorld(ctx.Chapter, collision: false, world =>
+        {
+            EffectStageSuiteHelper.WithEffectStage(ctx, world, "he_ground_effect",
+                new[] { "he_ring", "he_ring1", "he_trails" }, (stage, runtime, point) =>
+            {
+                foreach (bool reduced in new[] { false, true })
+                {
+                    var (light, wash) = Reduced(reduced, () => PlayBurst(ctx, runtime, "he_ground_effect", point, enhanced: false, Dt));
+                    runs[("HE light", reduced)] = light;
+                    runs[("HE wash alpha", reduced)] = wash.Select(c => c.A).ToList();
+                    runs[("HE wash, picture", reduced)] = wash.Select(Picture).ToList();
+                    runs[("HE light, Enhanced", reduced)] = Reduced(reduced, () => PlayBurst(ctx, runtime, "he_ground_effect", point, enhanced: true, Dt)).Light;
+                    var (rocket, blind) = Reduced(reduced, () => PlayHitWash(ctx, Colors.White, 1f, 5f, 1f, Dt));
+                    runs[("flash rocket, opacity", reduced)] = rocket.Select(c => c.A).ToList();
+                    runs[("flash rocket, picture", reduced)] = rocket.Select(Picture).ToList();
+                    runs[("flash rocket, marker hidden", reduced)] = blind;
+                }
+            });
+
+            foreach (string name in EffectCatalogue.BurstLightShapes.Keys.Union(LitBursts))
+            {
+                if (GeneratedEffects.Owns(name))
+                {
+                    SoftBurst(ctx, null, name, ctx.Camera.GlobalPosition, runs, Dt);
+                    continue;
+                }
+                var roots = EffectCatalogue.StageRootsFor(world.Session.Program, new[] { name }, WorldEffectsFactory.StageRootResolver(world.Gamez));
+                EffectStageSuiteHelper.WithEffectStage(ctx, world, name, roots, (stage, runtime, point) => SoftBurst(ctx, runtime, name, point, runs, Dt));
+            }
+        });
+
+        foreach (var (what, colour, weight, seconds, delay) in new[]
+        {
+            ("sonic rocket", new Color(1f, 0f, 0f), 1f, 5f, 1f),
+            ("smoke screen", SmokeScreenRule.WashColour, SmokeScreenRule.FirstWashWeight, SmokeScreenRule.WashDurationS, 0f),
+        })
+        {
+            foreach (bool reduced in new[] { false, true })
+            {
+                var wash = Reduced(reduced, () => PlayHitWash(ctx, colour, weight, seconds, delay, Dt).Wash);
+                runs[($"{what}, opacity", reduced)] = wash.Select(c => c.A).ToList();
+                runs[($"{what}, picture", reduced)] = wash.Select(Picture).ToList();
+                float bright = wash.Where(c => c.A > 0f).Max(c => Mathf.Max(c.R, Mathf.Max(c.G, c.B)));
+                float step = Step(runs[($"{what}, opacity", reduced)]);
+                ctx.Check(!reduced || (bright <= ReduceFlashingSetting.SoftPeak + 0.001f && step <= 1f / 12f),
+                    $"{what}, {(reduced ? "on" : "off")}: its wash is {bright:0.##} bright, and its largest step in opacity is {step:0.###}");
+            }
+        }
+
+        float grey = Picture(new Color(0f, 0f, 0f, 0f));
+        var table = new System.Text.StringBuilder("what;reduce flashing;peak;largest step;lit from;lit to;then every 0.1 s\n");
+        foreach (var ((what, reduced), run) in runs)
+        {
+            table.AppendLine(System.FormattableString.Invariant(
+                $"{what};{(reduced ? "on" : "off")};{run.Max():0.000};{Step(run, what.EndsWith("picture") ? grey : 0f):0.000};{First(run) * Dt:0.00};{Last(run) * Dt:0.00};{string.Join(' ', run.Take(420).Where((_, i) => i % 6 == 0).Select(v => v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)))}"));
+        }
+
+        ctx.WriteArtifact("reduce-flashing-bursts.csv", table.ToString());
+        foreach (string what in new[] { "HE light", "HE light, Enhanced", "HE wash alpha" })
+        {
+            var off = runs[(what, false)];
+            var on = runs[(what, true)];
+            ctx.Check(Step(off) > off.Max() * 0.5f, $"{what}: off, it jumps ({Step(off):0.###} of {off.Max():0.###} in one step)");
+            ctx.Check(on.Max() > 0f && on.Max() <= (off.Max() * ReduceFlashingSetting.SoftPeak) + 0.003f && Step(on) <= off.Max() / 12f,
+                $"{what}: on, it peaks at {on.Max():0.###} of {off.Max():0.###} and no step passes a twelfth of that ({Step(on):0.###})");
+            ctx.Check(Mathf.Abs(First(on) - First(off)) <= 2 && Mathf.Abs(Last(on) - Last(off)) <= 6,
+                $"{what}: and it stands as long ({First(on)} to {Last(on)}, drawn {First(off)} to {Last(off)} steps)");
+        }
+
+        foreach (string what in new[] { "HE light", "HE light, Enhanced" })
+        {
+            var on = runs[(what, true)];
+            int top = on.IndexOf(on.Max());
+            ctx.Check(on.Take(top + 1).Zip(on.Take(top + 1).Skip(1), (a, b) => b - a).All(d => d >= -0.002f)
+                    && on.Skip(top).Zip(on.Skip(top + 1), (a, b) => b - a).All(d => d <= 0.002f),
+                $"{what}: on, it swells once");
+        }
+
+        var hidden = runs[("flash rocket, opacity", true)];
+        var drawn = runs[("flash rocket, opacity", false)];
+        ctx.Check(runs[("flash rocket, picture", false)].Max() > 0.95f && runs[("flash rocket, picture", true)].Max() <= grey + 0.001f,
+            $"a flash rocket takes a mid-grey picture ({grey:0.###}) to white off, and to a third grey on ({runs[("flash rocket, picture", true)].Min():0.###})");
+        ctx.Check(First(hidden) == First(drawn) && Last(hidden) == Last(drawn) && hidden.Take(200).SequenceEqual(drawn.Take(200)) && hidden.Max() > 0.95f,
+            $"but it hides the picture as fully, from {First(hidden) * Dt:0.00} to {Last(hidden) * Dt:0.00} s as drawn");
+        ctx.Check(Step(drawn) > 0.3f && Step(hidden) < 0.03f, $"with no cut at its end ({Step(drawn):0.###} off, {Step(hidden):0.###} on)");
+        ctx.Check(runs[("flash rocket, marker hidden", true)].SequenceEqual(runs[("flash rocket, marker hidden", false)]),
+            $"and the target marker hides the same steps");
+    }
+
+    // Every light that a definition of any chapter or mission switches on and off again. Its authored
+    // sequence runs alone on a bare anchor in the real runtime, so the walk builds no world. The walk also
+    // holds the list of the definitions that wash a near player's screen, which reduce-flashing-bursts plays.
+    [Suite("reduce-flashing-every-light",
+        "with Reduce Flashing on, every light the install's definitions switch on and off again, the rockets' and the wrecks' "
+        + "of every chapter and mission, is lit once each time it is switched on, no higher than a third of what it is off "
+        + "and with no step over a twelfth of that; and no definition beyond the three known bursts washes a near player's screen")]
+    internal static void ReduceFlashingEveryLight(TestContext ctx)
+    {
+        const float Dt = 1f / 60f;
+        var table = new System.Text.StringBuilder("definition;light;seconds;off: peak;off: largest step;on: peak;on: largest step;times on;times lit\n");
+        var seen = new HashSet<string>();
+        var washing = new SortedSet<string>(System.StringComparer.Ordinal);
+        var failed = new List<string>();
+        (float Step, string Name) worst = (0f, "");
+        foreach (var (chapter, _, missions) in ZbdManifest.Chapters)
+        {
+            var archives = missions.Select(m => ctx.Data.LoadMissionAnim(chapter, m)).Append(ctx.Data.LoadChapter(chapter, missions[0]).ChapterAnim);
+            foreach (var def in archives.SelectMany(a => a?.Defs ?? (IEnumerable<AnimDefinition>)System.Array.Empty<AnimDefinition>()))
+            {
+                var events = def.Sequences.SelectMany(s => s.Events).ToList();
+                if (events.Any(e => e.Kind == "FbfxColorFromTo") && events.Any(e => e.Data.Obj("condition")?.Num("PlayerRange") > 0f))
+                    washing.Add(def.AnimName ?? def.Name);
+                foreach (var sequence in def.Sequences)
+                {
+                    foreach (var ev in sequence.Events.Where(e => e.Kind == "LightState" && e.Data.Bool("active_state")))
+                    {
+                        string name = ev.Data.Str("name") ?? "";
+                        float length = LightChannel.FlashLength(def, ev, name);
+                        if (length <= 0f || !seen.Add($"{def.AnimName}/{name}"))
+                            continue;
+                        var (off, _) = Reduced(false, () => PlayLight(ctx, sequence, name, length, Dt));
+                        var (on, times) = Reduced(true, () => PlayLight(ctx, sequence, name, length, Dt));
+                        int lit = on.Prepend(0f).Zip(on, (a, b) => a <= 0f && b > 0f).Count(rose => rose);
+                        float step = Step(on) / off.Max();
+                        table.AppendLine(System.FormattableString.Invariant(
+                            $"{def.AnimName};{name};{length:0.000};{off.Max():0.000};{Step(off):0.000};{on.Max():0.000};{Step(on):0.000};{times};{lit}"));
+                        if (step > worst.Step)
+                            worst = (step, $"{def.AnimName}'s {name}");
+                        if (!(on.Max() > 0f && on.Max() <= off.Max() * (ReduceFlashingSetting.SoftPeak + 0.001f) && step <= 1f / 12f && lit == times))
+                            failed.Add($"{def.AnimName}/{name}");
+                    }
+                }
+            }
+        }
+
+        ctx.WriteArtifact("reduce-flashing-every-light.csv", table.ToString());
+        ctx.Check(seen.Count > 40, $"the install's definitions switch {seen.Count} lights on and off again");
+        ctx.Check(failed.Count == 0,
+            $"on, each swells once; the largest step is {worst.Step:0.000} of the drawn light, {worst.Name}; not so: [{string.Join(", ", failed)}]");
+        ctx.Check(washing.SetEquals(WashingBursts), $"the bursts that wash a near player's screen are [{string.Join(", ", washing)}]");
+    }
+
     internal static void BurstLightOn(TestContext ctx, AnimRuntime runtime, Vector3 point, bool enhanced)
     {
         const float Dt = 1f / 60f;
@@ -3941,6 +4101,190 @@ internal static class OrdnanceSuites
         }
         return null;
     }
+
+    // One play with Reduce Flashing on or off, which a throw leaves as it was too.
+    private static T Reduced<T>(bool on, System.Func<T> play)
+    {
+        var context = new SettingContext(true, false, 1);
+        ReduceFlashingSetting.Lookup.ResolveFrom(on ? ReduceFlashingSetting.On : ReduceFlashingSetting.Off, null, context);
+        try
+        {
+            return play();
+        }
+        finally
+        {
+            ReduceFlashingSetting.Lookup.ResolveFrom(null, null, context);
+        }
+    }
+
+    // One burst off and on, in both presentations. On, its lights peak at a third of what they are off and
+    // take no step over a twelfth of it. Its wash moves no grey picture by a tenth.
+    private static void SoftBurst(TestContext ctx, AnimRuntime? runtime, string name, Vector3 point,
+        Dictionary<(string What, bool Reduced), List<float>> runs, float dt)
+    {
+        foreach (bool enhanced in new[] { false, true })
+        {
+            var off = Reduced(false, () => PlayBurst(ctx, runtime, name, point, enhanced, dt));
+            var on = Reduced(true, () => PlayBurst(ctx, runtime, name, point, enhanced, dt));
+            string what = $"{name}, {(enhanced ? "Enhanced" : "Original")}";
+            float peak = off.Light.Max();
+            // The Original draws a fireball with no light, which only Enhanced adds.
+            ctx.Check(peak > 0f || (!enhanced && EffectCatalogue.BurstLightShapes.ContainsKey(name)), $"{what}: off, its lights reach {peak:0.##}");
+            if (peak > 0f)
+            {
+                runs[($"{what}, light", false)] = off.Light;
+                runs[($"{what}, light", true)] = on.Light;
+                ctx.Check(on.Light.Max() > 0f && on.Light.Max() <= peak * (ReduceFlashingSetting.SoftPeak + 0.001f) && Step(on.Light) <= peak / 12f,
+                    $"{what}: on, they reach {on.Light.Max():0.###}, and the largest step is {Step(on.Light) / peak:0.###} of what they are off ({Step(off.Light) / peak:0.##} there)");
+            }
+            if (enhanced || !WashingBursts.Contains(name))
+                continue;
+            runs[($"{name}, wash on any grey", false)] = off.Wash.Select(Shift).ToList();
+            runs[($"{name}, wash on any grey", true)] = on.Wash.Select(Shift).ToList();
+            ctx.Check(off.Wash.Max(Shift) > 0.1f && on.Wash.Max(Shift) is > 0f and < 0.1f && Step(on.Wash.Select(c => c.A).ToList()) < 0.02f,
+                $"{name}: its wash moves a grey picture's luminance by at most {off.Wash.Max(Shift):0.###} off and {on.Wash.Max(Shift):0.###} on, a flash being a tenth; its largest step in opacity on is {Step(on.Wash.Select(c => c.A).ToList()):0.###}");
+        }
+    }
+
+    // One effect played at the viewer over 4 s, step by step. Light sums the brightest component of
+    // each light the set commits, and Wash is the colour over the pane. No chapter defines a blast of our
+    // own, so it has no runtime here and lives as long as the game lets it.
+    private static (List<float> Light, List<Color> Wash) PlayBurst(TestContext ctx, AnimRuntime? runtime,
+        string effect, Vector3 point, bool enhanced, float dt)
+    {
+        var omniParent = new Node3D { Name = "reduced_burst_omnis" };
+        ctx.Host.AddChild(omniParent);
+        if (enhanced)
+            GraphicsMode.Resolve(GraphicsMode.EnhancedWord);
+        var lights = new WorldLights(omniParent);
+        var (flash, panes) = AnimationAndEffectsSuites.PaneFlash(ctx, null);
+        var light = new List<float>();
+        var wash = new List<Color>();
+        int step = 0;
+        try
+        {
+            if (runtime != null)
+            {
+                runtime.ContributeLightsTo(lights);
+                runtime.LightReplacedAnimNames = WorldEffectsFactory.ReplacedLightAnimNames();
+                runtime.ScreenFlash = flash.Play;
+                runtime.PlayEffectAt(effect, point);
+            }
+            WorldEffectsFactory.RegisterBurstLight(lights, effect, point,
+                () => runtime != null ? runtime.AnimStateOf(effect) == 2 : step * dt < GeneratedEffects.SecondsOf(effect));
+            for (step = 0; step < 240; step++)
+            {
+                runtime?.Advance(dt);
+                flash.Advance(dt);
+                lights.Begin(dt);
+                lights.Commit(new[] { point });
+                light.Add(lights.CommittedFactors.Sum(c => Mathf.Max(c.R, Mathf.Max(c.G, c.B))));
+                wash.Add(flash.CurrentFor(0));
+            }
+        }
+        finally
+        {
+            if (runtime != null)
+            {
+                runtime.ScreenFlash = null;
+                runtime.LightReplacedAnimNames = null;
+                runtime.ContributeLightsTo(null);
+            }
+            lights.Dispose();
+            if (enhanced)
+                GraphicsMode.Resolve(GraphicsMode.Default);
+            omniParent.Free();
+            flash.Free();
+            foreach (var pane in panes)
+                pane.Free();
+        }
+
+        return (light, wash);
+    }
+
+    // One authored sequence alone on a bare anchor at the viewer over 3 s. Light is the brightness its light
+    // is drawn at, step by step, and Times is how often the sequence switched it on. The anchor is hidden for
+    // one step in the middle of the flash, as call_cracks hides the node an AP rocket's light hangs on.
+    private static (List<float> Light, int Times) PlayLight(TestContext ctx, AnimSequence authored, string name, float length, float dt)
+    {
+        var sequence = new AnimSequence { Name = authored.Name };
+        sequence.Events.AddRange(authored.Events);
+        var def = new AnimDefinition { Name = "flash", AnimName = "flash" };
+        def.Sequences.Add(sequence);
+        var stage = new Node3D { Name = "FlashStage" };
+        var anchor = new Node3D { Name = "flash" };
+        stage.AddChild(anchor);
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        var lights = new WorldLights();
+        var light = new List<float>();
+        int times = 0;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { def }));
+            runtime.ContributeLightsTo(lights);
+            runtime.Play("flash");
+            bool was = false;
+            for (int i = 0; i < 180; i++)
+            {
+                runtime.Advance(dt);
+                anchor.Visible = i != Mathf.RoundToInt(length / 2f / dt);
+                lights.Begin(dt);
+                lights.Commit(new[] { Vector3.Zero });
+                light.Add(lights.CommittedFactors.Sum(c => Mathf.Max(c.R, Mathf.Max(c.G, c.B))));
+                bool active = runtime.LightSnapshot().Any(l => l.Name == name && l.Active);
+                times += active && !was ? 1 : 0;
+                was = active;
+            }
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+            lights.Dispose();
+        }
+
+        return (light, times);
+    }
+
+    // One wash as a hit starts it, over 7 s. Blind is the envelope the target marker hides for.
+    private static (List<Color> Wash, List<float> Blind) PlayHitWash(TestContext ctx, Color colour, float weight, float seconds, float delay, float dt)
+    {
+        var (flash, panes) = AnimationAndEffectsSuites.PaneFlash(ctx, null);
+        var wash = new List<Color>();
+        var blind = new List<float>();
+        flash.PlayBlinding(0, colour, weight, seconds, delay);
+        for (int i = 0; i < 420; i++)
+        {
+            flash.Advance(dt);
+            wash.Add(flash.CurrentFor(0));
+            blind.Add(flash.BlindingFor(0)!.Weight);
+        }
+
+        flash.Free();
+        foreach (var pane in panes)
+            pane.Free();
+        return (wash, blind);
+    }
+
+    // The relative luminance of a mid-grey picture under a wash, which is how WCAG measures a flash.
+    private static float Picture(Color wash) =>
+        new Color(0.5f, 0.5f, 0.5f).Lerp(new Color(wash.R, wash.G, wash.B), wash.A).SrgbToLinear().Luminance;
+
+    // The most a wash moves the relative luminance of any grey picture, black to white.
+    private static float Shift(Color wash) => Enumerable.Range(0, 11).Max(i =>
+    {
+        var picture = new Color(i / 10f, i / 10f, i / 10f);
+        return Mathf.Abs(picture.Lerp(new Color(wash.R, wash.G, wash.B), wash.A).SrgbToLinear().Luminance - picture.SrgbToLinear().Luminance);
+    });
+
+    // The first and last lit step of a run, and the largest change from one step to the next.
+    private static int First(List<float> run) => run.FindIndex(v => v > 0f);
+
+    private static int Last(List<float> run) => run.FindLastIndex(v => v > 0f);
+
+    private static float Step(List<float> run, float before = 0f) => run.Prepend(before).Zip(run, (a, b) => Mathf.Abs(b - a)).Max();
 
     private readonly record struct RingReading(string Root, string Mesh, bool Visible, Vector3 Scale, float Opacity);
 

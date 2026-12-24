@@ -98,6 +98,30 @@ public class BlendWashTests
         Assert.Equal(0f, wash.Weight);
     }
 
+    /// <summary>Reduce Flashing's release falls straight to nothing at the duration, which it keeps.</summary>
+    [Fact]
+    public void ASoftReleaseFallsToNothingAtTheSameEnd()
+    {
+        var drawn = new BlendWash();
+        var soft = new BlendWash();
+        drawn.Start(White, 1f, 4f);
+        soft.Start(White, 1f, 4f);
+        float last = 0f, lastDrawn = 0f;
+        while (soft.Running)
+        {
+            (last, lastDrawn) = (soft.Weight, drawn.Weight);
+            Assert.Equal(drawn.Step(Dt), soft.Step(Dt, soft: true));
+            Assert.Equal(drawn.Running, soft.Running);
+            if (soft.Elapsed is > 0f and < 2.5f)
+                Assert.Equal(drawn.Weight, soft.Weight);
+            if (System.MathF.Abs(soft.Elapsed - 3.3f) < Dt / 2f)
+                Assert.InRange(soft.Weight, 0.48f, 0.52f);
+        }
+
+        Assert.InRange(last, 0f, 0.02f);
+        Assert.InRange(lastDrawn, 0.35f, 0.4f);
+    }
+
     [Fact]
     public void AStartDelayHoldsThePictureClearThenRunsTheWholeEnvelope()
     {

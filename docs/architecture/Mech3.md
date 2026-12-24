@@ -954,7 +954,7 @@ Packs the `LIGHT_STATE` point lights, each as colour times ambient + diffuse, in
 to the NEAREST viewer handed in (`AnimRuntime.LightViewerPositions`, from `GameSession`'s `ViewerSet`). The world runtime
 owns the frame (`Begin`/`Add`/`Commit`); the world-effects runtime contributes through `AddSource`, so a burst ranks
 against the beacons in one set. With a parent `Node3D` in enhanced mode, `Commit` mirrors the same rank onto pooled
-`OmniLight3D` nodes ([Spec.md](Spec.md)), up to `OmniBudget` for the effects level while the texture keeps `MaxActive`. Enhanced alone, `AddBurst` adds an explosion flash in a per-def `BurstShape`, lifted and unattenuated, aged on `Begin`'s dt and
+`OmniLight3D` nodes ([Spec.md](Spec.md)), up to `OmniBudget` for the effects level while the texture keeps `MaxActive`. Enhanced alone, `AddBurst` adds an explosion flash in a per-def `BurstShape`, lifted and unattenuated, aged on `Begin`'s dt, swelled without its flicker under `Utils/ReduceFlashingSetting` and
 dying with its effect, which replaces the burst def's own authored light (`AnimRuntime.LightReplacedAnimNames`). `AddFire` is one burning emitter's light, ranked below the rest. `AddLamp` is a street lamp's (`GeneratedModels.SubmitLamps`), in both modes, ranked well under a fire and faded out between 350 and 650 m from the nearest viewer by its own smooth ramp, so the budget's hard cut rarely reaches a lamp. The pool reads the mode on every commit, and `FollowGraphicsMode` drops the live bursts on a switch to the faithful path. `ForAircraft` is a second set over its own globals (`csky_aircraft_light_data`, `csky_aircraft_light_count`) with no omni parent: the Enhanced aircraft arm reads it alone, for the muzzle flashes `ProjectilePool` submits and commits there.
 
 ## src/Mech3/MissionSetup.cs
@@ -1101,7 +1101,7 @@ under `AnimRuntime.ContributeLightsTo`, only a registered submission; at dt 0, a
 nothing ages and every submission is re-faded and re-ranked against the cameras where they stand), `SwitchOff` (a definition's end,
 keeping the entry), `Reset` and two `DiscardFor`s: a stop's, over the stopped definition's own light names at its anchor, and the
 whole anchor's, which `PlayEffectAt` runs on a reused pooled copy so each call starts dark like the original's per-call clone. Under
-`Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and `LightViewerPositions` stay fields on `AnimRuntime`,
+`Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`, and swells a light its own sequence switches off over that time (`FlashLength`) at its widest range. `Lights` and `LightViewerPositions` stay fields on `AnimRuntime`,
 read through closures that fold in the single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
 
 ## src/Mech3/Anim/PoseChannel.cs

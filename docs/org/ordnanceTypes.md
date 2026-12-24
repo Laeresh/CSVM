@@ -836,6 +836,29 @@ that same remake-only, Enhanced-only layer: it reads the fireball names alone
 (`EffectCatalogue.BurstLightAnimNames`, not the seeker or flash) and the same liveness, so every
 fireball refracts the air over it, and the faithful presentation carries no shimmer.
 
+**Three of these effects end before their light's envelope is spent.** Reduce Flashing fits its swell
+into that time ([`../reduce-flashing.md`](../reduce-flashing.md)), so `BurstLightShapes` holds each one's
+run time as `Life`. It is the definition's own and no tuning value:
+
+- `large_fireball` and `small_fireball`: 0.3 s. `activate_puffer` and `fly_flare` stop their trail then.
+- `torpedo_ground_effect`: 1.75 s. Its calls wait 0.2 s and 0.4 s, and `fire_n_smoke` then holds for its
+  `LOOP 70`, 70 authored frames or 1.17 s. That is 1.77 s, and played at 60 steps a second it stands 1.75 s.
+
+The other effects stand at least as long as their envelope.
+
+### How long an authored burst light burns
+
+- **`ap_light` and `torp_light` go out before their run times add up.** Each authors one ramp at
+  `ANIMATION_OFFSET 0.25`, which fires with the ramp before it and not after it
+  ([`sequences.md`](sequences.md#three-clocks-and-which-origin-reads-which)). The run times add up to
+  0.45 s and 0.95 s, and the lights are switched off after 0.40 s and 0.80 s.
+- **An AP burst is dark for a tenth of a second.** `call_cracks` fades `ap_cracks` out over 0.2 s and
+  switches the node off. `ap_light` hangs on that node and goes dark with it. `ap_light1` hangs on
+  `ap_effect`, is called at 0.3 s and burns for 0.1 s.
+- **The flash rocket's range falls through zero.** `flash_light1` (`flash_control.zrd`) ramps its
+  outer range from 10 m to 110 m over 0.5 s and then by -200 m over 0.25 s. It passes zero at 0.64 s and
+  is switched off at 0.75 s.
+
 ### Which row a burst reads
 
 The surface id `FUN_005ac7a0` indexes the table with comes off the hit record it is handed
