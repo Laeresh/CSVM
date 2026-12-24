@@ -297,7 +297,22 @@ decided here, and the pool only plays it out
    the surface 0 (`default`), and the node the target's `healthy` node. The damage reaches the target
    wherever it has flown by then.
 
-The mount's aim is one direction, so both barrels fire parallel to it.
+**The barrels converge on the intercept.** The mount holds one aim, but the aim belongs to the one
+barrel that fires next. `FUN_004b7bf0` is the mount's muzzle routine. For a mount with no `turret` and
+no `gun` node, which is every aeroplane's, it returns the world position of the barrel the group's
+toggle names (vehicle `+0x3a4 + (group·2 + toggle)·0x24`, `0x004b7d51` to `0x004b7e3f`).
+`FUN_0041afe0` calls it at `0x0041b08a` and solves the lead `+0x78` from that point. In one world tick
+`FUN_004897c0` runs the solver, the mount update `FUN_004b7670` and then `FUN_004b6820`, which fires
+that same barrel and flips the toggle only afterwards (`0x004b6d35`). Each round is therefore led and
+clamped from its own barrel, and a twin mount does not straddle a narrow fuselage.
+
+**This holds for a round at the player too.** `FUN_004b6820` calls `FUN_004b6530` for every AI gun
+round, and the is-player virtual decides only what happens to the verdict. A swept round therefore
+leaves along the same clamped and scattered direction as a judged one, and a lead outside the traverse
+costs a round at the player its residual, up to the 10 degrees the gate allows. The lead is a
+direction in the launcher's frame (`0x0041b330`), and the round adds the launcher's velocity to it.
+⚠ Do not aim a round at the world intercept (`+0x88`) from the muzzle. That direction already carries
+the launcher's velocity, and the round would carry it twice.
 
 | Target class | vtable | is-player | `r²` |
 |---|---|---|---|
@@ -328,8 +343,7 @@ flies, and `AiWeaponsDrive` runs the line of fire first. `FlightController.Spher
 of the airframe's AI model, on a bot seat too. ⚠ Do not judge a round without the line test: it is the
 only thing that keeps computer pilots from shooting each other through a hill. What differs:
 
-- Rounds at a person's aircraft, a turret, a structure or a gas bag are swept, leave along the line
-  from each muzzle to the intercept rather than along the clamped mount aim, and take no line test.
+- Rounds at a person's aircraft, a turret, a structure or a gas bag are swept, and take no line test.
 - The struck part is the hull nearest the intercept. The original's walk from the `healthy` node
   matches no part and falls through to the same nearest-part rule (`FUN_004b3aa0`), but it measures to
   the parts' nodes. Only a zoned ledger, a bot seat's or a bought plane's, can tell the two apart.
@@ -455,7 +469,9 @@ the same two routines:
 window against the separation itself, then the traverse clamp and the residual it leaves against
 `0.9848`. `MinRangeM`/`MaxRangeM` carry the shipped 1 to 900 m for a slot whose fit authored no
 window of its own, and the def's own `weapons` tuple supplies one where it does; the clamp runs
-through `TurretController.LocalDir`, the same clamp-then-cone the turret gunners use. Against an aircraft
+through `TurretController.LocalDir`, the same clamp-then-cone the turret gunners use. The gates are read
+from the middle of the gun group's muzzles, and `ShotDirection` then leads and clamps each round from its
+own muzzle, whoever the target is. Against an aircraft
 no person flies, the line of fire and the sphere follow ([above](#a-gun-round-is-judged-as-it-leaves)).
 
 Three things here have no counterpart on our side yet. The quick draw's aircraft-against-aircraft
@@ -587,6 +603,7 @@ rarer still for the 89 mook blocks whose only authored skill is `dead_eye 1`.
 | `FUN_0041afe0` | the per-mount lead solver: writes the desired direction `+0x78` and the has-solution flag `+0x84` |
 | `FUN_00460e30` | the constant-speed intercept, in the `u = 1/t` form ([`aim-assist.md`](../aim-assist.md)) |
 | `FUN_00462ce0` | the accelerating intercept a motor round is led with, fed `ACCELERATION`, `VELOCITY` and the launcher's velocity |
+| `FUN_004b7bf0` | a mount's muzzle position: the `gun` node's `firepoint`, or on an aeroplane the barrel that fires next |
 | `FUN_004b7670` | the per-mount aim update: clamps to `gun_pitch`/`gun_yaw` and writes the aim quality `+0xa4` |
 | `FUN_004b7e70` | pins a direction's `y` to a bound and rescales `x`/`z` to unit, the hull mount's elevation guards |
 | `FUN_00460840` | the mount's slew step: snap at `dt × rate ≥ 1`, else interpolate by that fraction |

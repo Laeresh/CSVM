@@ -5,11 +5,11 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The D14 gunnery gates, engine-free: <see cref="AiGunner.Solve"/> is pure over its arguments
-/// (the seeded rng feeds only the per-shot scatter, which these tests never draw, the rng is
-/// null here on purpose, and the scatter cone itself is pinned by the in-engine
-/// <c>ai-gunnery</c> suite and the aim-assist suite's Scatter cases). Geometry: shooter and
-/// target static unless stated, round at 500 m/s inside the gun's shipped 1 to 900 m window.
+/// The gunnery gates, engine-free: <see cref="AiGunner.Solve"/> is pure over its arguments.
+/// The seeded rng feeds only the per-shot scatter, which a dead-eye angle of 0 never draws, so the rng
+/// is null here on purpose. The scatter cone itself is pinned by the in-engine <c>ai-gunnery</c> suite
+/// and the aim-assist suite's Scatter cases. Geometry: shooter and target static unless stated,
+/// round at 500 m/s inside the gun's shipped 1 to 900 m window.
 /// </summary>
 public class AiGunnerTests
 {
@@ -70,6 +70,41 @@ public class AiGunnerTests
         g.Solve(ownPos, Vector3.Zero, Basis.LookingAt(offNose, Vector3.Up),
             TargetPos, Vector3.Zero, TargetForward, Speed);
         Assert.Equal(fires, g.WantsFire);
+    }
+
+    // The round leaves at the limit, not along the lead, so the burst passes beside the target.
+    [Theory]
+    [InlineData(10f, 10f)]
+    [InlineData(18f, 11f)]
+    public void ARoundLeavesNoFurtherOffTheNoseThanTheTraverseLimit(float noseOffDeg, float leavesAtDeg)
+    {
+        var g = Gunner();
+        g.DeadEyeAngleDeg = 0f;
+        var ownPos = new Vector3(0f, 0f, 500f);
+        var nose = (TargetPos - ownPos).Normalized().Rotated(Vector3.Up, Mathf.DegToRad(noseOffDeg));
+        g.Solve(ownPos, Vector3.Zero, Basis.LookingAt(nose, Vector3.Up),
+            TargetPos, Vector3.Zero, TargetForward, Speed);
+        Assert.Equal(leavesAtDeg, Mathf.RadToDeg(g.ShotDirection(ownPos, out _).AngleTo(nose)), 0.05f);
+    }
+
+    // Each barrel leads from where it stands, and the round adds the shooter's velocity to its own. A round led
+    // on the world intercept misses by the shooter's drift, and one parallel to the other barrel's by their gap.
+    [Theory]
+    [InlineData(-3f)]
+    [InlineData(3f)]
+    public void EachMuzzlesRoundMeetsTheTargetFromAMovingShooter(float muzzleX)
+    {
+        var g = Gunner();
+        g.DeadEyeAngleDeg = 0f;
+        var ownPos = new Vector3(0f, 0f, 300f);
+        var ownVel = new Vector3(40f, 0f, -80f);
+        var targetVel = new Vector3(20f, 5f, -60f);
+        g.Solve(ownPos, ownVel, Basis.Identity, TargetPos, targetVel, TargetForward, Speed);
+        Assert.True(g.WantsFire);
+        var muzzle = ownPos + new Vector3(muzzleX, 0f, 0f);
+        var closing = (g.ShotDirection(muzzle, out _) * Speed) + ownVel - targetVel;
+        float miss = (TargetPos - muzzle).Cross(closing.Normalized()).Length();
+        Assert.True(miss < 0.1f, $"the round passes {miss:0.00} m from the target");
     }
 
     // The gate is the slot's authored window against the separation itself, both ends live.

@@ -350,7 +350,7 @@ internal static class GunHitRateSuites
         "a computer pilot at dead-eye rating 4, its stock guns held dead astern of a Fury and a Firebrand at " +
         "200 and 400 m: against a computer pilot the share of rounds that land is the original's sphere " +
         "round the target, whatever its hull and larger on a turned target, and against a person, flown here or on another machine, " +
-        "the same rounds land on the hull alone; a lead past the traverse limit spends its residual, a " +
+        "the same rounds land on the hull alone; a lead past the traverse limit spends its residual against either, a " +
         "wall in the line holds fire, a round judged before the wall stood passes it and lands, another " +
         "machine's copy bursts on its own path, and a target lost while the round flies takes nothing")]
     internal static void AiGunSphere(TestContext ctx)
@@ -468,6 +468,11 @@ internal static class GunHitRateSuites
                     float residual = Share(200f);
                     ctx.Check(fired >= SphereRounds && residual == 0f,
                         $"a lead 5.5 degrees past the traverse limit is fired on and never lands ({residual:0.000} of {fired})");
+                    target.IsHumanPiloted = true;
+                    float person = Share(200f);
+                    target.IsHumanPiloted = false;
+                    ctx.Check(fired >= SphereRounds && person == 0f,
+                        $"at a person the same burst leaves at the limit too and passes the hull ({person:0.000} of {fired})");
                     shooter.PlaceHeld(ahead, ahead + Vector3.Forward);
 
                     wall.Position = new Vector3(0f, AltitudeM, -100f);

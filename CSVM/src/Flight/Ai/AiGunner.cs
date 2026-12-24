@@ -128,7 +128,7 @@ public sealed class AiGunner
 
     private readonly RandomNumberGenerator _rng;
     private Basis _frame;                 // the airframe's attitude at the last solution
-    private Vector3 _clampedAim;          // that solution's lead after the traverse clamp, in the frame
+    private Vector3 _leadPoint;           // where that solution's round meets the target, in the shooter's moving frame
     private FlightController? _judgedOn;  // whose sphere this solution's rounds are judged on; null = swept
     private Vector3 _judgedFrom;          // the shooter's position, where that judgement measures from
 
@@ -149,9 +149,9 @@ public sealed class AiGunner
     /// <see cref="ShotDirection"/>, never along this exactly.</summary>
     public Vector3 AimDirWorld { get; private set; }
 
-    /// <summary>The world-space intercept point of the last solution, where the lead says the
-    /// round meets the target. The barrels converge on it for a swept round, so wing-mounted guns do
-    /// not straddle the fuselage. A judged round leaves parallel and lands here (<see cref="ShotDirection"/>).</summary>
+    /// <summary>The world-space intercept point of the last solution, where the target will be as the
+    /// round arrives. A judged round lands here, and its line of fire is cast to here.
+    /// ⚠ Never lead a round with it. It carries the shooter's velocity, and so does the round.</summary>
     public Vector3 InterceptPoint { get; private set; }
 
     /// <summary>The quick-draw gate at an explicit cone, so <see cref="AiRocketeer"/> runs this
@@ -238,16 +238,13 @@ public sealed class AiGunner
             return; // a target outrunning the round is simply not shot at
         AimDirWorld = aim;
         InterceptPoint = targetPos + targetVelocity * t; // where the target will be at impact
+        _leadPoint = targetPos + ((targetVelocity - ownVelocity) * t);
         // Clamp the aim into the airframe's traverse limits, then gate on what the clamp had to
         // give away. A lead past the limits still fires while the residual stays inside the
         // gate, which is why the employable cone is the limit PLUS 10°, not the limit.
         _frame = ownBasis.Orthonormalized();
-        var local = (_frame.Transposed() * aim).Normalized();
-        var (yawDeg, pitchDeg) = TurretController.AnglesOfLocal(local);
-        _clampedAim = TurretController.LocalDir(
-            Mathf.Clamp(yawDeg, -GunYawLimitDeg, GunYawLimitDeg),
-            Mathf.Clamp(pitchDeg, -GunPitchLimitDeg, GunPitchLimitDeg));
-        if (_clampedAim.Dot(local) < AimQualityCos)
+        var (lead, mount) = Traverse(aim);
+        if (mount.Dot(lead) < AimQualityCos)
             return; // the mount cannot be brought close enough: keep maneuvering
         WantsFire = true;
     }
@@ -271,25 +268,33 @@ public sealed class AiGunner
     public bool QuickDrawAccepts(Vector3 ownPos, Vector3 targetPos, Vector3 targetForward) =>
         QuickDrawAccepts(ownPos, targetPos, targetForward, QuickDrawAngleDeg);
 
-    /// <summary>One round's launch direction, scattered inside the dead-eye cone by
-    /// <see cref="AimAssist.Scatter"/>, one rng draw pair per shot. A swept round leaves along the line
-    /// from THIS muzzle to the intercept, so wing guns converge. A judged round leaves along the
-    /// clamped mount aim and is measured against the lead, so what the clamp gave away counts against
-    /// it. A round the pool sweeps hands out a null <paramref name="judged"/>.</summary>
+    /// <summary>One round's launch direction in the shooter's moving frame, before the round takes on
+    /// the shooter's velocity. The lead from THIS muzzle, clamped into the traverse and scattered inside
+    /// the dead-eye cone, one rng draw pair per shot (<c>FUN_004b6530</c>). Wing guns therefore converge.
+    /// A judged round is measured against its own unclamped lead, so what the clamp gave away counts
+    /// against it. A round the pool sweeps hands out a null <paramref name="judged"/>.</summary>
     public Vector3 ShotDirection(Vector3 muzzlePos, out JudgedRound? judged)
     {
         judged = null;
+        var (lead, mount) = Traverse(_leadPoint - muzzlePos);
+        var dir = AimAssist.Scatter(_frame * mount, Mathf.DegToRad(DeadEyeAngleDeg), _rng);
         if (_judgedOn is { } target)
         {
-            var dir = AimAssist.Scatter(_frame * _clampedAim, Mathf.DegToRad(DeadEyeAngleDeg), _rng);
             float d2 = _judgedFrom.DistanceSquaredTo(InterceptPoint);
-            bool misses = dir.Dot(AimDirWorld) < Mathf.Sqrt(d2 / (SphereRadiusSquared(target.SphereHalfBox, target.Attitude) + d2));
+            bool misses = dir.Dot(_frame * lead) < Mathf.Sqrt(d2 / (SphereRadiusSquared(target.SphereHalfBox, target.Attitude) + d2));
             judged = new JudgedRound(misses ? float.PositiveInfinity : Mathf.Sqrt(d2), InterceptPoint, target);
-            return dir;
         }
 
-        var toIntercept = InterceptPoint - muzzlePos;
-        var line = toIntercept.LengthSquared() > 1e-6f ? toIntercept.Normalized() : AimDirWorld;
-        return AimAssist.Scatter(line, Mathf.DegToRad(DeadEyeAngleDeg), _rng);
+        return dir;
+    }
+
+    // A world direction and what the traverse clamp makes of it, both in the airframe's frame (FUN_004b7670).
+    private (Vector3 Lead, Vector3 Mount) Traverse(Vector3 direction)
+    {
+        var lead = (_frame.Transposed() * direction).Normalized();
+        var (yawDeg, pitchDeg) = TurretController.AnglesOfLocal(lead);
+        return (lead, TurretController.LocalDir(
+            Mathf.Clamp(yawDeg, -GunYawLimitDeg, GunYawLimitDeg),
+            Mathf.Clamp(pitchDeg, -GunPitchLimitDeg, GunPitchLimitDeg)));
     }
 }

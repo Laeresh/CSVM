@@ -665,10 +665,10 @@ altitude veto reads. Pure and engine-free, deterministic on a fixed dt (`Maneuve
 ## src/Flight/Ai/AiGunner.cs
 The AI's forward-gun gunnery: per sim tick `AiWeaponsDrive` hands it the fire geometry (`Solve`), it
 answers with the trigger (`WantsFire`) and the intercept, and each round leaves along `ShotDirection(muzzlePos)`, the
-line from that barrel to the intercept point so wing guns converge, perturbed inside the dead-eye cone by one seeded
-draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
+lead from that barrel in the shooter's own frame, clamped into the traverse, so wing guns converge, perturbed inside
+the dead-eye cone by one seeded draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
 the slot's authored engagement window, then the airframe's traverse clamp on the lead with the residual the clamp
-leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared`, about the clamped mount aim, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
+leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared`, against that same lead, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
 `TakeTarget` stamps the engine's 20 s `TargetHoldSeconds` and keeps the rank the host re-scores while the hold stands, `OrderTarget` writes a bot objective's target with no rank so the hold keeps it, and `IsPrimaryTarget` says whether a target is the roster's assigned `PrimaryTargetName`. `PlayersPreferred` is the pilot's own switch for the ranking's player weight: on for every campaign, Instant Action and `--ai=` pilot, off for a bot seat's, since a Dogfight ranks every pilot alike. `Disengaged`, set by the pilot each step while a rearm run stands, holds acquisition off.
 Engine-free; the live half is the `ai-gunnery` suite. Decode: [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md).
 

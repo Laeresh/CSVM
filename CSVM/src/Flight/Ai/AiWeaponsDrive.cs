@@ -89,7 +89,8 @@ public sealed class AiWeaponsDrive
             return;
         if (shooter.SelectedGun is not { } group)
             return;
-        // The same convergence point the reticle and the original's own barrel averaging use.
+        // The gates are read from the muzzles' middle, where the player's reticle also starts (FUN_00426570).
+        // Each round is led again from its own barrel (AiGunner.ShotDirection).
         var muzzlePos = group.MuzzleMidpoint();
         // The engagement window is a property of the weapon slot, not of the pilot. A group whose AI
         // def authored one flies that one; a stock fit authors none and keeps the gunner's own.
