@@ -1094,16 +1094,6 @@ internal static class CampaignRosterSuites
         }
     }
 
-    // The conversion SessionVoices.RegisterAi applies in production. Every spawn is handed over, accent
-    // or none. Each chance is read at the rating the spawn left on its pilot.
-    private static void RegisterVoice(AiVoiceRuntime runtime, AiSkills skills, FlightController? ai, int? accentId)
-    {
-        if (ai?.Pilot is { Talker: { } talker, Constitution: { } constitution })
-        {
-            runtime.RegisterAi(ai, accentId, skills.At("talker_chance", talker), skills.At("constitution_chance", constitution));
-        }
-    }
-
     /// <summary>The session's own AI spawner with no world effects: <c>CrashProgram</c> and
     /// <c>WorldScene</c> stay null, so the assembler's crash-runtime block (their only reader) is
     /// skipped and <c>worldEffects</c> is never dereferenced. Shared with
@@ -1171,6 +1161,16 @@ internal static class CampaignRosterSuites
             (director, rigs, live, log) => ProbeBombers(ctx, director.Roster, rigs, live, log));
         ctx.WriteArtifact($"test-bomber-crash-probe-{BomberChapter}-{BomberMission}.txt", report.ToString());
         ctx.Note($"probed {BomberChapter}/{BomberMission}'s three netted bombers against each other");
+    }
+
+    // The conversion SessionVoices.RegisterAi applies in production. Every spawn is handed over, accent
+    // or none. Each chance is read at the rating the spawn left on its pilot.
+    private static void RegisterVoice(AiVoiceRuntime runtime, AiSkills skills, FlightController? ai, int? accentId)
+    {
+        if (ai?.Pilot is { Talker: { } talker, Constitution: { } constitution })
+        {
+            runtime.RegisterAi(ai, accentId, skills.At("talker_chance", talker), skills.At("constitution_chance", constitution));
+        }
     }
 
     // The C3/M05 roster build both bomber suites fly: the mission's own aiv blocks spawned through
