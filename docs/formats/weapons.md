@@ -205,8 +205,17 @@ therefore a mild armor-leaning round whose *relative* bias shrinks as caliber cl
 **not** an all-round upgrade over slug, a common secondary-source claim that the data refutes,
 since it trades health damage away one-for-one.
 
-Example (50-cal, `wep_50`–`53`): slug 6.25/6.25, dum-dum 3.125/9.375, AP 9.375/3.125,
-magnesium 6.75/5.75. Base slug damage climbs with caliber (30→3.0, 70→11.75) while fire
+Armor / health damage per round:
+
+| Caliber | Slug (`X0`) | Dum-dum (`X1`) | Armor-piercing (`X2`) | Magnesium (`X3`) |
+|---|---|---|---|---|
+| 30 | 3.0 / 3.0 | 1.5 / 4.5 | 4.5 / 1.5 | 3.5 / 2.5 |
+| 40 | 4.5 / 4.5 | 2.25 / 6.75 | 6.75 / 2.25 | 5.0 / 4.0 |
+| 50 | 6.25 / 6.25 | 3.125 / 9.375 | 9.375 / 3.125 | 6.75 / 5.75 |
+| 60 | 8.5 / 8.5 | 4.25 / 12.75 | 12.75 / 4.25 | 9.0 / 8.0 |
+| 70 | 11.75 / 11.75 | 5.875 / 17.625 | 17.625 / 5.875 | 12.25 / 11.25 |
+
+Base slug damage climbs with caliber (30→3.0, 70→11.75) while fire
 rate falls (30-cal 8.0/s → 70-cal 6.0/s) and velocity drops (1000 → 750 m/s).
 
 **The ammo type costs nothing but damage split.** Within a caliber all four rounds share
@@ -227,7 +236,9 @@ One slug entry per caliber (no dum-dum/AP/magnesium variants). Every AI gun is c
 | Entry | Armor/Health | vs player slug |
 |---|---|---|
 | `wep_130` (30) | 1.5 / 1.5 | ½ of `wep_30`'s 3.0 |
+| `wep_140` (40) | 2.0 / 2.0 | ≈0.44× of `wep_40`'s 4.5 |
 | `wep_150` (50) | 3.0 / 3.0 | ≈½ of `wep_50`'s 6.25 |
+| `wep_160` (60) | 4.0 / 4.0 | ≈0.47× of `wep_60`'s 8.5 |
 | `wep_170` (70) | 5.0 / 5.0 | ≈0.43× of `wep_70`'s 11.75 |
 
 ## `FIRE` / `FLYOUT` / `IMPACT` bindings
