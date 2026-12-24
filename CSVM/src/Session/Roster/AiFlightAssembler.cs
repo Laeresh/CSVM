@@ -318,15 +318,15 @@ internal sealed class AiFlightAssembler
     }
 
     /// <summary>Arms a bot seat's pilot with an AI spawn's gunner, ordnance and mode machine, off
-    /// the same skill tables, and the airframe's ranges. Its nine ratings are a personality rolled
-    /// on <see cref="Rng.Bots"/> and shifted by <paramref name="tier"/> (<see cref="BotSeats.Ratings"/>);
-    /// <c>--ai-attack=</c> pins them instead. The human path builds the seat's aeroplane, so no tier
-    /// reaches its hull, fit or spawn. Only a bot launches on the wingman rule with no roll. A race
-    /// seat keeps no ordnance, and its gunner fires, in any mode, only on what StuntRaceBots orders.</summary>
-    public void ArmSeatPilot(AiPilot pilot, PlaneStats stats, string planeName, int team, Net.NetBotSkill tier,
+    /// the same skill tables, and the airframe's ranges. Its nine ratings are its seat's own
+    /// (<see cref="BotSeats.RatingsOf"/>); <c>--ai-attack=</c> pins them instead. The human path
+    /// builds the seat's aeroplane, so no tier reaches its hull, fit or spawn. Only a bot launches on
+    /// the wingman rule with no roll. A race seat keeps no ordnance, and its gunner fires, in any mode,
+    /// only on what StuntRaceBots orders.</summary>
+    public void ArmSeatPilot(AiPilot pilot, PlaneStats stats, string planeName, int team, int seat, Net.NetBotSkill tier,
         SeatArms arms = SeatArms.Stock)
     {
-        var ratings = BotSeats.Ratings(BotSeats.Personality(Rng.Stream(Rng.Bots).Randi()), tier);
+        var ratings = BotSeats.RatingsOf(seat, tier);
         // Already shifted, so the spawn's own difficulty is the unshifting middle tier, whatever the
         // bot's team reads to the hostility gate.
         var spawn = new AiSpawn(planeName, Vector3.Zero, Vector3.Zero, pilot, Team: team,

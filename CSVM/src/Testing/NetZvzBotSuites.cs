@@ -86,7 +86,7 @@ internal static class NetZvzBotSuites
         + "cannon it picked, with the enemy hull's guns asleep, and the host maps a kill of that cannon in the bot's name to the bot's "
         + "seat on both machines, while no part of its own hull is ever its target or carries its "
         + "rounds; a Black Hat Warhawk bot carrying torpedoes takes the enemy hull's nearest gas bag, "
-        + "pursues it all the way in, its return leash longer than that approach, until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
+        + "pursues it all the way in, that hull's guns asleep and its return leash longer than that approach, until its rocketeer launches a torpedo at it, guns a cannon, turret or engine of "
         + "that hull while the torpedo is locked out, sees a gun of that hull take the torpedo, "
         + "and takes a gas bag again once it is ready; an enemy's hit on the bots' "
         + "own hull turns the gun bot onto that enemy; and the "
@@ -205,12 +205,18 @@ internal static class NetZvzBotSuites
         var host = peers[0];
         var bot = host.SeatRigs[TorpedoBot].Controller!;
         var gunner = bot.Pilot!.Gunner!;
+        var enemy = Parts(host, 0);
+        var enemyGuns = enemy.OfType<TurretController>().Where(t => t.Activated).ToList();
         var modes = new List<(AiMode To, string Line)>();
         Action<AiMode, AiMode, string> trace = (from, to, why) => modes.Add((to, string.Create(CultureInfo.InvariantCulture,
             $"{AiModeMachine.NameOf(from)}>{AiModeMachine.NameOf(to)} ({why}) at {bot.WorldPosition.DistanceTo(Where(gunner.Target)):0} m")));
         bot.Pilot.Machine!.ModeChanged += trace;
         gunner.AutoTarget = true;
         bot.Pilot.Machine.ReturnRange = ApproachLeashM;
+        // The enemy hull's guns sleep until the launch, as in the gun bot's reading. The gun bot holds off, or its kills on
+        // the sleeping hull end the match.
+        enemyGuns.ForEach(t => t.SetActivated(false));
+        host.SeatRigs[GunBot].Controller!.Pilot!.Gunner!.AutoTarget = false;
         Start(host, bot);
         Lockstep(1, peers);
         var want = Nearest(host, bot, HullPartKind.Gasbag);
@@ -230,10 +236,10 @@ internal static class NetZvzBotSuites
             Lockstep(1, peers);
         }
 
+        enemyGuns.ForEach(t => t.SetActivated(true));
         ctx.Check(Torpedoes(bot) < carried && launchedAt is DestructibleRegistry.Instance { Gasbag: true },
             $"and flies in until its rocketeer launches a torpedo at {TargetPool.TargetLabel(launchedAt)} from {launchRange:0} m, in {steps} step(s) ({carried} to {Torpedoes(bot)})");
-        // A bot seat's dwell holds beyond launch range, so the long approach never drops to patrol,
-        // directly or through a reaction's return.
+        // A bot seat's dwell holds beyond launch range, so the long approach never drops to patrol.
         var approach = modes.ToList();
         ctx.Check(approach.Any(m => m.To == AiMode.Pursue)
                 && approach.SkipWhile(m => m.To != AiMode.Pursue).All(m => m.To != AiMode.Patrol),
@@ -241,8 +247,6 @@ internal static class NetZvzBotSuites
         // The gasbag gate hides the bags while the torpedo is locked out, so the bot guns the hull.
         // It is kept whole. The nose guns' rockets fired at its torpedo also strike it, and a hurt bot
         // breaks off to rearm. That is Defends' note, not what this reading tests.
-        var enemy = Parts(host, 0);
-        var enemyGuns = enemy.OfType<TurretController>().ToList();
         var flyouts = new List<ProjectilePool.Flyout>();
         bot.Weapons.Projectiles?.CollectFlyouts(flyouts);
         var launched = flyouts.FirstOrDefault(f => f.Weapon.Torpedo);
@@ -363,6 +367,7 @@ internal static class NetZvzBotSuites
         var bot = host.SeatRigs[GunBot].Controller!;
         var gunner = bot.Pilot!.Gunner!;
         var raider = host.SeatRigs[HostSeat].Controller!;
+        gunner.AutoTarget = true;
         // Set down whole again: the enemy hull's turrets have hurt it, and a hurt bot breaks off.
         Start(host, bot);
         Lockstep(1, peers);

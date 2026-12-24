@@ -533,7 +533,7 @@ internal sealed class HumanFlightAdapter
         {
             botPilot.TargetHeadingDeg = AiPilot.HeadingDegOf(start.LookAt - start.Pos);
             botPilot.TargetAltitude = start.Pos.Y;
-            _botPilots.ArmSeatPilot(botPilot, stats, planeName, controller.Team, seat!.Skill, arms);
+            _botPilots.ArmSeatPilot(botPilot, stats, planeName, controller.Team, pi, seat!.Skill, arms);
             // A world AI's roster logs every mode change and a bot's logs none. The lay-off assist
             // is logged alone, the one change a sortie's log is read for: whether bots ease off people.
             if (botPilot.Machine is { } modes)

@@ -346,6 +346,7 @@ public static class SuiteCatalog
         "net-bot-seat-lossy",
         "net-bot-seeks",
         "net-bot-skill",
+        "net-bot-voice",
         "net-bot-yield",
         "net-capture-the-flag",
         "net-combat-events",

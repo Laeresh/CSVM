@@ -210,6 +210,15 @@ on one side, so there the lines are a teammate's DI tiers and death cry, a guest
 an AI it downs, and a player's own 24. A splitscreen seat has no Player Information answer and so no
 voice, as a local splitscreen session has none.
 
+A bot seat, which the original does not have, talks and bails out at its own two ratings. They are
+the talker and the constitution of the personality its pilot flies, one of the five an Instant Action
+wave draws from ([instant-action.md](instant-action.md)), shifted by the bot's skill tier. The
+personality is not sent. It is drawn on the session's master seed and the seat number
+(`BotSeats.RatingsOf`), the handshake carries the seed and the seat roster the tier, so every machine
+that speaks holds the same two chances. ⚠ They must agree, because each machine rolls the bail-out itself.
+On a muted machine no bot bails out, and in a match only the death cry reads that.
+`--ai-attack=N` pins both to N on the machine it is given to.
+
 ### The clips are sounds.json entries, and the data picks the variants itself
 
 The extraction shows:

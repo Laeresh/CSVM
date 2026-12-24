@@ -30,6 +30,9 @@ internal static class NetBotSkillSuites
     // Every seat flies one airframe, so a hull difference can only be the tier's.
     private const string Plane = "player_bhawk";
 
+    // A seed whose four bots draw other talker and constitution ratings than the next seed's, the guest's own.
+    private const ulong VoiceSeed = 0xB07501E9UL;
+
     [Suite("net-bot-skill",
         "a host's bot seats fly their tier on a rolled Instant Action personality and a person's "
         + "hull: a novice, an ace on lobby team 1 and a veteran in the pane's own plane are each "
@@ -142,6 +145,75 @@ internal static class NetBotSkillSuites
         }
     }
 
+    [Suite("net-bot-voice",
+        "a host with four bots and a guest in one process, sound loaded, the guest opened on a seed of "
+        + "its own: each bot talks and bails out at the two ratings its pilot flies on the host, the "
+        + "same two chances on both machines, and two veterans of different personalities differ; a "
+        + "person keeps the session's rating of 5; and under --ai-attack=9 a bot takes 9 for both")]
+    internal static void EachBotSpeaksAtItsOwnRatings(TestContext ctx)
+    {
+        NetCombatSuites.MatchSpec(ctx, out _);
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
+        // ⚠ Not --mute: a muted session registers no speaker.
+        var args = new[] { "--vs" }.Concat(NetCombatSuites.Arena(ctx)).Concat(new[] { "--players=1", "--no-pads" }).ToArray();
+        byte accent = (byte)InstantAction.Militias[0].AccentId;
+        NetSeat Bot(int seat, NetBotSkill skill) =>
+            NetSeats.Bot(0, seat, $"bot {seat}", Plane, skill) with { Militia = 0, Accent = accent };
+        var person = new NetSeat { PeerId = 0, SeatIndex = 0, FlownHere = true, Callsign = "host", PlaneNode = Plane, Voice = UI.Menu.PilotVoices.Wire(1) };
+        var roster = new[]
+        {
+            person,
+            person with { PeerId = 1, SeatIndex = 1, FlownHere = false, Callsign = "guest" },
+            Bot(2, NetBotSkill.Novice), Bot(3, NetBotSkill.Veteran), Bot(4, NetBotSkill.Ace), Bot(5, NetBotSkill.Veteran),
+        };
+        NetSeats.Validate(roster, hostPeer: 0);
+        var skills = AiSkills.Load(ctx.Zrdr);
+        (float Talks, float Bails) At(int talker, int constitution) =>
+            (skills.At("talker_chance", talker), skills.At("constitution_chance", constitution));
+        var ambient = NetCombatSuites.Ambient.Save();
+        var ends = new List<NetCombatSuites.Ends>();
+        try
+        {
+            var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(5107));
+            ends.Add(NetCombatSuites.Ends.Open(ctx, SessionSpec.Parse(args), mesh[0], isHost: true, VoiceSeed, roster));
+            ends.Add(NetCombatSuites.Ends.Open(ctx, SessionSpec.Parse(args), mesh[1], isHost: false, VoiceSeed + 1, null));
+            var pinned = new[] { person, Bot(1, NetBotSkill.Novice) };
+            ends.Add(NetCombatSuites.Ends.Open(ctx, SessionSpec.Parse(args.Append("--ai-attack=9").ToArray()),
+                LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(5108))[0], isHost: true, VoiceSeed, pinned));
+            if (!ends.All(e => e.Built && e.Session.AiVoice != null))
+            {
+                ctx.Check(false, $"every session builds with its combat voice ({string.Join(", ", ends.Select(e => e.Built))})");
+                return;
+            }
+
+            var own = new List<(float Talks, float Bails)>();
+            for (int seat = 2; seat < roster.Length; seat++)
+            {
+                var pilot = ends[0].Session.SeatRigs[seat].Controller!.Pilot!;
+                var flown = At(pilot.Talker!.Value, pilot.Constitution!.Value);
+                var (host, guest) = (Chances(ends[0], seat), Chances(ends[1], seat));
+                ctx.Check(host == flown && guest == flown,
+                    $"seat {seat} ({roster[seat].Skill}) speaks at its pilot's talker {pilot.Talker} and constitution {pilot.Constitution} on both machines (host {host}, guest {guest})");
+                own.Add(flown);
+            }
+
+            ctx.Check(own[1] != own[3], $"two veterans of different personalities speak at different chances ({own[1]}, {own[3]})");
+            var (guestOnHost, hostOnGuest) = (Chances(ends[0], 1), Chances(ends[1], 0));
+            ctx.Check(guestOnHost == At(5, 5) && hostOnGuest == At(5, 5),
+                $"a person flown elsewhere keeps the session's rating of 5 ({guestOnHost}, {hostOnGuest})");
+            ctx.Check(Chances(ends[2], 1) == At(9, 9), $"--ai-attack=9 pins a novice's two ({Chances(ends[2], 1)})");
+        }
+        finally
+        {
+            foreach (var end in Enumerable.Reverse(ends))
+            {
+                end.Close();
+            }
+
+            ambient.Restore();
+        }
+    }
+
     // Each value PreparePilot derives from a rating, recomputed off the same skill tables. The
     // career suite checks its wingmen with it too, and the Instant Action suite its wave pilots.
     internal static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
@@ -163,6 +235,13 @@ internal static class NetBotSkillSuites
     // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
     internal static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
         Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
+
+    // What one machine rolls for a seat: whether it speaks, and whether it bails out.
+    private static (float Talks, float Bails) Chances(NetCombatSuites.Ends end, int seat)
+    {
+        var rig = end.Session.SeatRigs[seat].Controller!;
+        return (end.Session.AiVoice!.Dispatcher.Find(rig.PlayerIndex)?.TalkerChance ?? -1f, rig.BailChance);
+    }
 
     private static string Readout(FlightController bot) =>
         FormattableString.Invariant($"dead-eye {bot.Pilot!.Gunner!.DeadEyeAngleDeg:0.00}, natural touch {bot.Pilot.Machine!.NaturalTouch}, sixth sense {bot.Pilot.Machine.SixthSenseChance:0.00}");

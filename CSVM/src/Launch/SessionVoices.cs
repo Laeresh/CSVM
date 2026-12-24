@@ -166,8 +166,8 @@ internal sealed class SessionVoices
 
     // Every human aircraft joins the voice runtime. Outside a network match that is each pane's,
     // voiceless. In one, every human seat speaks on every machine as the pilot its roster voice
-    // names, rolling the session's talker rating. A bot seat speaks in its militia's accent, in
-    // either kind of match.
+    // names, rolling the session's talker rating. A bot seat speaks in its militia's accent and at
+    // the ratings its pilot flies, in either kind of match.
     private void RegisterPlayers(AiVoiceRuntime voice)
     {
         var seats = _netSeats;
@@ -199,8 +199,9 @@ internal sealed class SessionVoices
         }
 
         int rating = _spec.Aircraft.AiAttackSkill ?? 5;
-        float talker = _aiSkills?.At("talker_chance", rating) ?? 0f;
-        float constitution = _aiSkills?.At("constitution_chance", rating) ?? 0f;
+        float Chance(string curve, int? own) => _aiSkills?.At(curve, own ?? rating) ?? 0f;
+        float talker = Chance("talker_chance", null);
+        float constitution = Chance("constitution_chance", null);
         for (int seat = 0; seat < seats.Count && seat < _seatRigs.Count; seat++)
         {
             if (_seatRigs[seat].Controller is not { } human || (!_onWire && !seats[seat].IsBot))
@@ -212,7 +213,8 @@ internal sealed class SessionVoices
             {
                 if (seats[seat].BotAccent is { } accent)
                 {
-                    voice.RegisterBot(human, accent, talker, constitution);
+                    var own = _spec.Aircraft.AiAttackSkillExplicit ? default : BotSeats.RatingsOf(seat, seats[seat].Skill);
+                    voice.RegisterBot(human, accent, Chance("talker_chance", own.Talker), Chance("constitution_chance", own.Constitution));
                 }
 
                 continue;
