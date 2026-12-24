@@ -156,8 +156,7 @@ internal static class GunHitRateSuites
 
             var space = pool.GetWorld3D().DirectSpaceState;
             var targetRid = target.Body.GetRid();
-            // The harness runs in one frame, so a kinematic body never moves on the server; a static one does.
-            PhysicsServer3D.BodySetMode(targetRid, PhysicsServer3D.BodyMode.Static);
+            // ⚠ Set no body mode here. The rounds strike only while AircraftBody makes itself static on a fixed-step clock.
             void Pin() => PhysicsServer3D.BodySetState(targetRid, PhysicsServer3D.BodyState.Transform,
                 tgt.Body!.GlobalTransform);
 
@@ -427,9 +426,7 @@ internal static class GunHitRateSuites
                     hits += hit.Shooter == shooter.PlayerIndex ? 1 : 0;
                     return true;
                 };
-                // The harness runs in one frame, so a kinematic body never moves on the server; a static one does.
                 var rid = target.Body!.GetRid();
-                PhysicsServer3D.BodySetMode(rid, PhysicsServer3D.BodyMode.Static);
                 void Stand(Vector3 at, Vector3? nose = null)
                 {
                     target.PlaceHeld(at, at + (nose ?? Vector3.Forward));

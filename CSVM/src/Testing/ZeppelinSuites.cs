@@ -1761,7 +1761,7 @@ internal static class ZeppelinSuites
                 if (i % 30 == 0)
                     session.Rigs[0].Controller!.PlaceHeld(hull.GlobalPosition + new Vector3(2000f, 2000f, 0f), hull.GlobalPosition);
                 session._Process(Utils.GameClock.FixedDt);
-                duel._PhysicsProcess(Utils.GameClock.FixedDt);
+                duel._Process(Utils.GameClock.FixedDt);
             }
             ctx.Check(AtEngine() && guns.All(t => t.HullArmor != null && t.TargetSource is not DestructibleRegistry.Instance { Gasbag: true }),
                 $"an armored hull's .30 turret fires at the other hull's engine ({guns.Count(t => t.TargetSource is DestructibleRegistry.Instance { HullEngine: true })} of {guns.Count} on one)");

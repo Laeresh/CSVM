@@ -1959,13 +1959,13 @@ caller that turns these numbers into one contact's outcome. Decode:
 
 ## src/Flight/Airframe/AircraftBody.cs
 The flying aircraft's physics body: one `AnimatableBody3D` under `FlightController` carrying one
-collision shape per `PlaneCollider` part, reusing the same convex hulls and local transforms the
-terrain sweep casts. It rides the controller's transform, maps a query's struck shape back to a
-part name, caches the one-entry exclusion list the owner's own queries pass, and drops to no layer
-while the plane is out of play. It is also the fuse and blast geometry oracle, answering nearest
-hull, a swept segment's closest approach and a bound radius from the same hull set with no physics
-query, and scaling a projectile hit's damage by the blast falloff share. A round's strike is offered to
-the rig's `HitRouter` as one `AircraftHit` before the local damage runs, so a session can send it instead.
+collision shape per `PlaneCollider` part, with the convex hulls and local transforms the terrain sweep
+casts. It rides the controller's transform (static on a fixed-step clock, whose space never steps),
+maps a query's struck shape back to a part name, caches the one-entry exclusion list the owner's own
+queries pass, and drops to no layer while the plane is out of play. It is also the fuse and blast
+geometry oracle, answering nearest hull, a swept segment's closest approach and a bound radius from that
+hull set with no physics query, and scaling a hit's damage by the blast falloff share. A round's strike is
+offered to the rig's `HitRouter` as one `AircraftHit` before the local damage runs, so a session can send it.
 
 ## src/Flight/Airframe/IWorldQuery.cs
 The one seam onto the live physics world: a shape swept along a motion for the earliest stop
@@ -2075,7 +2075,8 @@ The only adapter over Godot's `DirectSpaceState`, implementing `IWorldQuery`. It
 wrapped node's world at each call rather than caching it, since the node may be bound before it
 joins the tree, and `Sweep` holds the airframe's whole per-part cast and rest-info dance,
 including the small nudge past the first overlap that a rest query coming back empty exactly at
-the unsafe fraction requires.
+the unsafe fraction requires. `FlushQueuedShapes` puts the shapes switched on since the server's last
+tick in front of the queries, for a fixed-step session, which may not wait for that tick.
 
 ## src/Flight/Camera/OrbitCamera.cs
 The static inspection view's orbit-camera controller (drag to orbit, wheel to zoom, AABB framing):

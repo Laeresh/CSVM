@@ -186,6 +186,10 @@ internal static class CourseLaunchSuites
                 return;
             }
 
+            // What a repeatable fight stands on: neither may wait for a physics tick, which the wall clock sets.
+            ctx.Check(!PhysicsServer3D.SpaceIsActive(session.GetWorld3D().Space)
+                && plane.Body is { } airframe && PhysicsServer3D.BodyGetMode(airframe.GetRid()) == PhysicsServer3D.BodyMode.Static,
+                $"the --det session's physics space takes no step of its own, and the aircraft's body follows its node without one");
             ctx.Check(course.Name == Sample && run.TotalCount == course.Sequence.Count,
                 $"the pilot's run is the course, {run.TotalCount} entries in place of the Danger Zones");
             ctx.Check(plane.WorldPosition.DistanceTo(course.Start.Position) < 1e-3f && plane.NoseDirection.Dot(course.Start.Forward) > 0.999f,
@@ -253,6 +257,7 @@ internal static class CourseLaunchSuites
             ctx.Check(photographs == 0 && plane.Modes.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
                 $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.Modes.StuntShots?.Count} latched");
             AgainstTheBest(ctx, plane, run, course, scores, courseKey);
+            QueuedShape(ctx, session);
         }
         finally
         {
@@ -282,6 +287,23 @@ internal static class CourseLaunchSuites
         var segments = file[courseKey].AsGodotDictionary().TryGetValue("segments", out var s) ? s.AsFloat32Array() : null;
         ctx.Check(splits != null && segments?.SequenceEqual(ScoreStore.SegmentsOf(splits)) == true,
             $"…and its segments, which the run HUD wrote and the board's record kept: [{string.Join(", ", segments ?? System.Array.Empty<float>())}]");
+    }
+
+    // A shape switched on between two steps counts in the next one, which waits for no physics tick to see it.
+    private static void QueuedShape(TestContext ctx, GameSession session)
+    {
+        const float up = 20000f;
+        var body = new StaticBody3D { CollisionLayer = CollisionLayers.World, CollisionMask = 0, Position = Vector3.Up * up };
+        var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = Vector3.One * 10f } };
+        body.AddChild(shape);
+        session.AddChild(body);
+        shape.Disabled = true;
+        shape.Disabled = false;
+        bool Seen() => new GodotWorldQuery(session).Ray(Vector3.Up * (up + 50f), Vector3.Up * (up - 50f), CollisionLayers.World, null, out _);
+        bool before = Seen();
+        session._Process(GameClock.FixedDt);
+        bool after = Seen();
+        ctx.Check(!before && after, $"a shape switched on between two steps of the session is there for the next one (before={before} after={after})");
     }
 
     // A rerun against the first run's stored splits. The first took a touch after entry 1, this one

@@ -651,6 +651,9 @@ public partial class GameSession : Node3D
                 : GameClock.RunMode.Realtime,
         };
         GameClock.Current = _clock;
+        // ⚠ Never let a fixed-step session's space step. The wall clock paces that step, and each one reorders
+        // the tree a ray settles ties by, so two runs of one fight drift apart.
+        PhysicsServer3D.SpaceSetActive(GetWorld3D().Space, _clock.Mode != GameClock.RunMode.FixedStep);
         LoadProgress.Report(LoadStep.Scaffold);
         // World cameras outside the cockpit draw at the decoded base, and the viewer's 50 frames
         // a model. A free camera's own angle option replays a cockpit view an F11 line printed.
@@ -4140,6 +4143,8 @@ public partial class GameSession : Node3D
                 _iaDirector?.ForceDebugScoreboard();
             }
         }
+        if (clock.Mode == GameClock.RunMode.FixedStep)
+            GodotWorldQuery.FlushQueuedShapes();
         for (int i = 0; i < clock.Steps; i++)
         {
             // Per substep and before it, the same order the realtime adapter takes.

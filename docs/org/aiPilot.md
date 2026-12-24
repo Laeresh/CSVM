@@ -1530,8 +1530,9 @@ mid-airs, so a probe that fires less often is not a collision risk on that evide
 
 A spectated 5-versus-5 Bloodhawk dogfight in C1 (a hand-authored `--ia` file, `--debug-spectate
 --ai-attack=5 --det --frames=9000`, about 150 s of sim per run) was run to settle which of the
-three bounds above actually produces the mid-air collisions CSVM sees. ⚠ `--det` does not pin this
-scenario across processes, so each run is a sample; the figures below are per-run averages.
+three bounds above actually produces the mid-air collisions CSVM sees. ⚠ The runs are samples, not
+repeats, since the build that flew them stepped its physics by the wall clock (DET-18 in
+[verification.md](../verification.md)); the figures below are per-run averages.
 
 | probe | runs | mid-airs / run | of which head-on | arms / run | arms on an aircraft / run |
 |---|---|---|---|---|---|

@@ -284,10 +284,9 @@ internal static class TurretOwnHullSuites
 
             _plane.PlaceHeld(at, facing);
 
-            // ⚠ The plane's body is kinematic, and the server reads a pose written to one as a move target. Static takes it at once.
+            // The suite runs in one frame, so the node's new pose is handed to the server here.
             foreach (var body in _plane.FindChildren("*", nameof(CollisionObject3D), true, false).OfType<CollisionObject3D>().Where(b => b.CollisionLayer == CollisionLayers.Aircraft))
             {
-                PhysicsServer3D.BodySetMode(body.GetRid(), PhysicsServer3D.BodyMode.Static);
                 PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
             }
         }
