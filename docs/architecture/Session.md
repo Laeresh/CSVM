@@ -645,7 +645,7 @@ that assembly, the one path a bought plane takes. A racer, in Instant Action too
 Builds the two effect stages a session needs and the runtimes bound to them: the world-effects
 runtime for impacts and destruction, and the per-plane crash runtime, which despite its name binds
 every def that plays ON one aircraft (the crash-def vector, the destroy def, the panel damage shims,
-the prop choreography, and on a human rig the canopy holes, whose `PLAYER_1ST_PERSON` branch this rig's own pilot answers). Both stages are built in pool slots sized from `data/effect_pools.json`
+the prop choreography, and on the own ship the canopy holes, whose `PLAYER_1ST_PERSON` branch this rig's own pilot answers). The own ship's family and mute: [vehicleDamage.md](../org/vehicleDamage.md#a-remote-players-aircraft). Both stages are built in pool slots sized from `data/effect_pools.json`
 and handed to their runtime sealed, and both pre-warm their emitters after the bind so a first burst
 finds its puffers already made; `EnsureWorldEffects` hands the effects runtime the world's `WorldLights` as a contributor, so a burst's authored `LIGHT_STATE` renders on both presentations, and `FollowGraphicsMode` re-reads the replaced-light set and frees the heat shimmer on a live switch. `BeginFlightCrashRuntime` opens the crash build as a handle a caller
 steps a phase at a time (`CrashRigQueue.cs`), where the pre-warm itself repeats a slice at a time so a rig's two hundred emitters never

@@ -403,6 +403,7 @@ public static class SuiteCatalog
         "net-rearm-deathmatch",
         "net-rearm-zeppelins",
         "net-relay-star",
+        "net-remote-aircraft-sounds",
         "net-seats",
         "net-soak",
         "net-spawn-rotation",

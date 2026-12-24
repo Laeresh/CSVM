@@ -378,7 +378,7 @@ internal sealed class AiFlightAssembler
     /// docs/org/aiPilot/aiWeapons.md), on a bot seat too. The destroy animation is keyed on the AI def's
     /// own <c>nodename</c>, so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
     internal static (float RideHeight, Vector3 SphereHalfBox) AiModelBoxesOf(GameZ planes, string planeName) =>
-        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } name && planes.FindByName(name) is { } root
+        EffectCatalogue.DestroyAnimFor(ownShip: false, planeName) is { } name && planes.FindByName(name) is { } root
             ? (root.BoxHalf.Y, planes.HealthyBoxHalfOf(root)) : default;
 
     /// <summary>What a bound AI loadout needs beside it: the world's structure and vehicle candidates

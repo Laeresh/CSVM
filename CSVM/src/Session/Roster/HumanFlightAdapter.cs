@@ -638,8 +638,8 @@ internal sealed class HumanFlightAdapter
         // states resolve valid global transforms.
         if (_world.CrashProgram != null && _world.WorldScene != null)
         {
-            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for a human
-            // one, so that asymmetry is stated once, there. The planes gamez goes in on every rig
+            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for the own
+            // ship, so that asymmetry is stated once, there. The planes gamez goes in on every rig
             // too, or a kill would drop a parachute for one spawner and not the other.
             _worldEffects.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
                 _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose,

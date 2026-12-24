@@ -695,8 +695,8 @@ public partial class FlightController : Node3D
     public CrashRig CrashRig { get; }
 
     /// <summary>The def the last <see cref="Crash"/> selected off <see cref="CrashRig.Defs"/>:
-    /// <c>player_crash_*</c> on a human rig, <c>ai_crash_*</c> on an AI plane. It is null before any
-    /// crash or when no crash rig was built. The prefix names the family, so a suite can pin which
+    /// <c>player_crash_*</c> on the own ship, <c>ai_crash_*</c> on every other plane. It is null before
+    /// any crash or when no crash rig was built. The prefix names the family, so a suite can pin which
     /// family fired (the CRASH line prints the same value as <c>def=</c>).</summary>
     public string? LastCrashDef => _lifecycle.LastCrashDef;
 
@@ -1278,8 +1278,8 @@ public partial class FlightController : Node3D
     /// <summary>Runs one of the five <c>cockpit_bulletholes</c> defs through this plane's rig and
     /// answers how many instances it started (docs/org/weaponFire.md for what the two sequences
     /// draw). Public for the suites, which open a hole without a gun.
-    /// ⚠ The def's own <c>Sound</c> events are silent on a human rig. Its runtime carries
-    /// <c>SoundHandledElsewhere</c>, so <c>FlightAudio.OnWindowHit</c> stays the one source and the
+    /// ⚠ Only the own ship's rig binds them, and their <c>Sound</c> events are silent there. Its runtime
+    /// carries <c>SoundHandledElsewhere</c>, so <c>FlightAudio.OnWindowHit</c> stays the one source and the
     /// cue is not doubled.</summary>
     public int OpenCanopyHole(int hole)
     {
@@ -1406,19 +1406,19 @@ public partial class FlightController : Node3D
             SnapCamera();
     }
 
-    /// <summary>An intro cutscene's own aircraft motion: draw this airframe at
-    /// <paramref name="pose"/> while it is out of flight, or null to hand it back the pose it held
-    /// when the staging began. The animation runtime owns the pose, so this writes it rather than
-    /// deriving one; <see cref="Inert"/> keeps the aircraft out of play throughout, and the model's
-    /// visibility is re-asserted on every call because a respawn resets it.
-    /// Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
-    public void StageAt(Transform3D? pose)
+    /// <summary>A cutscene's own aircraft motion: draws this airframe at <paramref name="pose"/>. Null
+    /// hands it back the pose it held when the staging began. <see cref="Inert"/> keeps a pilot's
+    /// aircraft out of play throughout. The model's visibility is re-asserted on every call because
+    /// a respawn resets it. An aircraft with no pane of its own is heard from <paramref name="listener"/>,
+    /// the film camera. Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
+    public void StageAt(Transform3D? pose, Vector3? listener = null)
     {
+        float dt = GameClock.Current?.FrameDt ?? (float)GetProcessDeltaTime();
         // The original's engine routine keeps a posed out-of-flight player's loop sounding at the
         // aircraft, heard from the film's camera (cutscenes.md, code 11). The pane's own camera is
         // the listener: in splitscreen the viewport the rig sits under has none current.
         Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineAudioCurves.DriveFrom(_model, _model.Boosting),
-            GameClock.Current?.FrameDt ?? (float)GetProcessDeltaTime(), _viewCamera?.GlobalPosition);
+            dt, _viewCamera?.GlobalPosition);
         if (pose is { } staged)
         {
             // The model itself, before the first held step pins it at zero: captured once, the
@@ -1432,6 +1432,12 @@ public partial class FlightController : Node3D
 
             _stagedFrom ??= GlobalTransform;
             GlobalTransform = staged;
+            // Another machine's aeroplane is still in play here. Its outside voice is levelled at the
+            // staged pose, where _Process has the pose its owner's feed gave.
+            // ⚠ Never step a downed aircraft's voice: _Process skips a wreck, so nothing would stop it.
+            if (InPlay && GameClock.Current is not { Halted: true })
+                StepEngineVoices(dt, listener);
+
             if (Presentation.ShakePivot != null)
             {
                 Presentation.ShakePivot.Visible = true;
@@ -1802,9 +1808,9 @@ public partial class FlightController : Node3D
         return _model.EngineDead;
     }
 
-    /// <summary>Winds the propellers down, for a choke, the hookup film and a death. A person's crash
-    /// rig is muted, so their own mix plays the <c>snd_propstop</c> here. Answers whether the slot
-    /// took it.</summary>
+    /// <summary>Winds the propellers down, for a choke, the hookup film and a death. The own ship's
+    /// crash rig is muted, so its pilot's mix plays the <c>snd_propstop</c> here; any other rig plays
+    /// it at the aircraft. Answers whether the slot took it.</summary>
     public bool StopPropellers()
     {
         if (!Propellers.Stop(PlaneModel, _rigOnDemand))
@@ -2429,19 +2435,9 @@ public partial class FlightController : Node3D
         Dressing.DriveNeedles();
         if (!halted && !Crashed)
         {
-            float speedFrac = _model.Speed / _model.Stats.FdSpeed;
-            // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
-            // damage-state test's own two arms, so nothing here picks between them.
-            float healthFrac = Damage?.EngineHealthFraction ?? 1f;
-            // One drive for both paths: the original runs ONE per-frame routine for the player and
-            // every AI vehicle, so the two must never read the airframe differently.
-            var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);
-            // Keyed to the SELECTED view (D31), not the per-frame pose the camera actually took,
-            // the original's swap is a camera-mode gate, and a held numpad key or look-behind is a
-            // pose, not a mode change (⚠ table row 2 traces the analogous head-look case).
-            Presentation.Audio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
-                EngineAudioCurves.SelectsCockpitLoop(ViewMode));
-            Presentation.EngineAudio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead);
+            // A film that poses the aircraft steps them itself, at the staged pose (StageAt).
+            if (_stagedFrom == null)
+                StepEngineVoices(simDt);
             if (Presentation.SpeedCue != null && _viewCamera != null)
             {
                 var cameraPos = _viewCamera.GlobalPosition;
@@ -2450,8 +2446,8 @@ public partial class FlightController : Node3D
             }
             // The enhanced streak field over those wisps. LoadFactorDemand is the pre-clamp
             // demand, an instrument reading with no force term behind it, which is what this is.
-            Presentation.WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed, speedFrac,
-                _model.LoadFactorDemand);
+            Presentation.WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed,
+                _model.Speed / _model.Stats.FdSpeed, _model.LoadFactorDemand);
         }
 
         // Spin the propeller/rotor blur discs: they keep turning even at idle (windmilling)
@@ -3296,7 +3292,12 @@ public partial class FlightController : Node3D
         // (docs/org/ordnanceTypes.md). A choke leaves the blade still, so its later death has the cue
         // alone. A choke's wind-down still running has already sounded it.
         if (!StopPropellers() && !Propellers.WindingDown(CrashRig.Built))
+        {
+            // One of the two: the own ship's rig has no sounds, and no other aircraft has a mix.
             Presentation.Audio?.OnEngineStop();
+            CrashRig.Built?.Sounds?.PlayOneShot("snd_propstop", WorldPosition, Random.Shared, host: this);
+        }
+
         // No plume survives a dead engine.
         Presentation.ExhaustSmoke?.Reset();
         Presentation.SpeedCue?.Reset();
@@ -3448,6 +3449,23 @@ public partial class FlightController : Node3D
         _lastInput = default;
         _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
         GlobalTransform = _simCurr;
+    }
+
+    // Both engine voices on one reading of the airframe. The original runs ONE per-frame routine for
+    // the player and every AI vehicle, so the two must never read it differently. The listener is
+    // the film camera while a cutscene poses the aircraft.
+    private void StepEngineVoices(float dt, Vector3? listener = null)
+    {
+        float speedFrac = _model.Speed / _model.Stats.FdSpeed;
+        // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
+        // damage-state test's own two arms, so nothing here picks between them.
+        float healthFrac = Damage?.EngineHealthFraction ?? 1f;
+        var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);
+        // Keyed to the SELECTED view, not the pose the camera took this frame. The original's swap is a
+        // camera-mode gate, and a held numpad key or look-behind is a pose, not a mode change.
+        Presentation.Audio?.Update(dt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
+            EngineAudioCurves.SelectsCockpitLoop(ViewMode));
+        Presentation.EngineAudio?.Update(dt, engineDrive, speedFrac, healthFrac, _model.EngineDead, listener);
     }
 
     // A copy whose step leaves before StepRemotePose keys nothing, so its loop runs down.

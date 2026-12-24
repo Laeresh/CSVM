@@ -465,6 +465,46 @@ internal static class NetCombatSuites
         }
     }
 
+    [Suite("net-remote-aircraft-sounds",
+        "a host session and a guest session in one process, both with sound: a choke of either "
+        + "player's aeroplane sounds snd_propstop once on the other machine; the guest's crash or "
+        + "the host's lethal ram sounds snd_propstop once and one airburst at the kill there, each "
+        + "at the aeroplane, also when a choke has already stopped its propellers; the copy there "
+        + "dies by its airframe's own destroy def, as the original's does; the dying pilot's own "
+        + "machine starts no sound in the world for any of it and plays the stop and the explosion "
+        + "once each on that pilot's own mix")]
+    internal static void ARemoteAircraftIsHeard(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(ctx.Chapter), $"{ctx.Chapter} gamez");
+        ctx.RequireData(ctx.MissionZrdr(ctx.Chapter, MpMission), $"{ctx.Chapter}/{MpMission} zrdr");
+        // ⚠ Not MatchSpec, whose --mute loads no sound, so no cue could count.
+        var spec = SessionSpec.Parse(new[]
+        {
+            "--vs", $"--chapter={ctx.Chapter}", $"--mission={MpMission}", "--players=1", "--no-pads",
+        });
+        var ambient = Ambient.Save();
+        var ends = new List<Ends>();
+        try
+        {
+            if (Pair(ctx, spec, 6960, ends) is not { } peers)
+            {
+                return;
+            }
+
+            HeardAbroad(ctx, peers, seat: 1, "crash", own => own.DebugForceCrash(peers[1].SeatRigs[0].Controller!.PlayerIndex));
+            HeardAbroad(ctx, peers, seat: 0, "lethal ram", own => own.TakeCollisionHit(1e6f, 1e6f, own.WorldPosition, striker: 1));
+        }
+        finally
+        {
+            foreach (var end in Enumerable.Reverse(ends))
+            {
+                end.Close();
+            }
+
+            ambient.Restore();
+        }
+    }
+
     // One Dogfight launch, plus the spawn table both ends walk. Every peer is launched with the
     // same arguments unless a suite hands one its own. What otherwise differs between them is the
     // roster and the seed, which the join sets.
@@ -1853,6 +1893,112 @@ internal static class NetCombatSuites
         int relayed = link.Relayed - relayedBefore;
         ctx.Check(received > 0 && relayed == received,
             $"and the host forwarded every one of its {received} arrivals exactly once, never back to the peer it came from ({relayed} forwarded, {questions} clock question(s) answered instead)");
+    }
+
+    // One seat choked, downed, and downed after a choke, on the machine that flies it. The choke reaches every machine
+    // from its own copy of the tangler cloud, so it is made on both here.
+    private static void HeardAbroad(TestContext ctx, GameSession[] peers, int seat, string how, Action<FlightController> down)
+    {
+        const string Stop = "snd_propstop";
+        const float AtTheAeroplaneM = 5f;
+        var own = peers[seat].SeatRigs[seat].Controller!;
+        var copy = peers[1 - seat].SeatRigs[seat].Controller!;
+        var airburst = SoundDefs.LoadGroups(ctx.Zrdr)["air_mixed_exp_sg"].Members.Select(m => m.Name).ToHashSet();
+        string who = seat == 0 ? "the host" : "the guest";
+        ctx.Check(copy.CrashRig.DestroyDef == EffectCatalogue.DestroyAnimFor(false, copy.PlaneModel!.Name)
+                  && own.CrashRig.DestroyDef == EffectCatalogue.PlayerDestroyAnim,
+            $"{who}'s copy dies by its airframe's own def and the aeroplane at home by the player's ({copy.CrashRig.DestroyDef}, {own.CrashRig.DestroyDef})");
+        void Choke()
+        {
+            own.TryChokeEngine(0.5f);
+            copy.TryChokeEngine(0.5f);
+        }
+
+        foreach (string what in new[] { "choke", how, $"{how} after a choke" })
+        {
+            bool choke = what == "choke";
+            Lift(own);
+            Lift(copy);
+            Lockstep(SettleSteps, peers);
+            if (!choke && what != how)
+            {
+                // Until the copy's wind-down has ended, so the kill finds a still propeller and a free slot.
+                int waited = 0;
+                Hear(peers, seat, SettleSteps, Choke);
+                while (copy.Propellers.WindingDown(copy.CrashRig.Built) && waited++ < 30)
+                {
+                    Hear(peers, seat, SettleSteps, () => { });
+                }
+
+                ctx.Check(copy.InPlay && copy.Propellers.Stopped && !copy.Propellers.WindingDown(copy.CrashRig.Built),
+                    $"ABLE-TO-FAIL CONTROL: {who}'s copy stands choked with its wind-down over ({(waited + 1) * SettleSteps} steps)");
+            }
+
+            var mix = own.Presentation.Audio!;
+            int stops = mix.EngineStops;
+            int booms = mix.CrashSounds;
+            var heard = Hear(peers, seat, choke ? 60 : GrantSteps * 2, () =>
+            {
+                if (choke)
+                {
+                    Choke();
+                }
+                else
+                {
+                    down(own);
+                }
+            });
+            var abroad = heard[1 - seat];
+            string cues = string.Join(", ", abroad.Select(c => Log.Format($"{c.Name} at step {c.Step}, {c.Off:0.0} m off")));
+            ctx.Check(abroad.Count(c => c.Name == Stop && c.Off < AtTheAeroplaneM) == 1 && abroad.Count(c => c.Name == Stop) == 1,
+                $"{who}'s {what} sounds {Stop} once on the other machine, at the aeroplane ({cues})");
+            // The definition authors a second blast at 3.0 s, the step a Dogfight returns the seat on.
+            // Which comes first is not this suite's to say, so only the kill's own blast is counted.
+            var blasts = abroad.Where(c => airburst.Contains(c.Name) && c.Step < SettleSteps).ToList();
+            ctx.Check(blasts.Count == (choke ? 0 : 1) && blasts.All(c => c.Off < AtTheAeroplaneM),
+                $"and {(choke ? "no explosion" : "one airburst there at the kill")}");
+            ctx.Check(heard[seat].Count == 0,
+                $"{who}'s own machine starts no sound in the world for it ({string.Join(", ", heard[seat].Select(c => c.Name))})");
+            ctx.Check(mix.EngineStops == stops + 1 && mix.CrashSounds == booms + (choke ? 0 : 1),
+                $"and plays each once on that pilot's own mix (stop x{mix.EngineStops - stops}, explosion x{mix.CrashSounds - booms})");
+        }
+    }
+
+    // Every one-shot each machine starts in the world while an event at `seat` plays out. Off is
+    // its distance from that machine's own aeroplane of the seat. A suite pumps no frame, so the
+    // crash rigs are stepped here.
+    private static List<(string Name, int Step, float Off)>[] Hear(GameSession[] peers, int seat, int steps, Action act)
+    {
+        var heard = peers.Select(_ => new List<(string Name, int Step, float Off)>()).ToArray();
+        var seen = new HashSet<ulong>();
+        void Collect(int step)
+        {
+            for (int i = 0; i < peers.Length; i++)
+            {
+                foreach (var (name, _, _, player) in peers[i].WorldRuntime!.Sounds!.OneShotSounds())
+                {
+                    if (seen.Add(player.GetInstanceId()) && step >= 0)
+                    {
+                        heard[i].Add((name, step, player.GlobalPosition.DistanceTo(peers[i].SeatRigs[seat].Controller!.WorldPosition)));
+                    }
+                }
+            }
+        }
+
+        Collect(-1);
+        act();
+        for (int step = 0; step < steps; step++)
+        {
+            Collect(step);
+            Lockstep(1, peers);
+            foreach (var rig in peers.SelectMany(p => p.SeatRigs))
+            {
+                rig.Controller!.CrashRig.Built?.Advance(GameClock.FixedDt);
+            }
+        }
+
+        Collect(steps);
+        return heard;
     }
 
     // Both or all three sessions through the same number of fixed steps, host first, the order a

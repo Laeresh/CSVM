@@ -1324,7 +1324,7 @@ The positional twin of `FlightAudio` that an AI-flown aircraft, or a seat with n
 carries instead of it: two engine slots and the keyed `snd_nitro` loop (`RefreshNitroLoop`, 0.1 s
 a refresh; a remote copy's `SoundNitroLoop` follows the owner's sent `NitroLoop`), stopped
 past `EngineAudioCurves`' cull distance. Its listeners are the human pilots, as for
-`AiWeaponAudio` and `ProjectilePool`. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
+`AiWeaponAudio` and `ProjectilePool`, or the film camera while `FlightController.StageAt` poses it. No player carries an attenuation model or a `MaxDistance`: `LoopGainDb` levels each slot by
 `Mech3.SoundFalloff` at the session's range scale, from the definition on it (the damaged one
 after a swap). `Attach` is the spawner's whole surface. The damage phase and `EngineVoiceDuck` step
 as the own ship's, but not while culled. The `sound` log carries each slot's verdict, cull and swap.
@@ -1492,7 +1492,7 @@ wind-down, `Restart` the choke's expiry and `Respawned` a fresh airframe's spin;
 and the model it acts on, and asks for the rig only on a change, so a slot already in place never
 forces an armed rig's build. `SpinAnim` and `StopAnim` are the two definitions the airframe's def
 names. `FlightController` owns one as `Propellers`, and its `StopPropellers` is the wind-down with
-the cue a human's muted rig lacks (`FlightAudio.OnEngineStop`). Decode:
+the cue the own ship's muted rig lacks (`FlightAudio.OnEngineStop`). Decode:
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
 ## src/Flight/Airframe/ExhaustSmoke.cs
@@ -1721,7 +1721,7 @@ cockpit twins ride their exterior partners' panel table. Decode: [../org/vehicle
 The record of which authored anims are playable effects and what their defs need staged: the name
 tables every effect producer must stay inside, static and engine-free. It owns the impact and death
 effect names, the crash rig's own def tables and the two surface-indexed def vectors, the
-damage-stage and prop-choreography menus, the canopy-hole family a human rig alone binds, the
+damage-stage and prop-choreography menus, the canopy-hole family the own ship alone binds, the
 destroy-def lookup, the collider overlay's surface colour key, and the anchor-root derivation that IS
 `WorldEffectsFactory`'s stage source. An unstageable anchor fails the build rather than leaving a def
 anchored on nothing. Every name producer carries a producer-range tripwire in `CSVM.Tests` asserting
@@ -2038,7 +2038,7 @@ no node, so the whole table runs in a unit test. Every transition reports what h
 performing it, answering one outcome value carrying everything the caller owes.
 `FlightController` forwards the flags and keeps the events the session subscribes to. A crashed
 aircraft cannot crash again, the falling wreck's own landing excepted. Its `Rule` (`RespawnRule.cs`) arms
-the auto-respawn timer and, with Auto Respawn off, the wait on Fire Guns; `CrashCameraSeconds` is how long a crash holds the crash camera. `Bails` is the bail-out rule a down reads: a person's rig ejects on a destroy and never on a ground impact (the player def's `cpeject` arms), an AI pilot rolls its `constitution_chance`. `FlightController` rolls it on `Rng.Bail` at every down, just before `Downed`, into `BailedOut`, and sets `KillingWeapon` there too: the weapon of the round that destroyed it, null for a crash or a remote kill (the career's weapon-kill bonus reads it).
+the auto-respawn timer and, with Auto Respawn off, the wait on Fire Guns; `CrashCameraSeconds` is how long a crash holds the crash camera. `Bails` is the bail-out rule a down reads: a person ejects on a destroy and never on a ground impact, on every machine (the player def's `cpeject` arms), an AI pilot rolls its `constitution_chance`. `FlightController` rolls it on `Rng.Bail` at every down, just before `Downed`, into `BailedOut`, and sets `KillingWeapon` there too: the weapon of the round that destroyed it, null for a crash or a remote kill (the career's weapon-kill bonus reads it).
 
 ## src/Flight/Airframe/GroundShadowLaw.cs
 The original's aircraft ground shadow as a rule, engine-free and pure: the projection direction

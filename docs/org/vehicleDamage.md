@@ -148,6 +148,19 @@ column after `FUN_00426d40`'s at `0x00620c84`. Each row holds the display name, 
 `rdevastator` and the rest. `FUN_004b1790` walks the vehicle's own part array, so a remote copy's
 damaged state reads the `r*` def's engine flags, and every `r*` def flags its tail.
 
+**It also dies as an AI aeroplane does, by its airframe's own destroy def and the `ai_crash_*`
+family.** The constructor names the vehicle's node `net%d` (the format at `0x00629120`, written at
+`0x00497a07` to `0x00497a19`). `FUN_00476250` puts `player` into the destroy slot `+0x6d0` and
+`player_crash_*` into the crash vector only on a node named `player` (`0x00627ce8`), so the remote
+vehicle keeps the `ai_crash_*` vector its def constructor `FUN_00478a00` filled (prefix
+`0x00627d40`). The constructor then fills the destroy slot itself. `FUN_00426d40(index)` at
+`0x00497d0a` answers the bare AI def name (`fury`), `FUN_00523820` at `0x00497d10` looks it up, and
+`0x00497d15` stores it to `+0x6d0`.
+
+CSVM keys the same split on the own ship, a person's aeroplane on the machine that flies it
+(`WorldEffectsFactory`'s crash rig). Its rig is muted because `FlightAudio` plays those cues on that
+pilot's own mix. Every other aeroplane's rig plays them in the world.
+
 CSVM's copy keeps the owner's `p*` def for everything else and mirrors the owner's pools as
 fractions zone by zone, so the two defs' zone sizes never meet. Only the engine flags are taken
 from the `r*` def (`PlaneStats.RemoteEngineZones`). The `r*` defs also differ in their seven-entry

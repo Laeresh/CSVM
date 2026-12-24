@@ -162,6 +162,9 @@ public partial class FlightAudio : Node
     /// <summary>How many times <c>snd_propstop</c> has played on this mix.</summary>
     internal int EngineStops { get; private set; }
 
+    /// <summary>How many times a plane explosion has played on this mix.</summary>
+    internal int CrashSounds { get; private set; }
+
     /// <summary>The pitch scale the hit confirm's player stands at, 1 before its first play.</summary>
     internal float HitConfirmPitchScale => _hitConfirm?.PitchScale ?? 1f;
 
@@ -471,6 +474,7 @@ public partial class FlightAudio : Node
         float gain = volume * MixGain;
         _crash.VolumeDb = Mathf.LinearToDb(Mathf.Max(SilenceThreshold, gain));
         _crash.Play();
+        CrashSounds++;
         // Which of the four explosions played, plus D32's computed gain, the only
         // trace this pick leaves outside the speakers.
         Log.Info("sound", $"crash sound: {name} MixGain={MixGain:0.00} vol={gain:0.000}");

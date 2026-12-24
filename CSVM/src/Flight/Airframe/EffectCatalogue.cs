@@ -196,7 +196,7 @@ public static class EffectCatalogue
     public static readonly string[] NitroAnims = { "nitro_boost", "nitro_decay" };
 
     // The canopy glass's five hole defs (cockpit_bulletholes.zrd), one per CanopyHoleCue slot.
-    // Human rigs only: the cue is the pilot's own windshield, and the bulNx quads it lights live in
+    // The own ship's rig only, the cue being the pilot's own windshield. The bulNx quads it lights live in
     // the cockpit1 interior an AI plane is never built with. Decode: docs/org/weaponFire.md.
     // ⚠ Their authored NAME is `player_pfighter`, already an AirframeScopedAnchors entry, so the
     // closure drops it and each def reaches the aircraft through Play's PlaneModel fallback. What it
@@ -314,20 +314,20 @@ public static class EffectCatalogue
     public static SurfaceDefTable AiCrashDefTable(AnimProgram program, string planeName) =>
         new(AiCrashDefPrefix, planeName, DefExistsIn(program));
 
-    /// <summary>The family a controller's crash indexes: the original keys it on the vehicle,
+    /// <summary>The family a controller's crash indexes. The original keys it on the vehicle:
     /// <c>FUN_00476250</c> swaps in <c>player_crash_*</c> only on the vehicle named
-    /// <c>player</c>; every other vehicle keeps the <c>ai_crash_*</c> vector its params carried.
-    /// Ours keys the same split on who is at the controls.</summary>
-    public static SurfaceDefTable CrashDefTableFor(AnimProgram program, bool humanPiloted,
+    /// <c>player</c>. Every other vehicle keeps the <c>ai_crash_*</c> vector its params carried.
+    /// Ours keys the same split on the own ship, a person's aeroplane on the machine that flies it.</summary>
+    public static SurfaceDefTable CrashDefTableFor(AnimProgram program, bool ownShip,
         string planeName) =>
-        humanPiloted ? CrashDefTable(program) : AiCrashDefTable(program, planeName);
+        ownShip ? CrashDefTable(program) : AiCrashDefTable(program, planeName);
 
     /// <summary>The DESTROY def this rig plays when its hull reaches zero: the fixed
-    /// <see cref="PlayerDestroyAnim"/> for a human rig, the airframe's own self-named def
+    /// <see cref="PlayerDestroyAnim"/> for the own ship, the airframe's own self-named def
     /// otherwise (<see cref="AirframeDestroyAnims"/>). A mod airframe takes its parent's. Null for
     /// a plane node the map does not carry, which leaves that rig with no destroy anim.</summary>
-    public static string? DestroyAnimFor(bool humanPiloted, string planeNodeName) =>
-        humanPiloted ? PlayerDestroyAnim
+    public static string? DestroyAnimFor(bool ownShip, string planeNodeName) =>
+        ownShip ? PlayerDestroyAnim
             : AirframeDestroyAnims.TryGetValue(AirframeRegistry.Shared.StockNodeOf(planeNodeName), out var name) ? name : null;
 
     /// <summary>Whether <paramref name="destroyAnim"/> flies the hull itself, it authors an
@@ -361,10 +361,10 @@ public static class EffectCatalogue
     /// aircraft. That is every playable crash-vector slot, since the struck surface is known only at
     /// impact. It adds the four damage shims, the prop choreography, both damage-stage menus and the
     /// destroy def. The rig's template stage must satisfy this set's anchor-root closure, which is
-    /// <see cref="CrashStageRoots"/>. A human rig adds the canopy holes, and
+    /// <see cref="CrashStageRoots"/>. The own ship's rig adds the canopy holes, and
     /// <paramref name="propAnims"/> is the propeller pair the airframe's own def names.</summary>
     public static IReadOnlyList<string> CrashRigAnimNames(SurfaceDefTable crashDefs,
-        string? destroyAnim = null, bool humanPiloted = false, IEnumerable<string>? propAnims = null)
+        string? destroyAnim = null, bool ownShip = false, IEnumerable<string>? propAnims = null)
     {
         var names = new List<string>(crashDefs.PlayableDefs);
         names.AddRange(PlaneDamageEffectAnims);
@@ -376,7 +376,7 @@ public static class EffectCatalogue
         names.AddRange(NitroAnims);
         names.AddRange(AiShakeAnims);
         names.AddRange(DamageStageAnims);
-        if (humanPiloted)
+        if (ownShip)
             names.AddRange(CanopyHoleAnims);
         if (!string.IsNullOrEmpty(destroyAnim))
             names.Add(destroyAnim);
@@ -447,9 +447,9 @@ public static class EffectCatalogue
     /// no-table overload keeps the player family for callers that predate the split.</summary>
     public static IReadOnlyList<string> CrashStageRoots(AnimProgram program,
         Func<string, AnchorPlacement> resolveRoot, SurfaceDefTable crashDefs,
-        string? destroyAnim = null, bool humanPiloted = false)
+        string? destroyAnim = null, bool ownShip = false)
     {
-        var names = CrashRigAnimNames(crashDefs, destroyAnim, humanPiloted);
+        var names = CrashRigAnimNames(crashDefs, destroyAnim, ownShip);
         var roots = new List<string>(StageRootsFor(program, names, resolveRoot));
         foreach (var activated in ActivatedRootsIn(program, names, resolveRoot))
             if (!roots.Contains(activated, StringComparer.OrdinalIgnoreCase))
@@ -460,8 +460,8 @@ public static class EffectCatalogue
 
     /// <inheritdoc cref="CrashStageRoots(AnimProgram, Func{string, AnchorPlacement}, SurfaceDefTable)"/>
     public static IReadOnlyList<string> CrashStageRoots(AnimProgram program,
-        Func<string, AnchorPlacement> resolveRoot, bool humanPiloted = false) =>
-        CrashStageRoots(program, resolveRoot, CrashDefTable(program), destroyAnim: null, humanPiloted);
+        Func<string, AnchorPlacement> resolveRoot, bool ownShip = false) =>
+        CrashStageRoots(program, resolveRoot, CrashDefTable(program), destroyAnim: null, ownShip);
 
     /// <summary>The anchor-root closure of <paramref name="names"/>: walks the transitive
     /// CALL_ANIMATION closure, takes each definition's NAME, and asks

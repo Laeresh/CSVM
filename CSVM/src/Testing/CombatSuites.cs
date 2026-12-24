@@ -1977,9 +1977,9 @@ internal static class CombatSuites
                 // An AI rig must NOT take these names. Its airframe carries no cockpit1 interior, so
                 // a bound hole def would light nothing and stage three roots for nobody.
                 var humanNames = EffectCatalogue.CrashRigAnimNames(
-                    EffectCatalogue.CrashDefTable(world.Session.Program), null, humanPiloted: true);
+                    EffectCatalogue.CrashDefTable(world.Session.Program), null, ownShip: true);
                 var aiNames = EffectCatalogue.CrashRigAnimNames(
-                    EffectCatalogue.CrashDefTable(world.Session.Program), null, humanPiloted: false);
+                    EffectCatalogue.CrashDefTable(world.Session.Program), null, ownShip: false);
                 ctx.Check(EffectCatalogue.CanopyHoleAnims.All(humanNames.Contains)
                           && !EffectCatalogue.CanopyHoleAnims.Any(aiNames.Contains),
                     $"the human crash rig binds all {EffectCatalogue.CanopyHoleAnims.Length} canopy hole defs and an AI rig binds none");
@@ -2009,7 +2009,7 @@ internal static class CombatSuites
                         ctx.Host.AddChild(runtime);
 
                         var rootNames = WorldEffectsFactory.CrashStageRootNames(world.Session.Program,
-                            world.Gamez, controller, humanPiloted: true);
+                            world.Gamez, controller, ownShip: true);
                         var overlays = new[] { "two_bulletholes", "three_bulletholes", "four_bulletholes" };
                         ctx.Check(overlays.All(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)),
                             $"{name}: the stage closure asks for all three overlay roots [{string.Join(", ", overlays.Where(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)))}]");

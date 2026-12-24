@@ -1428,11 +1428,14 @@ the definition itself never writes. The stop call refuses while the stopped pres
 holds the slot, the original's own `+0x6cc` occupancy test but held for the whole choke, so a choked
 aircraft's later crash never replays the fade.
 
-**`snd_propstop` on a human's aircraft is the own-ship mix's.** A human's crash rig is muted, so
+**`snd_propstop` on the own ship is the own-ship mix's.** The crash rig of a person's aircraft is
+muted on the machine that flies it, so
 `FlightController.StopPropellers`, which the choke, the hookup film and the death all call, plays
 `FlightAudio.OnEngineStop` when the wind-down starts. It is the one-shot alone and stops no loop. A death after a choke's wind-down has ended sounds
 it again and a death inside one does not (`PropellerSlot.WindingDown`), as the original's slot has it.
-An AI's rig plays the definition's own positional event.
+An AI's rig, and another person's in a network session, plays the definition's own positional event.
+Its death after an ended wind-down starts no definition, so `FlightController.EndFlightSystems` plays
+the one-shot at the aircraft.
 
 **The spawn is the `start_anims` tail, so it is the spin definition too**, `agyro_rotors` on an
 autogyro and `spinprops` on every other airframe. `FlightController.Respawn` plays

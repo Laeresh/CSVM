@@ -145,7 +145,7 @@ public sealed class AircraftLifecycle
     /// <summary>Whether the carrier drop's ground-blow window is still open.</summary>
     public bool PostDropGroundBlowActive => _postDropGroundBlow > 0f;
 
-    /// <summary>Whether the pilot got out of a down. A person's rig ejects on every destroy through
+    /// <summary>Whether the pilot got out of a down. A person ejects on every destroy, as the own ship does through
     /// <c>player-player</c>'s <c>cpeject1</c>/<c>cpeject2</c>. Its <c>player_crash_*</c> ground-impact
     /// defs author no eject (docs/org/vehicleDamage.md). An AI pilot rolls
     /// its <c>constitution_chance</c>, the reading the voice's Bail/NoBail cry is built on.</summary>
