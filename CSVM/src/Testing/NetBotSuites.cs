@@ -358,7 +358,8 @@ internal static class NetBotSuites
         }
 
         ctx.Check(!bot.IsHumanPiloted && !bot.RemoteOwned && bot.Pilot is { Gunner: not null, Machine: not null }
-                  && bot.PlayerIndex == BotSeat,
+                  && bot.PlayerIndex == BotSeat && bot.SphereHalfBox != Vector3.Zero
+                  && peers[0].SeatRigs[HostSeat].Controller!.SphereHalfBox == Vector3.Zero,
             $"[{cell}] the host flies the bot itself with an armed AI pilot under its seat index (human {bot.IsHumanPiloted}, remote {bot.RemoteOwned}, shooter {bot.PlayerIndex})");
         ctx.Check(copy.RemoteOwned && copy.Pilot == null && !copy.IsHumanPiloted && copy.PlayerIndex == BotSeat
                   && peers[1].NetSeats[BotSeat] is { IsBot: true, FlownHere: false },

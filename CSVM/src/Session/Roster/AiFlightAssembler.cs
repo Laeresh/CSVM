@@ -14,10 +14,6 @@ namespace CSVM.Session.Roster;
 
 internal sealed class AiFlightAssembler
 {
-    /// <summary>The flat rating a bot seat's spawn carries, the 5 an AI spawn with no rating of its
-    /// own falls back to. It arms the gunner; the seat's nine ratings outrank it slot by slot.</summary>
-    public const int SeatRating = 5;
-
     private readonly FlightRosterPolicy _policy;
     private readonly LiveryResolver _liveries;
     private readonly WorldEffectsFactory? _worldEffects;
@@ -171,6 +167,7 @@ internal sealed class AiFlightAssembler
                 Presentation = { Scheme = scheme, ShippedSkins = spawn.ShippedSkins, Painter = planeBuilder.Painter },
                 Modes = { Racing = _world.Racing },
             };
+            var (rideHeight, sphereHalfBox) = AiModelBoxesOf(_aircraft.PlanesGamez, spawn.PlaneName);
             controller.Bind(new FlightControllerBuild
             {
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
@@ -181,7 +178,8 @@ internal sealed class AiFlightAssembler
                 WingLights = prepared.WingLights,
                 Surfaces = prepared.Surfaces,
                 Collider = prepared.Collider,
-                RideHeight = RideHeightOf(_aircraft.PlanesGamez, spawn.PlaneName),
+                RideHeight = rideHeight,
+                SphereHalfBox = sphereHalfBox,
                 // A built plane takes the person's zoned ledger with its bought armour: the AI def's
                 // pair has no zones to carry its damage on.
                 Damage = spawn.Build is { } armoured ? CustomPlaneBuild.DamageFor(_aircraft.StatsFor(spawn.PlaneName), armoured)
@@ -320,19 +318,18 @@ internal sealed class AiFlightAssembler
     }
 
     /// <summary>Arms a bot seat's pilot with an AI spawn's gunner, ordnance and mode machine, off
-    /// the same skill tables, and the airframe's ranges. Its nine ratings are a personality rolled
-    /// on <see cref="Rng.Bots"/> and shifted by <paramref name="tier"/> (<see cref="BotSeats.Ratings"/>);
-    /// <c>--ai-attack=</c> pins them instead. The human path builds the seat's aeroplane, so no tier
-    /// reaches its hull, fit or spawn. Only a bot launches on the wingman rule with no roll. A race
-    /// seat keeps no ordnance, and its gunner fires, in any mode, only on what StuntRaceBots orders.</summary>
-    public void ArmSeatPilot(AiPilot pilot, PlaneStats stats, string planeName, int team, Net.NetBotSkill tier,
+    /// the same skill tables, and the airframe's ranges. Its nine ratings are its seat's own
+    /// (<see cref="BotSeats.RatingsOf"/>); <c>--ai-attack=</c> pins them instead. The human path
+    /// builds the seat's aeroplane, so no tier reaches its hull, fit or spawn. Only a bot launches on
+    /// the wingman rule with no roll. A race seat keeps no ordnance, and its gunner fires, in any mode,
+    /// only on what StuntRaceBots orders.</summary>
+    public void ArmSeatPilot(AiPilot pilot, PlaneStats stats, string planeName, int team, int seat, Net.NetBotSkill tier,
         SeatArms arms = SeatArms.Stock)
     {
-        var ratings = BotSeats.Ratings(BotSeats.Personality(Rng.Stream(Rng.Bots).Randi()), tier);
+        var ratings = BotSeats.RatingsOf(seat, tier);
         // Already shifted, so the spawn's own difficulty is the unshifting middle tier, whatever the
         // bot's team reads to the hostility gate.
         var spawn = new AiSpawn(planeName, Vector3.Zero, Vector3.Zero, pilot, Team: team,
-            AttackRating: _policy.AiAttackSkill ?? SeatRating,
             RosterSkills: _policy.AiAttackSkillExplicit ? null : ratings, Difficulty: Difficulty.Hard,
             Bait: tier != Net.NetBotSkill.Ace);
         PreparePilot(spawn, stats, Rng.Bots);
@@ -375,12 +372,14 @@ internal sealed class AiFlightAssembler
         }
     }
 
-    /// <summary>The height an AI aeroplane stands over its path's points, 0 for a plane with no AI model
-    /// root. It is half that root's stored box, as <c>FUN_0047c210</c> takes it
-    /// (docs/org/flightModel.md). The destroy animation is keyed on the AI def's own <c>nodename</c>,
-    /// so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
-    internal static float RideHeightOf(GameZ planes, string planeName) =>
-        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } root ? planes.FindByName(root)?.BoxHalfHeight ?? 0f : 0f;
+    /// <summary>What an airframe's AI model stores in its boxes, zero for a plane without one. The ride
+    /// height over a path's points is half the root's box (<c>FUN_0047c210</c>, docs/org/flightModel.md).
+    /// The sphere round a target aircraft comes from the <c>healthy</c> node's (<c>FUN_004a5dc0</c>,
+    /// docs/org/aiPilot/aiWeapons.md), on a bot seat too. The destroy animation is keyed on the AI def's
+    /// own <c>nodename</c>, so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
+    internal static (float RideHeight, Vector3 SphereHalfBox) AiModelBoxesOf(GameZ planes, string planeName) =>
+        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } name && planes.FindByName(name) is { } root
+            ? (root.BoxHalf.Y, planes.ChildrenOf(root).Find(n => n.Name == "healthy")?.BoxHalf ?? Vector3.Zero) : default;
 
     /// <summary>What a bound AI loadout needs beside it: the world's structure and vehicle candidates
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>
@@ -491,47 +490,45 @@ internal sealed class AiFlightAssembler
     private void PreparePilot(AiSpawn spawn, PlaneStats defStats, string stream = Rng.Ai)
     {
         var pilot = spawn.Pilot;
-        var defSkills = defStats.AiPilotSkills;
-        var roster = spawn.RosterSkills ?? default;
-        // The precedence the original's roster has: a block's own slot first, then the def's, then
-        // the flat rating. --ai-attack= pins every slot (docs/formats/ai-rosters.md).
-        int Authored(int? authored, int fallback, int? rosterSlot = null) =>
-            rosterSlot ?? (_policy.AiAttackSkillExplicit
-                    || (spawn.AttackRating != null && spawn.RosterSkills == null)
-                ? fallback : authored ?? fallback);
+        int flat = spawn.AttackRating ?? _policy.AiAttackSkill ?? 5;
+        // The original's order: a block's own slot, then the def's, then the difficulty's shift, an ace
+        // exempt (docs/org/aiControlLaw.md "The skill scalar"). The spawn's flat rating stands in place
+        // of the def's. With none, so does the one --ai-attack= pins. Under that flag nothing is shifted.
+        int SkillFor(Func<AiSkillVector, int?> slot)
+        {
+            int rating = slot(spawn.RosterSkills ?? default)
+                ?? (_policy.AiAttackSkillExplicit || spawn.AttackRating != null ? null : slot(defStats.AiPilotSkills))
+                ?? flat;
+            return _policy.AiAttackSkillExplicit ? rating
+                : Difficulty.SkillRatingForSpawn(rating, spawn.Team, spawn.Ace, spawn.Difficulty, _policy.Difficulty);
+        }
 
-        // The difficulty then shifts what the block authored, on every one of the nine stats, and
-        // an ace is exempt (docs/org/aiControlLaw.md "The skill scalar"). An explicit --ai-attack=
-        // is a pin and not a roster reading, so it is left where the flag put it.
-        int SkillFor(int? authored, int fallback, int? rosterSlot = null) =>
-            _policy.AiAttackSkillExplicit
-                ? Authored(authored, fallback, rosterSlot)
-                : Difficulty.SkillRatingForSpawn(Authored(authored, fallback, rosterSlot),
-                    spawn.Team, spawn.Ace, spawn.Difficulty, _policy.Difficulty);
-
-        if ((spawn.AttackRating ?? _policy.AiAttackSkill) is { } skill && pilot.Gunner == null)
+        pilot.Talker = SkillFor(v => v.Talker);
+        pilot.Constitution = SkillFor(v => v.Constitution);
+        // A bare --ai= aircraft stays unarmed: it names no rating, no block and no --ai-attack.
+        bool armed = spawn.AttackRating != null || spawn.RosterSkills != null || _policy.AiAttackSkill != null;
+        if (armed && pilot.Gunner == null)
         {
             try
             {
                 _aiSkills ??= AiSkills.Load(_aircraft.Zrdr);
+                int deadEye = SkillFor(v => v.DeadEye);
+                int quickDraw = SkillFor(v => v.QuickDraw);
                 var rng = new RandomNumberGenerator
                 { Seed = (ulong)(uint)Rng.NewIntSeed(stream) };
                 pilot.Gunner = new AiGunner(rng)
                 {
-                    DeadEyeAngleDeg = _aiSkills.DeadEyeAngleDeg(
-                        SkillFor(defSkills.DeadEye, skill, roster.DeadEye)),
-                    QuickDrawAngleDeg = _aiSkills.QuickDrawAngleDeg(
-                        SkillFor(defSkills.QuickDraw, skill, roster.QuickDraw)),
+                    DeadEyeAngleDeg = _aiSkills.DeadEyeAngleDeg(deadEye),
+                    QuickDrawAngleDeg = _aiSkills.QuickDrawAngleDeg(quickDraw),
                 };
                 var ordRng = new RandomNumberGenerator
                 { Seed = (ulong)(uint)Rng.NewIntSeed(stream) };
-                int quickDraw = SkillFor(defSkills.QuickDraw, skill, roster.QuickDraw);
                 pilot.Rocketeer = new AiRocketeer(ordRng.Randf)
                 {
                     QuickDrawAngleDeg = _aiSkills.QuickDrawAngleDeg(quickDraw),
                     QuickDrawChance = _aiSkills.QuickDrawChance(quickDraw),
                 };
-                Log.Info("weapons", $"ai: gunner armed at dead-eye {SkillFor(defSkills.DeadEye, skill, roster.DeadEye)} / quick-draw {quickDraw} (dead-eye {pilot.Gunner.DeadEyeAngleDeg:0.00}°, quick-draw {pilot.Gunner.QuickDrawAngleDeg:0}°, ordnance roll {pilot.Rocketeer.QuickDrawChance:0.00} per {pilot.Rocketeer.RefireSeconds:0} s)");
+                Log.Info("weapons", $"ai: gunner armed at dead-eye {deadEye} / quick-draw {quickDraw} (dead-eye {pilot.Gunner.DeadEyeAngleDeg:0.00}°, quick-draw {pilot.Gunner.QuickDrawAngleDeg:0}°, ordnance roll {pilot.Rocketeer.QuickDrawChance:0.00} per {pilot.Rocketeer.RefireSeconds:0} s)");
             }
             catch (Exception e)
             {
@@ -545,30 +542,27 @@ internal sealed class AiFlightAssembler
         {
             _aiSkills ??= AiSkills.Load(_aircraft.Zrdr);
             _maneuvers ??= Maneuvers.Load(_aircraft.Zrdr);
-            int rating = spawn.AttackRating ?? _policy.AiAttackSkill ?? 5;
-            int sixthSense = SkillFor(defSkills.SixthSense, rating, roster.SixthSense);
+            int sixthSense = SkillFor(v => v.SixthSense);
+            int dareDevil = SkillFor(v => v.DareDevil);
             pilot.Machine = new AiModeMachine(Rng.NewSystemRandom(stream))
             {
                 ActivationRange = _aiSkills.MinAiActiveDist,
-                SteadyHandExponent = AiModeMachine.ExponentFor(_aiSkills.At("steady_hand_chance",
-                    SkillFor(defSkills.SteadyHand, rating, roster.SteadyHand))),
+                SteadyHandExponent = AiModeMachine.ExponentFor(_aiSkills.At("steady_hand_chance", SkillFor(v => v.SteadyHand))),
                 SixthSenseChance = _aiSkills.At("sixth_sense_chance", sixthSense),
                 SixthSenseFactor = _aiSkills.At("sixth_sense_factor", sixthSense),
-                StunRecoveryIntervalS = _aiSkills.At("stun_recovery_interval",
-                    SkillFor(defSkills.StunRecovery, rating, roster.StunRecovery)),
-                NaturalTouch = SkillFor(defSkills.NaturalTouch, rating, roster.NaturalTouch),
+                StunRecoveryIntervalS = _aiSkills.At("stun_recovery_interval", SkillFor(v => v.StunRecovery)),
+                NaturalTouch = SkillFor(v => v.NaturalTouch),
                 // The proximity pick's roll, on the original's own class gate: only a jet rolls
                 // (FUN_0041d9f0, 0x0041da07 reads +0x67c). A wingman escort therefore keeps its
                 // station under fire.
                 DaredevilChance = defStats.VehicleMode is null
                     || defStats.VehicleMode.Equals(VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
-                    ? _aiSkills.At("daredevil_chance",
-                        SkillFor(defSkills.DareDevil, rating, roster.DareDevil))
+                    ? _aiSkills.At("daredevil_chance", dareDevil)
                     : 0f,
                 Library = _maneuvers,
                 AssistEnabled = !_policy.NoAssist,
                 Baits = spawn.Bait ?? !spawn.Ace,
-                HeadOnBreakTimeS = AiPilot.HeadOnBreakTimeFor(SkillFor(defSkills.DareDevil, rating, roster.DareDevil)),
+                HeadOnBreakTimeS = AiPilot.HeadOnBreakTimeFor(dareDevil),
             };
             if (_policy.NoAssist && !_noAssistLogged)
             {

@@ -372,7 +372,7 @@ layouts), `NetWorldEvent` (the world event's codes), `NetPositionalStart` (the p
 which carries its type word and its `INetTransport.cs` reliability class as static abstracts, so
 a sender reads the class off the type without constructing anything. `NetMessage` holds what they
 share: the four-byte header, the no-seat and no-spawn-entry markers, the aircraft-state width
-budget, `ReliabilityOf`, `IsOriginalId`, and `TryReadHeader`, the one call a receiver makes
+budget, `PackLanding` (a judged round's landing distance in a fire message's one byte), `ReliabilityOf`, `IsOriginalId`, and `TryReadHeader`, the one call a receiver makes
 before it knows which deserialiser to run. Read `NetMessageWriter.cs` next.
 
 ## src/Net/NetWorldMessages.cs

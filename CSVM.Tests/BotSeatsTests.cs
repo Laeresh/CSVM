@@ -52,6 +52,21 @@ public sealed class BotSeatsTests
     }
 
     [Fact]
+    public void ABotsRatingsFollowFromItsSeatAndItsTierAlone()
+    {
+        // Every machine asks for itself and must read what the host's pilot flies, so a second read is the first again.
+        var seats = Enumerable.Range(1, NetSeats.MaxPlayers - 1).ToList();
+        var personalities = seats.Select(s => BotSeats.RatingsOf(s, NetBotSkill.Veteran)).ToList();
+        Assert.Equal(personalities, seats.Select(s => BotSeats.RatingsOf(s, NetBotSkill.Veteran)));
+        Assert.Equal(personalities.Select(p => BotSeats.Ratings(p, NetBotSkill.Ace)), seats.Select(s => BotSeats.RatingsOf(s, NetBotSkill.Ace)));
+
+        // Fifteen bots on one seed fly all five personalities, not one.
+        Assert.Equal(
+            Enumerable.Range(0, 5).Select(r => string.Join(",", Slots(BotSeats.Personality((uint)r)))).Order(StringComparer.Ordinal),
+            personalities.Select(p => string.Join(",", Slots(p))).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ATierIsDifficultysOwnNumberAndTakesNoTeamGate()
     {
         Assert.Equal(Difficulty.Normal, (int)NetBotSkill.Novice);

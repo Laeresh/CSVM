@@ -83,7 +83,7 @@ sites arrive through `objectives` under their record's flag, `objective` on the 
 Non-Aircraft, a site marked `AlsoObjective` on both, and a roster block's own flag marks its aeroplane's candidate. Sub-parts arrive through `subParts` only
 while `selectedWeapon` carries `LOCK_ON`; a gun emplacement is on no cycle. The gamez ancestor chain `CollectOwners`
 hands the `rating_biases` match, and a pool's own anchor name `NameOf` returns, are cached per destructible instance:
-each name read allocates a finalizable `StringName`. A human aircraft carrying the race flag is on no cycle; `AircraftDisplayName` is the marker's name line. A stunt zone with no label pair, a course's sequence entry, gets a blank line 1 and its `Gate n` name. `TryTargetGeometry`, `TryRenderPosition` and `TargetLabel` read any target source's sim geometry, drawn position and log name for the AI's weapons, its acquisition and the HUD markers. Read `TargetSelection.cs`; decode: [../org/targeting.md](../org/targeting.md).
+each name read allocates a finalizable `StringName`. A human aircraft carrying the race flag is on no cycle; `AircraftDisplayName` is the marker's name line. A stunt zone with no label pair, a course's sequence entry, gets a blank line 1 and its `Gate n` name. `TryTargetGeometry`, `TryRenderPosition` and `TargetLabel` read any target source's sim geometry, drawn position and log name for the AI's weapons, its acquisition and the HUD markers. `BodyOf` names the node a judged hit lands on. Read `TargetSelection.cs`; decode: [../org/targeting.md](../org/targeting.md).
 
 ## src/Flight/Weapons/TargetSelection.cs
 One pilot's target selection: the sticky choice, the eleven actions and the lifecycle. One instance
@@ -119,7 +119,7 @@ One `ai.zrd` turret gunner, both families: carried (`BuildCarried` off the vehic
 `TurretMount`s, ticked by `FlightController.SimStep`) and world emplacement (`BuildEmplacements` per
 matched `NODES` node, ticked by `Session/TurretEmplacementRuntime`; a zeppelin class's site names its own weapon and barrels, `WeaponMeta` and `BarrelsMeta`). Per tick it takes the cheapest
 hostile by `Cost` over the vehicle list, the world emplacements, the mission structures and the
-`TARGETABLE` rounds, solves the lead (`AimAssist.TryIntercept`), slews the PARTS nodes inside the
+`TARGETABLE` rounds, leads it with a `CANNON` weapon or aims straight at it with any other (`AimAt`), slews the PARTS nodes inside the
 arcs and runs the fire gates, renewing its `GunVoice` per round. As a target it stands at `Centre`. A carried
 gunner reports its rounds to its host rig, the network path; an acquired human goes once per episode to `ProjectilePool`.
 Decode: [../org/targeting.md](../org/targeting.md), [../formats/turrets.md](../formats/turrets.md).
@@ -436,10 +436,10 @@ also picks between the original's compass and horizon and CSVM's (`Mech3/Cockpit
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which
 `IMPACT` slot it came from, the sound, the stand-in burst, whether the effects runtime is owed the
-name (`EffectOwed`, so a struck aircraft, which stands nothing in, still plays its `default` row)
+name (`EffectOwed`, so a struck aircraft or a judged landing, which stands nothing in, still plays its `default` row)
 and the damage/blast-radius pair. `Resolve` is the whole decision, with no Godot type, scene or sound
 archive behind it; `ImpactSuppression` is the mask a weapon's impact hook returns.
-`ProjectilePool.Impact` reads the struck surface id and the `struckAircraft` fact and calls it,
+`ProjectilePool.Impact` reads the struck surface id and the `rowAlone` fact and calls it,
 `Apply` performs the answer. The stand-in ladder and `default`-row backfill are decoded at members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
 
@@ -484,12 +484,12 @@ offers it, and read by `ProjectilePool.Impact`. Decode: [../org/craters.md](../o
 ## src/Flight/Weapons/Projectile.cs
 `ProjectilePool`, the shared-world weapon-fire subsystem: a fixed pool of rounds integrated off the
 weapon data (launch and inherited velocity with its decay, acceleration, gravity, the steering step,
-the two fuses and the three end conditions), the swept hit ray over world and aircraft, and the
+the two fuses and the three end conditions), the swept hit ray over world and aircraft (none for a `JudgedRound`, which lands by the path flown), and the
 impact that follows, the struck material's `IMPACT` row for a ray hit and the `default` row for a
-self-ended round ([../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Which row a burst reads").
+self-ended round or a judged landing ([../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Which row a burst reads").
 Visuals: tracers and tip discs, the flash triad (none from the firing pilot's Cockpit view), the
 muzzle light (via `BindPointLights`, original mode puts both branches into the `WorldLights` point term, and Enhanced
-the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself; none under `Utils/ReduceFlashingSetting`), the `IMPACT` effect, sound ([../formats/sounds.md](../formats/sounds.md#a-weapons-own-sounds)), stand-in burst (none on an aircraft) and water splash. Damage and presentation
+the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself; none under `Utils/ReduceFlashingSetting`), the `IMPACT` effect, sound ([../formats/sounds.md](../formats/sounds.md#a-weapons-own-sounds)), stand-in burst (none on an aircraft or for a judged landing) and water splash. Damage and presentation
 leave through the sinks (`DamageSink` behind `WorldDamageGate`, `EffectSink`, `WashSink`, `BeeperTags`, and
 `TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst gathers
 bodies and aircraft nearest-first, cover-tested, never the firing plane. Remake-own rules: the velocity decay
@@ -531,7 +531,7 @@ target node out, with `AiPilot.Patrol` and `ZeppelinMotion` its two consumers. G
 nose it is the decoded walk, seating on the nearest node and flying the far end of the edge whose leg
 best lines up with that nose, then repeating that pick at every arrival with the edge just flown
 excluded, which is what makes a group sharing one net fly in formation. Arrival is measured along the
-leg rather than as a capture sphere. It holds the live stop points (`KeepsStation` while the node left halts) and dead-end hold (`ObservesStopPoints`).
+leg rather than as a capture sphere. It holds the live stop points, which halt a caller with `ObservesStopPoints` (`KeepsStation` while the node left halts).
 `Seat` seats a spawn at once, `Reseat` drops the seat for a zone exit, and `Carry` is an activation's trailer move.
 Decode: [../org/aiPilot.md](../org/aiPilot.md). Read `AiPilot.cs` next.
 
@@ -665,10 +665,10 @@ altitude veto reads. Pure and engine-free, deterministic on a fixed dt (`Maneuve
 ## src/Flight/Ai/AiGunner.cs
 The AI's forward-gun gunnery: per sim tick `AiWeaponsDrive` hands it the fire geometry (`Solve`), it
 answers with the trigger (`WantsFire`) and the intercept, and each round leaves along `ShotDirection(muzzlePos)`, the
-line from that barrel to the intercept point so wing guns converge, perturbed inside the dead-eye cone by one seeded
-draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
+lead from that barrel in the shooter's own frame, clamped into the traverse, so wing guns converge, perturbed inside
+the dead-eye cone by one seeded draw per shot. Gates in the engine's order: the quick-draw cone off the target's nose-tail axis, the separation inside
 the slot's authored engagement window, then the airframe's traverse clamp on the lead with the residual the clamp
-leaves gated in turn, so the employable cone is the traverse limit plus that gate. It also carries the standing target:
+leaves gated in turn, so the employable cone is the traverse limit plus that gate. Against a computer pilot, a turret or a structure `JudgeOnSphere` has `ShotDirection` decide each round as it leaves, on the target's `SphereRadiusSquared` or the ground targets' fixed `GroundSphereRadiusSquared`, against that same lead, and hand out the `JudgedRound` the pool plays. It also carries the standing target:
 `TakeTarget` stamps the engine's 20 s `TargetHoldSeconds` and keeps the rank the host re-scores while the hold stands, `OrderTarget` writes a bot objective's target with no rank so the hold keeps it, and `IsPrimaryTarget` says whether a target is the roster's assigned `PrimaryTargetName`. `PlayersPreferred` is the pilot's own switch for the ranking's player weight: on for every campaign, Instant Action and `--ai=` pilot, off for a bot seat's, since a Dogfight ranks every pilot alike. `Disengaged`, set by the pilot each step while a rearm run stands, holds acquisition off.
 Engine-free; the live half is the `ai-gunnery` suite. Decode: [../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md).
 
@@ -696,7 +696,8 @@ numbers so a host logs a gate change. `Reset` clears both lockouts for a respawn
 One AI aircraft's weapons tick, run on the sim step before the fire step reads the triggers. The
 gunner keeps or re-acquires its standing target through `GunnerAcquisition` and solves the selected
 gun group's lead off the sim pose; the rocketeer then walks the pylons against that same target and
-names the pylon `FireControl` selects. Only Pursue shoots, for both classes. It owns the pylon walk's
+names the pylon `FireControl` selects. Only Pursue shoots, for both classes. Before a burst at a computer pilot, a turret
+or a structure is judged, it asks the host for a clear line and keeps that verdict three seconds. It owns the pylon walk's
 list and the per-shooter breadcrumbs and holds no node: `FlightController` hands it one
 `AiWeaponsShooter` per tick. Read `AiGunner.cs` and `AiRocketeer.cs` next.
 
@@ -810,7 +811,7 @@ the def's `turrets` block as `TurretMount`s, engines.json stock engine power, an
 globals, which are the flight constants plus the tuning the cue, aim-assist, head-look and damage
 paths read. It also carries the `crash` block's restitution ceiling, the engine sound defs and their
 curves, `destroyable_parts` as `DestroyablePart` records with the def-level injure anims, and the
-`collision` probe list, and `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`. `RemoteEngineZones` is the airframe's `r*` remote-player def's engine zones.
+`collision` probe list, and `AiPilotSkills`, the def's nine pilot ratings with the `pilots.zrd` record it names behind them, `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`. `RemoteEngineZones` is the airframe's `r*` remote-player def's engine zones.
 
 ## src/Flight/Airframe/PlaneRoster.cs
 Static display-name lookups: `PlaneDisplayName(stats)` and `Humanize(s)`. A plane's display name is
@@ -1958,13 +1959,13 @@ caller that turns these numbers into one contact's outcome. Decode:
 
 ## src/Flight/Airframe/AircraftBody.cs
 The flying aircraft's physics body: one `AnimatableBody3D` under `FlightController` carrying one
-collision shape per `PlaneCollider` part, reusing the same convex hulls and local transforms the
-terrain sweep casts. It rides the controller's transform, maps a query's struck shape back to a
-part name, caches the one-entry exclusion list the owner's own queries pass, and drops to no layer
-while the plane is out of play. It is also the fuse and blast geometry oracle, answering nearest
-hull, a swept segment's closest approach and a bound radius from the same hull set with no physics
-query, and scaling a projectile hit's damage by the blast falloff share. A round's strike is offered to
-the rig's `HitRouter` as one `AircraftHit` before the local damage runs, so a session can send it instead.
+collision shape per `PlaneCollider` part, with the convex hulls and local transforms the terrain sweep
+casts. It rides the controller's transform (static on a fixed-step clock, whose space never steps),
+maps a query's struck shape back to a part name, caches the one-entry exclusion list the owner's own
+queries pass, and drops to no layer while the plane is out of play. It is also the fuse and blast
+geometry oracle, answering nearest hull, a swept segment's closest approach and a bound radius from that
+hull set with no physics query, and scaling a hit's damage by the blast falloff share. A round's strike is
+offered to the rig's `HitRouter` as one `AircraftHit` before the local damage runs, so a session can send it.
 
 ## src/Flight/Airframe/IWorldQuery.cs
 The one seam onto the live physics world: a shape swept along a motion for the earliest stop
@@ -2074,7 +2075,8 @@ The only adapter over Godot's `DirectSpaceState`, implementing `IWorldQuery`. It
 wrapped node's world at each call rather than caching it, since the node may be bound before it
 joins the tree, and `Sweep` holds the airframe's whole per-part cast and rest-info dance,
 including the small nudge past the first overlap that a rest query coming back empty exactly at
-the unsafe fraction requires.
+the unsafe fraction requires. `FlushQueuedShapes` puts the shapes switched on since the server's last
+tick in front of the queries, for a fixed-step session, which may not wait for that tick.
 
 ## src/Flight/Camera/OrbitCamera.cs
 The static inspection view's orbit-camera controller (drag to orbit, wheel to zoom, AABB framing):

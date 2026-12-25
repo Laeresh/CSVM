@@ -359,7 +359,7 @@ public static class GameZZbd
                 CanModify = (flags & 0x10000) != 0,
                 ZoneId = (sbyte)r.Data[at + 48],
                 MissionTargetWord = r.U32(at + 40),
-                BoxHalfHeight = (r.F32(box + 16) - r.F32(box + 4)) * 0.5f,
+                BoxHalf = new Vector3(r.F32(box + 12) - r.F32(box), r.F32(box + 16) - r.F32(box + 4), r.F32(box + 20) - r.F32(box + 8)) * 0.5f,
             };
             if (slot >= 0)
             {

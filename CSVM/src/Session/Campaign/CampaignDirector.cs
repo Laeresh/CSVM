@@ -624,7 +624,7 @@ public sealed class CampaignDirector
             inputs.AttachMarkers?.Invoke(spawn.Name, rig);
 
             CampaignRosterPlan.ApplyPlan(pilot, spawn, minActive);
-            inputs.RegisterVoice(rig, spawn.AccentId, spawn.Skills.Talker, spawn.Skills.Constitution);
+            inputs.RegisterVoice(rig, spawn.AccentId);
 
             bool placed = false;
             if (spawn.TaxiPath is { } taxi && _paths != null)
@@ -1801,7 +1801,7 @@ public sealed class CampaignDirector
         /// chapter's additions to a vehicle unreachable exactly as they were before.</summary>
         public Action<string, Node3D>? AttachMarkers;
 
-        public Action<FlightController?, int?, int?, int?> RegisterVoice = (_, _, _, _) => { };
+        public Action<FlightController?, int?> RegisterVoice = (_, _) => { };
         public Random Rng = new();
     }
 

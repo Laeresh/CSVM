@@ -73,8 +73,8 @@ public class ScenarioMissionTests
         Assert.Equal((6000f, 2000f), (spec.PlayerStart.X, spec.PlayerStart.Z));
         Assert.Equal(MissionGenerator.HeadingTo(spec.PlayerStart, spec.Centre), spec.PlayerHeadingDeg, 3);
 
-        // Wave 1 first, then waves 2 and 3 as the reserve's stages 0 and 1. The stats-only flight carries its ratings, valued an Ace (B13).
-        Assert.Equal(new[] { (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Reserve, SkillTier.Ace, 0), (EnemyWave.Reserve, SkillTier.Ace, 1) },
+        // Wave 1 first, then waves 2 and 3 as the reserve's stages 0 and 1. The stats-only flight carries its ratings, valued a Regular.
+        Assert.Equal(new[] { (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Initial, SkillTier.Veteran, 0), (EnemyWave.Reserve, SkillTier.Ace, 0), (EnemyWave.Reserve, SkillTier.Regular, 1) },
             spec.Enemies.Select(e => (e.Wave, e.Skill, e.Stage)));
         Assert.Equal(new AiSkillVector?[] { null, null, null, new AiSkillVector { DeadEye = 9 } }, spec.Enemies.Select(e => e.Stats));
         Assert.Equal(new[] { "Medusa", "Medusa", "Medusa", null }, spec.Enemies.Select(e => e.Livery));
@@ -271,13 +271,22 @@ public class ScenarioMissionTests
     [Fact]
     public void AStatsFlight_IsValuedAtTheTierItsMeanRatingFliesNearest()
     {
-        // The tiers fly 1, 3, 7 and 9 once their difficulty shifts them; a tie takes the higher tier, and no rating set is 5.
-        Assert.Equal(SkillTier.Rookie, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 1, QuickDraw = 0 }));
-        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 2 }));
-        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 4, QuickDraw = 4 }));
-        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(default));
-        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 6, QuickDraw = 7 }));
-        Assert.Equal(SkillTier.Ace, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 9, QuickDraw = 8 }));
+        // The tiers fly 1, 3, 7 and 9 once their difficulty shifts them; a tie takes the higher tier.
+        static AiSkillVector All(int r) => new()
+        {
+            DareDevil = r, NaturalTouch = r, SixthSense = r, DeadEye = r, QuickDraw = r, SteadyHand = r, StunRecovery = r, Talker = r, Constitution = r,
+        };
+        Assert.Equal(
+            new[] { SkillTier.Rookie, SkillTier.Rookie, SkillTier.Regular, SkillTier.Regular, SkillTier.Regular, SkillTier.Veteran, SkillTier.Veteran, SkillTier.Veteran, SkillTier.Ace, SkillTier.Ace },
+            Enumerable.Range(0, 10).Select(r => ScenarioMission.TierOf(All(r))));
+
+        // A rating left out counts at the airframe's own 4, a quick draw's at 2. Those two leave the mean just under 4, and a 9 tips it only on the quick draw.
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(default));
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 9 }));
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 0 }));
+        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(new AiSkillVector { QuickDraw = 9 }));
+        Assert.Equal(SkillTier.Regular, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 9, StunRecovery = 5 }));
+        Assert.Equal(SkillTier.Veteran, ScenarioMission.TierOf(new AiSkillVector { DeadEye = 9, StunRecovery = 6 }));
     }
 
     [Fact]
@@ -298,7 +307,7 @@ public class ScenarioMissionTests
         int fury = InstantAction.Airframes.ToList().FindIndex(a => a.Name == "Fury");
         Assert.Equal(("Red Baron", fury, "Black Swan"), (spec.Ace!.Name, spec.Ace.Airframe, spec.Ace.Militia));
         var ace = Assert.Single(spec.Enemies, e => e.Ace);
-        Assert.Equal((fury, EnemyWave.Reserve, SkillTier.Ace, "Black Swan"), (ace.Airframe, ace.Wave, ace.Skill, ace.Livery));
+        Assert.Equal((fury, EnemyWave.Reserve, SkillTier.Regular, "Black Swan"), (ace.Airframe, ace.Wave, ace.Skill, ace.Livery));
         Assert.Equal(new AiSkillVector { DeadEye = 9 }, ace.Stats);
         Assert.Equal(4, spec.Enemies.Count);
         Assert.Contains(spec.Objectives, o => o.Kind == ObjectiveKind.DestroyAce);

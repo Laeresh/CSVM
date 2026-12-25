@@ -261,6 +261,10 @@ covers it.
 - **DET-17**, **A lossy-loopback suite waits on every condition its checks read, since one seeded
   loss draw serves every send on the mesh and one more message anywhere reshuffles which words
   land together.**
+- **DET-18**, **Nothing a fixed-step session reads may wait for a physics tick, which the wall clock
+  paces: a body that moves is static, and a changed shape is flushed.** While the space stepped, two
+  runs of one AI fight on one seed parted on an aircraft body's late pose, and then on which of two
+  coplanar ground colliders a ray met first.
 
 ## PERF, performance
 
@@ -603,8 +607,8 @@ covers it.
 - **INSTR-13**, **An in-engine suite runs inside ONE frame, so the physics space never sees a body
   moved, shown or enabled after it was built (a re-enabled shape only queues its rebuild): call
   `TestContext.SyncPhysics()` (`ForceUpdateTransform()` for one node) between the change and the
-  cast.** An `AnimatableBody3D` is worse: the server reads a transform write as a kinematic target
-  and no repair commits it.
+  cast.** A kinematic `AnimatableBody3D` is worse: the server reads a transform write as a move
+  target and no repair commits it, so an aircraft's body is static on a fixed-step clock.
 - **INSTR-14**, **Every automated session check runs on a PARENT-DRIVEN clock, so verify the shared
   step owner rather than either clock adapter alone.** A wave sequencer lived only in that path and
   waves 2 to 4 never arrived at the controls while every scripted check stayed green.
@@ -873,7 +877,9 @@ flows, and fidelity claims requiring the original. Automated checks must state t
 
 Scripted probes are pinned by `--det`; `--no-det` restores live input, clocks, spawn, and
 randomness. Expect variation in flight framing, weather, water, particles, random animation,
-damage effects, and liveries. Measure a fresh same-build floor for the exact scenario.
+damage effects, and liveries. Measure a fresh same-build floor for the exact scenario. An AI
+fight is not on that list: a pinned one repeats step for step on one seed, so one run a seed
+measures it, and a sample takes several seeds.
 A stereo run is pinned only through `--xr-sim`, whose head pose comes from the flag; a headset's
 head pose is live input, so a capture from a real session is a sample, never a baseline.
 

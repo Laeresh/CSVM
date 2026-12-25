@@ -229,21 +229,21 @@ internal static class ZeppelinSuites
         }
     }
 
-    // CM08 (C1B/M03, "the Pandora"): Klondike1 is an open 13-node chain carrying two armed
-    // stops, ids 7 (node 5) and 8 (node 7, the CARGO POINT over the freighter). Its far end,
-    // node 0, authors no stop point at all, unlike C1/M04's PirateZep1 above, whose far end is
-    // armed under an unaddressable id, so one walk of this route proves all three rules: an
-    // armed stop settles the hull ON its node, the cargo sequence starts from that stop, and a
-    // bare end still parks the airship instead of shuttling its 150-to-400 m altitude swing.
+    // CM08 (C1B/M03, "the Pandora"): Klondike1 is an open 13-node chain with two armed stops.
+    // They are id 7 (node 5) and id 8 (node 7, the CARGO POINT over the freighter). Its far end,
+    // node 0, authors no stop point, where C1/M04's PirateZep1 above is armed under id 0.
+    // So one walk proves three rules. An armed stop settles the hull ON its node, and the cargo
+    // sequence starts from that stop. A bare end turns the airship about, back down its descent
+    // from 400 m to the cargo point's 93 m.
     [Suite("zeppelin-pandora-dead-end",
         "CM08's piratezep on its own Klondike1 chain: the file's stop 7 (node 5) settles the " +
         "hull ON the node rather than a hold distance short of it, releasing it (what " +
         "OBJECTIVE11 does) carries the Pandora to the cargo point over the freighter (stop 8, " +
         "node 7), where the mission's own zepgetcargo (the freighter's hold doors, the " +
         "Pandora's cargo doors, the crane on its chain) starts; releasing that too runs the " +
-        "chain to node 0, an open end with NO stop point authored at all, where the structural " +
-        "dead-end hold parks it for good; the dock glide leaves the hull level at both stops, " +
-        "and the pitch never rings up on the way")]
+        "chain to node 0, an open end with NO stop point authored at all, where the hull turns " +
+        "about under full power and flies the same edges back past the cargo point; the dock " +
+        "glide leaves the hull level at both stops, and the pitch never rings up out or back")]
     internal static void ZeppelinPandoraDeadEndSuite(TestContext ctx)
     {
         ZrdrSet chapterZrdr = ctx.ChapterZrdr("C1B");
@@ -329,22 +329,27 @@ internal static class ZeppelinSuites
             ctx.Check(Mathf.Abs(Mathf.RadToDeg(motion.PitchRad)) < 0.5f,
                 $"…and level over it, so the chain hangs off a level hull: pitch={Mathf.RadToDeg(motion.PitchRad):0.00}°");
 
-            // OBJECTIVE21/22/23's ["Klondike1", 8, 0]: the rest of the chain to the bare end.
+            // OBJECTIVE21/22/23's ["Klondike1", 8, 0]: the rest of the chain to the bare end and back.
             ctx.Same(1, runtime.SetStopPoint(def.Net, 8, false), $"stop 8 (node {cargoNode}) releases");
-            steps = FlyUntilHold(runtime, motion, farEnd, ref worstPitch, 60 * 900);
+            var outAndBack = new[] { cargoNode, 8, 9, 10, 11, 12, 2, 1, farEnd, 1, 2, 12, 11, 10, 9, 8, cargoNode };
+            var departed = new List<int>();
+            float slowest = float.MaxValue;
+            for (steps = 0; departed.Count < outAndBack.Length && steps < 60 * 900; steps++)
+            {
+                runtime.SimStep(dt);
+                worstPitch = Mathf.Max(worstPitch, Mathf.Abs(motion.PitchRad));
+                if (departed.Count == 0 || departed[^1] != motion.Follower.LegStartIndex)
+                    departed.Add(motion.Follower.LegStartIndex);
+                if (motion.Follower.LegStartIndex == farEnd)
+                    slowest = Mathf.Min(slowest, motion.Speed);
+            }
+
+            ctx.Check(departed.SequenceEqual(outAndBack),
+                $"the bare far end (node {farEnd}) turns it about, back past the cargo point in {steps / 60f:0} s nodes departed={string.Join(" ", departed)}");
+            ctx.Check(Mathf.IsEqualApprox(slowest, def.MaxSpeed),
+                $"…under full power all the way round, slowest {slowest:0.##} m/s of {def.MaxSpeed:0.##}");
             ctx.Check(worstPitch <= steepest + Mathf.DegToRad(4f),
                 $"pitch stayed inside the steepest leg's {Mathf.RadToDeg(steepest):0.#}° and the departure lag, worst {Mathf.RadToDeg(worstPitch):0.#}°, nowhere near a ring-up");
-            ctx.Check(motion.Follower.Holding && motion.Follower.CurrentIndex == farEnd,
-                $"the bare far end (node {farEnd}) holds it in {steps / 60f:0} s idx={motion.Follower.CurrentIndex} holding={motion.Follower.Holding}");
-            ctx.Check(motion.Follower.Advances == net.Nodes.Count - 2,
-                $"…having walked every edge from the near end, node 3, which it was seated leaving advances={motion.Follower.Advances}");
-
-            // Held for good: no shuttle back toward node 4, ever.
-            for (int i = 0; i < 60 * 20; i++)
-                runtime.SimStep(dt);
-            ctx.Same(farEnd, motion.Follower.CurrentIndex,
-                $"…and stays there, no shuttle back along the altitude swing it just flew");
-            ctx.Check(motion.Speed == 0f, $"…with the throttle cut speed={motion.Speed:0.##}");
         }
         finally
         {
@@ -1756,7 +1761,7 @@ internal static class ZeppelinSuites
                 if (i % 30 == 0)
                     session.Rigs[0].Controller!.PlaceHeld(hull.GlobalPosition + new Vector3(2000f, 2000f, 0f), hull.GlobalPosition);
                 session._Process(Utils.GameClock.FixedDt);
-                duel._PhysicsProcess(Utils.GameClock.FixedDt);
+                duel._Process(Utils.GameClock.FixedDt);
             }
             ctx.Check(AtEngine() && guns.All(t => t.HullArmor != null && t.TargetSource is not DestructibleRegistry.Instance { Gasbag: true }),
                 $"an armored hull's .30 turret fires at the other hull's engine ({guns.Count(t => t.TargetSource is DestructibleRegistry.Instance { HullEngine: true })} of {guns.Count} on one)");

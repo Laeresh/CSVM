@@ -75,18 +75,14 @@ livery. Key census over all 8 chapters (only `player_plane`/`num_wingmen`, absen
 [paint.md](paint.md) documents for `vehicle.json`, so they feed `PaintScheme`/`PlanePainter`
 directly with no translation.
 
-**`ace_stats`, 9 values, inferred mapping.** Every chapter stores `[9,9,9,9,9,9,9,9,9]`, so
-the data cannot discriminate the order. The structural evidence is strong: `vehicle.json`
-carries exactly nine pilot-skill keys and all 26 defs that have them emit them in one identical
-order, `dare_devil, natural_touch, sixth_sense, dead_eye, quick_draw, steady_hand,
-stun_recovery, talker, constitution` — with `accentID` broken out separately, exactly as
-`ia.json` breaks out `ace_accentID` after `ace_stats`. The original design describes the same
-nine as its NPC pilot-skill modifiers, with higher = better; `9` is a maxed-out ace.
-**Read as inferred, not decoded**, a chapter with a non-uniform `ace_stats` would settle it,
-and this install has none. Non-uniform sets do exist inside `crimson.exe` (the record's own
-`ace_stats` default and the five-row table Instant Action rolls wave pilots from, both on
-[instant-action.md](instant-action.md)), but they are as unlabelled as the data is, so they
-corroborate the count and the scale and leave the order where it was.
+**`ace_stats`, 9 values, in the order of [the skill vector](ai-rosters.md#the-skill-vector)**:
+`dare_devil, natural_touch, sixth_sense, dead_eye, quick_draw, steady_hand, stun_recovery, talker,
+constitution`. Every chapter stores `[9,9,9,9,9,9,9,9,9]`, so the data cannot show the order. The
+executable does. The parser stores the nine in list order from setup record `+0x68` on
+(`0x0045952b`), `FUN_0045a390` copies them in that order to the nine rating fields of the ace's
+roster block (from `0x0045ab30`), and the spawn pairs each field with one rating of the def
+(from `0x0047cdee`), which the def loader reads by name (from `0x0047b21c`). Higher is better, and
+`9` is a maxed-out ace.
 
 **What the whole `ia.json` is turned into** is the "setup path" section of
 [instant-action.md](instant-action.md): the setup record, the mission-type ids, the synthetic roster

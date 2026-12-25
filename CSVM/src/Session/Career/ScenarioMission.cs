@@ -4,7 +4,6 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -16,6 +15,11 @@ namespace CSVM.Session.Career;
 /// </summary>
 public static class ScenarioMission
 {
+    // What an airframe's own def flies where a flight leaves a rating open, the P_Wingman record (docs/formats/vehicle.md "The def's pilot").
+    // The career builds a sortie without the extracted data, so the value stands here and a test holds it to the shipped defs.
+    internal const int OwnRating = 4;
+    internal const int OwnQuickDraw = 2;
+
     /// <summary><paramref name="spec"/>, generated for <paramref name="scenario"/>'s job, flying the scenario. Placed here, its <see cref="Placed"/>
     /// markers move the start and the area, and <see cref="Arrive"/> then lays its waves on their legs and entries. Its enemy flights, if any, replace the
     /// generated enemies but an ace's, that too when a flight marked ace leads with its own (<see cref="MissionSpec.Ace"/>). Wave 1 rings the centre (or
@@ -129,10 +133,13 @@ public static class ScenarioMission
     }
 
     /// <summary>The tier a flight rated by <paramref name="stats"/> is valued at. It is the tier whose flown rating is nearest the mean of the
-    /// ratings set, the higher on a tie. A tier flies <see cref="Opposition.RatingOf"/> shifted by its <see cref="Opposition.DifficultyOf"/>: 1, 3, 7, 9.</summary>
+    /// nine the flight flies, the higher on a tie. An unset one flies the airframe's own. A tier flies <see cref="Opposition.RatingOf"/> shifted
+    /// by its <see cref="Opposition.DifficultyOf"/>: 1, 3, 7, 9.</summary>
     public static SkillTier TierOf(AiSkillVector stats)
     {
-        int mean = InstantActionRuntime.RepresentativeRating(stats);
+        int mean = (int)Math.Round(((stats.DareDevil ?? OwnRating) + (stats.NaturalTouch ?? OwnRating) + (stats.SixthSense ?? OwnRating)
+            + (stats.DeadEye ?? OwnRating) + (stats.QuickDraw ?? OwnQuickDraw) + (stats.SteadyHand ?? OwnRating)
+            + (stats.StunRecovery ?? OwnRating) + (stats.Talker ?? OwnRating) + (stats.Constitution ?? OwnRating)) / 9.0);
         return Enum.GetValues<SkillTier>().OrderBy(t => Math.Abs(Difficulty.ShiftRating(Opposition.RatingOf(t), Opposition.DifficultyOf(t)) - mean))
             .ThenByDescending(t => t).First();
     }

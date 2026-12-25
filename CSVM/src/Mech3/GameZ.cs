@@ -494,7 +494,7 @@ public sealed class GameZ
             IntersectSurface = node.IntersectSurface,
             Active = node.Active,
             ZoneId = node.ZoneId,
-            BoxHalfHeight = node.BoxHalfHeight,
+            BoxHalf = node.BoxHalf,
             Local = node.Local,
             LodRangeMin = node.LodRangeMin,
             Index = Nodes.Count,
@@ -572,7 +572,7 @@ public sealed class GameZ
             // "Node", "Model" or "Child" names the stored box the original measures the node by.
             if (header.TryGetProperty("active_bbox", out var ab) && ab.ValueKind == JsonValueKind.String
                 && header.TryGetProperty(ab.GetString()!.ToLowerInvariant() + "_bbox", out var box) && box.ValueKind == JsonValueKind.Object)
-                node.BoxHalfHeight = (box.GetProperty("b").GetProperty("y").GetSingle() - box.GetProperty("a").GetProperty("y").GetSingle()) * 0.5f;
+                node.BoxHalf = (ParseVec3(box.GetProperty("b")) - ParseVec3(box.GetProperty("a"))) * 0.5f;
             // The mission-target word. Serialized only where non-zero, so absent = no flags.
             if (header.TryGetProperty("field040", out var mt) && mt.ValueKind == JsonValueKind.Number)
                 node.MissionTargetWord = mt.GetUInt32();
@@ -866,10 +866,11 @@ public sealed class GameZNode
     /// per-state buckets (docs/formats/gamez.md, docs/formats/weather.md's deck census). Absent,
     /// it defaults to -1 = ungated.</summary>
     public int ZoneId = -1;
-    /// <summary>Half the height of the node's stored active bounding box, metres, in its own frame.
-    /// That box counts pieces nobody sees, so the drawn meshes do not give it. An aircraft on a path
-    /// rides this high over its points (docs/org/flightModel.md). An absent box reads 0.</summary>
-    public float BoxHalfHeight;
+    /// <summary>Half the node's stored active bounding box, metres, in its own frame. That box counts
+    /// pieces nobody sees, so the drawn meshes do not give it. An aircraft on a path rides its height over
+    /// the points (docs/org/flightModel.md). An airframe's whole box sizes the sphere a computer pilot's
+    /// rounds land on. An absent box reads zero.</summary>
+    public Vector3 BoxHalf;
     /// <summary>The node's mission-target word (<c>field040</c>, absent from the JSON when zero).
     /// Bit 31 marks the node as a mission structure, bit 22 marks a gasbag, and bits 0-21 hold
     /// eleven two-bit ownership slots, one per mission of the chapter, which is where the team

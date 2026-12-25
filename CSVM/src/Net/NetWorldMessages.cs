@@ -92,9 +92,9 @@ public readonly record struct AiStateMessage(
 
 /// <summary>
 /// One weapon discharge by a host-flown AI aircraft. Every guest spawns the round locally from
-/// it, as <see cref="FireMessage"/> does for a seat. Unreliable, because a lost burst is cosmetic:
-/// the host alone decides what an AI's round hits.</summary>
-public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Origin, Vector3 Direction)
+/// it, as <see cref="FireMessage"/> does for a seat, a judged round's landing distance included.
+/// Unreliable, because a lost burst is cosmetic: the host alone decides what an AI's round hits.</summary>
+public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Origin, Vector3 Direction, float? LandsAtM = null)
     : INetMessage<AiFireMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
@@ -116,10 +116,10 @@ public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Orig
 
         ushort ai = reader.ReadUInt16();
         byte weapon = reader.ReadByte();
-        _ = reader.ReadByte();
+        float? landsAt = NetMessage.UnpackLanding(reader.ReadByte());
         var origin = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var direction = new Vector3(reader.ReadUnit(), reader.ReadUnit(), reader.ReadUnit());
-        message = new AiFireMessage(ai, weapon, origin, direction);
+        message = new AiFireMessage(ai, weapon, origin, direction, landsAt);
         return reader.Valid;
     }
 
@@ -129,7 +129,7 @@ public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Orig
         var writer = new NetMessageWriter(into, Type);
         writer.WriteUInt16(Ai);
         writer.WriteByte(Weapon);
-        writer.WriteByte(0);
+        writer.WriteByte(NetMessage.PackLanding(LandsAtM));
         writer.WriteSingle(Origin.X);
         writer.WriteSingle(Origin.Y);
         writer.WriteSingle(Origin.Z);

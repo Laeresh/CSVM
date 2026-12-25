@@ -234,6 +234,21 @@ public sealed class TargetPool
         }
     }
 
+    /// <summary>The node a judged hit on <paramref name="target"/> lands on: an aircraft's hull, an
+    /// emplacement's site, a structure's damage node. Null for any other source and for one already
+    /// freed.</summary>
+    internal static Node? BodyOf(object? target)
+    {
+        Node? node = target switch
+        {
+            FlightController fc when GodotObject.IsInstanceValid(fc) => fc.Body,
+            TurretController gun => gun.Site,
+            DestructibleRegistry.Instance pool => pool.DamageNode,
+            _ => null,
+        };
+        return GodotObject.IsInstanceValid(node) ? node : null;
+    }
+
     /// <summary>Where a target source is DRAWN this frame, as opposed to where the gun solves to. An
     /// aircraft's node sits on its render pose, interpolated between sim steps as the chase camera
     /// follows. A marker projected from the physics pose stalls between ticks and jumps on each.
