@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Utils;
 using Xunit;
@@ -53,6 +56,22 @@ public class HeadlightTests
 
     [Fact]
     public void TheSwitchStartsOff() => Assert.False(new Headlight().On);
+
+    [Fact]
+    public void EverySeatOfAFullMatchCanLightTheVegetation() => Assert.Equal(CSVM.Net.NetSeats.MaxPlayers, Mech3.VegetationBeams.MaxBeams);
+
+    [Fact]
+    public void EveryVegetationShaderTakesTheBeam()
+    {
+        // The unshaded vegetation is what dims itself by the zone's vegetation light, and no spot light reaches it.
+        var vegetation = Directory.GetFiles(Path.Combine(TestData.RepoRoot, "CSVM", "src"), "*.cs", SearchOption.AllDirectories)
+            .Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
+            .Where(f => f.Text.Contains("* csky_vegetation_light", StringComparison.Ordinal) || f.Text.Contains("*= csky_vegetation_light", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(vegetation.Count >= 6, $"only {vegetation.Count} files dim themselves by csky_vegetation_light");
+        Assert.All(vegetation, f => Assert.True(f.Text.Contains("VegetationBeams.Lines(", StringComparison.Ordinal) && f.Text.Contains("VegetationBeams.Include", StringComparison.Ordinal),
+            $"{f.Name} draws vegetation the headlight leaves black"));
+    }
 
     // Counts the frames each level reads true; a split's tap and hold each last one frame.
     private static void Count((bool CycleKey, bool CyclePad, bool Switch) read, ref int cycles, ref int switches)

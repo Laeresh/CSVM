@@ -408,7 +408,7 @@ faithful path keep the authored fade.
 
 Enhanced also gives the vegetation the zone's light: the Rich cards, their near models, the canopy
 clumps and a listed card at Vegetation Quality Original. It draws unshaded, so the real sun never
-reaches it. It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
+reaches it, and of the lamps only a headlight does, through a table (`Mech3/VegetationBeams.cs`). It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
 light a level surface takes from the scene sun and ambient at the world light's mean incidence, times
 `VegetationLightGain` (3.6) and clamped to one per channel. A white day light clamps to one, so
 there is no step at the night key. Three day zones author their light in colour and keep one channel

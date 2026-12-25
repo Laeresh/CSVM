@@ -717,6 +717,7 @@ public partial class Launcher : Node3D
         // The animated world's LIGHT_STATE point lights. Defaults to an empty set, so a session
         // with no lit animations renders exactly as it did before they existed.
         WorldLights.RegisterGlobals();
+        VegetationBeams.RegisterGlobals();
         // Registered before the --dump-* branches below, which build materials of their own:
         // registering after them left every dump run emitting a missing-global error.
         ShaderTime.RegisterGlobal();

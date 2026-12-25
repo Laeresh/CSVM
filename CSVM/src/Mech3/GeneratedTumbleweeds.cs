@@ -23,35 +23,10 @@ public sealed partial class GeneratedTumbleweeds : Node3D
     // Metres inside the square's edge over which a tumbleweed shrinks to nothing.
     private const float EdgeFade = 30f;
 
-    // The vegetation models' sun and fog on a model turned and scaled by its instance. Blended, so the twig fringe and its
-    // averaged mips read as a soft, see-through edge. The prepass keeps the solid twigs' depth, as Clutter's blended cards do.
-    private const string ShaderCode = """
-            shader_type spatial;
-            render_mode unshaded, cull_disabled, shadows_disabled, blend_mix, depth_prepass_alpha;
-
-            uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-            uniform vec3 grade = vec3(1.0);
-            varying vec3 v_normal;
-
-            #include "res://shaders/csky_atmosphere.gdshaderinc"
-            const float csky_fog_on = 1.0;
-
-            void vertex() {
-                v_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
-            }
-
-            void fragment() {
-                vec4 col = texture(albedo_tex, UV);
-                ALBEDO = col.rgb * grade * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
-            """ + VegetationModels.SunLitLines + ClutterBuilder.FogLines + """
-                ALPHA = col.a;
-            }
-            """;
-
     // The ground cover's breeze (ClutterBuilder.LeanLines), x and z: the grass leans this way, so the tumbleweeds roll it.
     private static readonly Vector2 Downwind = new(0.9397f, 0.3420f);
 
-    private static Shader? _shader;
+    private static ModeShader? _shader;
 
     private readonly GeneratedWorld.Grid _grid;
     private readonly Weed[] _weeds;
@@ -64,7 +39,7 @@ public sealed partial class GeneratedTumbleweeds : Node3D
         Name = NodeName;
         _radius = model.Mesh.GetAabb().Size.Y / 2f;
         _weeds = Weeds(grid.Seed, grid.Profile.Tumbleweeds.Count);
-        var material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = ShaderCode } };
+        var material = ShaderTwins.Follow(new ShaderMaterial(), _shader ??= ShaderTwins.Make(ShaderCode, "tumbleweed", "tumbleweed"));
         material.SetShaderParameter("albedo_tex", model.Albedo);
         material.SetShaderParameter("grade", model.Grade);
         Poses = new Transform3D[_weeds.Length];
@@ -143,6 +118,31 @@ public sealed partial class GeneratedTumbleweeds : Node3D
             Multimesh.SetInstanceTransform(i, Poses[i]);
         }
     }
+
+    // The vegetation models' sun and fog on a model turned and scaled by its instance. Blended, so the twig fringe and its
+    // averaged mips read as a soft, see-through edge. The prepass keeps the solid twigs' depth, as Clutter's blended cards do.
+    private static string ShaderCode() => $$"""
+            shader_type spatial;
+            render_mode unshaded, cull_disabled, shadows_disabled, blend_mix, depth_prepass_alpha;
+
+            uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+            uniform vec3 grade = vec3(1.0);
+            varying vec3 v_normal;
+
+            #include "res://shaders/csky_atmosphere.gdshaderinc"{{VegetationBeams.Include}}
+            const float csky_fog_on = 1.0;
+
+            void vertex() {
+                v_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+            }
+
+            void fragment() {
+                vec4 col = texture(albedo_tex, UV);
+                ALBEDO = col.rgb * grade * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
+            """ + VegetationModels.SunLitLines + VegetationBeams.Lines("col.rgb * grade") + ClutterBuilder.FogLines + """
+                ALPHA = col.a;
+            }
+            """;
 
     // x into [-HalfBox, HalfBox).
     private static float Wrap(float x) => x - (2f * HalfBox * MathF.Floor((x + HalfBox) / (2f * HalfBox)));

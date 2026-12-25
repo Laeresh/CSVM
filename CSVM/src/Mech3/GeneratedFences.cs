@@ -33,25 +33,7 @@ public static class GeneratedFences
     // TUNE. How far the meshes draw.
     private const float DrawMetres = 1800f;
 
-    // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
-    // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
-    // It takes a sandstorm's dust along the sight line and none of the zone's fog; with no dust the mix is by 0.
-    private const string ShaderCode = """
-        shader_type spatial;
-        render_mode unshaded, cull_disabled;
-
-        uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
-        uniform vec4 albedo : source_color = vec4(1.0);
-        uniform bool srgb_colour = false;
-
-        #include "res://shaders/csky_atmosphere.gdshaderinc"
-
-        void fragment() {
-            vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
-            ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
-            ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_dusted(0.0, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
-        }
-        """;
+    private static ModeShader? _shader;
 
     /// <summary>What a prop in a pen is.</summary>
     public enum PropKind
@@ -77,7 +59,7 @@ public static class GeneratedFences
         var old = Material("wood_derelict", new Color(0.44f, 0.41f, 0.37f));
         var tin = Material("galvanised", new Color(0.6f, 0.62f, 0.63f));
         // The coats and the water are colours picked in sRGB.
-        var plain = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        var plain = NewMaterial();
         plain.SetShaderParameter("srgb_colour", true);
         int spans = 0, pens = 0, cattle = 0;
         foreach (var s in steads)
@@ -125,7 +107,7 @@ public static class GeneratedFences
     /// <summary>A fence part's material: <paramref name="texture"/> from the generated models' folder, else <paramref name="fallback"/>.</summary>
     internal static ShaderMaterial Material(string texture, Color fallback)
     {
-        var material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        var material = NewMaterial();
         if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
             material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
         else
@@ -237,6 +219,29 @@ public static class GeneratedFences
             }
         }
     }
+
+    // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
+    // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
+    // It takes a sandstorm's dust along the sight line and none of the zone's fog; with no dust the mix is by 0.
+    private static string ShaderCode() => $$"""
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+
+        uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+        uniform vec4 albedo : source_color = vec4(1.0);
+        uniform bool srgb_colour = false;
+
+        #include "res://shaders/csky_atmosphere.gdshaderinc"{{VegetationBeams.Include}}
+
+        void fragment() {
+            vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
+            ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
+        {{VegetationBeams.Lines("colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb")}}    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_dusted(0.0, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
+        }
+        """;
+
+    private static ShaderMaterial NewMaterial() =>
+        ShaderTwins.Follow(new ShaderMaterial(), _shader ??= ShaderTwins.Make(ShaderCode, "fence", "fence"));
 
     // A farmstead's own hash; the places are multiples of a quad, so its low bits are mixed in from the high ones.
     private static int Hash(int seed, Vector2 at)

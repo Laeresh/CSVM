@@ -1468,7 +1468,8 @@ alone. `On` is the switch: off with a new aircraft, never reset by a respawn, an
 comes from its owner's `AircraftStateMessage`. `Read` splits one control the view cycle and the
 switch both hold by hold length (`TapHoldButton`), which is how the pad's d-pad down carries both.
 `Show` builds the `SpotLight3D` ahead of the hull's front on its first lit frame and keeps its shadow
-on Shadow Quality. `FlightController.StepHeadlight` is the one caller. Read `SeatControls.cs` next.
+on Shadow Quality; `Mech3/VegetationBeams.cs` follows that light onto the unshaded vegetation.
+`FlightController.StepHeadlight` is the one caller. Read `SeatControls.cs` next.
 
 ## src/Flight/Ai/PathFollower.cs
 The engine's SECOND movement law and the exclusive alternative to `FlightModel`: the dispatcher picks between the two before any flight law runs, so nothing here is a steering input. Pure state and maths, driven by `Session/World/ScriptedPathVehicles.cs`.

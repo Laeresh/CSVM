@@ -397,6 +397,7 @@
     "head-locked-quads": 0.009,
     "headlight-respawn-remote": 0.387,
     "headlight-switch": 0.028,
+    "headlight-vegetation": 2.9,
     "heat-shimmer": 0.06,
     "hostile-marker-hud": 0.086,
     "hud-auto-dock-line": 0.012,
