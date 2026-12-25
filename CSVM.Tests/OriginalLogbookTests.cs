@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
@@ -2468,6 +2468,165 @@ public class OriginalLogbookTests
         Press(shell, CareerSortieFlightCheck.ReadyKey);
         Assert.True(door.CoopReady);
         Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
+    }
+
+    // A guest that still makes its host's world stands under the same box: none of the rows a host's leave keeps live acts.
+    // In the end the link goes, or the world is made while LEAVE's question stands.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACareerCoopGuest_MakingItsHostsWorld_StandsUnderTheLoadingBox_AndItsLeaveAsksFirst(bool made)
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Bridge(out var career);
+        TakeGenerated(career);
+        var lucy = Shell(out _, out _, data: Gated(gate));
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var door = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(door);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            host.OpenCoopHost(1);
+            door.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest());
+            host.HostFlow.SetGuestActs(Assert.Single(host.CoopGuests).Peer, true);
+            Run(20);
+            lucy.Logbook.OpenTab(4);
+            var market = lucy.Rows.Select(r => (r.Key, r.Enabled)).ToList();
+            Assert.Contains((CareerMarketSpread.BuyKey, true), market);
+
+            // The draft arrives while she stands on the Market.
+            void HostOpens()
+            {
+                shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
+                Run(10);
+            }
+
+            HostOpens();
+            Assert.Equal((OriginalScreen.CareerPort, true), (lucy.Screen, LoadingStands(lucy)));
+
+            // LEAVE asks, as it does on the briefing, and No stands the box again.
+            Press(lucy, OriginalShell.DialogCancelKey);
+            Assert.Equal(new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }, lucy.Rows.Select(r => r.Key));
+            Assert.Equal(OriginalShell.DialogNoKey, lucy.FocusedKey);
+            Press(lucy, OriginalShell.DialogNoKey);
+            Run(1);
+            Assert.True(LoadingStands(lucy));
+
+            // The host leaves its sortie: the page is hers again. The same sortie opened once more stands the box again.
+            shell.Logbook!.OpenTab(1);
+            Run(10);
+            Assert.Equal(market, lucy.Rows.Select(r => (r.Key, r.Enabled)));
+            HostOpens();
+            Assert.True(LoadingStands(lucy));
+
+            if (made)
+            {
+                // The briefing waits for the answer, so the cursor stays on No.
+                Press(lucy, OriginalShell.DialogCancelKey);
+                gate.Set();
+                Assert.True(System.Threading.SpinWait.SpinUntil(
+                    () =>
+                    {
+                        Run(1);
+                        return !lucy.Logbook.Sortie.AwaitsWorld;
+                    },
+                    TimeSpan.FromSeconds(60)));
+                Run(5);
+                Assert.Equal((OriginalScreen.CareerPort, OriginalShell.DialogNoKey), (lucy.Screen, lucy.FocusedKey));
+                Press(lucy, OriginalShell.DialogNoKey);
+                Run(1);
+                Assert.Equal((OriginalScreen.CareerBriefing, false), (lucy.Screen, lucy.Dialog != null));
+                return;
+            }
+
+            // The link ends under the box: she lands on the games list without it.
+            host.Close();
+            Run(10);
+            Assert.Equal((OriginalScreen.Connection, false), (lucy.Screen, LoadingStands(lucy)));
+        }
+        finally
+        {
+            gate.Set();
+            door.Discard();
+            host.Discard();
+        }
+    }
+
+    // A contract or a page changed under the box ends the wait, and the world made later opens nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLoadingBox_ComesDownWithNothingOpened_WhenTheContractOrThePageChangesUnderIt(bool page)
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Loading(gate, out var career);
+        try
+        {
+            var jobs = career.Current!.Jobs;
+            if (page)
+            {
+                shell.Logbook!.OpenTab(4);
+            }
+            else
+            {
+                jobs.ActiveContract = jobs.ActiveContract! with { Id = jobs.ActiveContract.Id + 1 };
+            }
+
+            var stands = (page ? OriginalScreen.CareerPort : OriginalScreen.CareerContracts, false);
+            shell.Logbook!.Advance(1d / 60d);
+            Assert.Equal(stands, (shell.Screen, LoadingStands(shell)));
+            Assert.Equal(page ? OriginalLogbookScreen.TabKey(0) : CareerContractsPage.FlyKey, shell.FocusedKey);
+
+            gate.Set();
+            System.Threading.Thread.Sleep(50);
+            for (int i = 0; i < 3; i++)
+            {
+                shell.Logbook.Advance(1d / 60d);
+            }
+
+            Assert.Equal(stands, (shell.Screen, LoadingStands(shell)));
+            Assert.Null(shell.Logbook.Draft);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public void AWorldThatFailsOnItsWorker_OpensTheBriefingWithNoMission_AndTheNextFlyMakesItAgain()
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Loading(gate, out _);
+        try
+        {
+            gate.Set();
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => shell.Logbook!.Advance(1d / 60d) && !LoadingStands(shell), TimeSpan.FromSeconds(30)));
+            Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+            Assert.Null(shell.Logbook!.Draft!.Mission);
+
+            gate.Reset();
+            shell.Logbook.OpenTab(1);
+            Press(shell, CareerContractsPage.FlyKey);
+            Assert.True(LoadingStands(shell));
+        }
+        finally
+        {
+            gate.Set();
+        }
     }
 
     // #482: a guest picks another AI wingman's seat on its flight check, the host's roster shows it there and the launch seats
@@ -7447,6 +7606,39 @@ public class OriginalLogbookTests
         Rimage = TestExtracted.Rimage(TestData.DataRoot),
         Sounds = sounds ? CSVM.Mech3.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
     });
+
+    // FLY pressed on a contract over a generated world whose making waits for `gate` and then fails: the Loading box stands.
+    private static OriginalShell Loading(System.Threading.ManualResetEventSlim gate, out CareerFeature career)
+    {
+        var shell = Shell(out career, out _, data: Gated(gate));
+        Press(shell, OriginalShell.CareerKey);
+        StartGang(shell, "Rusty Gulls");
+        TakeGenerated(career);
+        shell.Logbook!.OpenTab(1);
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal((OriginalScreen.CareerContracts, true), (shell.Screen, LoadingStands(shell)));
+        return shell;
+    }
+
+    // An install whose chapters read only once `gate` opens, and then do not read.
+    private static Spec.GameData Gated(System.Threading.ManualResetEventSlim gate) => new()
+    {
+        LoadChapter = (_, _) =>
+        {
+            gate.Wait();
+            throw new InvalidDataException("no chapter");
+        },
+    };
+
+    // The first offer taken, over a generated world.
+    private static void TakeGenerated(CareerFeature career)
+    {
+        var jobs = career.Current!.Jobs;
+        Assert.True(career.Accept(career.Current.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
+        jobs.ActiveContract = jobs.ActiveContract! with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) };
+    }
+
+    private static bool LoadingStands(OriginalShell shell) => shell.Rows.Count == 1 && shell.Rows[0].Key == OriginalShell.DialogCancelKey;
 
     // The heading on the roster's open log's left page: the picked gang's name.
     private static string OpenLogHeading(OriginalShell shell)

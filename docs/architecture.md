@@ -570,6 +570,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen, the campaign's and Instant Action's: four gun-group and eight pylon drop-downs over an `IAmmoSource`.
 - `src/UI/Campaign/AmmoSource.cs`, `IAmmoSource`: what the ammo page fits, what each list offers, and where a pick, ACCEPT and CANCEL go.
 - `src/UI/Campaign/CampaignAmmoSource.cs`, the campaign's side of the ammo page: an owned plane's picks as a working copy, written only by ACCEPT LOADOUT, the rockets filtered by progress.
+- `src/UI/Campaign/SortieGround.cs`, a career contract's generated world made on a worker for its briefing: the grid, its sites and its map, one at a time and kept for the last contract.
 - `src/UI/Campaign/CareerSortiePages.cs`, a career contract's sortie draft and its ammo selection, which the logbook's armourer's chit edits.
 - `src/UI/Campaign/CareerDebriefPage.cs`, a flown career sortie's debrief as text: objectives, the planes' damage, pay and stock lines, and the original results block.
 - `src/UI/Campaign/CampaignPlaneSelectionPage.cs`, the PLANE SELECTION screen: a drop-down, silhouette, ratings and weapon lists per slot, EXPORT, and its refusal; the pilot's list greys the planes the mission refuses.

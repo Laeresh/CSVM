@@ -711,6 +711,13 @@ public static class CareerSorties
             .Select(mission => (mission, missionZrdr(chapter, mission)))
             .ToList());
 
+    /// <summary>The same sites read off <paramref name="data"/>'s install.</summary>
+    public static SiteCatalogue HarvestSites(string chapter, Spec.GameData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return HarvestSites(chapter, data.Zrdr, data.LoadChapter(chapter, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
+    }
+
     /// <summary><paramref name="mission"/> with its rolled ambush in <paramref name="target"/>'s planes when <paramref name="ambush"/>.
     /// On a generated stage its start and every aircraft are lifted clear of <paramref name="grid"/>'s ground (<see cref="GeneratedSites.Lift"/>).
     /// A chapter stage, with no grid, keeps the generator's heights.</summary>

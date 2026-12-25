@@ -66,6 +66,9 @@ internal sealed class CareerSortieHost
     private string? _ordersCareerText;
     private CareerSortieDraft? _ordersDraft;
 
+    // On a guest: the draft word whose generated world this machine is still making, null with none (HearOrders).
+    private CareerDraftWord? _ordersAwaited;
+
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
     public CareerSortieHost(OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CampaignLayout layout, Func<IReadOnlyList<int>> captainPads,
@@ -122,6 +125,9 @@ internal sealed class CareerSortieHost
 
     /// <summary>Whether this machine is a co-op guest on its host's sortie screens: the career is the host's, followed.</summary>
     internal bool Following => _career.Following && HostDraft != null;
+
+    /// <summary>Whether this co-op guest has heard its host's sortie and is still making the generated world it flies over.</summary>
+    internal bool AwaitsWorld => _ordersAwaited != null;
 
     /// <summary>The draft seat this co-op guest flies, as its host settled it; <see cref="CareerDraftGuest.Spare"/> in an
     /// act's spare, null off a guest or with no seat.</summary>
@@ -419,6 +425,12 @@ internal sealed class CareerSortieHost
             return false;
         }
 
+        // The guest keeps the page it shows until HearOrders, which runs first, has the sortie's world.
+        if (AwaitsWorld)
+        {
+            return HostDraft != null;
+        }
+
         if (json == _heard)
         {
             return HostDraft != null;
@@ -452,26 +464,53 @@ internal sealed class CareerSortieHost
 
     /// <summary>One frame of a co-op guest on any page. Each new contract draft of its host's composes the chart and orders
     /// that <see cref="GuestOrders"/> hands out. They are composed off a career of its own (<see cref="CareerFeature.Sibling"/>).
-    /// Neither the page showing nor the career the guest's pages hold plays a part.</summary>
+    /// Neither the page showing nor the career the guest's pages hold plays a part. A generated world is made off this
+    /// thread first, and the draft waits for it.</summary>
     internal void HearOrders(NetPlayFeature door)
     {
         ArgumentNullException.ThrowIfNull(door);
-        if (door.CoopFlow is not { Screen: Net.NetCoopScreen.Briefing or Net.NetCoopScreen.FlightCheck } || door.CoopCareerDraft is not { } json
-            || json == _ordersHeard)
+        if (door.CoopFlow is not { Screen: Net.NetCoopScreen.Briefing or Net.NetCoopScreen.FlightCheck } || door.CoopCareerDraft is not { } json)
+        {
+            if (AwaitsWorld)
+            {
+                // The host left its sortie during the wait, so the same draft, opened again, is heard afresh.
+                (_ordersHeard, _ordersAwaited) = (null, null);
+            }
+
+            return;
+        }
+
+        if (json == _ordersHeard && !AwaitsWorld)
         {
             return;
         }
 
-        _ordersHeard = json;
         var orders = _ordersCareer ??= _career.Sibling();
-        if (CareerCoop.ReadDraft(json) is not { Legends: null } word
-            || (word.Career != _ordersCareerText && !(CareerCoop.Unpack(word.Career) is { } text && orders.Follow(text)))
-            || orders.Current?.Jobs.ActiveContract is not { } contract)
+        if (json != _ordersHeard)
+        {
+            (_ordersHeard, _ordersAwaited) = (json, null);
+            if (CareerCoop.ReadDraft(json) is not { Legends: null } read
+                || (read.Career != _ordersCareerText && !(CareerCoop.Unpack(read.Career) is { } text && orders.Follow(text))))
+            {
+                return;
+            }
+
+            (_ordersCareerText, _ordersAwaited) = (read.Career, read);
+        }
+
+        var word = _ordersAwaited!;
+        if (orders.Current?.Jobs.ActiveContract is not { } contract)
+        {
+            _ordersAwaited = null;
+            return;
+        }
+
+        if (!SortieGround.Ready(contract, _host.Data))
         {
             return;
         }
 
-        _ordersCareerText = word.Career;
+        _ordersAwaited = null;
         if (_ordersDraft?.Contract is not { } held || (held.Id, held.Seed) != (contract.Id, contract.Seed))
         {
             _ordersDraft = CareerSortieDraft.Open(orders, _host.Data);

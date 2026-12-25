@@ -266,6 +266,7 @@ public static class SuiteCatalog
         "career-double-cross",
         "career-escort",
         "career-event-sorties",
+        "career-generated-wait",
         "career-ground-defence",
         "career-hangar-shots",
         "career-hookup",

@@ -1769,7 +1769,7 @@ public sealed partial class ScenarioEditorScreen : Control
         {
             // shortcut: solved without a contract's pins, which can move a base net; solve with them if a listed net goes missing in flight.
             nets = IsBiome(s.Map) ? GeneratedSites.From(GeneratedSites.Solve(s.Map, key.Item2)).Routes
-                : CareerSorties.HarvestSites(s.Map, _data.Zrdr, _data.LoadChapter(s.Map, CareerDirector.HostMission).ChapterZrdr, _data.LoadMissionZrdr).Routes;
+                : CareerSorties.HarvestSites(s.Map, _data).Routes;
         }
         catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException)
         {

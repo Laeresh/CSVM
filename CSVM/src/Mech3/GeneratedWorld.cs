@@ -575,13 +575,18 @@ public static class GeneratedWorld
         Lazy<Grid> solve;
         lock (SolvedLock)
         {
-            if (_solved is { } last && ReferenceEquals(last.Tiles, tiles) && last.Key == key)
+            // The briefing's solve is kept on its contract, so the launch asks with that grid saved: laying it again gives the same world.
+            if (_solved is { } last && ReferenceEquals(last.Tiles, tiles)
+                && (last.Key == key || (saved != null && last.Grid.IsValueCreated && last.Grid.Value.Seed == seed && saved.Equals(last.Grid.Value.Saved))))
             {
                 Log.Info("world", $"generated world: seed {seed} grid {(last.Grid.IsValueCreated ? "reused from" : "waited on")} the last solve");
-                return last.Grid.Value;
+                solve = last.Grid;
             }
-            solve = new Lazy<Grid>(() => SolveFresh(tiles, seed, pins, coast, saved), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
-            _solved = (tiles, key, solve);
+            else
+            {
+                solve = new Lazy<Grid>(() => SolveFresh(tiles, seed, pins, coast, saved), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+                _solved = (tiles, key, solve);
+            }
         }
         return solve.Value;
     }

@@ -206,7 +206,7 @@ joins the release tier when it costs the gate more than about 4 seconds and a ch
 or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every
 suite that waits on real time sits in the release tier, and so outside the quick and ci tiers: the
 network suites (`net-`, `enet-`, `webrtc-`, `lan-discovery`, `ctf-towed-banner`), the menu suites
-that wait on the UPnP stub's thread, and the paint, music and render-thread suites that wait on a
+that wait on the UPnP stub's thread, and the paint, music, render-thread and `career-generated-wait` suites that wait on a
 background task, file or thread. Their wall-clock waits go red under the gate's parallel load or
 on a slower PC. Unit tests that wait the same way carry `[Trait("Tier", "Release")]`. A change to
 one of those features runs them with `-Release` (or `-Filter net-`, `-Filter paint-`). A `-Suite`/`-Filter`
