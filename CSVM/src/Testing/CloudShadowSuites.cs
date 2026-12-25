@@ -396,6 +396,86 @@ internal static class CloudShadowSuites
         }
     }
 
+    [Suite("cloud-march-eyes",
+        "the volumetric clouds' reduced march under the --xr-sim stand-in: a flat view traces one target sized from the view "
+        + "and takes no eyes, a headset's traces one for each eye sized from the runtime's eye, at full, half and quarter as "
+        + "the flat game does, and the clouds let go of the eyes when they leave")]
+    internal static void CloudMarchEyes(TestContext ctx)
+    {
+        if (XRServer.PrimaryInterface != null)
+        {
+            ctx.Check(false, $"no XR interface is live before the suite, found {XRServer.PrimaryInterface.GetName()}");
+            return;
+        }
+
+        var spec = Spec.XrSimSpec.Default with { EyePx = new Vector2I(1600, 1760) };
+        var sim = new Launch.XrSimInterface(spec);
+        var viewPx = new Vector2I(640, 360);
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        string wasClouds = VolumetricCloudsSetting.Word;
+        XRServer.AddInterface(sim);
+        try
+        {
+            sim.Initialize();
+            GraphicsMode.Set(true);
+            foreach (bool headset in new[] { false, true })
+            {
+                var view = new SubViewport { Name = "eyes-view", Size = viewPx, UseXR = headset };
+                var camera = new Camera3D { Name = "eyes-camera", Current = true };
+                var hud = new Node { Name = "eyes-hud" };
+                var sun = new DirectionalLight3D { Name = "eyes-sun" };
+                var root = new Node3D { Name = "eyes-root" };
+                foreach (var node in new Node[] { camera, hud, sun, root })
+                    view.AddChild(node);
+                ctx.Host.AddChild(view);
+                try
+                {
+                    var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+                    var rig = new WeatherRig(Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=day", "--weather=heavy" }), root, sun);
+                    rig.Build(BiomeSky.Weather("islands", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
+                    var clouds = VolumetricClouds.Create(root, rig, null, null, Array.Empty<FogVolumeBox>(), hasDeck: false, null);
+                    root.AddChild(clouds);
+                    ctx.Check(Display.StereoEyes.Wanted == headset, $"{(headset ? "a headset's clouds take the drawn eyes" : "a flat view's clouds take no eyes")}");
+                    // Full and half trace a quarter of their pixels a frame, so their targets are half the word's size.
+                    foreach (var (word, divisor) in new[] { (VolumetricCloudsSetting.Full, 2), (VolumetricCloudsSetting.Half, 4), (VolumetricCloudsSetting.Quarter, 4) })
+                    {
+                        VolumetricCloudsSetting.TakeUnsaved(word);
+                        clouds.FollowCamera();
+                        var of = headset ? spec.EyePx : viewPx;
+                        // The layer's trace and the shafts' stand side by side.
+                        var want = new Vector2I(of.X / divisor * 2, of.Y / divisor);
+                        var marches = new System.Collections.Generic.List<Vector2I>();
+                        foreach (var node in clouds.FindChildren("march*", nameof(SubViewport), true, false))
+                        {
+                            if (node is SubViewport { RenderTargetUpdateMode: SubViewport.UpdateMode.Always } march)
+                                marches.Add(march.Size);
+                        }
+
+                        ctx.Check(marches.Count == (headset ? 2 : 1) && marches.TrueForAll(size => size == want),
+                            $"{(headset ? "headset" : "flat")} at {word}: {marches.Count} march target(s) of {string.Join(" and ", marches)}, wanted {want}");
+                    }
+
+                    root.RemoveChild(clouds);
+                    clouds.Free();
+                    ctx.Check(!Display.StereoEyes.Wanted, $"{(headset ? "headset" : "flat")}: the clouds gone, nothing takes the eyes");
+                }
+                finally
+                {
+                    ctx.Host.RemoveChild(view);
+                    view.Free();
+                }
+            }
+        }
+        finally
+        {
+            sim.Uninitialize();
+            XRServer.RemoveInterface(sim);
+            GraphicsMode.Set(wasEnhanced);
+            VolumetricCloudsSetting.TakeUnsaved(wasClouds);
+            FogViewTable.Clear();
+        }
+    }
+
     // The graphics mode and the Volumetric Clouds word are put back in the finally.
     private static void CoverPuffsFollowTheKind(TestContext ctx)
     {

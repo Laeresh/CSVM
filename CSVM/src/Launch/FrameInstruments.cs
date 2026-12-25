@@ -64,7 +64,7 @@ internal sealed class FrameInstruments
     // of draws, prims and the root viewport's gpu_ms.
     private double _perfDiscs, _perfDiscDraws, _perfDiscShadowDraws, _perfDiscPrims, _perfDiscGpu;
 
-    // The volumetric clouds' reduced march over the frames it ran (VolumetricClouds.MarchTime).
+    // The volumetric clouds' reduced march over the frames it ran (VolumetricClouds.MarchGpuMs).
     private int _perfMarchFrames;
     private double _perfMarchGpu;
 
@@ -332,10 +332,10 @@ internal sealed class FrameInstruments
         _perfDiscShadowDraws += discShadowDraws;
         _perfDiscPrims += discPrims;
         _perfDiscGpu += discGpuMs;
-        if (Session.World.VolumetricClouds.MarchTime is { } march)
+        if (Session.World.VolumetricClouds.MarchGpuMs is { } marchMs)
         {
             _perfMarchFrames++;
-            _perfMarchGpu += march.Read().GpuMs + (Session.World.VolumetricClouds.ResolveTime?.Read().GpuMs ?? 0);
+            _perfMarchGpu += marchMs;
         }
 
         if (_perfFrames < PerfWindowFrames)
