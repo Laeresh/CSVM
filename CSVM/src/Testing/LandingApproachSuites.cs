@@ -285,6 +285,25 @@ internal static class LandingApproachSuites
     internal static void TrailerPickupGate(TestContext ctx) =>
         DriveMission(ctx, TrailerPickupSeq, "test-trailer-pickup-gate", DriveTrailerPickup);
 
+    /// <summary>Drives CM11's trailer pickup with two humans in the same airframe, the second one the
+    /// episode owner. It runs once on the host and once on that human's own machine. The world holds
+    /// one seat group, so it has to leave the scripted player's seat for the episode owner's.</summary>
+    [Suite("campaign-coop-pickup-seat",
+        "CM11's trailer pickup flown by a second human in the same airframe as player 1, on a "
+        + "network host and on a guest that replays the host's start: when the film ends the "
+        + "passenger sits on the episode owner's 'pass_st', at her authored pose "
+        + "with her one card drawn, and player 1's seat is empty. The node table then still holds "
+        + "one seat group and one seat, the episode owner's, and does so after the staging has gone to "
+        + "player 1 and back with the passenger aboard")]
+    internal static void CampaignCoopPickupSeat(TestContext ctx)
+    {
+        foreach (bool guest in new[] { false, true })
+        {
+            DriveMission(ctx, TrailerPickupSeq, $"test-campaign-coop-pickup-seat-{(guest ? "guest" : "host")}",
+                (c, world, director, script, _, report) => DriveCoopTrailerPickup(c, world, director, script, report, guest));
+        }
+    }
+
     /// <summary>Drives CM16's armoured-car pickup, whose own film destroys the train the mission
     /// watches. <c>destroy_car01</c> and <c>got_sparks</c> are pinned to the authored script
     /// lengths. The row must not fire again under the episode, and the film's code wins the
@@ -2299,7 +2318,8 @@ internal static class LandingApproachSuites
         IReadOnlyList<LandingApproach> armed,
         Action<LandingApproachRuntime, CutsceneController, IReadOnlyList<PlayerRig>, ObjectiveGraph> body,
         string planeNode = PlaneNode,
-        AircraftStage? aircraft = null)
+        AircraftStage? aircraft = null,
+        bool interior = false)
     {
         var cutscene = new CutsceneController();
         ctx.Host.AddChild(cutscene);
@@ -2318,7 +2338,7 @@ internal static class LandingApproachSuites
             var rigs = new List<PlayerRig>();
             for (int i = 0; i < CoopHumans; i++)
             {
-                var craft = BuildRig(ctx, world, pool, planeNode);
+                var craft = BuildRig(ctx, world, pool, planeNode, interior);
                 craft.Name = $"CoopApproachPlayer{i + 1}";
                 craft.PlayerIndex = FlightRoster.ShooterIdBase - CoopHumans + i;
                 built.Add(craft);
@@ -3027,6 +3047,78 @@ internal static class LandingApproachSuites
     private static void DriveTrailerPickup(TestContext ctx, TestWorld world, CampaignDirector director,
         ObjectiveScript script, ZrdrSet missionZrdr, StringBuilder report)
     {
+        if (TrailerOf(ctx, world, script, report) is not { } trailer)
+        {
+            return;
+        }
+
+        WithTrigger(ctx, world, director, trailer.Rows, (trigger, cutscene, rig, graph) =>
+        {
+            if (FlyTheTrailer(ctx, world, director, trailer, trigger, cutscene, rig, graph,
+                () => Fly(ctx, world, trigger, cutscene, graph, rig, trailer.Pickup, report), report))
+            {
+                CheckSeated(ctx, rig, "p_pick", report);
+                CheckFigureResetAtEnd(ctx, world, report);
+            }
+        }, aircraft: world.Session.Aircraft, interior: true);
+    }
+
+    // The same pickup with player 1 flying elsewhere and the second human taking it. Each machine has its
+    // own pilot's pane alone and the other human as a copy. A guest's row starts on the host's word.
+    private static void DriveCoopTrailerPickup(TestContext ctx, TestWorld world, CampaignDirector director,
+        ObjectiveScript script, StringBuilder report, bool guest)
+    {
+        if (TrailerOf(ctx, world, script, report) is not { } trailer || world.Session.Aircraft is not { } stage)
+        {
+            ctx.Check(false, $"CM11 carries its trailer pickup and stages the aircraft archive");
+            return;
+        }
+
+        WithCoopTrigger(ctx, world, director, trailer.Rows, (trigger, cutscene, humans, graph) =>
+        {
+            var scripted = humans[0].Controller!;
+            var pilot = humans[1].Controller!;
+            cutscene.BindRigs(new[] { humans[guest ? 1 : 0] }, () => Array.Empty<FlightController>(), humans[0]);
+            if (guest)
+            {
+                trigger.Replicate();
+            }
+
+            ctx.Check(Reaches(world, PlaneNode, scripted.PlaneModel!),
+                $"ABLE-TO-FAIL CONTROL: before the pickup the node table carries player 1's airframe, not the pilot's");
+            bool flown = FlyTheTrailer(ctx, world, director, trailer, trigger, cutscene, pilot, graph,
+                () => guest ? trigger.StartRow(trailer.Rows.ToList().IndexOf(trailer.Pickup), humans[1])
+                    : Fly(ctx, world, trigger, cutscene, graph, pilot, trailer.Pickup, report), report);
+            ctx.Check(flown && trigger.LastStartedBy == humans[1].Index, $"the pickup is the second human's");
+            if (!flown)
+            {
+                return;
+            }
+
+            CheckCoopSeat(ctx, world, scripted, pilot, report);
+            // A later episode of player 1's, then one of the pilot's, with the passenger on board.
+            stage.StageFlown(world.Runtime, scripted.PlaneModel, scripted.Dressing.Interior);
+            stage.StageFlown(world.Runtime, pilot.PlaneModel, pilot.Dressing.Interior);
+            CheckCoopSeat(ctx, world, scripted, pilot, report);
+        }, aircraft: stage, interior: true);
+    }
+
+    private static void CheckCoopSeat(TestContext ctx, TestWorld world, FlightController scripted,
+        FlightController pilot, StringBuilder report)
+    {
+        CheckSeated(ctx, pilot, "p_pick", report);
+        CheckSeated(ctx, scripted, null, report);
+        var seats = world.Runtime.FindNodes("pass_st");
+        int groups = world.Runtime.FindNodes("apassengers").Count;
+        report.AppendLine($"node table: {groups} seat group(s), {seats.Count} seat(s)");
+        ctx.Same(1, groups, $"the node table holds the world's one seat group once");
+        ctx.Check(seats.Count == 1 && ReferenceEquals(seats[0], FirstNamed(pilot.Dressing.Interior!, "pass_st")),
+            $"and one seat, the pilot's, so the airframe that is not flying the episode answers to no name");
+    }
+
+    // The mission's own data behind the pickup, or null with the failed check recorded.
+    private static Trailer? TrailerOf(TestContext ctx, TestWorld world, ObjectiveScript script, StringBuilder report)
+    {
         ZrdrSet chapterZrdr = ctx.ChapterZrdr(world.Chapter);
         var rows = LandingApproaches.Resolve(
             chapterZrdr, world.Gamez, name => world.Runtime.Handles(name));
@@ -3038,82 +3130,83 @@ internal static class LandingApproachSuites
             $"'{staging?.Parent ?? "-"}', woken by OBJECTIVE{caller?.Number.ToString() ?? "?"}");
         ctx.Check(staging != null, $"a definition's OBJECT_ADD_CHILD stages '{pickup.Node}'");
         ctx.Check(caller != null, $"and an objective's WAKE_ANIM wakes that definition");
-        if (staging is not { } stager || caller is not { } wakes)
+        return staging is { } stager && caller is { } wakes
+            ? new Trailer(rows, pickup, stager.Anim, stager.Parent, wakes) : null;
+    }
+
+    // Stages the approach, flies `rig` to it, starts the row and runs the film out. Answers whether
+    // the film was reached, which is what the seat checks after it need.
+    private static bool FlyTheTrailer(TestContext ctx, TestWorld world, CampaignDirector director, Trailer trailer,
+        LandingApproachRuntime trigger, CutsceneController cutscene, FlightController rig, ObjectiveGraph graph,
+        Func<bool> start, StringBuilder report)
+    {
+        var (_, pickup, stagerAnim, stagerParent, wakes) = trailer;
+        ctx.Same(0, world.Runtime.FindNodes(pickup.Node).Count,
+            $"the pickup approach starts outside the world as library content");
+        int armedBefore = trigger.Armed;
+        graph.Wake(wakes.Number);
+        world.Runtime.Advance(StepDt);
+        graph.Step(StepDt);
+        trigger.Tick();
+
+        var approaches = world.Runtime.FindNodes(pickup.Node);
+        var parent = approaches.Count > 0 ? approaches[0].GetParent() as Node3D : null;
+        report.AppendLine($"after the wake: approach={approaches.Count} parent=" +
+            $"{parent?.Name ?? "-"} armed={armedBefore}->{trigger.Armed}");
+        ctx.Same(1, approaches.Count,
+            $"OBJECTIVE{wakes.Number}'s WAKE_ANIM '{stagerAnim}' stages the approach cone from its library root");
+        ctx.Check(parent != null && string.Equals(parent.Name, stagerParent, StringComparison.OrdinalIgnoreCase),
+            $"under '{stagerParent}', the node the event names, so the cone rides the trailer");
+        ctx.Same(armedBefore + 1, trigger.Armed,
+            $"the landing trigger discovers the approach staged after its initial bind");
+        if (approaches.Count == 0)
         {
-            return;
+            return false;
         }
 
-        WithTrigger(ctx, world, director, rows, (trigger, cutscene, rig, graph) =>
+        var arm = world.Runtime.FindNodes(LandingApproaches.ArmNode, approaches[0]);
+        ctx.Check(arm.Count > 0 && arm[0].Visible,
+            $"the staged cone's land_on is open, this mission authoring no pickup timing in front of it");
+        // The approach the original flies: closing on the trailer fires its range-armed definition.
+        // Its authored hatch time runs before it raises the actor the pickup's prerequisite requires.
+        // The parked wait is the one the train drive gives its timing.
+        var site = approaches[0].GlobalPosition;
+        rig.Setup(new FlightModel(PlaneStats.Load(ctx.Zrdr, PlaneNode)), null,
+            new CamParams(), site, site + Vector3.Forward, 0f, 0f);
+        for (float t = 0f; t < TrailerApproachS; t += StepDt)
         {
-            ctx.Same(0, world.Runtime.FindNodes(pickup.Node).Count,
-                $"the pickup approach starts outside the world as library content");
-            int armedBefore = trigger.Armed;
-            graph.Wake(wakes.Number);
             world.Runtime.Advance(StepDt);
-            graph.Step(StepDt);
-            trigger.Tick();
+        }
 
-            var approaches = world.Runtime.FindNodes(pickup.Node);
-            var parent = approaches.Count > 0 ? approaches[0].GetParent() as Node3D : null;
-            report.AppendLine($"after the wake: approach={approaches.Count} parent=" +
-                $"{parent?.Name ?? "-"} armed={armedBefore}->{trigger.Armed}");
-            ctx.Same(1, approaches.Count,
-                $"OBJECTIVE{wakes.Number}'s WAKE_ANIM '{stager.Anim}' stages the approach cone from its library root");
-            ctx.Check(parent != null && string.Equals(parent.Name, stager.Parent, StringComparison.OrdinalIgnoreCase),
-                $"under '{stager.Parent}', the node the event names, so the cone rides the trailer");
-            ctx.Same(armedBefore + 1, trigger.Armed,
-                $"the landing trigger discovers the approach staged after its initial bind");
-            if (approaches.Count == 0)
+        var prereqs = PrerequisitesOf(world, pickup.Anim);
+        report.AppendLine($"'{pickup.Anim}' requires " + string.Join(", ",
+            prereqs.Select(p => $"{p.Node}={(p.Active ? "active" : "inactive")} (reads {p.Met})")));
+        ctx.Check(prereqs.Count > 0 && prereqs.All(p => p.Met),
+            $"closing on the trailer meets '{pickup.Anim}'s own node-state prerequisite");
+        ctx.Check(start(), $"flying CM11's staged trailer approach starts '{pickup.Anim}'");
+        ctx.Check(cutscene.Playing,
+            $"'{pickup.Anim}' takes ownership of the session instead of ending immediately");
+
+        float played = 0f;
+        for (float t = 0f; t < PlayBudgetS
+                && (cutscene.Playing || !graph.CompletedOf(wakes.Number)); t += StepDt)
+        {
+            world.Runtime.Advance(StepDt);
+            cutscene.Tick();
+            director.Step(StepDt);
+            if (cutscene.Playing)
             {
-                return;
+                played += StepDt;
             }
+        }
 
-            var arm = world.Runtime.FindNodes(LandingApproaches.ArmNode, approaches[0]);
-            ctx.Check(arm.Count > 0 && arm[0].Visible,
-                $"the staged cone's land_on is open, this mission authoring no pickup timing in front of it");
-            // The approach the original flies: closing on the trailer fires its range-armed
-            // definition, whose authored hatch time runs before it raises the actor the pickup's
-            // prerequisite requires. The parked wait is the one the train drive gives its timing.
-            var site = approaches[0].GlobalPosition;
-            rig.Setup(new FlightModel(PlaneStats.Load(ctx.Zrdr, PlaneNode)), null,
-                new CamParams(), site, site + Vector3.Forward, 0f, 0f);
-            for (float t = 0f; t < TrailerApproachS; t += StepDt)
-            {
-                world.Runtime.Advance(StepDt);
-            }
-
-            var prereqs = PrerequisitesOf(world, pickup.Anim);
-            report.AppendLine($"'{pickup.Anim}' requires " + string.Join(", ",
-                prereqs.Select(p => $"{p.Node}={(p.Active ? "active" : "inactive")} (reads {p.Met})")));
-            ctx.Check(prereqs.Count > 0 && prereqs.All(p => p.Met),
-                $"closing on the trailer meets '{pickup.Anim}'s own node-state prerequisite");
-            ctx.Check(Fly(ctx, world, trigger, cutscene, graph, rig, pickup, report),
-                $"flying CM11's staged trailer approach starts '{pickup.Anim}'");
-            ctx.Check(cutscene.Playing,
-                $"'{pickup.Anim}' takes ownership of the session instead of ending immediately");
-
-            float played = 0f;
-            for (float t = 0f; t < PlayBudgetS
-                    && (cutscene.Playing || !graph.CompletedOf(wakes.Number)); t += StepDt)
-            {
-                world.Runtime.Advance(StepDt);
-                cutscene.Tick();
-                director.Step(StepDt);
-                if (cutscene.Playing)
-                {
-                    played += StepDt;
-                }
-            }
-
-            report.AppendLine($"pickup episode ran {played:0.##} s; " +
-                $"OBJECTIVE{wakes.Number} completed={graph.CompletedOf(wakes.Number)}");
-            ctx.Check(!cutscene.Playing && played > 2f,
-                $"the authored pickup episode runs to its handoff");
-            ctx.Check(graph.CompletedOf(wakes.Number),
-                $"finishing the trailer pickup clears OBJECTIVE{wakes.Number}, the dock");
-            CheckSeated(ctx, rig, "p_pick", report);
-            CheckFigureResetAtEnd(ctx, world, report);
-        }, aircraft: world.Session.Aircraft, interior: true);
+        report.AppendLine($"pickup episode ran {played:0.##} s; " +
+            $"OBJECTIVE{wakes.Number} completed={graph.CompletedOf(wakes.Number)}");
+        ctx.Check(!cutscene.Playing && played > 2f,
+            $"the authored pickup episode runs to its handoff");
+        ctx.Check(graph.CompletedOf(wakes.Number),
+            $"finishing the trailer pickup clears OBJECTIVE{wakes.Number}, the dock");
+        return true;
     }
 
     // The figure the pickup film climbs aboard leaves with its definition: `trailerpickup`'s
@@ -4629,4 +4722,9 @@ internal static class LandingApproachSuites
 
         return null;
     }
+
+    // CM11's trailer pickup as the mission authors it. Rows is every row the chapter resolves. The stager
+    // is the definition that hangs the approach cone, and Wakes the objective that wakes it.
+    private readonly record struct Trailer(IReadOnlyList<LandingApproach> Rows, LandingApproach Pickup,
+        string StagerAnim, string StagerParent, ObjectiveDef Wakes);
 }

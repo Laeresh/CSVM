@@ -18,7 +18,7 @@ public class CoalTownModelsTests
     {
         "company_house", "company_house_2", "company_house_3", "company_store", "church", "depot", "water_tower", "tipple", "headframe", "powerhouse",
         "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_pit", "dump_stack", "dump_tarp", "dump_drums",
-        "flak_car", "quad_car", "mg_nest",
+        "flak_car", "quad_car", "mg_nest", "control_tower",
     };
 
     // The models carrying a gun: the flak pit, the machine-gun nest and the train's two gun cars.
@@ -131,12 +131,16 @@ public class CoalTownModelsTests
     }
 
     /// <summary>Each gun's site binds one standalone ai.zrd entry, each <c>*</c> of its NODES one optional digit. The battery
-    /// and the flak car take the chapter AA gunner. The machine-gun nest takes C5's light AA gunner on the 30-calibre slug.
+    /// and the flak car take the chapter AA gunner. The machine-gun nest takes the turret truck's row with the truck's own gun.
     /// The four-barrel car takes the original's train gunner, held at 20 to 80 degrees. Every entry's PARTS are the site's <c>turret</c>, <c>gun</c> and <c>firepoint</c>.</summary>
     [ExtractedDataFact]
     public void EachGunSiteBindsItsGunner()
     {
         var defs = TurretDefs.Load(TestZrdr.Root);
+        var shipped = defs.All.ToList();
+        var vehicles = VehicleDefs.Load(TestZrdr.Root);
+        defs.AddNest(vehicles, WeaponDefs.Load(TestZrdr.Root, null));
+        Assert.Equal(shipped, defs.All.Take(shipped.Count));
         foreach (var (model, title) in new[] { ("flak_pit", "MSG_TUR_AAA"), ("mg_nest", "MSG_TUR_AAA"), ("flak_car", "MSG_TUR_AAA"), ("quad_car", "MSG_TUR_TRAIN") })
         {
             string site = GeneratedModels.RigOf(model)!.Site!;
@@ -145,13 +149,29 @@ public class CoalTownModelsTests
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var def = Assert.Single(defs.All.Where(d => d.NodePatterns.Any(p => p.Count == 1 && Takes(p[0]))));
             Assert.Equal(title, def.Title);
-            Assert.Equal(model == "mg_nest" ? "wep_30" : model == "quad_car" ? "wep_60" : "wep_27", def.WeaponName);
+            Assert.Equal(model == "mg_nest" ? "wep_29" : model == "quad_car" ? "wep_60" : "wep_27", def.WeaponName);
             Assert.Equal(("turret", "gun"), (def.YawNode, def.PitchNode));
             Assert.Equal(new[] { "firepoint" }, def.Firepoints);
             Assert.Null(def.YawMinDeg);
-            if (title == "MSG_TUR_AAA")
+            if (model is "flak_pit" or "flak_car")
                 Assert.Null(def.PitchMinDeg);
         }
+
+        // The truck's row and gun, each value the data's own, and the rows it is made beside as they ship.
+        var nest = defs.All[^1];
+        var truck = shipped.Single(d => d.Title == "MSG_TUR_TRUCK");
+        var gun = Assert.Single(vehicles.WeaponsOf("t_truck"));
+        Assert.Equal((gun.WeaponId, 0.3f, 0.3f, 500f), (nest.WeaponName, nest.FireRateMin, nest.FireRateMax, nest.DetectionRange));
+        Assert.Equal((truck.WeaponName, truck.InaccuracyDeg, truck.AttackMin, truck.AttackMax, truck.BoredMin, truck.BoredMax),
+            (nest.WeaponName, nest.InaccuracyDeg, nest.AttackMin, nest.AttackMax, nest.BoredMin, nest.BoredMax));
+        Assert.Equal((-10f, 60f, "snd_turretgun"), (nest.PitchMinDeg, nest.PitchMaxDeg, nest.CannonSound));
+        Assert.Equal((1f, 750f, (string?)null), (truck.FireRateMin, truck.DetectionRange, truck.CannonSound));
+        foreach (var (pattern, round) in new[] { ("maagun**", "wep_30"), ("aagun**", "wep_27") })
+        {
+            var row = shipped.Single(d => d.NodePatterns.Any(p => p[0] == pattern));
+            Assert.Equal((round, 1f, 1.8f, 500f), (row.WeaponName, row.FireRateMin, row.FireRateMax, row.DetectionRange));
+        }
+
         var train = defs.All.Single(d => d.Title == "MSG_TUR_TRAIN");
         Assert.Equal(20f, train.PitchMinDeg);
         Assert.Equal(80f, train.PitchMaxDeg);

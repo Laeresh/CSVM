@@ -18,7 +18,7 @@ public sealed partial class HeadingTape : Control
     internal const float Lip = 11f, Side = 25f, Tab = 39f;
 
     // ⚠ Keep the housing's bottom above reference pixel 100: the run and match status lines start
-    // there (StuntRunHud, VersusStatusLine), and High subtitles at 115.
+    // there (StuntRunHud, VersusStatusLine), and High subtitles below them.
     internal const float RefTopMargin = 6f;
     internal const float RefUnit = 0.9f; // reference pixels per SVG unit
     internal const float RefWidth = (CardWidth + (2f * Side)) * RefUnit;

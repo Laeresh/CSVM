@@ -9,7 +9,8 @@ namespace CSVM.Net;
 /// <summary>
 /// One part of a seat's custom decal, deflated (<see cref="DecalPixels"/>). The parts of one slot go in
 /// order on the reliable channel, just before that seat's <see cref="PlaneBuildMessage"/>, under the
-/// same seat byte. The build then wears them. Kept in the lobby.
+/// same seat byte. The build then wears them. Kept in the lobby. A career host sends the pictures its gang wears
+/// under <see cref="CareerSeat"/> instead, ahead of the career's words, which name each by its key.
 /// </summary>
 public readonly record struct PlaneDecalMessage(byte Seat, byte Slot, byte Part, byte Parts, byte[] Data) : INetMessage<PlaneDecalMessage>
 {
@@ -21,6 +22,10 @@ public readonly record struct PlaneDecalMessage(byte Seat, byte Slot, byte Part,
 
     /// <summary>The most parts a decal takes.</summary>
     public const int MaxParts = 5;
+
+    /// <summary>The seat byte of a co-op career's pictures, which no seat and no pick is sent under. A build that does not know
+    /// it keeps the parts for a seat that never comes.</summary>
+    public const byte CareerSeat = PlaneBuildMessage.LowestMine - 1;
 
     /// <summary>The widest part.</summary>
     public const int MaxSize = PrefixSize + ChunkBytes;
@@ -97,13 +102,18 @@ public readonly record struct PlaneDecalMessage(byte Seat, byte Slot, byte Part,
 /// <summary>
 /// The decal parts a lobby has heard, assembled per peer, seat byte and slot until a build under that
 /// seat byte takes them. A bad part or a decal that does not inflate drops the slot, logged once per
-/// peer. The build then wears its stock decal. Engine-free.
+/// peer. The build then wears its stock decal. A career's pictures go to <see cref="Career"/>. Engine-free.
 /// </summary>
 public sealed class NetDecalInbox
 {
     private readonly Dictionary<(int Peer, byte Seat, byte Slot), List<byte[]>> _parts = new();
     private readonly Dictionary<(int Peer, byte Seat, byte Slot), byte[]> _done = new();
     private readonly HashSet<int> _warned = new();
+    private readonly Dictionary<string, byte[]> _career = new(StringComparer.Ordinal);
+
+    /// <summary>The pictures heard under <see cref="PlaneDecalMessage.CareerSeat"/>, by <see cref="DecalPixels.KeyOf"/> of what
+    /// arrived, never by a name the sender gave.</summary>
+    public IReadOnlyDictionary<string, byte[]> Career => _career;
 
     /// <summary>Files one part from <paramref name="peer"/>. A first part starts its slot over.</summary>
     public void Take(int peer, PlaneDecalMessage part)
@@ -142,13 +152,18 @@ public sealed class NetDecalInbox
             at += piece.Length;
         }
 
-        if (DecalPixels.TryInflate(deflated, out var pixels))
+        if (!DecalPixels.TryInflate(deflated, out var pixels))
+        {
+            Drop(peer, key, "it does not inflate to a 256x256 decal");
+        }
+        else if (part.Seat != PlaneDecalMessage.CareerSeat)
         {
             _done[key] = pixels;
         }
-        else
+        else if (_career.Count < DecalPixels.MaxOfCareer)
         {
-            Drop(peer, key, "it does not inflate to a 256x256 decal");
+            // shortcut: a picture the host took off stays until the link ends; drop them once a host changes this many in one session.
+            _career[DecalPixels.KeyOf(pixels)] = pixels;
         }
     }
 

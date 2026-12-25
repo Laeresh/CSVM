@@ -5,6 +5,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
+using CSVM.Net;
 using CSVM.Utils;
 using Godot;
 
@@ -14,7 +15,7 @@ namespace CSVM.Flight.Weapons;
 /// three arguments, docs/org/ordnanceTypes.md "What a round collides with"). It lands on
 /// <paramref name="Target"/> at <paramref name="Point"/> once it has flown
 /// <paramref name="LandsAtM"/> metres, positive infinity for a miss, and meets nothing on the way. The
-/// target is an aircraft, a turret or a structure's pool. A null target is another machine's round,
+/// target is an aircraft, a surface vehicle, a turret or a structure's pool. A null target is another machine's round,
 /// which bursts on its own path instead: its owner spends the damage and this copy is the look.</summary>
 public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, object? Target)
 {
@@ -83,6 +84,14 @@ public sealed partial class ProjectilePool : Node3D
     /// hurt a gasbag); null gates nothing.</summary>
     public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
 
+    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
+    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
+    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
+    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
+    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
+    /// normal lie on no surface.</summary>
+    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink;
+
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
     /// returns whether the carve landed. The faithful rule asks only for a collider whose node carries
@@ -104,6 +113,15 @@ public sealed partial class ProjectilePool : Node3D
     /// (<see cref="UpperRingOrient"/>, null leaving its authored axis). Last is the time bound in
     /// seconds, 0 for the runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
     public System.Action<string, Vector3, Basis, Basis?, float>? EffectSink;
+
+    /// <summary>Stops every running play of a named effect (<c>AnimRuntime.Stop</c>). <see cref="ShootDown"/>
+    /// takes a burst back with it. Null wherever <see cref="EffectSink"/> is.</summary>
+    public System.Action<string>? EffectStop;
+
+    /// <summary>Asked before a strike on a shootable round spends its health, with the struck round, the weapon
+    /// and the shooter. True means another machine decides the strike, as for
+    /// <see cref="FlightController.HitRouter"/>. Null, as in every offline session, spends it here.</summary>
+    public System.Func<Flyout, WeaponDef, int, bool>? FlyoutHitRouter;
 
     /// <summary>Whether the world-effects runtime binds a def of this name (<c>AnimRuntime.Handles</c>).
     /// Asked before the gamez-model impact spawn: an IMPACT name can be BOTH a gamez root and an
@@ -168,6 +186,7 @@ public sealed partial class ProjectilePool : Node3D
     // stop (mag's +0.3 s), bounding the slug defs that ship no stop at all. See
     // docs/formats/weapon-effects.md for the per-ammo emission windows.
     internal const float GunEffectTtl = 0.3f;
+
 
     // Minimum sim seconds between two plays of one gun's impact effect. The effect templates are
     // shared and relocated, not copied, so two plays inside one emission window move one emitter.
@@ -292,6 +311,9 @@ public sealed partial class ProjectilePool : Node3D
     private const float SplashFadeOutTime = 1.0f;   // s
     // The column's authored flipbook rate; docs/formats/weapon-effects/ordnance.md as above.
     private const float SplashFlipbookFps = 4f;
+    // How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
+    // light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.
+    private static readonly float BurstRunS = EffectCatalogue.BurstLightShapes["torpedo_ground_effect"].Life;
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
@@ -482,6 +504,8 @@ public sealed partial class ProjectilePool : Node3D
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
+    // The bursts of named rounds still on the screen, which ShootDown may have to take back.
+    private readonly List<(Flyout Round, string Effect, Vector3 At, float Clock)> _bursts = new();
     private readonly List<AudioStreamPlayer3D> _sfxPool = new();
     // The stand-in fireball's sprite scatter and the muzzle-flash roll (gun dispersion itself
     // was removed). Held rather than resolved per draw.
@@ -552,6 +576,9 @@ public sealed partial class ProjectilePool : Node3D
     /// instead of per gunner as each is built; <c>Session.Roster.AiVoiceRuntime</c> broadcasts
     /// <c>WA-Turret</c> on it.</summary>
     public event Action<TurretController, FlightController>? TurretAcquiredPlayer;
+
+    /// <summary>A shootable round has been shot out of the air, its health spent on this machine.</summary>
+    public event Action<Flyout>? FlyoutDown;
 
     /// <summary>Every camera that can see this pool's tracers, feeding the
     /// <see cref="TracerMinPixels"/> distance floor, a screen-space rule applied to one shared
@@ -627,6 +654,14 @@ public sealed partial class ProjectilePool : Node3D
     /// hit confirm's rate limit reads too.</summary>
     public double SimClock => _simClock;
 
+    /// <summary>What the last <see cref="Spawn"/> was given and made: the launcher's velocity, and the round's
+    /// shootable state, null for any round but a torpedo. A launch is reported to the wire straight after it.</summary>
+    public (Vector3 InheritVel, Flyout? Shootable) LastLaunch { get; private set; }
+
+    /// <summary>The torpedo whose strike is being resolved, or null for any other round and between strikes. A
+    /// claim of its hit on an aircraft reads the round's name here.</summary>
+    public Flyout? Striking { get; private set; }
+
     /// <summary>Whether an authored effect radius is also a positive-health damage blast, the
     /// weapon-level spelling of <see cref="ImpactOutcome.HasBlastDamage"/>, where the rule lives.
     /// The surface never changes the answer, so any resolves it.</summary>
@@ -635,11 +670,10 @@ public sealed partial class ProjectilePool : Node3D
             .HasBlastDamage;
 
     /// <summary>Whether the weapon authors <c>LOCK_ON</c> (weapon <c>+0x74</c> bit <c>0x8000</c>).
-    /// The key does three jobs and lock acquisition is none of them
-    /// (docs/org/ordnanceTypes.md): it decides whether a MOTOR round inherits its launcher's
-    /// velocity as a vector, it is the window that inheritance decays over, and it is the guidance
-    /// ramp's denominator. No <c>CANNON</c> in this install authors it; ten of the twelve ordnance
-    /// types do.</summary>
+    /// Lock acquisition is none of its jobs (docs/org/ordnanceTypes.md). It lets the round hold its
+    /// target, and it decides whether a MOTOR round inherits its launcher's velocity as a vector. It
+    /// is also the window that inheritance decays over, and the guidance ramp's denominator. No
+    /// <c>CANNON</c> in this install authors it; ten of the twelve ordnance types do.</summary>
     public static bool CarriesLockOn(WeaponDef weapon) => weapon.LockOn is > 0f;
 
     /// <summary>The steering step's gate (<c>FUN_005af720</c> → <c>FUN_005af960</c>): the weapon
@@ -650,6 +684,12 @@ public sealed partial class ProjectilePool : Node3D
     /// the original runs it inside the same step: <see cref="InheritedFraction"/>.</summary>
     public static bool SteeringStepRuns(WeaponDef weapon, bool hasTarget) =>
         CarriesLockOn(weapon) && hasTarget;
+
+    /// <summary>The target of a round of <paramref name="weapon"/> as its fire message carries it, null for one that
+    /// holds none. An aircraft is not sent: that hit is the shooter's machine to claim, and the copy keeps its sweep fuse.</summary>
+    public static FireTarget? TargetToSend(WeaponDef weapon, FlightController rig) =>
+        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not FlightController && TryHeldTarget(held, 0f, out var at, out var velocity)
+            ? new FireTarget(at, velocity) : null;
 
     /// <summary>The steering step's per-frame speed penalty (<c>FUN_005af960</c>): the round's own
     /// speed times <c>0.8 + 0.2·cos(turned)</c>, where <paramref name="turnedRad"/> is the angle the
@@ -878,6 +918,53 @@ public sealed partial class ProjectilePool : Node3D
                 into.Add(f);
             }
         }
+    }
+
+    /// <summary>The live round of this pool that the wire calls <paramref name="name"/>, or null.</summary>
+    public Flyout? FlyoutNamed(RoundName name)
+    {
+        for (int i = 0; i < _projHigh && name.Shot != 0; i++)
+        {
+            if (_proj[i] is { Alive: true, Shootable: { } flying } && flying.Round == name)
+            {
+                return flying;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Takes the host's word that the round named <paramref name="name"/> was shot down. A copy still
+    /// flying here ends on the next step, as one shot down here does. A copy that has burst hit nothing, so its
+    /// burst is taken back and the shot-down effect stands in its place. Any other name is ignored.</summary>
+    public void ShootDown(RoundName name)
+    {
+        if (FlyoutNamed(name) is { } flying)
+        {
+            flying.Spend(float.PositiveInfinity, float.PositiveInfinity);
+            return;
+        }
+
+        ForgetSpentBursts();
+        int at = _bursts.Count - 1;
+        while (at >= 0 && _bursts[at].Round.Round != name)
+        {
+            at--;
+        }
+
+        if (at < 0)
+        {
+            return;
+        }
+
+        // shortcut: stops every play of the effect, another torpedo's burst of the same moment too, until a play can be named
+        EffectStop?.Invoke(_bursts[at].Effect);
+        if (_bursts[at].Round.Weapon.DestroyAnimation is { } anim)
+        {
+            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, null, 0f);
+        }
+
+        _bursts.RemoveAt(at);
     }
 
     /// <summary>Appends every live round's position and world velocity, in slot order. The seam a
@@ -1231,6 +1318,7 @@ public sealed partial class ProjectilePool : Node3D
         float brightness = Config.GetFloat("weapons.tracerBrightness", TracerBrightness);
         var tracerTint = new Color(brightness, brightness, brightness);
 
+        LastLaunch = (inheritVel, null);
         int slot = -1;
         for (int i = 0; i < MaxProjectiles; i++)
         {
@@ -1274,6 +1362,7 @@ public sealed partial class ProjectilePool : Node3D
             // Team is stamped once here, never re-derived from shooterId on a later scan, so a
             // caller with a real FlightController.Team is answered faithfully for the round's
             // whole flight.
+            LastLaunch = (inheritVel, shootable);
             _proj[slot] = new Proj
             {
                 Alive = true,
@@ -1428,6 +1517,7 @@ public sealed partial class ProjectilePool : Node3D
             ref var p = ref _proj[i];
             if (!p.Alive)
                 continue;
+            Striking = p.Shootable;
             // Integrate (fixed physics step, frame-rate independent).
             var prev = p.Pos;
             var next = p.Pos;
@@ -1534,7 +1624,8 @@ public sealed partial class ProjectilePool : Node3D
                 // per-surface effect, no sound, no splash. The frame check above acts on the result.
                 if (struckFlyout != null && flyoutDistSq <= hitDistSq)
                 {
-                    struckFlyout.Spend(p.Weapon.ArmorDamage ?? 0f, p.Weapon.HealthDamage ?? 0f);
+                    if (FlyoutHitRouter?.Invoke(struckFlyout, p.Weapon, p.Shooter) != true)
+                        struckFlyout.Spend(p.Weapon.ArmorDamage ?? 0f, p.Weapon.HealthDamage ?? 0f);
                     RetireRound(ref p);
                     continue;
                 }
@@ -1567,6 +1658,7 @@ public sealed partial class ProjectilePool : Node3D
             p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
+        Striking = null;
         StepTanglerClouds(dt);
         foreach (var m in _muzzle)
             AgeSprites(m, dt);
@@ -1867,7 +1959,7 @@ public sealed partial class ProjectilePool : Node3D
     // which is the routine's own `heading × speed + fraction × inherited` rebuild.
     private static void Steer(ref Proj p, float dt)
     {
-        if (!SteeringStepRuns(p.Weapon, p.Target != null) || TargetPosition(p.Target) is not { } at)
+        if (!SteeringStepRuns(p.Weapon, p.Target != null) || !TryHeldTarget(p.Target, p.Age, out var at, out var targetVel))
             return;
         float speed = p.Vel.Length();
         if (speed <= 1e-6f)
@@ -1877,7 +1969,7 @@ public sealed partial class ProjectilePool : Node3D
         if (toTarget.LengthSquared() <= 1e-6f)
             return;
         var desired = toTarget.Normalized();
-        desired = LeadDesired(in p, speed, at, desired);
+        desired = LeadDesired(in p, speed, at, targetVel, desired);
 
         float angle = Mathf.Acos(Mathf.Clamp(heading.Dot(desired), -1f, 1f));
         if (!(angle > 0f))
@@ -1897,16 +1989,14 @@ public sealed partial class ProjectilePool : Node3D
         p.Vel = heading * (speed * TurnPenaltyFactor(turned));
     }
 
-    // LOCK_ON_LEAD's blend (FUN_005af960's first block): from element 0 of age, on a target with a
-    // velocity, the intercept solve replaces the bearing, slerped in from the bearing at element 0
-    // to the full solve at element 1 (the parse at 0x005ade43 stores 1/(el1 - el0) at weapon
-    // +0x84 and clamps el0 to at most el1). The solve is FUN_0053e56d, the same constant-velocity
+    // LOCK_ON_LEAD's blend (FUN_005af960's first block): from element 0 of age the intercept solve
+    // replaces the bearing, slerped in to the full solve at element 1. The parse at 0x005ade43 stores
+    // 1/(el1 - el0) at weapon +0x84 and clamps el0 to at most el1. The solve is FUN_0053e56d, the same constant-velocity
     // intercept AimAssist.TryIntercept is, on the round's OWN speed and the target's velocity; no
     // answer leaves the bearing. No shipped carrier reaches element 0 before its RANGE.
-    private static Vector3 LeadDesired(in Proj p, float speed, Vector3 targetPos, Vector3 bearing)
+    private static Vector3 LeadDesired(in Proj p, float speed, Vector3 targetPos, Vector3 targetVel, Vector3 bearing)
     {
         if (p.Weapon.LockOnLead is not var (onset, full) || p.Age < onset
-            || TargetVelocity(p.Target) is not { } targetVel
             || !AimAssist.TryIntercept(p.Pos, speed, targetPos, targetVel, out var lead, out _))
         {
             return bearing;
@@ -1958,30 +2048,24 @@ public sealed partial class ProjectilePool : Node3D
     {
         if (!CarriesLockOn(p.Weapon) || p.Weapon.DetonationDistanceSqM is not > 0f)
             return false;
-        return TargetPosition(p.Target) is { } at
+        return TryHeldTarget(p.Target, p.Age, out var at, out _)
             && p.Pos.DistanceSquaredTo(at) <= p.Weapon.DetonationDistanceSqM.Value;
     }
 
-    // Where a round's held target is. Typed loosely because the slot takes an aircraft, an
-    // emplacement or a zeppelin sub-part alike; anything with no position in the world answers
-    // null, fuses nothing and steers nothing.
-    private static Vector3? TargetPosition(object? target) => target switch
+    // Where a round's held target is and how fast it moves, the two pointers the original's round carries
+    // (+0x70 and +0x74). A copy of another machine's round holds the point it was sent, which moves on by itself.
+    // ⚠ Keep the one list of sources in TargetPool: a class missing there can be selected and is never fused on.
+    // A target that died in flight answers false.
+    private static bool TryHeldTarget(object? target, float age, out Vector3 at, out Vector3 velocity)
     {
-        FlightController rig => rig.WorldPosition,
-        TurretController turret => turret.Centre,
-        Node3D node => node.GlobalPosition,
-        _ => null,
-    };
-
-    // The held target's velocity, the second of the two fields the original's target carries
-    // (round +0x74, the pointer FUN_0053e56d reads); null for anything that has none, which is
-    // what leaves LOCK_ON_LEAD on the plain bearing.
-    private static Vector3? TargetVelocity(object? target) => target switch
-    {
-        FlightController rig => rig.WorldVelocity,
-        TurretController turret => turret.PlatformVelocity,
-        _ => null,
-    };
+        if (target is FireTarget sent)
+        {
+            velocity = sent.Velocity;
+            at = sent.At + (velocity * age);
+            return true;
+        }
+        return TargetPool.TryTargetGeometry(target, out at, out velocity, out _, out bool live) && live;
+    }
 
     private static void KillModel(ref Proj p)
     {
@@ -2492,8 +2576,15 @@ public sealed partial class ProjectilePool : Node3D
         // does not carry. Gun hits are throttled (GunEffectInterval/Ttl).
         if (outcome.EffectOwed && outcome.EffectName is { } fxName
             && (!weapon.IsGun || GunEffectDue(fxName)))
+        {
             EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal), UpperRingOrient(velocity),
                 weapon.IsGun ? GunEffectTtl : 0f);
+            if (Striking is { Round.Shot: not 0 } burst)
+            {
+                ForgetSpentBursts();
+                _bursts.Add((burst, fxName, point, _simClock));
+            }
+        }
         switch (outcome.StandIn)
         {
             case ImpactStandIn.Explosion:
@@ -2528,7 +2619,7 @@ public sealed partial class ProjectilePool : Node3D
         if (collider is AircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner);
+            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner, velocity);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -2824,7 +2915,7 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     // The registered body of a round's own held target, so the own-target fuse can hand Impact the
-    // aircraft it burst on. Null for a non-aircraft target (a zeppelin part, a bare lab mark).
+    // aircraft it burst on. Null for any other target (a zeppelin part, a building, a boat).
     private AircraftBody? RegisteredBodyOf(object? target)
     {
         if (target is AircraftBody body)
@@ -2835,6 +2926,15 @@ public sealed partial class ProjectilePool : Node3D
             if (b.Rig == rig)
                 return b;
         return null;
+    }
+
+    // The list is in the order of the bursts, so the spent ones stand first.
+    private void ForgetSpentBursts()
+    {
+        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > BurstRunS)
+        {
+            _bursts.RemoveAt(0);
+        }
     }
 
     // Takes a round out of the pool and releases what it was carrying. The live smoke of a released
@@ -2853,6 +2953,8 @@ public sealed partial class ProjectilePool : Node3D
     // this install does, so the torpedo never splashes what shot it down.
     private void DestroyFlyout(ref Proj p)
     {
+        if (p.Shootable is { } down)
+            FlyoutDown?.Invoke(down);
         if (p.Weapon.DestroyAnimation is { } anim)
         {
             EffectSink?.Invoke(anim, p.Pos, Basis.Identity, null, 0f);
@@ -2951,7 +3053,7 @@ public sealed partial class ProjectilePool : Node3D
     // because the original's hit buffer holds both; planes are struck through their own part
     // model, destructibles through DamageSink, and neither is ever handed to the other's path.
     private void ApplyDamage(WeaponDef weapon, in ImpactOutcome outcome, Vector3 point, Vector3 normal,
-        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null)
+        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null, Vector3 velocity = default)
     {
         float fullDamage = outcome.Damage;
         float radius = outcome.BlastRadius;
@@ -2961,18 +3063,26 @@ public sealed partial class ProjectilePool : Node3D
         bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon, team);
         bool Sink(Node? body, float damage) =>
             ShooterDamageSink != null ? ShooterDamageSink(body, damage, shooter) : DamageSink!(body, damage);
+        void Strike()
+        {
+            bool passes = !Gated(struck);
+            if (struck != null && fullDamage > 0f)
+                StrikeSink?.Invoke(struck, weapon, passes, point, normal, velocity, shooter);
+            if (passes)
+                Sink(struck, fullDamage);
+        }
 
         if (!outcome.HasBlastDamage)
         {
-            if (DamageSink != null && fullDamage > 0f && !Gated(struck))
-                Sink(struck, fullDamage);
+            if (DamageSink != null && fullDamage > 0f)
+                Strike();
             return;
         }
 
         // The ray contact is the detonation centre even when the collider's transform origin is far
         // away (large chapter meshes), so preserve full direct-hit damage and exclude it below.
-        if (DamageSink != null && struck != null && !Gated(struck))
-            Sink(struck, fullDamage);
+        if (DamageSink != null && struck != null)
+            Strike();
 
         // The falloff denominator is the engine's stored square (weapon +0x40), never a root of
         // the authored radius taken here.
@@ -2994,6 +3104,8 @@ public sealed partial class ProjectilePool : Node3D
         if (struck != null)
             _blastGroups.Add(Mech3.WorldCollision.OwnerOf(struck).GetInstanceId());
 
+        // A rocket fused beside its target strikes no body, so the nearest part it costs something stands for the hit.
+        bool told = struck != null;
         int accepted = 0;
         for (int i = 0; i < _blastCandidates.Count; i++)
         {
@@ -3014,7 +3126,10 @@ public sealed partial class ProjectilePool : Node3D
             if (c.Plane != null)
                 c.Plane.TakeProjectileHit(weapon, c.NearPoint, c.ShapeIdx, shooter, damageScale: share);
             else if (share > 0f && !Gated(c.Body))
+            {
+                told = told || (c.DistanceSq > 0f && StrikeSink?.Invoke(c.Body!, weapon, true, c.NearPoint, (point - c.NearPoint).Normalized(), velocity, shooter) == true);
                 Sink(c.Body, fullDamage * share);
+            }
             accepted++;
         }
         _blastCandidates.Clear();
@@ -3712,8 +3827,8 @@ public sealed partial class ProjectilePool : Node3D
         public object? Target;   // what this round holds as its target, the second half of the
                                  // steering step's gate, filled at spawn and, on a seeker, replaced
                                  // every frame by RetargetSeeker. Typed loosely because the
-                                 // original's slot takes an aircraft, an emplacement or a
-                                 // zeppelin sub-part alike (TargetPosition/TargetVelocity read it).
+                                 // original's slot takes every class of target alike
+                                 // (TryHeldTarget reads it).
         public float Travelled;  // m of path flown so far, the original's accumulator at round
                                  // +0x664, read by both the RANGE end condition and the reveal gate
         public float Range;      // m of path this round may fly (RANGE, or DefaultRange unauthored)
@@ -3823,6 +3938,14 @@ public sealed partial class ProjectilePool : Node3D
         /// <summary>This round's identity string, what <c>--target=</c> matches.</summary>
         public string Name { get; }
 
+        /// <summary>What every machine of a network session calls this round. It is the default (no shot) offline.
+        /// <see cref="Name"/> is this pool's own slot, which differs from machine to machine.</summary>
+        public RoundName Round { get; set; }
+
+        /// <summary>Whether a hit of this torpedo has already counted, on the machine that launched it.
+        /// It has burst there, so nothing shoots this copy down any more.</summary>
+        public bool Settled { get; set; }
+
         /// <summary>The armour pool (round <c>+0x670</c>), always 0 as shipped.</summary>
         public float Armour { get; private set; }
 
@@ -3856,9 +3979,9 @@ public sealed partial class ProjectilePool : Node3D
         /// pair and the engine keeps the two apart.</summary>
         public void Spend(float armourDamage, float healthDamage)
         {
-            if (HealthMax <= 0f)
+            if (HealthMax <= 0f || Settled)
             {
-                return;     // the −1.0 sentinel: this round is not shootable at all
+                return;     // the −1.0 sentinel (not shootable at all), or it has burst for its shooter
             }
 
             Armour = Mathf.Max(0f, Armour - armourDamage);

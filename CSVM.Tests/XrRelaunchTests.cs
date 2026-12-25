@@ -185,8 +185,17 @@ public class XrRelaunchTests
         }
 
         Assert.NotNull(pid);
-        for (int i = 0; i < 100 && !System.IO.File.Exists(marker); i++)
-            System.Threading.Thread.Sleep(100);
+        // The marker exists before cmd closes it, so only the child's end makes the delete safe.
+        try
+        {
+            using var child = System.Diagnostics.Process.GetProcessById(pid.Value);
+            Assert.True(child.WaitForExit(120_000), "the child ended");
+        }
+        catch (System.ArgumentException)
+        {
+            // It ended before it was asked for.
+        }
+
         Assert.True(System.IO.File.Exists(marker), "the child ran its command line");
         System.IO.File.Delete(marker);
     }

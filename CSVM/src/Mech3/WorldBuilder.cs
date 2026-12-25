@@ -106,8 +106,7 @@ public sealed class WorldBuilder
     /// <param name="hiddenAlpha"><see cref="SceneBuilder.HiddenAlpha"/>.</param>
     public WorldBuilder(GameZ gamez, TextureArchive textures, bool collision = false,
         IReadOnlyDictionary<int, Vector2>? scrollOverrides = null, bool debugClutterFlag = false,
-        SceneBuilder.TransparencyClass hiddenAlpha = SceneBuilder.TransparencyClass.None,
-        Func<string, ImageTexture?, ImageTexture?>? textureSubstitute = null)
+        SceneBuilder.TransparencyClass hiddenAlpha = SceneBuilder.TransparencyClass.None)
     {
         _gamez = gamez;
         _textures = textures;
@@ -117,7 +116,7 @@ public sealed class WorldBuilder
         _scene = new SceneBuilder(gamez, textures, fullbright: true,
             generateCollision: collision, blendTexture: IsCloudOrSkyTexture,
             billboardTexture: IsCloudSpriteTexture, glowTexture: IsFlareTexture,
-            cullBackfaces: true, textureSubstitute: textureSubstitute, scrollOverrides: scrollOverrides);
+            cullBackfaces: true, scrollOverrides: scrollOverrides);
         _scene.Cycler = Cycler;
         _scene.DebugClutterFlag = debugClutterFlag;
         _scene.HiddenAlpha = hiddenAlpha;

@@ -375,6 +375,14 @@ share: the four-byte header, the no-seat and no-spawn-entry markers, the aircraf
 budget, `PackLanding` (a judged round's landing distance in a fire message's one byte), `ReliabilityOf`, `IsOriginalId`, and `TryReadHeader`, the one call a receiver makes
 before it knows which deserialiser to run. Read `NetMessageWriter.cs` next.
 
+## src/Net/NetOrdnanceMessages.cs
+The launch of any round that is no gun's, and what is said about a torpedo in flight. `RoundName` is
+what every machine calls one torpedo: the seat or the AI's ordinal, and that shooter's count.
+`OrdnanceFireMessage` is the launch, reliable, with the launcher's velocity and the held `FireTarget`
+where there is one. `RoundDownMessage` is the host's word that one was shot down, and
+`RoundHitMessage` a guest's gun hit on one. Read `Session/World/NetOrdnanceLink.cs` next. Layouts:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
 ## src/Net/NetWorldMessages.cs
 The host-owned world's messages, beside the vocabulary rather than in it: `AiStateMessage`
 (an AI's pose by admission ordinal, plain unreliable because every AI shares one channel, with
@@ -431,8 +439,8 @@ before it. `NetDecalInbox` takes a peer's parts in order, part 0 starting the sl
 last through `Mech3/DecalPixels.TryInflate`; a fault drops the slot and warns once per peer. `Dress`
 moves the whole pictures onto the build that follows. A host takes a guest's parts under that guest's own
 seat bytes only. Whether pictures fly is the host's `NetPlaneRules.AllowDecals`, off by default;
-`Launch/SeatFields.cs` strips them otherwise, and from every co-op build. Tests: `CSVM.Tests/CustomDecalTests.cs`,
-the `net-custom-planes` suite.
+`Launch/SeatFields.cs` strips them otherwise, and from every campaign co-op build. A career host's go under `CareerSeat` into the inbox's `Career`, by key.
+Tests: `CSVM.Tests/CustomDecalTests.cs`, `CSVM.Tests/CareerDecalTests.cs`, the `net-custom-planes` and `net-coop-career-decals` suites.
 
 ## src/Net/NetPaintMessages.cs
 The five paint-job messages: the job a seat's build wears, whether a guest takes paint, an offer, an ask for one part and the
@@ -446,8 +454,8 @@ stranger: nothing is taken that was not asked for, and each limit bounds what on
 jobs only to a guest that said it wants them, so an older build hears no message it does not know. `Launch/SeatFields.cs`
 strips the job where the rules, co-op or Hide Others' Decals say so. `Coming` says whether a missing job can still arrive,
 which the start waits on, and `InFlight` (set by `Launch/SessionNet.cs`, cleared by each bind) picks the rate. Protocol:
-[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, the
-`net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites.
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, where
+jobs cross unshrunk, and the `net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites, which run `Mech3/PaintWire.cs`.
 
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns

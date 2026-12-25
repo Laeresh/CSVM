@@ -206,7 +206,7 @@ joins the release tier when it costs the gate more than about 4 seconds and a ch
 or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every
 suite that waits on real time sits in the release tier, and so outside the quick and ci tiers: the
 network suites (`net-`, `enet-`, `webrtc-`, `lan-discovery`, `ctf-towed-banner`), the menu suites
-that wait on the UPnP stub's thread, and the paint, music and render-thread suites that wait on a
+that wait on the UPnP stub's thread, and the paint, music, render-thread and `career-generated-wait` suites that wait on a
 background task, file or thread. Their wall-clock waits go red under the gate's parallel load or
 on a slower PC. Unit tests that wait the same way carry `[Trait("Tier", "Release")]`. A change to
 one of those features runs them with `-Release` (or `-Filter net-`, `-Filter paint-`). A `-Suite`/`-Filter`
@@ -697,7 +697,8 @@ process, which is what "Run anyway" leads to. `CSVM.exe` is started before it ca
 for the screen that asks for the game files; the README's Copy, then play runs as
 `CSVM.exe --headless -- --copy-game-files=<install>` on the mapped install (the picker needs a
 click a script may not give, and both run `GameFileCopy`), which lands the files in
-`CrimsonSkiesGame` beside `CSVM.exe`; and the menu and a C1 flight read that copy in place. The
+`CrimsonSkiesGame` beside `CSVM.exe`; and the menu and a C1 flight read that copy in place. The menu
+run passes `--skip-intro`, since a bare launch waits at the photosensitivity warning for a click. The
 summary records the mark on the zip and on the unzipped files, the copy's time, file count and
 size, the save folder, and each launch's windows and dialogs.
 
@@ -1095,7 +1096,7 @@ contract for the destructible path:
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
 - A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
   its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
-  models in `farm_town.py`, `farms.py` and `coal_town.py`, and `model_kit.write_panes` cuts them from
+  models in `farm_town.py`, `farms.py`, `coal_town.py` and `airfield.py`, and `model_kit.write_panes` cuts them from
   the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
   writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
@@ -1175,9 +1176,17 @@ and barrel along -Z, which elevate) beside `near0`, and three empties, `turret`,
 cars (#499) are there too, on `coal_town.py`'s trucks and couplers: `flak_car`, a flatcar with
 armour sides carrying the battery's gun at `FLAK_SCALE`, and `quad_car`, an armoured wagon with a
 four-barrel mount turning in an open roof tub. `mg_nest` is the light gun beside the battery: a
-sandbag ring with a twin machine gun behind a shield on a pintle post. Each file marks its rig as
+sandbag ring with a twin machine gun behind a shield on a pintle post, firing the turret truck's gun
+([formats/turrets.md](formats/turrets.md#the-machine-gun-nest)). Each file marks its rig as
 the battery's does (`FLAK_CAR_RIG`, `QUAD_CAR_RIG`, `NEST_RIG`). `--only` writes just the named
 models. `--render <folder>` writes each model's cells to `<folder>/sortie/`.
+
+The generated airfield's control tower is `airfield.py` beside it (`-Species airfield`): `control_tower`, a
+brick shaft with an office against it, an outside stair, a walkway and an eight-sided glazed cab under a
+mast with a windsock and an obstruction light. It adds its materials to `coal_town.py`'s table and runs that
+script's own `main()` over a model list of one, so its lines start `COAL_TOWN` and its cells land in
+`<folder>/coal_town/`. Its checks repeat the hangar roofs' of C1, which stand beside it on the tile
+(`AIRFIELD_OBJECTS` in `tile_core.py`). `GeneratedModels.Specs` repeats its `LIGHT_Y` as the lit glass.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 

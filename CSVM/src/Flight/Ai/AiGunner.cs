@@ -37,7 +37,8 @@ public sealed class AiGunner
     public const float AimQualityCos = 0.9848f;
 
     /// <summary>The squared radius, m², of the original's sphere round a turret, a structure or a gas bag.
-    /// It is the same for every size (<c>0x004a59a0</c>, the float at <c>0x00608860</c>).</summary>
+    /// It is the same for every size (<c>0x004a59a0</c>, the float at <c>0x00608860</c>). A vehicle whose
+    /// model has no <c>healthy</c> node takes it too (<c>0x004a5dc0</c>).</summary>
     public const float GroundSphereRadiusSquared = 225f;
 
     /// <summary>The standing target of any class (a <see cref="FlightController"/>, a
@@ -170,7 +171,7 @@ public sealed class AiGunner
         return cos >= Mathf.Cos(Mathf.DegToRad(angleDeg));
     }
 
-    /// <summary>The squared radius of the original's sphere round a target aircraft, m²
+    /// <summary>The squared radius of the original's sphere round a target aircraft or surface hull, m²
     /// (<c>FUN_004d8bd0</c>). It is half the diagonal of <paramref name="halfBox"/>'s world-axis box,
     /// so it grows as the target banks. ⚠ Keep the integer square root. It reads up to 6 % long, and
     /// the original's share of hits comes from that figure.</summary>
@@ -280,8 +281,12 @@ public sealed class AiGunner
         if (_judgedOn is { } target)
         {
             float d2 = _judgedFrom.DistanceSquaredTo(InterceptPoint);
-            float r2 = target is FlightController plane
-                ? SphereRadiusSquared(plane.SphereHalfBox, plane.Attitude) : GroundSphereRadiusSquared;
+            float r2 = target switch
+            {
+                FlightController plane => SphereRadiusSquared(plane.SphereHalfBox, plane.Attitude),
+                SurfaceVehicle hull when hull.SphereHalfBox != Vector3.Zero => SphereRadiusSquared(hull.SphereHalfBox, hull.Body.GlobalBasis),
+                _ => GroundSphereRadiusSquared,
+            };
             bool misses = dir.Dot(_frame * lead) < Mathf.Sqrt(d2 / (r2 + d2));
             judged = new JudgedRound(misses ? float.PositiveInfinity : Mathf.Sqrt(d2), InterceptPoint, target);
         }

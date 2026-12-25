@@ -2916,6 +2916,17 @@ internal static class DestroyChoreographySuites
             ctx.Check(liveOff < 0.01f,
                 $"CONTROL: the living aircraft is drawn at the frame's fraction of its {livePrev.DistanceTo(liveCurr):0.00} m step, {liveOff:0.000} m off it");
 
+            // Physics frames count on through a halt, so every puff laid up to the simulation pose is
+            // drawn there. A plane left short of that pose has its smoke standing ahead of it.
+            GameClock.Current.Halted = true;
+            ai._Process(Dt);
+            float haltOff = ai.GlobalPosition.DistanceTo(liveCurr);
+            ctx.Check(haltOff < 0.01f, $"a halt draws the aircraft on its simulation pose, {haltOff:0.000} m off it");
+            GameClock.Current.Halted = false;
+            ai._Process(Dt);
+            liveOff = ai.GlobalPosition.DistanceTo(livePrev.Lerp(liveCurr, f));
+            ctx.Check(liveOff < 0.01f, $"a resumed frame draws it at the frame's fraction again, {liveOff:0.000} m off it");
+
             float overkill = (damage.WholeHealthMax + damage.WholeArmorMax) * 4f;
             ai.TakeCollisionHit(overkill, overkill, ai.GlobalPosition, 0);
             ai.SimStep(Dt);

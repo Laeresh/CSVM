@@ -18,8 +18,8 @@ internal static class GeneratedModelSuites
         "every generated model, intact and derelict, stands as a destructible with its hulls solid and its wreck hidden; "
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model, "
         + "swaps the colliders and fires each of its original sounds once at the model; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
-        + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows "
-        + "and every street lamp's glow and light and a runway light's glow, a day build none, and a death darkens both; the fly-through barn's passage meets no "
+        + "crate stack's blast kills a crate beside it; the debris comes to rest; a night build lights some houses' windows, "
+        + "every one of the control tower's, its obstruction light, every street lamp's glow and light and a runway light's glow, a day build none, and a death darkens both; the fly-through barn's passage meets no "
         + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; every chapter effect a model names is a bound world effect in C2's and C3's programs, and every effect of our own has its anchor root in the gamez; a stack and a stood heap smoke again every few seconds, and a dead model's stack stops; and two stages killed alike, a model of each class on them, throw their debris and pass their blasts alike")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
@@ -210,7 +210,7 @@ internal static class GeneratedModelSuites
         builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, at, 0f, 10f), index, (_, _) => 0f) ?? -1;
 
     // A day build adds no pane, no runway glow and no lamp glow, which a lamp's light needs (Wire). The night build lights
-    // some houses, both lamps and the one runway glow.
+    // some houses and the manned tower, both street lamps, the tower's red light and the one runway glow.
     private static void Windows(TestContext ctx, GameZ night)
     {
         var day = new GameZ();
@@ -220,7 +220,12 @@ internal static class GeneratedModelSuites
         int lit = night.Nodes.Count(n => n.Name == "pm_lit"), lamps = night.Nodes.Count(n => n.Name == "pm_lamp");
         var glows = night.Nodes.Where(n => n.Name == "pm_glow").ToList();
         bool dayGlow = builder.Glow(Vector3.Zero) != null;
-        ctx.Check(lit > 0 && lamps == 2 && glows.Count == 1 && night.Meshes[glows[0].MeshIndex].Lights.Count == 1 && !dayGlow
+        // A house stays dark at two places of five, the manned tower at none.
+        var tower = night.Nodes.First(n => n.Name.StartsWith("pm_control_tower", StringComparison.Ordinal));
+        int cab = night.Nodes[tower.Children[0]].Children.Select(c => night.Nodes[c]).Where(n => n.Name == "pm_lit").Sum(n => night.Meshes[n.MeshIndex].Polygons.Count / 2);
+        int panes = GeneratedModels.WindowsOf("control_tower")?.Sum(w => w.Length) ?? 0;
+        ctx.Check(cab > 0 && cab == panes, $"the control tower lights all {panes} of its windows ({cab})");
+        ctx.Check(lit > 0 && lamps == 3 && glows.Count == 1 && night.Meshes[glows[0].MeshIndex].Lights.Count == 1 && !dayGlow
                 && day.Nodes.All(n => !n.Name.StartsWith("pm_lit", StringComparison.Ordinal) && n.Name is not ("pm_lamp" or "pm_glow")),
             $"a day build adds no pane, no lamp glow and no runway glow, a night one lights {lit} house(s), {lamps} lamp(s) and {glows.Count} runway glow(s)");
     }
@@ -282,7 +287,9 @@ internal static class GeneratedModelSuites
         var panes = healthy.FindChild("pm_lit", recursive: false, owned: false) as Node3D;
         ctx.Check(panes == null || panes.IsVisibleInTree(), $"{name} shows its lit windows while it stands");
         var glow = healthy.FindChild("pm_lamp", recursive: false, owned: false) as Node3D;
-        int lamp = LampLights(models, anchor); ctx.Check(glow == null ? lamp == 0 : glow.IsVisibleInTree() && lamp == 1, $"{name} standing: {(glow == null ? "no lamp" : "its lamp glows")}, {lamp} light(s)");
+        int lamp = LampLights(models, anchor);
+        // The control tower's lamp is an obstruction light, which lights no ground.
+        ctx.Check(glow == null ? lamp == 0 : glow.IsVisibleInTree() && lamp == (name == "control_tower" ? 0 : 1), $"{name} standing: {(glow == null ? "no lamp" : "its lamp glows")}, {lamp} light(s)");
         var fx = GeneratedModels.EffectsOf(name);
         float hp = live.Pool.MaxHealth;
         routed.Clear();

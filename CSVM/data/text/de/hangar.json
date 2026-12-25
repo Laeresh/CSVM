@@ -9,9 +9,13 @@
   "import_present": "Bereits in deinem Hangar: {0}.",
   "delete": "Löschen",
   "inventory_prompt": "Flugzeug bearbeiten oder löschen",
+  "manage_prompt": "Flugzeug bearbeiten, löschen oder umbenennen",
   "import": "Importieren",
   "edit": "Bearbeiten",
   "rename": "Umbenennen",
   "name_taken": "NAME VERGEBEN",
+  "not_saved": "Das Flugzeug konnte nicht gespeichert werden.",
+  "not_deleted": "Das Flugzeug konnte nicht gelöscht werden.",
+  "campaign_plane": "Dieses Flugzeug gehört zum Feldzug von {0} und kann hier nicht gelöscht werden.",
   "delete_question": "{0} wird aus deinem Hangar entfernt.  Möchtest du das Flugzeug wirklich löschen?"
 }

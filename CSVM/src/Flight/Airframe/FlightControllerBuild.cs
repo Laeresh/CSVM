@@ -64,6 +64,10 @@ internal sealed class FlightControllerBuild
     /// <summary>The session's "where are the humans" snapshot, which selects the flight model's
     /// far-field plant. Null on every rig built without a session, leaving it near-field.</summary>
     public Func<IReadOnlyList<Vector3>>? HumanPositions;
+
+    /// <summary>The session's zeppelin hulls (<see cref="FlightController.MovingHulls"/>).</summary>
+    public Func<IReadOnlyList<MovingHull>?>? MovingHulls;
+
     /// <summary>⚠ Nullable because null and empty are DIFFERENT bindings downstream
     /// (<see cref="SeatWiring.PadDevices"/>): null reads every connected pad, empty reads
     /// none. The default stays empty so a builder that says nothing arms nothing: an AI rig
@@ -208,6 +212,7 @@ public partial class FlightController
         TouchdownDefs = build.TouchdownDefs;
         Weapons.Projectiles = build.Projectiles;
         HumanPositions = build.HumanPositions;
+        MovingHulls = build.MovingHulls;
         Seat.UseKeyboard = build.UseKeyboard;
         Mouse.Allowed = build.MouseCaptureAllowed;
         Seat.PadDevices = build.PadDevices;

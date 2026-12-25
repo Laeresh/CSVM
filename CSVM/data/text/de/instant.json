@@ -9,5 +9,6 @@
   "race_bots": "Bots:",
   "course": "Strecke:",
   "join_board": "[Anmeldung ...]",
-  "import_planes": "Flugz. import."
+  "import_planes": "Flugz. import.",
+  "manage_planes": "Flugz. verwalten"
 }

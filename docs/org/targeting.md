@@ -228,15 +228,17 @@ and the multiplayer modes read it with no director at all: their `objectives.zrd
 mission preamble (`MISSION_TIMER`, `PLAYER_INIT`, `RESTORE_ANIMS`) and not one target directive, so
 the file's own flags are the whole curated list for the whole session.
 
-**The script keys ship, and none of them sits on an objective that authors a point.** The census
+**A site stands at its own node's box, never at the point its objective tests.** The census
 over the install's 53 `objectives.zrd` files finds 43 other-target clauses (16 `ADD_OTHER_TARGET`,
 27 `REMOVE_OTHER_TARGET`) in twelve missions: C1/M02, C1/M04, C1B/M03, C1C/M01, C2/M02, C2/M03,
 C2/M05, C2B/M04, C3/M02, C4/M03, C4/M04 and C5/M04. Klondike (`piratezep/rock_zeppelin`) is the
 repeated one, added or removed in eight of the twelve. Not one of those 43 objectives carries a
-`TRAVELERS` clause at all, so no shipped other-target site has an objective point to stand on and
-the two flags' keys reach the same point rule only as a guard. Nine objectives in the install author
-a `TRAVELERS` point, and two of them name a target: C3/M01's `OBJECTIVE5` (the village trucks) and
-its `OBJECTIVE9` (`grasshut2`), both on the `objective` half.
+`TRAVELERS` clause at all. Nine objectives in the install author a `TRAVELERS` point, and two of
+them name a target: C3/M01's `OBJECTIVE5` (`t_truck01` to `t_truck03` and `bridge_truck01`) and its
+`OBJECTIVE9` (`grasshut2`), both on the `objective` half. The point is where the mission tests the
+player and not where a site stands ("Where a mission structure is", below). The four trucks stand
+50, 14, 4 and 28 m from the one point that `OBJECTIVE5` tests, and the hut 0.5 m from its own. A
+structure's node origin is no measure of its place: the hut's stands near the world origin, almost 8 km away.
 
 #### The campaign's Non-Aircraft list, mission by mission
 
@@ -816,6 +818,9 @@ nine `lifesaverNM` attack-balloon groups stand on the water with the balloon hun
 and the lifeboat at the group's own origin, so a marker on the node reads as a marker on the boat.
 The authored bbox is the answer in both: `lifesaver11`'s `child_bbox` spans y −1.411 to 24.745 in
 group coordinates, putting its centre 11.667 m up.
+
+A round fired with the structure selected fuses on this point too
+([`ordnanceTypes.md`](ordnanceTypes.md) "What a round holds as its target").
 
 The aim assist reads the same point: the `MStructList` scorer `FUN_004bb3b0` takes the candidate's
 position from vtable slot 0 and hands it to the lead solver `FUN_00460e30`, so the marker and the

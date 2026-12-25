@@ -359,6 +359,10 @@ public sealed partial class HudMessages : Control
     public static Vector2 SlotAnchor(Vector2 paneSize, int slot, float scale) =>
         new(paneSize.X * XFraction, (paneSize.Y * YFraction) + (RefLinePitch * scale * slot));
 
+    /// <summary>The lines' font size at HUD scale <paramref name="s"/>, never rounded down to 0.</summary>
+    public static int FontSize(float s) =>
+        Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
+
     /// <summary>Posts one line into slot 0. A line over <see cref="WholeLineChars"/> is split at
     /// its last space at or before that and enters as two slots reading top to bottom, with the
     /// tail truncated to the same length; one with no space to split at enters whole.</summary>
@@ -445,7 +449,7 @@ public sealed partial class HudMessages : Control
             return;
         }
         var font = GetThemeDefaultFont();
-        int fontSize = Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
+        int fontSize = FontSize(s);
         if (Warning is { Length: > 0 } warning)
         {
             _one[0] = warning;

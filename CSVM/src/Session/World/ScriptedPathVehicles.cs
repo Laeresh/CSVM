@@ -33,9 +33,10 @@ public sealed class ScriptedPathVehicles
     /// over the first waypoint, facing down the first leg. False when the chapter carries no such path,
     /// which leaves the vehicle flight-simulated. Reaching the end raises <paramref name="onComplete"/>
     /// once, with <see cref="PathFollower.HandoffVelocity"/>. A body whose pose a simulation of its own owns
-    /// takes position and heading (radians about up) through <paramref name="setPose"/> instead.</summary>
+    /// takes the follower's through <paramref name="setPose"/> instead. The path lets go of a vehicle for
+    /// good, with no handoff, once <paramref name="lost"/> says its wreck is no longer its own.</summary>
     public bool Place(string vehicle, string pathName, Node3D body, Action<Vector3>? onComplete = null,
-        Action<Vector3, float>? setPose = null, float rideHeight = 0f)
+        Action<PathFollower>? setPose = null, float rideHeight = 0f, Func<bool>? lost = null)
     {
         if (ScriptedPath.Resolve(pathName, _findNodes) is not { } path)
         {
@@ -51,9 +52,9 @@ public sealed class ScriptedPathVehicles
             ? Mathf.Atan2(-leg.X, -leg.Z)
             : body.GlobalRotation.Y;
         var follower = new PathFollower(path.Waypoints, start, heading) { RideHeight = rideHeight };
-        var entry = new Entry(follower, body, onComplete, setPose);
+        var entry = new Entry(follower, body, onComplete, setPose, lost);
         _placed[vehicle] = entry;
-        WritePose(entry, start, heading);
+        WritePose(entry);
         return true;
     }
 
@@ -74,24 +75,24 @@ public sealed class ScriptedPathVehicles
     public bool IsFrozen(string vehicle) =>
         _placed.TryGetValue(vehicle, out var entry) && entry.Follower.Frozen;
 
-    /// <summary>Whether a vehicle is on a path now, held or running, and not yet handed off.</summary>
+    /// <summary>Whether a vehicle is on a path now, held or running, and neither handed off nor lost.</summary>
     public bool IsPlaced(string vehicle) => _placed.ContainsKey(vehicle);
 
     /// <summary>One tick of every placed vehicle. A finished one is dropped from the registry after
-    /// its handoff, so nothing keeps writing a pose over the flight model's.</summary>
+    /// its handoff, a lost one with none. Nothing then keeps writing a pose over the flight model's.</summary>
     public void Step(float dt)
     {
         List<string>? finished = null;
         foreach (var (name, entry) in _placed)
         {
-            if (!GodotObject.IsInstanceValid(entry.Body))
+            if (!GodotObject.IsInstanceValid(entry.Body) || entry.Lost?.Invoke() == true)
             {
                 (finished ??= new List<string>()).Add(name);
                 continue;
             }
 
             entry.Follower.Step(dt);
-            WritePose(entry, entry.Follower.Position, entry.Follower.Heading);
+            WritePose(entry);
             if (!entry.Follower.Following)
             {
                 entry.OnComplete?.Invoke(entry.Follower.HandoffVelocity);
@@ -112,21 +113,21 @@ public sealed class ScriptedPathVehicles
 
     // The one pose write, so the placement and the per-tick step cannot disagree about which of the
     // two channels a body takes.
-    private static void WritePose(Entry entry, Vector3 position, float heading)
+    private static void WritePose(Entry entry)
     {
         if (entry.SetPose is { } setPose)
         {
-            setPose(position, heading);
+            setPose(entry.Follower);
             return;
         }
 
-        entry.Body.GlobalPosition = position;
-        entry.Body.GlobalRotation = new Vector3(0f, heading, 0f);
+        entry.Body.GlobalPosition = entry.Follower.Position;
+        entry.Body.GlobalRotation = new Vector3(0f, entry.Follower.Heading, 0f);
         // Only this branch. A SetPose callee owns its own node and its own draw path, which for
         // an aeroplane on a taxi path is the already-interpolated flight controller.
         RenderPoses.Record(entry.Body);
     }
 
     private readonly record struct Entry(PathFollower Follower, Node3D Body, Action<Vector3>? OnComplete,
-        Action<Vector3, float>? SetPose);
+        Action<PathFollower>? SetPose, Func<bool>? Lost);
 }

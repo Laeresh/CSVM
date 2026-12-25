@@ -73,15 +73,25 @@ public sealed class AiWeaponsDrive
     // The gunner's one standing target of any class, which AiPilot reads as its pursuit quarry.
     private static object? StandingTarget(AiGunner gunner) => gunner.Target;
 
-    // The target this solution's rounds are judged on, or null where the pool sweeps them with no line test.
-    // Null is whatever a race bot shoots (AiGunner.FiresInAnyMode). For any other pilot it is a person's
-    // aircraft, a `mode ship` hull and a TARGETABLE round in flight.
-    private static object? JudgedTarget(AiGunner gunner) => gunner.FiresInAnyMode ? null : gunner.Target switch
+    // The target a clear line is asked for: any, a person included, because the original casts for every
+    // target (FUN_004b6820). The remake leaves out a race bot's targets (AiGunner.FiresInAnyMode) and a
+    // TARGETABLE round in flight, and the pool sweeps the rounds at both.
+    private static object? LineTestedTarget(AiGunner gunner) =>
+        gunner.FiresInAnyMode || gunner.Target is ProjectilePool.Flyout ? null : gunner.Target;
+
+    // Whether the rounds at a line-tested target are decided as they are fired, or left to meet its hull.
+    private static bool IsJudged(object target) => target switch
     {
-        FlightController { IsHumanPiloted: false } plane when plane.SphereHalfBox != Vector3.Zero => plane,
-        TurretController { Site: not null } or DestructibleRegistry.Instance => gunner.Target,
-        _ => null,
+        FlightController plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
+        TurretController gun => gun.Site != null,
+        _ => target is DestructibleRegistry.Instance or SurfaceVehicle,
     };
+
+    // The original's zeppelin match (0x004b692d): a gun is silent at a gas bag whose armor refuses its rounds.
+    // A bag off any hull carries no grade and reads as an original hull's.
+    private static bool WastedOnGasbag(object? target, WeaponDef gun) =>
+        target is DestructibleRegistry.Instance { Gasbag: true } bag
+        && !ZeppelinDamage.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
 
     // One AI-gunner tick: the acquisition keeps or re-acquires the standing target. The gunner then
     // gets the SELECTED gun group's weapon and muzzle midpoint, the sim pose (never the render
@@ -97,7 +107,7 @@ public sealed class AiWeaponsDrive
         // though the target stays acquired in every mode. A race bot's gunner is the one exception.
         if (pilot.Machine is { } modes && modes.Mode != AiMode.Pursue && !gunner.FiresInAnyMode)
             return;
-        if (shooter.SelectedGun is not { } group)
+        if (shooter.SelectedGun is not { } group || WastedOnGasbag(gunner.Target, group.Weapon))
             return;
         // The gates are read from the muzzles' middle, where the player's reticle also starts (FUN_00426570).
         // Each round is led again from its own barrel (AiGunner.ShotDirection).
@@ -112,17 +122,18 @@ public sealed class AiWeaponsDrive
         gunner.Solve(muzzlePos, shooter.Velocity, shooter.Attitude,
             targetPos, targetVel, targetFwd,
             group.Weapon.Velocity ?? ProjectilePool.DefaultVelocity);
-        if (gunner.WantsFire && JudgedTarget(gunner) is { } quarry)
+        if (gunner.WantsFire && LineTestedTarget(gunner) is { } quarry)
         {
-            // ⚠ A judged round tests nothing on its way, so the clear line is asked for here.
-            // Without it computer pilots shoot through hills.
+            // ⚠ Never skip the line for a judged round: it tests nothing on its way, and computer pilots
+            // would shoot through hills. A round at a person is swept, but the original casts for it too.
             if (LineHeld(gunner.InterceptPoint, quarry))
             {
                 gunner.HoldFire();
                 return;
             }
 
-            gunner.JudgeOnSphere(shooter.Position, quarry);
+            if (IsJudged(quarry))
+                gunner.JudgeOnSphere(shooter.Position, quarry);
         }
 
         if (gunner.WantsFire && !_gunnerLoggedFire)

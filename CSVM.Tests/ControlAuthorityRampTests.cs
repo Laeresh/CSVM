@@ -140,7 +140,7 @@ public class ControlAuthorityRampTests
         }
 
         Assert.InRange(m.ReverseAuthorityAt(302f * Mph), 0.35f, 0.45f);   // ≈0.40 at cruise
-        Assert.Equal(0.2f, m.ReverseAuthorityAt(500f * Mph), 5);          // floored past ≈345 mph
+        Assert.Equal(0.2f, m.ReverseAuthorityAt(500f * Mph), 5);          // floored past ≈387 mph
         Assert.True(m.YawAuthorityAt(500f * Mph) < 0.2f, "the floor must be able to bite");
     }
 

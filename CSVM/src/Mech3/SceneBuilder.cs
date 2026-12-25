@@ -520,6 +520,10 @@ public sealed class SceneBuilder
     /// have always used and keeps them byte-identical.</summary>
     internal IReadOnlyDictionary<int, int>? ConflictRanks;
 
+    /// <summary>The second builder a world makes its staged aeroplanes with, which follows a live mode
+    /// switch with this one (<see cref="FollowGraphicsMode"/>). Null where the world stages none.</summary>
+    internal SceneBuilder? StagedAeroplanes;
+
     /// <summary>Called with each node a build makes, before its contents. A suite's only view of a
     /// build that throws before it returns its root. Null outside that suite.</summary>
     internal Action<Node3D>? NodeMade;
@@ -1377,6 +1381,7 @@ void light() {{
     internal void FollowGraphicsMode()
     {
         bool enhanced = GraphicsMode.Enhanced;
+        StagedAeroplanes?.FollowGraphicsMode();
         foreach (var swap in _keyedSwaps)
         {
             ShaderTwins.Follow(swap.Material, enhanced ? swap.KeyedShader : swap.PlainShader);

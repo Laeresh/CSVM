@@ -126,10 +126,92 @@ internal static class CampaignRosterSuites
     private const int VoiceBlockConstitution = 8;
     private const string VoiceHostileBlock = "bhatwarhawk_5_1";
 
+    // C1/M04's taxi-path blocks the wreck suite uses: shot down while it waits, shot down on its roll, and left alone.
+    private const string WaitingBlock = "blakepeace_2_3";
+    private const string RollingBlock = "blakepeace_2_4";
+    private const string SparedBlock = "blakepeace_2_5";
+
     private static readonly string[] BomberBlocks =
     {
         "britbalmoral_1", "britbalmoral_2", "britbalmoral_3",
     };
+
+    [Suite("campaign-path-wreck",
+        "three of C1/M04's taxi-path aircraft: one shot down while it waits stands where it was hit until its destroy def's "
+        + "Callback 15 takes the hull, is off the path from there on, and START_TAXI does not move it; one shot down on its roll "
+        + "rolls on for that window at the roll's velocity, which the def inherits, then leaves the path and never takes off; "
+        + "neither gets its engine back, while the one left alone takes off from the same release")]
+    internal static void CampaignPathWreck(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(RosterChapter, RosterMission);
+        ctx.RequireData(missionZrdr, $"{RosterChapter}/{RosterMission} zrdr");
+        TextureSet texturesPath = ctx.ChapterTextures(RosterChapter);
+        ctx.RequireData(texturesPath, $"{RosterChapter} textures");
+        var mission = CampaignSequence.Load(ctx.Zrdr).Cast<CampaignMission?>().FirstOrDefault(m =>
+                m!.Value.ChapterFolder.Equals(RosterChapter, StringComparison.OrdinalIgnoreCase)
+                && m.Value.MissionFolder.Equals(RosterMission, StringComparison.OrdinalIgnoreCase))
+            ?? throw new SuiteSkippedException($"{RosterChapter}/{RosterMission} is not in cm_sequence");
+        var director = CampaignDirector.Create(ObjectiveScript.Load(missionZrdr), mission, CampaignProfileDef.NewProfile("Zachary"), null);
+        ctx.WithWorld(RosterChapter, collision: true, RosterMission, world =>
+        {
+            var textures = new TextureArchive(texturesPath);
+            var pool = new ProjectilePool(textures, null, null);
+            ctx.Host.AddChild(pool);
+            var rigs = new List<FlightController>();
+            try
+            {
+                var spec = SessionSpec.Parse(Array.Empty<string>());
+                var spawner = new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot),
+                    new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+                    new AircraftAssemblyResources
+                    {
+                        PlanesGamez = ctx.Planes,
+                        StatsFor = plane => PlaneStats.Load(ctx.Zrdr, plane),
+                        AiStatsFor = (plane, aiDef) => PlaneStats.LoadForAi(ctx.Zrdr, plane, aiDef),
+                        PaintRng = new RandomNumberGenerator(),
+                        Zrdr = ctx.Zrdr,
+                        StockLoadouts = StockLoadouts.Load(),
+                        WeaponDefs = WeaponDefs.Load(ctx.Zrdr, null),
+                        Textures = textures,
+                        Shakes = ShakeDefs.Load(ctx.Zrdr),
+                    },
+                    new FlightWorldBindings { Projectiles = pool, Gamez = world.Gamez, WorldScene = world.Session.Builder.Scene, CrashProgram = world.Session.Program },
+                    new HumanRosterBindings());
+                director.BuildRoster(new CampaignDirector.RosterInputs
+                {
+                    ChapterZrdr = ctx.ChapterZrdr(RosterChapter),
+                    MissionZrdr = missionZrdr,
+                    Zrdr = ctx.Zrdr,
+                    FindNodes = name => world.Runtime.FindNodes(name),
+                    Spawn = (plan, pos, look, pilot) =>
+                    {
+                        if (plan.Name is not (WaitingBlock or RollingBlock or SparedBlock))
+                        {
+                            return null;
+                        }
+
+                        var rig = spawner.SpawnAi(new AiSpawn(plan.PlaneNode, pos, look, pilot, ShippedSkins: true, NodeName: plan.Name));
+                        rigs.Add(rig);
+                        return rig;
+                    },
+                    Rng = new System.Random(1),
+                });
+                PathWrecks(ctx, director.Paths, director.Roster, rigs);
+            }
+            finally
+            {
+                foreach (var rig in rigs)
+                {
+                    rig.Free();
+                }
+
+                pool.Free();
+                textures.Dispose();
+            }
+        });
+    }
 
     [Suite("campaign-roster",
         "the campaign roster spawner (D34, BL-362/BL-364) over C1/M04's shipped aiv roster in "
@@ -1353,6 +1435,95 @@ internal static class CampaignRosterSuites
         ctx.Same(4, paths.Count, $"the four blocks authoring a taxiPath are placed");
         ctx.Check(paths.IsFrozen("blakepeace_2_3"), $"blakepeace_2_3 (pp1) is frozen on its path until START_TAXI");
         report.AppendLine($"{paths.Count} vehicle(s) on a path");
+    }
+
+    private static void PathWrecks(TestContext ctx, Session.World.ScriptedPathVehicles? paths,
+        IReadOnlyDictionary<string, FlightController> roster, List<FlightController> rigs)
+    {
+        if (paths == null || !roster.TryGetValue(WaitingBlock, out var waiting) || !roster.TryGetValue(RollingBlock, out var rolling)
+            || !roster.TryGetValue(SparedBlock, out var spared) || rigs.Any(r => r.CrashRig.Runtime == null))
+        {
+            ctx.Check(false, $"the roster put {rigs.Count} block(s) with a crash runtime on their taxi paths");
+            return;
+        }
+
+        foreach (var rig in rigs)
+        {
+            rig.CrashRig.Runtime!.ManualAdvance = true;
+        }
+
+        // The session's order: the director's paths, then the aircraft, then the animations.
+        void Tick()
+        {
+            paths.Step(StepDt);
+            foreach (var rig in rigs)
+            {
+                rig.SimStep(StepDt);
+                rig.CrashRig.Runtime!.Advance(StepDt);
+            }
+        }
+
+        // Shoots one down and flies its wreck window out. The answer is the window, the hull's travel, its last
+        // step's motion and the velocity Callback 16 handed the def.
+        (float Window, float Travel, Vector3 Motion, Vector3? Handed) ShootDown(FlightController rig)
+        {
+            Vector3 from = rig.WorldPosition, was = from;
+            Vector3? handed = null;
+            float window = 0f;
+            rig.TakeRemoteDeath(null);
+            var velocity = rig.CrashRig.Runtime!.WreckVelocity;
+            rig.CrashRig.Runtime.WreckVelocity = () => (handed = velocity?.Invoke()) ?? Vector3.Zero;
+            for (; window < 8f && rig.WreckFalling; window += StepDt)
+            {
+                was = rig.WorldPosition;
+                Tick();
+            }
+
+            return (window, rig.WorldPosition.DistanceTo(from), (rig.WorldPosition - was) / StepDt, handed);
+        }
+
+        for (int i = 0; i < 60; i++)
+        {
+            Tick();
+        }
+
+        var stood = waiting.GlobalPosition;
+        var still = ShootDown(waiting);
+        ctx.Check(still.Window is > 2.9f and < 3.1f && still.Travel < 0.001f && still.Handed == Vector3.Zero,
+            $"{WaitingBlock}, shot down while it waits, stands {still.Window:0.00} s until Callback 15 takes the hull, moved {still.Travel:0.000} m and handed over at {still.Handed} m/s");
+        Tick();
+        bool off = !paths.IsPlaced(WaitingBlock);
+        var released = new[] { WaitingBlock, RollingBlock, SparedBlock }.Where(paths.Release).ToList();
+        ctx.Check(off && released.SequenceEqual(new[] { RollingBlock, SparedBlock }),
+            $"…and is off its path then: START_TAXI moves {string.Join(" and ", released)}");
+
+        for (int i = 0; i < 60 * 3; i++)
+        {
+            Tick();
+        }
+
+        var rolled = ShootDown(rolling);
+        ctx.Check(rolled.Window is > 2.9f and < 3.1f && rolled.Travel > PathFollower.TaxiSpeed && rolled.Handed is { } v
+                && v.Length() > PathFollower.TaxiSpeed / 2f && v.DistanceTo(rolled.Motion) < 0.1f,
+            $"{RollingBlock}, shot down on its roll, rolls on {rolled.Travel:0} m in the {rolled.Window:0.00} s its def leaves it, handed over at the {rolled.Handed?.Length() ?? 0f:0.0} m/s it rolls at ({rolled.Motion.Length():0.0})");
+        Tick();
+        ctx.Check(!paths.IsPlaced(RollingBlock), $"…and is off its path then");
+        var left = rolling.WorldPosition;
+        float held = 0f;
+        for (; held < 120f && spared.Held; held += StepDt)
+        {
+            Tick();
+        }
+
+        ctx.Check(!spared.Held && spared.InPlay && spared.WorldPosition.Y > stood.Y + 20f && spared.Throttle == PathFollower.HandoffThrottle,
+            $"ABLE-TO-FAIL CONTROL: {SparedBlock} takes off from the same release, {spared.WorldPosition.Y - stood.Y:0} m up after {held:0} s more");
+        ctx.Note($"{RollingBlock} rolled {rolled.Travel:0.0} m as a wreck, handed over at {rolled.Handed} m/s; the wrecks' nodes: {WaitingBlock} {waiting.GlobalPosition.DistanceTo(stood):0.00} m from where it stood, {RollingBlock} {rolling.GlobalPosition.DistanceTo(left):0.00} m from where its path let go");
+        ctx.Check(waiting.Crashed && waiting.GlobalPosition.DistanceTo(stood) < 1f && waiting.WorldPosition.DistanceTo(stood) < 1f,
+            $"{WaitingBlock} lies where it stood");
+        ctx.Check(rolling.Crashed && rolling.WorldPosition.DistanceTo(left) < 0.01f && rolling.GlobalPosition.DistanceTo(left) < 1f,
+            $"{RollingBlock} never takes off");
+        rolling.ReleaseHeld(Vector3.Up, PathFollower.HandoffThrottle);
+        ctx.Check(waiting.Throttle == 0f && rolling.Throttle == 0f && rolling.Crashed, $"neither gets its engine back, a handoff included (levers {waiting.Throttle:0.0} and {rolling.Throttle:0.0})");
     }
 
     // The volume order: a net's authored 700 m return radius reaches a block that authors none of

@@ -496,6 +496,18 @@ internal static class StuntRaceSuites
                 $"on a quarter pane the WATCHING line ends above the first message slot: bottom {watchingBottom:0.0} px, slot {firstSlot:0.0} px, line {lineHeight:0.0} px");
             ctx.Note($"quarter pane: WATCHING line bottom {watchingBottom:0.0} px, first message slot {firstSlot:0.0} px");
 
+            // Full screen the race's own lines are the whole top block; in the quarter pane the message
+            // stack reaches lower. Drawn or not, the lines count alike, so P1's flying pane agrees.
+            var window = new Vector2(2560f, 1440f);
+            var face = ChromeType.Face(p3Hud);
+            float fullLine = face.GetHeight(StuntRunHud.StatusFontSize(1f));
+            float fullBlock = SubtitleLine.TopBlockEnd(window, window, p3Hud.StatusLines, 1f, fullLine, face.GetHeight(HudMessages.FontSize(1f)));
+            float paneBlock = SubtitleLine.TopBlockEnd(new Vector2(1280f, 720f), window, p3Hud.StatusLines, quarter, lineHeight, face.GetHeight(HudMessages.FontSize(quarter)));
+            float lastSlot = HudMessages.SlotAnchor(new Vector2(1280f, 720f), HudMessages.Slots - 1, quarter).Y;
+            ctx.Check(p3Hud.StatusLines == 3 && p1.PilotHud.StuntRun!.StatusLines == 3
+                      && fullBlock >= StuntRunHud.LineTop(2, 1f, fullLine) + fullLine && paneBlock > lastSlot && paneBlock > watchingBottom,
+                $"a High subtitle hangs below the WATCHING line full screen and below the last message slot on a quarter pane: {p3Hud.StatusLines} lines watching, {p1.PilotHud.StuntRun!.StatusLines} flying, blocks end {fullBlock:0.0} px and {paneBlock:0.0} px");
+
             watcher?.FollowNode(p1);
             p1.DebugForceCrash();
             Frames(WatchFrames + 2);

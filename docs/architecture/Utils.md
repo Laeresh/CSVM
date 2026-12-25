@@ -38,14 +38,14 @@ session-scoped and nulled on teardown, where null reads as the raw frame delta. 
 `RenderPoses.cs` for the render half of the same tick and `ShaderTime.cs` for the shaders' view.
 
 ## src/Utils/RenderPoses.cs
-The render half of the fixed-tick simulation, shared by every subsystem that moves something
-visible. A realtime session advances poses on the 60 Hz physics tick while the display redraws at
-its own rate, so a pose drawn raw is held for a frame and then jumps. Two consumption shapes over
-one gate and one fraction: a node writer calls `Record(node)` right after writing the node and
-`Draw()` places it between the last two simulation poses, while a subsystem holding its own
-coordinates (`Projectile`'s rounds) reads `Fraction` and interpolates its own pair. `Restore(tick)`
-opens every physics callback, so nothing the simulation seeds from a node's transform can observe
-a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
+The render half of the fixed-tick simulation, shared by every subsystem that moves something visible. A
+realtime session advances poses on the 60 Hz physics tick while the display redraws at its own rate, so a
+pose drawn raw is held for a frame and then jumps. Two consumption shapes over one gate and one fraction: a
+node writer calls `Record(node)` right after writing the node and `Draw()` places it between the last two
+simulation poses, while a subsystem holding its own coordinates (`Projectile`'s rounds) reads `Fraction` and
+interpolates its own pair. `Reached` holds a `Puffer`'s newest puffs back until the drawn host is there.
+`Restore(tick)` opens every physics callback, so nothing the simulation seeds from a node's transform can
+observe a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
 
 ## src/Utils/LineBreaks.cs
 Where a line of text may break. A space is always a break; between two characters where either is
@@ -494,10 +494,11 @@ the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.Fire
 
 ## src/Utils/ReduceFlashingSetting.cs
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:
-`--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply
-hook: `Flight/Weapons/Projectile.cs` reads `Active` as it lights a muzzle flash or a round in flight, and
-`Mech3/Anim/LightChannel.cs` as it submits a gun hit's `gunhit_lt`, so none of them reaches a cloud's glow either. `Session/World/WeatherRig.cs` hands it to `Effects/Lightning.cs` each frame, which then strikes calmly. The
-GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers.
+`--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply hook, since each reader asks `Active` as it draws.
+It keeps gun lights dark and lightning calm, and it softens explosion lights and full-screen flashes. `Swell` is the factor a flash is drawn at over
+its own length, and `Dim` holds a screen flash's colour. The rule, the reason for its numbers, what it covers and what it does not:
+[`../reduce-flashing.md`](../reduce-flashing.md).
+The GAME OPTIONS page shows it as the Reduce Flashing checkbox under Flag Markers, and the first start's warning offers it (`UI/Screens/SourceFlow.cs`).
 
 ## src/Utils/CrosshairPickSetting.cs
 How Select Target Nearest Crosshairs ranks what stands in its 15° nose cone: `range`, the decoded slant-range rule, or

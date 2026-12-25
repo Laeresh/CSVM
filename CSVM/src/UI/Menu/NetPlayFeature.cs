@@ -75,6 +75,9 @@ public sealed class NetPlayFeature : IMenuFeature
     private readonly NetAdmission _admission = new();
     private readonly CoopGuestPick[] _picks = NewPicks();
 
+    // The keys of the career's own decals each guest of this co-op host has been sent.
+    private readonly Dictionary<int, HashSet<string>> _picturesSent = new();
+
     private NetLobby? _transport;
     private DogfightLobby? _dogfight;
     private byte _epoch = 1;
@@ -691,15 +694,15 @@ public sealed class NetPlayFeature : IMenuFeature
     /// <summary>This co-op guest's launch of its host's career sortie once the host launched it. It holds the sortie, the
     /// seat the host gave this machine and the wire. Null until then; taking one releases the wire to the launch.</summary>
     public CareerGuestExit? CareerGuestExit() =>
-        CoopLaunchDue && CoopCareer is { } json && Session.Career.CareerCoop.Read(json) is { } word && CoopFlow is { } flow
+        CoopLaunchDue && CoopCareer is { } json && Session.Career.CareerCoop.Read(json, CareerPicture) is { } word && CoopFlow is { } flow
         && BuildLaunch() is { } launch
             ? new CareerGuestExit(word, flow.Slot, launch)
             : null;
 
     /// <summary>Sends every seated co-op guest this host's career sortie, its launch spec as
     /// <paramref name="json"/>, under the current round. A host calls this at a career launch, before
-    /// the session's opener, so each guest generates the sortie its host flies.</summary>
-    public void TellCoopCareer(string json)
+    /// the session's opener, so each guest generates the sortie its host flies. The <paramref name="pictures"/> it names go first.</summary>
+    public void TellCoopCareer(string json, IReadOnlyDictionary<string, byte[]>? pictures = null)
     {
         if (_transport == null || !IsCoopHost)
         {
@@ -709,18 +712,24 @@ public sealed class NetPlayFeature : IMenuFeature
         var word = new CoopCareerMessage(_epoch, json);
         foreach (int peer in _admission.Admitted)
         {
+            TellPictures(peer, pictures);
             _transport.Tell(peer, word);
         }
     }
+
+    /// <summary>The pixels this co-op guest's host sent for the own decal its career words call <paramref name="key"/>. Null,
+    /// for the stock decal, where the host sent none or this machine hides others' decals (<see cref="OthersDecalsSetting"/>).</summary>
+    public byte[]? CareerPicture(string key) =>
+        IsCoopGuest && !OthersDecalsSetting.Hidden ? _transport?.CareerPictures.GetValueOrDefault(key) : null;
 
     /// <summary>The latest career pick the guest at <paramref name="peer"/> sent this co-op host, as JSON; null before one.</summary>
     public string? CareerPickOf(int peer) =>
         IsCoopHost && _transport != null && _transport.CareerPicks.TryGetValue(peer, out var pick) ? pick.Json : null;
 
     /// <summary>Sends every seated co-op guest this host's career word <paramref name="json"/> of <paramref name="kind"/>, its
-    /// sortie draft or its saved career. Each guest hears a text once, a guest seated later on its next call. Nothing goes
-    /// from a door that is not a co-op host's.</summary>
-    public void TellCareer(string json, CoopCareerKind kind)
+    /// sortie draft or its saved career. Each guest hears a text once, a guest seated later on its next call. It hears each
+    /// of the <paramref name="pictures"/> the text names once too, ahead of it. Nothing goes from a door that is not a co-op host's.</summary>
+    public void TellCareer(string json, CoopCareerKind kind, IReadOnlyDictionary<string, byte[]>? pictures = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         if (_transport == null || !IsCoopHost)
@@ -744,6 +753,7 @@ public sealed class NetPlayFeature : IMenuFeature
         {
             if (sent.Told.Add(peer))
             {
+                TellPictures(peer, pictures);
                 _transport.Tell(peer, word);
             }
         }
@@ -1423,6 +1433,28 @@ public sealed class NetPlayFeature : IMenuFeature
     private bool ReadyNow(int peer, int local) =>
         _transport != null && _transport.PickAt(peer, local) is { } pick && pick.Epoch == _epoch && pick.Ready;
 
+    // Each of a career word's own decals this guest has not had, in the messages a lobby's custom decals cross in.
+    private void TellPictures(int peer, IReadOnlyDictionary<string, byte[]>? pictures)
+    {
+        if (pictures == null || pictures.Count == 0)
+        {
+            return;
+        }
+
+        if (!_picturesSent.TryGetValue(peer, out var had))
+        {
+            _picturesSent[peer] = had = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        foreach (var (key, pixels) in pictures)
+        {
+            if (had.Add(key))
+            {
+                PlaneDecalMessage.For(PlaneDecalMessage.CareerSeat, 0, pixels).ForEach(part => _transport!.Tell(peer, part));
+            }
+        }
+    }
+
     // Zero is skipped, so a pick a guest never sent (epoch 0) is never counted as current.
     // A new round, or a closed door, drops the guests' career requests heard and not yet taken.
     private void NextRound()
@@ -1436,6 +1468,15 @@ public sealed class NetPlayFeature : IMenuFeature
         if (_transport == null)
         {
             return;
+        }
+
+        // A guest that left has lost its pictures, and another may come back under its peer number.
+        foreach (int peer in _picturesSent.Keys)
+        {
+            if (!_admission.Seated(peer))
+            {
+                _picturesSent.Remove(peer);
+            }
         }
 
         var seated = new List<(int Peer, int Seats)>(_admission.Admitted.Count);
@@ -1514,6 +1555,7 @@ public sealed class NetPlayFeature : IMenuFeature
         _localSeats = 1;
         _flownFlow = false;
         _careerSent.Clear();
+        _picturesSent.Clear();
         _pickSent = null;
     }
 

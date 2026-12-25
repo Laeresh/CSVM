@@ -717,6 +717,7 @@ public partial class Launcher : Node3D
         // The animated world's LIGHT_STATE point lights. Defaults to an empty set, so a session
         // with no lit animations renders exactly as it did before they existed.
         WorldLights.RegisterGlobals();
+        VegetationBeams.RegisterGlobals();
         // Registered before the --dump-* branches below, which build materials of their own:
         // registering after them left every dump run emitting a missing-global error.
         ShaderTime.RegisterGlobal();
@@ -1025,6 +1026,8 @@ public partial class Launcher : Node3D
             OpenPaintEditor(null, paintJob.Length == 0 ? null : paintJob);
             return;
         }
+
+        _spec = SeedRace(_spec);
 
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
@@ -1349,8 +1352,8 @@ public partial class Launcher : Node3D
 
     // The career sortie's chart and orders for the launch of spec, null for any other flight. A menu sortie brings its own,
     // a co-op guest the host's as it followed it. A --career-seed flight has no career, so a scratch gang's draft of the
-    // same contract stands in. A career air race flies as a Stunt Race, so it is known by its CareerRace mark. Internal for
-    // the suites, which drive it on the live node.
+    // same contract stands in. A career air race flies as a Stunt Race, so it is known by its CareerRace mark. SeedRace
+    // asks here for a flag's race before its launch drops the seed. Internal for the suites, which drive it on the live node.
     internal UI.Boards.ComposedBoard? CareerOrders(SessionSpec spec)
     {
         if (!(spec.World.Career || spec.World.CareerRace != null) || spec.World.Legends != null)
@@ -1359,7 +1362,7 @@ public partial class Launcher : Node3D
         }
 
         if (_careerOrders != null || spec.World.CareerSeed == null
-            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown)
         {
             return _careerOrders;
         }
@@ -1369,6 +1372,26 @@ public partial class Launcher : Node3D
         scratch.Start("Seed Gang");
         _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
         return _careerOrders;
+    }
+
+    // A command line's career seed whose job is an air race becomes the Stunt Race StartCareerFromMenu launches, its orders
+    // kept as a menu sortie's are. Any other spec is unchanged. No menu has listed the generated worlds' courses here, so
+    // this does. Internal for career-air-race-flags, on the live node.
+    internal SessionSpec SeedRace(SessionSpec spec)
+    {
+        if (spec.World.CareerSeed == null)
+        {
+            return spec;
+        }
+
+        Session.Career.GeneratedRaceCourses.Set(Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, spec.Det));
+        var race = Session.Career.CareerSorties.SeedRace(spec, () => Flight.Weapons.StockLoadouts.Load());
+        if (race.World.CareerRace != null)
+        {
+            _careerOrders = CareerOrders(spec);
+        }
+
+        return race;
     }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
@@ -1968,11 +1991,14 @@ public partial class Launcher : Node3D
     }
 
     // The screen a menu launch stops at, before any sound archive opens. It is the picker when no
-    // game files were found or the menus cannot read them, else the questions still owed once.
+    // game files were found or the menus cannot read them. Otherwise it is the photosensitivity warning
+    // and the question, each owed once.
     // False when there is nothing to show. Esc leaves through _UnhandledInput, which quits.
     // ⚠ Only a player at the controls is asked a question; a scripted run never saves an answer.
     private bool ShowSourceScreen(bool ask)
     {
+        // --menu=flash-warning shows the photosensitivity warning alone, every time, and saves nothing.
+        bool warningAid = _cli.Kind.MenuStartScreen == "flash-warning";
         bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
         if (_spec.Host.SyntheticData && readable)
         {
@@ -1980,12 +2006,14 @@ public partial class Launcher : Node3D
         }
 
         string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
-        var store = _spec.IsScripted ? null : OptionsStore.UserOptions();
+        var store = _spec.IsScripted || warningAid ? null : OptionsStore.UserOptions();
         string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
         var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
         var candidates = Extraction.InstallLocator.Candidates(roots, remembered);
         string preFill = candidates.Count > 0 ? candidates[0] : remembered ?? string.Empty;
-        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask) { Refused = refused };
+        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask && !warningAid,
+            warn: warningAid || _spec.WarnsOfFlashing)
+        { Refused = refused };
         if (flow.View == UI.Screens.SourceView.Done)
         {
             return false;
@@ -2017,6 +2045,14 @@ public partial class Launcher : Node3D
         RemoveChild(_sourceScreen);
         _sourceScreen.QueueFree();
         _sourceScreen = null;
+        if (flow.Warned)
+        {
+            // The warning's Reduce Flashing choice, from the screen itself: the options file may not have taken it.
+            ReduceFlashingSetting.Lookup.ResolveFrom(_spec.WordFlags[ReduceFlashingSetting.Lookup],
+                flow.FlashingPicked ? flow.ReduceFlashing : WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
+                new SettingContext(_spec.Det, GraphicsMode.Enhanced, WordSettings.Panes));
+        }
+
         if (flow.Picked && flow.Source is { } source)
         {
             foreach (string missing in flow.Missing)

@@ -632,7 +632,9 @@ of the special-plane array at `0x0061a9b8` (records whose class dword is `2`, st
 matched on their airframe id), names it from the string above, and marks a per-airframe
 already-awarded byte at `0x0064cc44 + airframeId` so it is granted once. The five names decode
 their own mapping: the `langui` symbols are `IDS_HW5BALMORALNAME`, `IDS_NW2BLOODHAWKNAME`,
-`IDS_HW3FURYNAME`, `IDS_RM2HOPLITENAME`, `IDS_RM4WARHAWKNAME`.
+`IDS_HW3FURYNAME`, `IDS_RM2HOPLITENAME`, `IDS_RM4WARHAWKNAME`. The remake gives an award the next
+free name ("Minx (2)") where another plane has its own, so an award is found by its airframe and
+the profile's `special` flag.
 
 **Total campaign cash income is $140,900**, from six paying objectives, plus whatever the
 awarded aircraft would fetch if they were sellable, which they are not.
@@ -811,6 +813,12 @@ and reports `langui` 1226 "INSUFFICIENT FUNDS" when `nPlayerCash < cost`, alongs
 writes the scratch record into a **new** slot, so a build is always paid in full: there is no
 partial-upgrade price, and changing an owned plane means selling it (at full value) and
 building again.
+
+The name takes no part in the original's gate. `PLANENAME.SCRIPT` refuses an empty box alone, the
+string table has no text for a name in use, and the writer saves over `Planes\<name>`
+([`../formats/paint.md`](../formats/paint.md), "Saved custom planes"). The remake refuses a build
+under a name any stored or owned plane has, since the file it would replace may carry the player's
+own decals and paint job.
 
 Per-unit constants, all from `FUN_00405680` / `FUN_00405550` and the two purchase-row handlers:
 

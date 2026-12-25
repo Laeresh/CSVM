@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using CSVM.Flight.Modes;
 using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
@@ -19,8 +20,8 @@ public static class GeneratedRaceCourses
     /// <summary>Every listed course, in folder then name order, so a board's dice draw the same course on every machine.</summary>
     public static IReadOnlyList<(string Folder, string Name)> All => Scoped.Value ?? _set;
 
-    /// <summary>Lists <paramref name="courses"/> for every later board and race.</summary>
-    public static void Set(IEnumerable<(string Folder, string Name)> courses) => _set = Ordered(courses);
+    /// <summary>Lists the courses over generated worlds in <paramref name="library"/> for every later board and race.</summary>
+    public static void Set(CourseLibrary library) => _set = Ordered(library.GeneratedCourses().Select(f => (f.Chapter, f.Name)));
 
     /// <summary>Lists <paramref name="courses"/> for this flow alone until the returned scope is disposed.</summary>
     public static IDisposable With(IEnumerable<(string Folder, string Name)> courses)

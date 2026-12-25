@@ -462,10 +462,8 @@ internal sealed class Site
         // A prize with no engine that can die strikes on its escort alone, so it is marked with no action.
         bool engineGoal = PrizeEngines != 0;
 
-        // A class hull's prize is marked by its class; the cargo hull and a world's own hull keep the campaign's labels.
-        string PrizeName(Messages messages) =>
-            _director.EnemyHull?.Node is { } node && node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title
-            : messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel);
+        // The original marks a named ship by its name alone; an unnamed one keeps the campaign's label.
+        string PrizeName(Messages messages) => _director.Mission.EnemyZeppelinName ?? messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel);
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : key == TrainSite ? Running()?.Cars[0].Root : null)
         {
             Sides = key => zoneOf.TryGetValue(key, out int zone)
@@ -477,7 +475,7 @@ internal sealed class Site
                 ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? Lines.Text("career_flight.supply_dump")
                     : t.Prefab.Contains("trestle", StringComparison.Ordinal) ? Lines.Text("career_flight.bridge") : Lines.Text("career_flight.pirate_base"), Lines.Text("career_flight.defend"), Lines.Text("career_flight.destroy"), CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockHook is { } hook
-                    ? new SiteSide(AimAssist.PlayerTeam, _director.GangClass is { } gang ? Lines.Format("career_flight.docking_hook", gang.Title) : messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
+                    ? new SiteSide(AimAssist.PlayerTeam, _director.GangName is { } gang ? Lines.Format("career_flight.docking_hook", gang) : messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: hook.GlobalPosition)
                     : key == BoardingSite && Dock is { } point
                         ? new SiteSide(AimAssist.PlayerTeam, _deck != null ? Lines.Text("career_flight.landing_deck") : messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: OpenToBoard, At: point.GlobalPosition)
                         : key == prize && _target != null
@@ -830,7 +828,7 @@ internal sealed class Site
                 foreach (var hook in hooks.Where(h => h != _hook))
                     _hooks!.Swing(hook, deploy: false);
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
-                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
+                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives, _director.Mission.EnemyZeppelinName);
                 _docking = _hookpoint != null || deck ? DockingRun.Start(this, plane) : null;
                 if (_docking != null)
                 {
@@ -842,7 +840,8 @@ internal sealed class Site
                     Zeppelins!.Unshield(prize.Node);
                 }
 
-                _post(Lines.Text(_docking == null ? "career_flight.the_zeppelin_is_boarded" : deck ? "career_flight.you_touch_down" : "career_flight.the_crane_hooks_you"));
+                _post(Lines.Format(_docking == null ? "career_flight.the_zeppelin_is_boarded" : deck ? "career_flight.you_touch_down" : "career_flight.the_crane_hooks_you",
+                    CareerDirector.RadioName(_director.Mission.EnemyZeppelinName)));
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed():0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its {(deck ? "deck" : "crane")} for {_docking.Seconds:0.0} s") : "")}");
                 return;
             }
@@ -919,7 +918,7 @@ internal sealed class Site
         if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))
         {
             _broadsideOpen = Zeppelins!.SetCannonsEngaged(_director.EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
-            _post(Lines.Text("career_flight.the_zeppelin_opens_its"));
+            _post(Lines.Format("career_flight.the_zeppelin_opens_its", CareerDirector.RadioName(_director.Mission.EnemyZeppelinName)));
         }
     }
 

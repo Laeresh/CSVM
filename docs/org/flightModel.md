@@ -1028,7 +1028,7 @@ the same nine and computes the same curves.) Fallback values shown as authored (
   **50 mph**) it returns `max(yawAuthority, 0.2)`, and **1.0** at or below it
   (`0x48bf16`–`0x48bf58`; the 0.2 is the immediate at `0x6034fc`). Because `yaw_max` is the speed at
   which the yaw curve peaks, it engages across the whole of normal flight: it tracks the declining
-  yaw curve from 1.0 at 50 mph down to the **0.2** floor, which the curve reaches at ≈345 mph. At
+  yaw curve from 1.0 at 50 mph down to the **0.2** floor, which the curve reaches at ≈387 mph. At
   the Bloodhawk's 302 mph cruise it is ≈0.40.
   ⚠ **It is not a force term, and the "softens control forces that oppose the current velocity
   vector" this entry used to carry was a misattribution.** `FUN_0048c470` takes it as an
@@ -2975,7 +2975,9 @@ climbing at 17 degrees and hands off at 48 degrees, 144 m up.
 **The nose stays level while the motion climbs.** The follower turns the heading at `+0x220` and only
 reads the pitch at `+0x21c` (`0x0048a5fb`). The three placements write that pitch once, from the bare
 first leg (`FUN_0053de20`; `FUN_0047c210`, `FUN_00451bf0`, `FUN_004940d0`). Every roster and warp path
-the campaign ships starts on a level leg, so its aircraft climbs out with a level nose.
+the campaign ships starts on a level leg, so its aircraft climbs out with a level nose. CSVM draws every
+run along `PathFollower.DrawnNose`, the heading at one constant pitch: a generator launch's is its first
+leg's, and a campaign path's, a career strip take-off's and a rescue pickup's is 0. The original has neither of the last two.
 
 **The handoff** is one block for every path, whoever placed the vehicle. It writes the drawn attitude
 into the flight model's own (`+0x150`, `0x0048a795`), adds 1 m/s to the velocity's Y (`0x0048a7ad` to
@@ -2983,6 +2985,27 @@ into the flight model's own (`+0x150`, `0x0048a795`), adds 1 m/s to the velocity
 path flag. The throttle lever is the placement's: the spawner's path branch (`0x0047d82d` to
 `0x0047d83b`) and the generator's launch (`0x0045215c`) both open it to 1.0, and `FUN_004940d0` leaves
 it alone.
+
+**A vehicle destroyed on its path** stays on it until its destroy def takes the hull. The death routine
+`FUN_004b82d0` sets `+0x91d`, and `+0x91f` for the movement classes 0 and 4. It writes neither the path
+flag, the freeze flag, the velocity `+0x924` nor the lever `+0x124`. The update `FUN_004897c0` and the
+dispatcher `FUN_00489ea0` run a dead vehicle while `+0x91f` is set, the path test at `0x00489ebb` comes
+before any flight law, and the follower has no death test. So:
+
+- A frozen wreck stands where it was hit, because the follower returns on `+0xd4` (`0x0048a11e`).
+- A rolling wreck rolls on along the path at the run's speed.
+- The def's `Callback 15` clears `+0x91f` (`0x00480774`), 3.0 s after the kill on the AI airframes
+  ([vehicleDamage.md](vehicleDamage.md), "A dead aircraft keeps flying itself until `Callback 15`").
+  The update skips the vehicle from then on, so the path never moves it again and the def carries it.
+- `Callback 16`, just before, hands the def the velocity `+0x924`. The follower writes it every tick, so
+  a rolling wreck passes on the roll's velocity. The spawner zeroed it, so a waiting wreck passes on none.
+- `START_TAXI` (`FUN_0046a2b0`) finds the vehicle by name and clears `+0xd4` with no death test. Inside the
+  3.0 s it rolls the wreck for what is left of them; later it has no effect.
+- A wreck that reaches the 300 m point inside the 3.0 s gets the handoff and falls under the flight model.
+
+CSVM's `ScriptedPathVehicles` drops a vehicle with no handoff once `Callback 15` has its hull. Until then
+`FlightController.PlaceHeld` moves the wreck in place of the flight model and gives it the follower's velocity. ⚠ `ReleaseHeld` hands a wreck its
+velocity and never the open lever. Pinned by the `campaign-path-wreck` suite.
 
 The constants: `17.8816` is 40 mph exactly, `0.020335784` is 1/110 mph and `0.95492965` is 3/π, the
 60° heading-error normaliser. ⚠ **`4.0302024` and the `83.3` climb gain were read but not
@@ -3043,8 +3066,7 @@ path nodes' live positions from the launch pose, released into the flight model 
 launch starts at its own 0.2 m lift, wheels in the strip, and comes up because the follower steers at
 the raised points. That takes more than the first leg, which on `eag31` is 9 m long and ends 5 m short
 of its point. A Peacemaker is 0.82 m up at the second point, its wheels still 1.1 m deep, and comes
-level on the second leg, 1.88 m up at the third point. ⚠ While held, and at the release, the port
-points the nose along the motion (`PathFollower.Nose`), where the original keeps the first leg's pitch.
+level on the second leg, 1.88 m up at the third point.
 
 ## Collision response and `bounce_factor` (`FUN_0048d7f0`)
 
@@ -3087,7 +3109,9 @@ returns severity `0.0`, and the next sweep that does run applies the accumulated
 the collision rate and is why two aircraft in the same contact do not necessarily resolve on the
 same frame. **Ported as a sweep** (`SweepCadence`): the airframe sweeps on every other sim step,
 and the sweep after a skipped step runs from the pose the skipped step entered with, so the carried
-motion is swept whole and nothing tunnels through the gap. The phase is not random here: every
+motion is swept whole and nothing tunnels through the gap. A zeppelin moves in that gap as well, so
+an AI plane's probe is swept against its motion too ([../formats/zeppelin-classes.md](../formats/zeppelin-classes.md),
+"Probes against a moving hull"); that rule is CSVM's, not decoded. The phase is not random here: every
 airframe starts on a sweeping step and a respawn restarts the phase.
 
 ### What the parity is ported as

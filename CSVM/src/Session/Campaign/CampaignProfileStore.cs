@@ -499,6 +499,20 @@ public sealed class CampaignProfileStore
         }
     }
 
+    /// <summary>The first stored profile that owns an aircraft of that name, or null. A profile that does not load owns none.</summary>
+    public string? OwnerOf(string plane)
+    {
+        foreach (string name in List())
+        {
+            if (Load(name)?.Planes.Exists(p => Flight.Hangar.CustomPlaneStore.SameFile(p.Name, plane)) == true)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Whether <paramref name="name"/>'s directory holds a profile file, loadable or not.
     /// One <see cref="Load"/> refuses is still the player's save, which a new profile must not
     /// replace.</summary>

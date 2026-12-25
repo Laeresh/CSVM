@@ -237,9 +237,11 @@ $steps.copy = [ordered]@{
 Write-Step ('--copy-game-files exit={0} in {1}s; copied {2} files, {3} MB, ZBD copied={4}' -f $steps.copy.exitCode, $copySeconds, $steps.copy.files, $steps.copy.megabytes, $steps.copy.zbdCopied)
 
 # Step 2 of the README: double-click CSVM.exe. Through the shell for the warning, then as a
-# process for the menu itself, the log location, the version line and the save folder.
+# process for the menu itself, the log location, the version line and the save folder. A bare
+# launch stops at the photosensitivity warning until a click no script may give, which the shell
+# launch records. --skip-intro is the bare launch without that and the movies.
 $steps.exeShell = Watch-ShellLaunch -Name 'exe-shell' -FilePath (Join-Path $App 'CSVM.exe') -WorkingDirectory $App -Seconds 25
-$runs += Invoke-Run -Name 'menu' -Arguments @() -Seconds $WatchSeconds
+$runs += Invoke-Run -Name 'menu' -Arguments @('--', '--skip-intro') -Seconds $WatchSeconds
 $saveDir = Join-Path $env:APPDATA 'Godot\app_userdata\CSVM'
 $steps.saves = [ordered]@{
     folder = $saveDir

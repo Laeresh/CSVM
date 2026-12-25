@@ -19,6 +19,10 @@ namespace CSVM.UI.Boards;
 /// </summary>
 public sealed partial class ScreenFlash : Node
 {
+    // A burst's wash is several events, each landing up to a frame or two after the last one ends. Under
+    // Reduce Flashing the last colour stands that long, in seconds, so the picture does not blink between them.
+    private const float StepBridge = 0.05f;
+
     private readonly List<ColorRect> _rects = new();
     private readonly List<CanvasLayer> _layers = new();
     private readonly List<Ramp> _ramps = new();
@@ -111,17 +115,18 @@ public sealed partial class ScreenFlash : Node
         }
     }
 
-    /// <summary>Addresses a blend wash to the pane whose player flies the struck aircraft.
-    /// <paramref name="playerIndex"/> is the victim's <c>FlightController.PlayerIndex</c>: a human
-    /// seat's is its pane index, an AI's is out of range and paints nothing (an AI has no pane).
+    /// <summary>Addresses a blend wash to the pane whose player flies the struck aircraft. The victim's
+    /// <c>FlightController.PlayerIndex</c> is <paramref name="playerIndex"/>. A human seat's is its pane
+    /// index, an AI's is out of range and paints nothing.
     /// Blends into a wash already running there; envelope, blending, a non-positive duration and
     /// the start delay are <see cref="BlendWash.Start"/>'s. Nothing here reads a camera: the ramp
-    /// channel's proximity routing is <see cref="Play"/>'s alone.</summary>
+    /// channel's proximity routing is <see cref="Play"/>'s alone. Reduce Flashing dims the colour.</summary>
     public void PlayBlend(int playerIndex, Color colour, float weight, float durationSeconds, float startDelaySeconds = 0f)
     {
         if (playerIndex < 0 || playerIndex >= _washes.Count)
             return;
-        _washes[playerIndex].Start(colour, weight, durationSeconds, startDelaySeconds);
+        _washes[playerIndex].Start(ReduceFlashingSetting.Active ? ReduceFlashingSetting.Dim(colour) : colour,
+            weight, durationSeconds, startDelaySeconds);
         Apply(playerIndex);
     }
 
@@ -165,8 +170,8 @@ public sealed partial class ScreenFlash : Node
         for (int i = 0; i < _ramps.Count; i++)
         {
             bool moved = StepRamp(_ramps[i], dt);
-            moved |= _washes[i].Step(dt);
-            _blinding[i].Step(dt);
+            moved |= _washes[i].Step(dt, ReduceFlashingSetting.Active);
+            _blinding[i].Step(dt); // never softened: the target marker hides as long under Reduce Flashing
             if (moved)
                 Apply(i);
         }
@@ -178,6 +183,11 @@ public sealed partial class ScreenFlash : Node
         if (!ramp.Running)
             return false;
         ramp.Elapsed += dt;
+        if (ReduceFlashingSetting.Active && ramp.Elapsed >= ramp.RunTime && ramp.Elapsed < ramp.RunTime + StepBridge)
+        {
+            ramp.Colour = ramp.To;
+            return true;
+        }
         if (ramp.Elapsed >= ramp.RunTime)
         {
             // The original re-arms its frame-buffer effect for the current frame only, every

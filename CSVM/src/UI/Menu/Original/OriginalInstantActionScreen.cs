@@ -105,6 +105,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// saved planes into the build store (<see cref="IOriginalScreenHost.ImportOriginalPlanes"/>).</summary>
     public const string ImportKey = "IA_B_IMPORT";
 
+    /// <summary>The remake-only Manage Planes beside Import, which opens the hangar's plane list with no
+    /// build behind it (<see cref="IOriginalScreenHost.OpenPlaneList"/>).</summary>
+    public const string ManageKey = "IA_B_MANAGE";
+
     // Text sizes against the authored 18-pixel item height and the text rows' own boxes.
     private const float ItemFont = 13f;
     private const float TitleFont = 20f;
@@ -153,10 +157,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const string ContinuedKey = "IA_T_CONTINUED";
     private const float JoinBoardWidth = 82f;
 
-    // The Import plaque: the screen's own label-drawn paper strip (Weapon Loadout's), on the
-    // desk left of Build Custom Plane, where the shipped screen draws nothing. The strip is 132
-    // pixels wide, too narrow for "Import from Crimson Skies".
-    private const float ImportGap = 12f;
+    // The gap between the Import and Manage Planes plaques, and before Build Custom Plane right of them.
+    // Both are the screen's own label-drawn paper strip (Weapon Loadout's), on the desk where the shipped
+    // screen draws nothing. The strip is 132 pixels wide, too narrow for "Import from Crimson Skies".
+    private const float PlaqueGap = 12f;
 
     // A widget's size when the layout row is missing or its art cannot be measured.
     private const float FallbackItemHeight = 18f;
@@ -937,7 +941,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         AddStrip(screen, rows, ViewStoryKey, OriginalRowKind.TextButton, true, 0);
-        AddImport(screen, rows);
+        AddPlanePlaques(screen, rows);
         AddStrip(screen, rows, BuildKey, OriginalRowKind.Button, _host.CanBuildPlane, 0);
 
         // A box a setting has nothing to say through keeps its place blank and inert rather than
@@ -1190,9 +1194,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             live, column, StripArt(widget.Art, 4)));
     }
 
-    // Live where Build Custom Plane is, the store being the build door's. Vertically centred on
-    // that strip's frame.
-    private void AddImport(MenuLayoutScreen screen, List<OriginalRow> rows)
+    // Manage Planes and Import, leftward of Build Custom Plane and centred on that strip's frame.
+    // Both are live where it is, the store being the build door's.
+    private void AddPlanePlaques(MenuLayoutScreen screen, List<OriginalRow> rows)
     {
         if (screen.Widget(BuildKey) is not { } build || screen.Widget(WeaponLoadoutKey) is not { } paper)
         {
@@ -1202,9 +1206,11 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         var art = StripArt(paper.Art, 0, paper.Frames);
         var size = StripSize(art, FallbackButtonWidth, FallbackButtonHeight);
         var buildSize = StripSize(StripArt(build.Art, 0, build.Frames), FallbackButtonWidth, FallbackButtonHeight);
-        rows.Add(new OriginalRow(ImportKey, Lines.Text("instant.import_planes"), OriginalRowKind.TextButton,
-            build.Int("X") - ImportGap - size.Width, build.Int("Y") + ((buildSize.Height - size.Height) / 2f),
-            size.Width, size.Height, _host.CanBuildPlane, 0, art));
+        float x = build.Int("X") - PlaqueGap - size.Width;
+        var import = new OriginalRow(ImportKey, Lines.Text("instant.import_planes"), OriginalRowKind.TextButton,
+            x, build.Int("Y") + ((buildSize.Height - size.Height) / 2f), size.Width, size.Height, _host.CanBuildPlane, 0, art);
+        rows.Add(import with { Key = ManageKey, Label = Lines.Text("instant.manage_planes"), X = x - PlaqueGap - size.Width });
+        rows.Add(import);
     }
 
     private void AddStrip(MenuLayoutScreen screen, List<OriginalRow> rows, string key, OriginalRowKind kind, bool enabled, int column)
@@ -1462,6 +1468,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
                 return null;
             case BuildKey:
                 _host.OpenHangar(null);
+                return null;
+            case ManageKey:
+                _host.OpenPlaneList();
                 return null;
             case ImportKey:
                 _host.ImportOriginalPlanes();

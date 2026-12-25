@@ -313,7 +313,9 @@ internal static class AirframeSwapSuites
         + "undercarriage, as the lift leg moves that marker, and the parachutist the drop's "
         + "own site-less chute call animates is the one staged figure, drawn for the whole "
         + "leg, hanging under the actor the stage left where it stands and coming down at the "
-        + "hangar rather than kilometres off it")]
+        + "hangar rather than kilometres off it; the same callback with Ilsa aboard, as the twin chute "
+        + "leg leaves her, hands over an empty rear seat and no row that names her outlives the old "
+        + "aeroplane")]
     internal static void HangarHandover(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -680,6 +682,7 @@ internal static class AirframeSwapSuites
             CheckBlueStreakFit(ctx, before, after, textures, report);
             CheckRide(ctx, ride, cutscene, hangar, report);
             CheckChute(ctx, chute, hangar, report);
+            CheckPassengerLeftBehind(ctx, world, staged, drop, report);
             CheckStockStaysStock(ctx, roster, rig, report);
             CheckOtherCodesDropIt(ctx, roster, rig, report);
         }
@@ -690,6 +693,31 @@ internal static class AirframeSwapSuites
             world.Runtime.CallbackHost = savedHost;
             GameClock.Current = savedClock;
         }
+    }
+
+    // The drop flown from the other side: its chute leg calls no `rem_pas`, so the swap comes with Ilsa
+    // aboard. The old aeroplane is only queued for deletion then, and freed at the frame's end.
+    // The player flies the callback's own airframe here, where the original skips the swap; the rows are what is tested.
+    private static void CheckPassengerLeftBehind(TestContext ctx, TestWorld world, HangarStaged staged,
+        (string Anim, int Code, string Root) drop, StringBuilder report)
+    {
+        var runtime = world.Runtime;
+        var old = staged.Rig.Controller!;
+        runtime.Play("add_ilsa");
+        runtime.Advance(StepDt);
+        var group = runtime.FindNodes("apassengers");
+        ctx.Check(group.Count == 1 && old.IsAncestorOf(group[0]), $"'add_ilsa' seats the passenger in the aeroplane being flown");
+
+        ctx.Check(staged.Cutscene.Host(drop.Code, drop.Anim, drop.Root) && !ReferenceEquals(staged.Rig.Controller, old),
+            $"callback {drop.Code} with her aboard rebuilds the player");
+        int rows = runtime.FindNodes("apassengers").Count;
+        var seats = runtime.FindNodes("pass_st");
+        report.AppendLine($"swap with a passenger aboard: {rows} group row(s), {seats.Count} seat(s)");
+        ctx.Same(0, rows, $"the node table lets go of the passenger with the aeroplane she sits in");
+        ctx.Check(seats.Count == 1 && staged.Rig.Controller!.IsAncestorOf(seats[0]) && seats[0].GetChildCount() == 0,
+            $"and its one seat is the new aeroplane's, which is empty");
+        old.Free();
+        ctx.Same(0, runtime.FreedNodeRows(), $"so no row names a freed node once the old aeroplane is gone");
     }
 
     // What a flown CM07 has already played by the time it reaches the hangar: the mission's other

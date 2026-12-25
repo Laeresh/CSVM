@@ -469,6 +469,20 @@ public class SessionSpecTests
     public void AnyArgumentAtAllSuppressesTheBootSequence(string arg)
         => Assert.False(S(arg).PlaysBootSequence);
 
+    /// <summary>The photosensitivity warning stands before the boot sequence a player sees, never before a
+    /// launch without one, a <c>--det</c> run or a scripted one.</summary>
+    [Fact]
+    public void OnlyAPlayersBootSequenceIsWarnedOf()
+    {
+        Assert.True(S().WarnsOfFlashing);
+        Assert.True(S("--volume=1.0", "--intro").WarnsOfFlashing);
+        Assert.False(S("--skip-intro").WarnsOfFlashing);
+        Assert.False(S("--volume=1.0").WarnsOfFlashing);
+        Assert.False(S("--intro", "--det").WarnsOfFlashing);
+        Assert.False(S("--intro", "--run-tests").WarnsOfFlashing);
+        Assert.False(S("--intro", "--screenshot=shot.png").WarnsOfFlashing);
+    }
+
     /// <summary><c>--skip-intro</c> denies the sequence by meaning, not by being one more argument,
     /// and it neither selects content nor hides the launchscreen.</summary>
     [Fact]

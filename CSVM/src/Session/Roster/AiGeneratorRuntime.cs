@@ -398,7 +398,7 @@ public sealed partial class AiGeneratorRuntime : Node
             run.Follower.Step(dt);
             if (run.Follower.Following)
             {
-                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + run.Follower.Nose);
+                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + run.Follower.DrawnNose);
                 continue;
             }
             // The decoded handoff: the run's velocity plus one metre per second upward, the
@@ -550,19 +550,24 @@ public sealed partial class AiGeneratorRuntime : Node
     }
 
     // The launch pose is the run's first pose: waypoint 0 lifted the decoded 0.2 m, nose down the
-    // first leg. The follower steers at the raised points, so it comes up to the airframe's ride
-    // height within the first two legs. The path is read live so a run off a still-driving hull
-    // stays on its deck.
+    // first leg, at whose pitch it stays. The follower steers at the raised points, so it comes up
+    // to the airframe's ride height within the first two legs. The path is read live so a run off a
+    // still-driving hull stays on its deck.
     private void StartTakeOffRun(LiveGenerator gen, FlightController rig, List<Node3D> points,
         Vector3 pos, Vector3 forward, string net)
     {
         var waypoints = new LiveWaypoints(points);
         float heading = Mathf.Atan2(-forward.X, -forward.Z);
-        var follower = new PathFollower(waypoints, pos, heading) { Frozen = false, RideHeight = rig.RideHeight };
+        var follower = new PathFollower(waypoints, pos, heading)
+        {
+            Frozen = false,
+            RideHeight = rig.RideHeight,
+            DrawnPitch = Mathf.Asin(forward.Y),
+        };
         var run = new TakeOffRun(gen.Def.Node, rig, follower, waypoints, net);
         rig.Downed += (_, _) => run.Ended = true;
         rig.Held = true;
-        rig.PlaceHeld(pos, pos + follower.Nose);
+        rig.PlaceHeld(pos, pos + follower.DrawnNose);
         _runs.Add(run);
     }
 

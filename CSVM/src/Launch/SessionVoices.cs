@@ -150,6 +150,7 @@ internal sealed class SessionVoices
 
     // One subtitle per pane over the shared radio, on a layer of its own so a cutscene's hidden HUD
     // leaves it up. It goes where the pane's chrome goes, the headset's HUD panel in a stereo session.
+    // The rigs are built by now, so each pane's run HUD says how many status lines to stay clear of.
     private void AddSubtitles(MissionRadio radio, Extraction.Subtitles table)
     {
         if (table.Count == 0)
@@ -160,7 +161,8 @@ internal sealed class SessionVoices
         foreach (var rig in _rigs)
         {
             (rig.ChromeParent ?? rig.HudParent).AddChild(Flight.Hud.SubtitleLine.OnLayer(
-                Display.HudLayers.Subtitles, "subtitles", () => (radio.OnAirWav, radio.OnAirSeconds, radio.OnAirSpeaker), table));
+                Display.HudLayers.Subtitles, "subtitles", () => (radio.OnAirWav, radio.OnAirSeconds, radio.OnAirSpeaker), table,
+                statusLines: rig.Controller?.PilotHud.StuntRun?.StatusLines ?? 1));
         }
     }
 

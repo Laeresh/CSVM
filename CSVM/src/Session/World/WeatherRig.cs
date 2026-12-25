@@ -532,12 +532,13 @@ public sealed class WeatherRig
     /// <summary>Whether the sky is a generated biome's own, whose time decides night in place of <see cref="Moonlit"/>.</summary>
     public bool TimedSky => _spec.World.SkyTime != null;
 
-    /// <summary>Puts the process-wide state a session's zone applies leave behind back to its defaults:
-    /// <see cref="NightOff"/>, the terrain shadow's strength, GI's energy and sky light. It also zeroes
+    /// <summary>Puts the process-wide state a session's zone applies leave behind back to its defaults.
+    /// That is <see cref="NightOff"/>, the emitters' night, the terrain shadow's strength, GI's energy and sky light. It also zeroes
     /// the cockpit interior's lift and sets the vegetation's light to one. The session's exit calls it.</summary>
     public static void ResetProcessState()
     {
         NightOff = false;
+        Effects.MultiMeshEmitterRenderer.NightLit = false;
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
@@ -2134,6 +2135,8 @@ public sealed class WeatherRig
         _sun.Rotation = orientation;
         Effects.TerrainShadow.Live?.Publish(orientation);
         Effects.CloudShadow.Live?.FollowZone(IsNightZone(fog));
+        // ⚠ Not IsNightZone: a chapter's own night draws its smoke unlit, as the original does.
+        Effects.MultiMeshEmitterRenderer.NightLit = fog.Night == true;
         // The plain globals, in both modes. Each view's own copy rides FogViewTable whenever the
         // views disagree. The direction points toward the light.
         WriteSunDirection(_sun);

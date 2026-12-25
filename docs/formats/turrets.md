@@ -10,6 +10,7 @@ page pairs its field schema with the engine behavior that reads each key.
 - [Field table](#field-table)
 - [Runtime behavior](#runtime-behavior)
 - [Weapons](#weapons)
+- [The machine-gun nest](#the-machine-gun-nest)
 - [Value census](#value-census)
 - [Scope limit](#scope-limit)
 ## Turret families
@@ -508,6 +509,27 @@ of a ballistics record and is a different thing.
 
 `WEAPON.AMMO` is only ever `9999` or `12000`, effectively unlimited, but it is real state: it
 persists across save/restore.
+
+## The machine-gun nest
+
+Appalachia's `mg_nest` is a model of ours, so no `TURRET` entry names its site (`GeneratedModels.NestSite`), and
+`TurretDefs.AddNest` adds one to a generated world's table. The original's ground guns:
+
+| Gun | Source | Weapon | Refire | Range |
+|---|---|---|---|---|
+| AA gun | `ai.zrd` `aagun**` | `wep_27`, a rocket | 1-1.8 s | 500 m |
+| light AA gun | `ai.zrd` `maagun**` | `wep_30`, the 30-cal slug | 1-1.8 s | 500 m |
+| turret truck, emplaced | `ai.zrd` `t_truck**` | `wep_29` | 1-1.8 s | 750 m |
+| turret truck, driven | `vehicle.zrd` `t_truck` `weapons` | `wep_29` | 0.3 s | 500 m |
+
+The driven turret truck is the one ground gun that fires as a machine gun, so the nest copies it. Weapon, refire, range
+and rounds are the `weapons` tuple's. The loop is `wep_29`'s own, `snd_turretgun`, because the 0.5 s sound lease then
+holds it through a spell. The 0.25 damage, the 450 m/s, the tracer and the muzzle flash are the weapon's. The truck's
+`ai.zrd` row gives the rest: elevation -10 to 60 degrees, free traverse, 5 degrees of scatter, 2 to 4 s of fire and 3 to 5 s
+of pause. At -10 degrees the barrel clears the model's sandbags, which stand 10.4 degrees below it. The slew is the one
+rate every turret has. The entry keeps the title `MSG_TUR_AAA`, and the `maagun**` row stays as shipped.
+
+If every round of a firing spell lands, the nest deals 0.83 a second, against 2.1 for `maagun**` and 7.1 for `aagun**`.
 
 ## Value census
 

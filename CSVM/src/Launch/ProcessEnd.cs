@@ -41,11 +41,11 @@ internal static class ProcessEnd
     private static extern bool IsWindow(nint hWnd);
 
     [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
+    private static extern nint GetCurrentProcess();
 
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+    private static extern bool TerminateProcess(nint process, uint exitCode);
 
     [DllImport("libc", EntryPoint = "_exit")]
     private static extern void UnixExit(int status);

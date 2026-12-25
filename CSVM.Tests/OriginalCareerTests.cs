@@ -447,6 +447,8 @@ public class OriginalCareerTests
         var state = career.Current!;
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var result = CareerPoseAid.PrizeHaul(state);
+        int hull = result.Prizes.FindIndex(p => p.Kind == PrizeKind.Zeppelin);
+        result.Prizes[hull] = result.Prizes[hull] with { Name = "Winter Lapwing" };
         var outcome = career.CompleteSortie(contract, result)!;
         Assert.True(shell.Logbook!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result), outcome)));
         var report = Report(shell);
@@ -462,8 +464,11 @@ public class OriginalCareerTests
         Assert.Contains("Found " + found[0].Build.Name + ", now on the deck", report);
         Assert.Contains("Found " + found[1].Build.Name + ", the deck full", report);
         Assert.Contains("    sell or keep it on the AIRCRAFT tab", report);
-        Assert.Contains("Captured zeppelin multiplayer1zep", report);
+        Assert.Contains("Captured zeppelin Winter Lapwing", report);
         Assert.Contains("    sell or ransom it on the ZEPPELIN tab", report);
+        Assert.Equal("Winter Lapwing", Assert.Single(state.Spoils.ZeppelinPrizes).Name);
+        Assert.True(career.SettleZeppelinPrize(0, ransom: false));
+        Assert.Contains(state.Ledger.Entries, e => e.Note == "zeppelin Winter Lapwing");
 
         var captives = outcome.Captives!;
         Assert.Equal(state.Zeppelin.BrigCap, captives.Held.Count);

@@ -95,6 +95,10 @@ public sealed partial class StuntRunHud : Control
     /// <summary>The line under the leaderboard naming the racer watched, or null for none.</summary>
     public string? WatchingLine => WatchedRacer?.Invoke() is { } racer ? Lines.Format("race.watching", racer.Callsign) : null;
 
+    /// <summary>How many status lines this run can stack, whether or not they draw now. A race has the
+    /// run's own, the leaderboard and the racer watched, and a solo course its penalty flash.</summary>
+    public int StatusLines => Race != null ? 3 : _mission.Course != null ? 2 : 1;
+
     private static string[] TimeUpLines => new[] { Lines.Text("race.time_up") };
 
     /// <summary>The status lines' font size at HUD scale <paramref name="s"/>, never rounded down

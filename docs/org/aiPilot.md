@@ -126,7 +126,10 @@ nothing on the path from the world tick to the trigger tests for a surface hull:
 - `FUN_004897c0` calls the AI update for every awake vehicle, with no mode test at the call;
 - the target scorer is the non-`jet` one, `FUN_00421950`, selected on `+0x67c` at `0x0041fe75`;
 - the fire decision's quick-draw gate applies only when the *shooter's* mode is `jet` or `wingman`,
-  so it cannot suppress a boat.
+  so it cannot suppress a boat;
+- the line of fire is cast for those two modes only (`0x004b696e`), so a boat fires at a target behind
+  a hill, in CSVM too
+  ([`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves)).
 
 ⚠ **`t_truck`'s standalone-turret entry in `ai.zrd` is a second gun, not the truck's only one.**
 The truck carries the vehicle gun above like the boat, and its `t_truck**` emplacement is an

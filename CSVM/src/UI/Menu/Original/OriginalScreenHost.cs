@@ -102,12 +102,17 @@ public interface IOriginalScreenHost
     void RefreshRosterFromStore();
 
     /// <summary>Re-reads both rosters after an edit saved plane <paramref name="from"/> as
-    /// <paramref name="to"/>, every seat and the Pilot Plane pick that stood on it moved onto it.</summary>
-    void FollowEditedPlane(string from, string to);
+    /// <paramref name="to"/>, every seat and the Pilot Plane pick that stood on it moved onto it. A
+    /// <paramref name="refitted"/> plane may have moved its guns, so those seats drop back to its own fit.</summary>
+    void FollowEditedPlane(string from, string to, bool refitted);
 
     /// <summary>Opens the hangar, wallet-free from Instant Action's Build Custom Plane and over
     /// <paramref name="wallet"/> from the cabin's PLANE CONSTRUCTION.</summary>
     void OpenHangar(IHangarWallet? wallet);
+
+    /// <summary>Opens the hangar's plane list over the wallet-free store with no build behind it, Instant
+    /// Action's Manage Planes.</summary>
+    void OpenPlaneList();
 
     /// <summary>Imports the original game's saved planes into the wallet-free store, Instant
     /// Action's own Import beside Build Custom Plane.</summary>

@@ -5,8 +5,8 @@ using Godot;
 namespace CSVM.Flight.Airframe;
 
 /// <summary>Contact detection for one aircraft, over the world query. The airframe hull sweep, the
-/// def's collision probes and the anti-tunnelling centre ray each fill one
-/// <see cref="ContactReport"/>. A person's rule sweeps the hulls; world AI sweeps its probes. It
+/// def's collision probes, the anti-tunnelling centre ray and the probes against a moving zeppelin
+/// each fill one <see cref="ContactReport"/>. A person's rule sweeps the hulls; world AI sweeps its probes. It
 /// decides nothing about a contact. <see cref="AircraftContactResolver"/> does that, and
 /// <see cref="FlightController"/> performs the outcome. It also answers the world ray a falling
 /// wreck lands on, and draws the <c>--debug-collision</c> probe.</summary>
@@ -18,11 +18,14 @@ internal sealed class AircraftContactSweep
     private static readonly List<Vector3> OriginProbe = new() { Vector3.Zero };
 
     private readonly Func<IWorldQuery> _world;
+    private readonly Func<IReadOnlyList<MovingHull>?>? _zeppelins;
     private ImmediateMesh? _probe;              // debug collision-probe line
 
     /// <summary>Builds the sweep over <paramref name="world"/>, read at each call so a rig that
-    /// binds its seam late still sweeps the bound one.</summary>
-    public AircraftContactSweep(Func<IWorldQuery> world) => _world = world;
+    /// binds its seam late still sweeps the bound one. The <paramref name="zeppelins"/> that may move are
+    /// read at each call too.</summary>
+    public AircraftContactSweep(Func<IWorldQuery> world, Func<IReadOnlyList<MovingHull>?>? zeppelins = null) =>
+        (_world, _zeppelins) = (world, zeppelins);
 
     /// <summary>Builds the debug probe's mesh under <paramref name="parent"/>, which
     /// <see cref="DrawProbe"/> then redraws every step.</summary>
@@ -45,20 +48,23 @@ internal sealed class AircraftContactSweep
 
     /// <summary>One step's contact test from <paramref name="from"/> to <paramref name="to"/> at
     /// <paramref name="attitude"/>. The striker's rule picks the hulls or the probes, and the centre
-    /// ray backs up a miss. The struck node comes back beside the report, never in it, so the
-    /// decision side reads no node.</summary>
-    public bool Detect(Vector3 from, Vector3 to, Basis attitude, in ContactConditions striker,
+    /// ray backs up a miss. A probe that missed is swept against the moving hulls near it, over the
+    /// <paramref name="steps"/> sim steps the motion spans. The struck node comes back beside the
+    /// report, never in it, so the decision side reads no node.</summary>
+    public bool Detect(Vector3 from, Vector3 to, Basis attitude, in ContactConditions striker, int steps,
         out ContactReport contact, out Node? hitBody)
     {
         var step = to - from;
         float len = step.Length();
-        bool hit = striker.OnRail
-            ? SweepProbes(from, step, attitude, OriginProbe, striker.ExcludeSelf, out contact, out hitBody)
-            : striker.TakesPersonsContactRule
+        bool hulls = striker.TakesPersonsContactRule && !striker.OnRail;
+        var probes = striker.OnRail ? OriginProbe : striker.Stats?.CollisionProbes;
+        bool hit = hulls
             ? SweepAirframe(from, step, attitude, striker.Parts, striker.ExcludeSelf, out contact, out hitBody)
-            : SweepProbes(from, step, attitude, striker.Stats?.CollisionProbes, striker.ExcludeSelf, out contact, out hitBody);
+            : SweepProbes(from, step, attitude, probes, CollisionLayers.WorldAndAircraft, striker.ExcludeSelf, out contact, out hitBody);
         if (!hit)
             hit = CenterRayContact(from, RayEnd(to, step, len, striker.Parts), step, len, striker.ExcludeSelf, out contact, out hitBody);
+        if (!hit && !hulls)
+            hit = SweepHullMotion(from, to, attitude, probes, steps, striker.ExcludeSelf, out contact, out hitBody);
         return hit;
     }
 
@@ -169,7 +175,7 @@ internal sealed class AircraftContactSweep
     // the CM13 racers through dzpath2's 9.7 m arch (docs/formats/vehicle.md "Collision probes").
     // A def with no probe list reports nothing, and the centre ray behind it stands.
     private bool SweepProbes(Vector3 from, Vector3 motion, Basis attitude,
-        List<Vector3>? probes, Godot.Collections.Array<Rid>? excludeSelf,
+        List<Vector3>? probes, uint mask, Godot.Collections.Array<Rid>? excludeSelf,
         out ContactReport contact, out Node? hitBody)
     {
         contact = default;
@@ -184,7 +190,7 @@ internal sealed class AircraftContactSweep
         {
             var offset = attitude * probe;
             var start = from + offset;
-            if (!_world().Ray(start, start + motion, CollisionLayers.WorldAndAircraft, excludeSelf, out var report))
+            if (!_world().Ray(start, start + motion, mask, excludeSelf, out var report))
                 continue;
             float fraction = start.DistanceTo(report.Position) / len;
             if (fraction >= best)
@@ -203,6 +209,28 @@ internal sealed class AircraftContactSweep
             };
         }
         return best < float.MaxValue;
+    }
+
+    // The probes over the plane's motion relative to each hull that moved since the last sweep. A wire
+    // coming on is ahead of one sweep's ray and behind the next one's start, so neither ray meets it.
+    // ⚠ Ask only after a miss. The plain rays are the decoded test, and their contact is the one to keep.
+    private bool SweepHullMotion(Vector3 from, Vector3 to, Basis attitude, List<Vector3>? probes, int steps,
+        Godot.Collections.Array<Rid>? excludeSelf, out ContactReport contact, out Node? hitBody)
+    {
+        if (_zeppelins?.Invoke() is { } zeppelins)
+        {
+            for (int i = 0; i < zeppelins.Count; i++)
+            {
+                if (zeppelins[i].Carry(from, to, steps, out var start)
+                    && SweepProbes(start, to - start, attitude, probes, CollisionLayers.MovingHull, excludeSelf, out contact, out hitBody)
+                    && zeppelins[i].Owns(hitBody))
+                    return true;
+            }
+        }
+
+        contact = default;
+        hitBody = null;
+        return false;
     }
 
     // The anti-tunnelling backstop, filling the same report off the centre ray alone: no box

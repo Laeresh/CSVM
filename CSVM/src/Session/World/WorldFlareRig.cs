@@ -292,7 +292,7 @@ public sealed class WorldFlareRig
             inst.CoreFade = Step(inst.CoreFade, sunOut, delta);
             inst.RingFade = Step(inst.RingFade, sunOut && losClear, delta);
             inst.WashFade = Step(inst.WashFade, sunOut, delta);
-            inst.Wash = new Color(1f, 1f, 1f, at.Wash * inst.WashFade * Glare);
+            inst.Wash = new Color(1f, 1f, 1f, LensFlareRig.WashStep(inst.Wash.A, at.Wash * inst.WashFade * Glare, delta, inst.Overlay.Visible));
             Vector3 sunDir = (sunGlobal - view.Origin).Normalized();
             inst.SunDir = sunDir;
             if (inst.WashRect != null)
