@@ -146,6 +146,9 @@ public sealed partial class GeneratedForest : Node3D
     /// <summary>The bands the forest draws now.</summary>
     public ForestCover.Bands Bands => _b;
 
+    /// <summary>How many border cells <see cref="Copy"/> has a built canopy sheet or a bare verdict for.</summary>
+    internal int EdgeSheets => _edgeSheets.Count;
+
     // Stand-ins thin past the thin band to a fixed share of the trees, chosen at build time so the dropped ones are never submitted.
     private bool Sparsing => _b.Stand > 0f && _b.Keep < 1f && _b.Thin < _b.Stand;
 

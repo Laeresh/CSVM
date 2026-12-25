@@ -40,6 +40,9 @@ internal sealed partial class TerrainShadow : Node
     // and one level normal.
     private static ImageTexture? _none;
     private static ImageTexture? _noneNormal;
+
+    // The textures the two texture globals hold now.
+    private static ImageTexture? _mapHeld, _normalHeld;
     private static float _strength = 1f;
 
     private readonly Dictionary<Vector3, Baked> _baked = new();
@@ -90,17 +93,20 @@ internal sealed partial class TerrainShadow : Node
     /// <summary>The bake's milliseconds per orientation, for the build log line.</summary>
     public string Timing { get; private set; } = "";
 
+    /// <summary>How many times a texture global was written, which costs a rebuild of every material reading one.</summary>
+    internal static int TextureWrites { get; private set; }
+
     /// <summary>Declares the globals with their defaults. Must run before the first shader that
     /// reads them is built, beside <see cref="Ocean.RegisterGlobal"/>.</summary>
     public static void RegisterGlobals()
     {
         _none ??= TextureUpload.Create(1, 1, Image.Format.Rgh, Halves(new[] { TerrainShadowRaster.Empty }, new[] { 0f }));
-        RenderingServer.GlobalShaderParameterAdd(MapParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _none);
+        RenderingServer.GlobalShaderParameterAdd(MapParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _mapHeld = _none);
         RenderingServer.GlobalShaderParameterAdd(RectParam, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
         RenderingServer.GlobalShaderParameterAdd(SoftParam, RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(0f, 1f));
         RenderingServer.GlobalShaderParameterAdd(StrengthParam, RenderingServer.GlobalShaderParameterType.Float, _strength);
         _noneNormal ??= TextureUpload.Create(1, 1, Image.Format.Rg8, new byte[] { 128, 128 });
-        RenderingServer.GlobalShaderParameterAdd(NormalParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _noneNormal);
+        RenderingServer.GlobalShaderParameterAdd(NormalParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _normalHeld = _noneNormal);
         RenderingServer.GlobalShaderParameterAdd(NormalRectParam, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
     }
 
@@ -110,10 +116,10 @@ internal sealed partial class TerrainShadow : Node
         Live = null;
         if (_none == null)
             return;
-        RenderingServer.GlobalShaderParameterSet(MapParam, _none);
+        Hold(MapParam, ref _mapHeld, _none);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(0f, 0f, 1f, 1f));
         RenderingServer.GlobalShaderParameterSet(SoftParam, new Vector2(0f, 1f));
-        RenderingServer.GlobalShaderParameterSet(NormalParam, _noneNormal!);
+        Hold(NormalParam, ref _normalHeld, _noneNormal!);
         RenderingServer.GlobalShaderParameterSet(NormalRectParam, new Vector4(0f, 0f, 1f, 1f));
     }
 
@@ -164,11 +170,11 @@ internal sealed partial class TerrainShadow : Node
             return;
         Live = this;
         // N.L holds without shadows, so the normals publish whatever the quality.
-        RenderingServer.GlobalShaderParameterSet(NormalParam, _normal ?? _noneNormal!);
+        Hold(NormalParam, ref _normalHeld, _normal ?? _noneNormal!);
         RenderingServer.GlobalShaderParameterSet(NormalRectParam, _normalRect);
         if (!ShadowQualitySetting.Sun.Cast || !_baked.TryGetValue(orientation, out var baked))
         {
-            RenderingServer.GlobalShaderParameterSet(MapParam, _none);
+            Hold(MapParam, ref _mapHeld, _none);
             // A bearing no load baked (a lab's sun offset, a re-aimed light) bakes once it settles.
             if (ShadowQualitySetting.Sun.Cast && _tris.Length > 0)
             {
@@ -178,7 +184,7 @@ internal sealed partial class TerrainShadow : Node
             return;
         }
         _pending = null;
-        RenderingServer.GlobalShaderParameterSet(MapParam, baked.Texture);
+        Hold(MapParam, ref _mapHeld, baked.Texture);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(Origin.X, Origin.Y, 1f / Size.X, 1f / Size.Y));
         RenderingServer.GlobalShaderParameterSet(SoftParam, Soft(baked));
     }
@@ -209,6 +215,17 @@ internal sealed partial class TerrainShadow : Node
         _onDemand = pending;
         Log.Info("world", $"terrain shadow: baked on demand for {Mathf.RadToDeg(pending.X):0.#}/{Mathf.RadToDeg(pending.Y):0.#} in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
         Publish(pending);
+    }
+
+    // ⚠ Never write a texture global that already holds the texture: Godot rebuilds every material that reads one.
+    // That takes 0.3 s over a generated world, and a climb through a sandstorm publishes one bake up to 32 times.
+    private static void Hold(StringName param, ref ImageTexture? held, ImageTexture texture)
+    {
+        if (ReferenceEquals(held, texture))
+            return;
+        held = texture;
+        TextureWrites++;
+        RenderingServer.GlobalShaderParameterSet(param, texture);
     }
 
     // The penumbra's growth in height per metre of blocker distance under the level's angular

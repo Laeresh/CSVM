@@ -145,7 +145,7 @@ hold the banded bytes to a plain single pass.
 The Enhanced terrain's baked sun shadow, a node under the world root. At the world build or on the switch to Enhanced, while
 Shadow Quality casts, it collects the shadowless ground meshes `SceneBuilder` recorded (before the world merge swaps them), less every water surface and the painted shallows: the flat sheet cast its line one texel's drop under sea level, so a deep wave trough read as shaded,
 runs `TerrainShadowRaster` once per distinct zone sun (`WeatherRig.SunOrientations`: the light aimed at the zone's dome sun or
-moon card, else the authored `SUNLIGHT_ORIENTATION`), and uploads each as an RGH texture. `Publish` hands the live zone's texture, rect and penumbra pair to the `csky_terrain_shadow_*` globals; the zone apply
+moon card, else the authored `SUNLIGHT_ORIENTATION`), and uploads each as an RGH texture. `Publish` hands the live zone's texture, rect and penumbra pair to the `csky_terrain_shadow_*` globals, a texture only when it changes (Godot rebuilds every material reading a texture global on each write); the zone apply
 (`WeatherRig.ApplyZone`) calls it again, a Shadow Quality apply reaches it through `ShadowQualitySetting.Revision`, and leaving
 the tree puts the defaults back. `SceneBuilder.TerrainShadowLight` writes the `light()` the world-lit, water, ocean and ground
 cover arms carry, Godot's own Lambert and Schlick-GGX with the sun scaled by `csky_terrain_sun` (the bake times `CloudShadow.cs`'s term); the Rich cards, models and clumps scale their sun
@@ -227,7 +227,7 @@ What a weather kind sounds like, engine-free: `RainLevel` and `WindLevel` map th
 ## src/Effects/LightningBolt.cs
 The drawn bolt of one lightning flash, a plain `MeshInstance3D` with no script: `Build` turns `Lightning.Bolt`'s channels into ribbons the shader turns toward each view, a hot core in a soft glow along every channel and a wide faint halo along every fourth point of it, and `Light` sets the flash's light and the forks' share of it.
 The shader is unlit and additive in both graphics modes and needs no bloom. The core keeps a pixel's width at any distance. The bolt fades with the view's fog range out to `SightScale` times its far end, over its top 120 m into the cloud, and for an eye climbing through the deck's band; the Enhanced text also dims each vertex by the volumetric clouds (`csky_pc_veil_at`).
-It draws among the puffers (`EmitterRenderer.cs`'s `DrawPriority`), is depth-tested and writes no depth, and collides with nothing. `Session/World/WeatherRig.cs` builds one per flash in sight and frees it as the flash ends.
+It draws among the puffers (`EmitterRenderer.cs`'s `DrawPriority`), is depth-tested and writes no depth, and collides with nothing. `Session/World/WeatherRig.cs` builds one per flash in sight and frees it as the flash ends, and hangs a dark one from the first frame on, so the shader compiles behind the load screen.
 
 ## src/Effects/Precipitation.cs
 Rain and snow from `weather.json`'s precipitation block (`WeatherState.PrecipData`): ONE MultiMesh
