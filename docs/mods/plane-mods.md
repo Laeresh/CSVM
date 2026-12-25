@@ -189,9 +189,10 @@ Under a VR headset two more rules apply:
 
 - **Head plate:** the flat head-and-shoulders plate behind the eye is hidden so a leaning head never
   sees it from the front. Keep it flat, facing aft and untextured, or it draws.
-- **Gunsight:** the collimated reticle draws only on glass whose material is named after the stock
-  glass texture (`cockpit6`, the Warhawk's `crosshair`). Keep that glass flat, with its UVs laid flat
-  over it.
+- **Gunsight:** the mark shows only in glass whose material is named after the stock glass texture
+  (`cockpit6`, the Warhawk's `crosshair`). Keep that glass flat, with its UVs laid flat over it, and
+  ahead of the eye. It shows while the pilot sees all of it in the glass, so a larger glass leaves the
+  head more room; under about 50 mm high it never shows at full strength.
 
 To test, fly in cockpit view and check every gauge moves (speed, altitude, horizon, ammo, damage
 lights); with a headset, also look over your shoulder and through the gunsight. The exact rules are

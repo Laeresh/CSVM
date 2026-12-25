@@ -27,6 +27,9 @@ public enum SourceView
     /// <summary>The copy failed; its reason, with retry and a way on without it.</summary>
     CopyFailed,
 
+    /// <summary>The photosensitivity warning, with the Reduce Flashing choice on it.</summary>
+    FlashWarning,
+
     /// <summary>The data root holds an old <c>extracted</c> folder: keep it or delete it.</summary>
     Upgrade,
 
@@ -44,11 +47,11 @@ public enum SourceView
 public sealed record SourceChoice(string Label, Action Press);
 
 /// <summary>
-/// The game-file screen's state, engine-free so a unit drives it from pick to copy to the upgrade
-/// question. The copy and the delete run on a worker; their progress and outcome cross
-/// to the main thread only through <see cref="Tick"/>. Every answer the screen remembers goes to
-/// the options store it was given, and to none when it was given none (a scripted run). Rules:
-/// <c>docs/architecture/UI.md</c>.
+/// The game-file screen's state, engine-free so a unit drives it from pick to copy to the
+/// photosensitivity warning and the upgrade question. The copy and the delete run on a worker; their
+/// progress and outcome cross to the main thread only through <see cref="Tick"/>. Every answer the
+/// screen remembers goes to the options store it was given, and to none when it was given none (a
+/// scripted run). Rules: <c>docs/architecture/UI.md</c>.
 /// </summary>
 public sealed class SourceFlow
 {
@@ -57,6 +60,7 @@ public sealed class SourceFlow
 
     private readonly OptionsStore? _store;
     private readonly bool _ask;
+    private readonly bool _warn;
     private readonly Action<Action> _start;
     private readonly object _gate = new();
 
@@ -71,14 +75,17 @@ public sealed class SourceFlow
     /// it starts at the first question owed; without, at the field, which starts as
     /// <paramref name="preFill"/>. <paramref name="ask"/> false asks neither question (a scripted or
     /// deterministic run). Answers and a working pick are saved to <paramref name="store"/>, when
-    /// there is one. The workers run through <paramref name="start"/>, a background thread by default.</summary>
-    public SourceFlow(string dataRoot, IGameFileSource? located, string preFill, OptionsStore? store, bool ask, Action<Action>? start = null)
+    /// there is one. The workers run through <paramref name="start"/>, a background thread by default.
+    /// <paramref name="warn"/> owes the photosensitivity warning, once.</summary>
+    public SourceFlow(string dataRoot, IGameFileSource? located, string preFill, OptionsStore? store, bool ask, Action<Action>? start = null, bool warn = false)
     {
         DataRoot = dataRoot;
         InstallPath = preFill;
         Source = located;
         _store = store;
         _ask = ask;
+        // A picked copy's language binds only after the hand-back, so the launcher's next flow warns in it.
+        _warn = warn && located != null;
         _start = start ?? StartThread;
         if (located != null)
         {
@@ -104,6 +111,9 @@ public sealed class SourceFlow
 
     /// <summary>Gets whether <see cref="Source"/> came from this screen, so the launcher rebinds.</summary>
     public bool Picked { get; private set; }
+
+    /// <summary>Gets whether this flow showed the warning, whose choice the launcher then resolves.</summary>
+    public bool Warned { get; private set; }
 
     /// <summary>Gets the line under the field or the buttons, null when there is nothing to say.
     /// It names why a pick is refused, why a delete failed, or a cancelled copy.</summary>
@@ -139,6 +149,7 @@ public sealed class SourceFlow
         SourceView.Replace => Lines.Text("source.replace_title"),
         SourceView.Copying => Lines.Text("source.copying_title"),
         SourceView.CopyFailed => Lines.Text("source.failed_title"),
+        SourceView.FlashWarning => Lines.Text("source.flash_title"),
         SourceView.Upgrade => Lines.Text("source.upgrade_title"),
         SourceView.ConfirmDelete => Lines.Text("source.delete_title"),
         SourceView.Deleting => Lines.Text("source.deleting_title"),
@@ -159,6 +170,7 @@ public sealed class SourceFlow
             Lines.Format("source.replace_body", CopyTarget),
         SourceView.Copying => Lines.Format("source.copying_body", Source!.Location, CopyTarget),
         SourceView.CopyFailed => Lines.Format("source.failed_body", Failure),
+        SourceView.FlashWarning => Lines.Format("source.flash_body", Lines.Text("options.reduce_flashing")),
         SourceView.Upgrade =>
             Lines.Format("source.upgrade_body", Extracted),
         SourceView.ConfirmDelete =>
@@ -176,10 +188,17 @@ public sealed class SourceFlow
         SourceView.Replace => new[] { new SourceChoice(Lines.Text("source.back"), Back), new SourceChoice(Lines.Text("source.replace"), () => StartCopy(replace: true)) },
         SourceView.Copying => new[] { new SourceChoice(Lines.Text("source.cancel"), Cancel) },
         SourceView.CopyFailed => new[] { new SourceChoice(Lines.Text("source.retry"), Copy), new SourceChoice(Lines.Text("source.play_uncopied"), Advance) },
+        SourceView.FlashWarning => new[] { new SourceChoice(Lines.Text("source.continue"), Advance), new SourceChoice(Lines.Format("source.flash_choice", Lines.Text("options.reduce_flashing"), ReduceFlashingSetting.Lookup.Label(ReduceFlashing)), ToggleReduceFlashing) },
         SourceView.Upgrade => new[] { new SourceChoice(Lines.Text("source.keep"), KeepExtracted), new SourceChoice(Lines.Text("source.delete_ask"), () => Show(SourceView.ConfirmDelete)) },
         SourceView.ConfirmDelete => new[] { new SourceChoice(Lines.Text("source.back"), () => Show(SourceView.Upgrade)), new SourceChoice(Lines.Text("source.delete"), StartDelete) },
         _ => Array.Empty<SourceChoice>(),
     };
+
+    /// <summary>Gets the Reduce Flashing word the warning shows, which its button turns over and saves.</summary>
+    public string ReduceFlashing { get; private set; } = ReduceFlashingSetting.Word;
+
+    /// <summary>Gets whether that button was pressed, so <see cref="ReduceFlashing"/> is the player's own word.</summary>
+    public bool FlashingPicked { get; private set; }
 
     // A copy onto the folder it reads from would replace its own source; a dev tree's install is it.
     private bool CopyOffered => Source != null
@@ -392,7 +411,16 @@ public sealed class SourceFlow
 
         var options = _store.Load();
         change(options);
-        _store.Save(options);
+
+        // The first screen of a launch saves here: a throw would leave the player without a menu.
+        try
+        {
+            _store.Save(options);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"options: an answer of the start-up screen was not saved ({e.Message})");
+        }
     }
 
     private void Show(SourceView view)
@@ -416,7 +444,14 @@ public sealed class SourceFlow
     {
         Notice = null;
         var saved = Saved();
-        if (_ask && !_upgradeAnswered && saved.ExtractedPromptAnswered != true && HasExtracted(DataRoot))
+        if (_warn && !Warned && saved.FlashWarningShown != true)
+        {
+            Warned = true;
+            ReduceFlashing = ReduceFlashingSetting.Lookup.Standing(saved.Words, GraphicsMode.Enhanced);
+            Save(options => options.FlashWarningShown = true);
+            View = SourceView.FlashWarning;
+        }
+        else if (_ask && !_upgradeAnswered && saved.ExtractedPromptAnswered != true && HasExtracted(DataRoot))
         {
             View = SourceView.Upgrade;
         }
@@ -424,6 +459,14 @@ public sealed class SourceFlow
         {
             View = SourceView.Done;
         }
+    }
+
+    // Saved as the Game Options row's apply saves it, at once.
+    private void ToggleReduceFlashing()
+    {
+        ReduceFlashing = ReduceFlashing == ReduceFlashingSetting.On ? ReduceFlashingSetting.Off : ReduceFlashingSetting.On;
+        FlashingPicked = true;
+        Save(options => options.Words[ReduceFlashingSetting.Lookup] = ReduceFlashing);
     }
 
     private void KeepExtracted()

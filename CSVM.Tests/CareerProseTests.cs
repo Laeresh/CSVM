@@ -15,16 +15,20 @@ namespace CSVM.Tests;
 
 /// <summary>The committed prose pool and the stories drawn from it. Every job a faction offers, every event kind with
 /// a story of its own, every faction and every port has its cells. So does every base defence kind. Every slot is one the game fills.
-/// A contract's story is the same on every read, with no slot left unfilled.</summary>
+/// A contract's story is the same on every read, with no slot left unfilled. A story about a ship names it once.</summary>
 public class CareerProseTests
 {
     private static readonly string PoolPath = Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_prose.json");
 
     // The slots CareerProse fills, by the part of the pool that may use them.
-    private static readonly string[] StorySlots = { "employer", "target", "target_epithet", "place", "port", "fee" };
+    private static readonly string[] StorySlots = { "employer", "target", "target_epithet", "place", "port", "fee", "ship" };
     private static readonly string[] TailSlots = { "direction", "ace", "target", "place" };
-    private static readonly string[] EventSlots = { "port", "place", "crew", "rival" };
-    private static readonly string[] DefenceSlots = { "raiders", "port", "place", "crew" };
+    private static readonly string[] EventSlots = { "port", "place", "crew", "rival", "ship" };
+    private static readonly string[] DefenceSlots = { "raiders", "port", "place", "crew", "ship" };
+
+    // The jobs and events whose contract flies a named hull.
+    private static readonly JobType[] ShipJobs = { JobType.ClientDefence, JobType.Escort, JobType.ZeppelinAssault, JobType.CargoRaid };
+    private static readonly EventSortieKind[] ShipEvents = { EventSortieKind.MerchantDefence, EventSortieKind.MerchantRaid, EventSortieKind.Hunters };
 
     [Fact]
     public void EveryBoardJob_EventKind_Faction_AndPort_HasItsCells_WithKnownSlotsOnly()
@@ -57,6 +61,7 @@ public class CareerProseTests
             foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct().Where(k => job != JobType.AirRace || k == FactionKind.Nation))
             {
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "story"), StorySlots);
+                AssertShip(Cell("jobs", job.ToString(), kind.ToString(), "story"), ShipJobs.Contains(job));
                 AssertSlots(Cell("jobs", job.ToString(), kind.ToString(), "tail"), TailSlots);
             }
         }
@@ -64,12 +69,17 @@ public class CareerProseTests
         foreach (var kind in Enum.GetValues<EventSortieKind>().Where(k => k != EventSortieKind.CameraPlane))
         {
             AssertSlots(Cell("events", kind.ToString(), "story"), EventSlots);
+            AssertShip(Cell("events", kind.ToString(), "story"), ShipEvents.Contains(kind));
         }
 
         // Every base defence a career can launch, so none falls back to the generated lines.
         foreach (var kind in Enum.GetValues<DefenceKind>())
         {
             AssertSlots(Cell("defences", kind.ToString(), "story"), DefenceSlots);
+
+            // The fighters fly the crossing without the ship, so some of its stories speak of no ship.
+            var texts = Cell("defences", kind.ToString(), "story");
+            AssertShip(kind == DefenceKind.Crossing ? texts.Where(t => Regex.IsMatch(t, "zeppelin|airship|ship\\}", RegexOptions.IgnoreCase)).ToArray() : texts, true);
         }
 
         Assert.All(CareerPorts.All, p => Cell("ports", p.Id, "areas"));
@@ -114,6 +124,7 @@ public class CareerProseTests
         var career = new CareerFeature(() => new CareerStore(Path.Combine(TestData.TempDir(), "Careers")), newSeed: () => 7);
         Assert.True(career.Start("Prose Gang"));
         var state = career.Current!;
+        Assert.True(state.Zeppelin.Rename("St. mary Night Heron"));
         var port = CareerPorts.Of(portId)!;
         (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (port, kind);
         var defence = state.Jobs.TakeDefence()!;
@@ -140,6 +151,9 @@ public class CareerProseTests
         Assert.DoesNotContain("threat", story, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain('{', story);
 
+        // The gang's own ship by the name its player gave it, letter for letter.
+        Assert.True(kind == DefenceKind.Crossing || Regex.Count(story, "[Tt]he St\\. mary Night Heron") == 1, story);
+
         // The slip's head and THE JOB's: one met on the way is an ambush.
         Assert.Equal(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : "BASE DEFENCE",
             CareerContractsContent.JobHead(state, defence, career.Weather).Title);
@@ -158,6 +172,17 @@ public class CareerProseTests
                 Assert.True(known.Contains(m.Groups[1].Value), $"unknown slot {m.Value} in: {text}");
             }
         }
+    }
+
+    // A story about a ship names it once, by its article. The word that stands in for a missing name ("zeppelin") never follows itself.
+    private static void AssertShip(string[] texts, bool named)
+    {
+        Assert.All(texts, text =>
+        {
+            Assert.True(Regex.Count(text, @"\{ship\}") == (named ? 1 : 0), text);
+            Assert.True(!named || Regex.IsMatch(text, @"\b[Tt]he \{ship\}"), text);
+            Assert.False(Regex.IsMatch(text, @"\b(zeppelin|airship|ship),? the \{ship\}|\{ship\},? (zeppelin|airship)"), text);
+        });
     }
 
     // The pool's strings at a path.

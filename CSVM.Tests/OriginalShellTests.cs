@@ -717,6 +717,85 @@ public class OriginalShellTests
         });
     }
 
+    /// <summary>The roster lies in name order, so a changed name moves the planes between under the seats.
+    /// Each seat stands on its own plane by name, with the ammunition picked for it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EverySeatStaysOnItsOwnPlaneWhileTheRosterReSorts(bool refitted)
+    {
+        WithHangarShell((shell, _, setup, store) =>
+        {
+            foreach (string name in new[] { "Alpha", "Bravo", "Zulu" })
+            {
+                store.Save(new CustomPlaneDef { Name = name, Airframe = 3, Engine = 1 });
+            }
+
+            IOriginalScreenHost host = shell;
+            host.RefreshRosterFromStore();
+            setup.Join(new ScriptedMenuSeat());
+            setup.Join(new ScriptedMenuSeat());
+            Assert.Equal(3, setup.Seats.Count);
+            string On(int seat) => setup.Roster[setup.Seats[seat].Cursor].Name;
+            Assert.True(setup.Browse(setup.Seats[0], OriginalRosters.IndexOfBuild(setup.Roster, "Alpha")));
+            Assert.True(setup.Browse(setup.Seats[1], OriginalRosters.IndexOfBuild(setup.Roster, "Bravo")));
+            Assert.True(setup.Browse(setup.Seats[2], 4));
+            string stock = On(2);
+            foreach (var seat in setup.Seats)
+            {
+                seat.Fit.SetPylon(1, "wep_07");
+            }
+
+            store.Save(new CustomPlaneDef { Name = "Yankee", Airframe = 3, Engine = 1 });
+            store.Delete("Alpha");
+            host.FollowEditedPlane("Alpha", "Yankee", refitted);
+            Assert.Equal(("Yankee", "Bravo", stock), (On(0), On(1), On(2)));
+            Assert.Equal(refitted ? null : "wep_07", setup.Seats[0].Fit.PylonFor(1));
+            Assert.Equal("wep_07", setup.Seats[1].Fit.PylonFor(1));
+            Assert.Equal("wep_07", setup.Seats[2].Fit.PylonFor(1));
+
+            // A plane built, copied by hand or deleted re-sorts it as well. The copy is a plane of its own.
+            store.Save(new CustomPlaneDef { Name = "Able", Airframe = 3, Engine = 1 });
+            System.IO.File.WriteAllText(
+                store.PathFor("Bravo - Copy"), CustomPlaneStore.Serialize(new CustomPlaneDef { Name = "Bravo", Airframe = 5, Engine = 1 }));
+            host.RefreshRosterFromStore();
+            Assert.Equal(("Yankee", "Bravo", stock), (On(0), On(1), On(2)));
+            int copy = OriginalRosters.IndexOfBuild(setup.Roster, "Bravo - Copy");
+            Assert.True(setup.Browse(setup.Seats[2], copy));
+            host.RefreshRosterFromStore();
+            Assert.Equal((copy, "Bravo - Copy"), (setup.Seats[2].Cursor, On(2)));
+            Assert.Equal("Bravo - Copy", CustomPlaneWire.Build(setup.Roster[copy].Custom)?.Name);
+        });
+    }
+
+    /// <summary>A seat whose plane is gone drops the ammunition picked for it. Seat 0's is the Pilot Plane's
+    /// too, which may stand on another plane, so a delete leaves that alone.</summary>
+    [Fact]
+    public void DeletingThePlaneSeat0LastHeldKeepsThePilotPlanesAmmunition()
+    {
+        WithHangarShell((shell, _, setup, store) =>
+        {
+            store.Save(new CustomPlaneDef { Name = "Alpha", Airframe = 3, Engine = 1 });
+            IOriginalScreenHost host = shell;
+            host.RefreshRosterFromStore();
+            setup.Join(new ScriptedMenuSeat());
+            foreach (var seat in setup.Seats)
+            {
+                Assert.True(setup.Browse(seat, OriginalRosters.IndexOfBuild(setup.Roster, "Alpha")));
+            }
+
+            Click(shell, "MM_B_INSTANTACTION");
+            Assert.False(shell.InstantAction.PilotRoster[shell.InstantAction.PilotRow].IsCustom);
+            shell.InstantAction.PilotFit.SetPylon(1, "wep_07");
+            setup.Seats[1].Fit.SetPylon(1, "wep_09");
+
+            store.Delete("Alpha");
+            host.RefreshRosterFromStore();
+            Assert.Equal("wep_07", shell.InstantAction.PilotFit.PylonFor(1));
+            Assert.Null(setup.Seats[1].Fit.PylonFor(1));
+        });
+    }
+
     [Fact]
     public void TheKeyboardWalksFromTheHangarDropdownsOntoTheTabBarAndAlongIt()
     {

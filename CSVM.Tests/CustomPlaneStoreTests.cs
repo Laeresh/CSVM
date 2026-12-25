@@ -161,6 +161,29 @@ public class CustomPlaneStoreTests
         Assert.Equal("Keeper", Assert.Single(store.List()).Name);
     }
 
+    /// <summary>A plane goes by its file, so two files that hold one name are two planes, each reached by its
+    /// own. A name its file merely sanitises stays as it was typed. Reading writes nothing.</summary>
+    [Fact]
+    public void List_NamesEachPlaneByItsFile()
+    {
+        string dir = TestData.TempDir();
+        var store = new CustomPlaneStore(dir);
+        store.Save(new CustomPlaneDef { Name = "Ace", Airframe = 3 });
+        store.Save(new CustomPlaneDef { Name = "Red/Blue" });
+        File.WriteAllText(Path.Combine(dir, "Ace - Copy.json"), CustomPlaneStore.Serialize(new CustomPlaneDef { Name = "Ace", Airframe = 5 }));
+
+        // No name leads to this one, since a name's own spaces are trimmed off its file.
+        File.WriteAllText(Path.Combine(dir, " Ace.json"), CustomPlaneStore.Serialize(new CustomPlaneDef { Name = "Ace", Airframe = 7 }));
+        string copy = File.ReadAllText(Path.Combine(dir, "Ace - Copy.json"));
+
+        Assert.Equal(new[] { ("Ace", 3), ("Ace - Copy", 5), ("Red/Blue", 0) }, store.List().Select(p => (p.Name, p.Airframe)));
+        Assert.Equal(("Ace - Copy", 5), (store.Load("Ace - Copy")!.Name, store.Load("Ace - Copy")!.Airframe));
+        Assert.Equal(copy, File.ReadAllText(Path.Combine(dir, "Ace - Copy.json")));
+
+        Assert.True(store.Delete("Ace - Copy"));
+        Assert.Equal(new[] { "Ace", "Red/Blue" }, store.List().Select(p => p.Name));
+    }
+
     /// <summary>Deleting is sanitised exactly as saving is, so a name a filename cannot carry is
     /// deleted by the same identity it was saved under.</summary>
     [Fact]

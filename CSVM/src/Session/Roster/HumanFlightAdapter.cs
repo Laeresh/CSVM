@@ -240,6 +240,7 @@ internal sealed class HumanFlightAdapter
             raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
         {
             ReserveCopies = paintOwed,
+            SeatOffset = vrCockpit.EyeOffsetInAircraft,
         };
         var planeModel = planeBuilder.Build(planeName);
         var bodyCockpit = planeBuilder.Cockpit;
@@ -349,6 +350,7 @@ internal sealed class HumanFlightAdapter
             Surfaces = ControlSurfaceAnimator.Build(planeModel),
             // A seat's model is built with a cockpit and a hook, so it keeps its own entry beside the AI's.
             Collider = _botPilots.HullsFor($"seat {planeName} xr={xrInterior}", planeModel),
+            SphereHalfBox = bot ? AiFlightAssembler.AiModelBoxesOf(_aircraft.PlanesGamez, planeName).SphereHalfBox : Vector3.Zero,
             // A custom plane's four bought zones stand in for the airframe's stock ARMOUR pools,
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.
@@ -360,6 +362,7 @@ internal sealed class HumanFlightAdapter
             TouchdownDefs = _world.TouchdownDefs,
             Projectiles = _world.Projectiles,
             HumanPositions = botPilot != null ? _botPilots.PersonPositions : _world.HumanPositions,
+            MovingHulls = _world.MovingHulls,
             // ⚠ Pass the null through. Null and empty are DIFFERENT bindings to Pads.For: null
             // reads every connected pad (what AssignPads returns for one player), empty reads none.
             // Coalescing flew a single player pad-dead; a remote seat takes empty, it reads none.
@@ -532,7 +535,7 @@ internal sealed class HumanFlightAdapter
         {
             botPilot.TargetHeadingDeg = AiPilot.HeadingDegOf(start.LookAt - start.Pos);
             botPilot.TargetAltitude = start.Pos.Y;
-            _botPilots.ArmSeatPilot(botPilot, stats, planeName, controller.Team, seat!.Skill, arms);
+            _botPilots.ArmSeatPilot(botPilot, stats, planeName, controller.Team, pi, seat!.Skill, arms);
             // A world AI's roster logs every mode change and a bot's logs none. The lay-off assist
             // is logged alone, the one change a sortie's log is read for: whether bots ease off people.
             if (botPilot.Machine is { } modes)
@@ -637,8 +640,8 @@ internal sealed class HumanFlightAdapter
         // states resolve valid global transforms.
         if (_world.CrashProgram != null && _world.WorldScene != null)
         {
-            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for a human
-            // one, so that asymmetry is stated once, there. The planes gamez goes in on every rig
+            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for the own
+            // ship, so that asymmetry is stated once, there. The planes gamez goes in on every rig
             // too, or a kill would drop a parachute for one spawner and not the other.
             _worldEffects.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
                 _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose,
@@ -670,7 +673,7 @@ internal sealed class HumanFlightAdapter
         _starts = state.Starts;
     }
 
-    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie only the
+    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie or air race only the
     /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
     internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
 

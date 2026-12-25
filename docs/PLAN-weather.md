@@ -298,7 +298,7 @@ before calling a step done. Light must stay byte-identical to today's sky.
 `RainLaid` marks it. `PrecipBand` is the band the field fades out through: the `CLOUD_COVER` band as before, or
 under overlay rain on a sky with none, the lowest 150 m of the biome's `CLOUD_LAYER` (`RainIntoCloudM`, the cloud
 deck's depth), so no rain shows between the heads over the deck. `RainCeiling` is the layer's top (islands 2500 m,
-appalachia 2700 m), the one named value C14 and B9 read; it is null when no overlay rain falls.
+appalachia 2300 m), the one named value C14 and B9 read; it is null when no overlay rain falls.
 `WeatherRig.SetupWhiteoutAndPrecip` (`CSVM/src/Session/World/WeatherRig.cs`) passes `PrecipBand` to the unchanged
 `Precipitation.Create`. A file that authors its own block (a chapter rain or snow mission) keeps it and its band, and
 an overlay rain amount on it adds nothing: one field only. The rain falls at every time of day and under both
@@ -1121,7 +1121,7 @@ that read those ranges are `AiTargetRanking.Score`, `GunnerAcquisition`'s three 
 detection gates, `ZvzBotObjective`'s pursuer gate and `Opposition.StepLeashes`.
 
 Read from A3: the rain and storm ceiling is `WeatherState.RainCeiling` (the biome's `CLOUD_LAYER` top, islands
-2500 m, appalachia 2700 m), null when no overlay rain falls.
+2500 m, appalachia 2300 m), null when no overlay rain falls.
 
 **Approach.** Add three sight tunes. At the notice check, multiply the range by the kind's share
 when the watcher's or the target's altitude is below the weather's ceiling: the dust layer's top for

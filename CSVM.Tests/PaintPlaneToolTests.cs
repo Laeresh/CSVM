@@ -15,7 +15,7 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class PaintPlaneToolTests
 {
-    // Only the give-up test has a deadline that matters; this is the engine suites' patience. A loaded host can hold a
+    // Only the give-up test's queue has a deadline that matters; this is the engine suites' patience. A loaded host can hold a
     // projection back for over a minute, and its lost steps then read as a wrong order or wrong texels.
     private static readonly TimeSpan Patient = TimeSpan.FromMinutes(5);
     private static readonly Vector2 OnBody = On(new Vector3(0f, 1f, 0.2f));
@@ -261,7 +261,7 @@ public class PaintPlaneToolTests
             }, _ => done.Add("lost"));
         queue.Add(_ => none, _ => done.Add("lost too"));
         queue.Add(() => done.Add("end"));
-        Assert.True(running.Wait(20000));
+        Assert.True(running.Wait(Patient));
         queue.Finish();
         Assert.Equal(new[] { "begin", "end" }, done);
         Assert.True(asked.IsCancellationRequested);
@@ -271,7 +271,7 @@ public class PaintPlaneToolTests
         {
             queue.Take();
             return queue.IsEmpty;
-        }, 20000);
+        }, Patient);
         Assert.Equal("next", done[^1]);
         never.Set();
     }

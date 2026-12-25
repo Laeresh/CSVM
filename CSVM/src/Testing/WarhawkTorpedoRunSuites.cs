@@ -255,9 +255,10 @@ internal static class WarhawkTorpedoRunSuites
         ctx.Check(torpedoMiss < 5f,
             $"{label}: the rocketeer takes the torpedo pylon and the torpedo meets the gasbag, missing by {torpedoMiss:0.0} m (verdict '{rocketeer.LastVerdict}')");
 
-        var gunner = new AiGunner(new RandomNumberGenerator { Seed = 217 });
-        gunner.Solve(shooter, Vector3.Zero, nose, pos, vel, fwd, GunRoundSpeed);
-        float gunMiss = Miss(shooter, gunner.AimDirWorld * GunRoundSpeed, pos, hullVel);
+        // The gunner's nose is on the gasbag: the torpedo's lead lies past the gun's traverse.
+        var gunner = new AiGunner(new RandomNumberGenerator { Seed = 217 }) { DeadEyeAngleDeg = 0f };
+        gunner.Solve(shooter, Vector3.Zero, Basis.LookingAt(pos - shooter, Vector3.Up), pos, vel, fwd, GunRoundSpeed);
+        float gunMiss = Miss(shooter, gunner.ShotDirection(shooter, out _) * GunRoundSpeed, pos, hullVel);
         float ahead = (gunner.InterceptPoint - pos).Dot(hullVel.Normalized());
         ctx.Check(gunMiss < 1f,
             $"{label}: the gunner's round meets the gasbag, missing by {gunMiss:0.0} m, intercept {ahead:0.0} m along the hull's track");

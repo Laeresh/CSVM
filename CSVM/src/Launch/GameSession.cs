@@ -651,6 +651,9 @@ public partial class GameSession : Node3D
                 : GameClock.RunMode.Realtime,
         };
         GameClock.Current = _clock;
+        // ⚠ Never let a fixed-step session's space step. The wall clock paces that step, and each one reorders
+        // the tree a ray settles ties by, so two runs of one fight drift apart.
+        PhysicsServer3D.SpaceSetActive(GetWorld3D().Space, _clock.Mode != GameClock.RunMode.FixedStep);
         LoadProgress.Report(LoadStep.Scaffold);
         // World cameras outside the cockpit draw at the decoded base, and the viewer's 50 frames
         // a model. A free camera's own angle option replays a cockpit view an F11 line printed.
@@ -2014,9 +2017,9 @@ public partial class GameSession : Node3D
                 SoundsOutliveBuild = state.SoundsOutliveBuild,
                 VoiceClipNames = voiceClips,
                 // The mission's own WAKEUP_SOUND_GROUP/COMPLETED_SOUND_GROUP names, which the anim
-                // program never references (D33). A class hull, a generated model and a generated world's
-                // train come after the build, so their sounds are prewarmed too.
-                ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames, .. GeneratedModels.SoundNames,
+                // program never references (D33). A class hull, a hull's hits, a generated model and a
+                // generated world's train come after the build, so their sounds are prewarmed too.
+                ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames, Effects.HullHitSounds.MetalSource, .. GeneratedModels.SoundNames,
                     .. state.Gamez.Generated == null ? [] : new[] { Session.Career.Train.RunningSound, Session.Career.Train.DerailSound }],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
@@ -2451,6 +2454,11 @@ public partial class GameSession : Node3D
         try
         {
             turretDefs = TurretDefs.Load(state.Zrdr);
+            if (_spec.World.GeneratedBiome != null)
+            {
+                turretDefs.AddNest(weaponDefs, PlaneStats.Load(state.Zrdr, AircraftSpec.DefaultPlane).GunRefireSeconds);
+            }
+
             // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
             float sight = CareerDirector.SightOf(_spec);
             turretDefs.ScaleDetection(sight);
@@ -2613,6 +2621,7 @@ public partial class GameSession : Node3D
             Ambience = _ambience,
             Projectiles = projectiles,
             HumanPositions = PlayerPositionsSnapshot,
+            MovingHulls = () => _zeppelins?.Hulls,
             ChapterZrdr = state.ChapterZrdr,
             BiomeNight = _spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             MissionZrdr = state.MissionZrdr,
@@ -2901,7 +2910,7 @@ public partial class GameSession : Node3D
             Campaign = _campaign,
             MinAiActiveDist = voices.MinAiActiveDist,
             AiStatsFor = AiStatsFor,
-            RegisterVoice = (ai, accent) => voices.RegisterAi(ai, accent),
+            RegisterVoice = voices.RegisterAi,
             EnsureSurfaceVehicles = () => EnsureSurfaceVehicles(state),
             PlayerPositions = PlayerPositionsSnapshot,
         });
@@ -2932,8 +2941,9 @@ public partial class GameSession : Node3D
                 : factions.Of(flier) is { } flies ? flies with { Paint = factions.PaintOf(flier) } : null;
             var parent = hullWorld.WorldRoot ?? _worldRoot;
             _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures,
-                Session.Career.CargoHull.FittedSeed(_career.Contract.Seed, _spec.World.CareerSortie?.HullFitting), lands: _spec.World.CareerSortie?.HullFitting == Session.Career.Boarding.DeckPart)
-                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node,
+                Session.Career.CargoHull.SeedOf(_spec.World.CareerSortie?.HullFitting, _career.Contract.Seed), lands: _spec.World.CareerSortie?.HullFitting == Session.Career.Boarding.DeckPart)
+                : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, node: classed.Def.Node,
+                    logo: gang ? Session.Career.CargoHull.LogoOf(_spec.World.CareerSortie ?? default, owner, _sessionTextures) : Session.Career.CargoHull.LogoOf(owner, _sessionTextures),
                     wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true, paint: gang ? _spec.World.CareerSortie?.ZeppelinPaint : null, seeded: !gang, wear: gang ? Session.Career.CargoHull.GangWear : null);
         }
         _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs,
@@ -4140,6 +4150,8 @@ public partial class GameSession : Node3D
                 _iaDirector?.ForceDebugScoreboard();
             }
         }
+        if (clock.Mode == GameClock.RunMode.FixedStep)
+            GodotWorldQuery.FlushQueuedShapes();
         for (int i = 0; i < clock.Steps; i++)
         {
             // Per substep and before it, the same order the realtime adapter takes.
@@ -4204,6 +4216,9 @@ public partial class GameSession : Node3D
             _eligibleAiAircraft.Clear();
             _eligibleAiAircraft.AddRange(session.AiPlanes);
             session._wire.World?.Admit(session.AiPlanes);
+
+            // Ahead of the seats: a stunt race bot on its rail sweeps a probe in their phase.
+            session._zeppelins?.NoteHulls();
         }
 
         public void StepIncomingFire(float dt) => session._incomingFire?.SimStep(dt);

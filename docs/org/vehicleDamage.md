@@ -148,6 +148,19 @@ column after `FUN_00426d40`'s at `0x00620c84`. Each row holds the display name, 
 `rdevastator` and the rest. `FUN_004b1790` walks the vehicle's own part array, so a remote copy's
 damaged state reads the `r*` def's engine flags, and every `r*` def flags its tail.
 
+**It also dies as an AI aeroplane does, by its airframe's own destroy def and the `ai_crash_*`
+family.** The constructor names the vehicle's node `net%d` (the format at `0x00629120`, written at
+`0x00497a07` to `0x00497a19`). `FUN_00476250` puts `player` into the destroy slot `+0x6d0` and
+`player_crash_*` into the crash vector only on a node named `player` (`0x00627ce8`), so the remote
+vehicle keeps the `ai_crash_*` vector its def constructor `FUN_00478a00` filled (prefix
+`0x00627d40`). The constructor then fills the destroy slot itself. `FUN_00426d40(index)` at
+`0x00497d0a` answers the bare AI def name (`fury`), `FUN_00523820` at `0x00497d10` looks it up, and
+`0x00497d15` stores it to `+0x6d0`.
+
+CSVM keys the same split on the own ship, a person's aeroplane on the machine that flies it
+(`WorldEffectsFactory`'s crash rig). Its rig is muted because `FlightAudio` plays those cues on that
+pilot's own mix. Every other aeroplane's rig plays them in the world.
+
 CSVM's copy keeps the owner's `p*` def for everything else and mirrors the owner's pools as
 fractions zone by zone, so the two defs' zone sizes never meet. Only the engine flags are taken
 from the `r*` def (`PlaneStats.RemoteEngineZones`). The `r*` defs also differ in their seven-entry
@@ -439,6 +452,41 @@ with a zero pointer leaves `EAX` zero at `0x004e8277` and `FUN_00550370` writes 
 puffer's parent slot `+0x74`. Combined with the global by-name fallback above, an anchor absent from
 the airframe that is playing the anim binds to any node of that name anywhere in the loaded scene
 before it reaches the NULL case. Decoded 2026-08-16 (`BL-385`).
+
+### Where on the wing a panel's smoke starts
+
+A panel stage starts its fire and smoke with `WITH_NODE pdpN` and no position. Each trail's
+`PUFFER_STATE` names `INPUT_NODE`, so `FUN_004e7e40` parents the puffer to the panel node, and the
+puffer tick adds the puffer's own translation in that node's frame ([puffer.md](puffer.md)). The
+trails (`short_firetrail`, `loop_short_firetrail`, `large_firetrail`) author no translation: **their
+smoke starts at the panel node's origin**, not at the middle of its mesh. The opening effects do
+author one. `small_fireball_follow` (`pdpanel2`, `pdpanel3` and `pdpanel5`, 2 s) lies 1.0 m forward of
+the panel, `yellow_sparks_follow` (`pdpanel5`, 0.4 s) 0.5 m and 1.0 m forward.
+
+How far each origin lies aft of the leading edge, in metres, measured on the `planes.zbd` mesh along
+the section at the origin's own span (`analysis/airframe-mesh/leading_edge.py`):
+
+| Airframe | `pdp1` | `pdp2` | `pdp3` | `pdp4` | `pdp5` | `pdp6` |
+|---|---|---|---|---|---|---|
+| Hoplite | 2.13 | 1.03 | 1.53 | 4.74 | 1.06 | 0.40 |
+| Hellhound | 1.61 | 0.21 | 1.80 | 0.79 | 3.54 | 2.46 |
+| Balmoral | 2.72 | 7.05 | 2.20 | 0.90 | 2.04 | 1.75 |
+| Bloodhawk | 0.90 | 0.71 | 1.05 | 0.72 | 0.73 | 1.87 |
+| Brigand | 1.02 | 0.79 | 1.03 | 2.07 | 0.70 | 0.74 |
+| Devastator | 0.75 | 2.08 | 1.12 | 0.68 | 1.24 | 0.72 |
+| Firebrand | 1.35 | 5.76 | 1.48 | 5.96 | 0.39 | 2.80 |
+| Fury | 0.32 | 1.15 | 1.15 | 0.50 | 0.74 | 0.69 |
+| Kestrel | 0.87 | 1.48 | 1.05 | 1.07 | 1.29 | 2.10 |
+| Peacemaker | 0.91 | 2.13 | 1.72 | 1.20 | 2.12 | 1.72 |
+| Warhawk | 2.59 | 3.67 | 1.75 | 1.88 | 0.57 | 1.75 |
+
+A panel over the body, a tail, a nacelle or a boom reads the length of that part, as the Balmoral's
+and the Firebrand's largest values do. No trail starts ahead of a leading edge on any airframe. The
+opening fireball does wherever its panel's value is below its authored metre, by 0.3 m on the
+Bloodhawk's `pdp2` and `pdp5`.
+
+CSVM emits at the same points. `EmitterDirector` moves an emission point off a node's origin only
+where the origin lies more than 1 m outside the node's mesh bounds, which holds for no panel.
 
 ### The first-damage spark shim
 
@@ -884,7 +932,7 @@ What each downstream item consumes:
   pair (armour damage, health damage) plus an optional zone; zone hits spend the part then
   recompute the summary, THE LEFTOVER THEN RE-ENTERS ZONE-LESS and drains the whole pair
   directly; a dead zone redirects to a surviving one. The remake's zone supplier is
-  `PlaneDamage.MapStruckPart` standing in for `FUN_004b3950`'s geometric half (untraced); the
+  `PlaneDamage.MapStruckPart` standing in for `FUN_004b3950`'s geometric half; the
   resolver's live-only rule and random-survivor fallback are ported exactly. D14 also retires
   the `critical` kill divergence above.
 - **A2's spawned aircraft** seed the ledger exactly as "Where the numbers come from at spawn":
@@ -1002,9 +1050,12 @@ airframes and a real spawn.
   Either the flag is consumed somewhere not yet found or the reading is wrong; it is not settled
   here.
 - **Who supplies the zone id** a hit is matched against (`FUN_004b9bc0`'s parameter, against part
-  `+0x34`) is on the hit-detection side. Partially resolved 2026-08-14: a caller passing -1 has
-  it resolved by `FUN_004b3950` (live parts only, random-survivor fallback); that function's
-  geometric matchers (`FUN_004b39d0`/`FUN_004b3aa0`) remain untraced.
+  `+0x34`) is on the hit-detection side, and only one case is read. A caller passing -1 has
+  it resolved by `FUN_004b3950` (live parts only, random-survivor fallback). That function first
+  walks from the hit record's node up its parents for one that is a part's own node (`FUN_004b39d0`),
+  then takes the part whose node stands nearest the record's point (`FUN_004b3aa0`). A gun round
+  judged as it was fired names the `healthy` node, which is no part's, so it takes the nearest part
+  ([`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves)).
 - **What sets the surface-vehicle drain flags**, as above.
 - **What `DAT_00654120` gates.** It branches the death and ground-impact paths at `0x004b845b`,
   `0x004b84d3` and `0x0048ba95`. Its only writer is `FUN_00450550` (sets 1, never cleared), and the

@@ -427,6 +427,8 @@ clear 1.0 and the tail stays under it. The sprites deliberately left out reach 1
 would halo on every gun strike or pole lamp (`magnesiumtip` 1.000, `poleflare` 1.000, `exp_yel01`
 0.981, `fireflare1` 0.911), and luminance alone cannot be the gate because `smoke101` peaks at
 1.000 against `fire_f03`'s 0.540. The faithful presentation compiles the shader with no gain term.
+Colour does tell the two apart: smoke sprites are grey and flames are not, which is how Original picks the smoke a
+generated biome's night darkens ([puffer.md](puffer.md), "Smoke at a biome's night").
 Our own flame sprites (`pm_fx_burst1` … `6`, `pm_fx_flame1` … `4`, `GeneratedEffects.IsFire`) take
 the same gain, and our smoke sprites (`pm_fx_smoke1` … `3`, `GeneratedEffects.IsSmoke`) the sun
 grade below.

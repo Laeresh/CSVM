@@ -24,7 +24,7 @@ internal static class SuitePorts
     /// <summary>enet-transport's host.</summary>
     internal const int Transport = 30;
 
-    /// <summary>enet-load-stall's three hosts, one after another.</summary>
+    /// <summary>enet-load-stall's four hosts, one after another.</summary>
     internal const int Stall = 35;
 
     /// <summary>net-enet-join's host.</summary>

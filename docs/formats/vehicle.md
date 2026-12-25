@@ -574,7 +574,9 @@ its centre: its wings and tail pass through anything. That is how the CM13 racer
 wing probes) and how any
 AI clears a gap a player airframe cannot. The remake reads the list as
 `PlaneStats.CollisionProbes` (nearest def in the damage chain, so the AI chain on an AI load)
-and sweeps exactly those probes for an AI aircraft (`AircraftContactSweep`); a human
+and sweeps exactly those probes for an AI aircraft (`AircraftContactSweep`), against a moving
+zeppelin's motion as well as the plane's own
+([zeppelin-classes.md](zeppelin-classes.md), "Probes against a moving hull"); a human
 rig keeps the mesh-derived hull sweep, which is wider than the six points; flown through the
 `dzpath2` arch, a player airframe passes in both the original and the remake, so no flown slot
 separates the two shapes.
@@ -741,14 +743,25 @@ not an altitude order: nothing steers toward it ([`org/aiPilot.md`](../org/aiPil
 `dead_eye`, `quick_draw`, `steady_hand`, `sixth_sense`, `natural_touch`, `stun_recovery`,
 `talker`, `constitution`, `accentID`), the same nine-stat vector the mission rosters author
 per pilot, decoded in [ai-rosters.md](ai-rosters.md#the-skill-vector), so a def value here is the
-airframe-level default a roster entry overrides; flight/behaviour (`mode`/`mode_alt`, `target_bias`,
+airframe-level default a roster entry overrides (see "The def's pilot" below); flight/behaviour (`mode`/`mode_alt`, `target_bias`,
 `struct_bias`, `pursuit_range`, `attack`/`attack_dwell`/`not_pursuit_dwell`, `rates`,
 `turns`, `*_damping`, `mass`, `friction`, `chas_*`, `ai_input_*` / `ai_emerg_input_*` limits
 and scales, `preferred_engagement_altitude`/`return_range`, `activation` = spawn/aggro
 range). The boat and truck add surface-vehicle motion keys (`platform`, `collision_d`,
 `a_damping`). Paint keys (`paint_pattern`, `paint_colorN`, `paint_decalN`) set the AI
 liveries, see [paint.md](paint.md). A few airframe oddballs round out the set: `fuel`,
-`is_autogyro`, `rudder_tol`, `pilot`, `flight_ceiling`, `title`.
+`is_autogyro`, `rudder_tol`, `flight_ceiling`, `title`.
+
+**The def's pilot** (`pilot`) names a record of `pilots.zrd`, whose rows are `[id, name, nine
+ratings, three floats]`, the ratings in [the skill vector](ai-rosters.md#the-skill-vector)'s order.
+The three floats are `-1.0` on every row, and the def loader takes none of them. It finds the record by name or by
+integer id (`0x0047b169`), copies its nine ratings into the def (`0x0047b1a9`-`0x0047b216`), and
+reads the def's own rating keys after it (`0x0047b21c` on). So within one def its own key outranks
+the record, and both outrank what it inherited through `kind_of`. **`basic_airplane` is the one def
+that authors the key**, and it names `P_Wingman`: 4 on every rating but a `quick_draw` of 2. Every
+aircraft def that authors no rating therefore flies that record, the plain airframes, the `w*`, the `r*` and
+`bswingman` among them. A militia variant authors all nine. `PlaneStats.AiPilotSkills` resolves the
+two in that order, by name alone.
 
 **`fuel`** is a full tank, in the burn units the player's lever draws at five per second times the
 lever. **Exactly one def authors it, `player_airplane` at 54926**, so every `player_*` airframe

@@ -231,6 +231,9 @@ public sealed class DestructibleRegistry
         public float Health { get; set; }
         public State Status { get; set; } = State.Healthy;
 
+        /// <summary>Whether a hit still costs this pool something: it is in the world and not dead.</summary>
+        public bool TakesDamage => !Dormant && Status != State.Destroyed;
+
         /// <summary>The owning side, where the data names one, or null where nothing does. Two
         /// sources author one: a zeppelin record, and a pool standing on a mission-structure node,
         /// whose team comes off that node (docs/org/targeting.md "The team space"). A null reaches

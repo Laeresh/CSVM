@@ -7,14 +7,12 @@ namespace CSVM.Flight.Ai;
 
 /// <summary>Walks an <see cref="AiNet"/> patrol graph as a stream of waypoints: positions in, the
 /// current target node out. Aircraft-agnostic on purpose, for <c>ZeppelinMotion</c> and
-/// <see cref="AiPilot.Patrol"/>, which re-flies a dead end (<see cref="PickOnward"/>).
+/// <see cref="AiPilot.Patrol"/>. Either turns about at a dead end (<see cref="PickOnward"/>).
 /// Traversal and the along-leg arrival test (<see cref="ArrivalRadius"/>) are decoded in this module's
 /// docs/architecture.md entry, the anchored-trailer ride in docs/formats/ai-nets.md. A node's stop point
 /// (<see cref="AiNetNode.StopPointId"/>) is live state here, armed and disarmed by
 /// <see cref="SetStopPoint"/>. A reached node's <see cref="AiNetNode.EntersDangerZone"/> is
-/// reported through <see cref="ArrivedNode"/> for the aircraft pilot to act on.
-/// A caller observing stop points (<see cref="ObservesStopPoints"/>) also holds at a structural
-/// dead end instead of turning back, a remake-only rule (<see cref="Update"/>).</summary>
+/// reported through <see cref="ArrivedNode"/> for the aircraft pilot to act on.</summary>
 public sealed class AiNetFollower
 {
     /// <summary>The floor on a leg's arrival radius, metres: <c>CCENet+0x28</c>, whose constructor
@@ -213,13 +211,10 @@ public sealed class AiNetFollower
         _avoidTo = avoidTo;
     }
 
-    /// <summary>Whether node <paramref name="index"/> currently halts whoever reaches it: an
-    /// armed stop point, or (for a caller observing stop points) the structural dead end this
-    /// walk is currently sitting on. <see cref="Airframe.ZeppelinMotion.TargetSpeed"/> reads this to ramp
-    /// the throttle down on approach, the same as an armed stop, so the dead-end hold below
-    /// (<see cref="Update"/>) is never reached still at cruise speed.</summary>
-    public bool StopsAt(int index) => index >= 0 && index < _stops.Length
-        && (_stops[index] || IsStructuralDeadEnd(index));
+    /// <summary>Whether node <paramref name="index"/> is a stop point armed right now, which halts a caller
+    /// observing them. The end of a route does not (<c>FUN_004bf9d0</c>). An end the file arms under id 0
+    /// stays armed for good, since no script can address it (<see cref="StopPointNode"/>).</summary>
+    public bool StopsAt(int index) => index >= 0 && index < _stops.Length && _stops[index];
 
     /// <summary>The node an id addresses: the FIRST node carrying it, the engine's own scan
     /// (<c>FUN_004319a0</c>). −1 when no node does, and for id 0, which the script side rejects
@@ -298,13 +293,9 @@ public sealed class AiNetFollower
         }
 
         var node = CurrentTarget;
-        // ⚠ A structural dead end holds here instead of turning back (PickOnward's degree-1
-        // short-circuit), a remake-only rule
-        // (docs/formats/mission-entities.md "Route ends and stop points").
         if (ObservesStopPoints && StopsAt(CurrentIndex))
         {
-            // An armed stop point (or a structural dead end) is never advanced past, however far
-            // past it the vehicle drifts.
+            // An armed stop point is never advanced past, however far past it the vehicle drifts.
             Holding = position.DistanceSquaredTo(node) <= StopPointHoldM * StopPointHoldM;
             return false;
         }
@@ -325,11 +316,11 @@ public sealed class AiNetFollower
     }
 
     // The onward neighbour of `from`, excluding `exclude` (the node just left, −1 at the seat)
-    // when anything else is available; a path net still turns back at its dead ends.
-    // ⚠ With a heading this is the engine's own rule and must stay deterministic: the edge whose
-    // leg direction best lines up with the vehicle's nose (FUN_00431e40, called from the net
-    // assignment and from the walk step). Vehicles seated on one node with one heading must all
-    // leave it the same way, which is what keeps a group flying one net in formation.
+    // when anything else is available. A node of one edge hands back the edge just flown.
+    // ⚠ With a heading this is the engine's own rule and must stay deterministic. It takes the edge
+    // whose leg lines up best with the vehicle's nose (FUN_00431e40, on assignment and on arrival).
+    // Vehicles seated on one node with one heading then all leave it the same way. That keeps a
+    // group flying one net in formation.
     private int PickOnward(int from, int exclude, Vector3 heading)
     {
         var candidates = _neighbors[from];
@@ -388,11 +379,6 @@ public sealed class AiNetFollower
         seat == _avoidFrom ? _avoidTo
         : seat == _avoidTo ? _avoidFrom
         : -1;
-
-    // The current node's only edge is the one just flown: nowhere further to go. Scoped to
-    // CurrentIndex (never a lookahead) because _previousIndex describes THIS leg only.
-    private bool IsStructuralDeadEnd(int index) => ObservesStopPoints && index == CurrentIndex
-        && index >= 0 && _neighbors[index].Length == 1 && _neighbors[index][0] == _previousIndex;
 
     private Vector3 LiveOffset() =>
         _anchorIndex < 0 ? Vector3.Zero : TrailerOffset(Net, _trailerTarget!());

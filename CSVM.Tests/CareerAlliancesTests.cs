@@ -322,7 +322,7 @@ public class CareerAlliancesTests
     }
 }
 
-/// <summary>Runs alone: it swaps the shipped faction table for one with an added row, which every other test reads.</summary>
+/// <summary>Runs alone: it swaps a shipped table every other test reads, the factions' for one with an added row or the ships' names for none.</summary>
 [CollectionDefinition(nameof(SharedFactionTable), DisableParallelization = true)]
 public class SharedFactionTable
 {

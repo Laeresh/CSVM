@@ -126,8 +126,10 @@ public sealed class BlendWash
     }
 
     /// <summary>Advances the envelope by one step of <paramref name="dt"/> sim seconds. Returns
-    /// whether the pane's paint may have changed (a wash was running when the step began).</summary>
-    public bool Step(float dt)
+    /// whether the pane's paint may have changed (a wash was running when the step began).
+    /// Reduce Flashing passes <paramref name="soft"/>. The release then falls straight to nothing at the
+    /// duration, where the original's is cut at about a third.</summary>
+    public bool Step(float dt, bool soft = false)
     {
         if (!Running)
             return false;
@@ -150,7 +152,9 @@ public sealed class BlendWash
             // already the first decaying one; the original ticks the same comparison.
             if (Elapsed > Duration - _release + dt * 0.5f)
             {
-                Peak = Weight - (dt / _release) * Peak;
+                Peak = soft
+                    ? Weight * (Duration - Elapsed) / (Duration - Elapsed + dt)
+                    : Weight - (dt / _release) * Peak;
                 Weight = Peak;
             }
             else

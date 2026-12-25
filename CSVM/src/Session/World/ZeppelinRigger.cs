@@ -246,6 +246,23 @@ public static class ZeppelinRigger
             : null)
         .OfType<HullHook>().ToList();
 
+    /// <summary>The hull's drawn extent in its own frame, y up. Hidden parts are a destroyed state's or a story's pods.</summary>
+    public static Aabb HullBox(Node3D host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var to = host.GlobalTransform.AffineInverse();
+        Aabb box = default;
+        bool any = false;
+        foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
+        {
+            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            box = any ? box.Merge(local) : local;
+            any = true;
+        }
+
+        return box;
+    }
+
     /// <summary>Rigs <paramref name="hull"/>, built from <paramref name="cls"/>'s model, adds it under
     /// <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it. False, with a warning and
     /// nothing added, where the model's part counts do not match the class. Its turrets fire their mounts' weapons, or with

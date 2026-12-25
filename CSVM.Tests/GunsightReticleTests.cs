@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using Godot;
@@ -10,9 +11,9 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The stereo interior's collimated gunsight reticle (<see cref="GunsightReticle"/>). Each player
-/// airframe carries one sight glass polygon, and the authored eye's view of it maps its UVs. Its
-/// texture splits into the glass, kept at its depth, and the reticle, drawn at infinity.
+/// The stereo interior's reflex sight (<see cref="GunsightReticle"/>). Each player airframe carries one
+/// sight glass polygon with affine UVs. Its texture splits into the glass, kept at its depth, and the
+/// reticle, drawn at infinity on the guns' line.
 /// </summary>
 public class GunsightReticleTests
 {
@@ -87,6 +88,20 @@ public class GunsightReticleTests
             }
         }
 
+        // The ring's extents, and a window holding tint and reticle alone: the glass's fixed measurements.
+        var lit = Enumerable.Range(0, mask.Length).Where(i => mask[i]).ToList();
+        Assert.Equal(GunsightReticle.RingUv.X * w, (lit.Max(i => i % w) + 1 - lit.Min(i => i % w)) / 2f, 1.5f);
+        Assert.Equal(GunsightReticle.RingUv.Y * w, lit.Max(i => i / w) + 1 - 62.5f, 1.5f);
+        for (int i = 0; i < mask.Length; i++)
+        {
+            // The sight body's two horns stand in the window's lower corners, from row 115.
+            var uv = new Vector2(((i % w) + 0.5f) / w, ((i / w) + 0.5f) / w);
+            if (i / w < 115 && GunsightReticle.Sight.Clearance(uv, new Vector2(1.34f, 1f)) > 0f)
+            {
+                Assert.True(mask[i] || Math.Abs(image.Rgba[(4 * i) + 3] - tint) <= GunsightReticle.TintTolerance, $"texel {i % w}, {i / w} is frame or sight body");
+            }
+        }
+
         Assert.Equal(20, marked);
         Assert.Equal(new Vector2(65.5f / 128f, 62.5f / 128f), GunsightReticle.Centre(mask, w, image.Height));
     }
@@ -147,20 +162,63 @@ public class GunsightReticleTests
     }
 
     [Fact]
-    public void AnEyeOffTheOriginSeesTheGlassShiftedWhileTheReticleKeepsItsDirection()
+    public void AHeadMovedInsideTheGlassLosesTheMarksClearanceByThatMuch()
     {
-        // A 2-unit pane 10 units ahead, u across it left to right, v down it.
-        var corners = new List<Vector3> { new(-1f, -1f, -10f), new(1f, -1f, -10f), new(1f, 1f, -10f), new(-1f, 1f, -10f) };
-        var uvs = new List<Vector2> { new(0f, 1f), new(1f, 1f), new(1f, 0f), new(0f, 0f) };
-        var look = GunsightReticle.Look.For(corners, uvs)!.Value;
-        var ahead = new Vector3(0f, 0f, -1f);
+        // Units are millimetres, a 200 mm pane 450 mm ahead with the eye level with its middle.
+        var sight = GunsightReticle.Sight.For(Pane(200f, 200f, -100f, 450f), Vector3.Zero)!.Value;
+        Assert.Equal(Vector3.Forward, sight.Aim);
+        Assert.Equal(450f, sight.Distance(Vector3.Zero), 3);
 
-        Assert.True(look.Seen(Vector3.Zero, ahead).DistanceTo(new Vector2(0.5f, 0.5f)) < 1e-6f);
-        // Half a unit to the right, straight ahead meets the glass three quarters across.
-        Assert.True(look.Seen(new Vector3(0.5f, 0f, 0f), ahead).DistanceTo(new Vector2(0.75f, 0.5f)) < 1e-6f);
-        // The overlay draws, along any ray, the texel the authored eye sees along it.
-        var right = new Vector3(0.1f, 0.05f, -1f);
-        Assert.True(look.Seen(Vector3.Zero, right).DistanceTo(new Vector2(0.5f + 0.5f, 0.5f - 0.25f)) < 1e-5f);
+        float seated = sight.Margin(new Vector3(20f, 0f, 0f), 0.001f);
+        Assert.Equal(0.030f, seated - sight.Margin(new Vector3(50f, 0f, 0f), 0.001f), 5);
+        Assert.Equal(sight.Margin(new Vector3(50f, 0f, 0f), 0.001f), sight.Margin(new Vector3(-50f, 0f, 0f), 0.001f), 5);
+        // A head back from the glass sees the mark cover more of it.
+        Assert.True(sight.Margin(new Vector3(20f, 0f, 60f), 0.001f) < seated);
+        // The mark's edge has left the window, and a head past the glass sees none.
+        Assert.True(sight.Margin(new Vector3(95f, 0f, 0f), 0.001f) < 0f);
+        Assert.Equal(float.NegativeInfinity, sight.Margin(new Vector3(0f, 0f, -460f), 0.001f));
+        // The window's cut corner ends the box before either edge does.
+        Assert.True(sight.Margin(new Vector3(70f, 70f, 0f), 0.001f) < sight.Margin(new Vector3(70f, 0f, 0f), 0.001f));
+    }
+
+    [Theory]
+    [InlineData(85f, 64f, -33f, 0f)]
+    [InlineData(200f, 170f, -85f, 0f)]
+    [InlineData(89f, 64f, -32f, -50f)]
+    public void AStockGlassIsEnlargedJustUntilTheEyeBoxHolds(float width, float height, float foot, float seatY)
+    {
+        var glass = Pane(width, height, foot, 440f);
+        var seat = new Vector3(0f, seatY, 0f);
+        var (scale, drop) = GunsightReticle.Fit(glass, Vector3.Zero, seat, 0.001f, 60f);
+        Assert.InRange(scale, 1f, GunsightReticle.MaxGlassScale);
+        Assert.InRange(drop, 0f, 90f);
+
+        float Worst(float by)
+        {
+            var box = GunsightReticle.Bounds(glass.Corners);
+            var corners = new List<Vector3>();
+            foreach (var corner in glass.Corners)
+            {
+                corners.Add(GunsightReticle.Placed(corner, box, by, drop));
+            }
+
+            var sight = GunsightReticle.Sight.For(glass with { Corners = corners }, Vector3.Zero)!.Value;
+            float reach = GunsightReticle.EyeBoxM * 1000f;
+            return Math.Min(sight.Margin(seat, 0.001f),
+                Math.Min(sight.Margin(seat + new Vector3(reach, 0f, 0f), 0.001f), sight.Margin(seat + new Vector3(0f, reach, 0f), 0.001f)));
+        }
+
+        Assert.True(Worst(scale) >= GunsightReticle.FadeM - 1e-5f, $"{scale}: {Worst(scale)}");
+        Assert.True(scale == 1f || Worst(scale - 0.05f) < GunsightReticle.FadeM);
+    }
+
+    [Fact]
+    public void AGlassOffTheGunsLineKeepsTheDirectionOfItsOwnCross()
+    {
+        var sight = GunsightReticle.Sight.For(Pane(100f, 100f, 50f, 400f), Vector3.Zero)!.Value;
+        Assert.True(sight.Aim.Y > 0.2f);
+        var at = sight.Glass.At(sight.Aim * sight.Distance(Vector3.Zero));
+        Assert.True(at.DistanceTo(new Vector2(65.5f / 128f, 62.5f / 128f)) < 1e-4f);
     }
 
     [Fact]
@@ -188,5 +246,14 @@ public class GunsightReticleTests
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
+    }
+
+    // A width by height pane ahead units down -Z, its foot at foot, u left to right and v down it.
+    private static GunsightReticle.Glass Pane(float width, float height, float foot, float ahead)
+    {
+        float x = width / 2f;
+        return new GunsightReticle.Glass(
+            new List<Vector3> { new(-x, foot, -ahead), new(x, foot, -ahead), new(x, foot + height, -ahead), new(-x, foot + height, -ahead) },
+            new List<Vector2> { new(0f, 1f), new(1f, 1f), new(1f, 0f), new(0f, 0f) }, "cockpit6.tif");
     }
 }

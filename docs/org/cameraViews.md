@@ -768,6 +768,22 @@ pose, the identity. CM11's `lookat_pickfordpkup` calls `add_pick` with no operan
 library root at its caller, so the group's authored rest is recorded when it is stood up and the
 seating writes it back.
 
+In co-op the group goes to the episode owner, on every machine. That first `add_pick` seats it on
+player 1's aircraft, and callback 11 then puts the episode owner's aircraft in the node table in
+place of player 1's. Taking an aircraft out of the table leaves the chapter's nodes that hang on it
+their rows (`AnimRuntime.UnstageRebased`), so `trailer_player`'s `add_pick` still finds the group and
+moves it to the one `pass_st` the table holds. Pinned by `campaign-coop-pickup-seat`.
+
+An airframe swap leaves a passenger behind. CM07's `hdchute1` calls `rem_pas` before the swap, but
+its twin `hdchute1b`, picked when `hdrop_direction` is active, does not, so callback 965 comes with
+`p_ilsa` aboard. The swap's `FUN_0047fcb0` takes the old airframe's node out from under `player` and
+hangs the new one there; it moves no passenger, so the new aircraft's rear seat is empty. No later
+definition of that mission seats her again. CSVM deletes the group with the old aircraft and drops
+its rows in the same frame. Pinned by `campaign-hangar-handover`.
+A pilot who flies the drop in a Bloodhawk already is no such case in the original. `FUN_0047fd50`
+returns before the swap where the player's def is the named one, so she stays aboard until
+`hooked_to_klondike` calls `rem_pas`. CSVM rebuilds the aircraft every time and leaves her behind there too.
+
 ## The enhanced presentation's own chase cue (remake-only)
 
 The distance law, its transient, the chase rig, its two eased frames, the FOV constants and the
@@ -898,83 +914,91 @@ from the stereo interior's eye at the 0.04 mount, wearing one 128x128 texture in
 `crosshair`, the same pixels). The texture holds the glass tint (alpha 38 of 255), the frame line on
 its outermost texels, the black sight body along its bottom edge and the reticle: the ring, the cross,
 the centre cross and the red index mark. Drawn at the glass's depth the reticle doubles when the eyes
-converge on a distant target, so a stereo interior lifts it off the glass (`Mech3/GunsightReticle.cs`)
-and draws it collimated, as a reflector sight shows its image: each eye's ray takes the texel the
-authored eye sees along that direction, so the reticle has no disparity and keeps the flat game's
-place. The tint, the frame line and the sight body stay on the glass at its depth.
+converge on a distant target, and drawn at its authored size it fills the glass, so a tracked head cuts
+it within 2 mm. A stereo interior therefore makes the sight a reflex sight (`Mech3/GunsightReticle.cs`).
+The reticle leaves the glass and becomes a mark at infinity on the guns' line. The tint, the frame line
+and the sight body stay on the glass at its depth. The flat cockpit keeps the authored reticle.
 
 Which texels are reticle is read off the alpha: the texels off the tint by more than 6 levels group
 8-connected (the ringing beside a line dips to alpha 26 against the tint's 38, so it joins the
 reticle rather than the tint), and the reticle is the group at the centre plus every group clear of the second texel
 ring; the frame corners and the sight body reach that ring. On the shipped texture that is 902
-texels. The reticle shows where the head centre looks through the glass, one window for both eyes,
-so a lean out of the eye box loses it as a real sight does, and the opaque sight body covers it in
-each eye. It is added to the scene in linear light, an illuminated reticle: the glass's own blend
-lifts a grey line less than a level over a bright sky, where the flat cockpit pass's canvas composite
-lifts it about ten. The red index mark is the exception (`GunsightReticle.IndexMark`, the 20 reticle
-texels at x 62-68, y 1-4 whose red leads green and blue by more than 40). Added, it read pink over
-sky and cloud, so the overlay blends premultiplied: the lines keep alpha 0 and add as before (within
-one level), and the mark covers the scene at its coverage.
+texels.
 
-The authored ring nearly fills the glass, so from the authored eye it clears the window's edge by
-only 0.5 mm (Kestrel, Peacemaker, Hoplite, Avenger) to 2 mm (Warhawk) of head movement, and a
-tracked head usually cuts it. The overlay draws the reticle at `GunsightReticle.HeadsetScale` (0.7,
-TUNE) of its authored size about the centre cross (`GunsightReticle.Centre`, texel 65, 62), which
-leaves 9 mm (Kestrel, Peacemaker, Avenger) to 25 mm (Warhawk) each way, 12 mm on the Bloodhawk. The
-ring's angular radius from the stereo eye goes from 3.75-9.84 degrees to 2.63-6.92 (Bloodhawk
-5.25 to 3.68); the flat cockpit keeps the authored size.
+**The mark.** Each eye draws it in one direction, the aircraft's nose, whatever its place, so it has no
+disparity and no head movement takes it off the guns. The authored cross stands up to 1.4 degrees off
+that line (Balmoral 1.43, Hoplite 0.85, Peacemaker 0.59 from the authored eye), and the mark does not take
+that over. The pipper card starts from the same nose line and adds the plane's own velocity, so in flight
+the two can stand some tenths of a degree apart. The mark's ring has one angular radius on every airframe,
+`GunsightReticle.RingDeg` (1.75 degrees, TUNE), against 3.75 to 9.84 at the authored size.
+
+On the 128-texel texture the ring's half extents are 40.5 by 56 texels, the glass being wider than tall,
+and the index mark's tip stands 1.1 ring radii from the centre. The cross meets at 65.5, 62.5. The clear
+window, inside the frame line and above the sight body, reaches 62.5 by 59.75 texels to either side of
+64, 61.25, and its corners are cut by a leg of 12 texels of the height.
+
+**The eye box.** The mark is at full strength while the head's centre sees all of it inside the glass's
+frame line and above the sight body. Its strength is one value for the whole mark and both eyes
+(`GunsightReticle.Sight`), falling to nothing over the last `FadeM` (8 mm) of head movement before the
+mark's edge reaches the frame line. So no line is ever cut, a head at the limit sees a steady part
+strength, and a head far out loses the mark, as in a real reflex sight. The window is the head's, so an
+eye half an IPD to the side can see the mark up to 32 mm past the glass's edge. The overlay takes no
+depth test for that eye, which would otherwise lose a part of it behind a canopy frame.
+
+At the authored glass and this ring the box is 5 mm up on the Kestrel and the Hoplite. The stereo
+interior enlarges a stock glass about its foot (`GunsightReticle.FitStock`), frame line and sight body
+with it, in steps of 0.05 until the mark stays whole 50 mm to either side and up from the seated eye.
+`MaxGlassScale` (2.0, TUNE) bounds it: 1.5 leaves the Kestrel and the Hellhound 36 to 40 mm. A sight on
+a post of its own (Hellhound, Kestrel, Peacemaker) also goes down the post for 20 mm of reach downward,
+while one on the dash keeps its foot there. The Peacemaker's seated eye is 50 mm below the authored one,
+where its guns' line passes under the authored glass, so its glass goes down past the post and hangs
+before the coaming, above the compass.
+
+Downward the box is short: 50 mm on the Warhawk alone, 8 to 38 mm on the rest. The dash stands right under
+the glass, so a taller one gains nothing there. A pilot who settles lower than the seated eye by more than
+that sees an empty glass until Recenter Headset puts the seated eye back at the head.
 
 | | bhawk | pfighter | fury | warhawk | autogyro | avenger | balmoral | brigand | fbrand | kestrel | peacemaker |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ring radius at 1.0 / 0.7, degrees | 5.25 / 3.68 | 5.81 / 4.07 | 7.61 / 5.34 | 9.84 / 6.92 | 4.44 / 3.11 | 3.80 / 2.66 | 6.93 / 4.87 | 7.88 / 5.53 | 7.10 / 4.98 | 3.75 / 2.63 | 4.22 / 2.96 |
-| head movement it stays whole, mm, at 1.0 / 0.7, from the interior's origin | 1.0 / 12.0 | 1.0 / 14.5 | 1.5 / 19.0 | 2.0 / 25.0 | 0.5 / 10.0 | 0.5 / 9.0 | 1.0 / 16.0 | 1.5 / 20.5 | 1.0 / 15.5 | 0.5 / 9.0 | 0.5 / 9.0 |
+| glass scale | 1.4 | 1.25 | 1.1 | 1.0 | 1.65 | 2.0 | 1.1 | 1.1 | 1.2 | 2.0 | 1.9 |
+| glass lowered, mm | 0 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 19 | 59 |
+| whole mark, head left / right, mm | 58 / 55 | 59 / 57 | 70 / 70 | 79 / 72 | 56 / 54 | 61 / 58 | 61 / 56 | 79 / 74 | 67 / 67 | 59 / 56 | 62 / 51 |
+| whole mark, head up / down, mm | 52 / 14 | 50 / 19 | 51 / 33 | 59 / 51 | 51 / 14 | 52 / 20 | 53 / 17 | 56 / 38 | 53 / 24 | 50 / 19 | 53 / 8 |
+| the same at the authored glass, left / right / up / down | 35 / 32 / 18 / 15 | 43 / 41 / 25 / 20 | 61 / 61 / 38 / 33 | 79 / 72 / 59 / 51 | 25 / 23 / 5 / 16 | 19 / 17 / 9 / 3 | 53 / 49 / 41 / 17 | 70 / 65 / 42 / 39 | 52 / 52 / 32 / 25 | 17 / 15 / 5 / 3 | none |
 
-The radii are from the stereo eye, the origin's measurement scaled by the eye-to-glass distances. The
-head-movement row was measured with the eye at the interior's origin and has not been re-measured
-from the marker.
+The movements are from the seated eye of `CSVM/data/vr_cockpits.json`, one axis at a time, and the
+`hd-model-cockpit1-stereo` suite notes them on every run. The fit is made when the plane is built, so a
+seat moved live in the tuning lab keeps the glass of the last build. The suite also draws the mark for
+each eye at 24 head places to 100 mm on the Kestrel, Warhawk and Peacemaker: each picture is the seated
+one times one strength, within 0.02 of full, and the two eyes' pictures are the same.
 
-A model pack's body cockpit places the glass by its rig pose in plane-frame metres, and its overlay is
-built from the glass's corners carried to that pose (`CockpitTransplant.Carried`) and read from the
-`cockpit_camera` marker, the flat body cockpit's eye. Where the rig leaves the glass where `cockpit1`
-drew it, the reticle points where the flat body cockpit's does. A moved or turned glass moves the aim
-it shows with it, which is the pack author's to set. A body cockpit whose rig names no glass draws
-neither glass nor reticle.
+**Its light.** The lines are added to the scene in linear light, an illuminated reticle: the glass's own
+blend lifts a grey line less than a level over a bright sky. The red index mark is the exception
+(`GunsightReticle.IndexMark`, the 20 reticle texels at x 62-68, y 1-4 whose red leads green and blue by
+more than 40). Added, it reads pink over sky and cloud, so the overlay blends premultiplied: the lines
+keep alpha 0 and the mark covers the scene. At this size the texture is minified and its lines thin out.
+`LineGain` (2.0, TUNE) raises the coverage of both. `EnhancedGain` (6.0, TUNE) takes back what AgX
+compresses, so that over an empty sky the ring stands out at least as much as under Original.
+Bloodhawk at a headset's density (`shot=left,eye=2048x1152`, 21 pixels a degree), frame 60, the ring's
+lift over the scene beside it in Rec. 709 levels, and the index mark's four reddest pixels in sRGB:
 
-Inside `cockpit1` the overlay is built from the glass as the build drew it (`GunsightReticle.Drawn`),
-read from the stereo eye in interior units: a glass the rig's `gauges` table moved, one riding a moved
-assembly, and a pack's surface named after the glass texture each carry it, and a moved glass moves
-the aim it shows with it in the same way. The Bloodhawk's unedited `cockpit1.glb` round trip builds the
-same overlay as stock, and its left eye under SHOT-45's `--xr-sim` differs from stock's in 3 pixels by
-1 level.
+| | ring lift, mean / 90th pct | index mark |
+|---|---|---|
+| Original, empty stage sky | 26 / 54 | 218, 82, 41 |
+| Original, C1 haze | 23 / 46 | 217, 81, 33 |
+| Enhanced, empty stage sky | 44 / 66 | 188, 97, 60 |
+| Enhanced, C1 sea | 123 / 156 | 199, 99, 64 |
 
-Measured on the stand-in with the reticle at its authored size, C1 empty stage, Bloodhawk, pose
-`--direction=0,0.34,-0.94 --hold=0,0,0,0.6`, frame 60. Both eyes at 63 mm (`shot=both`, 1280x720 each, 96.4268° wide): the reticle's lines sit at
-x 640.192 / 640.191 and y 321.24 in both eyes, the authored eye's projection of the centre cross being
-(640.15, 321.17); the sight body moves 81.5 px between the eyes, a point 0.44 m away. Every airframe
-puts the reticle in both eyes within 0.02 px of each other and within 0.35 px of its authored place.
-Lift over the sky beside the glass, Rec. 709 levels, on SHOT-45's left eye against the flat pass:
-
-| | flat pass | stereo, glass reticle | stereo, collimated |
-|---|---|---|---|
-| Original, reticle mean / 90th pct / max | -0.7 / 9.5 / 13.1 | -6.8 / -1.9 / -0.8 | 16.5 / 31.6 / 44.9 |
-| Enhanced (gain 6.0), the same | 24.7 / 44.8 / 58.6 | -3.2 / -0.1 / 0.0 | 31.3 / 49.3 / 58.2 |
-| glass tint mean, Original / Enhanced | 1.2 / 15.3 | -1.0 / -0.1 | unchanged |
-
-`GunsightReticle.EnhancedGain` takes back what AgX compresses in the world and not in the flat pass's
-canvas: 2.5 read 16.6 / 29.5 / 36.3, 4.0 read 23.8 / 40.3 / 47.3.
-
-The index mark's four reddest pixels at a headset's density (`shot=left,eye=2048x1152`, 21 pixels a
-degree; the same pitch and field), Bloodhawk, frame 60, sRGB:
-
-| | sky (empty stage) | ground (C1, nose down) | cloud (C1 deck) |
-|---|---|---|---|
-| Original, added | 255, 136, 147 | 255, 97, 67 | 255, 178, 175 |
-| Original, covering | 244, 42, 13 | 244, 40, 3 | 244, 44, 18 |
-| Enhanced, added | 255, 196, 181 | 255, 181, 150 | 255, 196, 182 |
-| Enhanced, covering | 206, 84, 59 | 207, 82, 54 | 207, 86, 61 |
-
-Enhanced's AgX desaturates the texture's red (247, 36, 0) to about 0.7 saturation wherever it
-stands; the mark gets no gain there.
+**A pack's glass.** A model pack's body cockpit places the glass by its rig pose in plane-frame metres,
+and its overlay is built from the glass's corners carried to that pose (`CockpitTransplant.Carried`) and
+read from the `cockpit_camera` marker. A body cockpit whose rig names no glass draws neither glass nor
+mark. Inside `cockpit1` the overlay is built from the glass as the build drew it
+(`GunsightReticle.Drawn`): a glass the rig's `gauges` table moved, one riding a moved assembly, and a
+pack's surface named after the glass texture each carry it. A glass moved or reshaped so keeps its
+author's place and size, as a body cockpit's always does, and its eye box is what that leaves. A glass the
+guns' line passes through shows the mark on that line, so one crossed near its edge shows no whole mark
+from the seat. One standing off it shows the mark where the authored eye sees the glass's own cross. At 0.45 m a glass under about 50 mm high never shows the mark at full strength, and one under
+35 mm never shows it.
 
 **Draw order.** The overlay shares the interior's blend priority (110) with the glass, and a lifted
 interior stands every geometry at the world origin, so their sort depths tie below float32's step at

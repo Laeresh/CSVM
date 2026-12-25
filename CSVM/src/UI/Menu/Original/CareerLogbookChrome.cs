@@ -187,6 +187,17 @@ internal sealed class CareerLogbookChrome
     public static void ComposeHeading(BoardLayers layers, string text, bool right) =>
         Write(layers, text, TextX(right), HeadingTop, TextWidth, HeadingSize, bold: true);
 
+    /// <summary>A name box with <paramref name="text"/> in it, the caret at its end while it is <paramref name="typing"/>.</summary>
+    public static void ComposeNameBox(BoardLayers layers, string text, float x, float y, float width, float height, bool typing)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Fills.Add(new BoardFill(x, y, width, height, 255, 252, 240, 0.8f));
+        layers.Fills.Add(new BoardFill(x, y, width, height, Faded.R, Faded.G, Faded.B, Border: true));
+        layers.Lines.Add(new BoardLine(text, x + 4f, BoardLine.InkCentredTop(y, height, RowSize), width - 8f, RowSize, BoardInk.Row,
+            Caret: typing ? new BoardCaret(Ink.R, Ink.G, Ink.B, 1.5f, RowSize) : null, Bold: true, Colour: Ink)
+        { KeepEnd = true });
+    }
+
     /// <summary>Plaque <paramref name="slot"/> of <paramref name="count"/> along a page's foot, the right page's
     /// unless <paramref name="right"/> is false.</summary>
     public static OriginalRow FootPlaque(string key, string label, int slot, int count, bool enabled, bool right = true)

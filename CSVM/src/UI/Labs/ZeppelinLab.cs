@@ -52,7 +52,9 @@ public sealed partial class ZeppelinLab : Node
 
     private static readonly (string Text, string? Value)[] WearStates = { ("Owner's", null), ("Factory new", "0"), ("In service", "1"), ("Worn", "2"), ("Run down", "3") };
     private static readonly (string Text, string? Value)[] GunRates = { ("Original", null), ("Half a plane's", "0.5"), ("A plane's", "1") };
-    private static readonly (string Text, string? Value)[] Fittings = { ("Side crane", "side"), ("Stern crane", "stern"), ("Trapeze", "trapeze"), ("Deck", "deck") };
+    private static readonly (string Text, string? Value)[] Fittings = CargoHull.FittingNames
+        .Select(f => (char.ToUpperInvariant(f[0]) + f[1..] + (f == Boarding.DeckPart ? string.Empty : " crane"), (string?)f)).ToArray();
+
     private static readonly Color Amber = new(1f, 0.93f, 0.35f);
 
     // The free view a respawn hands the next session, so two hulls compare from one eye. Taken once.
@@ -674,7 +676,7 @@ public sealed partial class ZeppelinLab : Node
 
     /// <summary>A hull to stand on the stage: its class, its owner's faction id, its paint job and whether strafe wires are
     /// asked for. The paint job is one of the owner's kind by name, null for the owner's own pick. Its wear is 0 factory new to
-    /// 3 run down, null for the owner's own. The gun rate is <see cref="PaceGuns"/>'s. A cargo hull's fitting is a crane's
-    /// name or <c>deck</c> (<see cref="CargoHull.SeedOf"/>), null for seed 0's.</summary>
+    /// 3 run down, null for the owner's own. The gun rate is <see cref="PaceGuns"/>'s. A cargo hull's fitting is one of
+    /// <see cref="CargoHull.FittingNames"/>, null for seed 0's.</summary>
     public sealed record Choice(string Class, string Owner, string? Paint = null, bool Wires = false, float GunRate = 0f, int? Wear = null, string? Fitting = null);
 }

@@ -56,6 +56,7 @@ public sealed partial class ZeppelinRuntime : Node
     private const float OffKeel = 8f;
 
     private readonly List<LiveZeppelin> _live = new();
+    private readonly List<MovingHull> _hulls = new();
 
     // The world's own name-to-node lookup, the general table the original resolves a record's
     // node and every `targets` name through. Kept so the broadside can aim at a name that is no
@@ -113,6 +114,9 @@ public sealed partial class ZeppelinRuntime : Node
             }
 
             AnimRuntime.SetSubtreeActive(host, true);
+            _hulls.Add(new MovingHull(host, ZeppelinRigger.HullBox(host)));
+            foreach (var arm in ZeppelinRigger.Hooks(host).Where(h => h.Crane!.Visible).Select(h => h.Point.GetParent<Node3D>()))
+                _hulls.Add(new MovingHull(arm, ZeppelinRigger.HullBox(arm)));
             var net = AiNets.ByName(chapterNets, def.Net);
             if (net == null)
             {
@@ -163,6 +167,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// scores off this.</summary>
     public event Action<int, string, bool, int>? PartDestroyed;
 
+    /// <summary>The motion of every placed hull and of each crane's arm on one, as the physics server has
+    /// it. A hull with no net is among them, since an animation may fly it.</summary>
+    public IReadOnlyList<MovingHull> Hulls => _hulls;
+
     /// <summary>Zeppelins placed on a resolved net (a dormant <c>deactivated</c> one counts, it
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
@@ -193,6 +201,13 @@ public sealed partial class ZeppelinRuntime : Node
             "neutral" => AimAssist.NeutralTeam,
             _ => (int?)null,
         });
+
+    /// <summary>Reads where this step's rays meet each hull. Call it at the step's start.</summary>
+    public void NoteHulls()
+    {
+        foreach (var hull in _hulls)
+            hull.Note();
+    }
 
     /// <summary>Appends every placed zeppelin's host node, the drawn hull the cloud band's
     /// per-object zone gate (<see cref="Objectives.ObjectZoneGate"/>) reads an altitude span off.</summary>
@@ -714,6 +729,55 @@ public sealed partial class ZeppelinRuntime : Node
     {
         int hull = NamesHullRounds ? Flight.Modes.ZeppelinVersus.TurretHullOfShooter(shooter) : -1;
         return hull >= 0 && hull < _live.Count && _runtime?.Destructibles.Resolve(struck) is { } inst && OnHull(_live[hull], inst);
+    }
+
+    /// <summary>The hull part that a round past <see cref="GateWeaponDamage"/> costs something, asked before the damage is
+    /// spent. Null for a node of no hull, a part with no pool, and a pool dead or out of the world. Null too for a
+    /// turret's round on its own hull (<see cref="IsOwnTurretRound"/>).</summary>
+    public DestructibleRegistry.Instance? PoolStruck(Node? struck, int shooter)
+    {
+        if (_runtime?.Destructibles.Resolve(struck) is not { TakesDamage: true } inst || IsOwnTurretRound(struck, shooter))
+        {
+            return null;
+        }
+
+        foreach (var zep in _live)
+        {
+            if (OnHull(zep, inst))
+            {
+                return inst;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a node is a hull or stands on one, with a pool or without.</summary>
+    public bool IsHullPart(Node struck)
+    {
+        foreach (var zep in _live)
+        {
+            if (zep.Host == struck || zep.Host.IsAncestorOf(struck))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a pool is a hull's gas bag, whose skin is canvas.</summary>
+    public bool IsGasbag(DestructibleRegistry.Instance pool)
+    {
+        foreach (var zep in _live)
+        {
+            if (zep.GasbagInstances.Contains(pool))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the

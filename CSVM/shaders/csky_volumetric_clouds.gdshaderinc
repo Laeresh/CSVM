@@ -108,8 +108,8 @@ float csky_pc_veil_at(vec3 eye, vec3 p) {
 }
 
 // Whether a view is the camera the reduced march traced, from that camera's eye, back axis and lens.
-// TAA's jitter leaves the lens diagonal alone, and the eye test fails for a headset's eyes and every
-// other camera. The slab's quad and the sprites over it both ask (EmitterRenderer.SlabMixComposite).
+// TAA's jitter leaves the lens diagonal alone, and the eye test fails for every other camera. The
+// slab's flat quad and the sprites over it both ask (EmitterRenderer.SlabMixComposite).
 bool csky_pc_traced_view(vec3 eye, mat4 inv_view, mat4 inv_projection, vec3 traced_eye, vec3 traced_back, vec2 traced_lens) {
     if (distance(eye, traced_eye) > 0.01 || dot(inv_view[2].xyz, traced_back) < 0.99999) {
         return false;

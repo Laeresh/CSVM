@@ -9,5 +9,6 @@
   "race_bots": "ボット:",
   "course": "コース:",
   "join_board": "[参加ボード...]",
-  "import_planes": "機体をインポート"
+  "import_planes": "機体をインポート",
+  "manage_planes": "機体を管理"
 }

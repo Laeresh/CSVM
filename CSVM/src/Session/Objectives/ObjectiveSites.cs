@@ -146,28 +146,6 @@ public sealed class ObjectiveSites
     /// until its entrance switches it on.</summary>
     public static bool SwitchedOn(Node3D? node) => node == null || node.IsVisibleInTree();
 
-    /// <summary>Where a target sits: the bare <c>TRAVELERS</c> point of the objective that edits
-    /// that target, where the mission gives one, and null to fall back to the world node.
-    /// ⚠ Prefer the point over the node. C3/M01's village target names a node standing at the world
-    /// origin, 7.9 km from the point its own objective tests, so the node is not the site.</summary>
-    public static Vector3? PointFor(ObjectiveScript? script, string key)
-    {
-        if (script == null)
-        {
-            return null;
-        }
-
-        foreach (var def in script.Objectives)
-        {
-            if (def.Travelers is { WherePoint: { } p } && Edits(def, key))
-            {
-                return new Vector3(p[0], p[1], p[2]);
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>The one world node a target stands on: a bare name is the first global match,
     /// and a path is walked one name at a time, each found inside the node before it, so
     /// <c>piratezep/rock_zeppelin</c> is the hull's own child and never a ground node of the
@@ -264,13 +242,6 @@ public sealed class ObjectiveSites
         return false;
     }
 
-    // Every list an objective can name a site in, both flags' ADD_ and REMOVE_. A record's flag
-    // picks the cycle its site rides, never where the site stands, so the objective's own point is
-    // the answer for an other-target key exactly as it is for an objective one.
-    private static bool Edits(ObjectiveDef def, string key) =>
-        Holds(def.AddObjectiveTarget, key) || Holds(def.RemoveObjectiveTarget, key)
-        || Holds(def.AddOtherTarget, key) || Holds(def.RemoveOtherTarget, key);
-
     private static bool Holds(IReadOnlyList<ObjectiveTarget> targets, string key)
     {
         foreach (var target in targets)
@@ -347,6 +318,9 @@ public sealed class ObjectiveSites
         }
 
         var resolved = Resolve(node);
+        var pool = resolved != null ? _runtime?.Destructibles.Resolve(resolved) : null;
+        var source = SiteFor(node, graph, at, objective, side);
+        source.Pool = pool;
         into.Add(new AimCandidate
         {
             Position = at,
@@ -358,10 +332,10 @@ public sealed class ObjectiveSites
                 : null) ?? AimAssist.NeutralTeam,
             // A mode that places a site itself owns whether it is there, since a carried flag's
             // site is not its node.
-            Live = LiveDespiteState(resolved is { } n ? _runtime?.Destructibles.Resolve(n)?.Status : null)
+            Live = LiveDespiteState(pool?.Status)
                 && (side?.At != null || SwitchedOn(resolved)),
             ConeOverride = AimAssist.NoConeOverride,
-            Source = SiteFor(node, graph, at, objective, side),
+            Source = source,
         });
     }
 
@@ -370,13 +344,10 @@ public sealed class ObjectiveSites
     private string Text(string? key) =>
         string.IsNullOrWhiteSpace(key) ? "" : _messages.Get(key).Trim();
 
+    // ⚠ Never the TRAVELERS point of the objective that adds the site. C3/M01's four convoy trucks
+    // would share one, up to 50 m from their own boxes.
     private Vector3? Where(string key)
     {
-        if (PointFor(_director?.Script, key) is { } point)
-        {
-            return point;
-        }
-
         if (Resolve(key) is not { } node)
         {
             return null;

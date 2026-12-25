@@ -700,8 +700,11 @@ internal static class PlaneRigSuites
             $"the collimated reticle hangs on the panel, {overlays} overlay(s), none on cockpit1");
         if (panel.GetChildren().OfType<MeshInstance3D>().FirstOrDefault(m => m.Name.ToString() == "gunsight_reticle") is { MaterialOverride: ShaderMaterial reticle })
         {
-            ctx.Check(reticle.GetShaderParameter("authored_eye").AsVector3().IsEqualApprox(builder.CockpitCameraOffset),
-                $"read from the cockpit_camera eye in the plane frame");
+            var aim = reticle.GetShaderParameter("aim").AsVector3();
+            var normal = reticle.GetShaderParameter("plane_n").AsVector3();
+            float ahead = (reticle.GetShaderParameter("plane_h").AsSingle() - normal.Dot(builder.CockpitCameraOffset)) / normal.Dot(aim);
+            ctx.Check(aim.IsEqualApprox(Vector3.Forward) && Mathf.Abs(ahead - (builder.CockpitCameraOffset.Z - glassAt.Z)) < PosTolerance,
+                $"read from the cockpit_camera eye in the plane frame, the glass {ahead:0.###} m ahead on the guns' line");
         }
 
         var view = CockpitVisibility.Bind(model, interior, 0, cockpit: builder.Cockpit, panel: panel)!;

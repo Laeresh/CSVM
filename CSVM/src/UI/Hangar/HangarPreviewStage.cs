@@ -385,6 +385,9 @@ public sealed partial class HangarPreviewStage : SubViewport
 
     public override void _ExitTree() => _textures.Dispose();
 
+    /// <summary>Forgets the warmed airframes, for a check that opens a stage as a first visit does.</summary>
+    internal static void ForgetWarmed() => Warmed.Clear();
+
     /// <summary>What a plane is built with here: the chapter's skins, and the HE rocket's pylon scene and model, null where
     /// the chapter lacks it. The refit's blueprint (<see cref="HangarBlueprint"/>) builds over the same.</summary>
     internal static (TextureArchive Textures, SceneBuilder? RocketScene, GameZNode? Rocket, string? RocketModel) Parts(GameData data)

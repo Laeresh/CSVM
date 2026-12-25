@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
@@ -10,6 +11,7 @@ using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.World;
+using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
 
@@ -32,11 +34,14 @@ internal static class NetCutsceneSuites
     private const float PlacedToleranceM = 1f;
     private const float MovedMinM = 100f;
 
-    // The guest flies in this far from the host, so "on the marker" can be read for one of them.
+    // The guest and the host each fly this far from the world's middle, where the film plays. "On
+    // the marker" can then be read for one of them, and no engine loop there reaches the host.
     private const float ApartM = 2000f;
 
     // Link steps given to a skip to cross: the lossy link's delay and resends several times over.
     private const int CrossSteps = 120;
+
+    private const string PropStop = "snd_propstop";
 
     private const ulong Seed = 0xC5C1_0001UL;
 
@@ -46,7 +51,11 @@ internal static class NetCutsceneSuites
         "the first story mission's docking, owned by a guest, played on the host over its BUILT "
         + "world: the host's copy of the guest's seat is in no pane and is written by its pose "
         + "feed every step, yet it rides the staged 'player' marker on every frame the marker is "
-        + "drawn and is visible there, while the host's own aeroplane holds where it stood")]
+        + "drawn and is visible there, while the host's own aeroplane holds where it stood. The "
+        + "film's propeller stop sounds snd_propstop once in the host's world, at the copy, and "
+        + "the copy's engine loop is levelled from the film camera rather than from the host's own "
+        + "aeroplane, which is past that loop's range. Handed back, the loop is levelled from the "
+        + "host's aeroplane again, and a copy that is down stays silent in a film and after it")]
     internal static void RemoteOwner(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -183,6 +192,21 @@ internal static class NetCutsceneSuites
         ctx.Note($"{report.ToString().TrimEnd().Replace(System.Environment.NewLine, "; ")}");
     }
 
+    // What a session hangs on a seat in no pane: the crash rig over the world's sounds, and the
+    // positional engine loop. The loop is heard from where the local pilot flies.
+    private static void Voice(TestContext ctx, TestWorld world, TextureArchive textures, SoundArchive sounds,
+        FlightController copy, FlightController mine)
+    {
+        new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+            .BuildFlightCrashRuntime(copy, new PlaneBuilder(ctx.Planes, textures), Airframes[1], world.Gamez,
+                world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
+                worldSounds: world.Runtime.Sounds, planesGamez: ctx.Planes);
+        copy.CrashRig.Runtime!.ManualAdvance = true;
+        copy.SpinPropsAtSpawn();
+        copy.Presentation.EngineAudio = AiEngineAudio.Attach(copy, sounds, SoundDefs.Load(ctx.Zrdr),
+            PlaneStats.Load(ctx.Zrdr, Airframes[1]), () => new[] { mine.GlobalPosition });
+    }
+
     // The host's end of a guest's docking. P1 is the host's pane. The guest's seat is a copy fed by
     // a pose buffer, as a network session builds it, stepped every frame as the sim steps it. The
     // episode is claimed by that copy, as a replicated row start claims it.
@@ -202,9 +226,11 @@ internal static class NetCutsceneSuites
         ctx.Host.AddChild(pool);
         var cutscene = new CutsceneController();
         ctx.Host.AddChild(cutscene);
-        var mine = CoopDropoffSuites.BuildPlane(ctx, textures, pool, 0, Vector3.Zero);
+        var mine = CoopDropoffSuites.BuildPlane(ctx, textures, pool, 0, new Vector3(-ApartM, 0f, 0f));
         var copy = CoopDropoffSuites.BuildPlane(ctx, textures, pool, 1, new Vector3(ApartM, 0f, 0f));
         copy.RemotePoses = new RemotePoseBuffer();
+        using var sounds = new SoundArchive(ctx.Sounds);
+        Voice(ctx, world, textures, sounds, copy, mine);
         var savedHost = world.Runtime.CallbackHost;
         try
         {
@@ -225,11 +251,24 @@ internal static class NetCutsceneSuites
             float mineOn = float.MaxValue;
             float travel = 0f;
             float played = 0f;
+            var stops = new List<float>();
+            var seen = new HashSet<ulong>();
+            int onLaw = 0;
+            float loudestDb = SoundFalloff.FloorDb;
+            var voice = copy.Presentation.EngineAudio!;
+            var engine = SoundDefs.Load(ctx.Zrdr)[PlaneStats.Load(ctx.Zrdr, Airframes[1]).EngineSound];
+            // The engine is the first slot the voice builds.
+            var loop = voice.GetChildren().OfType<AudioStreamPlayer3D>().First();
             for (float t = 0f; t < PlayBudgetS && (played == 0f || cutscene.Playing); t += StepDt)
             {
                 world.Runtime.Advance(StepDt);
                 copy.SimStep(StepDt);
+                copy._Process(StepDt);
+                copy.CrashRig.Runtime!.Advance(StepDt);
                 cutscene.Tick();
+                stops.AddRange(world.Runtime.Sounds!.OneShotSounds()
+                    .Where(s => s.Name == PropStop && seen.Add(s.Player.GetInstanceId()))
+                    .Select(s => s.Player.GlobalPosition.DistanceTo(copy.GlobalPosition)));
                 played += cutscene.Playing ? StepDt : 0f;
                 if (!cutscene.OutOfFlight || !marker.Visible)
                 {
@@ -242,6 +281,9 @@ internal static class NetCutsceneSuites
                 copyOff = Mathf.Max(copyOff, copy.GlobalTransform.Origin.DistanceTo(at));
                 mineOn = Mathf.Min(mineOn, mine.GlobalTransform.Origin.DistanceTo(at));
                 travel = Mathf.Max(travel, at.DistanceTo(flewIn[1]));
+                float lawDb = AiEngineAudio.LoopGainDb(engine, ctx.Camera.GlobalPosition.DistanceTo(at), voice.EngineGain, SoundFalloff.RangeScale);
+                onLaw += voice.EngineSounding && Mathf.Abs(loop.VolumeDb - lawDb) < 0.05f ? 1 : 0;
+                loudestDb = Mathf.Max(loudestDb, loop.VolumeDb);
             }
 
             report.AppendLine($"row '{row.Anim}' owned by the guest's copy: owner=P{(cutscene.EpisodeOwner?.Index ?? -1) + 1}, ran {played:0.##} s, " +
@@ -256,7 +298,27 @@ internal static class NetCutsceneSuites
             ctx.Check(copyOff < PlacedToleranceM,
                 $"the guest's copy rides the '{AircraftStage.PlayerNode}' marker on every frame it is drawn ({copyOff:0.##} m off at worst)");
             ctx.Same(posed, shown, $"…and is visible on every one of those frames");
+            report.AppendLine(Log.Format($"{PropStop}: x{stops.Count} [{string.Join(", ", stops.Select(m => Log.Format($"{m:0.0}")))}] m off the copy; {engine.Name} RANGE {engine.RangeMin:0}..{engine.RangeMax:0} m, loudest {loudestDb:0.0} dB, on the film camera's law {onLaw}/{posed}"));
+            ctx.Check(stops.Count == 1 && stops[0] < 5f,
+                $"the film's propeller stop sounds {PropStop} once in the host's world, at the copy (x{stops.Count})");
+            ctx.Check(onLaw == posed && loudestDb > SoundFalloff.EdgeDb,
+                $"the copy's engine loop sounds on every one of those frames at the film camera's distance ({onLaw}/{posed}, loudest {loudestDb:0.0} dB)");
             ctx.Check(!cutscene.Playing, $"and the docking runs to its handoff within {PlayBudgetS:0} s");
+
+            // Inside the loop's range and past its full-volume shelf, so the distance shows in the level.
+            mine.GlobalPosition = copy.GlobalPosition + (Vector3.Up * 600f);
+            copy._Process(StepDt);
+            float backDb = AiEngineAudio.LoopGainDb(engine, mine.GlobalPosition.DistanceTo(copy.GlobalPosition), voice.EngineGain, SoundFalloff.RangeScale);
+            ctx.Check(voice.EngineSounding && Mathf.Abs(loop.VolumeDb - backDb) < 0.05f,
+                $"handed back, the copy's engine is heard from the host's aeroplane ({loop.VolumeDb:0.0} dB, {backDb:0.0} dB by the law)");
+
+            copy.TakeRemoteDeath(null);
+            copy.StageAt(copy.GlobalTransform, copy.GlobalPosition);
+            bool inFilm = voice.EngineSounding;
+            copy.StageAt(null);
+            copy._Process(StepDt);
+            ctx.Check(copy.Crashed && !inFilm && !voice.EngineSounding,
+                $"a copy that is down sounds no engine in a film ({inFilm}) or after it ({voice.EngineSounding})");
         }
         finally
         {

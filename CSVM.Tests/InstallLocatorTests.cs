@@ -452,7 +452,19 @@ public sealed class DirectoryLinkFactAttribute : FactAttribute
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             });
-            return mklink != null && mklink.WaitForExit(10000) && mklink.ExitCode == 0 && Directory.Exists(link);
+            if (mklink == null)
+            {
+                return false;
+            }
+
+            // Only a hung child runs into this: a starved computer can take over ten seconds to start one.
+            if (!mklink.WaitForExit(120_000))
+            {
+                mklink.Kill();
+                return false;
+            }
+
+            return mklink.ExitCode == 0 && Directory.Exists(link);
         }
         catch (System.ComponentModel.Win32Exception)
         {

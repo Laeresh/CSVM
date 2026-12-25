@@ -624,7 +624,7 @@ public sealed class CampaignDirector
             inputs.AttachMarkers?.Invoke(spawn.Name, rig);
 
             CampaignRosterPlan.ApplyPlan(pilot, spawn, minActive);
-            inputs.RegisterVoice(rig, spawn.AccentId, spawn.Skills.Talker, spawn.Skills.Constitution);
+            inputs.RegisterVoice(rig, spawn.AccentId);
 
             bool placed = false;
             if (spawn.TaxiPath is { } taxi && _paths != null)
@@ -1160,19 +1160,17 @@ public sealed class CampaignDirector
     // level while its motion climbs, and the handoff gives the flight model that motion
     // (docs/org/flightModel.md "The scripted-path follower"). A spawn placement opens the lever and
     // seats the patrol walk at the path's start, which the handoff keeps (docs/org/aiPilot.md "A
-    // path vehicle's net seat"). A warp placement (FUN_004940d0) does neither.
+    // path vehicle's net seat"). A warp placement (FUN_004940d0) does neither. A wreck stays on the
+    // path until its destroy def's Callback 15 takes the hull ("A vehicle destroyed on its path").
     private bool PlaceOnPath(FlightController rig, string name, string taxi, bool atSpawn = false)
     {
         bool placed = _paths!.Place(name, taxi, rig,
             // ⚠ Never Activate here. FUN_0048a110 respawns nothing at its handoff, and a respawn would
             // replay the spawn in the air: the propellers, the spawn grace and the pose reset.
             onComplete: velocity => rig.ReleaseHeld(velocity, atSpawn ? PathFollower.HandoffThrottle : null, reseatWalk: false),
-            setPose: (p, heading) =>
-            {
-                var nose = new Basis(Vector3.Up, heading) * Vector3.Forward;
-                rig.PlaceHeld(p, p + nose);
-            },
-            rideHeight: rig.RideHeight);
+            setPose: run => rig.PlaceHeld(run.Position, run.Position + run.DrawnNose, run.Velocity),
+            rideHeight: rig.RideHeight,
+            lost: () => rig.Crashed && !rig.WreckFalling);
         if (placed)
         {
             rig.Held = true;
@@ -1490,9 +1488,9 @@ public sealed class CampaignDirector
         var skipCapture = recorded.SkipOffered && _world?.Runtime is { } lostWorld
             ? CampaignPersistLog.Capture(lostWorld)
             : null;
+        SaveAwardedBuilds(recorded);
         _store?.Save(_profile);
         CommitSnapshots(outcome == MissionOutcome.Won);
-        SaveAwardedBuilds(recorded);
         Result = new CampaignMissionResult(
             outcome, attempt, recorded, _mission.Campaign, skipCapture);
         _leaving = LeavingHoldS;
@@ -1563,7 +1561,7 @@ public sealed class CampaignDirector
             return;
         }
 
-        CampaignProgression.SaveAwards(recorded, CustomPlaneStore.UserPlanes());
+        CampaignProgression.SaveAwards(_profile, recorded, CustomPlaneStore.UserPlanes());
     }
 
     // This director's place in the CALLBACK host chain. Owning a code means answering it here even
@@ -1801,7 +1799,7 @@ public sealed class CampaignDirector
         /// chapter's additions to a vehicle unreachable exactly as they were before.</summary>
         public Action<string, Node3D>? AttachMarkers;
 
-        public Action<FlightController?, int?, int?, int?> RegisterVoice = (_, _, _, _) => { };
+        public Action<FlightController?, int?> RegisterVoice = (_, _) => { };
         public Random Rng = new();
     }
 

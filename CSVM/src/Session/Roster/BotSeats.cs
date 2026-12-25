@@ -26,11 +26,11 @@ public enum SeatArms
 }
 
 /// <summary>
-/// What a bot seat is once its host seats it. It draws a militia and the airframe that militia
-/// flies from the Instant Action militia table, and a callsign from the shipped pilot names. Its
-/// pilot takes an Instant Action personality shifted by its tier. Engine-free and host-only by its
-/// callers: a guest reads the roster the host built and draws nothing. The table, the names, the
-/// personalities and the offset are the original's data; the rules joining them are remake-only.
+/// What a bot seat is once its host seats it, engine-free. It draws a militia and the airframe that
+/// militia flies from the Instant Action militia table, and a callsign from the shipped pilot names.
+/// Its pilot takes an Instant Action personality shifted by its tier. Only the host seats bots: a
+/// guest reads the roster the host built and calls <see cref="RatingsOf"/> alone. The table, the names,
+/// the personalities and the offset are the original's data; the rules joining them are remake-only.
 /// Decodes:
 /// <c>docs/formats/missions.md</c> "Message table" and <c>docs/formats/instant-action.md</c>.
 /// </summary>
@@ -331,6 +331,13 @@ public static class BotSeats
             Constitution = Shift(personality.Constitution),
         };
     }
+
+    /// <summary>The nine ratings the bot in <paramref name="seat"/> flies and speaks at: a personality
+    /// drawn on the session's seed and the seat, shifted by <paramref name="tier"/>. The host's pilot and
+    /// every machine's voice read it here. ⚠ Never draw it off a stream. A guest builds no pilot and would
+    /// read another personality.</summary>
+    public static AiSkillVector RatingsOf(int seat, NetBotSkill tier) =>
+        Ratings(Personality((uint)Rng.IntSeedFor($"{Rng.BotPersonality}{seat}")), tier);
 
     private static (byte Militia, string Plane)[] BuildPairs()
     {

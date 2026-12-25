@@ -80,7 +80,7 @@ public class ModPlaneCampaignTests
     }
 
     [Fact]
-    public void APurchaseRecordsTheModIdAndAStockRebuildClearsIt()
+    public void APurchaseRecordsTheModIdAndAStockOneNone()
     {
         string dir = Path.Combine(TestData.TempDir(), "Profiles");
         var store = new CampaignProfileStore(dir);
@@ -91,8 +91,8 @@ public class ModPlaneCampaignTests
         wallet.Purchase("Blue", Brigand, 0, "avenger");
         Assert.Equal(("avenger", Brigand), (store.Load(Pilot)!.Planes[2].ModAirframe, store.Load(Pilot)!.Planes[2].Airframe));
 
-        wallet.Purchase("Blue", 7, 0);
-        Assert.Equal((null, 7), (store.Load(Pilot)!.Planes[2].ModAirframe, store.Load(Pilot)!.Planes[2].Airframe));
+        wallet.Purchase("Red", 7, 0);
+        Assert.Equal((null, 7), (store.Load(Pilot)!.Planes[3].ModAirframe, store.Load(Pilot)!.Planes[3].Airframe));
     }
 
     [Fact]

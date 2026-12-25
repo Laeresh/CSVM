@@ -58,7 +58,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
     "laterWavesJoinWhen": "TimeElapsed",
     "delaySeconds": 90,
     "waves": [{ "wave": 2, "joinWhen": "WaveHalfDown", "afterWave": 1 }],
-    "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 } }
+    "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 }, "name": "Iron Heron" }
   },
   "allies": { "flights": [], "zeppelin": null },
   "gangZeppelin": null
@@ -175,7 +175,7 @@ waiting on the wave before, are refused: none of them would ever join.
 | `wave` | Required, a whole number from 1 to 20. Wave 1 flies from the start. |
 | `militia` | One of the thirteen Instant Action militias (`Black Hat`, `Black Swan`, `Blake Aviation`, `British`, `Fortune Hunter`, `Hollywood Knight`, `Hughes Aviation`, `Medusa`, `Russian`, `Sacred Trust`, `German`, `Studio Security`, `Broadway Bomber`), or `null` for none. The plane must be one the militia flies, as the setup screen's aircraft mask allows ([instant-action.md](instant-action.md), "Militias and aircraft"). |
 | `skill` | A tier: `Rookie`, `Regular`, `Veteran` or `Ace`. |
-| `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest their mean. |
+| `stats` | The pilots' ratings instead of a tier: an object of any of `dareDevil`, `naturalTouch`, `sixthSense`, `deadEye`, `quickDraw`, `steadyHand`, `stunRecovery`, `talker`, `constitution`, each a whole number from 0 to 9. A rating left out is the airframe's own, as a roster's unset rating is ([ai-rosters.md](ai-rosters.md)). The ratings fly as written, with no difficulty shift; the career values the flight at the tier whose flown rating is nearest the mean of the nine, a rating left out counted at the 4 (a quick draw at the 2) every stock airframe flies. |
 | `ace` | `true` for a flight of an ace, or the ace's name, 1 to 60 characters. Absent or `false`, no ace. The flight's first plane is the ace and the rest fly with it; a sortie has one ace, the first flight's so marked, and it replaces the ace the career would roll. |
 | `ring` | `enemies` only. The radius in metres of the circle the flight patrols: 0 for no patrol, else 200 to 5000. Absent, 800. A plane circles its own spawn point: a wave 1 plane, and a later wave's placed at its entry marker. A later wave with no entry marker spawns far out, so once released it flies in and circles the centre (the enemy hull where there is one). With 0, a plane flies straight at the centre; one that has flown past it with no target circles the centre at 800 m until it has a target. |
 | `net` | `enemies` only. The name of a world net the flight patrols instead of its ring, as the world's site catalogue names it (a chapter's `ne0…` net, a generated world's `gen_lane_*` or `gen_base_*`). The reader takes any name; a world without that net flies the flight on its default ring and logs a warning. |
@@ -195,6 +195,7 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 |---|---|
 | `type` | A zeppelin class by its file's name under `CSVM/data/zeppelins/` ([zeppelin-classes.md](zeppelin-classes.md)), such as `chicago` or `stonewall`. The enemy hull (an assault's target, a raid's transport) and the allied hull (the client) fly that class on the slot's borrowed record; the gang's zeppelin ignores it. An unknown name is refused as `<path>.type: unknown zeppelin class "<name>"`. Absent, the career picks the hull as for a contract ([career-mode.md](../career-mode.md#hulls-in-job-slots)). |
 | `at` | Where it starts, `{ "x", "z" }` as a marker's position, at the hull's own height. Absent, the generator places it. Where the hull is the sortie's centre (an assault's or a cargo raid's enemy hull, a client defence's or an escort's client), the generated sortie moves with it. |
+| `name` | The ship's name, 1 to 20 letters, digits, blanks and `-`, `'`, `.` and `&`, which beats the name the career rolls for the slot's owner. Two scenarios with one name tell of one ship. Absent, the career rolls one ([career-mode.md](../career-mode.md#hulls-in-job-slots)). Refused on `gangZeppelin`, whose name is the player's. |
 
 ### Where scenarios are found
 

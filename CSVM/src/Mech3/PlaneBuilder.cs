@@ -157,6 +157,10 @@ public sealed class PlaneBuilder
     /// once everything hangs on its meshes (<see cref="Repaint"/>).</summary>
     public bool ReserveCopies { get; init; }
 
+    /// <summary>The seated eye's offset from the authored eye, in metres in the aircraft's frame. The
+    /// stereo interior's gunsight is fitted to it (<see cref="GunsightReticle.FitStock"/>).</summary>
+    public Vector3 SeatOffset { get; init; }
+
     /// <summary>The paint applied to this build, once <see cref="Build"/> has resolved the
     /// aircraft's skin prefix, null when built unpainted.</summary>
     public PlanePainter? Painter => _painter;
@@ -171,8 +175,8 @@ public sealed class PlaneBuilder
     /// (<see cref="CockpitPlate.Kept"/>), which carry no polygons to omit; none on every other build.</summary>
     public int ReplacedPlateTriangles { get; private set; }
 
-    /// <summary>The collimated reticle overlays the stereo interior carries (<see cref="GunsightReticle"/>),
-    /// one per sight glass; none on every other build.</summary>
+    /// <summary>The gunsight marks the stereo interior carries (<see cref="GunsightReticle"/>): one, on
+    /// the first sight glass, or none without a glass and on every other build.</summary>
     public int GunsightReticles { get; private set; }
 
     /// <summary>The wingtip flare nodes, built hidden (reset state) and re-skinned with an
@@ -690,8 +694,9 @@ public sealed class PlaneBuilder
             if (xr && !body)
             {
                 // Read where the build left the glass: moved by the table, on a moved assembly, or a pack's own.
-                AddGunsightReticles(n3d, GunsightReticle.Drawn(n3d, InteriorMaterials, GunsightReticle.Find(_gamez, node)),
-                    InteriorEye, _interiorScale);
+                var original = GunsightReticle.Find(_gamez, node);
+                GunsightReticle.FitStock(n3d, InteriorMaterials, original, InteriorEye, SeatOffset / _interiorScale, _interiorScale);
+                AddGunsightReticle(n3d, GunsightReticle.Drawn(n3d, InteriorMaterials), InteriorEye);
             }
 
             return;
@@ -699,7 +704,7 @@ public sealed class PlaneBuilder
     }
 
     // The stereo interior's sight glass wears its texture without the reticle, which an overlay
-    // draws collimated in its place (AddGunsightReticles). Every other texture and build is as given.
+    // draws collimated in its place (AddGunsightReticle). Every other texture and build is as given.
     private ImageTexture? InteriorTexture(string name, ImageTexture? tex, bool xrInterior)
     {
         if (!xrInterior || tex == null || !GunsightReticle.IsGlass(name))
@@ -715,31 +720,31 @@ public sealed class PlaneBuilder
         return layers?.Glass ?? tex;
     }
 
-    // One collimated reticle overlay per sight glass the build split a texture for, under parent.
-    // Each glass is in parent's frame, and eye reads it there at metresPerUnit.
-    // It takes the glass's own depth bias, so it hides behind whatever hides the glass.
-    private void AddGunsightReticles(Node3D parent, IEnumerable<GunsightReticle.Glass> glasses, Vector3 eye, float metresPerUnit)
+    // The gunsight's mark, under parent, on the first sight glass the build split a texture for. A second
+    // glass draws without one. The glass and eye are in parent's frame.
+    private void AddGunsightReticle(Node3D parent, IEnumerable<GunsightReticle.Glass> glasses, Vector3 eye)
     {
         foreach (var glass in glasses)
         {
             if (_gunsight.GetValueOrDefault(glass.TextureName) is { } layers
-                && GunsightReticle.Overlay(glass, layers, GunsightReticle.EyeReachM / metresPerUnit, _interiorScene!.PriorityBias(glass.Priority), eye) is { } overlay)
+                && GunsightReticle.Overlay(glass, layers, eye) is { } overlay)
             {
                 parent.AddChild(overlay);
                 GunsightReticles++;
+                return;
             }
         }
     }
 
     // Under the stereo path a body cockpit's panel is what the stereo interior lifts. It takes a twin of
     // every drawn body mesh, built through the stereo shader and placed each frame by Flight.Hud.XrCockpit.
-    // The moved glass takes its reticle, collimated for the cockpit_camera eye in the plane frame.
+    // The moved glass takes the gunsight's mark at the rig's place and size, aimed from cockpit_camera.
     private void LiftBody(Node3D built, GameZNode root, GameZNode interior, Transform3D? glassCarried)
     {
         if (glassCarried is { } carried)
         {
-            AddGunsightReticles(CockpitPanel!, GunsightReticle.Find(_gamez, interior)
-                .Select(g => g with { Corners = g.Corners.Select(c => carried * c).ToList() }), CockpitCameraOffset, 1f);
+            AddGunsightReticle(CockpitPanel!, GunsightReticle.Find(_gamez, interior)
+                .Select(g => g with { Corners = g.Corners.Select(c => carried * c).ToList() }), CockpitCameraOffset);
         }
 
         _stereoBodyScene = AirframeScene(raceGhost: false, stereo: true);

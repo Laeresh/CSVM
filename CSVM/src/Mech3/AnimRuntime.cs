@@ -574,6 +574,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // The roots of every library copy IndexPooledCopy took in, read by InStagedCopy.
     private readonly HashSet<Node3D> _stagedCopies = new();
 
+    // The instance ids of the nodes IndexRebasedStage put in the node table, which UnstageRebased takes out.
+    private readonly HashSet<ulong> _rebased = new();
+
     private readonly DestructibleRegistry _destructibles = new();
 
     // The destructible damage and death family (Anim/DestructibleDamage.cs), built in the
@@ -1402,14 +1405,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <summary>Takes a subtree <see cref="IndexRebasedStage"/> put in the node table back out,
     /// for an owner staging another over the same names while this one lives. Two live aircraft
     /// under one airframe name leave the compiled symbol table's claim on whichever was indexed
-    /// first. A subtree whose nodes have been FREED is <see cref="RetireFreedNodes"/>'s instead.
-    /// Returns the rows dropped.</summary>
+    /// first. The chapter's own content hung on it, a passenger, keeps its rows unless the subtree is
+    /// queued for deletion. FREED nodes are <see cref="RetireFreedNodes"/>'s. Returns the rows dropped.</summary>
     public int UnstageRebased(Node3D subtree)
     {
         ArgumentNullException.ThrowIfNull(subtree);
         var nodes = new List<Node3D>();
+        // An airframe swap only queues the old aircraft, which takes its passenger along at the frame's end.
+        bool leaving = false;
+        for (Node? at = subtree; at != null && !leaving; at = at.GetParent())
+            leaving = at.IsQueuedForDeletion();
         void Walk(Node3D n)
         {
+            if (!_rebased.Remove(n.GetInstanceId()) && !leaving)
+                return;
             nodes.Add(n);
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)
@@ -2798,6 +2807,15 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         void Walk(Node3D n, Node3D? parent)
         {
+            // ⚠ Never add a second row for chapter content hung on a rebased subtree, the passenger in
+            // the flown aircraft's seat. It would claim an index of the other archive.
+            if (indexOffset != 0)
+            {
+                if (_resolver.Holds(n))
+                    return;
+                _rebased.Add(n.GetInstanceId());
+            }
+
             var srcName = n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
             // No index at all for an appended node: SoleStagedCopy reads a row's index even off the pointer map.
             int? gamezIndex = n.HasMeta(IndexMeta) && !n.HasMeta(AppendedMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
@@ -3664,11 +3682,15 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     // A wash is a thing that happens, not a pose, so a RESET_STATE applies nothing.
                     if (!instant && ScreenFlash != null)
                     {
+                        var from = Rgba(ev.Data.Obj("from"));
+                        var to = Rgba(ev.Data.Obj("to"));
+                        float gate = anchor != null ? WashGateRadiusSquared(def) : 0f;
+                        // An ungated wash is a cutscene's fade, which Reduce Flashing leaves alone.
+                        if (ReduceFlashingSetting.Active && gate > 0f)
+                            (from, to) = SoftWash(def, ev);
                         // Where the burst is and how far its def admits the wash, so the overlay
                         // paints the panes it reached instead of all four.
-                        ScreenFlash(Rgba(ev.Data.Obj("from")), Rgba(ev.Data.Obj("to")), runTime,
-                            anchor != null ? WorldPos(anchor) : Vector3.Zero,
-                            anchor != null ? WashGateRadiusSquared(def) : 0f);
+                        ScreenFlash(from, to, runTime, anchor != null ? WorldPos(anchor) : Vector3.Zero, gate);
                         _opsApplied++;
                     }
                     return true;
@@ -3813,6 +3835,24 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             }
         _washGates[def] = radiusSq;
         return radiusSq;
+    }
+
+    // One wash step under Reduce Flashing. A burst's wash is a chain of steps that trades white for a second
+    // colour and back. The whole chain is one swell instead, in its opening colour at its strongest opacity.
+    private (Color From, Color To) SoftWash(AnimDefinition def, AnimEvent step)
+    {
+        var chain = (def.SequenceOf(step)?.Events ?? new List<AnimEvent> { step }).FindAll(ev => ev.Kind == "FbfxColorFromTo");
+        var colour = Rgba(chain[0].Data.Obj("from"));
+        float strongest = 0f, length = 0f, start = 0f;
+        foreach (var ev in chain)
+        {
+            strongest = Mathf.Max(strongest, Mathf.Max(Rgba(ev.Data.Obj("from")).A, Rgba(ev.Data.Obj("to")).A));
+            if (ev == step)
+                start = length;
+            length += ev.Data.Num("run_time") ?? 0f;
+        }
+        float end = start + (step.Data.Num("run_time") ?? 0f);
+        return (new Color(colour, strongest * ReduceFlashingSetting.Swell(start, length)), new Color(colour, strongest * ReduceFlashingSetting.Swell(end, length)));
     }
 
     // An {r,g,b,a} sub-object as a colour; absent → transparent black.

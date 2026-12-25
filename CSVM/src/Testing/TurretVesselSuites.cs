@@ -253,7 +253,7 @@ internal static class TurretVesselSuites
     }
 
     // The mission's own surface blocks, built and awake. The aircraft half of the roster stays unbuilt on purpose.
-    private static SurfaceVehicleRuntime WakeVessels(TestContext ctx, TestWorld world, string chapter, string folder, out int aircraftAsked)
+    internal static SurfaceVehicleRuntime WakeVessels(TestContext ctx, TestWorld world, string chapter, string folder, out int aircraftAsked)
     {
         ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, folder);
         ZrdrSet chapterZrdr = ctx.ChapterZrdr(chapter);

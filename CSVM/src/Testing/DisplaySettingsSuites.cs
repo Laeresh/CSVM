@@ -69,6 +69,7 @@ internal static class DisplaySettingsSuites
         ("HitConfirm", true, false),
         ("InstallPath", Path.GetFullPath(Path.GetTempPath()), false),
         ("ExtractedPromptAnswered", true, false),
+        ("FlashWarningShown", true, false),
         ("ModFolder", Path.GetFullPath(Path.GetTempPath()), false),
         ("NetCallsign", "Laeresh", false),
         ("NetVoice", 5, false),

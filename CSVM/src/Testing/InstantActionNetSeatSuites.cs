@@ -292,7 +292,7 @@ internal static class InstantActionNetSeatSuites
                 (fc.Team == AimAssist.PlayerTeam ? result.Wingmen : result.Enemies).Add(fc);
                 return fc;
             },
-            RegisterVoice = (_, _, _, _) => { },
+            RegisterVoice = (_, _) => { },
         });
         return result;
     }

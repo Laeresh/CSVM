@@ -47,8 +47,9 @@ internal sealed class Pickup
         _post = post;
     }
 
-    /// <summary>The pickup's aircraft, null before the spawn, on every job but a rescue, and where the built ground holds no path.</summary>
-    internal FlightController? Aircraft { get; private set; }
+    /// <summary>The pickup's aircraft, null before the spawn, on every job but a rescue, and where the built ground holds no path.
+    /// The rescue suite sets one of another airframe.</summary>
+    internal FlightController? Aircraft { get; set; }
 
     /// <summary>Whether the pickup has landed and stands stopped on the site's ground.</summary>
     internal bool Waiting => _run is { Frozen: true };
@@ -62,7 +63,7 @@ internal sealed class Pickup
     /// <summary>Whether no pickup can come: its plane did not spawn, or the built ground holds no path. The rescue then fails.</summary>
     internal bool Stranded { get; private set; }
 
-    /// <summary>The path the pickup flies (<see cref="PathOver"/> on the built ground). Null until called in.</summary>
+    /// <summary>The path the pickup's wheels follow (<see cref="PathOver"/> on the built ground). Null until called in.</summary>
     internal IReadOnlyList<Vector3>? Path { get; private set; }
 
     /// <summary>The ground-plane direction of <paramref name="headingDeg"/>, the convention of <see cref="AiPilot.HeadingDegOf"/>.</summary>
@@ -251,7 +252,7 @@ internal sealed class Pickup
 
         if (_run.Following)
         {
-            plane.PlaceHeld(_run.Position, _run.Position + _run.Nose);
+            plane.PlaceHeld(_run.Position, _run.Position + _run.DrawnNose);
             return;
         }
 
@@ -297,11 +298,14 @@ internal sealed class Pickup
             return;
         }
 
-        _run = new PathFollower(Path, Path[0], Mathf.DegToRad(site.HeadingDeg)) { Frozen = false };
-        plane.Activate(Path[0], Path[1]);
+        // ⚠ Lift the driven points alone. Path is the ground's, which Fits screened.
+        var lift = Vector3.Up * (plane.Collider?.Depth ?? 0f);
+        var points = Path.Select(p => p + lift).ToList();
+        _run = new PathFollower(points, points[0], Mathf.DegToRad(site.HeadingDeg)) { Frozen = false };
+        plane.Activate(points[0], points[0] + _run.DrawnNose);
         plane.Held = true;
-        plane.PlaceHeld(Path[0], Path[1]);
+        plane.PlaceHeld(points[0], points[0] + _run.DrawnNose);
         _post(Lines.Text("career_flight.the_pickup_is_coming"));
-        Log.Info("core", $"career: the pickup comes in after {_elapsed():0.0} s from {Path[0].Y - Path[2].Y:0} m over touchdown at {Path[2].Y:0} m, stop at {Path[3].Y:0} m");
+        Log.Info("core", $"career: the pickup comes in after {_elapsed():0.0} s from {Path[0].Y - Path[2].Y:0} m over touchdown at {Path[2].Y:0} m, stop at {Path[3].Y:0} m, its origin {lift.Y:0.00} m over its wheels");
     }
 }

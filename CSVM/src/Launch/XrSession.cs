@@ -80,6 +80,7 @@ public partial class XrSession : Node
     private string? _recenterPending;
     private long _lastStamp;
     private double _gpuSumMs;
+    private double _cloudGpuSumMs;
     private int _gpuFrames;
     // The seat's position at the last frames line, null before the first.
     private Vector3? _lastPos;
@@ -170,6 +171,8 @@ public partial class XrSession : Node
 
         var (_, gpuMs) = _renderTime.Read();
         _gpuSumMs += gpuMs;
+        // The clouds' march draws in viewports of its own, which the root's time leaves out.
+        _cloudGpuSumMs += Session.World.VolumetricClouds.MarchGpuMs ?? 0.0;
         _gpuFrames++;
 
         long stamp = Stopwatch.GetTimestamp();
@@ -185,8 +188,9 @@ public partial class XrSession : Node
             double mainMaxMs = 1000.0 * Performance.GetMonitor(Performance.Monitor.TimeProcess);
             // ⚠ Keep this at Debug: a console line costs about 2 ms on the frame path. That would
             // be a late frame of its own every second (docs/verification.md PERF-35).
-            Log.Debug("perf", $"xr frames n={s.Frames} mean_ms={s.MeanMs:0.00} max_ms={s.MaxMs:0.00} late={s.Late} missed={s.Missed} refresh_hz={s.RefreshHz:0.#} gpu_ms={_gpuSumMs / Math.Max(1, _gpuFrames):0.00} main_max_ms={mainMaxMs:0.0} render_thread={_thread} pos=({pos.X:0},{pos.Y:0},{pos.Z:0}) mps={mps:0}");
+            Log.Debug("perf", $"xr frames n={s.Frames} mean_ms={s.MeanMs:0.00} max_ms={s.MaxMs:0.00} late={s.Late} missed={s.Missed} refresh_hz={s.RefreshHz:0.#} gpu_ms={_gpuSumMs / Math.Max(1, _gpuFrames):0.00} cloud_gpu_ms={_cloudGpuSumMs / Math.Max(1, _gpuFrames):0.00} main_max_ms={mainMaxMs:0.0} render_thread={_thread} pos=({pos.X:0},{pos.Y:0},{pos.Z:0}) mps={mps:0}");
             _gpuSumMs = 0.0;
+            _cloudGpuSumMs = 0.0;
             _gpuFrames = 0;
             if (_xr is OpenXRInterface openXr)
             {

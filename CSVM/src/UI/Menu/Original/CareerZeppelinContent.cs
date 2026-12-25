@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using static CSVM.UI.Menu.Original.CareerWords;
 
@@ -104,6 +105,33 @@ internal static class CareerZeppelinContent
         return Zeppelin.Liveries.Select(f => (
             string.Join('\t', string.Empty, f.Name, f.Id == state.Zeppelin.Livery ? worn : string.Empty),
             (Func<bool>)(() => f.Id == state.Zeppelin.Livery && next != null ? career.PickZeppelinPaint(next) : career.PickZeppelinLivery(f.Id)))).ToList();
+    }
+
+    /// <summary>The logo's row at the hull row's end; the page draws the worn one's tile in it.</summary>
+    public static string LogoRow() => string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.logo_row"), string.Empty);
+
+    /// <summary>The row over the logos that gives the hull its livery's own, Worn while it wears that.</summary>
+    public static string OwnLogoRow(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.logo_own"),
+            state.Zeppelin is { LogoDecal: null, LogoPicture: null } ? Utils.Lines.Text("career_zeppelin.worn") : string.Empty);
+    }
+
+    /// <summary>The logo the hull wears: a stock decal, or the own picture over it. Null where its livery has none.</summary>
+    public static (int Decal, byte[]? Own)? LogoWorn(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var ship = state.Zeppelin;
+        int decal = ship.LogoDecal ?? CargoHull.Livery(CargoHull.Wearing(ship.Livery), HangarPaintTables.Default)?.Logo ?? -1;
+        return ship.LogoPicture == null && decal is < 0 or >= HangarPaintTables.DecalCount ? null : (decal, ship.LogoPicture);
+    }
+
+    /// <summary>The hull's logo as an item of the decals' list (<see cref="UI.Hangar.DecalFolder.ItemOf"/>), -1 for its livery's own.</summary>
+    public static int LogoItem(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return UI.Hangar.DecalFolder.Current.ItemOf(state.Zeppelin.LogoDecal ?? -1, state.Zeppelin.LogoPicture);
     }
 
     /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps

@@ -40,6 +40,10 @@ public sealed class LensFlareRig
     // as it leaves. So: instant attack, timed release.
     private const float FadeOutSeconds = 0.125f;
 
+    // Under Reduce Flashing the wash takes this many seconds from nothing to its full opacity, and back.
+    // It is too slow to make three flashes in a second, however the view swings (docs/reduce-flashing.md).
+    private const float SoftWashSeconds = 2f;
+
     // Ring intensities, calibrated against the footage's own measured Δlum targets.
     // ⚠ Only Ring A's intensity was nudged; Ring B and C landed mid-band and were deliberately
     // left alone. The pose/statistic matching and the measured values: docs/org/weather.md.
@@ -255,7 +259,7 @@ public sealed class LensFlareRig
                 float distPx = toCentre.Length() / scale;
                 float alpha = Mathf.Clamp(
                     WashMax - ((distPx - WashFullPx) * WashSlopePerPx), 0f, WashMax);
-                inst.Wash.Color = new Color(1f, 1f, 1f, alpha * inst.WashFade * Glare);
+                inst.Wash.Color = new Color(1f, 1f, 1f, WashStep(inst.Wash.Color.A, alpha * inst.WashFade * Glare, delta, inst.Wash.GetParent<CanvasLayer>().Visible));
             }
         }
     }
@@ -281,6 +285,17 @@ public sealed class LensFlareRig
     /// A deck with no layer to climb out of covers every height.</summary>
     internal static bool UnderDeck(WeatherState? weather, float eyeY) =>
         weather is { Overlaid.Deck: > 0f } && (weather.DeckClimb is not var (_, top) || eyeY < top);
+
+    /// <summary>The wash's opacity after one step, <paramref name="target"/> being what the sun's place
+    /// gives. Under Reduce Flashing it only creeps there from <paramref name="drawn"/>, however the sun or the
+    /// view moves. A cutscene hides its layer, so it is not <paramref name="shown"/> and starts again from
+    /// nothing. ⚠ The cutscene's start still takes it away in one frame.</summary>
+    internal static float WashStep(float drawn, float target, double delta, bool shown)
+    {
+        if (!ReduceFlashingSetting.Active)
+            return target;
+        return shown ? Mathf.MoveToward(drawn, target, WashMax * (float)delta / SoftWashSeconds) : 0f;
+    }
 
     // Instant attack, timed release, the measured shape: the rig "pops in complete" when
     // the sun core enters frame and fades over ~0.1–0.15 s as it leaves.

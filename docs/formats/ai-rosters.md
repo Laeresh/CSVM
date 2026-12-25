@@ -60,7 +60,7 @@ Index, name (the exe's), and what the shipped data shows. `-1` is the near-unive
 | 40 | `taxiPath` | the authored waypoint path this vehicle is placed on instead of being flight-simulated, or `0` for none. Ten blocks across three missions carry one, all spelled `ppN`: C1/M04 `blakepeace_2_3`…`_6` (`pp1`…`pp4`), C2/M02 five, C5/M01 one. The waypoints are the chapter gamez's `ppN_aipath` subtree, its `ppN_aipM` children in ordinal order; the vehicle is frozen there until the mission's `START_TAXI` releases it. Law and lifecycle: [`org/flightModel.md`](../org/flightModel.md), "The scripted-path follower" |
 | 41 | `stickiness` | |
 | 42 | `bait` | whether the pilot breaks off in front of the player instead of holding a head-on pass. `1` on 369 blocks, `0` on 25 (17 of the 26 aces among them), absent on 20, which reads `1`. Decode: [aiPilot.md](../org/aiPilot.md#the-break-off-an-attacker-in-front-of-the-player-turns-away) |
-| 43 | `pilot` | pilot def name (`P_Wingman` and friends; see `pilots.zrd`) |
+| 43 | `pilot` | a `pilots.zrd` record, which the spawn reads between the block's own rating and its def's. No block names one: `-1` on 394, absent on 20 |
 | 44–55 | `sclp sclr scly limp limr limy` + `esclp esclr escly elimp elimr elimy` | per-axis **scale** and **limit** factors on the AI's control output, pitch/roll/yaw, then the `e`-prefixed *emergency* set. These are `vehicle.json`'s `ai_input_*` / `ai_emerg_input_*` at roster scope. `-1.0` (which is what all 414 blocks author) means "fall through to the def". ⚠ **The def and the runtime hold these in roll/pitch/yaw order, not this file's pitch/roll/yaw**, the spawner transposes, slot by slot. Both orders are real; see [aiControlLaw.md](../org/aiControlLaw.md#where-the-gains-come-from) for the slot-to-offset table and the exact fallback |
 | 56 | `attack_time_factor` | |
 | 57–64 | `anose hnose atail htail aleft hleft aright hright` | **per-zone armour + health**, in `(armor, health)` pairs over the four damage zones nose / tail / left / right, the same zone set and the same armour-first two-pool model as the player's `destroyable_parts` ([vehicle.md](vehicle.md#armor-and-hit-points)) |
@@ -231,6 +231,11 @@ Three shipped cases corroborate the ordering, each landing on a different slot:
   its routine unbothered.
 - **89 generic blocks** carry `-1` in eight slots and a lone **`1` on `dead_eye`**, mooks that can
   barely shoot, which is the observed gameplay.
+
+**An unset slot flies the def's rating, slot by slot.** The def's is its own rating key or, with none,
+its pilot record's ([vehicle.md](vehicle.md), "The def's pilot"). A `wingman_N` block, one of the 89, so
+flies a `dead_eye` of 1, a `quick_draw` of 2 and 4 on the other seven. In the remake
+`AiFlightAssembler.PreparePilot` resolves all nine, the voice's two included.
 
 ⚠ **`0` is authored and `-1` is unset; the two are not the same slot value.** The spawn's
 fall-through test is `CMP EAX,-0x1`, so a `0` overrides the def rather than deferring to it. C1/M02's

@@ -126,7 +126,10 @@ nothing on the path from the world tick to the trigger tests for a surface hull:
 - `FUN_004897c0` calls the AI update for every awake vehicle, with no mode test at the call;
 - the target scorer is the non-`jet` one, `FUN_00421950`, selected on `+0x67c` at `0x0041fe75`;
 - the fire decision's quick-draw gate applies only when the *shooter's* mode is `jet` or `wingman`,
-  so it cannot suppress a boat.
+  so it cannot suppress a boat;
+- the line of fire is cast for those two modes only (`0x004b696e`), so a boat fires at a target behind
+  a hill, in CSVM too
+  ([`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves)).
 
 ⚠ **`t_truck`'s standalone-turret entry in `ai.zrd` is a second gun, not the truck's only one.**
 The truck carries the vehicle gun above like the boat, and its `t_truck**` emplacement is an
@@ -1530,8 +1533,9 @@ mid-airs, so a probe that fires less often is not a collision risk on that evide
 
 A spectated 5-versus-5 Bloodhawk dogfight in C1 (a hand-authored `--ia` file, `--debug-spectate
 --ai-attack=5 --det --frames=9000`, about 150 s of sim per run) was run to settle which of the
-three bounds above actually produces the mid-air collisions CSVM sees. ⚠ `--det` does not pin this
-scenario across processes, so each run is a sample; the figures below are per-run averages.
+three bounds above actually produces the mid-air collisions CSVM sees. ⚠ The runs are samples, not
+repeats, since the build that flew them stepped its physics by the wall clock (DET-18 in
+[verification.md](../verification.md)); the figures below are per-run averages.
 
 | probe | runs | mid-airs / run | of which head-on | arms / run | arms on an aircraft / run |
 |---|---|---|---|---|---|

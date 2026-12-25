@@ -1,3 +1,4 @@
+using CSVM.Mech3;
 using Godot;
 
 namespace CSVM.Flight.Weapons;
@@ -47,6 +48,10 @@ public sealed class ObjectiveSite
 
     /// <summary>Where the site is now, re-read from its source on every rebuild.</summary>
     public Vector3 Position { get; set; }
+
+    /// <summary>The pool of the structure the site stands on, or null where its node has none. A round
+    /// in flight reads the site's death off it, since a site its objective retired is no longer refreshed.</summary>
+    public DestructibleRegistry.Instance? Pool { get; set; }
 
     /// <summary>Which of the record's two flags this site stands on. True is <c>objective</c>
     /// (entity <c>+0x4d</c>, the Enemy cycle); false is <c>other_target</c> (<c>+0x4c</c>, the
