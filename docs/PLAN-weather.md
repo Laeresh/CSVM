@@ -264,7 +264,7 @@ ground follow the same cover.
 
 **Evidence (confidence: lead-only).** Today's cover is authored per biome in
 `<biome>_cloud_shadows.json` (plains: `coverage` 0.26, `clouds.coverage` 0.1), and the layer's
-heights in each weather file's `CLOUD_LAYER` (plains 2000 to 2800 m). The volumetric tune is picked
+heights in each weather file's `CLOUD_LAYER` (plains 1500 to 2300 m). The volumetric tune is picked
 once per biome from three presets (`VolumetricClouds.cs` line 1238:
 `Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset`), which #639 names as a trap: a storm
 needs its own tune. The slab draws under Enhanced alone (`VolumetricClouds.cs` lines 14 and 294 to

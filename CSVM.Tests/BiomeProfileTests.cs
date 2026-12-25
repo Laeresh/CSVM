@@ -376,6 +376,8 @@ public class BiomeProfileTests
             Assert.NotNull(weather.Zenith);
             var zone = weather.Zone("zone1");
             Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
+            // A deck fills the layer's lowest 150 m, and a plane stalls in the thin air over 2,000 m. This leaves 350 m to fly over it.
+            Assert.True(weather.CloudLayer!.Value.Bottom <= 1500f, $"{biome} {state}: a cloud floor at {weather.CloudLayer.Value.Bottom} m");
             // Night's fog is dark enough for the shaders' own fog-colour night test, every other time's bright enough not to be.
             Assert.Equal(time == BiomeProfile.SkyTime.Night, WeatherRig.IsNightZone(zone));
             var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));

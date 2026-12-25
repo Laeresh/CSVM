@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Mech3;
@@ -98,6 +99,7 @@ internal sealed partial class VolumetricClouds : Node3D
     private static readonly StringName EyeCameraRightParam = "eye_camera_r";
     private static readonly StringName EyeInvProjectionLeftParam = "eye_inv_projection_l";
     private static readonly StringName EyeInvProjectionRightParam = "eye_inv_projection_r";
+    private static readonly StringName MarchViewProjectionParam = "march_view_projection";
 
     private static readonly string[] ResolveOptions = { "accum", "accum_spatial", "clip_sigma", "depth_tol" };
 
@@ -131,10 +133,13 @@ internal sealed partial class VolumetricClouds : Node3D
     private readonly List<(Node3D Host, Vector3 Centre, float Radius)> _hulls = new();
     private readonly bool _hasDeck;
     private ShaderMaterial? _material;
-    // The reduced march of each traced view: the view's camera, or a headset's left and right eye.
-    private ViewMarch[] _marches = Array.Empty<ViewMarch>();
-    // Aims the eyes' marches on the render thread (StereoEyes.Located), null while the slab stands flat.
+    // The reduced march of the view's camera, or of the one view that holds both of a headset's eyes.
+    private ViewMarch? _march;
+    // Aims a headset's march on the render thread (StereoEyes.Located), null while the slab stands flat.
     private Action<StereoEye, StereoEye>? _aimEyes;
+    // How much wider and taller than one eye that view is. Written on the render thread, read on the main one.
+    private float _spanX = 1f;
+    private float _spanY = 1f;
     // One march target's size, zero while off.
     private Vector2I _marchSize;
     private bool _marchShaftsOnly;
@@ -187,21 +192,9 @@ internal sealed partial class VolumetricClouds : Node3D
     public static Vector4 PublishedGround { get; private set; }
 
 
-    /// <summary>Gets the reduced march's GPU time for a frame, its temporal resolve and both of a headset's
-    /// eyes included, or null while none runs. Its targets are viewports of their own, which <c>gpu_ms</c>
-    /// leaves out (verification PERF-39).</summary>
-    public static double? MarchGpuMs
-    {
-        get
-        {
-            if (_live is not { } live || live._marchSize.X == 0)
-                return null;
-            double ms = 0;
-            foreach (var march in live._marches)
-                ms += march.GpuMs(live._temporal);
-            return ms;
-        }
-    }
+    /// <summary>Gets the reduced march's GPU time for a frame, its temporal resolve included, or null while
+    /// none runs. Its targets are viewports of their own, which <c>gpu_ms</c> leaves out (verification PERF-39).</summary>
+    public static double? MarchGpuMs => _live is { _march: { } march, _marchSize.X: > 0 } live ? march.GpuMs(live._temporal) : null;
 
     /// <summary>Gets the cloud lab's live edits as the control channel's <c>cloud</c> verb takes them.</summary>
     public static string LabSetText => string.Join(";", System.Linq.Enumerable.Select(_labValues, kv => Pair(kv.Key, kv.Value)));
@@ -293,7 +286,7 @@ internal sealed partial class VolumetricClouds : Node3D
         if (_live?._material == null)
             return "err no slab";
         var materials = new List<ShaderMaterial?> { _live._material };
-        foreach (var march in _live._marches)
+        if (_live._march is { } march)
         {
             materials.Add(march.Material);
             materials.AddRange(march.Resolve);
@@ -429,12 +422,12 @@ internal sealed partial class VolumetricClouds : Node3D
     }
 
     // Before each draw, once every camera has moved: aims the reduced march at the view's camera. A
-    // headset's eyes are located later, on the render thread, which aims theirs (_aimEyes). At a
+    // headset's eyes are located later, on the render thread, which aims it there (_aimEyes). At a
     // divisor of 1 the target traces the shafts alone, at ShaftDivisor, while a shaft gain stands. No
     // camera leaves every pixel to the quad. A suite calls it, since its frame draws nothing.
     internal void FollowCamera()
     {
-        if (_material == null || _marches.Length == 0 || !IsInsideTree())
+        if (_material == null || _march is not { } march || !IsInsideTree())
             return;
         FollowHulls();
         var viewport = GetViewport();
@@ -446,8 +439,11 @@ internal sealed partial class VolumetricClouds : Node3D
         bool stereo = _aimEyes != null;
         bool on = camera != null && viewport.UseXR == stereo && (!shaftsOnly || ShaftGain > 0f);
         temporal &= on;
-        // Under a headset the main viewport draws at the runtime's eye size, whatever the window's.
-        var full = (Vector2I)(stereo ? XRServer.PrimaryInterface?.GetRenderTargetSize() ?? Vector2.One : viewport.GetVisibleRect().Size);
+        // Under a headset the main viewport draws at the runtime's eye size, whatever the window's. The
+        // march's view spans both eyes at that same density.
+        var full = (Vector2I)(stereo
+            ? ((XRServer.PrimaryInterface?.GetRenderTargetSize() ?? Vector2.One) * new Vector2(Volatile.Read(ref _spanX), Volatile.Read(ref _spanY))).Ceil()
+            : viewport.GetVisibleRect().Size);
         // Two halves side by side: the layer's trace, then the shafts' (MarchShader).
         var size = on ? new Vector2I(Math.Max((full.X + divisor - 1) / divisor, 1) * 2, Math.Max((full.Y + divisor - 1) / divisor, 1)) : Vector2I.Zero;
         if (size != _marchSize || shaftsOnly != _marchShaftsOnly || temporal != _temporal)
@@ -465,35 +461,30 @@ internal sealed partial class VolumetricClouds : Node3D
             // The shafts march at a quarter of the view at most, whatever the target's size.
             float shaftScale = Mathf.Min(divisor / 4f, 1f);
             _material.SetShaderParameter("shaft_scale", shaftScale);
-            foreach (var march in _marches)
-            {
-                march.Resize(on, temporal, size);
-                march.Material.SetShaderParameter("hit_dither", hitDither);
-                march.Material.SetShaderParameter("step_dither", temporal ? 1f : 0f);
-                march.Material.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
-                march.Material.SetShaderParameter("shaft_scale", shaftScale);
-                march.Material.SetShaderParameter("jitter", Vector2.Zero);
-                march.Material.SetShaderParameter("dither_phase", new Vector2(-1f, -1f));
-            }
+            march.Resize(on, temporal, size);
+            march.Material.SetShaderParameter("hit_dither", hitDither);
+            march.Material.SetShaderParameter("step_dither", temporal ? 1f : 0f);
+            march.Material.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
+            march.Material.SetShaderParameter("shaft_scale", shaftScale);
+            march.Material.SetShaderParameter("jitter", Vector2.Zero);
+            march.Material.SetShaderParameter("dither_phase", new Vector2(-1f, -1f));
             // The trace's targets stand while the mode does. Every write of a texture global re-queues every material
             // reading it, so each frame picks between two fixed targets by the back global's w.
-            var first = _marches[0];
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAParam, temporal ? first.Resolved(0) : first.Target);
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBParam, temporal ? first.Resolved(1) : first.Target);
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.MarchParam, first.Target);
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAParam, temporal ? march.Resolved(0) : march.Target);
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBParam, temporal ? march.Resolved(1) : march.Target);
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.MarchParam, march.Target);
             string what = !on ? "full resolution" : temporal ? $"1/{resolution} resolution, temporal over a 1/{divisor} march, {size.X / 2}x{size.Y}" : shaftsOnly ? $"full resolution, shafts at 1/{divisor}, {size.X / 2}x{size.Y}" : $"1/{divisor} resolution, {size.X / 2}x{size.Y}";
-            Log.Info("world", $"volumetric clouds: march at {what}{(stereo && on ? " for each eye" : string.Empty)}");
+            Log.Info("world", $"volumetric clouds: march at {what}{(stereo && on ? " for both eyes" : string.Empty)}");
         }
         // One golden-ratio step of the dither per drawn frame, whatever the frame rate.
         float frameOffset = (float)(_ditherFrame++ * 0.6180339887 % 1.0);
         _material.SetShaderParameter("frame_offset", frameOffset);
-        foreach (var march in _marches)
-            march.Material.SetShaderParameter("frame_offset", frameOffset);
+        march.Material.SetShaderParameter("frame_offset", frameOffset);
         _material.SetShaderParameter(PointLightsParam, CloudGlowSetting.Drawn ? WorldLights.RankedHead : 0);
         // Published with the march off too: the flare's rings read the slab's reach from it in a headset.
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
             new Vector4(SlabFloat("amb_gain"), SlabFloat("haze_near_m"), SlabFloat("far_m"), SlabFloat("cloud_fog")));
-        int due = temporal ? StepTemporal(new Vector2I(size.X, size.Y * 2)) : 0;
+        int due = temporal ? StepTemporal(march, new Vector2I(size.X, size.Y * 2)) : 0;
         if (!on || stereo)
         {
             // The sprites' composite reads one camera's trace, so a headset's sprites take the veil alone.
@@ -502,7 +493,7 @@ internal sealed partial class VolumetricClouds : Node3D
         }
         var view = camera!.GetCameraTransform();
         var inverse = camera.GetCameraProjection().Inverse();
-        _marches[0].Aim(view, camera.GetCameraProjection());
+        march.Aim(view, camera.GetCameraProjection());
         _material.SetShaderParameter(MarchEyeParam, view.Origin);
         _material.SetShaderParameter(MarchBackParam, view.Basis.Z);
         var lens = new Vector2(Mathf.Abs(inverse.X.X), Mathf.Abs(inverse.Y.Y));
@@ -547,7 +538,7 @@ internal sealed partial class VolumetricClouds : Node3D
 
     // One full-screen quad, the cloud shadows' pattern as the layer's coverage. Where the reduced
     // march runs for this view, the quad reads its target and marches only the pixels it cannot serve.
-    // A headset's text reads a target per eye.
+    // A headset's text reads one target for both eyes.
     private static string SlabShader(bool stereo = false) => """
         shader_type spatial;
         render_mode blend_premul_alpha, unshaded, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled, depth_test_disabled;
@@ -568,10 +559,11 @@ internal sealed partial class VolumetricClouds : Node3D
         uniform bool march_temporal = false;
         uniform sampler2D resolved_texture : filter_linear, repeat_disable;
         #ifdef CSKY_PC_STEREO
-        // The right eye's targets, the left eye's being the ones above, and the camera and inverse
-        // projection each eye was traced from (ViewMarch.Aim).
-        uniform sampler2D march_texture_r : filter_linear, repeat_disable;
-        uniform sampler2D resolved_texture_r : filter_linear, repeat_disable;
+        // No cloud shows nearer than this: the cockpit round the eye, metres.
+        const float COCKPIT_M = 3.0;
+        // The view between the eyes the march traced (StereoEyes.Span), and the camera and inverse
+        // projection of each eye it serves.
+        uniform mat4 march_view_projection;
         uniform mat4 eye_camera_l;
         uniform mat4 eye_camera_r;
         uniform mat4 eye_inv_projection_l;
@@ -654,13 +646,8 @@ internal sealed partial class VolumetricClouds : Node3D
         }
         #endif
 
-        // The layer's trace for view `view` at `uv`, column `x` of the march target's left half.
-        vec3 pc_marched(int view, vec2 uv, float x) {
-        #ifdef CSKY_PC_STEREO
-            if (view == 1) {
-                return (march_temporal ? texture(resolved_texture_r, uv) : texture(march_texture_r, vec2(x, uv.y))).xyz;
-            }
-        #endif
+        // The layer's trace at `uv`, column `x` of the march target's left half.
+        vec3 pc_marched(vec2 uv, float x) {
             return (march_temporal ? texture(resolved_texture, uv) : texture(march_texture, vec2(x, uv.y))).xyz;
         }
 
@@ -705,12 +692,7 @@ internal sealed partial class VolumetricClouds : Node3D
         }
 
         // The shafts' light at this pixel's depth from the target's right half (csky_pc_reduced_shafts).
-        float pc_reduced_shafts(int view, vec2 uv, float x, vec2 span, float scene) {
-        #ifdef CSKY_PC_STEREO
-            if (view == 1) {
-                return csky_pc_reduced_shafts(march_texture_r, uv, x, span, scene, shaft_far_m, shaft_gain, shaft_scale);
-            }
-        #endif
+        float pc_reduced_shafts(vec2 uv, float x, vec2 span, float scene) {
             return csky_pc_reduced_shafts(march_texture, uv, x, span, scene, shaft_far_m, shaft_gain, shaft_scale);
         }
 
@@ -724,33 +706,47 @@ internal sealed partial class VolumetricClouds : Node3D
             vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET);
             float scene = csky_pc_slab_scene(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, EYE_OFFSET);
             vec2 span = csky_pc_slab_span(eye, dir, layer_bottom, layer_top);
+        #ifdef CSKY_PC_STEREO
+            // A headset's cockpit stands in the world the slab covers, where the flat one draws in a pass over it.
+            // Without this, every cockpit pixel in the layer marches the air before it at full resolution.
+            // ⚠ Keep the empty span: a discarded pixel still runs the rest of the shader, march included.
+            if (scene < COCKPIT_M) {
+                span = vec2(-1.0);
+                discard;
+            }
+        #endif
             vec4 trace;
             // The reduced march ignored the scene, so it serves every pixel whose scene stands outside
             // the marched span. Terrain or an aircraft inside the layer marches here at full resolution.
             bool inside = span.y >= 0.0 && scene > span.x && scene < min(span.y, span.x + far_m);
         #ifdef CSKY_PC_STEREO
             bool reduced = pc_reduced(VIEW_INDEX, eye, dir, SCREEN_UV);
+            // Both eyes read the one trace along their own ray. Their few centimetres apart move a cloud past
+            // 100 m by less than a pixel, and one trace gives both the same dither.
+            vec4 at = march_view_projection * vec4(dir, 0.0);
+            vec2 uv = vec2(0.5, -0.5) * at.xy / at.w + 0.5;
         #else
             bool reduced = pc_reduced(eye, INV_VIEW_MATRIX, INV_PROJECTION_MATRIX);
+            vec2 uv = SCREEN_UV;
         #endif
             // The target's left half holds the layer's trace and its right half the shafts'
             // quarters. The clamp keeps the filter off the seam between them.
             float edge = 1.0 / float(max(textureSize(march_texture, 0).x, 1));
-            float x = clamp(SCREEN_UV.x, edge, 1.0 - edge) * 0.5;
+            float x = clamp(uv.x, edge, 1.0 - edge) * 0.5;
             // The march's start offset moves by the golden ratio every frame. TAA then averages the
             // pattern out, where a fixed one leaves a hatch wherever the steps are coarse.
             float shaft_dither = fract(csky_pc_dither(FRAGCOORD.xy) + frame_offset);
             float dither = shaft_dither * dither_k;
             if (reduced && !march_shafts_only && !inside) {
-                trace = vec4(pc_marched(VIEW_INDEX, SCREEN_UV, x), 0.0);
+                trace = vec4(pc_marched(uv, x), 0.0);
                 // In front of the layer the scene hides it, so the edge stays at this pixel's own depth.
                 if (span.y < 0.0 || scene <= span.x) {
                     trace.xyz = vec3(0.0, 0.0, 1.0);
                 }
-                trace.w = pc_reduced_shafts(VIEW_INDEX, SCREEN_UV, x, span, scene);
+                trace.w = pc_reduced_shafts(uv, x, span, scene);
             } else if (reduced && march_shafts_only) {
                 // The shafts are soft haze, so the target serves them; the cloud edges stay per pixel.
-                trace = vec4(pc_layer(eye, dir, span, scene, dither), pc_reduced_shafts(VIEW_INDEX, SCREEN_UV, x, span, scene));
+                trace = vec4(pc_layer(eye, dir, span, scene, dither), pc_reduced_shafts(uv, x, span, scene));
             } else {
                 trace = pc_trace(eye, dir, span, scene, dither, shaft_dither);
             }
@@ -1633,29 +1629,36 @@ internal sealed partial class VolumetricClouds : Node3D
         root.AddChild(quad);
 
         bool stereo = GetViewport().UseXR;
-        _marches = new ViewMarch[stereo ? 2 : 1];
-        for (int view = 0; view < _marches.Length; view++)
+        var march = _march = new ViewMarch(root, MaterialOf(MarchShader(), bottom, top));
+        _material.SetShaderParameter("march_texture", march.Target);
+        // A look that sets none of the resolve's own options leaves it at the shader's defaults.
+        foreach (string name in ResolveOptions)
         {
-            string side = view == 0 ? string.Empty : "_r";
-            var march = _marches[view] = new ViewMarch(root, side, MaterialOf(MarchShader(), bottom, top));
-            _material.SetShaderParameter("march_texture" + side, march.Target);
-            // A look that sets none of the resolve's own options leaves it at the shader's defaults.
-            foreach (string name in ResolveOptions)
-            {
-                if (!_lookValues.TryGetValue(name, out float value))
-                    continue;
-                foreach (var resolve in march.Resolve)
-                    resolve.SetShaderParameter(name, value);
-            }
+            if (!_lookValues.TryGetValue(name, out float value))
+                continue;
+            foreach (var resolve in march.Resolve)
+                resolve.SetShaderParameter(name, value);
         }
         if (stereo)
         {
             // The render thread takes its own references, so a rebuild cannot swap them under a frame.
-            var (left, right, quadRid) = (_marches[0], _marches[1], _material.GetRid());
-            _aimEyes = (leftEye, rightEye) =>
+            // ⚠ It writes through the RenderingServer alone, as ViewMarch.Aim does.
+            var quadRid = _material.GetRid();
+            _aimEyes = (left, right) =>
             {
-                left.Aim(leftEye.Camera, leftEye.Lens, quadRid, EyeCameraLeftParam, EyeInvProjectionLeftParam);
-                right.Aim(rightEye.Camera, rightEye.Lens, quadRid, EyeCameraRightParam, EyeInvProjectionRightParam);
+                var (view, scale) = StereoEyes.Span(left, right);
+                march.Aim(view.Camera, view.Lens);
+                RenderingServer.MaterialSetParam(quadRid, MarchViewProjectionParam, view.Lens * new Projection(view.Camera.AffineInverse()));
+                RenderingServer.MaterialSetParam(quadRid, EyeCameraLeftParam, new Projection(left.Camera));
+                RenderingServer.MaterialSetParam(quadRid, EyeCameraRightParam, new Projection(right.Camera));
+                RenderingServer.MaterialSetParam(quadRid, EyeInvProjectionLeftParam, left.Lens.Inverse());
+                RenderingServer.MaterialSetParam(quadRid, EyeInvProjectionRightParam, right.Lens.Inverse());
+                // The eyes' lenses are fixed, so a small change is rounding, and each resize drops the history.
+                if (Mathf.Abs(scale.X - _spanX) > 0.01f || Mathf.Abs(scale.Y - _spanY) > 0.01f)
+                {
+                    Volatile.Write(ref _spanX, scale.X);
+                    Volatile.Write(ref _spanY, scale.Y);
+                }
             };
             StereoEyes.Located += _aimEyes;
         }
@@ -1680,20 +1683,16 @@ internal sealed partial class VolumetricClouds : Node3D
 
     // One temporal frame. The march traces this frame's pixel of each 2x2 block. The
     // resolve target due draws once over the other's history, and the quad reads it. Returns that target's index.
-    private int StepTemporal(Vector2I grid)
+    private int StepTemporal(ViewMarch march, Vector2I grid)
     {
         var phase = Phases[_temporalFrame & 3];
         int due = _temporalFrame & 1;
         _temporalFrame++;
-        for (int view = 0; view < _marches.Length; view++)
-        {
-            var march = _marches[view];
-            march.Material.SetShaderParameter("jitter", new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
-            march.Material.SetShaderParameter("dither_phase", new Vector2(phase.X, phase.Y));
-            march.Resolve[due].SetShaderParameter("phase", phase);
-            march.Resolve[due].SetShaderParameter("history_ok", _historyOk);
-            _material!.SetShaderParameter(view == 0 ? "resolved_texture" : "resolved_texture_r", march.DrawResolve(due));
-        }
+        march.Material.SetShaderParameter("jitter", new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
+        march.Material.SetShaderParameter("dither_phase", new Vector2(phase.X, phase.Y));
+        march.Resolve[due].SetShaderParameter("phase", phase);
+        march.Resolve[due].SetShaderParameter("history_ok", _historyOk);
+        _material!.SetShaderParameter("resolved_texture", march.DrawResolve(due));
         _historyOk = true;
         return due;
     }
@@ -1822,7 +1821,7 @@ internal sealed partial class VolumetricClouds : Node3D
         }
         _material = null;
         _aimEyes = null;
-        _marches = Array.Empty<ViewMarch>();
+        _march = null;
         _marchSize = Vector2I.Zero;
         _marchShaftsOnly = false;
         _temporal = false;
@@ -1907,11 +1906,8 @@ internal sealed partial class VolumetricClouds : Node3D
         _appliedShaft = shaft;
         _material.SetShaderParameter("taper", taper);
         _material.SetShaderParameter("shaft_gain", shaft);
-        foreach (var march in _marches)
-        {
-            march.Material.SetShaderParameter("taper", taper);
-            march.Material.SetShaderParameter("shaft_gain", shaft);
-        }
+        _march?.Material.SetShaderParameter("taper", taper);
+        _march?.Material.SetShaderParameter("shaft_gain", shaft);
     }
 
     /// <summary>One traced view's reduced march: its target, and the temporal resolve's two targets over
@@ -1929,13 +1925,12 @@ internal sealed partial class VolumetricClouds : Node3D
         private Projection _prevViewProjection;
         private Vector3 _prevEye;
 
-        /// <summary>Builds the targets under <paramref name="root"/>, their names ending in
-        /// <paramref name="side"/>, for the march <paramref name="material"/> draws.</summary>
-        public ViewMarch(Node3D root, string side, ShaderMaterial material)
+        /// <summary>Builds the targets under <paramref name="root"/> for the march <paramref name="material"/> draws.</summary>
+        public ViewMarch(Node3D root, ShaderMaterial material)
         {
             Material = material;
             _marchRid = material.GetRid();
-            _view = AddTarget(root, "march" + side, material);
+            _view = AddTarget(root, "march", material);
             _marchTime = Measured(_view);
             // Siblings draw in tree order, so the resolve targets follow the march they read.
             for (int i = 0; i < 2; i++)
@@ -1943,7 +1938,7 @@ internal sealed partial class VolumetricClouds : Node3D
                 Resolve[i] = new ShaderMaterial { Shader = new Shader { Code = ResolveShader() } };
                 Resolve[i].SetShaderParameter("fresh", _view.GetTexture());
                 _resolveRids[i] = Resolve[i].GetRid();
-                _resolveViews[i] = AddTarget(root, $"resolve{i}{side}", Resolve[i]);
+                _resolveViews[i] = AddTarget(root, $"resolve{i}", Resolve[i]);
             }
             for (int i = 0; i < 2; i++)
                 Resolve[i].SetShaderParameter("history", _resolveViews[1 - i].GetTexture());
@@ -1989,11 +1984,10 @@ internal sealed partial class VolumetricClouds : Node3D
         }
 
         /// <summary>Traces the next draw from <paramref name="camera"/> through <paramref name="lens"/>, the
-        /// history reprojected from the camera before it. A headset's eye also tells the quad
-        /// <paramref name="quad"/> which camera that was.</summary>
-        // ⚠ A headset's eyes call this on the render thread while the main one sets the materials' other
+        /// history reprojected from the camera before it.</summary>
+        // ⚠ A headset calls this on the render thread while the main one sets the materials' other
         // parameters. Write through the RenderingServer alone, never ShaderMaterial, whose cache is not guarded.
-        public void Aim(in Transform3D camera, in Projection lens, Rid quad = default, StringName? quadCamera = null, StringName? quadInvProjection = null)
+        public void Aim(in Transform3D camera, in Projection lens)
         {
             var view = new Projection(camera);
             var inverse = lens.Inverse();
@@ -2008,11 +2002,6 @@ internal sealed partial class VolumetricClouds : Node3D
             }
             _prevViewProjection = lens * new Projection(camera.AffineInverse());
             _prevEye = camera.Origin;
-            if (quadCamera is not null && quadInvProjection is not null)
-            {
-                RenderingServer.MaterialSetParam(quad, quadCamera, view);
-                RenderingServer.MaterialSetParam(quad, quadInvProjection, inverse);
-            }
         }
 
         private static SubViewport AddTarget(Node3D root, string name, ShaderMaterial material)

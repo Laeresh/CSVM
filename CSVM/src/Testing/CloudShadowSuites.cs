@@ -398,8 +398,8 @@ internal static class CloudShadowSuites
 
     [Suite("cloud-march-eyes",
         "the volumetric clouds' reduced march under the --xr-sim stand-in: a flat view traces one target sized from the view "
-        + "and takes no eyes, a headset's traces one for each eye sized from the runtime's eye, at full, half and quarter as "
-        + "the flat game does, and the clouds let go of the eyes when they leave")]
+        + "and takes no eyes, a headset's traces one that spans both of its lopsided eyes at the runtime's own detail, at full, "
+        + "half and quarter as the flat game does, and the clouds let go of the eyes when they leave")]
     internal static void CloudMarchEyes(TestContext ctx)
     {
         if (XRServer.PrimaryInterface != null)
@@ -436,12 +436,22 @@ internal static class CloudShadowSuites
                     var clouds = VolumetricClouds.Create(root, rig, null, null, Array.Empty<FogVolumeBox>(), hasDeck: false, null);
                     root.AddChild(clouds);
                     ctx.Check(Display.StereoEyes.Wanted == headset, $"{(headset ? "a headset's clouds take the drawn eyes" : "a flat view's clouds take no eyes")}");
+                    if (headset)
+                    {
+                        // Each eye sees further out than in, as a real headset's: 2.215 of slope each, 2.752 together.
+                        var left = Projection.CreateFrustum(-0.1376f, 0.0839f, -0.1376f, 0.0966f, 0.1f, 1000f);
+                        var right = Projection.CreateFrustum(-0.0839f, 0.1376f, -0.1376f, 0.0966f, 0.1f, 1000f);
+                        Display.StereoEyes.Publish(new(new Transform3D(Basis.Identity, new Vector3(-0.032f, 0f, 0f)), left),
+                            new(new Transform3D(Basis.Identity, new Vector3(0.032f, 0f, 0f)), right));
+                    }
+
                     // Full and half trace a quarter of their pixels a frame, so their targets are half the word's size.
                     foreach (var (word, divisor) in new[] { (VolumetricCloudsSetting.Full, 2), (VolumetricCloudsSetting.Half, 4), (VolumetricCloudsSetting.Quarter, 4) })
                     {
                         VolumetricCloudsSetting.TakeUnsaved(word);
                         clouds.FollowCamera();
-                        var of = headset ? spec.EyePx : viewPx;
+                        // 1600 px an eye times 2.752 / 2.215.
+                        var of = headset ? new Vector2I(1988, spec.EyePx.Y) : viewPx;
                         // The layer's trace and the shafts' stand side by side.
                         var want = new Vector2I(of.X / divisor * 2, of.Y / divisor);
                         var marches = new System.Collections.Generic.List<Vector2I>();
@@ -451,7 +461,7 @@ internal static class CloudShadowSuites
                                 marches.Add(march.Size);
                         }
 
-                        ctx.Check(marches.Count == (headset ? 2 : 1) && marches.TrueForAll(size => size == want),
+                        ctx.Check(marches.Count == 1 && marches[0] == want,
                             $"{(headset ? "headset" : "flat")} at {word}: {marches.Count} march target(s) of {string.Join(" and ", marches)}, wanted {want}");
                     }
 

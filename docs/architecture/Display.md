@@ -118,7 +118,8 @@ The two eyes a headset's frame is drawn with (`StereoEye`: the eye's camera in t
 projection), raised as `Located` before any viewport of that frame draws. `Launch/XrEyeFeed.cs` publishes
 them from the render thread, asked for as the renderer asks a moment later, so a target traced with them
 matches the eye's picture exactly. A handler runs on that thread and writes through `RenderingServer` alone.
-Read by `Session/World/VolumetricClouds.cs`, whose march traces each eye.
+`Span` is the one view midway between them that holds both, with its size over one eye's, for a trace of what
+stands far off. Read by `Session/World/VolumetricClouds.cs`, whose march traces that view.
 
 ## src/Display/XrFade.cs
 The comfort fade's clock, engine-free: clear, darkening, black, clearing. A cut the game makes snaps to

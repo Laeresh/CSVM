@@ -20,10 +20,6 @@ public partial class XrEyeFeed : XRInterfaceExtension
     /// <summary>The name the interface registers under with <see cref="XRServer"/>.</summary>
     public const string InterfaceName = "CSVM xr eye feed";
 
-    // The eyes' projections go to readers of directions and screen places alone, so the planes are nominal.
-    private const double NearM = 0.1;
-    private const double FarM = 10000.0;
-
     private static readonly StringName Left = SceneBuilder.XrEyeLeftGlobal;
     private static readonly StringName Right = SceneBuilder.XrEyeRightGlobal;
     private static readonly StringName Origin = SceneBuilder.XrOriginGlobal;
@@ -79,7 +75,7 @@ public partial class XrEyeFeed : XRInterfaceExtension
         var size = primary.GetRenderTargetSize();
         double aspect = size.X / size.Y;
         StereoEyes.Publish(
-            new StereoEye(primary.GetTransformForView(0, origin), primary.GetProjectionForView(0, aspect, NearM, FarM)),
-            new StereoEye(primary.GetTransformForView(1, origin), primary.GetProjectionForView(1, aspect, NearM, FarM)));
+            new StereoEye(primary.GetTransformForView(0, origin), primary.GetProjectionForView(0, aspect, StereoEyes.NearM, StereoEyes.FarM)),
+            new StereoEye(primary.GetTransformForView(1, origin), primary.GetProjectionForView(1, aspect, StereoEyes.NearM, StereoEyes.FarM)));
     }
 }
