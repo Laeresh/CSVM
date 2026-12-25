@@ -262,11 +262,14 @@ function Write-Failures {
         [Console]::Error.WriteLine('BLOCKED by the ' + $f.Check + ' check in ' + $f.Root)
         foreach ($line in $f.Output) { [Console]::Error.WriteLine('  ' + $line) }
     }
+    # A caller naming -Root (Land.ps1, the pre-push hook, CI) has no commit to advise on, and no skip.
+    if (-not $Command) { return }
     [Console]::Error.WriteLine('')
     [Console]::Error.WriteLine('These checks run against the tree this commit writes to, named above:')
     [Console]::Error.WriteLine('the one the command names, else the one it changes to, else the one the')
     [Console]::Error.WriteLine('hook stands in. The file named above is in that tree, so it is yours to fix.')
-    [Console]::Error.WriteLine('To land something first, set CSVM_SKIP_CONTENT_CHECKS=1 for that command.')
+    [Console]::Error.WriteLine('CSVM_SKIP_CONTENT_CHECKS=1 git commit ... (Bash) commits past them. Land.ps1 runs them')
+    [Console]::Error.WriteLine('again and takes no skip, so that only defers the fix.')
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -580,6 +583,17 @@ function Invoke-SelfTest {
         $hatchCode = $LASTEXITCODE
         Remove-Item Env:\CSVM_SKIP_CONTENT_CHECKS
         Assert-Row 'row 9  the escape hatch passes' ($hatchCode -eq 0)
+        # Inline, the variable reaches git and not this process, so it is read off the command. $wt holds a fault.
+        foreach ($case in @(
+                @('the inline hatch passes', 'CSVM_SKIP_CONTENT_CHECKS=1 git -C {0} commit -m x', 0),
+                @('the inline hatch after && passes', 'git add a && CSVM_SKIP_CONTENT_CHECKS=1 git -C {0} commit -m x', 0),
+                @('another variable is no hatch', 'FOO=1 git -C {0} commit -m x', 2),
+                @('the hatch set to 0 is no hatch', 'CSVM_SKIP_CONTENT_CHECKS=0 git -C {0} commit -m x', 2),
+                @('the hatch in the message is no hatch', 'git -C {0} commit -m "CSVM_SKIP_CONTENT_CHECKS=1 git commit"', 2),
+                @('a hatch on one of two commits is no hatch', 'CSVM_SKIP_CONTENT_CHECKS=1 git -C {0} commit -m x; git -C {0} commit -m y', 2))) {
+            & (Join-Path $scriptRoot 'CheckCommitContent.ps1') -Command ($case[1] -f $wt) | Out-Null
+            Assert-Row ('row 9  ' + $case[0]) ($LASTEXITCODE -eq $case[2])
+        }
 
         # A command that is not a commit must never pay for any of this.
         $skip = & (Join-Path $scriptRoot 'CheckCommitContent.ps1') -Command 'git status'
@@ -634,6 +648,11 @@ function Invoke-SelfTest {
         Assert-Trigger 'trigger  a commit inside a braced block' 'if ($ok) { git commit -m x }' $true
         Assert-Trigger 'trigger  a commit after a newline' ('git add -A' + [char]10 + 'git commit -m x') $true
         Assert-Trigger 'trigger  a commit after a CRLF' ('git add -A' + [char]13 + [char]10 + 'git commit -m x') $true
+        Assert-Trigger 'trigger  a commit behind a variable' 'FOO=1 git commit -m x' $true
+        Assert-Trigger 'trigger  a commit behind quoted and computed variables' (
+            'git add a && A="b c" D=$(date +%s) git -C Z:\wt commit -m x') $true
+        Assert-Trigger 'trigger  a commit behind env' 'env FOO=1 git commit -m x' $true
+        Assert-Trigger 'trigger  a variable before another git command is not a commit' 'FOO=1 git log commit' $false
         Assert-Trigger 'trigger  git log --grep=commit is not a commit' 'git log --grep=commit' $false
         Assert-Trigger 'trigger  a commit quoted inside another git command is not one' (
             'git log --grep="a git commit here"') $false
@@ -649,7 +668,7 @@ function Invoke-SelfTest {
         # Each harness states the hook's timeout; .claude/settings.json is the one the others follow.
         $repoRoot = Split-Path $scriptRoot -Parent
         $claude = @((Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.claude/settings.json') | ConvertFrom-Json).hooks.PreToolUse.hooks)
-        $contentSec = [int]@($claude | Where-Object { $_.command -like '*CheckCommitContent.ps1*' })[0].timeout
+        $contentSec = [int]@($claude | Where-Object { $_.command -like '*CheckCommitContent*' })[0].timeout
         $pi = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.pi/extensions/hooks.ts')), 'CheckCommitContent\.ps1[`"][\s\S]*?timeout:\s*(\d+)')
         Assert-Row ('timeout  .pi gives the content gate the Claude hook''s ' + $contentSec + ' s') ($contentSec -gt 0 -and $pi.Success -and [int64]$pi.Groups[1].Value -eq $contentSec * 1000)
         $codexSec = [int](Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.codex/hooks.json') | ConvertFrom-Json).hooks.PreToolUse[0].hooks[0].timeout
@@ -694,7 +713,10 @@ if (-not $Root) {
     # the way it is. No harness carries a trigger of its own, because three that did all carried
     # the same wrong one.
     if ($Command -notmatch $commitInvocation) { exit 0 }
-    if ($env:CSVM_SKIP_CONTENT_CHECKS) {
+    # Every commit in the command must carry the inline form, or one skip would cover its neighbours.
+    $unskipped = @([regex]::Matches($Command, $commitInvocation, 'IgnoreCase') |
+        Where-Object { $_.Value -cnotmatch '\bCSVM_SKIP_CONTENT_CHECKS=["'']?1["'']?[ \t]' })
+    if ($env:CSVM_SKIP_CONTENT_CHECKS -or $unskipped.Count -eq 0) {
         [Console]::Error.WriteLine('CSVM_SKIP_CONTENT_CHECKS is set: content checks skipped.')
         exit 0
     }

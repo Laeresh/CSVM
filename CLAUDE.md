@@ -37,7 +37,8 @@ changes `CSVM/`.
 - **The content gate's checks** are scripts you can run by hand while editing;
   `CheckCommitContent.ps1` lists them. Each failure says how to fix it. A comment over cap has
   outgrown its subject: move the decode into `docs/` and keep the prohibition on the member it
-  binds. `CSVM_SKIP_CONTENT_CHECKS=1` lands something first.
+  binds. `CSVM_SKIP_CONTENT_CHECKS=1 git commit ...` commits past them, but `Land.ps1` runs them
+  again with no skip, so fix the finding instead where you can.
 - **Codex and pi call the same gate scripts** (`.codex/hooks/pre-tool-use.ps1`,
   `.pi/extensions/hooks.ts`). Add a check to the repo scripts, never to a harness.
 - ⚠ **PowerShell 5.1 reads BOM-less files as ANSI**, which silently double-encodes every
