@@ -522,14 +522,17 @@ Appalachia's `mg_nest` is a model of ours, so no `TURRET` entry names its site (
 | turret truck, emplaced | `ai.zrd` `t_truck**` | `wep_29` | 1-1.8 s | 750 m |
 | turret truck, driven | `vehicle.zrd` `t_truck` `weapons` | `wep_29` | 0.3 s | 500 m |
 
-The driven turret truck is the one ground gun that fires as a machine gun, so the nest copies it. Weapon, refire, range
-and rounds are the `weapons` tuple's. The loop is `wep_29`'s own, `snd_turretgun`, because the 0.5 s sound lease then
-holds it through a spell. The 0.25 damage, the 450 m/s, the tracer and the muzzle flash are the weapon's. The truck's
-`ai.zrd` row gives the rest: elevation -10 to 60 degrees, free traverse, 5 degrees of scatter, 2 to 4 s of fire and 3 to 5 s
-of pause. At -10 degrees the barrel clears the model's sandbags, which stand 10.4 degrees below it. The slew is the one
-rate every turret has. The entry keeps the title `MSG_TUR_AAA`, and the `maagun**` row stays as shipped.
+Only the driven truck fires at a machine gun's rate, and its `wep_29` does 0.25 damage a round, too little to matter to
+an aeroplane. The nest therefore fires a plane's .30, as a zeppelin class's .30 turret does: the turret round `wep_130`
+(1.5 damage, 600 m/s) every 0.1 s, the refire the player's catalogue in `vehicle.zrd` gives `wep_30`. It does not follow
+the Zeppelin Guns option. The tracer, the muzzle flash and the loop `snd_30cal` are the weapon's. Title, rounds and the
+500 m are the light AA gun's row's, which it stands in for. The turret truck's `ai.zrd` row gives the rest: elevation
+-10 to 60 degrees, free traverse, 5 degrees of scatter, 2 to 4 s of fire and 3 to 5 s of pause. At -10 degrees the
+barrel clears the model's sandbags, which stand 10.4 degrees below it. The slew is the one rate every turret has. The
+`maagun**` row stays as shipped.
 
-If every round of a firing spell lands, the nest deals 0.83 a second, against 2.1 for `maagun**` and 7.1 for `aagun**`.
+An aeroplane held still 300 m away loses 0.70 health a second to the nest, 0.10 to `maagun**` and 3.2 to `aagun**`
+(`turret-nest-gun`). If every round of a firing spell lands, the nest deals 15 a second, against 2.1 and 7.1.
 
 ## Value census
 

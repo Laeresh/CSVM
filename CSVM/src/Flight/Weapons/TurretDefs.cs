@@ -127,14 +127,14 @@ public sealed class TurretDef
         return def;
     }
 
-    /// <summary>This entry standing at <paramref name="site"/> under <paramref name="title"/>, firing the gun of a vehicle's
-    /// <c>weapons</c> tuple with the looped <paramref name="voice"/>. Its arcs, spells and scatter stay its own.</summary>
-    public TurretDef WithVehicleGun(string site, string? title, AiWeaponSlot gun, string? voice)
+    /// <summary>This entry standing at <paramref name="site"/>, firing <paramref name="gun"/> on its own loop every
+    /// <paramref name="refire"/> seconds. Title, rounds and range are <paramref name="stand"/>'s; arcs, spells and scatter stay.</summary>
+    public TurretDef WithGun(string site, TurretDef stand, WeaponDef gun, float refire)
     {
         var def = (TurretDef)MemberwiseClone();
         def.NodePatterns = new[] { new[] { site } };
-        (def.Title, def.WeaponName, def.Ammo, def.CannonSound) = (title, gun.WeaponId, gun.Rounds, voice);
-        (def.FireRateMin, def.FireRateMax, def.DetectionRange) = (gun.RefireSeconds, gun.RefireSeconds, gun.MaxRangeM);
+        (def.Title, def.Ammo, def.DetectionRange) = (stand.Title, stand.Ammo, stand.DetectionRange);
+        (def.WeaponName, def.CannonSound, def.FireRateMin, def.FireRateMax) = (gun.Id, gun.LoopedSoundName, refire, refire);
         return def;
     }
 
@@ -181,19 +181,19 @@ public sealed class TurretDefs
     }
 
     /// <summary>Adds the gunner of our machine-gun nest, a remake-only entry (docs/formats/turrets.md "The machine-gun
-    /// nest"). It is the turret truck's row firing the gun the truck's vehicle def carries. That is the original's one
-    /// ground gun with a machine gun's refire. It is titled as the light AA gun it stands in for.</summary>
-    public void AddNest(VehicleDefs vehicles, WeaponDefs weapons)
+    /// nest"). It is the turret truck's row firing a zeppelin turret's .30 round at the <paramref name="refire"/> a plane's
+    /// .30 has. Its title and range are the light AA gun's, which it stands in for.</summary>
+    public void AddNest(WeaponDefs weapons, IReadOnlyDictionary<string, float> refire)
     {
         var truck = _all.Find(d => d.Title == "MSG_TUR_TRUCK");
-        var gun = vehicles.WeaponsOf("t_truck");
-        if (truck == null || gun.Count == 0)
+        var light = _all.Find(d => d.Title == "MSG_TUR_AAA");
+        if (truck == null || light == null || weapons.Get("wep_130") is not { } gun || !refire.TryGetValue("wep_30", out float seconds))
         {
-            Log.Warn("weapons", $"turret: no turret truck in the data, a machine-gun nest stands without a gunner");
+            Log.Warn("weapons", $"turret: no turret truck, AA gun or .30 in the data, a machine-gun nest stands without a gunner");
             return;
         }
 
-        _all.Add(truck.WithVehicleGun(GeneratedModels.NestSite, "MSG_TUR_AAA", gun[0], weapons.Get(gun[0].WeaponId)?.LoopedSoundName));
+        _all.Add(truck.WithGun(GeneratedModels.NestSite, light, gun, seconds));
     }
 
     /// <summary>Multiplies every entry's <c>DETECTION_RANGE</c> by <paramref name="sight"/>, a career night's shorter notice.

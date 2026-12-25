@@ -171,7 +171,7 @@ public sealed partial class GeneratedModels : Node
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
     private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
 
-    // The machine-gun nest's rig (sortie.py's NEST_RIG). No ai.zrd entry names its site: TurretDefs.AddNest gives it the turret truck's gun.
+    // The machine-gun nest's rig (sortie.py's NEST_RIG). No ai.zrd entry names its site: TurretDefs.AddNest gives it a plane's .30.
     private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), NestSite);
 
     // Stacked timber and fences catch without a fireball and smoulder long.

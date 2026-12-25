@@ -2456,7 +2456,7 @@ public partial class GameSession : Node3D
             turretDefs = TurretDefs.Load(state.Zrdr);
             if (_spec.World.GeneratedBiome != null)
             {
-                turretDefs.AddNest(VehicleDefs.Load(state.Zrdr), weaponDefs);
+                turretDefs.AddNest(weaponDefs, PlaneStats.Load(state.Zrdr, AircraftSpec.DefaultPlane).GunRefireSeconds);
             }
 
             // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
