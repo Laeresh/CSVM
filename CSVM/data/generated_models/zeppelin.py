@@ -5,8 +5,8 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
 
 - envelope0..n-1 and frame0..n-1: one canvas section and its rib frame per gas bag, bow first, cut evenly along
   the hull. n is the class's gas bags as the rules resolve them.
-- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_wreck and
-  the empty <name>_hub. 2m is the class's engines.
+- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_pod_wreck (the
+  torn nacelle), <name>_wreck (its struts), <name>_loose<k> (what flies off as it dies) and the empty <name>_hub. 2m is the class's engines.
 - turret0..t-1, one per gun turret in the class file's order, each with gun<i> (its barrels), turret<i>_wreck and
   the empties turret<i>_at (traverse pivot), gun<i>_at (trunnions) and firepoint<i>; the flak turrets are the same
   nodes under flak_ (flak_turret0, flak_gun0: a rocket rack). Mounts are placed by the class's turret places
@@ -1070,14 +1070,22 @@ def kit(args):
             (cols if piece == "col" else meshes)[node] = K.moved(m, np.eye(3), off)
             apart[node] = off
         marks.update(("%s__%s" % (pid, n), tuple(float(v) for v in p)) for n, p in points.items())
+    engines = {pid: pid.split("_")[1:] for pid in pids if pid.startswith("nacelle_")}
+    trim = Z.trimmed(meshes, [pid + "__wreck" for pid in engines])
     obj = Z.objects(B, list(meshes.items()), {}, cols, mats, col_mat, logo_mat)
     everything = list(bpy.context.scene.objects)
     live = [obj[n] for n in meshes if not n.endswith("__wreck")]
     B.bake(Z.PARTS + "_fit", [live, [obj[n] for n in meshes if n.endswith("__wreck")]], args.fit_size, args.out, everything, Z.look)
-    Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.soot(B, [(obj[pid + "__wreck"], apart[pid + "__wreck"], size, design) for pid, (design, size, _) in engines.items()], obj["swatches"], os.path.join(args.out, Z.PARTS + "_fit.jpg.bin"), everything, args.fit_size)
+    # An engine's wreck keeps its paint where the fire left it.
+    Z.bake_plate_mask(B, [obj[n] for n in meshes], {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.lay_trim(B, obj, meshes, trim)
     from mathutils import Matrix
     for node, off in apart.items():
         obj[node].data.transform(Matrix.Translation((-off[0], off[2], -off[1])))
+    for pid, (design, size, kind) in engines.items():
+        for i, (piece, faces) in enumerate(Z.loose_parts(V((0.0, 0.0, 0.0)), kind == "seated", size, design)):
+            Z.loosen(obj, "%s__loose%d" % (pid, i), obj["%s__%s" % (pid, piece)], faces)
     path = Z.export(obj, marks, args.out, Z.PARTS)
     print("ZEPPELIN %s: %d parts (%s), %d pieces; %s (%d bytes)" % (Z.PARTS, len(pids), ", ".join(pids), len(obj), path, os.path.getsize(path)))
 

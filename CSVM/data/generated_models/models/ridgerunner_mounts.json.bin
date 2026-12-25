@@ -27,8 +27,11 @@
   "names": {
    "shell": "leng1",
    "prop": "leng1_prop",
-   "wreck": "leng1_wreck",
-   "hub": "leng1_hub"
+   "wreck": "leng1_pod_wreck",
+   "hub": "leng1_hub",
+   "loose0": "leng1_loose0",
+   "loose1": "leng1_loose1",
+   "loose2": "leng1_loose2"
   },
   "clear": null
  },
@@ -60,8 +63,11 @@
   "names": {
    "shell": "leng2",
    "prop": "leng2_prop",
-   "wreck": "leng2_wreck",
-   "hub": "leng2_hub"
+   "wreck": "leng2_pod_wreck",
+   "hub": "leng2_hub",
+   "loose0": "leng2_loose0",
+   "loose1": "leng2_loose1",
+   "loose2": "leng2_loose2"
   },
   "clear": null
  },
@@ -93,8 +99,11 @@
   "names": {
    "shell": "leng3",
    "prop": "leng3_prop",
-   "wreck": "leng3_wreck",
-   "hub": "leng3_hub"
+   "wreck": "leng3_pod_wreck",
+   "hub": "leng3_hub",
+   "loose0": "leng3_loose0",
+   "loose1": "leng3_loose1",
+   "loose2": "leng3_loose2"
   },
   "clear": null
  },
@@ -126,8 +135,11 @@
   "names": {
    "shell": "reng1",
    "prop": "reng1_prop",
-   "wreck": "reng1_wreck",
-   "hub": "reng1_hub"
+   "wreck": "reng1_pod_wreck",
+   "hub": "reng1_hub",
+   "loose0": "reng1_loose0",
+   "loose1": "reng1_loose1",
+   "loose2": "reng1_loose2"
   },
   "clear": null
  },
@@ -159,8 +171,11 @@
   "names": {
    "shell": "reng2",
    "prop": "reng2_prop",
-   "wreck": "reng2_wreck",
-   "hub": "reng2_hub"
+   "wreck": "reng2_pod_wreck",
+   "hub": "reng2_hub",
+   "loose0": "reng2_loose0",
+   "loose1": "reng2_loose1",
+   "loose2": "reng2_loose2"
   },
   "clear": null
  },
@@ -192,8 +207,11 @@
   "names": {
    "shell": "reng3",
    "prop": "reng3_prop",
-   "wreck": "reng3_wreck",
-   "hub": "reng3_hub"
+   "wreck": "reng3_pod_wreck",
+   "hub": "reng3_hub",
+   "loose0": "reng3_loose0",
+   "loose1": "reng3_loose1",
+   "loose2": "reng3_loose2"
   },
   "clear": null
  },

@@ -2091,7 +2091,7 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-sounds",
         "--zeppelin=echo in C1's free flight at volume 0 plays the original's zeppelin sounds by their ids: each engine's propeller carries a running "
         + "snd_zepengine loop, and an engine shot dead fires zep_engine_boom's sounds at the engine twice (two air_mixed_exp_sg members and one "
-        + "snd_metalbend each) while its loop goes silent with its propeller; a turret's death fires two air_mixed_exp_sg members at the turret; a gas bag's death fires one "
+        + "snd_metalbend each) while its loop goes silent with its propeller, its propeller and torn plates fly off and its wreck drops its nose after the second; a turret's death fires two air_mixed_exp_sg members at the turret; a gas bag's death fires one "
         + "of snd_gasbagexp1-4 at the bag and starts a snd_fire1 loop there that stops once its burn ends; and the hull it kills sinks under a looping "
         + "snd_zepfall1 that stops when the hull meets the ground")]
     internal static void ZeppelinClassSounds(TestContext ctx)
@@ -2148,8 +2148,16 @@ internal static class ZeppelinSuites
             ctx.Check(discs.All(d => Mathf.Abs(d.Disc - (2f * d.Reach)) < 0.05f * d.Disc), $"each propeller's blur disc is as wide as its blades reach: {string.Join(", ", discs.Select(d => $"{d.Disc:0.0} m over blades {d.Reach:0.0} m from the hub"))}");
 
             var nacelle = (Node3D)host.FindChild("leng1", recursive: false, owned: false);
+            var wreck = (Node3D)nacelle.FindChild("leng1_pod_wreck", recursive: false, owned: false);
+            var loose = nacelle.GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("leng1_loose", System.StringComparison.Ordinal)).ToList();
+            var stood = wreck.Transform;
+            bool stowed = loose.Count >= 3 && loose.All(n => !n.Visible);
             session.WorldRuntime!.DamageAt(nacelle, 1e6f, player.PlayerIndex);
-            var boom = Heard(6.5f);
+            var boom = Heard(1.5f);
+            ctx.Check(stowed && loose.All(n => n.IsVisibleInTree() && !host.IsAncestorOf(n) && n.GlobalPosition.DistanceTo(nacelle.GlobalPosition) > 3f) && wreck.Transform.IsEqualApprox(stood),
+                $"leng1's propeller and torn plates, {loose.Count} pieces hidden until then ({stowed}), have flown off it and its wreck stands");
+            boom.AddRange(Heard(7f));
+            ctx.Check((wreck.Basis * Vector3.Forward).Y < (stood.Basis * Vector3.Forward).Y - 0.1f, $"after its second explosion the wreck hangs nose down ({(wreck.Basis * Vector3.Forward).Y:0.00})");
             var atEngine = boom.Where(s => s.Host != null && nacelle.IsAncestorOf(s.Host)).ToList();
             ctx.Check(atEngine.Count(s => Explosion(s.Name)) == 4 && atEngine.Count(s => s.Name.StartsWith("snd_metalbend", System.StringComparison.Ordinal)) == 2 && atEngine.Count == 6,
                 $"leng1 shot dead plays zep_engine_boom's two explosions and one metal bend twice at the engine: [{Shots(boom)}]");

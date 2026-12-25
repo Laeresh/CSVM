@@ -91,12 +91,15 @@ public static class ZeppelinRigger
     private const float BayWavePeriod = 8f;
     private const float BayMinAltitude = 100f;
 
+    // A dead engine blows up again after this long. Its wreck then drops its nose this far (rad, m), to the last metal bend. TUNE.
+    private const float SecondBlast = 5f, SagSeconds = 1.6f, SagRad = 0.16f, SagDrop = 0.4f;
+
     // The original's zeppelin sounds, by its sound ids (docs/formats/zeppelin-classes.md). An engine's death plays
     // zep_engine_boom's sounds twice, 5 s apart. A turret's plays a nose gun's two explosions, a gas bag's one of its
     // ignitions and its fire's loop.
     private const string EngineSound = "snd_zepengine", FireSound = "snd_fire1", Boom = "air_mixed_exp_sg";
     private static readonly string[] Ignitions = { "snd_gasbagexp1", "snd_gasbagexp2", "snd_gasbagexp3", "snd_gasbagexp4" };
-    private static readonly (float At, string[] OneOf)[] EngineDeath = new[] { 0f, 5f }
+    private static readonly (float At, string[] OneOf)[] EngineDeath = new[] { 0f, SecondBlast }
         .SelectMany(t => new[] { (t, new[] { Boom }), (t + 0.15f, new[] { Boom }), (t + 1f, MetalBends) }).ToArray();
     private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
     private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
@@ -106,6 +109,9 @@ public static class ZeppelinRigger
 
     private static readonly Regex EngineNode = new(@"^[lr]eng\d+$", RegexOptions.CultureInvariant);
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
+
+    // What flies off an engine as it dies, <engine>_loose<n>: its propellers and the plates torn from its cowling.
+    private static readonly Regex LoosePart = new(@"^[lr]eng\d+_loose\d+$", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
     private static readonly Regex HookPart = new(@"^crane_(trapeze|side|stern)(\d*)$", RegexOptions.CultureInvariant);
@@ -214,7 +220,7 @@ public static class ZeppelinRigger
     /// <summary>Whether the model reader builds a part shown, or switched off for a later swap. A burnt part, a
     /// frame and debris are off.</summary>
     public static bool Shown(string part) =>
-        !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal);
+        !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal) && !LoosePart.IsMatch(part);
 
     /// <summary>The collision hull a part takes: hull i is gas bag i's section, so a hit on the canvas reaches that
     /// gas bag's pool. The wires take the <c>col_wire</c> run. An engine is solid as it is drawn, so its struts are.</summary>
@@ -343,6 +349,23 @@ public static class ZeppelinRigger
         {
             float from = at > 0 ? joints[at - 1] : joints.Count > 0 ? joints[0] - length : f.Box.Position.Z + 0.7f;
             return (f.Section, from, at < joints.Count ? joints[at] : from + length);
+        }).ToList();
+    }
+
+    /// <summary>What flies off a dead engine: each piece, its middle and its way out from the nacelle's axis in the hull's frame.
+    /// A propeller is a piece far wider than it is deep, and its middle is its hub.</summary>
+    internal static List<(Node3D Piece, Vector3 At, Vector3 Off, bool Propeller)> Loose(Node3D nacelle, Node3D hull)
+    {
+        if (nacelle.FindChild(nacelle.Name + "_hub", recursive: false, owned: false) is not Node3D mark)
+            return new();
+        var hub = Within(mark, hull).Origin;
+        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(AnimRuntime.NameOf(n))).Select(piece =>
+        {
+            var box = Box(piece, hull);
+            var at = box.GetCenter();
+            if (box.Size.Z < 0.5f * MathF.Max(box.Size.X, box.Size.Y))
+                return (piece, new Vector3(hub.X, hub.Y, at.Z), new Vector3(0f, 0f, at.Z > hub.Z - TandemDepth ? 1f : -1f), true);
+            return (piece, at, new Vector3(at.X - hub.X, at.Y - hub.Y, 0f).Normalized(), false);
         }).ToList();
     }
 
@@ -517,14 +540,16 @@ public static class ZeppelinRigger
                 var nacelle = Part(hull, engine)!;
                 var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
 
-                // Shots and fires go to the middle of the nacelle's solid body. Its drawn box takes in the pylon, and the hub is its tip.
+                // Shots go to the middle of the nacelle's solid body, and its fires burn there, level with the plates the blast tears off. Its drawn box takes in the pylon, and the hub is its tip.
                 var mid = hub;
                 if (nacelle.FindChild("pm_collision_col_" + engine, recursive: true, owned: false)?.GetChildren().OfType<MeshInstance3D>().FirstOrDefault() is { Mesh: not null } solid)
                     mid = (Within(solid, nacelle) * solid.Mesh.GetAabb()).GetCenter();
                 if (nacelle.FindChild(Origin, recursive: false, owned: false) is Node3D seat)
-                    seat.Position = mid;
+                    seat.Position = Loose(nacelle, hull).Where(l => !l.Propeller).Select(l => (Within(nacelle, hull).AffineInverse() * l.At).Z).ToList() is { Count: > 0 } torn ? mid with { Z = torn.Average() } : mid;
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin, sounds: EngineDeath), nacelle, cls.EngineHp).CentreOn(mid);
+                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_pod_wreck", engine + "_wreck" }, origin: Origin, sounds: EngineDeath,
+                        again: SecondBlast, sag: nacelle.FindChild(engine + "_pod_wreck", recursive: false, owned: false) is Node3D wreck ? (wreck.Transform, Sagged(mid) * wreck.Transform, SagSeconds) : null),
+                    nacelle, cls.EngineHp).CentreOn(mid);
                 if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is not Node3D prop)
                     continue;
                 Spin(prop, hub);
@@ -537,6 +562,13 @@ public static class ZeppelinRigger
                 }
             }
         };
+    }
+
+    // A torn nacelle's sag, nose down about its middle, where its struts and the walkway to a turret beside it hold it.
+    private static Transform3D Sagged(Vector3 mid)
+    {
+        var turn = new Basis(Vector3.Right, -SagRad);
+        return new Transform3D(turn, mid - (turn * mid) + (Vector3.Down * SagDrop));
     }
 
     // Each gun of a battery is a cannon pool on the gun's node, where the record's cannon_health finds it. A dead gun

@@ -815,6 +815,7 @@ public sealed partial class ZeppelinRuntime : Node
                 }
             }
             zep.Wreck?.Step(dt, GroundUnder, WaterUnder);
+            zep.Debris.Step(dt, GroundUnder);
             StepPartVelocities(zep, dt);
             if (zep.Shielded)
             {
@@ -833,6 +834,30 @@ public sealed partial class ZeppelinRuntime : Node
             {
                 StepBroadside(zep, dt);   // F19: a dead zeppelin's cannons go quiet
             }
+        }
+    }
+
+    // A dead engine of a hull of our own throws off its propellers, still turning, and the plates the blast tears from its cowling.
+    private static void Burst(LiveZeppelin zep, DestructibleRegistry.Instance engine)
+    {
+        if (zep.Host.GetParent() is not { } world)
+            return;
+        var hull = zep.Host.GlobalBasis.Orthonormalized();
+        var flown = hull * Vector3.Forward * zep.Motion.Speed;
+        int n = 0;
+        foreach (var (piece, at, off, propeller) in ZeppelinRigger.Loose(engine.DamageNode, zep.Host))
+        {
+            var pivot = new Node3D { Name = piece.Name + "_off" };
+            var rest = new Transform3D(Basis.Identity, at).AffineInverse() * zep.Host.GlobalTransform.AffineInverse() * piece.GlobalTransform;
+            piece.GetParent().RemoveChild(piece);
+            pivot.AddChild(piece);
+            piece.Transform = rest;
+            AnimRuntime.SetSubtreeActive(piece, true);
+            float outboard = MathF.Sign(at.X);
+            var thrown = propeller ? new Vector3(outboard * 5f, 5f, off.Z * 7f) : (off * 10f) + new Vector3(0f, 4f, 0f);
+            var axis = propeller ? new Vector3(0.12f, 0.2f, 1f) : new Vector3(-off.Y, off.X, 0.6f);
+            zep.Debris.Throw(pivot, world, zep.Host.GlobalTransform * new Transform3D(Basis.Identity, at), flown + (hull * thrown), hull * axis, propeller ? 16f : 3f + n);
+            n++;
         }
     }
 
@@ -1299,6 +1324,8 @@ public sealed partial class ZeppelinRuntime : Node
         {
             zep.Motion.AliveEngines = engines;
             Log.Info("flight", $"zep: '{zep.Def.Node}' engines {engines}/{zep.Motion.TotalEngines}, max speed now {zep.Motion.EffectiveMaxSpeed:0.#} m/s");
+            foreach (var dead in zep.EngineZones.Values.Where(e => e is { Status: DestructibleRegistry.State.Destroyed } && zep.Burst.Add(e)))
+                Burst(zep, dead!);
             foreach (var turret in _runtime?.Destructibles.All.Where(p => p.Anchor.HasMeta(EngineMeta) && ZoneIsAlive(p) && OnHull(zep, p)) ?? Enumerable.Empty<DestructibleRegistry.Instance>())
             {
                 if (zep.EngineZones.GetValueOrDefault(turret.Anchor.GetMeta(EngineMeta).AsString()) is { Status: DestructibleRegistry.State.Destroyed } nacelle)
@@ -1396,7 +1423,7 @@ public sealed partial class ZeppelinRuntime : Node
     private void Ignite(LiveZeppelin zep)
     {
         var bags = zep.GasbagInstances.Where(b => GodotObject.IsInstanceValid(b.DamageNode)).ToList();
-        zep.Wreck = new ZeppelinWreck(zep.Host, zep.Motion, _runtime, bags.Where(b => !ZoneIsAlive(b)).ToDictionary(b => b.DamageNode, b => zep.Hot.GetValueOrDefault(b).Seconds), zep.LastBag?.DamageNode);
+        zep.Wreck = new ZeppelinWreck(zep.Host, zep.Motion, _runtime, bags.Where(b => !ZoneIsAlive(b)).ToDictionary(b => b.DamageNode, b => zep.Hot.GetValueOrDefault(b).Seconds), zep.LastBag?.DamageNode, zep.Debris);
         if (zep.LastBag is not { } last)
             return;
         var toHull = zep.Host.GlobalTransform.AffineInverse();
@@ -1461,6 +1488,12 @@ public sealed partial class ZeppelinRuntime : Node
 
         // Parts a dead gas bag or engine takes with it, each with the seconds it has left.
         public List<(float Left, DestructibleRegistry.Instance Part, int Shooter)> Doomed { get; } = new();
+
+        /// <summary>The engines whose loose parts have flown off.</summary>
+        public HashSet<DestructibleRegistry.Instance> Burst { get; } = new();
+
+        /// <summary>What has broken off the hull and still falls.</summary>
+        public ZeppelinDebris Debris { get; } = new();
 
         public ZeppelinDamage? Damage { get; set; }
 

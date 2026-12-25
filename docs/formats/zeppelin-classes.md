@@ -148,11 +148,12 @@ fork down to the cone it cannot fire into. A dead one leaves the whole ball burn
 (`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
 part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
 `gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
-stands in (`socket_base`; bracket is the default), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
+stands in (`socket_base`; bracket is the default), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body, propeller, wreck
+and loose pieces. A class
 model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
 mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
 `GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
-`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_wreck`, `leng<n>_hub`), so a nacelle's body joins its struts and a
+`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_pod_wreck`, `leng<n>_loose<i>`, `leng<n>_hub`), so a nacelle's body joins its struts and a
 dead part shows its kit wreck. The class default is the kind's design, and a mount line's `part` names another.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
@@ -268,8 +269,15 @@ most hulls, to 15.5 m by 7.4 m on the Pandora.
 
 **An engine's death.** A dead engine takes the turret in its nacelle's deck, top or ball, with it half a second
 later, as a dead gas bag takes its section. A turret on an outrigger platform beside the nacelle stays. The wreck
-`<engine>_wreck` is the nacelle scorched: its metal a dark burnt steel that keeps the plates' grain, three faces in ten
-char, its glass and openings as they were (`scorched` in the kit).
+`<engine>_pod_wreck` is the nacelle with its cowling torn open where `TEARS` in the kit puts the blast: ribs, stringers and
+the engine show, the edges stand out in tongues and the windows are broken. Soot baked into the atlas and its paint mask
+blackens it round the fire and thins with the distance (`soot`), so the far end keeps the owner's paint. Its struts,
+`<engine>_wreck`, are scorched face by face (`scorched`) and stay on the hull. The fire burns at the opening.
+
+The pieces `<engine>_loose<n>`, hidden until then, fly off as it dies: each propeller, still turning, and each torn
+plate, cut from the live nacelle on the same texels (`loose_parts`). They fall under gravity and come to rest on the
+ground (`ZeppelinDebris`). The second explosion of its sounds shows as well, 5 s after the first, and the torn
+nacelle then drops its nose 9° about its middle.
 
 **What is solid.** An engine, a gondola, a gun pod, a mast and each outrigger's and the tail's gangway are solid as they are drawn, struts up to
 the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its

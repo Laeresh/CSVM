@@ -50,8 +50,8 @@ internal sealed class ZeppelinWreck
     // How far either side of its keel a grounded wreck's heel is probed.
     private const float HeelReach = 22f;
 
-    // One loose piece is shed this often. It falls no faster than PieceFall and is aloft PieceSeconds at most.
-    private const float ShedSeconds = 1f, PieceFall = 30f, PieceSeconds = 40f;
+    // One loose piece is shed this often.
+    private const float ShedSeconds = 1f;
 
     // The places along the keel that blow up and burn as the hull strikes, and the seconds between two of them.
     private const int Strikes = 5;
@@ -60,12 +60,12 @@ internal sealed class ZeppelinWreck
     private readonly Node3D _host;
     private readonly ZeppelinMotion _motion;
     private readonly AnimRuntime? _runtime;
+    private readonly ZeppelinDebris _debris;
     private readonly List<(Node3D Section, float From, float To)> _sections;
     private readonly float _bow, _stern, _keel, _belly, _beam, _tip;
     private readonly float? _joint;
     private readonly List<(Node3D Part, Transform3D Still)> _aft = new();
     private readonly List<(float At, string Effect, float Along, bool Rides)> _due = new();
-    private readonly List<(Node3D Piece, Vector3 Velocity, Vector3 Axis, float Life)> _pieces = new();
     private readonly Queue<Node3D> _loose;
     private readonly List<MeshInstance3D> _charred;
     private object? _fallSound;
@@ -74,10 +74,11 @@ internal sealed class ZeppelinWreck
     private int _shed;
 
     /// <summary>Starts the fall of <paramref name="host"/>, which <paramref name="motion"/> flew. <paramref name="dead"/> holds
-    /// the sections shot dead and the seconds since. <paramref name="last"/> is the one whose death killed it.</summary>
-    public ZeppelinWreck(Node3D host, ZeppelinMotion motion, AnimRuntime? runtime, IReadOnlyDictionary<Node3D, float> dead, Node3D? last)
+    /// the sections shot dead and the seconds since. <paramref name="last"/> is the one whose death
+    /// killed it, and <paramref name="debris"/> takes what falls off.</summary>
+    public ZeppelinWreck(Node3D host, ZeppelinMotion motion, AnimRuntime? runtime, IReadOnlyDictionary<Node3D, float> dead, Node3D? last, ZeppelinDebris debris)
     {
-        (_host, _motion, _runtime) = (host, motion, runtime);
+        (_host, _motion, _runtime, _debris) = (host, motion, runtime, debris);
         _sections = ZeppelinRigger.Sections(host);
         var solid = Parts().Where(p => p.Visible && !Straddles(p) && !p.Name.ToString().StartsWith("fins", StringComparison.Ordinal))
             .Concat(host.GetChildren().OfType<Node3D>().Where(p => p.Name == ZeppelinRigger.FixedPart)).Select(p => ZeppelinRigger.Box(p, host)).ToList();
@@ -145,7 +146,7 @@ internal sealed class ZeppelinWreck
 
         _seconds += dt;
         Burst();
-        StepPieces(dt, ground);
+        Shed(dt);
         if (Rested)
             return;
         if (!_broken && _joint is { } joint && (_seconds >= BreakSeconds || _down > 0f))
@@ -362,51 +363,22 @@ internal sealed class ZeppelinWreck
         _runtime?.ExternalEffect?.Invoke(effect, at, rides ? site : null, rides);
     }
 
-    // The hull sheds its model's loose pieces one after another. Each tumbles down, burning, and lies where it meets the ground.
-    private void StepPieces(float dt, Func<Vector3, float>? ground)
+    // The model's loose pieces fall off one by one.
+    private void Shed(float dt)
     {
         _sinceShed += dt;
-        if (_loose.Count > 0 && _sinceShed >= ShedSeconds && !Rested && _host.GetParent() is { } world)
-        {
-            _sinceShed = 0f;
-            var piece = _loose.Dequeue();
-            int n = _shed++;
-            float side = n % 2 == 0 ? 1f : -1f;
+        if (_loose.Count == 0 || _sinceShed < ShedSeconds || Rested || _host.GetParent() is not { } world)
+            return;
+        _sinceShed = 0f;
+        var piece = _loose.Dequeue();
+        int n = _shed++;
+        float side = n % 2 == 0 ? 1f : -1f;
 
-            // Spread along the hull and to either flank by the piece's turn, so a rerun sheds alike.
-            var from = _host.GlobalTransform * new Vector3(side * _beam * 0.8f, 10f, Mathf.Lerp(_bow, _stern, (n * 0.37f) % 1f));
-            _host.RemoveChild(piece);
-            world.AddChild(piece);
-            piece.GlobalTransform = new Transform3D(_host.GlobalBasis, from);
-            AnimRuntime.SetSubtreeActive(piece, true);
-            _runtime?.ExternalEffect?.Invoke(GeneratedEffects.SmallFire, from, piece, true);
-            var thrown = (_host.GlobalBasis.X.Normalized() * side * 8f) + (Vector3.Up * 4f);
-            _pieces.Add((piece, thrown, new Vector3(0.7f, 0.3f, 0.5f * ((n % 3) - 1)).Normalized(), 0f));
-        }
-
-        for (int i = _pieces.Count - 1; i >= 0; i--)
-        {
-            var (piece, velocity, axis, life) = _pieces[i];
-            velocity.Y = MathF.Max(velocity.Y - (9.8f * dt), -PieceFall);
-            var at = piece.GlobalPosition + (velocity * dt);
-            float? floor = ground?.Invoke(at);
-            bool lies = floor is { } y && at.Y <= y + 1f;
-            piece.GlobalTransform = new Transform3D(piece.GlobalBasis.Rotated(axis, lies ? 0f : 0.8f * dt), lies ? at with { Y = floor!.Value + 1f } : at);
-            RenderPoses.Record(piece);
-            if (lies)
-            {
-                _pieces.RemoveAt(i);
-            }
-            else if (life > PieceSeconds)
-            {
-                // No ground met (a build with no ground probe): the piece is taken away.
-                _pieces.RemoveAt(i);
-                piece.QueueFree();
-            }
-            else
-            {
-                _pieces[i] = (piece, velocity, axis, life + dt);
-            }
-        }
+        // Spread along the hull and to either flank by the piece's turn, so a rerun sheds alike.
+        var from = _host.GlobalTransform * new Vector3(side * _beam * 0.8f, 10f, Mathf.Lerp(_bow, _stern, (n * 0.37f) % 1f));
+        var thrown = (_host.GlobalBasis.X.Normalized() * side * 8f) + (Vector3.Up * 4f);
+        _debris.Throw(piece, world, new Transform3D(_host.GlobalBasis, from), thrown, new Vector3(0.7f, 0.3f, 0.5f * ((n % 3) - 1)), 0.8f);
+        AnimRuntime.SetSubtreeActive(piece, true);
+        _runtime?.ExternalEffect?.Invoke(GeneratedEffects.SmallFire, from, piece, true);
     }
 }

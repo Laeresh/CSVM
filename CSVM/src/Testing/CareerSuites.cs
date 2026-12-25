@@ -6763,7 +6763,8 @@ internal static class CareerSuites
             routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
             return play?.Invoke(name, at, node, tracks) ?? false;
         };
-        var inHull = host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        // The cowling tears open 4.4 m ahead of the nacelle's middle, and the engine burns there.
+        var inHull = (host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre) + new Vector3(0f, 0f, -4.4f);
         session.WorldRuntime!.DamageAt(pod, 40f, captain.PlayerIndex);
         FlyLive(session, 0.2f);
         int staged = burst.Count;
@@ -6772,7 +6773,7 @@ internal static class CareerSuites
         // A turret killed just before still smokes in these steps, so the engine's own four effects are counted.
         bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4 && seats.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
         ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)) && staged > 0 && own,
-            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of its nacelle's middle ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
+            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of where its cowling tears open ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
         routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
@@ -6907,7 +6908,7 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:75 pm_turret1:75 pm_turret2:75 pm_turret3:75 pm_leng1:88 pm_leng2:88 pm_leng3:88 pm_leng4:88 "
             + "pm_reng1:88 pm_reng2:88 pm_reng3:88 pm_reng4:88 pm_envelope0:150 pm_envelope1:150 pm_envelope2:150 pm_envelope3:150 pm_envelope4:150; "
-            + "turrets 4; engines 8; ranges 0-0x26 0-4000x103 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x26 0-4000x135 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
             [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",

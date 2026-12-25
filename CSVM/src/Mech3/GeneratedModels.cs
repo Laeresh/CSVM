@@ -629,14 +629,14 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
-    /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
-    /// weakens, or none without <paramref name="smokes"/>. Its death hides the nodes <paramref name="off"/>, shows
-    /// <paramref name="on"/> and bursts with our own effects at each of <paramref name="at"/>, all children of the pool's
-    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a gas bag's blasts. Each of
-    /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
-    /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
+    /// <summary>A destructible part's definition, with the original's stage smoke and fire unless <paramref name="smokes"/> is
+    /// off. Its death hides <paramref name="off"/>, shows <paramref name="on"/> and bursts at each of <paramref name="at"/>, all
+    /// children of the pool's node. Over <paramref name="fade"/> seconds the hidden nodes burn away as a gas bag. Each of
+    /// <paramref name="sounds"/> plays one of its ids at its time, and <paramref name="loop"/> sounds to the definition's end. The
+    /// first burst repeats after <paramref name="again"/> seconds, and <paramref name="sag"/> moves the first node shown last.</summary>
     internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
-        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true)
+        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true,
+        float again = 0f, (Transform3D From, Transform3D To, float Seconds)? sag = null)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
@@ -676,7 +676,26 @@ public sealed partial class GeneratedModels : Node
             death.Add(Call(Prop.Smoke, site, mid, 0.2f));
         else
             death.AddRange(off.Select(n => (object?)Active(n, false)));
+        if (again > 0f)
+        {
+            var second = Call(bursts[0].Effect, site, mid);
+            second["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = again };
+            death.Add(second);
+        }
+
         death.AddRange(Sounds(sounds, site, mid, late: true));
+        if (sag is { } s)
+        {
+            Dictionary<string, object?> Run(Vector3 from, Vector3 to) => new() { ["from"] = At(from), ["to"] = At(to) };
+            death.Add(Event("ObjectMotionFromTo", new()
+            {
+                ["name"] = on[0],
+                ["run_time"] = s.Seconds,
+                ["translate"] = Run(s.From.Origin, s.To.Origin),
+                ["rotate"] = Run(s.From.Basis.GetEuler(EulerOrder.Yxz), s.To.Basis.GetEuler(EulerOrder.Yxz)),
+            }));
+        }
+
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
