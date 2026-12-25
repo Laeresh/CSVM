@@ -3066,6 +3066,7 @@ public partial class GameSession : Node3D
             PauseState = _pauseState!,
             SheetCarriesObjectives = boards.SheetCarriesObjectives,
             Stunting = stuntZones != null,
+            ObjectiveZeppelin = iaZepTurretSwitch.FirstOrDefault(z => z.Objective).Name,
             Dogfight = _dogfight,
             StageArena = _stageArena,
             Career = _career,

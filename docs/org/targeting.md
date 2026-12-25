@@ -226,7 +226,10 @@ chapter and mission folder it launches with (`C1/IA1`, `C4/MP3`), so the same mo
 The campaign reads it under a director whose script can add and remove either half. Instant Action
 and the multiplayer modes read it with no director at all: their `objectives.zrd` carries the
 mission preamble (`MISSION_TIMER`, `PLAYER_INIT`, `RESTORE_ANIMS`) and not one target directive, so
-the file's own flags are the whole curated list for the whole session.
+the file's own flags are the whole curated list for the whole session, with one exception. No `IA1`
+table flags the zeppelin of a zeppelin run: the mission builder sets its `+0x4d` in code
+([../formats/instant-action.md](../formats/instant-action.md), "Which zeppelin, and which spawn
+list"), and `MissionTargets.FlagObjective` does the same here.
 
 **A site stands at its own node's box, never at the point its objective tests.** The census
 over the install's 53 `objectives.zrd` files finds 43 other-target clauses (16 `ADD_OTHER_TARGET`,

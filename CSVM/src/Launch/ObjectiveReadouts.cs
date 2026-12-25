@@ -92,10 +92,15 @@ internal static class ObjectiveReadouts
                                          state.WorldRuntime != null, rigs.Count))
         {
             // Instant Action, the multiplayer modes, and a campaign launch flying without a
-            // director take the same site feed with no graph behind it. The table's own objective
-            // and other_target keys are the whole answer (see BindsMissionTargetTable).
-            var sites = new ObjectiveSites(state.Data.Messages,
-                MissionTargets.Load(state.MissionZrdr, chapterZrdr), state.WorldRuntime);
+            // director take the same site feed with no graph behind it. The table's own flags are
+            // the whole answer but for a zeppelin run's hull, which no table flags.
+            var targets = MissionTargets.Load(state.MissionZrdr, chapterZrdr);
+            if (inputs.ObjectiveZeppelin is { } hull)
+            {
+                targets.FlagObjective(hull);
+            }
+
+            var sites = new ObjectiveSites(state.Data.Messages, targets, state.WorldRuntime);
             // A team mode labels its flags and hulls by side over the table's own lines.
             var dogfight = inputs.Dogfight;
             sites.Sides = key => dogfight?.SideOf(key);
@@ -119,7 +124,7 @@ internal static class ObjectiveReadouts
             sites.Collect(modeSites);
             career?.Collect(modeSites);
             int modeFlagged = modeSites.Count(c => c.Source is ObjectiveSite { Objective: true });
-            Log.Info("core", $"{spec.World.Chapter}/{spec.World.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) from the mission's own targets.zrd");
+            Log.Info("core", $"{spec.World.Chapter}/{spec.World.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) on the player's target cycles");
         }
         else if (spec.Match.MissionType == DogfightMissionType.CaptureTheFlag && inputs.StageArena is { } arena)
         {
@@ -150,6 +155,8 @@ internal static class ObjectiveReadouts
         public bool SheetCarriesObjectives;
         // A stunt run binds the targets channel per pane instead.
         public bool Stunting;
+        // The world node an Instant Action zeppelin run switched on, null in every other session.
+        public string? ObjectiveZeppelin;
         public VersusDirector? Dogfight;
         // The empty stage's match arena, null on a chapter.
         public Godot.Node3D? StageArena;
