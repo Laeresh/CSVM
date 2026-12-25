@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using CSVM.Session.World;
 using Xunit;
 
@@ -155,6 +156,16 @@ public class CargoHullModelTests
             Assert.True(File.Exists(Path.Combine(GeneratedModels.Folder, Name + stem + ".jpg.bin")), stem);
         }
     }
+
+    /// <summary>The Vostok's baked corners: white from the spine to 30 degrees under the waist, 175 at 60 degrees, 71 at the keel.</summary>
+    [Theory]
+    [InlineData(1f, 255f)]
+    [InlineData(0f, 255f)]
+    [InlineData(-0.5f, 255f)]
+    [InlineData(-0.8660254f, 175f)]
+    [InlineData(-1f, 71f)]
+    public void AHullsCornersCarryTheOriginalsKeelLight(float up, float wanted) =>
+        Assert.Equal(wanted, CargoHull.KeelLight(up) * 255f, 0.1f);
 
     // Read without the catalogue, which would set the process-wide tier table under another test.
     private static ZeppelinClass Class(string name)

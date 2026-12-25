@@ -1255,7 +1255,7 @@ their hinges) and the empty `hangar<i>_origin`; the kit's `hangar()` draws one a
 the action `open_hangar<i>`. Beside it go the atlases `<class>` (4K), `<class>_near`, `<class>_frame` and `<class>_fit` (2K) with their normal
 maps, `<class>_fit_mask`, and the four owner-kind masks `<class>_mask_{nation,corporation,security,pirate}`,
 which the class file's `shape.masks` draws on the hull atlas's UV, and `<class>_lines`, `<class>_wear` and `<class>_canvas`, with `<class>_near`'s own masks, wear and canvas
-([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines, the masks and the wear maps
+([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "A hull's paint files"). `-PaintOnly` draws the lines, their relief (the skin's normal map), the masks and the wear maps
 again off the written model, with no bake; the cargo hull takes it too.
 
 `-Fins <form>` builds the class with another fin form into

@@ -12,6 +12,7 @@
     ]
   },
   "shape": {
+    "canvas": "strips",
     "beam": 81,
     "height": 80,
     "bow": 0.3,

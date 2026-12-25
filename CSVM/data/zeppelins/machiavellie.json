@@ -14,6 +14,7 @@
     ]
   },
   "shape": {
+    "canvas": "patched",
     "beam": 58,
     "height": 58,
     "bow": 0.14,

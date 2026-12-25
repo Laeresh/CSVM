@@ -388,11 +388,14 @@ soft edges on the largest, and from 300 m the logo's shapes and figures read.
 |---|---|---|---|---|---|
 | Echo | Small | start | 3 / 5 / 8 | 4 / 8 / 14 | x1 / x0.85 / x0.7 |
 | Ridgerunner | Small | $40,000 | 6 / 10 / 16 | 3 / 7 / 12 | x1 / x0.85 / x0.7 |
-| San Jacinto | Average | $80,000 | 6 / 10 / 16 | 8 / 16 / 28 | x1.69 / x1.44 / x1.18 |
+| San Jacinto | Average | $80,000 | 6 / 10 / 16 | 8 / 16 / 28 | x1.12 / x0.95 / x0.78 |
 | Sealth | Average | $80,000 | 6 / 10 / 16 | 5 / 10 / 18 | x1.26 / x1.07 / x0.88 |
 | Chicago, Stonewall | Large | $150,000 | 16 / 27 / 43 | 7 / 14 / 24 | x1.89 / x1.61 / x1.32 |
 | Kyritz | Large | $150,000 | 6 / 10 / 16 | 8 / 17 / 29 | x1.26 / x1.07 / x0.88 |
 | Paladin | Large | $150,000 | 18 / 30 / 48 | 7 / 15 / 26 | x1.19 / x1.01 / x0.83 |
+| River | Large | $150,000 | 6 / 10 / 16 | 8 / 15 / 26 | x1.27 / x1.08 / x0.89 |
+| Zephir | Large | $150,000 | 18 / 30 / 48 | 8 / 17 / 29 | x1.09 / x0.92 / x0.76 |
+| Zodiac | Large | $150,000 | 18 / 30 / 48 | 8 / 16 / 28 | x1.10 / x0.94 / x0.77 |
 | Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
 | Legacy | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.89 / x1.61 / x1.32 |
 

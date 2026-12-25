@@ -92,11 +92,11 @@ public class HullChoiceTests
         // Two battleships of two nations: each nation's target flies only its own or the world's hull, anyone else's either.
         Assert.Equal(new[] { Original, "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "Confederation of Dixie"), true).Order(System.StringComparer.Ordinal));
         Assert.Equal(new[] { Original, "legacy" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "Republic of Texas"), true).Order(System.StringComparer.Ordinal));
-        Assert.Equal(new[] { Original, "legacy", "machiavellie", "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "black-hat"), true).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { Original, "legacy", "machiavellie", "stonewall", "zephir" }, Picks(Contract(JobType.ZeppelinAssault, 5, 0, target: "black-hat"), true).Order(System.StringComparer.Ordinal));
 
-        // Two frigates, the same way: Pacifica's Sealth and Texas's San Jacinto.
+        // Three frigates, the same way: Pacifica's Sealth, Texas's San Jacinto and Hughes Aviation's Zodiac.
         Assert.Equal(new[] { "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "Pacifica"), false));
-        Assert.Equal(new[] { "san_jacinto", "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "black-hat"), false).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "san_jacinto", "sealth", "zodiac" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0, target: "black-hat"), false).Order(System.StringComparer.Ordinal));
 
         // The Empire State's cargo is its own Cleveland, Liberty or Lorain, and an escort it hires flies one of them or its Imperial.
         Assert.Equal(new[] { "cleveland", "liberty", "lorain" }, Picks(Contract(JobType.CargoRaid, 3, 0, target: "Empire State"), false).Order(System.StringComparer.Ordinal));
@@ -106,8 +106,8 @@ public class HullChoiceTests
     [Fact]
     public void ARoleWithNoClassFallsToTheNearestHeavierFirst()
     {
-        // Every rung has a class of its own: the frigates San Jacinto and Sealth, the destroyer Kyritz.
-        Assert.Equal(new[] { "san_jacinto", "sealth" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false).Order(System.StringComparer.Ordinal));
+        // Every rung has a class of its own: the frigates San Jacinto, Sealth and Zodiac, the destroyer Kyritz.
+        Assert.Equal(new[] { "san_jacinto", "sealth", "zodiac" }, Picks(Contract(JobType.ZeppelinAssault, 2, 0), false).Order(System.StringComparer.Ordinal));
         Assert.Equal(new[] { "kyritz" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false));
 
         // Without the middle rungs a frigate falls to the Patrols beside it, since no Destroyer exists.
@@ -116,7 +116,7 @@ public class HullChoiceTests
 
         // A destroyer has a Frigate and a Battleship beside it, and takes the heavier.
         var classes = ladder.Append(Shipped["echo"] with { Name = "corvette", Role = "Frigate" }).ToList();
-        Assert.Equal(new[] { "legacy", "machiavellie", "stonewall" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false, classes).Order(System.StringComparer.Ordinal));
+        Assert.Equal(new[] { "legacy", "machiavellie", "stonewall", "zephir" }, Picks(Contract(JobType.ZeppelinAssault, 3, 0), false, classes).Order(System.StringComparer.Ordinal));
 
         // With no class at all the slot keeps what it borrows.
         Assert.Null(HullChoice.Choose(Contract(JobType.ZeppelinAssault, 3, 7), false, Enumerable.Empty<ZeppelinClass>()));

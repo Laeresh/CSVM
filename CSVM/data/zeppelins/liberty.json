@@ -20,6 +20,7 @@
     "siege_guns": { "sets": 2, "calibre": "4in" }
   },
   "shape": {
+    "canvas": "ribbed",
     "beam": 55.5,
     "height": 55.5,
     "bow": 0.18,

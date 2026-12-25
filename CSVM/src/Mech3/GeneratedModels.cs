@@ -711,6 +711,9 @@ public sealed partial class GeneratedModels : Node
     // A baked picture of the models' folder that no material names, such as a livery mask.
     internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
 
+    /// <summary>The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.</summary>
+    internal static string TextureOf(string stem) => "pm_" + stem;
+
     // A picture of the caller's own as a model texture stem's, for a material the folder holds no file for.
     internal static void AddPicture(TextureArchive archive, string stem, Image image) => archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
 
@@ -850,9 +853,6 @@ public sealed partial class GeneratedModels : Node
         var image = new Image();
         return image.LoadJpgFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
     }
-
-    // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
-    private static string TextureOf(string stem) => "pm_" + stem;
 
     // The model whose file a placed name is read from: the name without its borrowed-effects suffix.
     private static string FileOf(string model) =>

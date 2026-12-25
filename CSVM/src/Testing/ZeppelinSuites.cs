@@ -2085,6 +2085,15 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-live-sentinel", ClassLiveWhat)]
     internal static void ZeppelinClassLiveSentinel(TestContext ctx) => ClassLive(ctx, "sentinel");
 
+    [Suite("zeppelin-class-live-river", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveRiver(TestContext ctx) => ClassLive(ctx, "river");
+
+    [Suite("zeppelin-class-live-zephir", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveZephir(TestContext ctx) => ClassLive(ctx, "zephir");
+
+    [Suite("zeppelin-class-live-zodiac", ClassLiveWhat)]
+    internal static void ZeppelinClassLiveZodiac(TestContext ctx) => ClassLive(ctx, "zodiac");
+
     [Suite("zeppelin-class-live-stonewall", ClassLiveWhat)]
     internal static void ZeppelinClassLiveStonewall(TestContext ctx) => ClassLive(ctx, "stonewall");
 

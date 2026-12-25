@@ -19,6 +19,7 @@
     "aircraft": 18
   },
   "shape": {
+    "canvas": "strips",
     "beam": 54,
     "height": 54,
     "bow": 0.21,

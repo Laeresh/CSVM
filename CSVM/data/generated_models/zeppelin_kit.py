@@ -190,12 +190,12 @@ class Body:
 class Hull:
     """An envelope of half-length L, half-beam RX and half-height RY round prof(z), the radius at z as a share
     of the greatest. sect holds the sections' ends, bow first; each section is lofted through rings + 1 rings
-    (rings is one count, or one per section), a main frame on every sixth of them. tapes
-    and seams are the canvas lines paint() draws."""
+    (rings is one count, or one per section), a main frame on every sixth of them. canvas
+    names the look of CANVAS paint() draws, and seams adds a ring between each two sections."""
 
-    def __init__(self, L, RX, RY, sect, prof, sides=36, rings=12, tapes=18, seams=False):
+    def __init__(self, L, RX, RY, sect, prof, sides=36, rings=12, canvas="strips", seams=False):
         self.L, self.RX, self.RY, self.sect, self.prof, self.sides, self.rings = L, RX, RY, sect, prof, sides, rings
-        self.tapes, self.seams = tapes, seams
+        self.canvas, self.seams = canvas, seams
 
     def hull(self, th, z, s=1.0, off=0.0):
         k = self.prof(z) * s
@@ -2857,31 +2857,114 @@ def places(path, stem, size, wanted):
     return at, side, coarse
 
 
-LINE_HALF = 0.6     # half a canvas line's width, metres
-LINE_SHADE = 0.68   # a line's brightness over the canvas's
-CLOTH = 0.04        # how far one canvas panel's brightness falls under another's, at most
+# How a hull's canvas looks, the shape's canvas key, each after ships in period photographs. TUNE by eye.
+# strips: the Hindenburg and the USS Akron. taped: the Graf Zeppelin. patched: the USS Los Angeles. ribbed: the R100.
+# girders: how many run from bow to stern, a divisor of 72 so each lies on the envelope's own points. light: how far light
+# from above tells a strip that faces up from one that faces down. dip: how far the cloth turns in between two girders, radians.
+# strip, panel, width, streak: how far each strip, each panel between two main frames, each width of cloth and the brushed
+# dope along the hull differ in tone. seam, ring: the tape's half width in metres over a girder and a main frame, and how far
+# it darkens. broken: the share of tape runs left faint. rough: the share of girders under a ragged strip of fresh dope.
+CANVAS = {
+    "strips": dict(girders=36, light=0.8, dip=0.015, strip=0.03, panel=0.012, width=0.0, streak=0.02, seam=(0.10, 0.10), ring=(0.15, 0.10), broken=0.0, rough=0.0),
+    "taped": dict(girders=24, light=0.4, dip=0.02, strip=0.03, panel=0.03, width=0.02, streak=0.085, seam=(0.20, 0.34), ring=(0.20, 0.34), broken=0.35, rough=0.0),
+    "patched": dict(girders=24, light=0.4, dip=0.02, strip=0.035, panel=0.125, width=0.03, streak=0.045, seam=(0.12, 0.16), ring=(0.15, 0.14), broken=0.2, rough=0.3),
+    "ribbed": dict(girders=18, light=0.45, dip=0.16, strip=0.02, panel=0.025, width=0.015, streak=0.045, seam=(0.12, 0.12), ring=(0.15, 0.07), broken=0.0, rough=0.0),
+}
+BAG_SEAM = (0.35, 0.25)      # the ring between two gas bags on a hull with seams: its half width and how far it darkens
+CLOTH_WIDTH = 1.4            # a width of cloth along the hull, metres
+FIN_BAY, FIN_SAG = (4.5, 9.0), 0.11   # a fin's bay outward and along the hull, and the slope its cloth sags at beside a rib
 
 
-def line_shade(H, at, side, coarse):
-    """The canvas lines as a brightness over each texel: H.tapes from bow to stern, spaced evenly from the waist and narrowing
-    where they draw together, and with H.seams a ring between each two gas bags."""
+def overlap(d, half, texel):
+    """The share of a texel that a line half wide on each side covers, d from its middle."""
+    return np.clip((np.minimum(half, d + texel / 2) - np.maximum(-half, d - texel / 2)) / texel, 0.0, 1.0)
+
+
+def canvas(H, at, side, coarse, fin):
+    """The canvas at each texel as (brightness, height in metres), in the look CANVAS[H.canvas]. The cloth is stretched over
+    girders from bow to stern, so each strip between two is flat, or dips, and takes the light as one face: a step in tone
+    at each girder. Tape covers the girders and the main frames, which stand where frame() builds a ring girder. H.seams adds a ring
+    between each two gas bags. The texels fin marks have ribs along the hull and posts across them."""
+    look = CANVAS[H.canvas]
     x, y, z = at[:, :, 0], at[:, :, 1], at[:, :, 2]
     along = np.linspace(-H.L, H.L, 4001)
-    k = np.interp(z, along, [H.prof(float(v)) for v in along])
+    k = np.interp(z, along, [H.prof(float(v)) for v in along]).astype(np.float32)
     safe = np.maximum(k, 1e-3)
     th = np.arctan2(y / H.RY, x / H.RX)
-    step = 2 * math.pi / H.tapes
     metres = np.hypot(H.RX * np.sin(th), H.RY * np.cos(th)) * safe
     texel = np.maximum(side, 1e-3)
-    half = np.minimum(LINE_HALF, 0.25 * math.pi / H.tapes * H.RX * k)
-    cover = np.clip((half - np.abs(th - np.round(th / step) * step) * metres) / texel + 0.5, 0.0, 1.0)
-    for seam in H.sect[1:-1] if H.seams else ():
-        cover = np.maximum(cover, np.clip((LINE_HALF - np.abs(z - seam)) / texel + 0.5, 0.0, 1.0))
+    fin = fin & (side > 0)
     # Only the envelope's own skin: a gas bag's dome lies inside it, and a stand-in is a coarser polygon round it.
-    skin = (side > 0) & (k > 0.03) & (np.hypot(x / H.RX, y / H.RY) / safe > np.where(coarse, 0.95, 0.985))
-    # The cloth is hung in panels, each a shade off the next.
-    tone = np.random.default_rng(7).random((64, 64))[np.floor(z / PANEL[0]).astype(int) % 64, np.floor(np.degrees(th) / PANEL[1]).astype(int) % 64]
-    return (1.0 - (1.0 - LINE_SHADE) * cover * skin) * (1.0 - CLOTH * tone * skin)
+    skin = (side > 0) & ~fin & (k > 0.03) & (np.hypot(x / H.RX, y / H.RY) / safe > np.where(coarse, 0.95, 0.985))
+    rng = np.random.default_rng(7)
+    dice, grain = rng.random((64, 64)).astype(np.float32), rng.random((256, 256)).astype(np.float32)
+
+    def noise(u, v):
+        i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+        f, g = (w * w * (3 - 2 * w) for w in (u - i, v - j))
+        lo, hi = (grain[i % 256, n % 256] * (1 - f) + grain[(i + 1) % 256, n % 256] * f for n in (j, j + 1))
+        return lo * (1 - g) + hi * g
+
+    def tape(size, d, die):
+        """What a run of tape leaves of the brightness d from its middle; a run whose die falls under broken is faint."""
+        return 1.0 - size[1] * np.where(die < look["broken"], 0.3 + die, 1.0) * overlap(d, size[0], texel)
+
+    step = 2 * math.pi / look["girders"]
+    strip, girder = np.floor(th / step).astype(int), np.round(th / step).astype(int)
+    middle = (strip + 0.5) * step
+    u = (th - middle) / (step / 2)
+    half = step / 2 * np.maximum(metres, 1e-3)
+    off = (1.0 - np.abs(u)) * half
+    # Where the girders draw together the tape fades, so the bow and the stern do not end in a solid dark cap.
+    room = np.clip((half - 0.5) / 1.5, 0.0, 1.0)
+    main = np.unique(np.concatenate([H.section_z(i)[0::H.section_rings(i) // 6] for i in range(len(H.sect) - 1)] + [[-H.L, H.L]]).round(3))
+    bay = np.clip(np.searchsorted(main, z) - 1, 0, len(main) - 2)
+    fore, aft = z - main[bay], main[bay + 1] - z
+    post, frame = np.minimum(fore, aft), np.where(fore < aft, bay, bay + 1)
+
+    shade = (1 + look["light"] * np.sin(middle - look["dip"] * u)) / (1 + look["light"] * np.sin(th))
+    shade = shade * (1 - look["strip"] * dice[strip % 64, 5]) * (1 - look["panel"] * dice[strip % 64, bay % 64])
+    # The brush follows the girders, so its strokes narrow with them toward the bow, and fade before they are finer than a texel.
+    round_ = th * H.RX
+    brush = look["streak"] * np.clip(k / 0.4, 0.0, 1.0)
+    stroke = 0.6 * noise(z / 9.0, round_ / 0.45 + 37) + 0.4 * noise(z / 3.1 + 11, round_ / 0.22)
+    shade = shade * (1 - brush * np.maximum(2 - 4 * stroke, 0.0)) * (1 - 0.6 * look["streak"] * noise(z / 14.0 + 3, round_ / 5.0))
+    shade = shade * (1 - look["width"] * grain[np.floor(z / CLOTH_WIDTH).astype(int) % 256, strip % 256])
+    shade = shade * (1 - room * (1 - tape(look["seam"], off, dice[girder % 64, bay % 64])))
+    shade = shade * (1 - np.minimum(2 * room, 1.0) * (1 - tape(look["ring"], post, dice[frame % 64, (strip + 31) % 64])))
+    if look["rough"]:
+        edge = 0.45 + 1.44 * noise(z / 1.7, girder * 9.7) * noise(z / 0.6 + 5, girder * 3.1 + 0.5)
+        fresh = dice[girder * 7 % 64, bay // 3 % 64] < look["rough"]
+        shade = shade * (1 - 0.26 * fresh * room * np.clip((edge - off) / 0.25, 0.0, 1.0) * (0.7 + 0.3 * noise(z / 0.8, round_ / 0.3)))
+    for seam in H.sect[1:-1] if H.seams else ():
+        shade = shade * (1 - BAG_SEAM[1] * overlap(np.abs(z - seam), BAG_SEAM[0], texel))
+    shade = np.minimum(shade / np.percentile(shade[skin], 99.7), 1.0)
+    high = -(step / 2 + look["dip"]) * half / 2 * (1 - u * u) * (1 - 0.5 * np.clip(1 - post / 2.5, 0.0, 1.0) ** 4) * np.minimum(room + 0.3, 1.0)
+
+    out = np.hypot(x, y)
+    (p, q), (i, j) = FIN_BAY, (np.floor(v / m).astype(int) for v, m in ((out, FIN_BAY[0]), (z, FIN_BAY[1])))
+    c, d = (np.abs(v - np.round(v / m) * m) for v, m in ((out, p), (z, q)))
+    fins = (1 - look["panel"] * dice[i % 64, j % 64]) * (1 - look["streak"] * stroke)
+    fins = fins * (1 - 0.6 * look["seam"][1] * overlap(c, 0.14, texel)) * (1 - 0.6 * look["ring"][1] * overlap(d, 0.14, texel))
+    fins_high = -FIN_SAG * p / 4 * (1 - (1 - 2 * c / p) ** 2)
+    return np.where(fin, fins, np.where(skin, shade, 1.0)), np.where(fin, fins_high, np.where(skin, high, 0.0))
+
+
+def relief(high, at, side):
+    """The normal map of heights over the atlas, at half its size, in the frame and strength model_bake.bake writes. A step
+    from one island of the atlas to the next, whose places lie apart, stays flat."""
+    import model_bake as B
+    n = np.zeros(high.shape + (3,), np.float32)
+    n[:, :, 2] = 1.0
+    for axis, sign in ((1, -1.0), (0, 1.0)):
+        ahead, back = np.roll(at, -1, axis), np.roll(at, 1, axis)
+        whole = (side > 0) & (np.roll(side, -1, axis) > 0) & (np.roll(side, 1, axis) > 0) & (np.linalg.norm(ahead - back, axis=2) < 4 * side)
+        slope = (np.roll(high, -1, axis) - np.roll(high, 1, axis)) / (2 * np.maximum(side, 1e-3))
+        n[:, :, 1 - axis] = np.where(whole, sign * slope, 0.0) / B.NORMAL_STRENGTH
+    h = len(high) // 2
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    n = n.reshape(h, 2, h, 2, 3).mean(axis=(1, 3))
+    return n / np.linalg.norm(n, axis=2, keepdims=True)
 
 
 # The wear map's pattern, TUNE by eye, in metres unless named: how far soot trails off an engine, and a canvas panel's
@@ -2934,20 +3017,21 @@ def wear(H, at, engines):
 
 
 def paint(H, name, out_dir, layouts, is_fin, engines, is_car=None, size=2048, line_size=4096, near_size=1024):
-    """Draws the hull's paint files off its model file and canvas maps, with no bake: the canvas lines (line_shade) into
-    <name>_lines.jpg.bin, and for the skin's atlas <name> and the fixed parts' <name>_near each one's _wear.jpg.bin (wear,
-    sooted behind engines, their middles) and _mask_<layout>.jpg.bin for each of layouts. A layout is fn(z, a, th, fin), the
-    owner colour 1 to 3 (0 bare) of each canvas texel at z along the hull, a degrees above the waist, th round the hull; fin
-    marks the texels is_fin(x, y, z) finds on a fin, by whatever value it gives them. With is_car, a layout is
-    fn(z, a, th, fin, car) and car marks the texels is_car(x, y, z) finds on a gallery."""
+    """Draws the hull's paint files off its model file and canvas maps, with no bake: the canvas's lines and framework (canvas)
+    into <name>_lines.jpg.bin and their relief into <name>_n.jpg.bin, and for the skin's atlas <name> and the fixed parts'
+    <name>_near each one's _wear.jpg.bin (wear, sooted behind engines, their middles) and _mask_<layout>.jpg.bin for each of
+    layouts. A layout is fn(z, a, th, fin), the owner colour 1 to 3 (0 bare) of each canvas texel at z along the hull, a
+    degrees above the waist, th round the hull; fin marks the texels is_fin(x, y, z) finds on a fin, by whatever value it
+    gives them. With is_car, a layout is fn(z, a, th, fin, car) and car marks the texels is_car(x, y, z) finds on a gallery."""
     import model_bake as B
     path = os.path.join(out_dir, name + ".glb.bin")
-    at, side, coarse = places(path, name, line_size, lambda n: n.startswith("envelope") or n in ("mid", "far"))
-    shade = line_shade(H, at, side, coarse)
-    drawn = float((shade < 0.9).sum()) / max(1, int((side > 0).sum()))
-    if not 0.005 < drawn < 0.25:
-        raise SystemExit("%s: the canvas lines cover %.1f%% of the envelope" % (name, 100 * drawn))
-    B._write_jpeg(os.path.join(out_dir, name + "_lines.jpg.bin"), B._dilate(np.repeat(shade[:, :, None], 3, axis=2), side > 0, steps=6), 90)
+    at, side, coarse = places(path, name, line_size, lambda n: n.startswith(("envelope", "fins")) or n in ("mid", "far"))
+    shade, high = canvas(H, at, side, coarse, is_fin(at[:, :, 0], at[:, :, 1], at[:, :, 2]) > 0)
+    bright = float(shade[side > 0].mean())
+    if not 0.8 < bright < 0.98:
+        raise SystemExit("%s: the canvas is %.3f bright on average, 0.8 to 0.98 expected" % (name, bright))
+    B._write_jpeg(os.path.join(out_dir, name + "_lines.jpg.bin"), B._dilate(np.repeat(shade[:, :, None], 3, axis=2), side > 0, steps=6), 85)
+    B._write_jpeg(os.path.join(out_dir, name + "_n.jpg.bin"), relief(high, at, side) * 0.5 + 0.5, 88)
 
     for stem, wear_size, mask_size in ((name, line_size, size), (name + "_near", near_size, near_size)):
         at, side, _ = places(path, stem, wear_size, lambda n: True)

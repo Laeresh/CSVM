@@ -70,7 +70,7 @@ def prof(z):
     return 1 - 0.93 * ((t - 0.55) / 0.45) ** 1.8
 
 
-H = Z.Hull(L, RX, RY, SECT, prof, SIDES)
+H = Z.Hull(L, RX, RY, SECT, prof, SIDES, canvas="patched")
 hull, under, envelope, frame = H.hull, H.under, H.envelope, H.frame
 
 
