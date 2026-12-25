@@ -6337,13 +6337,13 @@ internal static class CareerSuites
     }
 
     // A strike over a biome naming a light gun stands each flak place as Site.FlakModels says, a train's gun cars aside. Each
-    // is armed by its own entry. The battery fires the AA flak rocket, the light gun the turret truck's slug in bursts.
+    // is armed by its own entry. The battery fires the AA flak rocket, the light gun a plane's .30 in bursts.
     private static void FlakMix(TestContext ctx, CareerDirector career, string biome)
     {
         var sortie = BiomeProfile.Named(biome)!.Sortie;
         var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && t.Copy.Name.ToString().EndsWith("_battery", StringComparison.Ordinal)).ToList();
         var want = Site.FlakModels(career.Mission, sortie) ?? Array.Empty<string>();
-        string Round(string model) => model == sortie.Gun ? "wep_29 0.3-0.3 s" : "wep_27 1-1.8 s";
+        string Round(string model) => model == sortie.Gun ? "wep_130 0.1-0.1 s" : "wep_27 1-1.8 s";
         string Of(TurretController g) => Log.Format($"{g.Weapon.Id} {g.RefireWindow.Min:0.##}-{g.RefireWindow.Max:0.##} s");
         string seen = string.Join(", ", flak.Select(t => $"{t.Copy.Name} {string.Join("+", t.Guns.Select(Of))}"));
         ctx.Check(flak.Count == want.Count && want.Contains(sortie.Gun!) && want.Contains(sortie.Battery!)
@@ -6356,7 +6356,7 @@ internal static class CareerSuites
     private static void GunsSee(TestContext ctx, GameSession session, float sight, string label)
     {
         var table = TurretDefs.Load(ctx.Zrdr);
-        table.AddNest(VehicleDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null));
+        table.AddNest(WeaponDefs.Load(ctx.Zrdr, null), PlaneStats.Load(ctx.Zrdr, AircraftSpec.DefaultPlane).GunRefireSeconds);
         var decoded = table.All;
         var guns = session.Emplacements;
         var off = guns.Where(g => !decoded.Any(d => d.Title == g.Def.Title && d.WeaponName == g.Def.WeaponName && d.DetectionRange * sight == g.Def.DetectionRange)).ToList();

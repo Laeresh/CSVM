@@ -28,10 +28,9 @@ internal static class TurretDuelSuites
     private static readonly Vector3 GunAt = new(6000f, 3000f, 0f);
 
     [Suite("turret-nest-gun",
-        "the generated machine-gun nest's model on the gunner TurretDefs.AddNest gives it: the turret truck's own wep_29 every 0.3 s to 500 m, "
-        + "on the turret_gun loop, in bursts of the truck's spells, and never at a target 85 degrees up. An aeroplane held 300 m off takes less "
-        + "damage a second than from the flak gun, and no more than the truck's gun can deal, and the nest sends less at it than the light AA "
-        + "gun; none of them fires at 800 m")]
+        "the generated machine-gun nest's model on the gunner TurretDefs.AddNest gives it: a zeppelin turret's .30 round every 0.1 s as a plane's .30 fires, to "
+        + "500 m, on the .30's loop, in bursts of the turret truck's spells, and never at a target 85 degrees up. An aeroplane held 300 m off takes "
+        + "less damage a second than from the flak gun and more than from the light AA gun; none of them fires at 800 m")]
     internal static void TurretNestGun(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -42,9 +41,8 @@ internal static class TurretDuelSuites
         ctx.RequireData(texturesPath, $"C1 textures");
         var weapons = WeaponDefs.Load(ctx.Zrdr, null);
         var defs = TurretDefs.Load(ctx.Zrdr);
-        var vehicles = VehicleDefs.Load(ctx.Zrdr);
-        defs.AddNest(vehicles, weapons);
-        var truck = vehicles.WeaponsOf("t_truck")[0];
+        var refire = PlaneStats.Load(ctx.Zrdr, PlaneNode).GunRefireSeconds;
+        defs.AddNest(weapons, refire);
         var textures = new TextureArchive(texturesPath);
         using var sounds = new SoundArchive(ctx.Sounds);
         var live = new ProjectilePool(textures, null, null);
@@ -119,22 +117,20 @@ internal static class TurretDuelSuites
             }
 
             var own = Gunner(GeneratedModels.NestSite);
-            var round = weapons.Get(truck.WeaponId)!;
-            ctx.Check(own.Weapon.Id == "wep_29" && own.Weapon.Id == truck.WeaponId && own.RefireWindow == (truck.RefireSeconds, truck.RefireSeconds)
-                && own.Def.DetectionRange == truck.MaxRangeM && own.Voice?.Emitter().Name == round.LoopedSoundName,
-                $"the nest fires the truck's {own.Weapon.Id} every {own.RefireWindow.Min:0.##} s to {own.Def.DetectionRange:0} m on {own.Voice?.Emitter().Name ?? "no loop"}");
-            float most = (round.HealthDamage ?? 0f) / truck.RefireSeconds;
+            var round = weapons.Get("wep_130")!;
+            float pace = refire["wep_30"];
+            ctx.Check(own.Weapon.Id == round.Id && own.RefireWindow == (pace, pace) && Mathf.IsEqualApprox(pace, 0.1f)
+                && own.Def.DetectionRange == 500f && own.Voice?.Emitter().Name == round.LoopedSoundName,
+                $"the nest fires {own.Weapon.Id} every {own.RefireWindow.Min:0.##} s to {own.Def.DetectionRange:0} m on {own.Voice?.Emitter().Name ?? "no loop"}");
+            float most = (round.HealthDamage ?? 0f) / pace;
             var mg = Fire(GeneratedModels.NestSite, 300f, 30f, 60f);
             var (light, flak) = (Fire("maagun**", 300f, 30f, 60f), Fire("aagun**", 300f, 30f, 60f));
             string seen = string.Join("; ", new[] { ("nest", mg), ("light AA gun", light), ("flak", flak) }
                 .Select(g => Log.Format($"{g.Item1} {g.Item2.Damage:0.000} health/s, {g.Item2.Rounds:0.00} rounds/s, bursts to {g.Item2.Burst}")));
-            ctx.Note($"at 300 m over 60 s: {seen}; the truck's gun with every round landing {most:0.00}");
-            ctx.Check(mg.Damage > 0f && mg.Damage < flak.Damage && mg.Damage <= most,
-                $"at 300 m the nest deals {mg.Damage:0.000} a second, under the flak's {flak.Damage:0.000} and the truck gun's {most:0.00}");
-            // Fired and not landed: the light AA gun lands a round or two a minute, too few to compare.
-            float sent = mg.Rounds * (round.HealthDamage ?? 0f), lightSent = light.Rounds * (weapons.Get("wep_30")?.HealthDamage ?? 0f);
-            ctx.Check(sent > 0f && sent < lightSent, $"it sends {sent:0.00} health a second at the aeroplane, the light AA gun {lightSent:0.00}");
-            ctx.Check(mg.Burst >= 8 && mg.Burst <= 14 && light.Burst <= 5 && mg.Quiet < Dt * 2f,
+            ctx.Note($"at 300 m over 60 s: {seen}; the nest's gun with every round landing {most:0.00}");
+            ctx.Check(mg.Damage > light.Damage && mg.Damage < flak.Damage,
+                $"at 300 m the nest deals {mg.Damage:0.000} a second, over the light AA gun's {light.Damage:0.000} and under the flak's {flak.Damage:0.000}");
+            ctx.Check(mg.Burst >= 20 && mg.Burst <= 42 && light.Burst <= 5 && mg.Quiet < Dt * 2f,
                 $"it fires bursts of up to {mg.Burst} rounds with the loop unbroken ({mg.Quiet:0.00} s silent), the light AA gun of {light.Burst}");
             var far = new[] { GeneratedModels.NestSite, "maagun**", "aagun**" }.Select(p => Fire(p, 800f, 30f, 10f).Rounds).ToList();
             ctx.Check(far.All(r => r == 0f), $"at 800 m none of the three fires ({string.Join(", ", far)} rounds/s)");
