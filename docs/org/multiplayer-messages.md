@@ -407,7 +407,7 @@ above. The host-owned world's four (AI state, AI fire, a guest's hit claim on an
 event) are minted at `0x45` to `0x48`, below, the clock ping at `0x49`, the lobby's session advert at `0x4A`, the zeppelin path at `0x4B`, a generator's AI launch at `0x4C`, the surface-vehicle patrol at `0x4D`, a positional start at `0x4E`, the lobby's session closed at `0x4F`, and the lobby's co-op flow, co-op pick and co-op seat fit at `0x50` to `0x52`, the Dogfight lobby's options, roster and chat at `0x53` to `0x55`, the lobby's build version at `0x56`, a guest's destructible hit at `0x57`, a cutscene skip at `0x58`, the lobby's co-op wingman at `0x59`, the lobby's co-op film at `0x5A`, the start barrier's word at `0x5B`, a match's death notice at `0x5C`, the lobby's plane build and plane rules at `0x5D` and `0x5E`, the lobby's co-op hangar plane at `0x5F`, the lobby's join password at `0x60`, and the lobby's team action and team list at `0x61` and `0x62`, Capture the Flag's ask and table at `0x63` and `0x64`, Zeppelin
 vs Zeppelin's placed return at `0x65`, the in-flight chat at `0x66`, the original's `0x15` with
 the typist's seat added ("In-flight chat" below), and a stunt race's run report, race clock, racer
-line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), a host's plane mod set at `0x6E` ("Plane mods" below), and a co-op host's career sortie at `0x6F` ("Campaign co-op boards" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
+line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), a host's plane mod set at `0x6E` ("Plane mods" below), and a co-op host's career sortie at `0x6F` ("Campaign co-op boards" below), and a launch of ordnance, a torpedo shot down and a guest's hit on one at `0x76` to `0x78` ("Ordnance and the torpedo" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
 given, in 24 bytes: the seed as two 32-bit words at 4, the clock's double as two at 12, the seat at
 20 and, at 21, how many seats after it the same machine flies (0 for one pilot, which is the byte a
 one-seat join always carried), then two reserved bytes. The original needs none of the three, because it draws from no shared stream and hands
@@ -450,21 +450,69 @@ reads the host's clock forward by half the round trip, and the first answer repl
 the handshake opened on. It is also the periodic clock reading a campaign session has, where no
 match state ticks.
 
-Fire (`0x10`) is unreliable and unsequenced where the original's is guaranteed, and rides a
+Fire (`0x10`) carries gun rounds alone. It is unreliable and unsequenced where the original's is guaranteed, and rides a
 channel per seat apart from that seat's state (`Net/NetChannels.cs`). Sequenced beside state, a
 burst sent between two samples was discarded as overtaken whenever jitter swapped them, and
 rounds fired on one step would discard each other the same way. Unsequenced, a burst is spawned
-whichever order it lands in; a reliable burst would stall behind a retransmission.
+whichever order it lands in; a reliable burst would stall behind a retransmission. Every other launch
+goes out as `0x76`, reliable ("Ordnance and the torpedo" below).
 
 A round that carries `LOCK_ON` and holds a target sends that target too. The original's handler
 gives its copy the live vehicle for kind 2 (`0x004989e1`) and, for kind 1, a frozen copy of the sent
 position with no velocity (`0x00498a28`, a ring at `0x0071c870`). The remake appends 24 bytes to
-`0x10` and `0x46`, the target's position and velocity, and the copy bursts beside that moving point,
+`0x76`, the target's position and velocity, and the copy bursts beside that moving point,
 whether or not the target still stands.
 The host needs it because its own copy decides what a guest's rocket costs a building, a zeppelin
 part or a boat. A round that holds no target, or an aircraft, is sent without the block: a hit on an
-aircraft is the shooter's to claim. A build that does not know the block drops the longer message
-whole and shows no such round. Such a build is of another MAJOR.MINOR and cannot join.
+aircraft is the shooter's to claim.
+
+### Ordnance and the torpedo
+
+| Id | Message | Class | Carries |
+|---|---|---|---|
+| `0x76` | Ordnance fire | reliable, shooter to all | the round's name at 4, weapon index at 8, a zero, aim at 10 (three 16-bit unit fields), muzzle at 16, the launcher's velocity at 28 (40 bytes, 64 with a held target) |
+| `0x77` | Round down | reliable, host to all | the round's name (8 bytes) |
+| `0x78` | Round hit | reliable, guest to host | the round's name, shooter seat, weapon index (10 bytes) |
+
+A launch that is no gun's (a rocket, a bomb, a flak shell, a torpedo, a smoke screen) is reliable
+because only the host's copy damages a hull, so a lost launch would cost the shooter the whole round.
+The copy leaves at the velocity the shooter's round inherited, since the copy's own aeroplane flies
+behind its owner's and would send it down another path.
+
+A torpedo is the one round that can be shot down, and it needs a name every machine shares. The name
+is four bytes: the seat, or a host-flown AI's admission ordinal, as a 16-bit number, then the
+shooter's own count of torpedoes from 1 to 255, then 1 for an AI and 0 for a seat. Every other round
+carries the count 0. A guest that names an AI, or a seat it does not fly, is refused as forged.
+
+The host decides whether a torpedo is shot down, since it flies the zeppelins:
+
+| The shot | Decided by |
+|---|---|
+| A turret, a host-flown aircraft or a pilot on the host's machine strikes a torpedo | The host's copy of the torpedo. The same round on a guest's copy spends nothing. |
+| A guest's guns strike a torpedo | That guest's screen. It claims each hit with `0x78`, and the host spends it on its own copy. The host's copy of the guest's round spends nothing, so no hit counts twice. |
+| A torpedo strikes a hull or any other pool | The host's copy. |
+| A torpedo strikes an aircraft | The shooter's machine, by `0x22` or `0x47`, unless the host had shot the torpedo down. A pilot who shares the shooter's screen is hurt at once, without the host's word. |
+
+A guest claims its gun hits for the reason it claims hits on aircraft. The host's copy of a guest's
+round starts a link's delay late and the torpedo it is aimed at is a link's delay ahead of the one on
+the guest's screen. A torpedo flies at 60 m/s once it can be hit, so over a 50 ms link the two are 6 m
+apart, and a round aimed at its middle passes behind its tail.
+
+When its copy is shot down, the host sends `0x77`, and each guest ends its own copy with the same
+burst. `0x22` and `0x47` carry the torpedo's count in a byte that is 0 for any other round, so the
+host refuses the claim of a torpedo it has shot down, relays it to nobody and spends nothing. A torpedo
+whose claim the host has let count is not shot down any more, though its copy there may fly on. So a copy
+that has already burst on a guest's screen when `0x77` arrives hit nothing. The guest stops that burst
+and plays the shot-down effect in its place, and the impact's sound has been heard. A name nobody
+knows, a torpedo that has landed or one from a seat that left does nothing. The host's copy of a
+torpedo flies on when its shooter leaves.
+
+These messages are few beside the aircraft state. The shipped data bounds a seat's launches: four a
+second at most (the seeker's `FIRE_RATE`) and 48 between rearms (eight pylons of six smoke screens),
+of which eight can be torpedoes. Sixteen seats that all fire seekers put about 4 kB of `0x76` a second
+on each guest's link for eight seconds, against 13 kB of aircraft state. A torpedo brings one `0x77` at
+most, and its 10 health takes seven `0x78` from the weakest plane's gun, more only for rounds that
+strike while the down word is on its way.
 
 The remake does not take the batching: its hit and damage messages are reliable and separate, its
 score message is one seat rather than the whole table, and its roster carries the match seed,
@@ -576,8 +624,8 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 | Id | Message | Class | Carries |
 |---|---|---|---|
 | `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the owner's sounding nitro loop, as for `0x0f`; a reader masks out the bits it does not know, so an older reader reads the rest unchanged) (48 bytes) |
-| `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes, 52 with a held target) |
-| `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
+| `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes). A gun round alone; an AI's ordnance goes out as `0x76` |
+| `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, the torpedo's count (0 for any other round), impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
 | `0x4B` | Zeppelin state | unreliable, host to all | placement index, per-zeppelin sequence, position, speed, pitch, yaw (32 bytes) |
 | `0x4C` | AI spawn | reliable, host to all | admission ordinal, launch counter, generator index, net index, flags, lever, position, drop direction, velocity (44 bytes) |
@@ -686,9 +734,9 @@ Each simulation phase, as a guest runs it:
 | Landing approaches, ladder switch | **Host-decided**: a row start and a ladder holder arrive as `0x4E`; the guest offers the auto-land prompt to its own humans and sends their held button. |
 | World animation | Local, except a `PlayerRange` gate whose definitions raise a code, which is **host-decided** and read from `0x4E`'s range gate verdict. |
 | Capture AI aircraft | Local membership; new AI are admitted by ordinal before any is stepped. |
-| Projectiles | Local on every end, spawned from fire events; the guest's rounds spend nothing on the world or on an AI. |
-| Human aircraft | Replicated per seat (`0x0f`, `0x10`, `0x22`, `0x40`, `0x12`). |
-| Captured AI aircraft | **Replicated**: each AI flies from `0x45` samples; fire arrives as `0x46`, hull and death as `0x48`. |
+| Projectiles | Local on every end, spawned from fire events; the guest's rounds spend nothing on the world, on an AI or on a torpedo. A torpedo is shot down by the host's `0x77`. |
+| Human aircraft | Replicated per seat (`0x0f`, `0x10`, `0x76`, `0x22`, `0x40`, `0x12`). |
+| Captured AI aircraft | **Replicated**: each AI flies from `0x45` samples; fire arrives as `0x46` and `0x76`, hull and death as `0x48`. |
 | Zeppelins | **Replicated path**: each hull chases the host's `0x4B` samples. Part and cannon deaths arrive as pool events; the broadside still fires locally. |
 | Turret emplacements | Replayed locally and cosmetic: a guest's turret round spends nothing, the host's decides. Deaths arrive as pool events. |
 | Generators | **Host-owned launches**: each aircraft launch arrives as `0x4C` at the host's ordinal. The guest's cycles and doors run on its own timers and are cosmetic; their aircraft launches are refused. |

@@ -375,6 +375,14 @@ share: the four-byte header, the no-seat and no-spawn-entry markers, the aircraf
 budget, `PackLanding` (a judged round's landing distance in a fire message's one byte), `ReliabilityOf`, `IsOriginalId`, and `TryReadHeader`, the one call a receiver makes
 before it knows which deserialiser to run. Read `NetMessageWriter.cs` next.
 
+## src/Net/NetOrdnanceMessages.cs
+The launch of any round that is no gun's, and what is said about a torpedo in flight. `RoundName` is
+what every machine calls one torpedo: the seat or the AI's ordinal, and that shooter's count.
+`OrdnanceFireMessage` is the launch, reliable, with the launcher's velocity and the held `FireTarget`
+where there is one. `RoundDownMessage` is the host's word that one was shot down, and
+`RoundHitMessage` a guest's gun hit on one. Read `Session/World/NetOrdnanceLink.cs` next. Layouts:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
 ## src/Net/NetWorldMessages.cs
 The host-owned world's messages, beside the vocabulary rather than in it: `AiStateMessage`
 (an AI's pose by admission ordinal, plain unreliable because every AI shares one channel, with

@@ -322,6 +322,7 @@ public sealed class WorldEffectsFactory
                 RegisterBurstLight(worldRuntime.Lights, name, pt, stillBurning);
                 RegisterHeatShimmer(name, pt, stillBurning);
             };
+            projectiles.EffectStop = name => effects.Stop(name);
             // The one callee a burst may re-base, and only when the pool hands a basis in, which is
             // the enhanced presentation alone (ProjectilePool.UpperRingOrient).
             effects.OrientedCallAnimNames = new HashSet<string>(

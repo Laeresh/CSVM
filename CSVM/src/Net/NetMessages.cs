@@ -232,6 +232,16 @@ public enum NetMessageType : ushort
     /// <summary>Remake-only: one requested part of a paint job (<see cref="PaintPartMessage"/>). Kept in
     /// the lobby.</summary>
     PaintPart = 0x0075,
+
+    /// <summary>Remake-only: one round of ordnance an aeroplane launched, a seat's or a host-flown
+    /// AI's (<see cref="OrdnanceFireMessage"/>).</summary>
+    OrdnanceFire = 0x0076,
+
+    /// <summary>Remake-only: a torpedo the host counts as shot down (<see cref="RoundDownMessage"/>).</summary>
+    RoundDown = 0x0077,
+
+    /// <summary>Remake-only: a guest's claim of a hit on a torpedo (<see cref="RoundHitMessage"/>).</summary>
+    RoundHit = 0x0078,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -660,7 +670,7 @@ public readonly record struct AircraftStateMessage(
 /// net id and the point, and no velocity.</summary>
 public readonly record struct FireTarget(Vector3 At, Vector3 Velocity)
 {
-    /// <summary>What it adds to a fire message, which is sent without it for a round that holds none.</summary>
+    /// <summary>What it adds to an <see cref="OrdnanceFireMessage"/>, which is sent without it for a round that holds none.</summary>
     public const int Size = 24;
 
     internal static FireTarget Read(ref NetMessageReader reader) => new(
@@ -679,10 +689,10 @@ public readonly record struct FireTarget(Vector3 At, Vector3 Velocity)
 }
 
 /// <summary>
-/// One weapon discharge, with where the round left the aircraft and where it was aimed.
-/// Unreliable, because every peer spawns the projectile locally from this event and a lost burst
-/// is cosmetic. Not sequenced: rounds fired on one step race each other under jitter. A burst is
-/// a burst whichever lands first, so none is dropped for arriving behind another. A target
+/// One gun round, with where it left the aircraft and where it was aimed. Unreliable, because every
+/// peer spawns the projectile locally from this event and a loss costs one round of a burst.
+/// Ordnance has <see cref="OrdnanceFireMessage"/>. Not sequenced: rounds fired on one step race each
+/// other under jitter, so none is dropped for arriving behind another. A target
 /// seat of <see cref="NetMessage.NoSeat"/> means no lock. A bot seat's judged round carries where
 /// it lands, as <see cref="NetMessage.PackLanding"/> packs it.</summary>
 public readonly record struct FireMessage(
@@ -692,10 +702,9 @@ public readonly record struct FireMessage(
     Vector3 Origin,
     Vector3 Direction,
     byte TargetSeat,
-    float? LandsAtM = null,
-    FireTarget? Target = null) : INetMessage<FireMessage>
+    float? LandsAtM = null) : INetMessage<FireMessage>
 {
-    /// <summary>The width of the message without a <see cref="Target"/>, header included.</summary>
+    /// <summary>The fixed width of the message, header included.</summary>
     public const int Size = 28;
 
     /// <inheritdoc/>
@@ -711,7 +720,7 @@ public readonly record struct FireMessage(
     {
         message = default;
         var reader = new NetMessageReader(from);
-        if (!(reader.Is(Size) || reader.Is(Size + FireTarget.Size)) || reader.Type != Type)
+        if (!reader.Is(Size) || reader.Type != Type)
             return false;
 
         byte seat = reader.ReadByte();
@@ -721,8 +730,7 @@ public readonly record struct FireMessage(
         var direction = new Vector3(reader.ReadUnit(), reader.ReadUnit(), reader.ReadUnit());
         byte target = reader.ReadByte();
         float? landsAt = NetMessage.UnpackLanding(reader.ReadByte());
-        message = new FireMessage(seat, weapon, sequence, origin, direction, target, landsAt,
-            reader.Length > Size ? FireTarget.Read(ref reader) : null);
+        message = new FireMessage(seat, weapon, sequence, origin, direction, target, landsAt);
         return reader.Valid;
     }
 
@@ -741,23 +749,23 @@ public readonly record struct FireMessage(
         writer.WriteUnit(Direction.Z);
         writer.WriteByte(TargetSeat);
         writer.WriteByte(NetMessage.PackLanding(LandsAtM));
-        Target?.Write(ref writer);
         return writer.Close();
     }
 }
 
 /// <summary>
 /// The shooter's claim that one of its rounds landed, reliable since the victim's client alone
-/// applies damage. The weapon is an index into the shared weapon catalogue. The
-/// <see cref="Damage"/> field is the share of that weapon's authored pair the round carries, 1 for
-/// a direct strike and the blast falloff otherwise. The struck collision shape is
+/// applies damage. The <see cref="Damage"/> field is the share the round carries of its catalogue
+/// weapon's authored pair, 1 for a direct strike and the blast falloff otherwise. The struck collision shape is
 /// <see cref="Part"/>, or -1 for a shapeless one. The <see cref="LocalImpact"/> point is in the
 /// victim's own body space, so the victim resolves the same zone however far it has flown since.
 /// The <see cref="Hull"/> byte names the zeppelin whose broadside or turret fired an unowned round,
-/// as <c>ZeppelinVersus.HullOfShooter</c> gives it, and is <see cref="NetMessage.NoSeat"/> otherwise.</summary>
+/// as <c>ZeppelinVersus.HullOfShooter</c> gives it, and is <see cref="NetMessage.NoSeat"/> otherwise.
+/// The <see cref="Shot"/> byte is a torpedo's <see cref="RoundName.Shot"/>, by which the host refuses one
+/// it has shot down, and 0 for any other round.</summary>
 public readonly record struct HitMessage(
     byte VictimSeat, byte ShooterSeat, ushort Weapon, float Damage, short Part, Vector3 LocalImpact,
-    byte Hull = NetMessage.NoSeat)
+    byte Hull = NetMessage.NoSeat, byte Shot = 0)
     : INetMessage<HitMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
@@ -782,10 +790,10 @@ public readonly record struct HitMessage(
         ushort weapon = reader.ReadUInt16();
         short part = reader.ReadInt16();
         byte hull = reader.ReadByte();
-        _ = reader.ReadByte();
+        byte shot = reader.ReadByte();
         float damage = reader.ReadSingle();
         var impact = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-        message = new HitMessage(victim, shooter, weapon, damage, part, impact, hull);
+        message = new HitMessage(victim, shooter, weapon, damage, part, impact, hull, shot);
         return reader.Valid;
     }
 
@@ -798,7 +806,7 @@ public readonly record struct HitMessage(
         writer.WriteUInt16(Weapon);
         writer.WriteInt16(Part);
         writer.WriteByte(Hull);
-        writer.WriteByte(0);
+        writer.WriteByte(Shot);
         writer.WriteSingle(Damage);
         writer.WriteSingle(LocalImpact.X);
         writer.WriteSingle(LocalImpact.Y);
@@ -1896,6 +1904,9 @@ public static class NetMessage
         NetMessageType.PaintOffer => PaintOfferMessage.Reliability,
         NetMessageType.PaintAsk => PaintAskMessage.Reliability,
         NetMessageType.PaintPart => PaintPartMessage.Reliability,
+        NetMessageType.OrdnanceFire => OrdnanceFireMessage.Reliability,
+        NetMessageType.RoundDown => RoundDownMessage.Reliability,
+        NetMessageType.RoundHit => RoundHitMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

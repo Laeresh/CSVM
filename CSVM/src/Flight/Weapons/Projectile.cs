@@ -106,6 +106,15 @@ public sealed partial class ProjectilePool : Node3D
     /// seconds, 0 for the runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
     public System.Action<string, Vector3, Basis, Basis?, float>? EffectSink;
 
+    /// <summary>Stops every running play of a named effect (<c>AnimRuntime.Stop</c>). <see cref="ShootDown"/>
+    /// takes a burst back with it. Null wherever <see cref="EffectSink"/> is.</summary>
+    public System.Action<string>? EffectStop;
+
+    /// <summary>Asked before a strike on a shootable round spends its health, with the struck round, the weapon
+    /// and the shooter. True means another machine decides the strike, as for
+    /// <see cref="FlightController.HitRouter"/>. Null, as in every offline session, spends it here.</summary>
+    public System.Func<Flyout, WeaponDef, int, bool>? FlyoutHitRouter;
+
     /// <summary>Whether the world-effects runtime binds a def of this name (<c>AnimRuntime.Handles</c>).
     /// Asked before the gamez-model impact spawn: an IMPACT name can be BOTH a gamez root and an
     /// ON_CALL def anchored on it (the seeker's <c>ballflare.flt</c>), and the original plays the
@@ -169,6 +178,7 @@ public sealed partial class ProjectilePool : Node3D
     // stop (mag's +0.3 s), bounding the slug defs that ship no stop at all. See
     // docs/formats/weapon-effects.md for the per-ammo emission windows.
     internal const float GunEffectTtl = 0.3f;
+
 
     // Minimum sim seconds between two plays of one gun's impact effect. The effect templates are
     // shared and relocated, not copied, so two plays inside one emission window move one emitter.
@@ -293,6 +303,9 @@ public sealed partial class ProjectilePool : Node3D
     private const float SplashFadeOutTime = 1.0f;   // s
     // The column's authored flipbook rate; docs/formats/weapon-effects/ordnance.md as above.
     private const float SplashFlipbookFps = 4f;
+    // How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
+    // light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.
+    private static readonly float BurstRunS = EffectCatalogue.BurstLightShapes["torpedo_ground_effect"].Life;
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
@@ -483,6 +496,8 @@ public sealed partial class ProjectilePool : Node3D
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
+    // The bursts of named rounds still on the screen, which ShootDown may have to take back.
+    private readonly List<(Flyout Round, string Effect, Vector3 At, float Clock)> _bursts = new();
     private readonly List<AudioStreamPlayer3D> _sfxPool = new();
     // The stand-in fireball's sprite scatter and the muzzle-flash roll (gun dispersion itself
     // was removed). Held rather than resolved per draw.
@@ -553,6 +568,9 @@ public sealed partial class ProjectilePool : Node3D
     /// instead of per gunner as each is built; <c>Session.Roster.AiVoiceRuntime</c> broadcasts
     /// <c>WA-Turret</c> on it.</summary>
     public event Action<TurretController, FlightController>? TurretAcquiredPlayer;
+
+    /// <summary>A shootable round has been shot out of the air, its health spent on this machine.</summary>
+    public event Action<Flyout>? FlyoutDown;
 
     /// <summary>Every camera that can see this pool's tracers, feeding the
     /// <see cref="TracerMinPixels"/> distance floor, a screen-space rule applied to one shared
@@ -627,6 +645,14 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Sim seconds since the pool started, the clock the gun-effect throttle reads and the
     /// hit confirm's rate limit reads too.</summary>
     public double SimClock => _simClock;
+
+    /// <summary>What the last <see cref="Spawn"/> was given and made: the launcher's velocity, and the round's
+    /// shootable state, null for any round but a torpedo. A launch is reported to the wire straight after it.</summary>
+    public (Vector3 InheritVel, Flyout? Shootable) LastLaunch { get; private set; }
+
+    /// <summary>The torpedo whose strike is being resolved, or null for any other round and between strikes. A
+    /// claim of its hit on an aircraft reads the round's name here.</summary>
+    public Flyout? Striking { get; private set; }
 
     /// <summary>Whether an authored effect radius is also a positive-health damage blast, the
     /// weapon-level spelling of <see cref="ImpactOutcome.HasBlastDamage"/>, where the rule lives.
@@ -884,6 +910,53 @@ public sealed partial class ProjectilePool : Node3D
                 into.Add(f);
             }
         }
+    }
+
+    /// <summary>The live round of this pool that the wire calls <paramref name="name"/>, or null.</summary>
+    public Flyout? FlyoutNamed(RoundName name)
+    {
+        for (int i = 0; i < _projHigh && name.Shot != 0; i++)
+        {
+            if (_proj[i] is { Alive: true, Shootable: { } flying } && flying.Round == name)
+            {
+                return flying;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Takes the host's word that the round named <paramref name="name"/> was shot down. A copy still
+    /// flying here ends on the next step, as one shot down here does. A copy that has burst hit nothing, so its
+    /// burst is taken back and the shot-down effect stands in its place. Any other name is ignored.</summary>
+    public void ShootDown(RoundName name)
+    {
+        if (FlyoutNamed(name) is { } flying)
+        {
+            flying.Spend(float.PositiveInfinity, float.PositiveInfinity);
+            return;
+        }
+
+        ForgetSpentBursts();
+        int at = _bursts.Count - 1;
+        while (at >= 0 && _bursts[at].Round.Round != name)
+        {
+            at--;
+        }
+
+        if (at < 0)
+        {
+            return;
+        }
+
+        // shortcut: stops every play of the effect, another torpedo's burst of the same moment too, until a play can be named
+        EffectStop?.Invoke(_bursts[at].Effect);
+        if (_bursts[at].Round.Weapon.DestroyAnimation is { } anim)
+        {
+            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, null, 0f);
+        }
+
+        _bursts.RemoveAt(at);
     }
 
     /// <summary>Appends every live round's position and world velocity, in slot order. The seam a
@@ -1237,6 +1310,7 @@ public sealed partial class ProjectilePool : Node3D
         float brightness = Config.GetFloat("weapons.tracerBrightness", TracerBrightness);
         var tracerTint = new Color(brightness, brightness, brightness);
 
+        LastLaunch = (inheritVel, null);
         int slot = -1;
         for (int i = 0; i < MaxProjectiles; i++)
         {
@@ -1280,6 +1354,7 @@ public sealed partial class ProjectilePool : Node3D
             // Team is stamped once here, never re-derived from shooterId on a later scan, so a
             // caller with a real FlightController.Team is answered faithfully for the round's
             // whole flight.
+            LastLaunch = (inheritVel, shootable);
             _proj[slot] = new Proj
             {
                 Alive = true,
@@ -1434,6 +1509,7 @@ public sealed partial class ProjectilePool : Node3D
             ref var p = ref _proj[i];
             if (!p.Alive)
                 continue;
+            Striking = p.Shootable;
             // Integrate (fixed physics step, frame-rate independent).
             var prev = p.Pos;
             var next = p.Pos;
@@ -1540,7 +1616,8 @@ public sealed partial class ProjectilePool : Node3D
                 // per-surface effect, no sound, no splash. The frame check above acts on the result.
                 if (struckFlyout != null && flyoutDistSq <= hitDistSq)
                 {
-                    struckFlyout.Spend(p.Weapon.ArmorDamage ?? 0f, p.Weapon.HealthDamage ?? 0f);
+                    if (FlyoutHitRouter?.Invoke(struckFlyout, p.Weapon, p.Shooter) != true)
+                        struckFlyout.Spend(p.Weapon.ArmorDamage ?? 0f, p.Weapon.HealthDamage ?? 0f);
                     RetireRound(ref p);
                     continue;
                 }
@@ -1573,6 +1650,7 @@ public sealed partial class ProjectilePool : Node3D
             p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
+        Striking = null;
         StepTanglerClouds(dt);
         foreach (var m in _muzzle)
             AgeSprites(m, dt);
@@ -2490,8 +2568,15 @@ public sealed partial class ProjectilePool : Node3D
         // does not carry. Gun hits are throttled (GunEffectInterval/Ttl).
         if (outcome.EffectOwed && outcome.EffectName is { } fxName
             && (!weapon.IsGun || GunEffectDue(fxName)))
+        {
             EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal), UpperRingOrient(velocity),
                 weapon.IsGun ? GunEffectTtl : 0f);
+            if (Striking is { Round.Shot: not 0 } burst)
+            {
+                ForgetSpentBursts();
+                _bursts.Add((burst, fxName, point, _simClock));
+            }
+        }
         switch (outcome.StandIn)
         {
             case ImpactStandIn.Explosion:
@@ -2835,6 +2920,15 @@ public sealed partial class ProjectilePool : Node3D
         return null;
     }
 
+    // The list is in the order of the bursts, so the spent ones stand first.
+    private void ForgetSpentBursts()
+    {
+        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > BurstRunS)
+        {
+            _bursts.RemoveAt(0);
+        }
+    }
+
     // Takes a round out of the pool and releases what it was carrying. The live smoke of a released
     // trail decays where it was left rather than vanishing with the round.
     private void RetireRound(ref Proj p)
@@ -2851,6 +2945,8 @@ public sealed partial class ProjectilePool : Node3D
     // this install does, so the torpedo never splashes what shot it down.
     private void DestroyFlyout(ref Proj p)
     {
+        if (p.Shootable is { } down)
+            FlyoutDown?.Invoke(down);
         if (p.Weapon.DestroyAnimation is { } anim)
         {
             EffectSink?.Invoke(anim, p.Pos, Basis.Identity, null, 0f);
@@ -3821,6 +3917,14 @@ public sealed partial class ProjectilePool : Node3D
         /// <summary>This round's identity string, what <c>--target=</c> matches.</summary>
         public string Name { get; }
 
+        /// <summary>What every machine of a network session calls this round. It is the default (no shot) offline.
+        /// <see cref="Name"/> is this pool's own slot, which differs from machine to machine.</summary>
+        public RoundName Round { get; set; }
+
+        /// <summary>Whether a hit of this torpedo has already counted, on the machine that launched it.
+        /// It has burst there, so nothing shoots this copy down any more.</summary>
+        public bool Settled { get; set; }
+
         /// <summary>The armour pool (round <c>+0x670</c>), always 0 as shipped.</summary>
         public float Armour { get; private set; }
 
@@ -3854,9 +3958,9 @@ public sealed partial class ProjectilePool : Node3D
         /// pair and the engine keeps the two apart.</summary>
         public void Spend(float armourDamage, float healthDamage)
         {
-            if (HealthMax <= 0f)
+            if (HealthMax <= 0f || Settled)
             {
-                return;     // the −1.0 sentinel: this round is not shootable at all
+                return;     // the −1.0 sentinel (not shootable at all), or it has burst for its shooter
             }
 
             Armour = Mathf.Max(0f, Armour - armourDamage);

@@ -594,6 +594,7 @@
     "net-surface-patrol": 0.985,
     "net-swap-rewire": 4.7,
     "net-team-deathmatch": 0.772,
+    "net-torpedo-shot-down": 26.6,
     "net-two-session": 0.389,
     "net-versus-host-left": 2.28,
     "net-versus-lives": 0.751,

@@ -211,6 +211,15 @@ for the event's sounds. It then has `AnimRuntime.CatchUp` step the instances the
 `Enabled` off is the suite's control. What is advanced and what is not:
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
+## src/Session/World/NetOrdnanceLink.cs
+Every launch over the wire that is no gun round, and the rule that the host alone decides whether a
+torpedo is shot down. `Send` names a torpedo launched here and broadcasts the launch; `TakeFire` spawns
+the copy on another machine under the same name. `Routes`, the pool's `FlyoutHitRouter`, keeps a
+guest's copies from being spent and claims that guest's own gun hits. The host spends those claims,
+answers `ProjectilePool.FlyoutDown` with the down word, and settles by `Counts` whether an aircraft claim
+or the shooting down came first, for `SessionNet` and `NetWorldLink`. Rules and layouts:
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
 ## src/Session/World/NetWorldLink.cs
 The host-owned world over the wire, one per network session. `Admit` names each AI by its roster
 ordinal: the host hooks its fire, death, hull and presence; a guest gives it a pose buffer and

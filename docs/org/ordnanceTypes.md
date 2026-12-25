@@ -785,6 +785,9 @@ never spent. And the test runs **after** the per-frame retarget callback at `+0x
 the guidance gate and the motion step, so a round whose health reached zero neither steers nor moves
 on the frame it dies.
 
+In a network session the host alone decides that a torpedo is shot down, and names it to every machine
+([`multiplayer-messages.md`](multiplayer-messages.md#ordnance-and-the-torpedo), a remake rule).
+
 ## Detonation: the impact, then the splash
 
 [`weaponImpact.md`](weaponImpact.md) covers the per-surface `IMPACT` **table**, meaning which effect
