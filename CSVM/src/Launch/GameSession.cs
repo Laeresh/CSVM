@@ -976,6 +976,8 @@ public partial class GameSession : Node3D
         BuildCoverPuffs();
         BuildWeatherAudio();
         FollowVolumetricClouds();
+        if (_fullWorld && _plane != null)
+            Effects.MultiMeshEmitterRenderer.DrawUnseen(_plane);
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
         span = StartupProfile.Open();

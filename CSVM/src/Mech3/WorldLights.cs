@@ -460,13 +460,15 @@ public sealed class WorldLights : IDisposable
         OmniCount = 0;
     }
 
-    // Enhanced mode: mirrors _pending[0..n) onto a pool of real OmniLight3D nodes. The pool grows
+    // Enhanced mode: mirrors _pending[0..n) onto a pool of real OmniLight3D nodes. The pool grows from one
     // lazily up to the omni budget and hides the rest rather than respawning every frame. Each omni
     // takes its Entry's position, range and faded colour, so it dims out with the distance fade.
     private void UpdateOmnis(int n)
     {
         OmniCount = n;
-        while (_omniPool.Count < n)
+        // ⚠ Keep one omni from the first commit on, lit or not. Godot compiles another pipeline for most surfaces once
+        // the first omni exists, which froze the flight at the first explosion.
+        while (_omniPool.Count < Math.Max(n, 1))
         {
             var omni = new OmniLight3D { ShadowEnabled = false, OmniAttenuation = OmniAttenuation };
             _omniParent!.AddChild(omni);
