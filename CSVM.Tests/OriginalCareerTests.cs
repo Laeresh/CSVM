@@ -236,11 +236,6 @@ public class OriginalCareerTests
 
         // The employer's story says the job, its sides and where to go, the area lying north of the start.
         Assert.Contains("north", Assert.Single(briefing), StringComparison.Ordinal);
-
-        // It names the ship the job is about, the client's or the one to take.
-        string Told(MissionSpec flown) => Assert.Single(new CareerSortieDraft(career, flown, null, _ => 0).Briefing);
-        Assert.Contains(" Our ship is the Winter Lapwing.", Told(mission with { ClientName = "Winter Lapwing" }), StringComparison.Ordinal);
-        Assert.Contains(" The ship you want is the Winter Lapwing.", Told(mission with { EnemyZeppelinName = "Winter Lapwing" }), StringComparison.Ordinal);
     }
 
     [Fact]

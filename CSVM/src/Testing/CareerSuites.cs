@@ -3929,7 +3929,8 @@ internal static class CareerSuites
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         string? marked = feed.Select(c => c.Source).OfType<ObjectiveSite>().FirstOrDefault(s => s.Node == Mooring.DockSite)?.Side?.Name;
-        ctx.Check(marked == name, $"the way home is marked '{marked}' for '{name}'");
+        string line = career.GangClass != null ? "HOOK UP ON THE NIGHT HERON" : "HOOK UP ON THE ZEPPELIN";
+        ctx.Check(marked == name && HudLines(captain).Contains(line, StringComparison.Ordinal), $"the way home is marked '{marked}' for '{name}', and the radio says {line}: {HudLines(captain)}");
     }
 
     // The way home marks the hull's docking hook for the captain, on the player's team. The
@@ -6889,6 +6890,8 @@ internal static class CareerSuites
 
         ctx.Check(session.ZeppelinHulls!.IsDead(career.ClientHull!.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false },
             $"the client's gas bags down lose the defence unpaid ({session.ZeppelinHulls.SurvivorsOf(career.ClientHull!.Node)} bag(s) standing, {career.Ending})");
+        ctx.Check(career.Mission.ClientName != null && HudLines(captain).Contains("THE " + CareerDirector.RadioName(career.Mission.ClientName) + " IS LOST", StringComparison.Ordinal),
+            $"the radio says '{career.Mission.ClientName}' is lost: {HudLines(captain)}");
     }
 
     // B14: an escort flies the first wave down, which ends nothing, then wins at the escort's time with raiders still up.
@@ -7763,6 +7766,8 @@ internal static class CareerSuites
         plane.WarpTo(host.GlobalPosition + new Vector3(range * 0.5f, 0f, 0f), 0f, 40f);
         StepLive(session);
         ctx.Check(broadside.CannonsEngaged, $"{plane.Name} within {range * 0.5f:0} m engages the broadside on [{string.Join(",", def.Targets)}]");
+        ctx.Check(HudLines(captain).Contains(CareerDirector.RadioName(career.Mission.EnemyZeppelinName) + " OPENS ITS GUN PORTS", StringComparison.Ordinal),
+            $"the radio names '{career.Mission.EnemyZeppelinName}' as it opens its gun ports: {HudLines(captain)}");
         for (int i = 0; i < 60 * 8; i++)
         {
             var beam = ZeppelinBroadside.SideNormal(hulls.MotionFor(def.Node)!.YawRad, hulls.MotionFor(def.Node)!.PitchRad, BroadsideSide.Right, broadside.RightSign);
@@ -8233,7 +8238,7 @@ internal static class CareerSuites
         }
 
         ctx.Check(hulls.IsDead(def.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false } ending
-                && ending.Result.Prizes.Count == 0 && ending.Result.Crates.Count == 0 && HudLines(captain).Contains("CARGO LOST"),
+                && ending.Result.Prizes.Count == 0 && ending.Result.Crates.Count == 0 && HudLines(captain).Contains(CareerDirector.RadioName(career.Mission.EnemyZeppelinName) + " FALLS, ITS CARGO LOST"),
             $"the transport down on its gas bags ends the raid unmet with nothing taken ({career.Ending}): {HudLines(captain)}");
     }
 
@@ -8353,6 +8358,9 @@ internal static class CareerSuites
         FlyLive(session, ours ? 0.5f : 4f);
         var on = hook.GlobalPosition;
         ctx.Check(career.Site.OnTheDock && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        // A long name splits the line over two of the stack's rows.
+        ctx.Check(career.Mission.EnemyZeppelinName != null && HudLines(captain).Replace(" / ", " ", StringComparison.Ordinal).Contains(CareerDirector.RadioName(career.Mission.EnemyZeppelinName) + " IS BOARDED", StringComparison.Ordinal),
+            $"the radio names the boarded '{career.Mission.EnemyZeppelinName}': {HudLines(captain)}");
         var others = career.Site.Hooks?.All.Where(h => h != career.Site.Hook && h.Animation != null).ToList() ?? new List<HullHook>();
         ctx.Check(others.All(h => !career.Site.Hooks!.Ready(h)), $"boarded, the hull's other {others.Count} crane(s) stow ([{string.Join(", ", others.Select(h => h.Kind))}])");
 

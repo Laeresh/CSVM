@@ -950,7 +950,7 @@ internal sealed class Opposition
         _post(Lines.Text("career_flight.double_cross"));
         if (_director.Mooring.HookArmed)
         {
-            _post(Lines.Text("career_flight.hook_up_on_the"));
+            _post(_director.HookUpLine);
             Log.Info("core", $"career: the hookup opens to escape the double-cross ({_director.Mooring.OpenHook()} definition(s))");
         }
     }

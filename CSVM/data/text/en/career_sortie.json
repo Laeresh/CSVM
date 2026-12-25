@@ -8,8 +8,6 @@
   "situation_duel": "Duel, threat {0} of 5: one plane each, guns only.",
   "situation_client_defence": "Client defence, threat {0} of 5: raiders are closing in on the client's {1}. Lose it and the fee is lost.",
   "zeppelin": "zeppelin",
-  "our_ship_is": "Our ship is the {0}.",
-  "the_ship_you_want": "The ship you want is the {0}.",
   "situation_zeppelin_assault": "Zeppelin assault, threat {0} of 5: bring down the {1}. Only torpedoes reach its gas bags; its engines take any gun.",
   "situation_cargo_raid_engines": "Cargo raid, threat {0} of 5: the {1} carries cargo. Kill its engines, or its escort and half its engines, until it strikes, then board it from astern. Bring it down and the cargo is lost.",
   "situation_escort": "Escort, threat {0} of 5: raiders are after the client's {1} on its route. Lose it and the fee is lost.",

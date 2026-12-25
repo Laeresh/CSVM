@@ -1397,21 +1397,25 @@ public class OriginalLogbookTests
         Assert.Contains(Lines(shell), l => l.StartsWith("No questions 1", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken()
+    [Theory]
+    [InlineData(JobType.Patrol)]
+    [InlineData(JobType.ClientDefence)]
+    [InlineData(JobType.Escort)]
+    [InlineData(JobType.ZeppelinAssault)]
+    [InlineData(JobType.CargoRaid)]
+    public void TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken(JobType job)
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
 
-        // The longest story a nation's patrol or client defence draws over a run of seeds, the pool's longest templates.
+        // The longest story a nation's job draws over a run of seeds, the pool's longest templates, with its ship's name in it.
         var offer = state.Voyage.Board.Offers[0];
-        var longest = new[] { JobType.Patrol, JobType.ClientDefence }
-            .SelectMany(job => Enumerable.Range(0, 300).Select(s => offer with
+        var longest = Enumerable.Range(0, 300).Select(s => offer with
             {
                 Id = 300, Job = job, Seed = (ulong)s, Employer = EmployerKind.Nation, EmployerFaction = "Pacifica", TargetFaction = "hollywood-knight",
-            }))
+            })
             .MaxBy(c => CareerContractsContent.Story(state, c, career.Weather)?.Length ?? 0)!;
         Assert.True(CareerContractsContent.Story(state, longest, career.Weather)!.Length > 380);
         state.Voyage.Board.Restore(400, new[] { longest });

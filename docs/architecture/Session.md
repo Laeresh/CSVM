@@ -1248,8 +1248,8 @@ wingman starts on Cover, the decoded wingman's formation escort, and a Hothead o
 ## src/Session/Career/CareerProse.cs
 A contract's story from `CSVM/data/career_prose.json`, which `CSVM/data/career_prose.py` writes with Claude. A
 template per job and employer faction kind is the employer's pitch, one per event kind (the camera plane's excepted)
-and per base defence kind (`Jobs.PendingDefenceKind`) the crew chief's; faction names (a faction the pool lacks by its `Factions.NameOf`), epithets and port areas fill
-its slots. A base defence's raiders are `CareerSorties.DefenceFaction`'s, else "raiders under no flag", at the port it
+and per base defence kind (`Jobs.PendingDefenceKind`) the crew chief's; faction names (a faction the pool lacks by its `Factions.NameOf`), epithets, port areas and
+the job's ship (`{ship}`, the name `ShipNames` gives the sortie's hull or the gang's own, filled last and with no draw) fill its slots. A base defence's raiders are `CareerSorties.DefenceFaction`'s, else "raiders under no flag", at the port it
 is pending at; an overland ambush's place is its world's (`CareerPorts.PlaceOf`). `Story` is the board's text with
 the fee it shows, `Tail` the employer's briefing words, which name the area's compass point and a hunt's ace. Every
 pick is a draw on the contract's seed on the `prose` stream, so no other draw moves and every read is the same text.

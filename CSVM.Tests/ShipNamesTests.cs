@@ -14,7 +14,8 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>The career's ship names (<see cref="ShipNames"/>). A contract's hull draws one of its owner's from the contract's seed, and
-/// a scenario's own name beats it. The gang's ship is the Pandora until it is renamed.</summary>
+/// a scenario's own name beats it. The gang's ship is the Pandora until it is renamed. The story and the HUD's lines speak of a ship by
+/// the name the sortie gives it.</summary>
 public class ShipNamesTests
 {
     [Fact]
@@ -54,6 +55,48 @@ public class ShipNamesTests
         Assert.All(Enumerable.Range(1, 200).Select(s => feud with { Seed = (ulong)s }), c => Assert.NotEqual(names.Of(c, enemy: false), names.Of(c, enemy: true)));
     }
 
+    [Theory]
+    [InlineData(JobType.ClientDefence, false)]
+    [InlineData(JobType.Escort, false)]
+    [InlineData(JobType.ZeppelinAssault, true)]
+    [InlineData(JobType.CargoRaid, true)]
+    public void TheBoardsStory_NamesTheShipTheSortieFlies_OnceOnThePageAndOnceInTheBriefing(JobType job, bool enemy)
+    {
+        var career = new UI.Menu.CareerFeature(() => new CareerStore(Path.Combine(TestData.TempDir(), "Careers")), newSeed: () => 7);
+        Assert.True(career.Start("Ship Names"));
+        var state = career.Current!;
+        for (ulong seed = 1; seed <= 30; seed++)
+        {
+            var contract = Contract(job, seed);
+            var flown = MissionGenerator.Generate(contract, Catalogue(), 1)!;
+            string name = (enemy ? flown.EnemyZeppelinName : flown.ClientName)!;
+            state.Voyage.Board.Restore(400, new[] { contract });
+            string page = UI.Menu.Original.CareerContractsContent.Story(state, contract, career.Weather)!;
+            Assert.Equal(2, page.Split("he " + name).Length);
+
+            Assert.True(career.Accept(contract.Id));
+            string briefing = Assert.Single(new UI.Campaign.CareerSortieDraft(career, flown, null, _ => 0).Briefing);
+            Assert.StartsWith(page, briefing, StringComparison.Ordinal);
+            Assert.Equal(2, briefing.Split(name).Length);
+            state.Jobs.AbandonContract();
+        }
+    }
+
+    [Fact]
+    public void TheRadiosLines_NameTheShip_InCapitals()
+    {
+        var mission = MissionGenerator.Generate(Contract(JobType.ZeppelinAssault, 42), Catalogue(), 1)! with { ClientName = "Weiße Möwe", EnemyZeppelinName = "Black Swan's Kiss" };
+        string Order(ObjectiveKind kind, MissionSpec of) => CareerDirector.RadioOrder(new MissionObjective(kind, true), of);
+        Assert.Equal("KEEP THE WEISSE MÖWE FLYING FOR " + CareerBriefing.Clock(CareerTunes.Default.EscortSeconds) + ", OR DOWN EVERY RAIDER", Order(ObjectiveKind.EscortHull, mission));
+        Assert.Equal("BRING THE BLACK SWAN'S KISS DOWN OR CAPTURE IT", Order(ObjectiveKind.DestroyZeppelin, mission));
+        Assert.Equal("BOARD THE BLACK SWAN'S KISS ONCE IT STRIKES AND TAKE ITS CARGO", Order(ObjectiveKind.CaptureCargo, mission));
+        Assert.Equal("DESTROY THE CANNONS OF THE BLACK SWAN'S KISS", Order(ObjectiveKind.DestroyCannons, mission));
+        Assert.Equal("BRING THE ZEPPELIN DOWN OR CAPTURE IT", Order(ObjectiveKind.DestroyZeppelin, mission with { EnemyZeppelinName = null }));
+
+        // Any other order reads as the briefing's slip does.
+        var wave = new MissionObjective(ObjectiveKind.DestroyWave, true);
+        Assert.Equal(CareerBriefing.Objective(wave).ToUpperInvariant(), CareerDirector.RadioOrder(wave, mission));
+    }
 
     [Fact]
     public void TheSortie_NamesTheHullItFlies_InItsBriefing_AndAScenariosOwnNameWins()
@@ -154,4 +197,38 @@ public class ShipNamesTests
     {
         new ZeppelinSite(new Vector3(500f, 300f, -500f), 90f, "Net", SiteCatalogue.ClientFallbackNode, "IA1", null),
     });
+}
+
+/// <summary>The stories with no names file to read, and with a pool whose lines name no ship.</summary>
+[Collection(nameof(SharedFactionTable))]
+public class ShipNamesMissingTests
+{
+    [Theory]
+    [InlineData(JobType.Escort, false)]
+    [InlineData(JobType.CargoRaid, true)]
+    public void AStoryWithNoName_ReadsTheZeppelin_AndNoOtherWordOfItMoves(JobType job, bool enemy)
+    {
+        var names = ShipNames.Shipped;
+        string unnamed = Path.Combine(TestData.TempDir(), "career_prose.json");
+        File.WriteAllText(unnamed, File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_prose.json")).Replace("{ship}", "zeppelin", StringComparison.Ordinal));
+        var state = CareerState.New("Ship Names", 3UL, new[] { new Flight.Hangar.CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0 } });
+        try
+        {
+            for (ulong seed = 1; seed <= 40; seed++)
+            {
+                var contract = new Contract(1, job, EmployerKind.Corporation, 3, 1000, 0, 5, seed, "C3", EmployerFaction: "blake-aviation", TargetFaction: "german");
+                ShipNames.Shipped = names;
+                string named = CareerProse.Shipped.Story(state, contract, contract.Fee)!;
+                Assert.Contains("he " + names.Of(contract, enemy), named, StringComparison.Ordinal);
+                ShipNames.Shipped = ShipNames.None;
+                string missing = CareerProse.Shipped.Story(state, contract, contract.Fee)!;
+                Assert.Equal(named.Replace(names.Of(contract, enemy)!, "zeppelin", StringComparison.Ordinal), missing);
+                Assert.Equal(missing, CareerProse.Load(unnamed).Story(state, contract, contract.Fee));
+            }
+        }
+        finally
+        {
+            ShipNames.Shipped = names;
+        }
+    }
 }

@@ -840,7 +840,8 @@ internal sealed class Site
                     Zeppelins!.Unshield(prize.Node);
                 }
 
-                _post(Lines.Text(_docking == null ? "career_flight.the_zeppelin_is_boarded" : deck ? "career_flight.you_touch_down" : "career_flight.the_crane_hooks_you"));
+                _post(Lines.Format(_docking == null ? "career_flight.the_zeppelin_is_boarded" : deck ? "career_flight.you_touch_down" : "career_flight.the_crane_hooks_you",
+                    CareerDirector.RadioName(_director.Mission.EnemyZeppelinName)));
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed():0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its {(deck ? "deck" : "crane")} for {_docking.Seconds:0.0} s") : "")}");
                 return;
             }
@@ -917,7 +918,7 @@ internal sealed class Site
         if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))
         {
             _broadsideOpen = Zeppelins!.SetCannonsEngaged(_director.EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
-            _post(Lines.Text("career_flight.the_zeppelin_opens_its"));
+            _post(Lines.Format("career_flight.the_zeppelin_opens_its", CareerDirector.RadioName(_director.Mission.EnemyZeppelinName)));
         }
     }
 

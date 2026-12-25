@@ -701,10 +701,15 @@ in a job. The bands and the fallback are provisional tunes.
 draw moves. The pool is the slot owner's in `CSVM/data/career_ship_names.json`: a nation's, or the
 faction kind's (corporations, security companies, militias, pirate gangs), 24 names each, written for
 the remake. A client and an enemy that share a pool never share a name. A scenario's `name` on the
-zeppelin beats the roll, so a story can use one ship again. The briefing, a prize's marker, its rows
-on the debrief and the Zeppelin tab, and its sale in the ledger all name the ship. The class stays
-where the class is what matters: the shipyard's list and the Hull row. The board's story, the radio
-and a client's hull in flight, which has no marker, name no ship.
+zeppelin beats the roll, so a story can use one ship again. The board's story, the briefing, the
+HUD's lines in flight, a prize's marker, its rows on the debrief and the Zeppelin tab, and its sale in
+the ledger all name the ship. The class stays where the class is what matters: the shipyard's list
+and the Hull row. A recorded voice line names no ship, nor does its subtitle.
+
+A story names the ship once, through the pool's `{ship}` slot ("the {ship}"): the client's or the
+enemy's hull on a contract about one, the merchant's in an event, and the gang's own ship in a base
+defence, an ambush or the bounty hunters' raid. With no names file it reads "the zeppelin", as the
+HUD's lines do. An ambush at sea is fought without the zeppelin, and some of its stories name none.
 
 ### Traffic
 

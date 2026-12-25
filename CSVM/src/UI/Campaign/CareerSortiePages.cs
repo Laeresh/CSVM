@@ -986,15 +986,13 @@ public sealed class CareerSortieDraft
         return rack > 0 && State.Hold.RocketsOf(id) >= rack && SortieOrder.HasPylon(BuildOf(pick.Plane), cell);
     }
 
-    // The board's story of the contract, then the name of the ship the job is about, then where to go.
-    // The fee is as the board showed it.
+    // The board's story of the contract with what its employer adds at the briefing, the fee as the board showed it.
     private string? Pitch(Contract c)
     {
         int fee = ContractModifiers.Roll(c, Career.Weather, State.Tunes).Fee(c.Fee, State.Tunes);
-        string? ship = Mission?.ClientName is { } client ? Lines.Format("career_sortie.our_ship_is", client)
-            : c.Job != JobType.Defence && Mission?.EnemyZeppelinName is { } prize ? Lines.Format("career_sortie.the_ship_you_want", prize) : null;
         return CareerProse.Shipped.Story(State, c, fee) is not { } story ? null
-            : string.Join(' ', new[] { story, ship, Mission != null ? CareerProse.Shipped.Tail(c, Mission) : null }.OfType<string>());
+            : Mission != null && CareerProse.Shipped.Tail(c, Mission) is { } tail ? story + " " + tail
+            : story;
     }
 }
 
