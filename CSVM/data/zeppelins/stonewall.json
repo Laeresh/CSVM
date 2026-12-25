@@ -36,6 +36,7 @@
   },
   "shape": {
     "canvas": "patched",
+    "engine": "barrel",
     "beam": 82,
     "height": 80,
     "bow": 0.28,

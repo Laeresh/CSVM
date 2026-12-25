@@ -290,6 +290,10 @@ internal sealed class OppositionStage
         zeppelins.OwnTeamRefused = held.Count > 0;
         zeppelins.BroadsideSparesAircraft = held.Count > 0;
 
+        // A killed hull of our own crashes on the world it flies over.
+        if (held.Count > 0)
+            KeelClearance.Ground(zeppelins);
+
         // Only traffic flies neutral. A player's fire turns that one hull to the enemy team.
         foreach (var traffic in held.Where(h => h.Team == AimAssist.NeutralTeam))
             zeppelins.TurnOnFire(traffic.Def.Node, Session.InstantAction.InstantActionRuntime.EnemyTeam);

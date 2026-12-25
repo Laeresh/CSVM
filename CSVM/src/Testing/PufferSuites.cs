@@ -30,7 +30,7 @@ internal static class PufferSuites
             ("sparks", "exp_yel", "ind_please_spark man_sparkly_spark sparker sparker* trailpuffer*"), ("sparks", "poleflare", "fire_n_smoke"),
             ("gun hits", "magnesiumtip", "firepuffer whitehotpuffer"), ("burning scrap", "bit", "fire_at_zepskin*"),
             ("the cannonball's flash", "splashbase", "forwardpuffer"),
-            ("the generated effects", "pm_fx_burst", "core flash lumps"), ("the generated effects", "pm_fx_ember", "embers sparks"),
+            ("the generated effects", "pm_fx_burst", "core flames flames_low flash lumps"), ("the generated effects", "pm_fx_ember", "embers sparks"),
             ("the generated effects", "pm_fx_flame", "flames flames_low"),
         }),
         ("a glow, then dark", new[]
@@ -59,7 +59,7 @@ internal static class PufferSuites
             ("water", "watersquirt", "ebwake_emit*a ebwake_emit*b rapid*_puffer sail*_*a sail*_*b sail*_emit*a sail*_emit*b spew_puffer splash_emit*a splash_emit*b "
                 + "splasher squirt_puffer* surfacing_emit* wake_emit*a wake_emit*b wakepuffer* water_fall_puffer water_fall_puffer* water_puffer* "
                 + "xwater_fall_puffer xwater_fall_puffer* yacht*_emit*a yacht*_emit*b yacht*_emitter*a yacht*_emitter*b zwater_fall_puffer*"),
-            ("the generated effects", "pm_fx_smoke", "column dust plume ring smoulder stack"),
+            ("the generated effects", "pm_fx_smoke", "column dust plume ring smoulder stack thrown"),
         }),
     };
 

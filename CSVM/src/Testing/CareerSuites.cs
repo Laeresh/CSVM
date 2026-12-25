@@ -1858,7 +1858,7 @@ internal static class CareerSuites
 
     [Suite("career-cargo-hull-looks",
         "our cargo hull on a generated world's raid, for the user's eye: the flight career-cargo-raid checks, then the killed hull "
-        + "sinks until its keel rests on the ground along its length and stays shown, and one hull per livery layout is built in a "
+        + "falls until it lies on the ground and stays shown, and one hull per livery layout is built in a "
         + "faction's colours with its logo on four panels, each on a seed that flies another crane or the deck under the H tail, "
         + "its rolled tail and fin logos drawn past the mid and the far switch, photographed from both sides and close on the flank")]
     internal static void CareerCargoHullLooks(TestContext ctx)
@@ -7083,7 +7083,8 @@ internal static class CareerSuites
             routed.Add($"{name}@{(at - host.GlobalPosition).Length():0}m");
             return play?.Invoke(name, at, node, tracks) ?? false;
         };
-        var inHull = host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre;
+        // The cowling tears open 4.4 m ahead of the nacelle's middle, and the engine burns there.
+        var inHull = (host.GlobalTransform.AffineInverse() * session.WorldRuntime.Destructibles.All.First(i => i.Anchor == pod).Centre) + new Vector3(0f, 0f, -4.4f);
         session.WorldRuntime!.DamageAt(pod, 40f, captain.PlayerIndex);
         FlyLive(session, 0.2f);
         int staged = burst.Count;
@@ -7092,7 +7093,7 @@ internal static class CareerSuites
         // A turret killed just before still smokes in these steps, so the engine's own four effects are counted.
         bool own = burst.Count(at => at.DistanceTo(inHull) < 2f) >= 4 && seats.Count(at => at.DistanceTo(inHull) < 2f) >= 4;
         ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.SmallBlast, StringComparison.Ordinal)) && staged > 0 && own,
-            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of its nacelle's middle ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
+            $"{Engine}'s damage smoke ({staged} effect(s)) and death bursts and the nodes they burn on sit within 2 m of where its cowling tears open ({seats.Count(at => at.DistanceTo(inHull) < 2f)} node(s), {burst.Count(at => at.DistanceTo(inHull) < 2f)} of {burst.Count}) [{string.Join(",", routed)}]");
         routed.Clear();
         var nacelle = session.WorldRuntime.FindNodes(Engine, host)[0];
         bool body = nacelle.FindChild("body", recursive: false, owned: false) is Node3D b && b.Visible;
@@ -7106,7 +7107,7 @@ internal static class CareerSuites
             ctx.Note($"{Engine} dead beside its running neighbours: {png}");
         }
 
-        // A gas bag shot dead burns its canvas off the frame; the third one down kills the hull, which then sinks.
+        // A gas bag shot dead burns its canvas off the frame; the third one down kills the hull, which then falls burning.
         void Shot(Transform3D from, string name)
         {
             if (Photograph(ctx, session, from, 55f) is { } image)
@@ -7122,7 +7123,7 @@ internal static class CareerSuites
         session.WorldRuntime.DamageAt(bag, 1000f, captain.PlayerIndex);
         FlyLive(session, 2.5f);
         Shot(Wide(), "bag-burning");
-        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.LargeBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
+        ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.GasBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
         // The dead bag's section: every engine and turret nearest it along the hull dies with it, and the others run on.
         var onHull = session.WorldRuntime.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
         var sections = onHull.Where(i => AnimRuntime.NameOf(i.Anchor).StartsWith("envelope", StringComparison.Ordinal)).ToList();
@@ -7136,6 +7137,9 @@ internal static class CareerSuites
         bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;
         ctx.Check(!canvas && Drawn("frame2") && !session.ZeppelinHulls!.IsDead(def.Node),
             $"envelope2 dead: its canvas is gone ({!canvas}), its frame shows ({Drawn("frame2")}) and the hull lives on four bags ({!session.ZeppelinHulls.IsDead(def.Node)})");
+        var slung = onHull.Except(sections).Where(i => !AnimRuntime.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
+            && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
+        ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bag burnt above them ({slung.Count(Dead)} dead)");
         Shot(Wide(), "bag-burnt");
         foreach (string other in new[] { "envelope0", "envelope4" })
             session.WorldRuntime.DamageAt(session.WorldRuntime.FindNodes(other, host)[0], 1000f, captain.PlayerIndex);
@@ -7143,21 +7147,19 @@ internal static class CareerSuites
         float height = host.GlobalPosition.Y;
         FlyLive(session, 8f);
         ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
-            $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it sinks ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
+            $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it falls ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
+        ctx.Check(sections.All(Dead) && slung.All(Dead), $"the fire takes the other bags too ({sections.Count(Dead)} of {sections.Count} dead), and the turrets under the gallery ({slung.Count(Dead)} dead)");
         var shed = host.GetParent().GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)).ToList();
         ctx.Check(shed.Count >= 5 && shed.All(n => n.IsVisibleInTree()) && shed.Any(n => n.GlobalPosition.Y < host.GlobalPosition.Y - 30f),
-            $"the sinking hull sheds its loose pieces, {shed.Count} in 9 s, which fall away below it");
-        var slung = onHull.Except(sections).Where(i => !AnimRuntime.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
-            && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
-        ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bags burnt above them ({slung.Count(Dead)} dead)");
-        Shot(Wide(), "hull-sinking");
+            $"the falling hull sheds its loose pieces, {shed.Count} in 9 s, which fall away below it");
+        Shot(Wide(), "hull-falling");
         HullsAsBefore(ctx, session, host);
         if (!looks)
         {
             return;
         }
 
-        // It sinks until its keel meets the ground, and lies there.
+        // It falls until it meets the ground, and lies there.
         for (int i = 0; i < 90; i++)
         {
             var before = host.GlobalTransform;
@@ -7168,11 +7170,10 @@ internal static class CareerSuites
 
         var lies = host.GlobalPosition;
         FlyLive(session, 1f);
-        // Both ends of its keel (cargo_hull.py's freight deck, 62 m under the node) lie near the ground.
-        float Off(float along) => host.ToGlobal(new Vector3(0f, -62f, along)).Y - session.ZeppelinHulls.GroundUnder!(host.ToGlobal(new Vector3(0f, 0f, along)));
-        float atBow = Off(-300f), atStern = Off(300f), amid = Off(0f);
-        ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree() && MathF.Min(amid, MathF.Max(MathF.Abs(atBow), MathF.Abs(atStern))) < 3f,
-            $"the wreck comes to rest and stays shown at {lies.Y:0} m, its keel {atBow:0.0} m off the ground at the bow, {amid:0.0} m amidships and {atStern:0.0} m at the stern");
+        // Its keel is 62 m under the node (cargo_hull.py's freight deck) and is crushed where it struck.
+        float over = lies.Y - session.ZeppelinHulls.GroundUnder!(lies);
+        ctx.Check(host.GlobalPosition.IsEqualApprox(lies) && host.IsVisibleInTree() && over is > 5f and < 75f,
+            $"the wreck comes to rest and stays shown at {lies.Y:0} m, its middle {over:0.0} m over the ground");
         Shot(Transform3D.Identity.Translated(lies + new Vector3(420f, 160f, -420f)).LookingAt(lies, Vector3.Up), "hull-wreck");
 
         // One hull per livery layout, in a faction's colours, photographed for the user.
@@ -7227,7 +7228,7 @@ internal static class CareerSuites
     {
         const string Parts = "pools pm_turret0:75 pm_turret1:75 pm_turret2:75 pm_turret3:75 pm_leng1:88 pm_leng2:88 pm_leng3:88 pm_leng4:88 "
             + "pm_reng1:88 pm_reng2:88 pm_reng3:88 pm_reng4:88 pm_envelope0:150 pm_envelope1:150 pm_envelope2:150 pm_envelope3:150 pm_envelope4:150; "
-            + "turrets 4; engines 8; ranges 0-0x26 0-4000x103 4000-9000x2 9000-0x1; shown ";
+            + "turrets 4; engines 8; ranges 0-0x26 0-4000x135 4000-9000x2 9000-0x1; shown ";
         var pinned = new Dictionary<ulong, string>
         {
             [3] = Parts + "crane_side_door_r crane_trapeze fins_swept deckpoint; hook on crane_trapeze",

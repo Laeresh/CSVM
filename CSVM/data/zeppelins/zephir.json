@@ -22,6 +22,7 @@
   },
   "shape": {
     "canvas": "taped",
+    "engine": "egg",
     "beam": 67,
     "height": 65,
     "bow": 0.15,

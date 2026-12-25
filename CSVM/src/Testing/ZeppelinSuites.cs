@@ -2100,7 +2100,7 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-class-sounds",
         "--zeppelin=echo in C1's free flight at volume 0 plays the original's zeppelin sounds by their ids: each engine's propeller carries a running "
         + "snd_zepengine loop, and an engine shot dead fires zep_engine_boom's sounds at the engine twice (two air_mixed_exp_sg members and one "
-        + "snd_metalbend each) while its loop goes silent with its propeller; a turret's death fires two air_mixed_exp_sg members at the turret; a gas bag's death fires one "
+        + "snd_metalbend each) while its loop goes silent with its propeller, its propeller and torn plates fly off and its wreck drops its nose after the second; a turret's death fires two air_mixed_exp_sg members at the turret; a gas bag's death fires one "
         + "of snd_gasbagexp1-4 at the bag and starts a snd_fire1 loop there that stops once its burn ends; and the hull it kills sinks under a looping "
         + "snd_zepfall1 that stops when the hull meets the ground")]
     internal static void ZeppelinClassSounds(TestContext ctx)
@@ -2157,8 +2157,16 @@ internal static class ZeppelinSuites
             ctx.Check(discs.All(d => Mathf.Abs(d.Disc - (2f * d.Reach)) < 0.05f * d.Disc), $"each propeller's blur disc is as wide as its blades reach: {string.Join(", ", discs.Select(d => $"{d.Disc:0.0} m over blades {d.Reach:0.0} m from the hub"))}");
 
             var nacelle = (Node3D)host.FindChild("leng1", recursive: false, owned: false);
+            var wreck = (Node3D)nacelle.FindChild("leng1_pod_wreck", recursive: false, owned: false);
+            var loose = nacelle.GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("leng1_loose", System.StringComparison.Ordinal)).ToList();
+            var stood = wreck.Transform;
+            bool stowed = loose.Count >= 3 && loose.All(n => !n.Visible);
             session.WorldRuntime!.DamageAt(nacelle, 1e6f, player.PlayerIndex);
-            var boom = Heard(6.5f);
+            var boom = Heard(1.5f);
+            ctx.Check(stowed && loose.All(n => n.IsVisibleInTree() && !host.IsAncestorOf(n) && n.GlobalPosition.DistanceTo(nacelle.GlobalPosition) > 3f) && wreck.Transform.IsEqualApprox(stood),
+                $"leng1's propeller and torn plates, {loose.Count} pieces hidden until then ({stowed}), have flown off it and its wreck stands");
+            boom.AddRange(Heard(7f));
+            ctx.Check((wreck.Basis * Vector3.Forward).Y < (stood.Basis * Vector3.Forward).Y - 0.1f, $"after its second explosion the wreck hangs nose down ({(wreck.Basis * Vector3.Forward).Y:0.00})");
             var atEngine = boom.Where(s => s.Host != null && nacelle.IsAncestorOf(s.Host)).ToList();
             ctx.Check(atEngine.Count(s => Explosion(s.Name)) == 4 && atEngine.Count(s => s.Name.StartsWith("snd_metalbend", System.StringComparison.Ordinal)) == 2 && atEngine.Count == 6,
                 $"leng1 shot dead plays zep_engine_boom's two explosions and one metal bend twice at the engine: [{Shots(boom)}]");
@@ -2189,21 +2197,17 @@ internal static class ZeppelinSuites
             ctx.Check(!sounds.AnyActive("snd_fire1") && Loops("snd_fire1").All(f => !f.Playing),
                 $"the fire's loop stops once its burn ends (switched on {sounds.AnyActive("snd_fire1")})");
 
-            // The fall ends where the keel meets the ground at one probe point, so the node stands within its keel and a slope
-            // above it. A build with no ground probe switches the wreck off instead.
+            // The fall ends where the hull first meets C1's ground or sea.
             var sink = Heard(120f, () => !sounds.AnyActive(ZeppelinRuntime.FallSound));
-            float above = host.GlobalPosition.Y - (zeps.GroundUnder?.Invoke(host.GlobalPosition) ?? float.NaN);
-            bool ended = zeps.GroundUnder != null ? above < (cls.KeelM ?? 0f) + 60f : !host.IsVisibleInTree();
-            ctx.Check(!sounds.AnyActive(ZeppelinRuntime.FallSound) && Loops(ZeppelinRuntime.FallSound).All(f => !f.Playing) && ended,
-                $"the fall's loop stops when the fall ends (switched on {sounds.AnyActive(ZeppelinRuntime.FallSound)}; ground probe {zeps.GroundUnder != null}, node {above:0} m above it, keel {cls.KeelM ?? 0f:0} m; hull shown {host.IsVisibleInTree()})");
-            ctx.Check(zeps.GroundUnder == null && !sink.Any(s => s.Name == ZeppelinRuntime.CrashSound),
-                $"the hull sinks with no ground probe ({zeps.GroundUnder == null}) until it is switched off, and plays no crash: [{Shots(sink)}]");
+            int struck = sink.Count(s => s.Host == host && s.Name is ZeppelinRuntime.CrashSound or ZeppelinRuntime.SplashSound);
+            ctx.Check(!sounds.AnyActive(ZeppelinRuntime.FallSound) && Loops(ZeppelinRuntime.FallSound).All(f => !f.Playing) && struck == 1 && host.IsVisibleInTree(),
+                $"the fall's loop stops as the hull strikes, heard {struck} time(s) (switched on {sounds.AnyActive(ZeppelinRuntime.FallSound)}; hull shown {host.IsVisibleInTree()}): [{Shots(sink)}]");
         }, audible: true);
     }
 
     [Suite("zeppelin-class-crash",
-        "--zeppelin=echo in C1's free flight at volume 0, given a flat floor under it and killed through a gas bag, sinks under snd_zepfall1. At the "
-        + "frame its keel first meets the floor the shipped crash plays once at the hull and the fall's loop stops, and seconds more of settling "
+        "--zeppelin=echo in C1's free flight at volume 0, given a flat floor under it and killed through a gas bag, falls under snd_zepfall1. At the "
+        + "frame it first meets the floor the shipped crash plays once at the hull and the fall's loop stops, and seconds more of settling "
         + "play it no second time. Over a floor that answers water the hull plays snd_exp_water_a in the crash's place")]
     internal static void ZeppelinClassCrash(TestContext ctx)
     {
@@ -2253,8 +2257,8 @@ internal static class ZeppelinSuites
                 return;
             }
 
-            // A flat floor under the keel, so the hull grounds a few seconds into its sink wherever free flight holds it.
-            float floor = host.GlobalPosition.Y - (cls.KeelM ?? 0f) - 20f;
+            // A flat floor under the keel, so the hull grounds some seconds into its fall wherever free flight holds it.
+            float floor = host.GlobalPosition.Y - 150f;
             zeps.GroundUnder = _ => floor;
             zeps.WaterUnder = _ => sea;
             var seen = new HashSet<AudioStreamPlayer3D>();

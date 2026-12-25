@@ -85,7 +85,7 @@ public class CargoHullModelTests
         };
         var record = ZeppelinRigger.Record(Cargo, borrowed);
         string[] bags = Enumerable.Range(0, 5).Select(i => $"envelope{i}").ToArray();
-        Assert.Equal(("cargo_hull", 3, 87.5f, 62f, ArmorGrade.Light), (record.Node, record.NumHealthyRequired, record.EngineHp, record.SinkKeel, record.ArmorGrade));
+        Assert.Equal(("cargo_hull", 3, 87.5f, true, ArmorGrade.Light), (record.Node, record.NumHealthyRequired, record.EngineHp, record.Burns, record.ArmorGrade));
         Assert.Equal(bags.Select(b => (b, "panels")), record.Healthy.Select(h => (h.Node, h.Kind)));
         Assert.Equal(bags.Select(b => (b, 150f, (string?)null)), record.Gasbags.Select(g => (g.Node, g.Hp, g.DestroyAnim)));
         Assert.Equal(new[] { "leng1", "leng2", "leng3", "leng4", "reng1", "reng2", "reng3", "reng4" }, record.Engines);
@@ -123,7 +123,7 @@ public class CargoHullModelTests
         var (nodes, _) = Gltf(Path.Combine(GeneratedModels.Folder, Name + ".glb.bin"));
         string[] wanted = new[] { "near0", "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc", "fins_h", "mid", "far", "mid_deck", "collision0", "debris0" }
             .Concat(Enumerable.Range(0, 5).SelectMany(i => new[] { $"envelope{i}", $"frame{i}" }))
-            .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) from part in new[] { string.Empty, "_prop", "_wreck", "_hub" }
+            .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) from part in new[] { string.Empty, "_prop", "_pod_wreck", "_wreck", "_hub", "_loose0", "_loose1", "_loose2" }
                     select $"{side}eng{n}{part}")
             .Concat(from side in new[] { "l", "r" } from n in Enumerable.Range(1, 4) select $"col_{side}eng{n}")
             .Concat(Enumerable.Range(0, 4).SelectMany(i => new[] { $"turret{i}", $"turret{i}_wreck", $"gun{i}", $"turret{i}_at", $"gun{i}_at", $"firepoint{i}", $"col_turret{i}" }))

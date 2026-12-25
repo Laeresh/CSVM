@@ -1833,10 +1833,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     // motion targets live under it. Null falls back to global name resolution.
                     // Pooled, that root is this call's slot, and only that copy moves onto the site.
                     var roots = _templateStage.TakeNextSlot(def);
-                    if (follow && inputNode != null && IsInstanceValid(inputNode))
-                        _templateStage.PlaceFollowing(roots, inputNode, worldPoint, LevelsTemplate(def));
-                    else
-                        _templateStage.PlaceOn(roots, worldPoint, LevelsTemplate(def), orient);
                     // ⚠ Before Start, every play. The copy is a reused node tree, not the fresh one
                     // the original instances per call. Its last run leaves it in its END pose.
                     ResetCheckedOutCopies(animName, roots);
@@ -1853,6 +1849,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                         Stop(def.AnimName, anchor);
                         _inputNodes[(def, anchor)] = inputNode!;
                     }
+                    // ⚠ After the stops above, which end what a copy taken again was following.
+                    if (follow && inputNode != null && IsInstanceValid(inputNode))
+                        _templateStage.PlaceFollowing(roots, inputNode, worldPoint, LevelsTemplate(def));
+                    else
+                        _templateStage.PlaceOn(roots, worldPoint, LevelsTemplate(def), orient);
                     Start(def, anchor);
                     // After Start, not with the placement. A governed def's Stop above hides the
                     // root again, so this must be the last word on it for the instance now running.

@@ -19,6 +19,7 @@
   },
   "shape": {
     "canvas": "ribbed",
+    "engine": "tandem",
     "seams": true,
     "dorsal": [0.11, 0.38, 0.66, 0.89],
     "beam": 58.5,

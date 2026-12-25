@@ -5,8 +5,8 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
 
 - envelope0..n-1 and frame0..n-1: one canvas section and its rib frame per gas bag, bow first, cut evenly along
   the hull. n is the class's gas bags as the rules resolve them.
-- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_wreck and
-  the empty <name>_hub. 2m is the class's engines.
+- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_pod_wreck (the
+  torn nacelle), <name>_wreck (its struts), <name>_loose<k> (what flies off as it dies) and the empty <name>_hub. 2m is the class's engines.
 - turret0..t-1, one per gun turret in the class file's order, each with gun<i> (its barrels), turret<i>_wreck and
   the empties turret<i>_at (traverse pivot), gun<i>_at (trunnions) and firepoint<i>; the flak turrets are the same
   nodes under flak_ (flak_turret0, flak_gun0: a rocket rack). Mounts are placed by the class's turret places
@@ -73,7 +73,7 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "canvas": str, "seams": bool, "masts": ("at", "on"), "dorsal": list}
+         "wires": bool, "nose": str, "canvas": str, "engine": str, "seams": bool, "masts": ("at", "on"), "dorsal": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
 MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "fin_areas": ("colour", "reach", "stations"),
@@ -288,6 +288,12 @@ def check_shape(file, shape, resolved, rules):
         refuse(file, "shape.seams", "true or false expected")
     if shape["canvas"] not in Z.CANVAS:
         refuse(file, "shape.canvas", "%s expected" % " or ".join(Z.CANVAS))
+    if shape["engine"] not in Z.ENGINES:
+        refuse(file, "shape.engine", "%s expected" % " or ".join(Z.ENGINES))
+    if shape["engine"] not in Z.DECKED and any(t["place"] == "engine" for t in resolved["turrets"]):
+        refuse(file, "shape.engine", "a class with engine turrets takes a design with a deck (%s)" % ", ".join(Z.DECKED))
+    if shape["engine"] == "shaft" and any(t["place"] == "outrigger" for t in resolved["turrets"]):
+        refuse(file, "shape.engine", "an outrigger's gangway leaves a nacelle, and a shaft-driven propeller has none")
     # A gallery houses the journal's gondolas as its decks.
     journal_gondolas, built = resolved["gondolas"], sum(len(g.get("decks", [0])) for g in shape["gondolas"])
     if journal_gondolas is not None and journal_gondolas != built:
@@ -388,6 +394,13 @@ class Ship:
 
     def engine_size(self, n):
         return self.pods()[n][1]
+
+    def condenser_top(self, at):
+        """How far up the flank a shaft-driven engine's condensers climb, in degrees: 50, or to 2 m under a logo they would cross."""
+        lg = self.shape["logo"]
+        if abs(at[2] - self.z(lg["at"])) > lg["half"] + 6.0:
+            return 50.0
+        return lg["above"] - math.degrees((lg["half"] + 2.0) / (self.H.RY * self.prof(at[2])))
 
     def nose_seat(self):
         """Where a nose turret stands: NOSE_FROM of the length back, or on to where the bow's back has flattened to NOSE_SLOPE,
@@ -889,7 +902,7 @@ def build(ship):
         Z.mast(near, H, z, up)
     for side in (-1, 1):
         for n in range(pods):
-            Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side, ship.engine_size(n))
+            Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side, ship.engine_size(n), shape["engine"])
     hull_set.update(mid=mid, far=far)
     for si in range(len(H.sect) - 1):
         hull_set["envelope%d" % si] = H.envelope(si)
@@ -900,9 +913,10 @@ def build(ship):
     for side in (-1, 1):
         for n in range(pods):
             name, at, seat, size = Z.engine_name(side, n), ship.engine_at(side, n), (side, n) in seats, ship.engine_size(n)
-            fit[name] = Z.struts(H, at, side, size)
-            fit[name + "_wreck"] = Z.scorched(Z.struts(H, at, side, size), Z.seeded(ship.name, "wreck%d%d" % (side, n)))
-            placed.append((name, "nacelle_%s_%s" % (size, "seated" if seat else "plain"), np.eye(3), V(at), None))
+            legs = Z.struts(H, at, side, size, shape["engine"], ship.condenser_top(at))
+            fit[name] = legs
+            fit[name + "_wreck"] = Z.scorched(legs, Z.seeded(ship.name, "wreck%d%d" % (side, n)))
+            placed.append((name, "nacelle_%s_%s_%s" % (shape["engine"], size, "seated" if seat else "plain"), np.eye(3), V(at), None))
     # The gun pods are fixed structure, built into near0 with the seats.
     for at, side in gun_pods(ship):
         Z.gun_pod(near, H, at, side)
@@ -1026,7 +1040,7 @@ def build(ship):
         cols["collision%d" % len(cols)] = Z.tail_collision(door, zp, reach)
     for side in (-1, 1):
         for n in range(pods):
-            cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n), ship.engine_size(n))
+            cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n), ship.engine_size(n), shape["engine"])
     cols.update(turret_cols)
     cols.update(battery_cols)
     for i, spec in enumerate(Z.fin_specs(form, ship.sz, ship.sr)):
@@ -1056,14 +1070,22 @@ def kit(args):
             (cols if piece == "col" else meshes)[node] = K.moved(m, np.eye(3), off)
             apart[node] = off
         marks.update(("%s__%s" % (pid, n), tuple(float(v) for v in p)) for n, p in points.items())
+    engines = {pid: pid.split("_")[1:] for pid in pids if pid.startswith("nacelle_")}
+    trim = Z.trimmed(meshes, [pid + "__wreck" for pid in engines])
     obj = Z.objects(B, list(meshes.items()), {}, cols, mats, col_mat, logo_mat)
     everything = list(bpy.context.scene.objects)
     live = [obj[n] for n in meshes if not n.endswith("__wreck")]
     B.bake(Z.PARTS + "_fit", [live, [obj[n] for n in meshes if n.endswith("__wreck")]], args.fit_size, args.out, everything, Z.look)
-    Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.soot(B, [(obj[pid + "__wreck"], apart[pid + "__wreck"], size, design) for pid, (design, size, _) in engines.items()], obj["swatches"], os.path.join(args.out, Z.PARTS + "_fit.jpg.bin"), everything, args.fit_size)
+    # An engine's wreck keeps its paint where the fire left it.
+    Z.bake_plate_mask(B, [obj[n] for n in meshes], {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.lay_trim(B, obj, meshes, trim)
     from mathutils import Matrix
     for node, off in apart.items():
         obj[node].data.transform(Matrix.Translation((-off[0], off[2], -off[1])))
+    for pid, (design, size, kind) in engines.items():
+        for i, (piece, faces) in enumerate(Z.loose_parts(V((0.0, 0.0, 0.0)), kind == "seated", size, design)):
+            Z.loosen(obj, "%s__loose%d" % (pid, i), obj["%s__%s" % (pid, piece)], faces)
     path = Z.export(obj, marks, args.out, Z.PARTS)
     print("ZEPPELIN %s: %d parts (%s), %d pieces; %s (%d bytes)" % (Z.PARTS, len(pids), ", ".join(pids), len(obj), path, os.path.getsize(path)))
 
@@ -1233,6 +1255,7 @@ def main():
     p.add_argument("--kit", action="store_true", help="bake the part kit every shipped class places, models/%s.glb.bin, in place of a class" % Z.PARTS)
     p.add_argument("--class", dest="cls", help="the class file's name, chicago for zeppelins/chicago.json, or the "
                    "path of a class file elsewhere, for a look; that model goes to .scratch/zeppelin_scratch/")
+    p.add_argument("--mounts-only", action="store_true", help="write the class's mounts file alone, where only its placed parts change")
     p.add_argument("--fins", help="another fin form, for a look; the model goes to .scratch/zeppelin_fins/")
     p.add_argument("--flak", action="store_true", help="every turret a flak turret, for a look; the model goes to .scratch/zeppelin_flak/")
     args = p.parse_args(Z.argv())
@@ -1255,6 +1278,10 @@ def main():
         args.out = os.path.join(scratch, "zeppelin_fins")
     name = os.path.splitext(os.path.basename(args.cls))[0]
     ship = Ship(name, resolved, shape)
+    if args.mounts_only:
+        write_mounts(os.path.join(args.out, name + "_mounts.json.bin"), build(ship)[8])
+        print("ZEPPELIN %s: mounts written" % name)
+        return
     if args.paint_only:
         paint(ship, args.out)
         print("ZEPPELIN %s: lines and masks drawn" % name)
