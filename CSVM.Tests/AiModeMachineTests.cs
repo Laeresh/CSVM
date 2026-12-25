@@ -907,8 +907,8 @@ public class AiModeMachineTests
     }
 
     // ---- Lay off: the rubber-band assist ----------------------------------------------
-    // Decoded: the mode and the sixth_sense_factor ease-off constant. Invented (named on the
-    // machine's constants): the pursued-test cones, the enter/caught-up distances, the hold.
+    // Decoded: the mode and its intent. Invented (named on the machine's constants): the
+    // pursued-test cones, the enter, caught-up and lost distances, the speed factor, the hold.
 
     [Fact]
     public void LayOffEntersWhenAChasingHumanFallsBehind()
@@ -1015,6 +1015,35 @@ public class AiModeMachineTests
             m.Update(Home, Level, Astern600, null, 1f / 60f, Chasing, targetIsHuman: true);
         Assert.Equal(AiMode.Pursue,
             m.Update(Home, Level, Astern600, null, 1f / 60f, new Vector3(0f, 0f, 80f), targetIsHuman: true));
+    }
+
+    /// <summary>A pilot stays in pursue for a pursuer far out, and turns to fight. A lay off that
+    /// loses its pursuer ends without re-entering.</summary>
+    [Fact]
+    public void LayOffNeitherEntersNorHoldsForAPursuerTooFarBehind()
+    {
+        var m = Machine();
+        var astern1600 = Home + new Vector3(0f, 0f, 1600f);
+        PursueFrom(m, astern1600);
+        SustainPursuit(m, astern1600, Chasing);
+        Assert.Equal(AiMode.Pursue, m.Mode);
+
+        var m2 = Machine();
+        PursueFrom(m2, Astern600);
+        SustainPursuit(m2, Astern600, Chasing);
+        int hold = (int)(AiModeMachine.LayOffMinHoldS * 60f) + 5;
+
+        // Between the two distances a running lay off stands, which is the hysteresis.
+        var astern900 = Home + new Vector3(0f, 0f, 900f);
+        for (int i = 0; i < hold; i++)
+            m2.Update(Home, Level, astern900, null, 1f / 60f, Chasing, targetIsHuman: true);
+        Assert.Equal(AiMode.LayOff, m2.Mode);
+
+        var astern1100 = Home + new Vector3(0f, 0f, 1100f);
+        Assert.Equal(AiMode.Pursue,
+            m2.Update(Home, Level, astern1100, null, 1f / 60f, Chasing, targetIsHuman: true));
+        SustainPursuit(m2, astern1100, Chasing);
+        Assert.Equal(AiMode.Pursue, m2.Mode);
     }
 
     [Fact]

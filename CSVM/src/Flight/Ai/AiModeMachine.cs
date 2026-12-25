@@ -21,7 +21,7 @@ public enum AiMode
     Pursue,
 
     /// <summary>The rubber-band assist: a pursued AI lets its human pursuer catch up,
-    /// course held, throttle eased by the decoded <c>sixth_sense_factor</c>, fire held.
+    /// course held, throttle eased below the pursuer's speed, fire held.
     /// Disabled session-wide by <c>--no-assist</c> (<see cref="AiModeMachine.AssistEnabled"/>).</summary>
     LayOff,
 
@@ -152,6 +152,18 @@ public sealed class AiModeMachine
     /// pursue (hysteresis against <see cref="LayOffEnterRangeM"/>).</summary>
     public const float LayOffCaughtUpRangeM = 250f;
 
+    /// <summary>Invented: no lay off starts for a pursuer farther back than this. Pursue stands
+    /// and the pilot turns to fight.</summary>
+    public const float LayOffEnterMaxRangeM = 800f;
+
+    /// <summary>Invented: a running lay off returns to pursue once the pursuer has dropped this far
+    /// behind (hysteresis against <see cref="LayOffEnterMaxRangeM"/>).</summary>
+    public const float LayOffLostRangeM = 1000f;
+
+    /// <summary>Invented: the fraction of the pursuer's speed a laying-off pilot flies at. ⚠ Keep it
+    /// below 1, or the pursuer never catches up.</summary>
+    public const float LayOffSpeedFactor = 0.85f;
+
     /// <summary>Invented: the pursued test's rear cone, the pursuer must sit within this
     /// half-angle of the AI's tail axis (its velocity, reversed).</summary>
     public const float LayOffRearConeDeg = 60f;
@@ -249,11 +261,9 @@ public sealed class AiModeMachine
     /// pair).</summary>
     public float StunRecoveryIntervalS = 4.8f;
 
-    /// <summary>The decoded ease-off factor applied while being pursued,
-    /// <c>sixth_sense_factor</c> (0.994 → 1.07 over the pair): the fraction of the
-    /// pursuer's speed a laying-off pilot flies at, so a poor pilot lets the player close and
-    /// an ace pulls away. The constant is decoded; the speed-matching application point is our
-    /// reading (<see cref="AiPilot"/>).</summary>
+    /// <summary>The decoded stick gain <c>sixth_sense_factor</c> (0.994 → 1.07 over the pair), which
+    /// multiplies roll, pitch and yaw on every step outside an emergency (docs/org/aiControlLaw.md).
+    /// ⚠ Not a speed: it is above 1 from rating 1 up, so lay off does not read it.</summary>
     public float SixthSenseFactor = 0.994f;
 
     /// <summary>The rubber-band assist switch: false (<c>--no-assist</c>) means
@@ -839,10 +849,9 @@ public sealed class AiModeMachine
         }
     }
 
-    // The rubber-band assist's transitions (decoded: the mode, its "let the player catch up"
-    // intent, and sixth_sense_factor; the geometry is invented, named on the constants above).
-    // Pursue eases into lay off when a chasing human target has fallen behind; lay off returns
-    // when the pursuer catches up or stops chasing. AssistEnabled false never enters.
+    // The rubber-band assist's transitions. The mode and its intent are decoded; the geometry and
+    // the speed are invented, named on the constants above. A chasing human who has fallen behind
+    // starts lay off. Catching up, dropping out of reach or ending the chase returns to pursue.
     // Splitscreen extension: the assist follows whichever human the AI is engaging, not a fixed
     // player one.
     private void UpdateLayOff(Vector3 pos, Vector3 velocity, Vector3 targetPos,
@@ -864,11 +873,11 @@ public sealed class AiModeMachine
         {
             // Entry needs the geometry SUSTAINED, not one passing frame: a turning fight can
             // satisfy the tail-axis test momentarily, and the dwell would latch the misfire.
-            _pursuedFor = pursued && gap > LayOffEnterRangeM ? _pursuedFor + dt : 0f;
+            _pursuedFor = pursued && gap is > LayOffEnterRangeM and <= LayOffEnterMaxRangeM ? _pursuedFor + dt : 0f;
             if (_pursuedFor >= LayOffSustainS)
             {
                 Transition(AiMode.LayOff, FormattableString.Invariant(
-                    $"pursuer {gap:0} m behind for {_pursuedFor:0.0} s; easing off x{SixthSenseFactor:0.00}"));
+                    $"pursuer {gap:0} m behind for {_pursuedFor:0.0} s; easing off x{LayOffSpeedFactor:0.00}"));
             }
         }
         else if (!AssistEnabled)
@@ -879,6 +888,8 @@ public sealed class AiModeMachine
         {
             if (gap < LayOffCaughtUpRangeM)
                 Transition(AiMode.Pursue, FormattableString.Invariant($"pursuer caught up at {gap:0} m"));
+            else if (gap > LayOffLostRangeM)
+                Transition(AiMode.Pursue, FormattableString.Invariant($"pursuer lost at {gap:0} m"));
             else if (!pursued)
                 Transition(AiMode.Pursue, "no longer pursued");
         }
