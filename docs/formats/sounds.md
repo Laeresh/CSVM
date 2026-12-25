@@ -11,6 +11,7 @@ volume and pitch curves, the sound archives, and the WAV container. The readers 
 - [The music channel](#the-music-channel)
 - [Player curves](#player-curves)
 - [Enhanced Sound](#enhanced-sound)
+- [Hits on a zeppelin](#hits-on-a-zeppelin)
 - [Sound packs](#sound-packs)
 - [Subtitles](#subtitles)
 - [The sound archives](#the-sound-archives)
@@ -571,6 +572,27 @@ replacement beside its key at the prewarm. A missing block swaps nothing, and a 
 warns and is skipped. The file's `volume` and `range` blocks, the form the
 [sound pack](#sound-packs) override's Volume and range row gives, scale both Goose sounds (shipped
 at 1); they apply under Enhanced Sound alone, and a pack's entry replaces the shipped one of its key.
+
+## Hits on a zeppelin
+
+The original answers a gun round on a zeppelin with its weapon row's one sound, `snd_grnd_bullet` for nearly every gun, a dull thud
+below about 100 Hz, whether the round costs the hull anything or not. In a recording of the mix 43 m from a running
+Pandora it rises above the engines' own sound in no band. CSVM keeps it for every round. A remake-only rule
+(`CSVM/src/Session/World/HullHits.cs`, `CSVM/src/Effects/HullHitSounds.cs`) lays a second sound over it, in both sound modes:
+
+| The round struck | Sound | From |
+|---|---|---|
+| A gas bag, at a cost | `hull_rip1` to `3`, a cloth tear of 0.24 to 0.38 s | synthesised in code at the world's build: short noise bursts through a rising band-pass, from fixed seeds |
+| Any other part with hit points, at a cost | `hull_clank` | the installed `snd_metalbang` from 0.13 s in, at about 1.6 times its speed |
+| A hull at no cost: an armored gas bag, a part with no hit points, a dead part, a hull of the round's own side, a prize that has struck its colours | `hull_knock`, a dull blow of 0.16 s | synthesised in code: two damped tones at 760 and 430 Hz, 6 to 9 dB above the same engines |
+
+All three play with `snd_grnd_bullet`'s definition (`3D`, `RANGE` 80 to 800, the effects channel), at most one of each every
+0.05 s, on eight players that take turns.
+
+- `snd_metalbang` is a crane arm's sound in the original, and nothing a pilot is warned by. The `snd_ricochet*` group is not used:
+  it tells a pilot that their own aircraft is struck ([../org/weaponImpact.md](../org/weaponImpact.md)). `snd_bullet_hit`
+  is a noise burst that a rip would be mistaken for.
+- The original ships no sound of cloth, and neither the thud nor `snd_metalbang` gives a dull knock over the engines when pitched. The repository adds no recording for either, so `credits.txt` has no entry.
 
 ## Sound packs
 

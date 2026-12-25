@@ -647,6 +647,7 @@ the sound archive closes.
 | Engine running | `snd_zepengine`, looped, from the hull's build as the original's `OnStartup` propeller definitions start it | each engine's `<engine>_prop`, at its hub; the death that hides the propeller silences it |
 | Engine shot dead | `zep_engine_boom`'s sounds twice, at the death and 5 s later: `air_mixed_exp_sg` at once and 0.15 s later, one of `snd_metalbend1` to `4` at 1 s | the engine's effect origin |
 | Turret shot dead | a nose gun's death: `air_mixed_exp_sg` at 0.1 s and 0.35 s | the turret's wreck |
+| Part struck by a round | a rip on a gas bag and a clank on any other part, or a dull knock where the round cost it nothing, over the round's own thud ([sounds.md](sounds.md#hits-on-a-zeppelin)) | where the round struck |
 | Gas bag shot dead | one of `snd_gasbagexp1` to `4`, and `snd_fire1` looped until the bag's death definition ends with its burn | the bag's effect origin |
 | Hull sinking | `snd_zepfall1`, repeated until the fall ends: the keel meets the ground, or the wreck is switched off | the hull's node |
 | Hull grounding | once, at the frame the keel first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |

@@ -275,6 +275,11 @@ internal sealed class OppositionStage
                 projectiles.WorldDamageGate = zeppelins.GateWeaponDamage;
                 if (projectiles.ShooterDamageSink is { } spend)
                     projectiles.ShooterDamageSink = (body, damage, shooter) => !zeppelins.IsOwnTurretRound(body, shooter) && spend(body, damage, shooter);
+
+                // What a hit looks and sounds like. The zeppelins own it, so it goes with them.
+                var hits = new HullHits(zeppelins, new GodotWorldQuery(_in.WorldRoot), zepRuntime.Sounds);
+                zeppelins.AddChild(hits);
+                projectiles.StrikeSink = hits.Strike;
             }
         }
 

@@ -520,6 +520,8 @@ rows).
 - `src/Effects/LightningBolt.cs`, the drawn bolt of one lightning flash: view-facing additive ribbons with a hot core, a glow and a halo.
 - `src/Effects/Precipitation.cs`, weather.json rain/snow: one camera-following MultiMesh of flakes or streaks, self-animating on the GPU.
 - `src/Effects/ScorchField.cs`, the enhanced presentation's scorch marks: a capped pool of decals with one procedural burn texture, laid over the crater carve.
+- `src/Effects/HullMarks.cs`, the tears and holes rounds leave on a zeppelin: one capped draw list under each struck part, laid on the drawn surface by the depth buffer.
+- `src/Effects/HullHitSounds.cs`, the rip, the clank and the dull knock over the thud of a round on a zeppelin, on a few voices that take turns.
 - `src/Effects/WindStreaks.cs`, the enhanced presentation's camera-local wind streaks, keyed to airspeed and load factor, over the authored speed cue.
 - `src/Effects/HeatShimmer.cs`, the enhanced presentation's refracting quads over a fireball: one pooled MultiMesh reading the screen texture while the burst burns.
 - `src/Effects/WorldWind.cs`, the mission's global wind (static vector plus random-walk gust) and `EffectAmbience`, the seam a `Puffer` reads it through.
@@ -1157,6 +1159,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/StuntRaceDirector.cs`, the engine side of one stunt race: the race and its window, its bots, spectators, best times and reruns, driving the race link.
 - `src/Session/World/NetRaceLink.cs`, a stunt race over the wire: each machine reports its own runs, the host keeps the window, board and ending, and a guest's race replicates them.
 - `src/Session/World/ZeppelinRuntime.Cannons.cs`, the broadside half of that partial: the cannon wiring, the target and arc gate, the anims and the rounds fired.
+- `src/Session/World/HullHits.cs`, asks the zeppelins which rounds cost a hull something, marks and sounds those, and lets the others only knock.
 - `src/Session/World/ZeppelinCatalogue.cs`, the shipped zeppelin classes and rules, read once, which hand the penetration tiers to the gas bag gate.
 - `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
 - `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while its objective is open, the hook-on frame, the bay doors open while a plane hangs.

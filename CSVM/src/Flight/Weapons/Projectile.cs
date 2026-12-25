@@ -84,6 +84,13 @@ public sealed partial class ProjectilePool : Node3D
     /// hurt a gasbag); null gates nothing.</summary>
     public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
 
+    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
+    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
+    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
+    /// id. Never told of splash. A judged round names its target's damage node, and its point and
+    /// normal lie on no surface.</summary>
+    public System.Action<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int>? StrikeSink;
+
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
     /// returns whether the carve landed. The faithful rule asks only for a collider whose node carries
@@ -2611,7 +2618,7 @@ public sealed partial class ProjectilePool : Node3D
         if (collider is AircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner);
+            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner, velocity);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -3045,7 +3052,7 @@ public sealed partial class ProjectilePool : Node3D
     // because the original's hit buffer holds both; planes are struck through their own part
     // model, destructibles through DamageSink, and neither is ever handed to the other's path.
     private void ApplyDamage(WeaponDef weapon, in ImpactOutcome outcome, Vector3 point, Vector3 normal,
-        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null)
+        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null, Vector3 velocity = default)
     {
         float fullDamage = outcome.Damage;
         float radius = outcome.BlastRadius;
@@ -3055,18 +3062,26 @@ public sealed partial class ProjectilePool : Node3D
         bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon, team);
         bool Sink(Node? body, float damage) =>
             ShooterDamageSink != null ? ShooterDamageSink(body, damage, shooter) : DamageSink!(body, damage);
+        void Strike()
+        {
+            bool passes = !Gated(struck);
+            if (struck != null && fullDamage > 0f)
+                StrikeSink?.Invoke(struck, weapon, passes, point, normal, velocity, shooter);
+            if (passes)
+                Sink(struck, fullDamage);
+        }
 
         if (!outcome.HasBlastDamage)
         {
-            if (DamageSink != null && fullDamage > 0f && !Gated(struck))
-                Sink(struck, fullDamage);
+            if (DamageSink != null && fullDamage > 0f)
+                Strike();
             return;
         }
 
         // The ray contact is the detonation centre even when the collider's transform origin is far
         // away (large chapter meshes), so preserve full direct-hit damage and exclude it below.
-        if (DamageSink != null && struck != null && !Gated(struck))
-            Sink(struck, fullDamage);
+        if (DamageSink != null && struck != null)
+            Strike();
 
         // The falloff denominator is the engine's stored square (weapon +0x40), never a root of
         // the authored radius taken here.

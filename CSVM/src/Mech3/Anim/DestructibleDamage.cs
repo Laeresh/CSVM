@@ -69,11 +69,9 @@ internal sealed class DestructibleDamage
         if (inst == null)
             return false;
         // Read live, never captured: a pool dormant at mission start wakes later and must then
-        // take damage. Checked before Destroyed so out-of-the-world wins unconditionally.
-        if (inst.Dormant)
-            return false;
-        if (inst.Status == DestructibleRegistry.State.Destroyed)
-            return true;   // already dead, the death sequence owns it from here
+        // take damage. A dormant pool answers that nothing was struck, dead or not.
+        if (!inst.TakesDamage)
+            return !inst.Dormant;   // already dead, the death sequence owns it from here
         if (_rt.DamageReplicated)
             return true;   // struck, but another machine decides what it cost
         inst.LastShooter = shooter;

@@ -746,6 +746,15 @@ Each simulation phase, as a guest runs it:
 | AI voice | **Host-raised**: a replicated AI's attack pair, shake taunt, gloat and ally distress arrive as `0x48` code 7 and pass this end's own gate; its DI tiers and death cry are derived from codes 2 and 1. |
 | Versus | The match state above. |
 
+### Hits on a zeppelin
+
+A remake-only rule, with no message of its own. Every end simulates every round from the fire events and holds every pool's last state, so each asks its own copy of
+the damage gate whether the round costs the hull something (`Session/World/HullHits.cs`), and marks and sounds it at once. A guest therefore sees its own hits
+with no round trip, and a hit that does not count gives it the dull knock and no mark, as on the host. The two can differ within one link delay: a guest's round at a part the host has just seen
+die still marks it, and a round the host's copy passes by still shows on the guest. The pool's health stays the host's. An AI's gun
+round is judged where it is fired and lands on another end with no target, so its mark shows on the host alone. A guest that joins late sees no earlier marks. Every splitscreen pane shows the same marks, and hears a hit by its
+own pilot's distance.
+
 ### AI voice across the link
 
 The original sends no voice trigger and no mode code. Its one send, `FUN_005b2640`, is called only

@@ -268,6 +268,24 @@ CSVM follows this: `ProjectilePool.SurfaceIdOf` answers a body's own soil tag, `
 the stand-in spark off a plane. The same holds where a round judged as it was fired lands, on any
 target.
 
+## A zeppelin's hull in CSVM: the row, and a mark for a hit that counts
+
+The performer above asks no question about what the round cost, so in the original a round that a gas bag's armor turns away
+looks and sounds like one that hurts it. CSVM plays the same row for both. A remake-only rule adds a mark and a second
+sound to a round that costs a hull part something (`CSVM/src/Session/World/HullHits.cs`): a tear and a rip on a gas bag, a hole and a clank on
+an engine, a turret, a cannon or a hangar. The answer is the damage code's own: the weapon gate
+(`ZeppelinRuntime.GateWeaponDamage`), then whether the struck pool still takes damage (`ZeppelinRuntime.PoolStruck`). A
+hull part the data gives no hit points, a gondola or a fin, therefore shows nothing. A round that costs a hull nothing adds a dull knock alone. A burst's splash leaves no mark, only its direct hit. A round with a blast that the
+part refuses does not knock either: high-explosive, fragmentation, flak and seeker rockets hurt no armored gas bag, and their splash still costs the engines and turrets around it.
+A self-sealing gas bag keeps its tears as it fills again. An aircraft's own bullet holes, buildings and boats have no part in the rule.
+
+The rule holds in both graphics modes and both sound modes, so the campaign under Original graphics shows and sounds it too.
+
+A mark finds its surface through the depth buffer, within a reach of the contact (`CSVM/src/Effects/HullMarks.cs`). A class hull's collision shape
+stands up to about 5 m inside its drawn canvas, so the reach on canvas is 6 m outward. An original hull's skin bends 45 degrees at a
+facet's edge, so the reach inward grows with the mark. Two things follow. An eye within 6 m of the canvas sees no mark on
+it, and anything else drawn within 6 m over a tear, a plane that flies along the skin for one, takes the tear while it is there.
+
 ## What one gun round on the player's own aeroplane sounds
 
 Two cues, from one call. `FUN_005ac7a0` runs the damage path `FUN_005abcf0` at `0x005ac80f`, whose

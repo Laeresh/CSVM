@@ -2204,6 +2204,26 @@ internal static class ZeppelinSuites
         Grounding(ctx, sea: true);
     }
 
+    // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
+    // It is muted, or with audible at volume 0, which builds the world's sounds.
+    internal static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
+    {
+        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads" }.Concat(flag.Split(' ')).ToArray());
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+        try
+        {
+            ctx.Check(end.Built, $"{flag}: the free flight builds");
+            if (end.Built)
+                check(end.Session);
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
+        }
+    }
+
     private static void Grounding(TestContext ctx, bool sea)
     {
         var cls = ZeppelinCatalogue.Shipped.Classes["echo"];
@@ -2841,26 +2861,6 @@ internal static class ZeppelinSuites
             plane.TakeRemoteDeath(null);
         Run(25f);
         ctx.Check(launched.Count == keep && aloft <= MaxActive, $"with every plane down and the reserve spent none follows ({launched.Count} launched), and never more than max_active {MaxActive} flew at once ({aloft})");
-    }
-
-    // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
-    // It is muted, or with audible at volume 0, which builds the world's sounds.
-    private static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
-    {
-        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads" }.Concat(flag.Split(' ')).ToArray());
-        var ambient = NetCombatSuites.Ambient.Save();
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
-        try
-        {
-            ctx.Check(end.Built, $"{flag}: the free flight builds");
-            if (end.Built)
-                check(end.Session);
-        }
-        finally
-        {
-            end.Close();
-            ambient.Restore();
-        }
     }
 
     private static void Steps(ModelAnimations? animations, float seconds)

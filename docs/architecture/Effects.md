@@ -278,6 +278,20 @@ bar. That copy is taken before the transparent pass and holds no fire or smoke, 
 quad stands clear above the flame. `Spawn` recycles the oldest slot at the cap, `Step` retires a
 quad the frame its liveness goes false, and every size, lift, decay and amplitude constant is TUNE. Under the stereo path the quad stands in `Mech3/StereoFacing.cs`'s basis rather than the view's.
 
+## src/Effects/HullMarks.cs
+Remake-only marks on a zeppelin's hull, in both graphics modes: a tear in canvas, a hole in a solid part, larger for a shell. Each struck part carries
+one `MultiMesh` under its own node, at most `MarksPerPart` marks on at most `MaxParts` parts, the oldest reused. So a mark flies, burns, falls and hides with its
+part. A hull nobody has struck carries no list; a struck part costs one draw. A mark is a box whose shader reads the depth buffer and lays the shape on the surface it finds inside: the drawn canvas
+stands up to 5 m outside a class hull's collision shape. It multiplies the lit picture, since a `Decal` reaches lit materials alone and Original's hulls are
+unlit. The shapes are procedural, filtered to the pixel for the far view. The list sorts at `MultiMeshEmitterRenderer.DrawPriority` half a metre nearer than its part, after a logo on the
+same canvas and before nearer smoke. A hit inside a standing mark widens it. `Session/World/HullHits.cs` decides what is marked. Every size and brightness is TUNE.
+
+## src/Effects/HullHitSounds.cs
+The sound of a hit on a zeppelin, over the original's own `snd_grnd_bullet` thud: a rip on canvas, a clank on a solid part, a dull knock where the hit cost
+nothing, at most one of each per `Spacing` of sim time, on `Voices` players that take turns through `Mech3/WorldSounds.cs`'s `PlayOn`, a hit out of earshot taking none. The clank is
+`snd_metalbang` from its loud half, pitched up. The rip and the knock are synthesised once: the original ships no cloth sound, and its thud lies under
+a hull's engines ([../formats/sounds.md](../formats/sounds.md#hits-on-a-zeppelin)).
+
 ## src/Effects/ScorchField.cs
 Remake-only scorch marks, a layer OVER the crater carve (`Mech3/CraterField.cs`) and never instead
 of it: a capped pool of `Decal` nodes sharing one procedural radial burn texture built on first use,

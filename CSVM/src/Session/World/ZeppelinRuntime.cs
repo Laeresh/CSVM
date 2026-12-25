@@ -751,6 +751,55 @@ public sealed partial class ZeppelinRuntime : Node
         return hull >= 0 && hull < _live.Count && _runtime?.Destructibles.Resolve(struck) is { } inst && OnHull(_live[hull], inst);
     }
 
+    /// <summary>The hull part that a round past <see cref="GateWeaponDamage"/> costs something, asked before the damage is
+    /// spent. Null for a node of no hull, a part with no pool, and a pool dead or out of the world. Null too for a
+    /// turret's round on its own hull (<see cref="IsOwnTurretRound"/>).</summary>
+    public DestructibleRegistry.Instance? PoolStruck(Node? struck, int shooter)
+    {
+        if (_runtime?.Destructibles.Resolve(struck) is not { TakesDamage: true } inst || IsOwnTurretRound(struck, shooter))
+        {
+            return null;
+        }
+
+        foreach (var zep in _live)
+        {
+            if (OnHull(zep, inst))
+            {
+                return inst;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a node is a hull or stands on one, with a pool or without.</summary>
+    public bool IsHullPart(Node struck)
+    {
+        foreach (var zep in _live)
+        {
+            if (zep.Host == struck || zep.Host.IsAncestorOf(struck))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a pool is a hull's gas bag, whose skin is canvas.</summary>
+    public bool IsGasbag(DestructibleRegistry.Instance pool)
+    {
+        foreach (var zep in _live)
+        {
+            if (zep.GasbagInstances.Contains(pool))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Moves the neutral hull <paramref name="node"/>, its pools and its guns to <paramref name="team"/> at the
     /// first damage a player's round deals it. That wakes its guns and engages its broadside.</summary>
     public void TurnOnFire(string node, int team) => _turnOnFire[node] = team;
