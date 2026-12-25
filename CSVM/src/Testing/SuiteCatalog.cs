@@ -264,6 +264,7 @@ public static class SuiteCatalog
         "career-collectors",
         "career-crate-hook",
         "career-crossing",
+        "career-decals",
         "career-double-cross",
         "career-escort",
         "career-event-sorties",
@@ -475,6 +476,7 @@ public static class SuiteCatalog
         "zeppelin-class-live-stratoliner",
         "zeppelin-class-sounds",
         "zeppelin-hangar-bay",
+        "zeppelin-hit-marks",
         "zeppelin-strafe-wires",
     };
 
