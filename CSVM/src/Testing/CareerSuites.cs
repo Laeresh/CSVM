@@ -1442,6 +1442,90 @@ internal static class CareerSuites
         }
     }
 
+    [Suite("career-air-race-flags",
+        "an air race launched from the command line on the live launcher, with no board, save or menu: --career-contract-seed= with "
+        + "--career-job=air-race over C3 flies the Stunt Race the career board launches, its chart and orders kept for the pause screen. "
+        + "The race flies the course the contract's seed draws, its window opens, and its field is the captain, two named AI wingmen in the "
+        + "fresh gang's airframe and the tunes' rivals. --plane=, --loadout=, --infinite-ammo and --no-damage hold on the captain, "
+        + "and the bots keep their own plane, guns and damage. Over PLAINS-1 the race takes the course laid on that world. "
+        + "ABLE-TO-FAIL CONTROL: C1C, a world with no course, flies a patrol")]
+    internal static void AnAirRaceFliesFromItsFlags(TestContext ctx)
+    {
+        const string world = "C3";
+        const ulong seed = 23;
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.ChapterGamez(world), $"{world} gamez");
+        if (ctx.Host.GetParent() is not Launcher launcher)
+        {
+            ctx.Check(false, $"the suite runs under the launcher");
+            return;
+        }
+
+        SessionSpec Flags(params string[] more) => CareerSorties.ResolveSpec(SessionSpec.Parse(
+            new[] { $"--career-contract-seed={seed}", "--career-job=air-race", "--det", "--mute", "--no-pads" }.Concat(more).ToArray()));
+        var plain = Flags("--chapter=C1C");
+        var ambient = NetCombatSuites.Ambient.Save();
+        var restore = launcher.ExitDestination;
+        NetCombatSuites.Ends? end = null;
+        try
+        {
+            ctx.Check(ReferenceEquals(launcher.SeedRace(plain), plain) && CareerSorties.ContractFor(plain)?.Contract.Job == JobType.Patrol,
+                $"ABLE-TO-FAIL CONTROL: C1C has no race course and flies a {CareerSorties.ContractFor(plain)?.Contract.Job}");
+            var generated = launcher.SeedRace(Flags("--stage=generated:plains,1"));
+            ctx.Check(generated is { Kind.Course: ("PLAINS-1", "Plains_Oval"), World: { CareerRace: true, GeneratedSeed: 1 } },
+                $"over PLAINS-1 the race flies the course laid on that world ({generated.Kind.Course}, {generated.World.Stage})");
+
+            launcher.LaunchedFrom(new CareerSortieExit(CareerSorties.DirectContract(JobType.AirRace, seed, world), 0, Array.Empty<MenuSeatChoice>()));
+            var spec = launcher.SeedRace(Flags($"--chapter={world}", "--career-wingmen=2", "--plane=player_fury", "--loadout=pbloodhawk", "--infinite-ammo", "--no-damage"));
+            ctx.Check(launcher.CareerOrders(spec) is { ChartAt: not null }, $"the race's launch carries the contract's chart and orders");
+
+            var net = new NetFlight(_ => { }, () => { });
+            net.SeatLocalField(spec, ctx.Data.Messages, CourseLibrary.ForLaunch(ctx.DataRoot, spec.Det));
+            var roster = net.Roster ?? Array.Empty<NetSeat>();
+            net.Close();
+            end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed, roster);
+            var session = end.Session;
+            var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).OfType<FlightController>().ToArray() : Array.Empty<FlightController>();
+            if (session.RaceDirector?.Race is not { } race || seats.Length == 0 || seats[0].Modes.Stunt?.Course is not { } course)
+            {
+                ctx.Check(false, $"the session builds the race ({seats.Length} seat(s), {session.MenuRefusal})");
+                return;
+            }
+
+            string drawn = CareerSorties.RaceCourse(world, seed)!;
+            ctx.Check(session.Career == null && course.Chapter == world && course.Name == drawn && course.Sequence.Count > 0,
+                $"the race flies {course.Chapter}/{course.Name}, {course.Sequence.Count} entries, the course seed {seed} draws ({drawn})");
+            var tunes = CareerTunes.Default;
+            string starter = StockAirframes.Node(tunes.StartingAirframes[0]);
+            ctx.Check(seats.Length == 3 + tunes.AirRaceRivals && !seats[0].IsBotSeat && seats.Skip(1).All(s => s.IsBotSeat)
+                    && roster.Skip(1).Take(2).All(s => s.PlaneNode == starter && s.Callsign.Length > 0),
+                $"the field is the captain, 2 wingmen in {starter} and {tunes.AirRaceRivals} rivals ({string.Join(", ", roster.Select(s => s.Callsign + "/" + s.PlaneNode))})");
+            for (int step = 0; !race.MayStartRun && step < Mathf.RoundToInt(10f / GameClock.FixedDt); step++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            ctx.Check(race.MayStartRun && session.RestartOffered, $"the race's window opens and its Restart is offered ({race.Phase}, {race.TimeLeft:0} s left)");
+            var stock = StockLoadouts.Load();
+            string Guns(FlightController s) => string.Join(" ", s.Weapons.Loadout!.FirableGuns.Select(g => g.Weapon.Id));
+            string Stock(string def) => string.Join(" ", stock.For(def)!.Guns.Where(g => !g.Turret).Select(g => StockLoadouts.GunWeaponId(g.Caliber, g.Ammo)));
+            string wingStock = stock.All.First(d => d.Value.Model == starter).Key;
+            ctx.Check(spec.Aircraft.PlaneName == "player_fury" && Guns(seats[0]) == Stock("pbloodhawk") && Guns(seats[0]) != Stock("pfury") && Guns(seats[1]) == Stock(wingStock),
+                $"--plane= and --loadout= hold on the captain alone (captain's guns {Guns(seats[0])}, a wingman's {Guns(seats[1])})");
+            ctx.Check(seats[0] is { NoDamage: true, Weapons.InfiniteAmmo: true } && seats.Skip(1).All(s => !s.NoDamage),
+                $"--infinite-ammo and --no-damage hold on the captain, and no bot is spared damage");
+        }
+        finally
+        {
+            end?.Close();
+            ambient.Restore();
+            launcher.LaunchedFrom(new CareerSortieExit(CareerSorties.DirectContract(JobType.AirRace, seed, world), 0, Array.Empty<MenuSeatChoice>()));
+            launcher.ExitDestination = restore;
+            // No later suite's board may roll races the launcher listed here.
+            GeneratedRaceCourses.Set(new CourseLibrary("res://data/no_courses", null));
+        }
+    }
+
     [Suite("career-crossing",
         "an ambush on a Hawaii crossing flown the menu's way (C21): the first scratch gang ambushed on its trip from Kapuai to Hollywood "
         + "takes the defence of no fee at Hollywood's threat floor over the open-sea world its seed draws, not Hollywood's. Its briefing's "

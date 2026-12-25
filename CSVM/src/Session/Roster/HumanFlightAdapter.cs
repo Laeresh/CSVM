@@ -673,7 +673,7 @@ internal sealed class HumanFlightAdapter
         _starts = state.Starts;
     }
 
-    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie only the
+    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie or air race only the
     /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
     internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
 

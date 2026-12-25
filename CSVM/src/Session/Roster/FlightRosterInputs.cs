@@ -93,7 +93,7 @@ internal sealed class FlightRosterPolicy
     public bool InfiniteAmmo { get; init; }
     public bool NoDamage { get; init; }
 
-    /// <summary>Whether the launch flies a career sortie, whose seats each carry their own fit.</summary>
+    /// <summary>Whether the launch flies a career sortie or air race, whose seats each carry their own fit.</summary>
     public bool CareerSeats { get; init; }
     public bool NoAssist { get; init; }
     public bool WeaponLab { get; init; }
@@ -165,7 +165,7 @@ internal sealed class FlightRosterPolicy
         HudFontTest = spec.Probes.HudFontTest,
         InfiniteAmmo = spec.Aircraft.InfiniteAmmo,
         NoDamage = spec.Aircraft.NoDamage,
-        CareerSeats = spec.World.Career,
+        CareerSeats = spec.World.Career || spec.World.CareerRace != null,
         NoAssist = spec.Aircraft.NoAssist,
         WeaponLab = spec.Labs.WeaponLab,
         // The display is read here, a property of the launch, not the seat; the hidden test desktop is a

@@ -147,7 +147,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         // Built per call, never once: the paths are read live.
         Flight.Modes.CourseLibrary Courses() => Flight.Modes.CourseLibrary.ForLaunch(paths().DataRoot, spec.Det);
         // The career races over the generated worlds these courses were laid on, listed as each menu opens.
-        Session.Career.GeneratedRaceCourses.Set(Courses().GeneratedCourses().Select(f => (f.Chapter, f.Name)));
+        Session.Career.GeneratedRaceCourses.Set(Courses());
         host.Features.Add(InstantActionFeature.ForGameData(at.Data, chapter =>
         {
             var library = Courses();

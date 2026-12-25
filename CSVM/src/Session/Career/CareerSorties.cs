@@ -322,7 +322,7 @@ public static class CareerSorties
             ? Enum.GetValues<JobType>().Select(j => (JobType?)j)
                 .FirstOrDefault(j => string.Equals(j.ToString(), asked.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
             : first.Job;
-        if (CannotFly(job, chapter, stage, world.CareerDirect) is { } why)
+        if (CannotFly(job, chapter, stage) is { } why)
         {
             string flag = world.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
             Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(world.CareerDirect ? "a patrol" : "the plain offer")}");
@@ -333,15 +333,15 @@ public static class CareerSorties
     }
 
     /// <summary>Why <paramref name="job"/> cannot fly over <paramref name="chapter"/> (and <paramref name="stage"/>), or null when it can.
-    /// A <paramref name="direct"/> launch flies no air race, which is a Stunt Race the career board launches.</summary>
-    public static string? CannotFly(JobType? job, string chapter, GeneratedStage? stage, bool direct = false) => job switch
+    /// An air race over a stage needs a course laid on that world, whatever the chapter it borrows ships.</summary>
+    public static string? CannotFly(JobType? job, string chapter, GeneratedStage? stage) => job switch
     {
         null => $"it is no job type ({string.Join(", ", Enum.GetValues<JobType>())})",
         JobType.TrainDefence or JobType.TrainAttack when stage == null || !TrainWorlds.WorldsOf(stage.Biome).Contains(stage) =>
             "a train job needs a train world's --stage=generated:<biome>,<seed>",
-        JobType.AirRace when direct => "an air race flies as a Stunt Race from the career board",
+        JobType.AirRace => RaceFile(chapter, 0, stage) == null ? "the world has no race course" : null,
         JobType.Defence or JobType.Exhibition => "it is only ever a unique contract",
-        { } other when !CanFly(chapter, other) => other == JobType.AirRace ? "the world has no race course" : "the world ships no model for a strike's targets",
+        { } other when !CanFly(chapter, other) => "the world ships no model for a strike's targets",
         _ => null,
     };
 
@@ -677,6 +677,31 @@ public static class CareerSorties
         var seated = spec.WithCareerSortie(Picked(SortieOf(SeedOffer(spec, seed), wingmen) with { Seats = seats }, spec.World));
         return seats.Count == 0 || (spec.World.CareerDirect && spec.Aircraft.PlaneNames.Count > 0) ? seated
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
+    }
+
+    /// <summary>A <c>--career-seed=</c> or <c>--career-contract-seed=</c> launch whose <see cref="SeedOffer"/> is an air race, as the career board
+    /// launches one: the <see cref="RaceSpec(SessionSpec, Contract, string, LoadoutChoice?, CustomPlaneDef?, CareerTunes, IReadOnlyList{CareerSeatSpec}?)"/>
+    /// of the wing <see cref="SeatFreshGang"/> seats, for no stake. Any other launch is unchanged. ⚠ Resolve it before the launch seats its
+    /// field, since the wingmen and rivals are the race's bots.</summary>
+    public static SessionSpec SeedRace(SessionSpec spec, Func<StockLoadouts?> stock)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (spec is not { Kind.Fly: true, World.CareerSeed: { } seed } || SeedOffer(spec, seed) is not { Job: JobType.AirRace } race)
+        {
+            return spec;
+        }
+
+        if (spec.World.CareerOwnZep is { } own)
+            Log.Warn("core", $"--career-own-zep={own}: an air race flies no gang hull");
+        if (spec.World.CareerWingmanSkill is { } skill)
+            Log.Warn("core", $"--career-wingman-skill={skill}: an air race's wingmen fly at the rivals' skill");
+        if (spec.Aircraft.Players > 1)
+            Log.Warn("core", $"--players={spec.Aircraft.Players}: an air race seats the captain alone on this machine");
+        var seated = SeatFreshGang(spec, stock);
+        var wing = seated.World.CareerSortie!.Value;
+        var captain = seated.Aircraft;
+        return RaceSpec(spec, race, captain.PlaneName, captain.MenuLoadouts.ElementAtOrDefault(0), captain.MenuCustomPlanes.ElementAtOrDefault(0),
+            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather);
     }
 
     /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its

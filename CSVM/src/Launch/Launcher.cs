@@ -1027,6 +1027,8 @@ public partial class Launcher : Node3D
             return;
         }
 
+        _spec = SeedRace(_spec);
+
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
         if (_spec.Labs.DebugLoad != null)
@@ -1350,8 +1352,8 @@ public partial class Launcher : Node3D
 
     // The career sortie's chart and orders for the launch of spec, null for any other flight. A menu sortie brings its own,
     // a co-op guest the host's as it followed it. A --career-seed flight has no career, so a scratch gang's draft of the
-    // same contract stands in. A career air race flies as a Stunt Race, so it is known by its CareerRace mark. Internal for
-    // the suites, which drive it on the live node.
+    // same contract stands in. A career air race flies as a Stunt Race, so it is known by its CareerRace mark. SeedRace
+    // asks here for a flag's race before its launch drops the seed. Internal for the suites, which drive it on the live node.
     internal UI.Boards.ComposedBoard? CareerOrders(SessionSpec spec)
     {
         if (!(spec.World.Career || spec.World.CareerRace != null) || spec.World.Legends != null)
@@ -1360,7 +1362,7 @@ public partial class Launcher : Node3D
         }
 
         if (_careerOrders != null || spec.World.CareerSeed == null
-            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown)
         {
             return _careerOrders;
         }
@@ -1370,6 +1372,26 @@ public partial class Launcher : Node3D
         scratch.Start("Seed Gang");
         _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
         return _careerOrders;
+    }
+
+    // A command line's career seed whose job is an air race becomes the Stunt Race StartCareerFromMenu launches, its orders
+    // kept as a menu sortie's are. Any other spec is unchanged. No menu has listed the generated worlds' courses here, so
+    // this does. Internal for career-air-race-flags, on the live node.
+    internal SessionSpec SeedRace(SessionSpec spec)
+    {
+        if (spec.World.CareerSeed == null)
+        {
+            return spec;
+        }
+
+        Session.Career.GeneratedRaceCourses.Set(Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, spec.Det));
+        var race = Session.Career.CareerSorties.SeedRace(spec, () => Flight.Weapons.StockLoadouts.Load());
+        if (race.World.CareerRace != null)
+        {
+            _careerOrders = CareerOrders(spec);
+        }
+
+        return race;
     }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:

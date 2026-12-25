@@ -254,6 +254,7 @@ public static class SuiteCatalog
         "campaign-zeppelin-crash",
         "canopy-activation",
         "career-air-race",
+        "career-air-race-flags",
         "career-bomb-drop",
         "career-borrowed-hulls",
         "career-bounty-duel",
