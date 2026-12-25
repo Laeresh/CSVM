@@ -379,11 +379,8 @@ public sealed class InstantActionDirector
                             continue;
                         }
                         SeatWalk(enemy);
-                        if (pilot.Gunner != null)
-                        {
-                            pilot.Gunner.PrimaryTargetName = "player";
-                        }
-                        // The same authored actor volumes as the ace and wingmen
+                        // ⚠ Assign no primary target: the original's block names the player, but nothing ever
+                        // resolves the name. The volumes are the ace's and the wingmen's
                         // (docs/formats/instant-action.md).
                         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
                         int accentId = InstantActionRuntime.ResolveWaveAccentId(
