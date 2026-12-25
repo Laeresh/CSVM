@@ -21,6 +21,7 @@
     "comfort": "Low"
   },
   "shape": {
+    "canvas": "taped",
     "seams": true,
     "beam": 66,
     "height": 64,

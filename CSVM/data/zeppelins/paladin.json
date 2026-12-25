@@ -21,6 +21,7 @@
     "squadrons": 3
   },
   "shape": {
+    "canvas": "strips",
     "beam": 84,
     "height": 82,
     "bow": 0.4,

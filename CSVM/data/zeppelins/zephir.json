@@ -21,7 +21,7 @@
     "squadrons": 3
   },
   "shape": {
-    "tapes": 12,
+    "canvas": "taped",
     "beam": 67,
     "height": 65,
     "bow": 0.15,

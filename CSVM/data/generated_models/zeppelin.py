@@ -44,7 +44,7 @@ Two atlases, <class> (envelope, fins, frame, near0, stand-ins) and <class>_fit (
 normal map, and <class>_fit_mask for the pods' painted plate. <class>_mask_<kind>.jpg.bin holds, on the <class>
 atlas's UV, how much of each canvas texel takes the owner's colour 1 (red), 2 (green) and 3 (blue), one mask per
 owner kind, and <class>_mask_<kind>_<name>.jpg.bin one for each further paint job a kind lists; the class file's
-shape.masks draws them. <class>_lines.jpg.bin holds the canvas lines and the framework under the cloth as a brightness on the
+shape.masks draws them. <class>_lines.jpg.bin holds the canvas's strips, seams and dope (shape.canvas) as a brightness on the
 same UV, <class>_n.jpg.bin their relief, and <class>_canvas.jpg.bin which of its texels are canvas. -PaintOnly draws the lines,
 the relief, the masks and the wear again off the model file, with no bake.
 docs/formats/zeppelin-classes.md has the shape block.
@@ -73,7 +73,7 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list}
+         "wires": bool, "nose": str, "canvas": str, "seams": bool, "masts": ("at", "on"), "dorsal": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
 MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "fin_areas": ("colour", "reach", "stations"),
@@ -85,7 +85,7 @@ BLOCKS = ("colours", "count", "length", "height")
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
-OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts", "dorsal"}
+OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "seams", "masts", "dorsal"}
 MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.
@@ -286,8 +286,8 @@ def check_shape(file, shape, resolved, rules):
         refuse(file, "shape.wires", "true or false expected")
     if not isinstance(shape.get("seams", False), bool):
         refuse(file, "shape.seams", "true or false expected")
-    if shape.get("tapes", 18) not in (4, 6, 8, 12, 18, 24, 36):
-        refuse(file, "shape.tapes", "4, 6, 8, 12, 18, 24 or 36 expected, so each tape lies on the envelope's own points")
+    if shape["canvas"] not in Z.CANVAS:
+        refuse(file, "shape.canvas", "%s expected" % " or ".join(Z.CANVAS))
     # A gallery houses the journal's gondolas as its decks.
     journal_gondolas, built = resolved["gondolas"], sum(len(g.get("decks", [0])) for g in shape["gondolas"])
     if journal_gondolas is not None and journal_gondolas != built:
@@ -362,7 +362,7 @@ class Ship:
         # three times the rings so the curve stays round.
         rings = [36 if min(self.prof(a), self.prof(b)) < 0.9 else 12 for a, b in zip(sect, sect[1:])]
         self.H = Z.Hull(L, shape["beam"] / 2, shape["height"] / 2, sect, self.prof, rings=rings,
-                        tapes=shape.get("tapes", 18), seams=shape.get("seams", False))
+                        canvas=shape["canvas"], seams=shape.get("seams", False))
         # The fin forms are drawn for the cargo zeppelin's 333 m half-length and 49 m half-height.
         self.sz, self.sr = L / 333.0, self.H.RY / 49.0
 

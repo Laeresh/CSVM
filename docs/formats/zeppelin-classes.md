@@ -241,8 +241,8 @@ except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 | `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
-| `tapes` | 4, 6, 8, 12, 18, 24 or 36 | how many lines run along the canvas from bow to stern, spaced evenly round it from the waist, as the journal's side views draw them; default 18 |
-| `seams` | `true` or `false` | a line also runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
+| `canvas` | `strips`, `taped`, `patched` or `ribbed` | how the canvas looks, below |
+| `seams` | `true` or `false` | a line runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
@@ -403,20 +403,29 @@ a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<c
 **A hull's paint files.** A hull has three atlases: its skin `<class>` (envelope, fins and stand-ins), its fixed parts
 `<class>_near` (gondolas, turret seats, door leaves) and its frames `<class>_frame`. The frames are thousands of small pieces seen
 only through a burnt section, so on the skin's sheet they would crowd it out. The skin and the fixed parts hold clean new canvas with its
-shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`,
-`seams`) and the framework under the cloth as a brightness from black to white, on the skin alone; the paint job's mask, whose
+shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas's look
+(`canvas`, `seams`) as a brightness from black to white, on the skin alone; the paint job's mask, whose
 red, green and blue are how much of each texel takes the owner's colours 1 to 3; and the wear map, below. The fixed parts' mask is
 `<class>_near_mask_<kind>`. `<class>_canvas.jpg.bin` and `<class>_near_canvas.jpg.bin` mark in white which texels are canvas; the generator reads them, the game does not. `-PaintOnly`
 ([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, their relief, the masks and the wear maps again off the written model, so a
-change to `tapes`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
+change to `canvas`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
 fit the next.
 
-The framework is what the cloth is stretched over (`canvas()` in the kit): a main frame at each ring girder a burnt section
-shows, laced on both sides, lighter frames about 5 m apart between them, and about 36 girders from bow to stern with the lines
-among them. Each panel between them darkens a little toward its edges and has a slight tone of its own, and the
-framework fades out where the girders draw together at the bow and the stern. A fin has ribs along the hull every 4.5 m of its reach and
-posts across them every 9 m. The panels sag between the girders, and that relief is the skin's normal map, `<class>_n.jpg.bin`,
-which the paint step writes over the bake's flat one, so Enhanced graphics lights each panel.
+**The canvas.** The cloth is stretched over girders that run from bow to stern (`canvas()` in the kit), so each strip between
+two girders is one flat face and takes the light as one tone, with a step at each girder. Photographs of the rigid airships
+show those steps on every ship, while how far the seams show differs. `canvas` picks one of four looks, each after such a photograph:
+
+| `canvas` | After | Look | Classes |
+|---|---|---|---|
+| `strips` | the Hindenburg, the USS Akron | 36 clean strips, almost no seams | Chicago, Hercules, Paladin, Sealth, Sentinel, Stratoliner, Zodiac |
+| `taped` | the Graf Zeppelin | 24 strips, thin dark tape over the girders and main frames with some runs faint, dope brushed on along the hull | Kyritz, Zephir |
+| `patched` | the USS Los Angeles | 24 strips, panels of newer and older cloth, ragged strips of fresh dope along some girders | Cleveland, Lorain, Machiavellie, Ridgerunner, Scimitar, Stonewall, the cargo zeppelin |
+| `ribbed` | the R100 | 18 strips, the cloth drawn in deeply between the girders, so each strip is dark under its upper girder and pale over its lower one | Altsoba, Echo, Imperial, Legacy, Liberty, River, San Jacinto |
+
+One maker's hulls share a look. Which look a maker has is this project's choice, not something the journal states. A main frame stands at each ring girder a burnt section shows. The seams fade out where the girders draw
+together at the bow and the stern. A fin has ribs along the hull every 4.5 m of its reach and posts across them every 9 m.
+The strips' faces and dips are also the skin's normal map, `<class>_n.jpg.bin`, which the paint step writes over the bake's
+flat one, so Enhanced graphics lights each strip.
 
 **The hull's shade.** The game bakes a light into each corner of the skin and the fixed parts as the hull loads
 (`CargoHull.KeelLight`), by how far the surface faces down: full to 30° under the waist, 175 of 255 at 60° and 71 at the keel, the values of the

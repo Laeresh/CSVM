@@ -8,6 +8,7 @@
     "engines": 8
   },
   "shape": {
+    "canvas": "strips",
     "seams": true,
     "beam": 78,
     "height": 76,
