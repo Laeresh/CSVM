@@ -440,6 +440,14 @@ public sealed partial class ScenarioEditorScreen : Control
         return spin;
     }
 
+    // A hull's name, empty for one drawn from its contract.
+    private static LineEdit ShipName(ScenarioZeppelin hull, Action<string?> named)
+    {
+        var name = new LineEdit { Text = hull.Name ?? string.Empty, PlaceholderText = "any name", MaxLength = ShipNames.MaxLength, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        name.TextChanged += t => named(ShipNames.Clean(t));
+        return name;
+    }
+
     // A side's planes in its flights, which the side's heading counts.
     private static int Count(IReadOnlyList<ScenarioFlight> flights) => flights.Sum(f => f.Count);
 
@@ -1145,7 +1153,8 @@ public sealed partial class ScenarioEditorScreen : Control
         if (_s.EnemyZeppelin is { } hull)
         {
             var types = Scenario.ZeppelinTypes.Prepend("any type").ToList();
-            zeppelinRow.AddChild(Pick(types, Math.Max(0, types.IndexOf(hull.Type ?? "any type")), i => Set(_s with { EnemyZeppelin = hull with { Type = i == 0 ? null : types[i] } }, true)));
+            zeppelinRow.AddChild(Pick(types, Math.Max(0, types.IndexOf(hull.Type ?? "any type")), i => Set(_s with { EnemyZeppelin = _s.EnemyZeppelin! with { Type = i == 0 ? null : types[i] } }, true)));
+            zeppelinRow.AddChild(ShipName(hull, t => Set(_s with { EnemyZeppelin = _s.EnemyZeppelin! with { Name = t } }, false)));
         }
 
         _doc.AddChild(zeppelinRow);
@@ -1185,7 +1194,13 @@ public sealed partial class ScenarioEditorScreen : Control
         Flights(_s.Allies, false);
         var allied = new CheckBox { Text = "Allied zeppelin aloft", ButtonPressed = _s.AllyZeppelin != null };
         allied.Toggled += on => Set(_s with { AllyZeppelin = on ? new ScenarioZeppelin(null, null) : null }, true);
-        _doc.AddChild(allied);
+        var alliedRow = Row(allied);
+        if (_s.AllyZeppelin is { } friend)
+        {
+            alliedRow.AddChild(ShipName(friend, t => Set(_s with { AllyZeppelin = _s.AllyZeppelin! with { Name = t } }, false)));
+        }
+
+        _doc.AddChild(alliedRow);
 
         BuildTools();
         Plaque("< SCENARIOS", Back);

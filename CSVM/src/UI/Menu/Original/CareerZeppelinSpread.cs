@@ -11,14 +11,17 @@ using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The logbook's Zeppelin tab, the port's zeppelin page as a spread. The modules stand down the left page as a table
-/// with the wrecked cells' two repairs and the hull's class under them. The zeppelin's lines and the captured zeppelins'
-/// SELL and RANSOM follow. The right page shows the picked module on the cutaway with its tag, its refusals and its
+/// The logbook's Zeppelin tab, the port's zeppelin page as a spread. The ship's name box stands beside the left page's
+/// heading, over the modules as a table and the wrecked cells' two repairs. The hull's class, the zeppelin's lines and the
+/// captured zeppelins' SELL and RANSOM follow. The right page shows the picked module on the cutaway with its tag, its refusals and its
 /// controls. With the hull picked it lists the shipyard's classes, with the livery picked the liveries. Every row's words, refusal and action are <see cref="CareerZeppelinContent"/>'s and
 /// <see cref="CareerPrizesContent.ZeppelinLines"/>'s.
 /// </summary>
 internal sealed class CareerZeppelinSpread : CareerLogbookPage
 {
+    /// <summary>The ship's name box beside the left page's heading; a press opens it to typed characters, which rename the ship.</summary>
+    public const string NameKey = "LZ_NAME";
+
     /// <summary>A module's row on the left page ahead of its <see cref="ZeppelinModule"/> index; a press picks it.</summary>
     public const string ModuleRowPrefix = "LZ_MODULE_";
 
@@ -49,6 +52,10 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     private const float LiveryPitch = 18f;
     private const float ListTop = BodyTop + 18f;
 
+    // The name box on the heading's line, clear of the heading's words.
+    private const float NameX = 160f;
+    private const float NameHeight = 24f;
+
     // The table's columns from the writing's left: the level, the system, the days, and the price at its right edge.
     private const float LevelColumn = 36f;
     private const float SystemX = 46f;
@@ -70,6 +77,12 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     private bool _hull;
     private bool _livery;
     private string? _pickRow;
+
+    // The ship's name when a press opened its box, which Back restores. Null while the box takes no typing: W and S walk the page.
+    private string? _before;
+
+    // The open box as typed. An emptied one stays empty, its ship already back at the first name.
+    private string? _draft;
     private List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)> _yard = new();
 
     /// <summary>The Zeppelin spread of <paramref name="router"/>'s.</summary>
@@ -77,6 +90,9 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         : base(router, career, chrome, OriginalScreen.CareerZeppelin)
     {
     }
+
+    /// <summary>Whether typed characters feed the ship's name box: a press opened it and it holds the cursor.</summary>
+    internal bool CapturingText => _before != null && !Chrome.Host.DialogOpen && Chrome.Host.FocusedKey == NameKey;
 
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
@@ -89,6 +105,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         var yard = CareerZeppelinContent.Rows(Career, state);
         float x = TextX(right: false) - 4f;
+        rows.Add(new OriginalRow(NameKey, state.Zeppelin.Name, OriginalRowKind.TextField, x + 4f + NameX, HeadingTop, TextWidth - NameX, NameHeight, true, 0, null));
         for (int i = 0; i < yard.Count; i++)
         {
             rows.Add(new OriginalRow(RowKey(yard[i].Module, yard[i].InShop), yard[i].Text, OriginalRowKind.ListRow, x, ListTop + (i * RowPitch) - 2f,
@@ -139,11 +156,37 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         }
     }
 
+    /// <summary>Typed characters and Backspace into the name box, each keystroke renaming the ship.</summary>
+    public bool Type(MenuCommands commands, List<string> cues)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        if (Career.Current is not { } state)
+        {
+            return false;
+        }
+
+        string draft = _draft ?? state.Zeppelin.Name;
+        bool keyed = OriginalHangarScreen.TypeInto(ref draft, commands, cues, ShipNames.Takes, ShipNames.MaxLength);
+        if (keyed)
+        {
+            _draft = draft;
+            _ = Career.RenameZeppelin(draft);
+        }
+
+        return keyed;
+    }
+
     /// <summary>A module, a repair or the hull row picks, and a class or a prize row buys or settles. A control goes to the
     /// port page, whose zeppelin rows keep their keys.</summary>
     public override void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (row.Key == NameKey)
+        {
+            (_before, _draft) = (CapturingText ? null : Career.Current?.Zeppelin.Name, null);
+            return;
+        }
+
         if (row.Key is HullKey or LiveryKey)
         {
             (_hull, _livery) = (row.Key == HullKey, row.Key == LiveryKey);
@@ -198,6 +241,19 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         Router.Port.Activate(row);
     }
 
+    /// <summary>Back out of the open name box gives the ship the name it had.</summary>
+    public override bool Back()
+    {
+        if (!CapturingText)
+        {
+            return false;
+        }
+
+        _ = Career.RenameZeppelin(_before!);
+        (_before, _draft) = (null, null);
+        return true;
+    }
+
     /// <summary>The hull's or livery's row while picked, else the row last pressed to pick, a repair's while the cells stay wrecked, else the picked module's.</summary>
     public override string? PickKey() =>
         _hull ? HullKey : _livery ? LiveryKey : _pickRow != null && (OriginalWidgets.Indexed(_pickRow, CellsRowPrefix) == null || Career.Current?.Zeppelin.GasCellsWrecked == true)
@@ -217,6 +273,12 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         if (Career.Current is not { } state)
         {
             return;
+        }
+
+        // Every move of the cursor draws the page, so a box it has left is closed here.
+        if (focus < 0 || focus >= rows.Count || rows[focus].Key != NameKey)
+        {
+            (_before, _draft) = (null, null);
         }
 
         _yard = CareerZeppelinContent.Rows(Career, state);
@@ -272,11 +334,22 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         }
     }
 
-    /// <summary>A table row draws its cells over a list row's wash and focus, faded while refused; a control is a plaque.</summary>
+    /// <summary>A table row draws its cells over a list row's wash and focus, faded while refused. A control is a plaque and the name a box.</summary>
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
+        if (row.Key == NameKey)
+        {
+            ComposeNameBox(layers, _draft ?? row.Label, row.X, row.Y, row.Width, row.Height, CapturingText);
+            if (focused)
+            {
+                Chrome.ComposeFocus(row, layers);
+            }
+
+            return;
+        }
+
         if (row.Kind != OriginalRowKind.ListRow)
         {
             Chrome.ComposePlaque(row, focused, layers);
@@ -318,7 +391,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         var cells = text.Split('\t');
         float size = bold ? DetailSize : RowSize;
         layers.Lines.Add(new BoardLine(cells[0], x, y, LevelColumn, size, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: colour));
-        Write(layers, cells[1], x + SystemX, y, TextWidth - SystemX - DaysColumn - PriceColumn - 8f, size, bold, colour);
+        Write(layers, cells[1], x + SystemX, y, TextWidth - SystemX - (cells.Length > 3 ? DaysColumn : 0f) - PriceColumn - 8f, size, bold, colour);
         if (cells.Length > 3)
         {
             layers.Lines.Add(new BoardLine(cells[2], x + TextWidth - PriceColumn - DaysColumn - 4f, y, DaysColumn, size, BoardInk.Row,

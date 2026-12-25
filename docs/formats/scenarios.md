@@ -58,7 +58,7 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
     "laterWavesJoinWhen": "TimeElapsed",
     "delaySeconds": 90,
     "waves": [{ "wave": 2, "joinWhen": "WaveHalfDown", "afterWave": 1 }],
-    "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 } }
+    "zeppelin": { "type": "military", "at": { "x": -7000, "z": 900 }, "name": "Iron Heron" }
   },
   "allies": { "flights": [], "zeppelin": null },
   "gangZeppelin": null
@@ -195,6 +195,7 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 |---|---|
 | `type` | A zeppelin class by its file's name under `CSVM/data/zeppelins/` ([zeppelin-classes.md](zeppelin-classes.md)), such as `chicago` or `stonewall`. The enemy hull (an assault's target, a raid's transport) and the allied hull (the client) fly that class on the slot's borrowed record; the gang's zeppelin ignores it. An unknown name is refused as `<path>.type: unknown zeppelin class "<name>"`. Absent, the career picks the hull as for a contract ([career-mode.md](../career-mode.md#hulls-in-job-slots)). |
 | `at` | Where it starts, `{ "x", "z" }` as a marker's position, at the hull's own height. Absent, the generator places it. Where the hull is the sortie's centre (an assault's or a cargo raid's enemy hull, a client defence's or an escort's client), the generated sortie moves with it. |
+| `name` | The ship's name, 1 to 20 letters, digits, blanks and `-`, `'`, `.` and `&`, which beats the name the career rolls for the slot's owner. Two scenarios with one name tell of one ship. Absent, the career rolls one ([career-mode.md](../career-mode.md#hulls-in-job-slots)). Refused on `gangZeppelin`, whose name is the player's. |
 
 ### Where scenarios are found
 

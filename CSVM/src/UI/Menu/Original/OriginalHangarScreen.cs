@@ -682,13 +682,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
     }
 
-    // One frame of typing into a plane-name box.
-    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
+    // One frame of typing into a name box, a plane's unless the caller says what its own takes and holds.
+    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues, Func<char, bool>? takes = null, int most = HangarFeature.MaxNameLength)
     {
         bool changed = false;
         foreach (char c in commands.Typed)
         {
-            if (HangarFeature.AcceptsNameChar(c) && text.Length < HangarFeature.MaxNameLength)
+            if ((takes ?? HangarFeature.AcceptsNameChar)(c) && text.Length < most)
             {
                 text += c;
                 changed = true;

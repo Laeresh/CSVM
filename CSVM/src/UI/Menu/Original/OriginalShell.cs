@@ -1023,7 +1023,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.Lobby => Lobby.TypeText(commands, cues),
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
-            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
+            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar or OriginalScreen.CareerZeppelin => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 

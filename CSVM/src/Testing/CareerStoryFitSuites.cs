@@ -31,6 +31,11 @@ internal static class CareerStoryFitSuites
             }
 
             Sweep(ctx, font);
+
+            // The marker, the page and the briefing all draw a ship's name in this face. Its fallbacks count, so this is what a pilot sees.
+            var names = Factions.Shipped.All.SelectMany(f => ShipNames.Shipped.PoolOf(f.Id)).Distinct().ToList();
+            var undrawn = names.Where(n => n.Any(c => !font.HasChar(c))).ToList();
+            ctx.Check(names.Count > 0 && undrawn.Count == 0, $"the face draws every letter of the {names.Count} ship names ({string.Join(", ", undrawn)})");
         }
         finally
         {

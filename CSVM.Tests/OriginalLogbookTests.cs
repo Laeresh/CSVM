@@ -6916,6 +6916,77 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheZeppelinSpreadsNameBox_RenamesTheShip_AndAnEmptiedOneIsThePandoraAgain()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Assert.False(shell.CapturingText);
+        Assert.Equal("Pandora", Row(shell, CareerZeppelinSpread.NameKey).Label);
+        Assert.True(OnPage(Row(shell, CareerZeppelinSpread.NameKey), right: false));
+
+        // The keyboard's and the pad's step up from the first module both reach the box, which takes typing once it is pressed.
+        foreach (bool pad in new[] { false, true })
+        {
+            Press(shell, CareerZeppelinSpread.ModuleRowPrefix + "0");
+            ((IOriginalScreenHost)shell).FocusKey(CareerZeppelinSpread.ModuleRowPrefix + "0");
+            shell.Step(new MenuCommands { MoveY = -1, OnPad = pad });
+            Assert.Equal(CareerZeppelinSpread.NameKey, shell.FocusedKey);
+            Assert.False(shell.CapturingText);
+            shell.Step(new MenuCommands { Typed = "s" });
+            Assert.Equal("Pandora", career.Current!.Zeppelin.Name);
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            Assert.True(shell.CapturingText);
+
+            // Back gives the ship the name it had and stays on the page; a second press keeps the new one.
+            shell.Step(new MenuCommands { Typed = "s" });
+            Assert.Equal("Pandoras", career.Current.Zeppelin.Name);
+            shell.Step(new MenuCommands { Back = true, OnPad = pad });
+            Assert.Equal((false, OriginalScreen.CareerZeppelin, "Pandora"), (shell.CapturingText, shell.Screen, career.Current.Zeppelin.Name));
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            shell.Step(new MenuCommands { Typed = "x" });
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            Assert.Equal((false, "Pandorax"), (shell.CapturingText, career.Current.Zeppelin.Name));
+            Assert.True(career.RenameZeppelin(string.Empty));
+        }
+
+        shell.Step(new MenuCommands { Accept = true });
+
+        void Erase(int times)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                shell.Step(new MenuCommands { Erase = true });
+            }
+        }
+
+        // Emptied, the box stays empty under the cursor while the ship is the Pandora again; each keystroke is saved.
+        Erase(40);
+        Assert.Equal("Pandora", career.Current!.Zeppelin.Name);
+        Assert.DoesNotContain("Pandora", Lines(shell));
+        shell.Step(new MenuCommands { Typed = "Grüße <1> " });
+        Assert.Equal("Grüße 1", career.Current.Zeppelin.Name);
+        shell.Step(new MenuCommands { Typed = "x" });
+        Assert.Equal("Grüße 1 x", Row(shell, CareerZeppelinSpread.NameKey).Label);
+        shell.Step(new MenuCommands { Typed = new string('y', 40) });
+        Assert.Equal(ShipNames.MaxLength, career.Current.Zeppelin.Name.Length);
+        string name = career.Current.Zeppelin.Name;
+        Assert.True(career.Open(career.Current.Name));
+        Assert.Equal(name, career.Current!.Zeppelin.Name);
+
+        // Off the box, typing goes nowhere and an emptied box shows the ship's name.
+        Erase(40);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.False(shell.CapturingText);
+        Assert.Contains("Pandora", Lines(shell));
+        shell.Step(new MenuCommands { Typed = "z" });
+        Assert.Equal("Pandora", career.Current.Zeppelin.Name);
+
+        // Back on the box, the cursor alone does not open it again.
+        shell.Step(new MenuCommands { MoveY = -1 });
+        Assert.Equal((CareerZeppelinSpread.NameKey, false), (shell.FocusedKey, shell.CapturingText));
+    }
+
+    [Fact]
     public void TheZeppelinSpread_UpgradesAndRepairsAtAShipyard_WithTheCashChecked()
     {
         var shell = Bridge(out var career);
@@ -6963,7 +7034,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         Assert.False(state.Voyage.Moored.Shipyard);
         state.Zeppelin.WreckGasCells();
-        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000) });
+        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000, "Eismöwe") });
         Press(shell, OriginalLogbookScreen.TabKey(6));
         Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
@@ -6984,6 +7055,7 @@ public class OriginalLogbookTests
         Assert.Contains("CAPTURED ZEPPELINS", Lines(shell));
         var prizes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerPrizesContent.ZeppelinLines(career, state).Select(p => p.Text), prizes.Select(r => r.Label));
+        Assert.Contains("Eismöwe: SELL", prizes[0].Label, StringComparison.Ordinal);
         Assert.All(prizes, r => Assert.True(OnPage(r, right: false), r.Key));
         int cash = state.Ledger.Cash, ransom = state.Spoils.ZeppelinPrizes[0].Ransom(state.Tunes);
         Press(shell, CareerZeppelinSpread.PrizeRowPrefix + "1");

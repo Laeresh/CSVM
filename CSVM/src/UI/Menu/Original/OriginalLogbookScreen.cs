@@ -227,11 +227,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// makes a new one, so the presentation captures it once a turn.</summary>
     internal BoardLayers? LeafFaces { get; private set; }
 
-    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, or the refit's on the Hangar tab.</summary>
+    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the Hangar tab's refit or
+    /// the Zeppelin tab's ship.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
-        || (Tab == 2 && Hangar.CapturingText);
+        || (Tab == 2 && Hangar.CapturingText) || (Tab == 6 && ZeppelinTab.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
+
+    private CareerZeppelinSpread ZeppelinTab => (CareerZeppelinSpread)_pages[6];
 
     // The Chart, whose voyage the rail's day follows.
     private CareerChartPage Chart => (CareerChartPage)_pages[0];
@@ -528,7 +531,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             {
                 state.Zeppelin.WreckGasCells();
                 state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
-                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat) });
+                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
             }
 
             OpenTab(6);
@@ -1142,9 +1145,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Hangar.ShowBlueprint(plane);
     }
 
-    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, or the refit's.</summary>
+    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the refit's or the ship's.</summary>
     internal bool TypeText(MenuCommands commands, List<string> cues) =>
-        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Hangar.Refit!.Type(commands, cues));
+        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);

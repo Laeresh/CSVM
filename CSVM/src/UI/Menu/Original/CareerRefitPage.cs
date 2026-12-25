@@ -838,12 +838,7 @@ internal sealed class CareerRefitPage
         CareerClipboard<RefitSheet>.Heading(layers, Lines.Text("career_refit.work_order"), Lines.Format("career.cash", CareerWords.Money(state.Ledger.Cash)));
         float nameY = Sheet.Y + NameTop;
         Write(layers, Lines.Text("career_refit.name"), WritingX, BoardLine.InkCentredTop(nameY, NameHeight, DetailSize), NameLabel, DetailSize, bold: true, Faded);
-        float boxX = WritingX + NameLabel, boxWidth = WritingWidth - NameLabel;
-        layers.Fills.Add(new BoardFill(boxX, nameY, boxWidth, NameHeight, 255, 252, 240, 0.8f));
-        layers.Fills.Add(new BoardFill(boxX, nameY, boxWidth, NameHeight, Faded.R, Faded.G, Faded.B, Border: true));
-        layers.Lines.Add(new BoardLine(NameText(state), boxX + 4f, BoardLine.InkCentredTop(nameY, NameHeight, RowSize), boxWidth - 8f, RowSize, BoardInk.Row,
-            Caret: CapturingText ? new BoardCaret(Ink.R, Ink.G, Ink.B, 1.5f, RowSize) : null, Bold: true, Colour: Ink)
-        { KeepEnd = true });
+        ComposeNameBox(layers, NameText(state), WritingX + NameLabel, nameY, WritingWidth - NameLabel, NameHeight, CapturingText);
 
         float head = Sheet.Y + HeadTop;
         Cell(layers, Lines.Text("career_refit.slot"), 0f, head, NowX, Faded);

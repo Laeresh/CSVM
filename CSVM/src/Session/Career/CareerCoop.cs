@@ -185,6 +185,7 @@ public static class CareerCoop
             w.WriteBoolean("pilotDeath", s.PilotDeath);
             w.WriteBoolean("secondChances", s.SecondChances);
             w.WriteBoolean("ironman", s.Ironman);
+            w.WriteString("zeppelinName", s.ZeppelinName);
             w.WriteString("zeppelinClass", s.ZeppelinClass);
             w.WriteString("zeppelinLivery", s.ZeppelinLivery);
             w.WriteBoolean("zeppelinWires", s.ZeppelinWires);
@@ -217,7 +218,7 @@ public static class CareerCoop
                 o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
-                Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
+                Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinName: ShipNames.Clean(Text(o, "zeppelinName")), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"));
             // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
             string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;

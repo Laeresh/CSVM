@@ -40,8 +40,9 @@ public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<str
 public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z, string? Id = null, int? Heading = null, int? Height = null, int? Wave = null);
 
 /// <summary>A zeppelin in a scenario's air: the class it flies (<see cref="Scenario.ZeppelinTypes"/>), null for the career's pick.
-/// It also holds where it starts, null for the generator's place.</summary>
-public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
+/// It also holds where it starts, null for the generator's place, and the ship's name, null for one drawn from the contract
+/// (<see cref="ShipNames.Of"/>).</summary>
+public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At, string? Name = null);
 
 /// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
 /// The militia is who they fly for, null for none, and the wave is 1 to <see cref="Scenario.MaxWave"/>. The pilots rate by a tier or by
@@ -360,6 +361,11 @@ public sealed record Scenario(
         }
 
         var o = new JsonObject();
+        if (z.Name != null)
+        {
+            o["name"] = z.Name;
+        }
+
         if (z.Type != null)
         {
             o["type"] = z.Type;
@@ -990,7 +996,16 @@ public sealed record Scenario(
             }
 
             string path = Path(parent, key);
-            Keys(z, path, "type", "at");
+
+            // The player names the gang's own ship, so its entry takes no name.
+            bool gang = key == "gangZeppelin";
+            Keys(z, path, gang ? new[] { "type", "at" } : new[] { "name", "type", "at" });
+            string? name = gang ? null : Text(z, "name", path, ShipNames.MaxLength, required: false, line: true);
+            if (name != null && (ShipNames.Clean(name) == null || name.Any(c => !char.IsControl(c) && !ShipNames.Takes(c))))
+            {
+                Fault(Path(path, "name"), "letters, digits, blanks and - ' . & expected");
+            }
+
             string? type = Text(z, "type", path, 40, required: false, line: true);
             if (type != null && !ZeppelinTypes.Contains(type))
             {
@@ -1005,7 +1020,7 @@ public sealed record Scenario(
                 at = (Coordinate(p, "x", atPath), Coordinate(p, "z", atPath));
             }
 
-            return new ScenarioZeppelin(type, at);
+            return new ScenarioZeppelin(type, at, name);
         }
     }
 }

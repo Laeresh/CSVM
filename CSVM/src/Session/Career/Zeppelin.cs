@@ -100,6 +100,9 @@ public sealed class Zeppelin
         internal set => _class = value;
     }
 
+    /// <summary>The ship's name, <see cref="ShipNames.Gang"/> until the player gives it one. It stays with the gang whatever class it buys.</summary>
+    public string Name { get; private set; } = ShipNames.Gang;
+
     /// <summary>The id of the faction whose livery the gang's hull wears, one of <see cref="Liveries"/>; the gang's own until one is picked.</summary>
     public string Livery { get; internal set; } = CargoHull.Gang.Id;
 
@@ -197,6 +200,15 @@ public sealed class Zeppelin
         Pay(LedgerCategory.Fitting, ClassPrice(name), FormattableString.Invariant($"{name} zeppelin"));
         Class = name;
         return true;
+    }
+
+    /// <summary>Names the ship <paramref name="name"/> as <see cref="ShipNames.Clean"/> leaves it; a name with nothing left goes back to
+    /// <see cref="ShipNames.Gang"/>. False when that is its name already.</summary>
+    public bool Rename(string? name)
+    {
+        string was = Name;
+        Name = ShipNames.Clean(name) ?? ShipNames.Gang;
+        return Name != was;
     }
 
     /// <summary>Makes <paramref name="id"/>'s livery the hull's, free of charge. False, changing nothing, for an id

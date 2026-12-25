@@ -194,6 +194,9 @@ public sealed class CareerDirector
     /// route under <see cref="GangNodePrefix"/> and the class's name. Null where the spec names none and the mooring's own hull flies.</summary>
     public ZeppelinClass? GangClass { get; private init; }
 
+    /// <summary>The gang's ship's name (<see cref="CareerSortieSpec.ZeppelinName"/>), null for a launch with no career behind it.</summary>
+    public string? GangName => _session.World.CareerSortie?.ZeppelinName;
+
     /// <summary>The record a client defence or an escort builds the client's hull from (<see cref="MissionSpec.Client"/>),
     /// its survivor threshold <see cref="CareerSorties.ClientRequired"/>'s. Null on every other job or an unread record.</summary>
     public ZeppelinDef? ClientHull { get; private init; }
@@ -484,7 +487,7 @@ public sealed class CareerDirector
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
                 // The fallback's route is no client hull of the world's own.
                 client = Classed(client, scenario?.AllyZeppelin?.Type ?? (mission.EnemyZeppelin == null ? spec.World.CareerSortie?.HullClass : null), contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
-                Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
+                Log.Info("core", $"career: the client's {guarded.Node}, the {mission.ClientName}, from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
             if (mission?.EnemyZeppelin is { } target)
@@ -495,7 +498,7 @@ public sealed class CareerDirector
                     : null;
                 // A cargo raid's only transport of a world's own is C3's cargozep1, whose engines can die.
                 enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type ?? spec.World.CareerSortie?.HullClass, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
-                Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
+                Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node}, the {mission.EnemyZeppelinName}, from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
 
             // shortcut: a co-op sortie carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.

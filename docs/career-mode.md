@@ -341,6 +341,14 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
 | Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | 2 / 4 / 8 captives |
 
+**The ship is called the Pandora** until the player gives it another name, at any port and free. A
+press opens the name box on the Zeppelin tab's heading line to typing, a second press or leaving the
+box keeps what stands in it, and Back restores the name it had. The save keeps it as
+`zeppelin.name`, a save without one reads as the Pandora, and a change of class keeps it. An emptied
+box is the Pandora again. A name is at most 20 characters (`ShipNames.MaxLength`), letters and digits
+of any script, blanks, and `-`, `'`, `.` and `&`. `ShipNames.Clean` strips the rest and a leading
+"The" wherever a name is typed, loaded or received. In flight the way home's marker reads the name,
+"Night Heron Docking Hook".
 **The hull is a zeppelin class.** A career starts on Echo, and the save keeps the class beside the
 module levels (`zeppelin.class`); a save without one, or naming a class the game no longer ships,
 reads as Echo. The class scales three module rows against Echo, rounded half away from zero:
@@ -668,6 +676,16 @@ the slot keeps the borrowed hull. A scenario's zeppelin `type` names the class o
 hull is painted in the owner's colours and boards at its crane hook; its hangar bays launch nothing
 in a job. The bands and the fallback are provisional tunes.
 
+**Every contract's hull has a name of its own** (`ShipNames`), rolled from the contract's seed on the
+`ship-name` dice stream, so a replay and every machine of a co-op sortie name it alike and no other
+draw moves. The pool is the slot owner's in `CSVM/data/career_ship_names.json`: a nation's, or the
+faction kind's (corporations, security companies, militias, pirate gangs), 24 names each, written for
+the remake. A client and an enemy that share a pool never share a name. A scenario's `name` on the
+zeppelin beats the roll, so a story can use one ship again. The briefing, a prize's marker, its rows
+on the debrief and the Zeppelin tab, and its sale in the ledger all name the ship. The class stays
+where the class is what matters: the shipyard's list and the Hull row. The board's story, the radio
+and a client's hull in flight, which has no marker, name no ship.
+
 ### Traffic
 
 A sortie's world carries one or two extra zeppelins (`Traffic`, `CareerDirector.TrafficHulls`) on
@@ -909,13 +927,12 @@ per contract skull for crew and $2,000 for a pilot, and a full brig never blocks
 
 Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
 own plane. Until it strikes, the prize is marked for the captain with "Disable Engines" under its
-class's name, or under the campaign's "Enemy Zeppelin" or "Cargo Zeppelin" on a cargo hull and a
-world's own zeppelin. A prize whose engines are all dead, or whose
+ship's name alone, which holds the marker to the width of the campaign's own labels. A prize whose engines are all dead, or whose
 escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
 route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
 An engine the hull's record gives no damage pool (every one of C2's `cargozep2` and C5's
 `cargozep3`) cannot die and is not counted, so such a transport strikes on its escort alone and is
-marked "Cargo Zeppelin" with no action. The marker reads the built hull's pooled engines. The briefing, written before the world
+marked by its name with no action. The marker reads the built hull's pooled engines. The briefing, written before the world
 is built, reads a table of the hulls that pool none, which the `career-raid-engines` suite checks
 against every world's built raid transport, so the sortie page and the log match the marker.
 

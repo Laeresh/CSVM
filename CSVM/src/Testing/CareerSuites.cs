@@ -38,6 +38,9 @@ internal static class CareerSuites
     // The livery a base defence on a class picks for the gang's hull, a faction's rather than the gang's own.
     private const string DefenceLivery = "black-hat";
 
+    // The name a class hull's gang gave its ship.
+    private const string GangShip = "Night Heron";
+
     // A threat 3 C3 strike on Black Swan whose first dump an ordered top wingman destroys in about 30 s. Most seeds take over 75 s.
     private const ulong WingmanStrikeSeed = 1707;
 
@@ -3469,7 +3472,7 @@ internal static class CareerSuites
         spec =>
         {
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { ZeppelinClass = cls });
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { ZeppelinClass = cls, ZeppelinName = GangShip });
         };
 
     // A save's class moors in the Pandora's place, under the gang's node at the record's seat and in the gang's colours.
@@ -3556,6 +3559,7 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null,
             $"the objectives met open the hookup with the result not yet handed on ({career.Ending})");
+        DockNamed(ctx, career, captain);
 
         // The open hookup swings the stowed trapeze out with the captain far off its approach, and keeps it out.
         bool stowedAtOpen = !hooks.Ready(hook);
@@ -3723,6 +3727,16 @@ internal static class CareerSuites
         return Find(plane);
     }
 
+    // A gang that named its ship reads that name on the docking hook's marker. A launch with no career reads the Pandora's own label.
+    private static void DockNamed(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        string name = career.GangClass != null ? GangShip + " Docking Hook" : ctx.Data.Messages.Get("MSG_OBJ_KLONDIKEHOOK");
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        string? marked = feed.Select(c => c.Source).OfType<ObjectiveSite>().FirstOrDefault(s => s.Node == Mooring.DockSite)?.Side?.Name;
+        ctx.Check(marked == name, $"the way home is marked '{marked}' for '{name}'");
+    }
+
     // The way home marks the hull's docking hook for the captain, on the player's team. The
     // captain keeps every control, the auto-land key among them.
     private static void DockMarked(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
@@ -3731,6 +3745,8 @@ internal static class CareerSuites
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         var dock = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: Mooring.DockSite });
+        DockNamed(ctx, career, captain);
+
         // The frame's targeting pass, which a suite's session step does not reach, then the director's pick.
         captain._Process(GameClock.FixedDt);
         StepLive(session);
@@ -7548,7 +7564,7 @@ internal static class CareerSuites
         ctx.Check(broadside.Cannons.Any(c => c.State == ZeppelinCannonState.Ready) && hulls.BroadsideShotsOf(def.Node) == 0,
             $"its guns run out to be shot at ({broadside.Cannons.Count(c => c.State == ZeppelinCannonState.Ready)} of {broadside.Cannons.Count}) and fire {hulls.BroadsideShotsOf(def.Node)} round(s) at a plane abeam");
         PhotographTarget(ctx, session, host, plane);
-        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_ZEP_ENEMY");
+        PrizeMarked(ctx, career, captain, host);
 
         foreach (var cannon in parts.Where(p => p.Kind == HullPartKind.Cannon).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
@@ -7711,7 +7727,7 @@ internal static class CareerSuites
         }
 
         var prize = ending.Result.Prizes.SingleOrDefault();
-        ctx.Check(prize is { Kind: PrizeKind.Zeppelin } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
+        ctx.Check(prize is { Kind: PrizeKind.Zeppelin, Name: not null } && prize.Node == def.Node && prize.Name == career.Mission.EnemyZeppelinName && prize.Captives == tunes.PrizeZeppelinCaptives
                 && ending.Result.Crates.Values.Sum() == tunes.PrizeZeppelinCrates,
             $"the captain under the cargo bay boards it: the primary met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
 
@@ -7790,16 +7806,19 @@ internal static class CareerSuites
             $"the boarding approach is {docking}'s {ours.Anim} row on {ours.Node}: {row?.Shape} apex {row?.Apex} base {row?.BaseCentre} radius {row?.Radius:0.#} angle {Mathf.RadToDeg(row?.AngleRad ?? 0f):0} deg speed {row?.MinSpeedMps:0.#}..{row?.MaxSpeedMps:0.#} m/s, {offset} over the hook point");
     }
 
-    // The prize marked for the captain before it strikes, an objective on the enemy team. A class hull carries its class's
-    // title, the cargo hull and a world's own hull the campaign's label. A prize with no engine that can die carries no action.
-    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label, bool engineGoal = true)
+    // The prize marked for the captain before it strikes, an objective on the enemy team, by its ship's name. A prize with
+    // no engine that can die carries no action.
+    private static void PrizeMarked(TestContext ctx, CareerDirector career, FlightController captain, Node3D hull, bool engineGoal = true)
     {
+        string node = career.EnemyHull!.Node;
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
         var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite s && s.Node == node);
         var messages = ctx.Data.Messages;
         string? action = engineGoal ? messages.Get("MSG_OBJ_DISABLEENG") : null;
-        string name = node != CargoHull.Node && ZeppelinCatalogue.Shipped.Classes.TryGetValue(node, out var cls) ? cls.Title : messages.Get(label);
+        string? name = career.Mission.EnemyZeppelinName;
+        ctx.Check(ShipNames.Shipped.PoolOf(career.Contract.TargetFaction).Contains(name) && CareerBriefing.Lines(career.Mission)[0].Contains("the " + name, StringComparison.Ordinal),
+            $"the prize sails for {career.Contract.TargetFaction ?? "no faction"} as '{name}', and the briefing names it");
         ctx.Check(mark.Source is ObjectiveSite { Objective: true, Side: { } side } site && mark.Live && mark.Team == InstantActionRuntime.EnemyTeam
                 && side.Name == name && site.CategoryFor(captain.Team) == action
                 && site.Position.DistanceTo(hull.GlobalPosition) < 150f,
@@ -7906,7 +7925,7 @@ internal static class CareerSuites
         ctx.Check(moved > 1f && hulls.MotionFor(def.Node)?.Follower.Net.Name == site.Net,
             $"three seconds in, the transport has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
         PhotographTarget(ctx, session, host, escort[0], "career-cargo-raid");
-        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP");
+        PrizeMarked(ctx, career, captain, host);
         RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
@@ -8054,7 +8073,7 @@ internal static class CareerSuites
         var whole = def.Gasbags.SelectMany(g => world.FindNodes(g.Node, host)).ToList();
         ctx.Check(burnt.Count == 0 && whole.Count == def.Gasbags.Count && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
             $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
-        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP", engineGoal: true);
+        PrizeMarked(ctx, career, captain, host);
         RaidBriefed(ctx, career, def.Node, engineGoal: true);
 
         var at = host.GlobalPosition;

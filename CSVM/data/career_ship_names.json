@@ -1,0 +1,75 @@
+{
+  "about": "The names a contract's zeppelin takes, by its owner: a nation's faction id, or the kind of any other faction (FactionKind). Read by src/Session/Career/ShipNames.cs, at most 20 characters each. Written for the remake: none comes from the original game's files, a real person or a company. The order is the draw order: append a new name at the end.",
+  "pools": {
+    "PirateGang": [
+      "Rum Runner", "Widow's Kiss", "Broken Compass", "Jolly Hangman", "Red Reckoning", "Devil's Due", "Grinning Jack", "Crooked Halo", "Midnight Toll", "Vulture's Share",
+      "Sly Magpie", "Gallows Wind", "Last Laugh", "Dead Man's Ante", "Loaded Dice", "Bad Penny", "Rusty Dagger", "Ill Omen", "Smiling Shark", "Merry Ransom",
+      "No Quarter", "Queen of Spades", "Black Tansy", "Thirteenth Bell"
+    ],
+    "Corporation": [
+      "Abundance", "Golden Ledger", "Dividend", "Commonweal", "Commerce Star", "Transcontinental", "Modern Age", "Silver Dollar", "Swift Passage", "Trade Wind",
+      "Fair Exchange", "Goodwill", "Preferred Stock", "Merchant Prince", "Atlantic Arrow", "Overnight Mail", "Streamline", "Gilded Eagle", "Bright Horizon", "City of Tomorrow",
+      "First Class", "Balance of Trade", "Quarterly Profit", "Full Manifest"
+    ],
+    "SecurityCompany": [
+      "Vigilant", "Watchman", "Iron Gate", "Safe Conduct", "Safe Harbor", "Night Watch", "Bulwark", "Iron Promise", "Warden", "Steel Shutter",
+      "Bonded Word", "Rampart", "Castellan", "Lantern Bearer", "Third Shift", "Guard of Honor", "Long Vigil", "Deadbolt", "Trusted Hand", "Watchtower",
+      "Halberdier", "Drawbridge", "Palisade", "Unblinking Eye"
+    ],
+    "Militia": [
+      "Volunteer", "Town Crier", "Common Cause", "Homestead", "Front Porch", "Bright Lance", "White Charger", "Knight Errant", "Round Table", "Gallant Lady",
+      "Excalibur", "Good Neighbor", "Silver Spur", "Home Guard", "True Colors", "Muster Roll", "Rallying Cry", "Lionheart", "Drumbeat", "Banner Bright",
+      "Citizen Soldier", "Village Smithy", "Church Bell", "Shield Maiden"
+    ],
+    "british": [
+      "Resolute", "Steadfast", "Fair Albion", "Gannet", "Stormy Petrel", "Winter Lapwing", "Severn Tide", "Cheviot", "Pennine Star", "Lady of Lothian",
+      "Dover Light", "Golden Gorse", "Heart of Oak", "Undaunted", "Perseverance", "Fortitude", "Highland Rover", "Thistledown", "Queen's Favour", "Cornish Chough",
+      "Equinox", "Hampshire Rose", "Silver Thames", "Amaranth"
+    ],
+    "russian": [
+      "Burevestnik", "Severnaya Zvezda", "Zarya", "Taymyr", "Baikal", "Sibiryak", "Belukha", "Snegopad", "Metel", "Polyarnaya Noch",
+      "Gordy Orel", "Bely Medved", "Volzhanka", "Stepnoy Veter", "Zimnyaya Groza", "Granit", "Yenisey", "Kamchatka", "Krasny Rassvet", "Dalny Vostok",
+      "Molniya", "Zhar-Ptitsa", "Sokol Severa", "Ladoga"
+    ],
+    "german": [
+      "Nordstern", "Eismöwe", "Schwarzwald", "Morgenröte", "Walküre", "Sturmvogel", "Königsberg", "Lorelei", "Silberreiher", "Rübezahl",
+      "Wetterhexe", "Abendstern", "Donnerkeil", "Graugans", "Grauer Kranich", "Isegrim", "Eisvogel", "Zugspitze", "Rheinnebel", "Goldammer",
+      "Nebelkrähe", "Wintermärchen", "Dünenwind", "Weißer Hirsch"
+    ],
+    "Kingdom of Hawaii": [
+      "Moana Nui", "Makani Kai", "Hōkūlani", "Kōlea", "Mauna Loa", "Haleakalā", "Ānuenue", "Mōlī", "Pueo", "Nalu Nui",
+      "Kona Wind", "Pīkake", "Kūkini", "Lehua", "Mahina Hou", "Kai Malino", "Leilani", "Diamond Head", "Molokini", "Royal Plumeria",
+      "Noio", "Hanalei Rain", "Waimea Rose", "Island Dawn"
+    ],
+    "Pacifica": [
+      "Cascade Queen", "Olympic Mist", "Columbia Bar", "Puget Belle", "Western Hemlock", "Chinook Wind", "Sea Otter", "Redwood Giant", "Siskiyou", "Grey Harbor",
+      "Snoqualmie", "Tillamook Light", "Salish Moon", "Cape Flattery", "Skagit", "Blue Heron", "Rogue River", "Shasta Dawn", "Madrona", "Fogbound",
+      "Yaquina Head", "Coho", "Timberline Lass", "Rain Country"
+    ],
+    "Nation of Hollywood": [
+      "Silver Nitrate", "Understudy", "Matinee Idol", "Final Reel", "Klieg Light", "Marquee Queen", "Opening Night", "Ingenue", "Bougainvillea", "Catalina Moon",
+      "Second Feature", "Golden Poppy", "Palm Court", "Final Bow", "Cameo", "Velvet Rope", "Orange Grove", "Stunt Double", "Canyon Echo", "Silent Era",
+      "Ovation", "Sunset Serenade", "Encore", "Dress Rehearsal"
+    ],
+    "Colorado Free State": [
+      "Silver Lode", "Mother Lode", "Columbine", "High Timber", "Leadville Lady", "Royal Gorge", "Bighorn", "San Juan Snow", "Cripple Creek", "Pay Dirt",
+      "Continental Divide", "Mesa Verde", "Free Miner", "Blue Spruce", "Thunder Ridge", "Sangre de Cristo", "Aspen Gold", "Telluride Belle", "Elk Mountain", "Ptarmigan",
+      "Black Canyon", "Timber Wolf", "Sluice Box", "Mile High"
+    ],
+    "Empire State": [
+      "Hudson Belle", "Empire Star", "Excelsior", "Adirondack", "Lady Manhattan", "Catskill", "Iron Skyline", "Harbor Light", "Mohawk Valley", "Fifth Avenue",
+      "Niagara Thunder", "Brooklyn Rose", "Erie Traveler", "Montauk", "Saratoga", "High Steel", "Staten Star", "Finger Lakes", "Ticonderoga", "Genesee",
+      "East River", "Union Square", "Sleepy Hollow", "Knickerbocker"
+    ],
+    "Republic of Texas": [
+      "Lone Star Lady", "Caprock", "Rio Bravo", "Cottonwood", "Brazos", "Galveston Gale", "Palo Duro", "Pecan Bayou", "Roadrunner", "Goliad",
+      "Pecos Thunder", "Black Gold", "Panhandle Wind", "Armadillo", "Chaparral", "Nueces", "Red River Rose", "Staked Plain", "Mesquite", "Trinity Star",
+      "Wildcatter", "Blue Norther", "Long Cattle Drive", "Prairie Fire"
+    ],
+    "Confederation of Dixie": [
+      "Magnolia", "Savannah Belle", "Dogwood", "Spanish Moss", "Blue Ridge", "Piedmont", "Tidewater", "Palmetto", "Cypress Queen", "Mississippi Moon",
+      "Natchez Star", "Honeysuckle", "Whippoorwill", "Okefenokee", "Gulf Breeze", "Cape Fear", "Brown Pelican", "Smoky Mountain", "Bayou Lady", "Camellia",
+      "Peach Blossom", "Catawba", "Clinch Mountain", "Chattahoochee"
+    ]
+  }
+}

@@ -383,6 +383,11 @@ public sealed class CareerStore
                     w.WriteStartObject();
                     w.WriteString("node", prize.Node);
                     w.WriteNumber("price", prize.Price);
+                    if (prize.Name != null)
+                    {
+                        w.WriteString("name", prize.Name);
+                    }
+
                     w.WriteEndObject();
                 }
 
@@ -662,7 +667,7 @@ public sealed class CareerStore
                     : new(),
                 found!,
                 root.TryGetProperty("zeppelinPrizes", out var z)
-                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
+                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32(), ShipName(p))).ToList()
                     : new());
 
             // The brig is optional: a file without it holds no captive, and a captive without a faction was taken before factions.
@@ -1396,10 +1401,11 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // The class, the hull's livery and paint job, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
+    // The ship's name, class, livery and paint job, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
     private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
     {
         w.WriteStartObject("zeppelin");
+        w.WriteString("name", zeppelin.Name);
         w.WriteString("class", zeppelin.Class);
         w.WriteString("livery", zeppelin.Livery);
         if (zeppelin.Paint is { } paint)
@@ -1440,10 +1446,15 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
+    // A ship's name as a save holds it, null where the file omits it. ⚠ The save may be another machine's, so clean it here.
+    private static string? ShipName(JsonElement ship) =>
+        ship.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String ? ShipNames.Clean(name.GetString()) : null;
+
     // A module the levels omit stays at level 1. A class the file omits or no shipped class file names reads as the start's,
     // as a held event the table lacks reads as none.
     private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
     {
+        _ = zeppelin.Rename(ShipName(z));
         if (z.TryGetProperty("class", out var cls) && cls.GetString() is { } name && ZeppelinCatalogue.Shipped.Classes.ContainsKey(name))
         {
             zeppelin.Class = name;
