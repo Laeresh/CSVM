@@ -420,6 +420,7 @@ public static class SuiteCatalog
         "net-surface-patrol",
         "net-swap-rewire",
         "net-team-deathmatch",
+        "net-torpedo-shot-down",
         "net-two-session",
         "net-versus-host-left",
         "net-versus-lives",
