@@ -25,9 +25,14 @@ $GateGitGlobal = '(?:-[Cc]\s+' + $GateToken +
     '|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)(?:=|\s+)' + $GateToken +
     '|--[a-z][a-z-]*|-[a-zA-Z])'
 
+# The environment assignments a POSIX shell takes ahead of a command, "FOO=1 git commit", with or
+# without "env". They stand between the statement's start and git, so a trigger without them sees no commit.
+$GateEnvPrefix = '(?:env[ \t]+)?(?:[A-Za-z_]\w*=(?:"[^"]*"|' + $GateQuote + '[^' + $GateQuote + ']*' + $GateQuote +
+    '|\$\([^)]*\)|[^\s;|&"' + $GateQuote + '])*[ \t]+)*'
+
 # A git commit at the head of a statement (combine with $GateStatementStart). "commit-tree" and
 # "git log commit" are not commits.
-$GateGitCommit = 'git(?:\s+' + $GateGitGlobal + ')*\s+commit(?:\s|$)'
+$GateGitCommit = $GateEnvPrefix + 'git(?:\s+' + $GateGitGlobal + ')*\s+commit(?:\s|$)'
 
 # A path as written on the command line, minus the quoting.
 function Get-UnquotedPath {

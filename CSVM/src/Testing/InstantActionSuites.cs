@@ -831,6 +831,19 @@ internal static class InstantActionSuites
                 // subtree to re-enable it. The measurement is the crossing, not a full count.
                 ctx.Check(objective.IsVisibleInTree() && stillOff < shapesTotal,
                     $"the Instant Action activation puts BOTH back: visible again ({objective.IsVisibleInTree()}), {shapesTotal - stillOff} of {shapesTotal} shapes re-enabled (the {stillOff} left off are the hidden destroyed variants)");
+
+                // The builder's other write, the +0x4d byte no IA1 table authors: without it the hull is on no cycle.
+                var targets = MissionTargets.Load(missionZrdr, chapterZrdr);
+                var sites = new ObjectiveSites(ctx.Data.Messages, targets, runtime);
+                var offered = new List<AimCandidate>();
+                sites.Collect(offered);
+                ctx.Check(!offered.Any(c => c.Source is ObjectiveSite { Objective: true }),
+                    $"C1/IA1's own table flags no objective");
+                offered.Clear();
+                targets.FlagObjective("multiplayer1zep");
+                sites.Collect(offered);
+                ctx.Check(offered.Count(c => c is { Live: true, Source: ObjectiveSite { Objective: true, Node: "multiplayer1zep", CategoryId: CategoryId.DisableEngines, Category.Length: > 0, TypeLabel.Length: > 0 } }) == 1,
+                    $"…and the flagged hull is offered once as a live objective, labelled Disable Engines off the table's own keys");
             }
             finally
             {

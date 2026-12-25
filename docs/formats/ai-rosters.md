@@ -405,8 +405,8 @@ engine's debug readout dispatches on a single mode field with these states:
 `navigating danger zone`.
 
 ⚠ **`lay off` is a first-class mode, not a hidden fudge.** It is the "let the player catch up"
-behaviour, the same idea as `sixth_sense_factor`, and being a distinct mode makes it directly
-observable and switchable rather than something buried in the steering maths.
+behaviour, and being a distinct mode makes it directly observable and switchable rather than
+something buried in the steering maths.
 
 ⚠ **At most one AI per frame can be laying off.** The combat driver's break-off branch is gated on
 a global (`DAT_0064ee4d`) that the world tick clears once a frame and the first AI through the

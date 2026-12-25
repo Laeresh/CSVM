@@ -62,6 +62,11 @@ public sealed class MissionTargets
         return targets;
     }
 
+    /// <summary>Flags one key <c>objective</c> as the Instant Action builder does its zeppelin's
+    /// <c>+0x4d</c> byte in code (docs/formats/instant-action.md, "Which zeppelin, and which spawn
+    /// list"). The key keeps the display keys the file authors for it.</summary>
+    public void FlagObjective(string key) => _byNode[key] = For(key) with { Objective = true };
+
     /// <summary>The display keys for a target key, or an all-null <see cref="MissionTarget"/>
     /// if the key has no targets.json entry.</summary>
     public MissionTarget For(string nodeName) =>

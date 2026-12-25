@@ -158,6 +158,8 @@ landing in the queue runs the complete battery for all of them; an exit 1 then l
 | 3 | battery DEFERRED | rerun later; report the landing as owed, never merge by hand |
 | 4 | merging main in conflicted, merge aborted | `git merge main` in the worktree, resolve with `resolving-merge-conflicts`, commit, rerun `Land.ps1` |
 | 5 | main moved outside the queue during the battery | rerun `Land.ps1` |
+| 6 | the format gate failed | fix the StyleCop warnings or build error on the branch, commit, rerun `Land.ps1` |
+| 7 | the content checks failed | fix the findings on the branch, commit, rerun `Land.ps1` |
 
 A golden that moves on the merged tree is judged against main. If this branch moves it on purpose,
 a commit on the branch names it on a `Goldens: <shot>, <shot>` line; add one before rerunning if none

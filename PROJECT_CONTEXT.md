@@ -166,7 +166,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
   empty.
 - **A commit on a worktree branch needs its targeted surface and `-Quick` green; the complete
   `.\scripts\RunTests.ps1` runs once per merge into main, on the merged tree.** `.\scripts\Land.ps1
-  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the format gate, the
+  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the content checks, the format gate, the
   complete run, a `Verification:` commit, the `--no-ff` merge into main) under one machine-wide lock, so concurrent
   landings queue instead of each invalidating the last one's run; land every branch through it, and
   its header lists the exit codes. Targeted and quick runs are partial by
