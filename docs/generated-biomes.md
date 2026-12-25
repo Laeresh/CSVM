@@ -74,7 +74,8 @@ ground within 24 m of a lamp is cut to an 8 m grid with a corner under the lamp 
 Original graphics reads a point light at the ground's corners alone. Each
 Appalachia lumber camp and hideout and each Plains pirate base stands one such pole lamp by its tents or cookhouse. A
 struck airfield's runway shows a row of edge light glow points down each side, 64 m apart, under a `dusk` or `night`
-state only; they light no ground. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
+state only; they light no ground. Its control tower lights every window then, as it is manned wherever it stands, and a red
+obstruction light on its mast, which lights no ground either. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
 its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
 by day.
 

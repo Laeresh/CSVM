@@ -81,6 +81,9 @@ public sealed partial class GeneratedModels : Node
     private const float LampGlowGain = 0.6f;
     private const int LampSides = 6;
 
+    // The window set that lights every window (Spec.Manned).
+    private const int EveryWindow = -1;
+
     // The window sets a lit house draws one of, each lighting its own share of the windows.
     private const int WindowSets = 4;
 
@@ -179,6 +182,9 @@ public sealed partial class GeneratedModels : Node
 
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
+
+    // TUNE. An obstruction light's red. A purer one goes orange past the tonemap's shoulder.
+    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f);
 
     // Hit points, blast, effects and footprint per model, the one place each is stated. Hit points follow the comparable
     // chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models"). A hideout keeps a rounded-up reach
@@ -295,6 +301,9 @@ public sealed partial class GeneratedModels : Node
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),
         ["pole_lamp"] = new(5f, 0f, 0f, Mast, Foot: new(-0.35f, 0.35f, -0.35f, 1.65f), Lamp: new(new Vector3(0f, 6.05f, 1.3f), 0.17f, 0.12f)),
+        // The generated airfield's control tower (airfield.py) has the hit points C1 gives its airport buildings (s_build,
+        // m_build). It is manned every night. Its lamp is the obstruction light, at the generator's LIGHT_Y.
+        ["control_tower"] = new(60f, 0f, 0f, House, Lamp: new(new Vector3(0f, 20.2f, -0.9f), 0.17f, 0.16f, ObstructionRed), Manned: true),
     };
 
     private readonly AnimRuntime _runtime;
@@ -772,9 +781,10 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>Whether window <paramref name="window"/> of <paramref name="count"/> is lit in window set
-    /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one.</summary>
+    /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one. A manned model's
+    /// lights all.</summary>
     internal static bool WindowLit(int set, int window, int count) =>
-        window == set % count || Unit(set, window, 0) < LitWindowShare;
+        set == EveryWindow || window == set % count || Unit(set, window, 0) < LitWindowShare;
 
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
         && char.IsDigit(node[^1]);
@@ -822,7 +832,7 @@ public sealed partial class GeneratedModels : Node
                 models._standing.Add(new Standing(GeneratedEffects.StackSmoke, anchor, mouth, live));
 
             // A street lamp built lit lights the ground while it stands.
-            if (spec.Lamp is { } glass && anchor.FindChild(HealthyName, recursive: false, owned: false)?.FindChild(LampName, recursive: false, owned: false) != null)
+            if (spec.Lamp is { Signal: null } glass && anchor.FindChild(HealthyName, recursive: false, owned: false)?.FindChild(LampName, recursive: false, owned: false) != null)
                 models._lamps.Add((live, glass.At));
         }
 
@@ -1442,7 +1452,7 @@ public sealed partial class GeneratedModels : Node
                 rig == null ? null : rig.Site != null ? GunSite(o.Name, stand, rig, hull) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
-            if (Lit && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
+            if (Lit && WindowsOf(o.Name) is { } windows && (Specs[intact].Manned ? (EveryWindow, 0) : WindowLight(o.Position)) is { } lit)
                 standing.AddRange(new int?[] { Panes(o.Name, windows, lit.Set, lit.Light, false), Panes(o.Name, windows, lit.Set, lit.Light, true) });
             if (Lit && Specs[intact].Lamp is { } glass)
                 standing.Add(Lamp(intact, glass));
@@ -1550,7 +1560,7 @@ public sealed partial class GeneratedModels : Node
             if (!_meshes.TryGetValue(key, out var built))
             {
                 var mesh = new GameZMesh { Lighting = false };
-                mesh.Lights.Add(LampGlow(Vector3.Zero));
+                mesh.Lights.Add(LampGlow(Vector3.Zero, WorldLights.LampColor));
                 _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }
@@ -1560,8 +1570,8 @@ public sealed partial class GeneratedModels : Node
         }
 
         // A lamp's glow point, which a lit street lamp and a runway edge light share.
-        private static GameZLight LampGlow(Vector3 at) =>
-            new() { Position = at, Color = WorldLights.LampColor * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade };
+        private static GameZLight LampGlow(Vector3 at, Color light) =>
+            new() { Position = at, Color = light * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade };
 
         // ⚠ Every node here is Appended. A kit's own gamez counts from 0, world1's compiled index, so an unmarked part
         // takes the chapter's pointers once its copy is indexed.
@@ -1661,10 +1671,11 @@ public sealed partial class GeneratedModels : Node
             var key = (file, LampName, false);
             if (!_meshes.TryGetValue(key, out var built))
             {
-                _gamez.Materials.Add(new GameZMaterial { Color = WorldLights.LampColor });
+                var (at, r, h, signal) = glass;
+                var light = signal ?? WorldLights.LampColor;
+                _gamez.Materials.Add(new GameZMaterial { Color = light });
                 int material = _gamez.Materials.Count - 1;
                 var mesh = new GameZMesh { Lighting = false };
-                var (at, r, h) = glass;
                 var ring = Enumerable.Range(0, LampSides).Select(k => at + new Vector3(r * MathF.Cos(k * MathF.Tau / LampSides), 0f, r * MathF.Sin(k * MathF.Tau / LampSides))).ToList();
                 var up = new Vector3(0f, h, 0f);
                 var faces = Enumerable.Range(0, LampSides).Select(k => new[] { ring[(k + 1) % LampSides] - up, ring[k] - up, ring[k] + up, ring[(k + 1) % LampSides] + up })
@@ -1683,7 +1694,7 @@ public sealed partial class GeneratedModels : Node
                         mesh.Polygons.Add(poly);
                     }
                 }
-                mesh.Lights.Add(LampGlow(at));
+                mesh.Lights.Add(LampGlow(at, light));
                 _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }
@@ -1803,13 +1814,14 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A model's hit points, its death's blast radius and damage, its effects, its smoke point
-    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint. A street lamp has its glass, lit at dusk and night.</summary>
+    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint. A street lamp has its glass, lit at dusk and night. A manned
+    /// model lights every window then, wherever it stands.</summary>
     internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, Vector3? Smoke = null,
-        Rig? Gun = null, Footing? Foot = null, LampGlass? Lamp = null);
+        Rig? Gun = null, Footing? Foot = null, LampGlass? Lamp = null, bool Manned = false);
 
     /// <summary>A street lamp's glass in the model's frame: its middle, and the radius and half height of the self-lit
-    /// prism drawn over it.</summary>
-    internal sealed record LampGlass(Vector3 At, float Radius, float Half);
+    /// prism drawn over it. One with a <paramref name="Signal"/> colour is an obstruction light, which lights no ground.</summary>
+    internal sealed record LampGlass(Vector3 At, float Radius, float Half, Color? Signal = null);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
     /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its gunner's

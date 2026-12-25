@@ -13,7 +13,7 @@ public class LitWindowsTests
     private static readonly string[] Lit =
     {
         "house", "store_a", "store_b", "store_c", "town_house_a", "town_house_b", "company_house", "company_house_2",
-        "company_house_3", "company_store", "church", "depot", "farmhouse", "farmhouse_2", "bunkhouse", "cookhouse",
+        "company_house_3", "company_store", "church", "depot", "farmhouse", "farmhouse_2", "bunkhouse", "cookhouse", "control_tower",
     };
 
     /// <summary>Every window kit has panes of four corners each, and its derelict twin has none.</summary>

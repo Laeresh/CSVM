@@ -18,7 +18,7 @@ public class CoalTownModelsTests
     {
         "company_house", "company_house_2", "company_house_3", "company_store", "church", "depot", "water_tower", "tipple", "headframe", "powerhouse",
         "hopper_loaded", "hopper_empty", "boxcar", "caboose", "locomotive", "flak_pit", "dump_stack", "dump_tarp", "dump_drums",
-        "flak_car", "quad_car", "mg_nest",
+        "flak_car", "quad_car", "mg_nest", "control_tower",
     };
 
     // The models carrying a gun: the flak pit, the machine-gun nest and the train's two gun cars.

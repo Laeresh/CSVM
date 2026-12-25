@@ -443,7 +443,8 @@ public class GeneratedSitesTests
     }
 
     /// <summary>A struck airfield keeps <see cref="GeneratedWorld.AirfieldClearM"/> of open ground round its paving in every
-    /// biome, over several seeds. The Rich vegetation's footprint covers it, and no forest or planted tree stands in it.</summary>
+    /// biome, over several seeds. The Rich vegetation's footprint covers it, and no forest or planted tree stands in it.
+    /// Its control tower stands clear of every path flown or taxied there.</summary>
     [Theory]
     [InlineData("desert")]
     [InlineData("islands")]
@@ -476,6 +477,7 @@ public class GeneratedSitesTests
                 Assert.False(grid.PavedNear(t.At.X, t.At.Z, GeneratedWorld.AirfieldClearM), $"{biome} {seed}: a tree at {t.At} by the paving"));
             Assert.All(grid.Objects.Where(o => OnApron(o.Name) && site.HasPoint(new Vector2(o.Position.X, o.Position.Z))), o =>
                 Assert.True(grid.PavedNear(o.Position.X, o.Position.Z, 0f), $"{biome} {seed}: {o.Name} off the apron"));
+            TowerKeepsClear(grid, site, $"{biome} {seed}");
         }
     }
 
@@ -578,6 +580,43 @@ public class GeneratedSitesTests
             }
         }
         Assert.True(flown > minFlown && thirds > flown && hulls > minHulls, $"only {flown} sorties generated, {thirds} third-party planes, {hulls} zeppelins");
+    }
+
+    // The airfield has one control tower, off the paving with its front to the runway. Its hulls keep off
+    // the paving, the runway's line out past both ends, each hideout strip's approach and every route a plane flies.
+    private static void TowerKeepsClear(GeneratedWorld.Grid grid, Rect2 site, string label)
+    {
+        var tower = Assert.Single(grid.Objects, o => o.Name == "control_tower");
+        var at = new Vector2(tower.Position.X, tower.Position.Z);
+        Assert.True(tower.Kind == SeamTiles.TileObject.ModelKind && site.HasPoint(at), $"{label}: the tower is a {tower.Kind} at {at}");
+
+        // The hulls as the world stands them: how far they reach from the tower's point, and their top.
+        var hull = GeneratedWorld.Stand(GeneratedCatalogueTests.Box(tower.Name, n => n == "near0"), tower, grid.HeightAt)
+            * GeneratedCatalogueTests.Box(tower.Name, n => n.StartsWith("collision", StringComparison.Ordinal));
+        float reach = new[] { hull.Position, hull.End, new(hull.Position.X, 0f, hull.End.Z), new(hull.End.X, 0f, hull.Position.Z) }
+            .Max(c => new Vector2(c.X, c.Z).DistanceTo(at));
+        Assert.True(reach <= tower.Radius && hull.Size.Y is > 15f and < 25f, $"{label}: hulls {reach:0.0} m out of the {tower.Radius:0} the tile keeps, {hull.Size.Y:0.0} m high");
+        Assert.False(grid.PavedNear(at.X, at.Y, reach + 40f), $"{label}: the tower within 40 m of the paving");
+
+        var lights = GeneratedSettlements.RunwayLights(grid).Select(l => new Vector2(l.X, l.Z)).ToList();
+        var runway = lights.Aggregate(new Rect2(lights[0], Vector2.Zero), (r, p) => r.Expand(p));
+        var across = runway.Size.X > runway.Size.Y ? new Vector2(0f, runway.GetCenter().Y - at.Y) : new Vector2(runway.GetCenter().X - at.X, 0f);
+        Assert.True(across.Length() - reach > 200f, $"{label}: the tower {across.Length():0} m off the runway's line");
+        float turn = Mathf.DegToRad(tower.Heading);
+        Assert.True(new Vector2(-MathF.Sin(turn), MathF.Cos(turn)).Dot(across.Normalized()) > 0.99f, $"{label}: heading {tower.Heading:0} turns its front off the runway");
+
+        Assert.All(grid.Camps.Where(c => c.Strip != null), c =>
+            Assert.True(c.Strip!.Value.Outside(at, c.Overrun + grid.Profile.Camps.ApproachMetres) > reach + 40f, $"{label}: the tower on a strip's approach"));
+        var routes = GeneratedSites.From(grid, hulls: Borrowed).Routes;
+        Assert.NotEmpty(routes);
+        Assert.All(routes, r => Assert.All(r.Edges, e =>
+        {
+            for (float f = 0f; f <= 1f; f += 0.05f)
+            {
+                var p = r.Points[e.A].Lerp(r.Points[e.B], f);
+                Assert.True(new Vector2(p.X, p.Z).DistanceTo(at) - reach > 100f || p.Y - hull.End.Y > 100f, $"{label}: {r.Net} at {p} by the tower");
+            }
+        }));
     }
 
     // The airfield's nodes the apron runs under: the sound stages, the hangars, the brick sheds and the lamps before them.

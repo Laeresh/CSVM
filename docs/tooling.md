@@ -1096,7 +1096,7 @@ contract for the destructible path:
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
 - A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
   its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
-  models in `farm_town.py`, `farms.py` and `coal_town.py`, and `model_kit.write_panes` cuts them from
+  models in `farm_town.py`, `farms.py`, `coal_town.py` and `airfield.py`, and `model_kit.write_panes` cuts them from
   the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
   writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
@@ -1180,6 +1180,13 @@ sandbag ring with a twin machine gun behind a shield on a pintle post, firing th
 ([formats/turrets.md](formats/turrets.md#the-machine-gun-nest)). Each file marks its rig as
 the battery's does (`FLAK_CAR_RIG`, `QUAD_CAR_RIG`, `NEST_RIG`). `--only` writes just the named
 models. `--render <folder>` writes each model's cells to `<folder>/sortie/`.
+
+The generated airfield's control tower is `airfield.py` beside it (`-Species airfield`): `control_tower`, a
+brick shaft with an office against it, an outside stair, a walkway and an eight-sided glazed cab under a
+mast with a windsock and an obstruction light. It adds its materials to `coal_town.py`'s table and runs that
+script's own `main()` over a model list of one, so its lines start `COAL_TOWN` and its cells land in
+`<folder>/coal_town/`. Its checks repeat the hangar roofs' of C1, which stand beside it on the tile
+(`AIRFIELD_OBJECTS` in `tile_core.py`). `GeneratedModels.Specs` repeats its `LIGHT_Y` as the lit glass.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 

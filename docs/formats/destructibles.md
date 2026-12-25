@@ -452,7 +452,7 @@ tiling materials (`farm_town.py`'s) keep the chapter sets.
 
 | Class | Death | Models |
 |---|---|---|
-| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
+| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter, control tower |
 | Works | `genfx_large_blast`, `genfx_large_fire`, `genfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
 | Small | `genfx_small_blast`, `genfx_small_fire`, `genfx_small_smoke` | the cars of a train, sheds and small props |
 | Engine | `genfx_house_blast`, `genfx_small_fire`, `genfx_house_smoke` | locomotive |
@@ -533,7 +533,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | house, town houses, stores, barn, big_barn | 60 | C1 `s_build`/`m_build` |
 | elevator_timber | 60 | C1 `ap_transmitter`, `ap_h2otwr` |
 | elevator_concrete | 120 | twice the strongest chapter building (TUNE) |
-| company_house, company_store, church, depot | 60 | C1 `s_build`/`m_build` |
+| company_house, company_store, church, depot, control_tower | 60 | C1 `s_build`/`m_build` |
 | water_tower | 60 | C1 `ap_h2otwr` |
 | tipple | 120 | as elevator_concrete (TUNE) |
 | headframe | 100 | (TUNE), steel |
