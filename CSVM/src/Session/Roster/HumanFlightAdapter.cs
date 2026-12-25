@@ -362,6 +362,7 @@ internal sealed class HumanFlightAdapter
             TouchdownDefs = _world.TouchdownDefs,
             Projectiles = _world.Projectiles,
             HumanPositions = botPilot != null ? _botPilots.PersonPositions : _world.HumanPositions,
+            MovingHulls = _world.MovingHulls,
             // ⚠ Pass the null through. Null and empty are DIFFERENT bindings to Pads.For: null
             // reads every connected pad (what AssignPads returns for one player), empty reads none.
             // Coalescing flew a single player pad-dead; a remote seat takes empty, it reads none.

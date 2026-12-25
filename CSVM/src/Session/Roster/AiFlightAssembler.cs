@@ -190,6 +190,7 @@ internal sealed class AiFlightAssembler
                 TouchdownDefs = _world.TouchdownDefs,
                 Projectiles = _world.Projectiles,
                 HumanPositions = PersonPositions,
+                MovingHulls = _world.MovingHulls,
                 PadDevices = Array.Empty<int>(),
                 Inert = spawn.Inert,
                 Team = spawn.Team,

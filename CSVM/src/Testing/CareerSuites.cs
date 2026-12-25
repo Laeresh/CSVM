@@ -2962,7 +2962,7 @@ internal static class CareerSuites
             zeppelins.CollectHosts(hosts);
             foreach (var h in hosts)
             {
-                var box = KeelClearance.HullBox(h);
+                var box = ZeppelinRigger.HullBox(h);
                 var middle = box.GetCenter();
                 foreach (var (part, z) in new[] { ("bow", box.Position.Z), ("middle", middle.Z), ("stern", box.End.Z) })
                 {
@@ -8404,7 +8404,7 @@ internal static class CareerSuites
             string node = zeppelins.NodeAt(i)!;
             var motion = zeppelins.MotionFor(node)!;
             var net = motion.Follower.Net;
-            var box = KeelClearance.HullBox(hosts[i]);
+            var box = ZeppelinRigger.HullBox(hosts[i]);
             var worst = KeelClearance.Keel(net, box, under, motion.Lift);
             bool held = !career.Hulls.FirstOrDefault(h => h.Def.Node == node).Flown;
             ctx.Note($"{session.Spec.World.Chapter} {career.Contract.Job}: {node}{(held ? " (held)" : "")} on {net.Name} ({net.Nodes.Count} nodes, {net.Nodes.Min(p => p.Position.Y):0}-{net.Nodes.Max(p => p.Position.Y):0} m, raised {motion.Lift:0} m), hull {box.Size.X:0} x {box.Size.Y:0} x {box.Size.Z:0} m, keel {-box.Position.Y:0} m under its node, lowest clearance {worst.Clearance:0} m over '{worst.What}' at ({worst.At.X:0},{worst.At.Z:0})");

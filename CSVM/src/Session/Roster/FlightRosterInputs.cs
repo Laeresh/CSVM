@@ -202,6 +202,10 @@ internal sealed class FlightWorldBindings
 {
     public ProjectilePool Projectiles { get; init; } = null!;
     public Func<IReadOnlyList<Vector3>>? HumanPositions { get; init; }
+
+    /// <summary>The session's zeppelin hulls, for the contact probes (<c>FlightController.MovingHulls</c>).
+    /// A closure, since the hulls are built after these bindings are.</summary>
+    public Func<IReadOnlyList<MovingHull>?>? MovingHulls { get; init; }
     public EffectAmbience Ambience { get; init; } = EffectAmbience.Still;
     public GameZ Gamez { get; init; } = null!;
     public SceneBuilder? WorldScene { get; init; }

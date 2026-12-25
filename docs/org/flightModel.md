@@ -3109,7 +3109,9 @@ returns severity `0.0`, and the next sweep that does run applies the accumulated
 the collision rate and is why two aircraft in the same contact do not necessarily resolve on the
 same frame. **Ported as a sweep** (`SweepCadence`): the airframe sweeps on every other sim step,
 and the sweep after a skipped step runs from the pose the skipped step entered with, so the carried
-motion is swept whole and nothing tunnels through the gap. The phase is not random here: every
+motion is swept whole and nothing tunnels through the gap. A zeppelin moves in that gap as well, so
+an AI plane's probe is swept against its motion too ([../formats/zeppelin-classes.md](../formats/zeppelin-classes.md),
+"Probes against a moving hull"); that rule is CSVM's, not decoded. The phase is not random here: every
 airframe starts on a sweeping step and a respawn restarts the phase.
 
 ### What the parity is ported as

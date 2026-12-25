@@ -76,6 +76,7 @@ public sealed partial class ZeppelinRuntime : Node
     private const float SettleSpeed = 10f;
 
     private readonly List<LiveZeppelin> _live = new();
+    private readonly List<MovingHull> _hulls = new();
 
     // The world's own name-to-node lookup, the general table the original resolves a record's
     // node and every `targets` name through. Kept so the broadside can aim at a name that is no
@@ -133,6 +134,9 @@ public sealed partial class ZeppelinRuntime : Node
             }
 
             AnimRuntime.SetSubtreeActive(host, true);
+            _hulls.Add(new MovingHull(host, ZeppelinRigger.HullBox(host)));
+            foreach (var arm in ZeppelinRigger.Hooks(host).Where(h => h.Crane!.Visible).Select(h => h.Point.GetParent<Node3D>()))
+                _hulls.Add(new MovingHull(arm, ZeppelinRigger.HullBox(arm)));
             var net = AiNets.ByName(chapterNets, def.Net);
             if (net == null)
             {
@@ -183,6 +187,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// scores off this.</summary>
     public event Action<int, string, bool, int>? PartDestroyed;
 
+    /// <summary>The motion of every placed hull and of each crane's arm on one, as the physics server has
+    /// it. A hull with no net is among them, since an animation may fly it.</summary>
+    public IReadOnlyList<MovingHull> Hulls => _hulls;
+
     /// <summary>Zeppelins placed on a resolved net (a dormant <c>deactivated</c> one counts, it
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
@@ -213,6 +221,13 @@ public sealed partial class ZeppelinRuntime : Node
             "neutral" => AimAssist.NeutralTeam,
             _ => (int?)null,
         });
+
+    /// <summary>Reads where this step's rays meet each hull. Call it at the step's start.</summary>
+    public void NoteHulls()
+    {
+        foreach (var hull in _hulls)
+            hull.Note();
+    }
 
     /// <summary>Appends every placed zeppelin's host node, the drawn hull the cloud band's
     /// per-object zone gate (<see cref="Objectives.ObjectZoneGate"/>) reads an altitude span off.</summary>

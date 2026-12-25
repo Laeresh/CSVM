@@ -576,7 +576,19 @@ meets the drawn cable or post. A plane's contact sweep runs every second 1/60 s 
 wire where it stands then, and a wire moves with its hull up to 1.52 m along it between sweeps (Liberty at 37.6 m/s,
 turning and pitching at full rate). The player's airframe is metres deep along that motion, so a moving wire cannot
 pass through it unseen. An AI plane sweeps a single ray, which strikes only a face it enters, so a wire coming
-head-on can pass it between two sweeps however thick the wire's hull is; a still wire it always strikes.
+head-on would pass it between two sweeps however thick the wire's hull is. Its ray is therefore swept against the
+hull's motion too ("Probes against a moving hull" below), and it strikes a wire it flies into on every sweep phase.
+
+**Probes against a moving hull.** Where an AI plane's ray strikes nothing, a second ray asks about each hull that moved
+since the plane's last sweep. It runs from where the plane then stood on the hull, carried to where that point of the
+hull is now, to where the plane is now, and it meets that hull's bodies alone. So two sweeps join on the hull, turning
+or sinking, and everything on it is covered: wires, turrets, gondolas, pods. A crane's arm swings on its hull and is
+followed on its own. A battery's guns run out 3.6 m in 3 s, 4 cm a sweep, which is not followed, nor are the gas bags an
+original hull drops as it breaks up. The poses are those the physics server holds, which the rays meet. A hull that has
+not moved, one whose box, 4 m wider all round (`MovingHull.NearM`), the plane's path misses, and one that was put down
+elsewhere add no ray: a step over 7.45 m (`TurretController.MaxPlatformSpeed` over 1/60 s) counts as put down. The first
+sweep after a ram's grace spans the whole grace and is not swept this way. The decoded severity reads the plane's own
+velocity alone, so a wire that comes on from beside or behind destroys the AI plane and stands unharmed itself.
 
 **Where a ring stands.** The generator measures each ring against the hull's parts and strings it only where
 every run stands at least 2 m clear of each: the fins (grown 3 m), each engine pod and its propeller disc (3 m), each
@@ -909,7 +921,7 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
 - The strafe wires are covered by `ZeppelinModelTests`, which checks that every class model holds `wires` and
   `col_wire0`, and by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
-  its own ring twice: asked for, the node shows, its hulls span no more than a post's side along the hull; in each of 24 phases spread over one sweep's closing distance, the player's hulls strike a drawn cable of the ring moving head-on at the fleet's longest wire travel a sweep and never 0.3 m clear over the post's top, and the AI's ray strikes a still ring's spine and flank cables and nothing 0.3 m outside the drawn ring; the player's own hulls swept along the spine through the ring's
+  its own ring twice: asked for, the node shows, its hulls span no more than a post's side along the hull; in each of 24 phases spread over one sweep, the player's hulls and the AI's contact test strike a drawn cable of the ring moving head-on and across at the fleet's longest wire travel a sweep, and turning at the fastest yaw and pitch of any class; the AI's own ray alone strikes it in 19, 2 and 23, so the check fails without the hull's motion; the AI strikes a still ring's spine and flank cables with no ray more than its own, and 0.3 m clear of the ring nothing its own ray does not; the player's own hulls swept along the spine through the ring's
   top post strike it and swept 12 m over the post pass clear; not asked, the node is hidden and neither sweep
   strikes. It also builds Imperial for the Russian nation with its wires asked for, its slid rings shown and solid,
   wearing the `worker` paint job. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m

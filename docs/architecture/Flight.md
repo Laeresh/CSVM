@@ -1693,7 +1693,7 @@ one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycl
 contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
-sweep, the AI probe rays or the anti-tunnelling centre ray. An AI aircraft is this SAME node with
+sweep, the AI probe rays, the anti-tunnelling centre ray or the AI probes against a moving zeppelin (`MovingHull`). An AI aircraft is this SAME node with
 `Pilot` driving the input source, no camera and no HUD canvas, so flight, collision, weapons and
 damage are the player's path exactly. `NoDamage` (`--no-damage`, a human seat's) has every hit spend nothing from `Damage`. `TakesPersonsContactRule` (a person, or an AI-piloted `IsBotSeat`) picks the hull sweep and the bounce over the probe rays; nothing else on a bot leaves `IsHumanPiloted`'s AI side. `Held`, `ControlHold` (`FlightControlHold`: the discrete commands are swallowed and no crash cam brings a hull back, with the stick either the pilot's or neutral over the lever they left), `Inert`, `Spectating`, `CrashIsFinal` and
 `CameraOwned` are the flags a session or a lab pins it with, beside `Modes.Racing`, the session's race flag, which keeps the body off the aircraft layer so nothing rams it, and with `Shootable` keeps it out of every projectile-pool roster walk so no round reaches it (`RespawnOffered`, read by both the crashed step and the HUD's respawn prompt, folds `Spectating`, `CrashIsFinal` and the hold into one answer), and `Rule` is the seat's respawn rule (`RespawnRule.cs`), which places a return and gates the in-flight respawn. The under-map backstop below y = 0 acts only on a step whose sweep ran, so a sea crossing the sweep still owes is struck first; it respawns the aeroplane at its spawn, except where the rule's `CrashesUnderMap` crashes it (the story rule, which the campaign and the career hand their human seats). Outside a stunt run's tap and hold, the respawn control respawns once per press, the press that skips the crash camera included, so a held button never places the aeroplane again on every step. The rule's live respawn gates only the in-flight read: the crashed step's press, which skips the crash camera and asks the host where a match grants returns, is never refused by it. A human seat also plays `Bindings/PadRumble.cs` at the sites that already carry a cue (gun fire, an ordnance launch, a round taken, a contact, the crash, the nitro, a turret shot and a dive past the rated maximum), on the pads `PadDevices` names and never another pane's. The once-per-death shutdown ends every flight system in one place, so the gun and engine loops, the carried turrets' voices, the `snd_propstop` cue and the propeller's own `stopprops` wind-down to the still disc leave together, and a respawn takes that wind-down off the slot before spinning the discs back up with the silent `spinprops`. A respawn also puts every node the death defs played on back on the parent, visibility and pose the rig snapshotted at its bind, re-posing only nodes the rig itself moved, so an eject cut short leaves no pilot standing on the seat. Going `Inert` stops the same positional loops, since an inert host takes no tick that could run a lease out. `TickIncomingFire` runs the shield and the canopy cue off one tick, and `OpenCanopyHole` puts an opened hole through the rig as its authored def, with `EnsureViewCameraProxy` supplying the rig-local `camera1` that def's exterior branch poses against. The keyboard arm also plays `LeverSteps`, the `--lever=` schedule of commanded-lever presses at their own sim-seconds, which is how a headless capture slams the throttle as the digit row does and leaves the exhaust smoke a real lever gap to charge from; a live digit beats it. `RemotePoses` is the third pose source: set, `RemoteOwned` reads the sim pose out of that `Net/RemotePoseBuffer.cs` sample stream instead of stepping `FlightModel` at all, and every rule that would move the aeroplane locally is off with it (the stick read, the ground-blow probe, the nearest-human fill, the nitro and model steps, the sweep and contact resolution, the fire-control tick, a carried turret's own gunner, the under-map backstop and the respawn button), while being hit, damage visuals, engine and weapon audio, HUD markers and the crash rig stay live, because a remote human is a pose that arrives late and never a stick that arrives late. `WeaponFired` announces every round this rig spawns, `HitRouter` offers a strike to whoever set it before the local damage runs, and `TakeRemoteDeath` ends the aeroplane on a death decided elsewhere, while `RemoteAutoLand` is the auto-land button that seat's own machine reports holding; unset, all three leave the single-machine path exactly as it was. `HoldsThroughHold` reads an action raw through a crash and the hold, a stick only past `ActiveDevice.PressTravel` since pitch has no deadzone: the career relaunch list's read of a downed captain. Read `AircraftLifecycle.cs` next.
@@ -1945,7 +1945,7 @@ symmetric projection at a horizontal field of view. `Launch/XrSimInterface.cs` a
 renderer through it, and `Spec/XrSimSpec.cs` holds the values it is built from.
 
 ## src/Flight/Airframe/CollisionLayers.cs
-The named physics collision layers, world and aircraft, plus the combined mask. The first and only
+The named physics collision layers, world, aircraft and moving hull, plus the combined mask. The first and only
 place a layer bit is given a meaning; a new layer goes here rather than inline at a collider.
 
 ## src/Flight/Airframe/CollisionDamage.cs
@@ -2006,15 +2006,25 @@ off-engine against a synthetic world query and a scriptable effects sink.
 Contact detection for one aircraft over the `IWorldQuery` seam, holding no node: `Detect` sweeps the
 airframe hulls for a person's rule or the def's collision probes for world AI, one origin point on
 a bot seat's danger-zone rail (`ContactConditions.OnRail`), with the
-anti-tunnelling centre ray behind a miss, and fills one `ContactReport`. The struck node comes back
+anti-tunnelling centre ray behind a miss, and fills one `ContactReport`. Probes that missed are swept
+again relative to each `MovingHull` near them. The struck node comes back
 beside the report, never in it. `HitWorld` is the single ray a falling wreck lands on, and
 `ShowProbe`/`DrawProbe` the `--debug-collision` lines. It decides nothing about a contact: read
 `AircraftContactResolver.cs` next.
 
+## src/Flight/Airframe/MovingHull.cs
+One zeppelin hull's motion, or a crane arm's, for the contact probes. `Note` reads the pose the
+physics server stands it at, once a sim step ahead of the aircraft, off a shapeless body on the hull,
+since a step's rays meet the last pose the engine handed over and not the node's. `Carry` answers
+where on the hull a plane stood one or two steps ago, false for a hull that is still, not near, or put
+down elsewhere since. Its bodies are on `CollisionLayers.MovingHull` beside the world's layer, so the
+ray that asks about it meets no static body. `ZeppelinRuntime.Hulls` lists them. Rule:
+[../formats/zeppelin-classes.md](../formats/zeppelin-classes.md), "Probes against a moving hull".
+
 ## src/Flight/Weapons/SweepCadence.cs
 The original's alternate-step collision sweep as a pure value with no node: `Advance` answers
 whether this sim step sweeps and, after a skipped step, the origin the sweep runs from, so the
-carried motion is swept whole; `Respawn` resets the phase. The parity gates the sweep, never the
+carried motion is swept whole; `Steps` is how many steps that spans; `Reset` resets the phase. The parity gates the sweep, never the
 spend, so a contact the sweep resolves always spends the damage pair. A ram's collision grace
 suppresses the sweep and `Hold` pins its origin where the ram left the airframe, so the first sweep
 after the grace spans the whole graced motion, as the original's does. `SweepCadenceTests` drives

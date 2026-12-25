@@ -574,7 +574,9 @@ its centre: its wings and tail pass through anything. That is how the CM13 racer
 wing probes) and how any
 AI clears a gap a player airframe cannot. The remake reads the list as
 `PlaneStats.CollisionProbes` (nearest def in the damage chain, so the AI chain on an AI load)
-and sweeps exactly those probes for an AI aircraft (`AircraftContactSweep`); a human
+and sweeps exactly those probes for an AI aircraft (`AircraftContactSweep`), against a moving
+zeppelin's motion as well as the plane's own
+([zeppelin-classes.md](zeppelin-classes.md), "Probes against a moving hull"); a human
 rig keeps the mesh-derived hull sweep, which is wider than the six points; flown through the
 `dzpath2` arch, a player airframe passes in both the original and the remake, so no flown slot
 separates the two shapes.

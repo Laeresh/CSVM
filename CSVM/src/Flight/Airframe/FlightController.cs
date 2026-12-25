@@ -187,6 +187,10 @@ public partial class FlightController : Node3D
     /// ⚠ Set on AI rigs. A human rig's nearest human is itself, so the distance is always 0.</summary>
     public Func<IReadOnlyList<Vector3>>? HumanPositions;
 
+    /// <summary>The session's zeppelin hulls, which a contact probe is swept against by their own motion.
+    /// Read at each sweep, since the hulls are built after the seats. Null sweeps none.</summary>
+    public Func<IReadOnlyList<MovingHull>?>? MovingHulls;
+
     /// <summary>The world's destructibles, when this session has a world runtime, the aim assist's
     /// third candidate list (an approximation of the original's `targets.zrd`
     /// `MStructList`). Null in every build with no world (the weapon lab, the suites), which costs
@@ -275,7 +279,7 @@ public partial class FlightController : Node3D
 
     // This seat's keymap and every reader of its devices, polled once per rendered frame.
     private readonly SeatControls _controls;
-    // Contact detection over the world seam below: the hull sweep, the probes and the centre ray.
+    // Contact detection over the world seam below: the hull sweep, the probes, the centre ray and the moving zeppelins.
     private readonly AircraftContactSweep _contactSweep;
     // The pad haptics for this seat, routed to the same devices the bindings above read. A
     // splitscreen pane therefore rumbles its own pilot's controller and no other. The shot total is
@@ -401,7 +405,7 @@ public partial class FlightController : Node3D
         _rumble = new PadRumble(() => Seat.PadDevices, _controls.Profile.Device);
         CrashRig = new CrashRig(_lifecycle);
         _rigOnDemand = () => CrashRig.Runtime;
-        _contactSweep = new AircraftContactSweep(() => World);
+        _contactSweep = new AircraftContactSweep(() => World, () => MovingHulls?.Invoke());
         _autoRespawnDue = AutoRespawnDue;
         Look = new SeatLook(_controls.Seat, _controls.PadHalf, Mouse);
         // A leaving screen seeds the pause edge from the hands as they are now. The read polls this
@@ -2054,7 +2058,7 @@ public partial class FlightController : Node3D
             if (sweeping)
             {
                 striker = Striking();
-                hit = _contactSweep.Detect(prev, to, _model.Attitude, in striker, out contact, out hitBody);
+                hit = _contactSweep.Detect(prev, to, _model.Attitude, in striker, _sweep.Steps, out contact, out hitBody);
             }
             // No contact means the boxes cleared the whole motion, which is where they are drawn.
             _contactSweep.DrawProbe(prev, to, hit, contact.StopFraction, _model.Attitude, Collider?.Parts);

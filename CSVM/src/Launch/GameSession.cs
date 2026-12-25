@@ -2621,6 +2621,7 @@ public partial class GameSession : Node3D
             Ambience = _ambience,
             Projectiles = projectiles,
             HumanPositions = PlayerPositionsSnapshot,
+            MovingHulls = () => _zeppelins?.Hulls,
             ChapterZrdr = state.ChapterZrdr,
             BiomeNight = _spec.World.SkyTime == BiomeProfile.SkyTime.Night,
             MissionZrdr = state.MissionZrdr,
@@ -4214,6 +4215,9 @@ public partial class GameSession : Node3D
             _eligibleAiAircraft.Clear();
             _eligibleAiAircraft.AddRange(session.AiPlanes);
             session._wire.World?.Admit(session.AiPlanes);
+
+            // Ahead of the seats: a stunt race bot on its rail sweeps a probe in their phase.
+            session._zeppelins?.NoteHulls();
         }
 
         public void StepIncomingFire(float dt) => session._incomingFire?.SimStep(dt);

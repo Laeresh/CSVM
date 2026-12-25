@@ -1365,7 +1365,7 @@ public sealed class CareerDirector
                 SetGangSpeed(motion);
             }
 
-            var box = KeelClearance.HullBox(host);
+            var box = ZeppelinRigger.HullBox(host);
             float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.HullClearance, motion.Lift);
             zeppelins.Raise(node, rise);
             Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
