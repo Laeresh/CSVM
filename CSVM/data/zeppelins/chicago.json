@@ -14,6 +14,7 @@
   },
   "shape": {
     "canvas": "strips",
+    "engine": "shaft",
     "beam": 80,
     "height": 78,
     "bow": 0.13,

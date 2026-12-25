@@ -148,7 +148,7 @@ fork down to the cone it cannot fire into. A dead one leaves the whole ball burn
 (`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
 part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
 `gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
-stands in (`socket_base`; bracket is the default), and `nacelle_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
+stands in (`socket_base`; bracket is the default), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
 model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
 mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
 `GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
@@ -242,10 +242,25 @@ except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 | `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
 | `canvas` | `strips`, `taped`, `patched` or `ribbed` | how the canvas looks, below |
+| `engine` | `barrel`, `egg`, `radial`, `tandem` or `shaft` | the design of the class's engines, below |
 | `seams` | `true` or `false` | a line runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
+
+**Engine designs.** Every engine of a class takes the class's one `engine` design (`ENGINES` in the kit), and a class of one
+maker takes that maker's:
+
+| Design | After | Look |
+|---|---|---|
+| `barrel` | the original's nacelle | a round cowl with exhaust stubs along its back and a radiator under it |
+| `egg` | the Hindenburg's cars | a smooth egg of plate, its intake shuttered in the nose, a row of ports along each side |
+| `radial` | an aeroplane's engine | a radial's cylinders bare in a ring cowl, a slim steel body behind |
+| `tandem` | the R100's cars | a boat-shaped car with a flat roof and a propeller at each end |
+| `shaft` | the USS Akron's | the engine is inside the hull and the propeller turns at the end of an outrigger, under a column of condenser panels on the flank |
+
+A `barrel`, `egg` or `radial` nacelle has a deck a turret's seat can stand in. A tandem's two propellers are one node,
+`<engine>_prop`, and `ZeppelinRigger` gives a propeller part deeper than `TandemDepth` a blur disc at each end.
 
 **Engine sizes.** A row's `size` scales its nacelles, propellers, outriggers, wrecks and collision hulls, and a turret
 in a nacelle's deck with its nacelle (`ENGINE_SIZES` in the kit). The original's nacelles run from 13.0 m by 3.8 m, on
@@ -653,7 +668,7 @@ the caller asks for them, as the career does for the gang's own hull when the sa
 the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. The owner's draw is per owner and hull, on the career dice
 (`CargoHull.Strung`): a pirate's, nation's or security company's hull strings them seven times in ten, a corporation's
 or any liner's two in ten, and a hull with no owner always. Asked for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
-as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they sink with the hull.
+as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they fall with the hull until its back breaks, which hides them.
 
 The original's only wired hull is the Pandora (`piratezep`), whose nodes `battlement1`, `battlement2`, `battlement3`
 and `battlement5` hang under its gas bags and are polygon-tested like any hull part; no script, record or pool names
@@ -672,8 +687,9 @@ the sound archive closes.
 | Engine shot dead | `zep_engine_boom`'s sounds twice, at the death and 5 s later: `air_mixed_exp_sg` at once and 0.15 s later, one of `snd_metalbend1` to `4` at 1 s | the engine's effect origin |
 | Turret shot dead | a nose gun's death: `air_mixed_exp_sg` at 0.1 s and 0.35 s | the turret's wreck |
 | Gas bag shot dead | one of `snd_gasbagexp1` to `4`, and `snd_fire1` looped until the bag's death definition ends with its burn | the bag's effect origin |
-| Hull sinking | `snd_zepfall1`, repeated until the fall ends: the keel meets the ground, or the wreck is switched off | the hull's node |
-| Hull grounding | once, at the frame the keel first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |
+| Hull falling | `snd_zepfall1`, repeated until the fall ends: the hull meets the ground, or the wreck is switched off | the hull's node |
+| Back breaking | one of `snd_metalbend1` to `4` | the joint that breaks |
+| Hull grounding | once, at the frame the hull first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |
 
 The deaths' sounds are `SOUND` and `SOUND_NODE` events in the parts' generated definitions, picked from a
 list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs from the original:
@@ -688,10 +704,26 @@ list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs
 - A battery gun and a hangar bay play no sound at their deaths.
 - The original has no sound for a hull meeting the ground. `zeppelin_crash` is the one sound the repository ships:
   a Creative Commons 0 recording at `CSVM/data/sounds/zeppelin_crash.mp3.bin`, credited in the `credits.txt`
-  beside it, decoded as MP3 and played on `snd_zepfall1`'s definition (bus, range, level). A hull that sinks onto
+  beside it, decoded as MP3 and played on `snd_zepfall1`'s definition (bus, range, level). A hull that falls into
   the sea plays `snd_exp_water_a`, the original's sound for a plane's water crash; the keel probe's hit answers
-  water by the surface id a crash reads. A hull with no ground probe sinks for 45 s, is switched off and plays
+  water by the surface id a crash reads. A hull with no ground probe falls for 45 s, is switched off and plays
   neither.
+
+### A hull's death
+
+A class hull dies in a fall of our own (`ZeppelinWreck`, and `ZeppelinRuntime.Ignite`); an original hull keeps its
+decoded one. Every number is a TUNE by eye.
+
+1. The fire runs from the gas bag that killed the hull to both ends, one bag every 1.8 s. Each bag dies as one shot dead
+   does, with its fireballs, its section's engines and guns and the turrets under the gallery. Its canvas burns off from
+   the side the fire comes from, a logo painted on it too, and leaves the girders glowing until they cool, 14 s later.
+2. The hull tips toward the end that lost its gas bags, 0.5 rad at the steepest, and falls up to 22 m/s.
+3. After 7 s, or as it strikes, the back breaks at the joint between two sections nearest the middle, drawn toward the
+   last bag shot. What runs the hull's whole length is cut there and both halves droop.
+4. The first end to meet the surface sets off five explosions along the hull, with dust and lasting fires on land, or
+   spray and steam on water. The halves then lie down along the ground, and the burning wreck stays.
+
+The fall comes from the hull and the clock alone, so every peer of a session sees the same one.
 
 ### `route_motion`
 
@@ -704,14 +736,12 @@ class's own replace them. Any other value is refused.
 
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
-`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, `keel_m`
+`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`
 and `price`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
 hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
 journal classes only Imperial sets one: its `gas_bags` 9, the original hull's count, where its 420 tons
 derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
-five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
-under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
-ground. A class without it rests with its node on the ground. `price` has no derivation either: the shipyard's price
+five are burnt instead of four. `price` has no derivation: the shipyard's price
 in dollars, before the career's cost scale, where it is not the size class's. Legacy sets 120000, under the Large
 Stonewall's 150000, since an Extra Large hull at 250000 would cost more than the stronger Stonewall.
 
@@ -795,7 +825,7 @@ jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a la
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
 0.5 and the stern crane at 1.0631. A seed never draws the stern crane with the `fins_long` tail, whose upper fin would
 stand in the crane's doorway. Its role
-sets its armor, light. Its `overrides` set its length and `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
+sets its armor, light. Its `overrides` set its length. Under the envelope hangs a freight deck (above) with goods
 on it (`LOTS`: crates, pipes, tarpaulins, lorries, goods vans, timber, drums) and a closed room aft, which holds the side crane behind its door. The control car hangs ahead of the deck, on a walkway. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only. Since they fire flak, the model draws them as flak turrets under their gun
@@ -816,7 +846,6 @@ turret nodes `turret0` to `turret3`.
 | reserve | `aircraft` + `squadrons` × `squadron_aircraft` |
 | turn, acceleration | the size class's `max_rate_yaw_deg` and `max_accel` |
 | climb | the role's lift band's `max_rate_pitch_deg` |
-| keel | none, unless `overrides` sets `keel_m` |
 
 Then each `overrides` entry replaces its number.
 

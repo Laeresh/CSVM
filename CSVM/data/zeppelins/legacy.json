@@ -38,6 +38,7 @@
   },
   "shape": {
     "canvas": "ribbed",
+    "engine": "barrel",
     "beam": 108,
     "height": 108,
     "bow": 0.42,

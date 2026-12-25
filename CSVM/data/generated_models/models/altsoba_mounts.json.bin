@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    -38.692,
    -10.5468,
@@ -34,7 +34,7 @@
  },
  {
   "node": "leng2",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    -38.692,
    10.5468,
@@ -67,7 +67,7 @@
  },
  {
   "node": "leng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    -37.5016,
    -10.5468,
@@ -100,7 +100,7 @@
  },
  {
   "node": "leng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    -37.5016,
    10.5468,
@@ -133,7 +133,7 @@
  },
  {
   "node": "reng1",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    38.692,
    -10.5468,
@@ -166,7 +166,7 @@
  },
  {
   "node": "reng2",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    38.692,
    10.5468,
@@ -199,7 +199,7 @@
  },
  {
   "node": "reng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    37.5016,
    -10.5468,
@@ -232,7 +232,7 @@
  },
  {
   "node": "reng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    37.5016,
    10.5468,

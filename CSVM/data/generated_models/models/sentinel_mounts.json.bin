@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    -35.7299,
    11.616,
@@ -34,7 +34,7 @@
  },
  {
   "node": "leng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    -36.1356,
    -11.616,
@@ -67,7 +67,7 @@
  },
  {
   "node": "leng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    -36.1356,
    11.616,
@@ -100,7 +100,7 @@
  },
  {
   "node": "leng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    -35.7587,
    -11.616,
@@ -133,7 +133,7 @@
  },
  {
   "node": "reng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    35.7299,
    11.616,
@@ -166,7 +166,7 @@
  },
  {
   "node": "reng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    36.1356,
    -11.616,
@@ -199,7 +199,7 @@
  },
  {
   "node": "reng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    36.1356,
    11.616,
@@ -232,7 +232,7 @@
  },
  {
   "node": "reng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_radial_medium_plain",
   "at": [
    35.7587,
    -11.616,

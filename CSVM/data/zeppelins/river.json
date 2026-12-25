@@ -22,6 +22,7 @@
   },
   "shape": {
     "canvas": "ribbed",
+    "engine": "egg",
     "beam": 77,
     "height": 75,
     "bow": 0.15,

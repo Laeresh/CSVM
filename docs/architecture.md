@@ -1154,6 +1154,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/ZeppelinRuntime.Cannons.cs`, the broadside half of that partial: the cannon wiring, the target and arc gate, the anims and the rounds fired.
 - `src/Session/World/ZeppelinCatalogue.cs`, the shipped zeppelin classes and rules, read once, which hand the penetration tiers to the gas bag gate.
 - `src/Session/World/ZeppelinRigger.cs`, a zeppelin class's record on a borrowed route, and its model's gun and flak turrets, engines and gas bags rigged as pools, and its hooks listed.
+- `src/Session/World/ZeppelinWreck.cs`, the fall of a killed class hull: the tip, the break of its back, the strike and the wreck on the ground.
 - `src/Session/World/ZeppelinHooks.cs`, a built zeppelin's hooks for a boarding: each crane deployed while its objective is open, the hook-on frame, the bay doors open while a plane hangs.
 - `src/Session/World/TurretEmplacementRuntime.cs`, the world AA emplacements: placed against the built world, in the shared aim pool, stepped after the airships.
 - `src/Session/World/TextureWarmup.cs`, the prepare step that fills the compression cache chapter by chapter, and the stamp that says when it is owed.

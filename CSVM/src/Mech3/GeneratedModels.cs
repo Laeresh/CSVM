@@ -148,6 +148,10 @@ public sealed partial class GeneratedModels : Node
         GeneratedEffects.HouseBlast, GeneratedEffects.SmallFire, GeneratedEffects.HouseSmoke) with
     { Sounds = new[] { (0f, AirBoom), (0.5f, AirBoom), (1f, AirBoom) } };
 
+    // A zeppelin's gas bag, each burst at one place along its section (PartDefinition).
+    private static readonly ModelEffects Gas = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.GasBlast, GeneratedEffects.HullFire, GeneratedEffects.HullSmoke);
+
     // Fuel and the still: an oil fire under black smoke, and drums going off after the first blast. It sounds as
     // C1's refuel tanks.
     private static readonly ModelEffects Fuel = Ours(Building, GeneratedEffects.DebrisDust,
@@ -628,7 +632,7 @@ public sealed partial class GeneratedModels : Node
     /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
     /// weakens, or none without <paramref name="smokes"/>. Its death hides the nodes <paramref name="off"/>, shows
     /// <paramref name="on"/> and bursts with our own effects at each of <paramref name="at"/>, all children of the pool's
-    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a works' blasts. Each of
+    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a gas bag's blasts. Each of
     /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
     /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
     internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
@@ -636,7 +640,7 @@ public sealed partial class GeneratedModels : Node
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
-        var bursts = fade > 0f ? Works.Death : Small.Death;
+        var bursts = at.SelectMany((p, n) => (fade > 0f ? Gas.Death.Take(Gas.Death.Count - n) : Small.Death).Select(b => (Effect: b, At: p))).ToList();
         // An effect lands at its node's drawn middle plus the offset, and a looping one burns at the node itself.
         // A meshless origin node standing on the first point makes both exact.
         string anchor = origin ?? off[0];
@@ -660,16 +664,17 @@ public sealed partial class GeneratedModels : Node
 
         // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
         // the sequence's start, and play across the fade.
-        for (int i = 0; i < at.Count * bursts.Count; i++)
+        for (int i = 0; i < bursts.Count; i++)
         {
-            var burst = Call(bursts[i % bursts.Count], site, At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
+            var burst = Call(bursts[i].Effect, site, At(bursts[i].At), i == 0 ? 0f : 0.1f);
             if (fade > 0f)
-                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / (at.Count * bursts.Count) };
+                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / bursts.Count };
             death.Add(burst);
         }
 
-        death.Add(Call(Prop.Smoke, site, mid, 0.2f));
-        if (fade > 0f)
+        if (fade == 0f)
+            death.Add(Call(Prop.Smoke, site, mid, 0.2f));
+        else
             death.AddRange(off.Select(n => (object?)Active(n, false)));
         death.AddRange(Sounds(sounds, site, mid, late: true));
         var def = new Dictionary<string, object?>

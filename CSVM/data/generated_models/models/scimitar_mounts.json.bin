@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_large_plain",
+  "part": "nacelle_tandem_large_plain",
   "at": [
    -47.5,
    0.0,
@@ -34,7 +34,7 @@
  },
  {
   "node": "leng2",
-  "part": "nacelle_large_plain",
+  "part": "nacelle_tandem_large_plain",
   "at": [
    -46.0571,
    0.0,
@@ -67,7 +67,7 @@
  },
  {
   "node": "reng1",
-  "part": "nacelle_large_plain",
+  "part": "nacelle_tandem_large_plain",
   "at": [
    47.5,
    0.0,
@@ -100,7 +100,7 @@
  },
  {
   "node": "reng2",
-  "part": "nacelle_large_plain",
+  "part": "nacelle_tandem_large_plain",
   "at": [
    46.0571,
    0.0,

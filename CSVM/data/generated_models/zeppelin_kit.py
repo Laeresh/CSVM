@@ -565,22 +565,33 @@ def nacelle(H, at, side, seat=False, size="large"):
     return put(nacelle_shell(at, seat, size), struts(H, at, side, size))
 
 
-def struts(H, at, side, size="large"):
-    """The struts and walkway a nacelle at at stands off the envelope on: the hull's own, where the nacelle is a part."""
-    m = Mesh()
-    outrigger(m, H, at, side, FS, FG, ENGINE_SIZES[size])
+def struts(H, at, side, size="large", design="barrel", top=50.0):
+    """The struts a nacelle at at stands off the envelope on: the hull's own, where the nacelle is a part. A walkway joins
+    them, but for a shaft-driven propeller, whose drive leaves the hull and whose condensers climb the flank to top degrees."""
+    m, f = Mesh(), ENGINE_SIZES[size]
+    if design == "shaft":
+        shaft_legs(m, H, at, side, f)
+        condensers(m, H, at, side, f, top)
+    else:
+        outrigger(m, H, at, side, FS, FG, f)
     return m
 
 
-def nacelle_shell(at, seat=False, size="large"):
-    """A nacelle at at without its struts, sized: the part a class's engine mount takes (nacelle_body for seat)."""
+def nacelle_shell(at, seat=False, size="large", design="barrel"):
+    """A nacelle of a design (ENGINES) at at without its struts, sized: the part a class's engine mount takes. With seat
+    its back is nacelle_body's."""
     m = Mesh()
-    x, y, z = at
-    tube(m, x, y, z - ENG_HALF - 1.6, z - ENG_HALF, 2.2, 4.0, FP, 12, cap0=DK)
-    tube(m, x, y, z - ENG_HALF, z - 2.0, 4.0, 4.3, FP, 12)
+    ENGINES[design](m, *at, seat)
     if seat:
         nacelle_body(at).mesh(m, FS, ends=(None, 0.0))
-    else:
+    return sized(m, at, ENGINE_SIZES[size])
+
+
+def barrel_engine(m, x, y, z, seat):
+    """A round cowl with exhaust stubs along its back and a radiator slung under it."""
+    tube(m, x, y, z - ENG_HALF - 1.6, z - ENG_HALF, 2.2, 4.0, FP, 12, cap0=DK)
+    tube(m, x, y, z - ENG_HALF, z - 2.0, 4.0, 4.3, FP, 12)
+    if not seat:
         tube(m, x, y, z - 2.0, z + 5.0, 4.3, 3.4, FS, 12)
         tube(m, x, y, z + 5.0, z + ENG_HALF, 3.4, 1.6, FS, 12, cap1=FS)
     for i in range(6):
@@ -589,7 +600,106 @@ def nacelle_shell(at, seat=False, size="large"):
         beam(m, (x + 1.2, y + 3.5, z - 7.0 + i * 1.3), (x + 2.4, y + 5.0, z - 6.4 + i * 1.3), CA, 0.35)
     box(m, x - 1.6, x + 1.6, y - 6.4, y - 3.2, z - 8.0, z - 2.0, FS, bottom=True)  # the radiator
     K.face_on(m, (x, y - 5.2, z - 8.0), (0, 0, -1), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
-    return sized(m, at, ENGINE_SIZES[size])
+
+
+def bore(m, x, y, z0, z1, r0, r1, k, n=12):
+    """The inside of a frustum along Z about (x, y), seen from its axis."""
+    a, b = ([V((x + r * math.cos(2 * math.pi * i / n), y + r * math.sin(2 * math.pi * i / n), z)) for i in range(n)] for r, z in ((r0, z0), (r1, z1)))
+    for i in range(n):
+        j = (i + 1) % n
+        poly(m, [a[i], a[j], b[j], b[i]], k, V((x, y, z0)) - (a[i] + a[j]) / 2)
+
+
+def on_shell(m, x, y, z, r, deg, w, h, k, n=12):
+    """A patch w along Z and h round on the facet at deg of a round shell of radius r and n sides about (x, y)."""
+    a = math.radians(deg)
+    out, flat = V((math.cos(a), math.sin(a), 0.0)), r * math.cos(math.pi / n)
+    c, u, v = V((x, y, z)) + out * (flat + 0.05), V((0.0, 0.0, w / 2)), V((-math.sin(a), math.cos(a), 0.0)) * h / 2
+    poly(m, [c - u - v, c + u - v, c + u + v, c - u + v], k, out)
+
+
+def egg_engine(m, x, y, z, seat):
+    """After the Hindenburg's cars: one smooth egg of plate, its intake shuttered in the nose, a row of ports and a door
+    along each side and the exhausts swept aft under it."""
+    stations = [(-10.6, 1.75), (-10.1, 2.55), (-8.9, 3.3), (-7.0, 3.9), (-4.6, 4.25), (-2.0, 4.3)]
+    if not seat:
+        stations += [(0.5, 4.2), (3.0, 3.8), (5.4, 3.1), (7.4, 2.3), (ENG_HALF, 1.4)]
+    Body(x, y, [(z + a, r, r, 2.0) for a, r in stations]).mesh(m, FP, ends=(None, None if seat else 0.0))
+    tube(m, x, y, z - 10.9, z - 10.6, 1.95, 1.95, FS, 12)
+    bore(m, x, y, z - 10.9, z - 9.9, 1.75, 1.6, DK)
+    poly(m, [V((x + 1.65 * math.cos(2 * math.pi * i / 12), y + 1.65 * math.sin(2 * math.pi * i / 12), z - 9.95)) for i in range(12)], DK, (0, 0, -1))
+    for h in (-0.9, 0.0, 0.9):
+        w = math.sqrt(1.7 ** 2 - h ** 2)
+        beam(m, (x - w, y + h, z - 10.6), (x + w, y + h, z - 10.6), FS, 0.3)
+    for deg in (15.0, 165.0):
+        for a, r in ((-6.6, 4.0), (-4.8, 4.24), (-3.0, 4.28)):
+            on_shell(m, x, y, z + a, r, deg, 1.0, 1.1, GL)
+    for deg in (-15.0, 195.0):
+        on_shell(m, x, y, z - 3.4, 4.28, deg, 1.9, 1.9, FS)
+    for side in (-1, 1):
+        beam(m, (x + side * 2.4, y - 3.6, z - 5.0), (x + side * 2.2, y - 3.9, z + 2.5), CA, 0.6)
+
+
+def radial_engine(m, x, y, z, seat):
+    """An aeroplane maker's: a radial engine's cylinders bare in the mouth of a ring cowl, a slim steel body behind it, a
+    chin scoop and two exhaust pipes down its flanks."""
+    tube(m, x, y, z - ENG_HALF - 1.6, z - 9.8, 3.7, 4.4, FP, 12)
+    tube(m, x, y, z - 9.8, z - 6.4, 4.4, 4.5, FP, 12)
+    tube(m, x, y, z - 6.4, z - 5.6, 4.5, 4.05, FS, 12)
+    bore(m, x, y, z - ENG_HALF - 1.6, z - 8.6, 3.7, 3.7, DK)
+    poly(m, [V((x + 3.72 * math.cos(2 * math.pi * i / 12), y + 3.72 * math.sin(2 * math.pi * i / 12), z - 8.6)) for i in range(12)], DK, (0, 0, -1))
+    tube(m, x, y, z - 10.4, z - 9.0, 0.6, 1.35, FS, 9, cap0=FS)
+    for i in range(9):
+        a = 2 * math.pi * i / 9 + math.pi / 2
+        c, s = math.cos(a), math.sin(a)
+        beam(m, (x + 1.1 * c, y + 1.1 * s, z - 9.4), (x + 3.4 * c, y + 3.4 * s, z - 9.4), FG, 0.95)
+        beam(m, (x + 0.9 * c, y + 0.9 * s, z - 10.0), (x + 3.2 * c, y + 3.2 * s, z - 9.9), CA, 0.16)
+    tube(m, x, y, z - 6.4, z - 2.0, 3.75, 4.3 if seat else 3.75, FS, 12)
+    if not seat:
+        tube(m, x, y, z - 2.0, z + 4.0, 3.75, 3.1, FS, 12)
+        tube(m, x, y, z + 4.0, z + ENG_HALF, 3.1, 1.5, FS, 12, cap1=FS)
+    box(m, x - 1.3, x + 1.3, y - 5.7, y - 3.2, z - 8.2, z - 3.2, FP, bottom=True)
+    K.face_on(m, (x, y - 4.9, z - 8.2), (0, 0, -1), -1.1, 1.1, -0.6, 0.6, DK, lift=0.03)
+    for side in (-1, 1):
+        beam(m, (x + side * 3.5, y - 2.6, z - 6.2), (x + side * 3.3, y - 2.9, z + 1.5), CA, 0.75)
+
+
+def tandem_engine(m, x, y, z, seat):
+    """After the R100's cars: a boat-shaped car with a flat roof and two engines back to back in it, a propeller at each
+    end, windows along its sides, two exhaust stacks through the roof and the radiator under its keel."""
+    Body(x, y, [(z - ENG_HALF, 1.6, 1.6, 2.0, 1.6), (z - 7.4, 3.1, 2.7, 3.0, 2.9), (z - 5.2, 3.9, 3.2, 4.0, 3.7),
+                (z + 5.2, 3.9, 3.2, 4.0, 3.7), (z + 7.4, 3.1, 2.7, 3.0, 2.9), (z + ENG_HALF, 1.6, 1.6, 2.0, 1.6)], n=16).mesh(m, FP)
+    for side in (-1, 1):
+        for i in range(5):
+            K.face_on(m, (x + side * 3.9, y + 1.25, z - 4.0 + 2.0 * i), (side, 0, 0), -0.7, 0.7, -0.65, 0.65, GL, lift=0.04)
+        box(m, *sorted((x + side * 3.75, x + side * 4.05)), y - 0.25, y + 0.1, z - 5.2, z + 5.2, FS, bottom=True)
+    for s in (-1, 1):
+        beam(m, (x, y + 2.8, z + s * 3.0), (x, y + 5.2, z + s * 3.0 + 0.8), CA, 0.9)
+        beam(m, (x, y + 5.2, z + s * 3.0 + 0.8), (x, y + 5.5, z + s * 3.0 + 2.2), CA, 0.8)
+    box(m, x - 1.6, x + 1.6, y - 6.2, y - 3.4, z - 2.6, z + 2.6, FS, bottom=True)
+    for d in (-1, 1):
+        K.face_on(m, (x, y - 4.9, z + d * 2.6), (0, 0, d), -1.4, 1.4, -1.0, 1.0, DK, lift=0.03)
+
+
+# A shaft-driven propeller's gearbox stands this far aft of the pod's middle, at its hub, as drawn.
+SHAFT_AT = 6.6
+
+
+def shaft_engine(m, x, y, z, seat):
+    """After the Akron's: the engine is inside the hull, and the propeller turns on a gearbox at its outrigger's end."""
+    tube(m, x, y, z + 2.6, z + 4.6, 0.7, 2.1, FP, 10, cap0=FP)
+    tube(m, x, y, z + 4.6, z + 7.4, 2.1, 2.2, FP, 10)
+    tube(m, x, y, z + 7.4, z + ENG_HALF, 2.2, 1.5, FS, 10, cap1=FS)
+
+
+# The engine designs, shape.engine. The first three have a deck a turret's seat can stand in.
+ENGINES = {"barrel": barrel_engine, "egg": egg_engine, "radial": radial_engine, "tandem": tandem_engine, "shaft": shaft_engine}
+DECKED = ("barrel", "egg", "radial")
+
+
+def flank(H, side, h, z, s=0.985):
+    """The envelope's flank at height h and station z, at the share s of its width."""
+    return side * H.RX * H.prof(z) * s * math.sqrt(max(0.0, 1.0 - (h / (H.RY * H.prof(z))) ** 2))
 
 
 def strut_runs(H, at, side, f=(1.0, 1.0, 1.0)):
@@ -597,12 +707,11 @@ def strut_runs(H, at, side, f=(1.0, 1.0, 1.0)):
     meet the envelope a pod's reach under and over the pod, so they stand out from the flank and do not climb it."""
     x, y, z = at
     w, l, r = f
-    skin = lambda h, zz: side * H.RX * H.prof(zz) * 0.985 * math.sqrt(max(0.0, 1.0 - (h / (H.RY * H.prof(zz))) ** 2))
     edge = 0.94 * H.RY * H.prof(z)
     y0, yu = max(y - ENG_OUT * r, -edge), min(y + 0.8 * ENG_OUT * r, edge)
-    feet = [(skin(y0, z + s * 5.0 * l), y0, z + s * 5.0 * l) for s in (-1, 1)]
+    feet = [(flank(H, side, y0, z + s * 5.0 * l), y0, z + s * 5.0 * l) for s in (-1, 1)]
     pod = [(x - side * 3.0 * w, y, z + s * 4.0 * l) for s in (-1, 1)]
-    upper = ((skin(yu, z), yu, z), (x - side * 1.0 * w, y + 3.0 * w, z), 0.6 * r)   # ends inside the pod
+    upper = ((flank(H, side, yu, z), yu, z), (x - side * 1.0 * w, y + 3.0 * w, z), 0.6 * r)   # ends inside the pod
     return [(a, b, 0.8 * r) for a, b in zip(feet, pod)] + [upper]
 
 
@@ -612,6 +721,45 @@ def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
     for a, b, t in runs:
         beam(m, a, b, k, t)
     lattice(m, [a for a, _, _ in runs[:2]], [b for _, b, _ in runs[:2]], lace, 6, t=0.2 * r, lace=0.2 * r)
+
+
+def shaft_legs(m, H, at, side, f):
+    """A shaft-driven propeller's outrigger: a pyramid of four legs, and the drive shaft in its fairing along its axis."""
+    x, y, z = at
+    _, l, r = f
+    zg, edge = z + SHAFT_AT * l, 0.94 * H.RY * H.prof(z)
+    for dy in (-1, 1):
+        h = max(-edge, min(edge, y + dy * 0.55 * ENG_OUT * r))
+        for dz in (-1, 1):
+            beam(m, (flank(H, side, h, zg + dz * 6.0 * l), h, zg + dz * 6.0 * l), (x, y + dy * 0.5 * r, zg + dz * 1.2 * l), FS, 0.5 * r)
+    beam(m, (flank(H, side, y, zg), y, zg), (x, y, zg), FP, 1.3 * r)
+    root = flank(H, side, y, zg)
+    box(m, *sorted((root - side * 0.8 * r, root + side * 1.6 * r)), y - 1.6 * r, y + 1.6 * r, zg - 2.4 * l, zg + 2.4 * l, FS, bottom=True)
+
+
+# The water condensers up the flank over a shaft-driven propeller, metres: a panel's width along the hull and height, the
+# gap to the next, how far they stand off the canvas and how far over the shaft the first one starts.
+CONDENSER = (2.6, 2.6, 0.45, 0.35, 3.0)
+
+
+def condensers(m, H, at, side, f, top):
+    """Dark ribbed panels up the flank from a shaft-driven propeller's root to top degrees over the waist."""
+    _, y, z = at
+    w, h, gap, off, start = CONDENSER
+    zg, k = z + SHAFT_AT * f[1], H.prof(z)
+    th = math.asin(max(-1.0, min(1.0, (y + start) / (H.RY * k))))
+    while th + h / (H.RY * k) <= math.radians(top):
+        a, b = (t if side > 0 else math.pi - t for t in (th, th + h / (H.RY * k)))
+        foot, face = ([H.hull(t, zz, off=o) for t, zz in ((a, zg - w / 2), (a, zg + w / 2), (b, zg + w / 2), (b, zg - w / 2))] for o in (-0.1, off))
+        out = V((side * math.cos(th), math.sin(th), 0.0))
+        poly(m, face, DK, out)
+        mid = sum(face) / 4
+        for i in range(4):
+            j = (i + 1) % 4
+            poly(m, [foot[i], foot[j], face[j], face[i]], FS, (face[i] + face[j]) / 2 - mid)
+        for u in (1 / 3, 2 / 3):
+            beam(m, face[0] + (face[3] - face[0]) * u, face[1] + (face[2] - face[1]) * u, FS, 0.14)
+        th += (h + gap) / (H.RY * k)
 
 
 # A turret on an engine stands this far over, and aft of, the nacelle's middle; the nacelle's back rises into a deck round it.
@@ -768,6 +916,7 @@ def tail_collision(door, zp, reach=None):
 
 
 BLADE = (0.55, 7.4)   # a propeller blade's half-width and its tip out from the hub, as drawn
+BLADES = {"barrel": 3, "egg": 4, "radial": 3, "tandem": 2, "shaft": 3}   # a design's blades, the first straight up
 
 
 def disc(size="large"):
@@ -775,18 +924,31 @@ def disc(size="large"):
     return math.hypot(*BLADE) * ENGINE_SIZES[size][2]
 
 
-def propeller(at, size="large"):
+def propeller(at, size="large", design="barrel"):
+    """An engine's propeller on its hub, and a tandem's second one ahead of its nose."""
     m = Mesh()
     x, y, z = at
     zh = z + ENG_HALF
     tube(m, x, y, zh, zh + 1.8, 1.4, 0.2, FS, 8, cap0=FS, cap1=FS)
-    for i in range(3):
+    n = BLADES[design]
+    for i in range(n):
         b = Mesh()
         box(b, -BLADE[0], BLADE[0], 0.9, BLADE[1], -0.12, 0.12, FS, top=True, bottom=True)
-        put(m, b, rot(rz=120.0 * i) @ rot(ry=18.0), (x, y, zh + 0.6))
-    _, l, r = ENGINE_SIZES[size]
-    drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))  # the hub as drawn, before its size
-    return K.moved(m, np.eye(3) * r, V(hub(at, size)) - drawn, drawn)
+        put(m, b, rot(rz=360.0 / n * i) @ rot(ry=18.0), (x, y, zh + 0.6))
+    return both_ends(at_hub(m, at, size), at, design)
+
+
+def at_hub(m, at, size):
+    """What is drawn about the hub of a nacelle at at, at the propeller's size on the sized nacelle's hub."""
+    drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))
+    return K.moved(m, np.eye(3) * ENGINE_SIZES[size][2], V(hub(at, size)) - drawn, drawn)
+
+
+def both_ends(m, at, design):
+    """m, and on a tandem its twin turned round to the nacelle's other end."""
+    if design == "tandem":
+        put(m, K.moved(m, rot(ry=180.0), pivot=at))
+    return m
 
 
 def scorched(src, rng, share=0.3):
@@ -798,9 +960,9 @@ def nacelle_wreck(H, at, side, rng, seat=False, size="large"):
     return put(shell_wreck(at, rng, seat, size), scorched(struts(H, at, side, size), rng))
 
 
-def shell_wreck(at, rng, seat=False, size="large"):
+def shell_wreck(at, rng, seat=False, size="large", design="barrel"):
     """A nacelle's wreck without its struts: the shell scorched, the blades sheared to stubs."""
-    m = scorched(nacelle_shell(at, seat, size), rng)
+    m = scorched(nacelle_shell(at, seat, size, design), rng)
     x, y, z = at
     # The blades sheared off at the root: three charred stubs on the hub, so nothing juts from the wreck.
     blades = Mesh()
@@ -808,8 +970,7 @@ def shell_wreck(at, rng, seat=False, size="large"):
     box(b, -0.5, 0.5, 0.9, 1.9, -0.12, 0.12, CH, top=True, bottom=True)
     for i in range(3):
         put(blades, b, rot(rz=120.0 * i + 25.0), (x, y, z + ENG_HALF + 0.6))
-    drawn = V(at) + V((0.0, 0.0, ENG_HALF + 0.6))
-    return put(m, blades, np.eye(3) * ENGINE_SIZES[size][2], V(hub(at, size)) - drawn, drawn)
+    return put(m, both_ends(at_hub(blades, at, size), at, design))
 
 
 def hub(at, size="large"):
@@ -817,20 +978,26 @@ def hub(at, size="large"):
     return tuple(at + V((0.0, 0.0, (ENG_HALF + 0.6) * ENGINE_SIZES[size][1])))
 
 
-def nacelle_stand_in(m, H, at, side, size="large"):
+def nacelle_stand_in(m, H, at, side, size="large", design="barrel"):
     """A nacelle and its outrigger as a box and a beam, for the mid stand-in."""
     x, y, z = at
     w, l, r = ENGINE_SIZES[size]
-    box(m, x - 3.4 * w, x + 3.4 * w, y - 3.4 * w, y + 3.4 * w, z - ENG_HALF * l, z + ENG_HALF * l, ST, top=True, bottom=True)
+    half, fore = (1.8, -2.6) if design == "shaft" else (3.4, ENG_HALF)
+    box(m, x - half * w, x + half * w, y - half * w, y + half * w, z - fore * l, z + ENG_HALF * l, ST, top=True, bottom=True)
     k = H.prof(z)
     y0 = max(y - ENG_OUT * r, -0.94 * H.RY * k)
     beam(m, (side * H.RX * k * math.sqrt(1.0 - (y0 / (H.RY * k)) ** 2), y0, z), (x - side * 3.0 * w, y, z), ST, 1.2 * r)
 
 
-def nacelle_collision(at, size="large"):
-    """A nacelle's own hull: its cowl, its propeller's spinner and its radiator."""
+def nacelle_collision(at, size="large", design="barrel"):
+    """A nacelle's own hull: its cowl, its propeller's spinner and its radiator, or a shaft-driven propeller's gearbox."""
     x, y, z = at
     m = Mesh()
+    if design == "shaft":
+        tube(m, x, y, z + 2.6, z + 4.6, 0.7, 2.2, 0, 10, cap0=0)
+        tube(m, x, y, z + 4.6, z + ENG_HALF, 2.2, 1.5, 0, 10)
+        tube(m, x, y, z + ENG_HALF, z + ENG_HALF + 1.8, 1.5, 0.3, 0, 10, cap1=0)
+        return sized(m, at, ENGINE_SIZES[size])
     rings = ((-ENG_HALF - 1.6, 2.2), (-ENG_HALF, 4.0), (-2.0, 4.3), (5.0, 3.4), (ENG_HALF, 1.6), (ENG_HALF + 1.8, 0.3))
     for i, ((a, ra), (b, rb)) in enumerate(zip(rings, rings[1:])):
         tube(m, x, y, z + a, z + b, ra, rb, 0, 12, cap0=0 if i == 0 else None, cap1=0 if i == 4 else None)
@@ -1114,7 +1281,7 @@ def turret_parts(at, flak, barrels, ventral, aft, rng, axis=None, pintle=True):
 
 # ---- the part kit: turrets and nacelles baked once into zeppelin_parts, each drawn about its own foot with its axis up
 # and its barrels toward -Z, which a class's mounts place at load time. A part's id is its design and its size in
-# hundredths, gun2_top_048; a nacelle's is nacelle_<size>_<plain or seated>.
+# hundredths, gun2_top_048; a nacelle's is nacelle_<design>_<size>_<plain or seated>.
 
 PARTS = "zeppelin_parts"
 DESIGNS = ("gun1_top", "gun2_top", "flak_top", "gun1_ball", "gun2_ball") + tuple(
@@ -1295,9 +1462,10 @@ def part_pieces(pid):
     hull stays the hull's, sized to its pod."""
     rng = seeded(PARTS, pid)
     if pid.startswith("nacelle_"):
-        _, size, kind = pid.split("_")
+        _, design, size, kind = pid.split("_")
         at, seat = V((0.0, 0.0, 0.0)), kind == "seated"
-        return ({"shell": nacelle_shell(at, seat, size), "prop": propeller(at, size), "wreck": shell_wreck(at, rng, seat, size)}, {"hub": hub(at, size)})
+        return ({"shell": nacelle_shell(at, seat, size, design), "prop": propeller(at, size, design), "wreck": shell_wreck(at, rng, seat, size, design)},
+                {"hub": hub(at, size)})
     design, size = pid.rsplit("_", 1)
     f = int(size) / 100.0
     ball = "_ball" in design

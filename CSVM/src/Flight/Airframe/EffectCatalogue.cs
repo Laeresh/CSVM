@@ -134,7 +134,7 @@ public static class EffectCatalogue
     public static readonly string[] BurstLightAnimNames =
     {
         "he_ground_effect", "torpedo_ground_effect", "large_fireball", "small_fireball",
-        GeneratedEffects.SmallBlast, GeneratedEffects.HouseBlast, GeneratedEffects.LargeBlast, GeneratedEffects.OilBlast,
+        GeneratedEffects.SmallBlast, GeneratedEffects.HouseBlast, GeneratedEffects.LargeBlast, GeneratedEffects.OilBlast, GeneratedEffects.GasBlast,
     };
 
     // Every effect that throws an enhanced burst light, and that light's shape (WorldLights.AddBurst).
@@ -157,6 +157,7 @@ public static class EffectCatalogue
             [GeneratedEffects.HouseBlast] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
             [GeneratedEffects.LargeBlast] = new(new Color(1.0f, 0.74f, 0.265f), 6.0f, 240f, 0.36f),
             [GeneratedEffects.OilBlast] = new(new Color(1.0f, 0.69f, 0.245f), 7.0f, 260f, 0.45f),
+            [GeneratedEffects.GasBlast] = new(new Color(1.0f, 0.69f, 0.245f), 7.5f, 320f, 0.5f),
         };
 
     // The bailed pilot under his canopy. He is not a piece of the wreck, he is a man stepping out

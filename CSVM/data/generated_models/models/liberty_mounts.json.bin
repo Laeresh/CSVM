@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -41.2425,
    18.315,
@@ -34,7 +34,7 @@
  },
  {
   "node": "leng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -40.1121,
    -20.1465,
@@ -67,7 +67,7 @@
  },
  {
   "node": "leng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -41.2425,
    18.315,
@@ -100,7 +100,7 @@
  },
  {
   "node": "leng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -40.1121,
    -20.1465,
@@ -133,7 +133,7 @@
  },
  {
   "node": "leng5",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -41.2425,
    18.315,
@@ -166,7 +166,7 @@
  },
  {
   "node": "leng6",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    -40.1121,
    -20.1465,
@@ -199,7 +199,7 @@
  },
  {
   "node": "reng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    41.2425,
    18.315,
@@ -232,7 +232,7 @@
  },
  {
   "node": "reng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    40.1121,
    -20.1465,
@@ -265,7 +265,7 @@
  },
  {
   "node": "reng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    41.2425,
    18.315,
@@ -298,7 +298,7 @@
  },
  {
   "node": "reng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    40.1121,
    -20.1465,
@@ -331,7 +331,7 @@
  },
  {
   "node": "reng5",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    41.2425,
    18.315,
@@ -364,7 +364,7 @@
  },
  {
   "node": "reng6",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_tandem_medium_plain",
   "at": [
    40.1121,
    -20.1465,

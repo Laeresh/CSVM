@@ -25,7 +25,6 @@
   },
   "route_motion": true,
   "overrides": {
-    "length_m": 666,
-    "keel_m": 62
+    "length_m": 666
   }
 }

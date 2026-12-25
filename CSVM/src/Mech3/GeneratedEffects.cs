@@ -30,6 +30,15 @@ public static class GeneratedEffects
     public const string SmallSmoke = "genfx_small_smoke", HouseSmoke = "genfx_house_smoke", LargeSmoke = "genfx_large_smoke",
         OilSmoke = "genfx_oil_smoke", TimberSmoke = "genfx_timber_smoke";
 
+    /// <summary>A gas bag of a zeppelin going up: a fireball that rolls upward, tall flames along its section, and the
+    /// black smoke the hull trails.</summary>
+    public const string GasBlast = "genfx_gas_blast", HullFire = "genfx_hull_fire", HullSmoke = "genfx_hull_smoke";
+
+    /// <summary>A zeppelin's wreck where it came down: its long fire and its black column. A wreck in the water has pale
+    /// steam in the fire's place. The dust or the spray is what its length throws up as it strikes.</summary>
+    public const string WreckFire = "genfx_wreck_fire", WreckSmoke = "genfx_wreck_smoke", WreckSteam = "genfx_wreck_steam",
+        WreckDust = "genfx_wreck_dust", WreckSpray = "genfx_wreck_spray";
+
     /// <summary>The dust a debris piece raises where it lands, and the ring of it a falling tower throws.</summary>
     public const string DebrisDust = "genfx_debris_dust", CollapseDust = "genfx_collapse_dust";
 
@@ -124,6 +133,14 @@ public static class GeneratedEffects
         Column(LargeSmoke, 10, 1.7f, 36f, 12f, Sooty),
         Column(OilSmoke, 4, 1.25f, 85f, 12f, Black),
         Column(TimberSmoke, 8, 0.8f, 62f, 30f, Pale, ball: false),
+        Blast(GasBlast, 16, 3.2f, 9, 40, 9f),
+        Fire(HullFire, 20, 3f, 24f, 24f, 30f, tall: 1.5f, sparks: 0.1f, along: true),
+        Column(HullSmoke, 12, 3.4f, 45f, 12f, Black, wide: 2.2f),
+        Fire(WreckFire, 10, 3f, 70f, 60f, 26f, tall: 1.2f, along: true),
+        Column(WreckSmoke, 6, 4.2f, 160f, 40f, Black, ball: false, wide: 2.2f),
+        Column(WreckSteam, 10, 3f, 40f, 30f, Pale, ball: false, wide: 2.2f),
+        Thrown(WreckDust, 8, 26, new Vector3(20f, 9f, 20f), 0f, new[] { (0f, Rgba(150, 135, 112, 0.6f)), (0.3f, Rgba(142, 130, 112, 0.42f)), (1f, Rgba(135, 125, 110, 0f)) }),
+        Thrown(WreckSpray, 8, 26, new Vector3(13f, 34f, 13f), -11f, new[] { (0f, Rgba(235, 240, 243, 0.85f)), (0.5f, Rgba(225, 232, 236, 0.5f)), (1f, Rgba(215, 225, 230, 0f)) }),
         new(DebrisDust, 24, new[]
         {
             (0f, 0.05f, new Puff("dust", Smoke)
@@ -267,23 +284,25 @@ public static class GeneratedEffects
     }
 
     // A fire s times a house's lying on the wreck, strong for that long and then low for that long.
-    // Its light on the ground is sized as for sprites of light metres. Its tongues stretch by tall.
-    private static Effect Fire(string name, int slots, float s, float strong, float low, float light, float tall = 1f, float sparks = 0.2f)
+    // Its light on the ground is sized as for sprites of light metres. Its tongues stretch by tall. One along a zeppelin rolls
+    // up in fireballs all through its section, since a tongue shows its flat foot where nothing stands under it.
+    private static Effect Fire(string name, int slots, float s, float strong, float low, float light, float tall = 1f, float sparks = 0.2f, bool along = false)
     {
         var bed = new Vector3(0f, 2.2f * s, 0f);
+        var shape = along ? new Vector3(1.4f, 0.7f, 1.4f) : Flat;
         return new(name, slots, new[]
         {
-            (0.15f, strong, new Puff("flames", Flame)
+            (0.15f, strong, new Puff("flames", along ? Burst : Flame)
             {
-                Times = new[] { 0f, 0.25f, 0.5f, 0.75f }, Number = 2, Every = 0.08f, Size = (1.4f * s * tall, 2.6f * s * tall), Life = (0.7f, 1.2f),
-                Growth = 1.5f, Friction = 0.8f, Spread = 6f * s, Shape = Flat, Offset = bed, Up = new Vector3(0f, 3.5f * tall, 0f),
+                Times = along ? BurstTimes : new[] { 0f, 0.25f, 0.5f, 0.75f }, Number = along ? 3 : 2, Every = 0.08f, Size = (1.4f * s * tall, 2.6f * s * tall), Life = (0.7f, 1.2f),
+                Growth = 1.5f, Friction = 0.8f, Spread = 6f * s, Shape = shape, Offset = bed, Up = new Vector3(0f, 3.5f * tall, 0f),
                 VelMin = new Vector3(-0.8f, -1f, -0.8f), VelMax = new Vector3(0.8f, 1.5f, 0.8f), Push = new Vector3(0f, 2.5f, 0f), Fades = true,
                 Far = (1600f, 2000f), Light = light,
             }),
-            (strong, strong + low, new Puff("flames_low", Flame)
+            (strong, strong + low, new Puff("flames_low", along ? Burst : Flame)
             {
-                Times = new[] { 0f, 0.25f, 0.5f, 0.75f }, Every = 0.12f, Size = (1f * s, 1.6f * s), Life = (0.6f, 0.9f), Growth = 1.4f, Friction = 0.8f,
-                Spread = 4f * s, Shape = Flat, Offset = bed * 0.8f, Up = new Vector3(0f, 3f, 0f), VelMin = new Vector3(-0.6f, -1f, -0.6f),
+                Times = along ? BurstTimes : new[] { 0f, 0.25f, 0.5f, 0.75f }, Every = 0.12f, Size = (1f * s, 1.6f * s), Life = (0.6f, 0.9f), Growth = 1.4f, Friction = 0.8f,
+                Spread = 4f * s, Shape = shape, Offset = bed * 0.8f, Up = new Vector3(0f, 3f, 0f), VelMin = new Vector3(-0.6f, -1f, -0.6f),
                 VelMax = new Vector3(0.6f, 1f, 0.6f), Push = new Vector3(0f, 2f, 0f), Fades = true, Far = (1600f, 2000f), Light = light * 0.7f,
             }),
             (0.3f, strong + low, new Puff("sparks", Ember)
@@ -296,20 +315,20 @@ public static class GeneratedEffects
     }
 
     // The smoke of a fire s times a house's: a first ball, a column until that second, then thin smoke for the tail.
-    // The puffs overlap by half, so the column reads as one body from the air.
-    private static Effect Column(string name, int slots, float s, float until, float tail, (float Frac, Color Color)[] ramp, bool ball = true)
+    // The puffs overlap by half, so the column reads as one body from the air. A wide one rises off a longer bed.
+    private static Effect Column(string name, int slots, float s, float until, float tail, (float Frac, Color Color)[] ramp, bool ball = true, float wide = 1f)
     {
         var puffs = new List<(float On, float Off, Puff Puff)>
         {
             (0.6f, until, new Puff("column", Smoke)
             {
-                Every = 0.3f, Size = (3f * s, 4.2f * s), Life = (9f, 12f), Growth = 4f, Friction = 0.45f, Spread = 5f * s, Shape = Flat,
+                Every = 0.3f, Size = (3f * s, 4.2f * s), Life = (9f, 12f), Growth = 4f, Friction = 0.45f, Spread = 5f * s * wide, Shape = Flat,
                 Offset = new Vector3(0f, 3f * s, 0f), Up = new Vector3(0f, 7.5f, 0f), VelMin = new Vector3(-0.7f, -1.2f, -0.7f),
                 VelMax = new Vector3(0.7f, 1.2f, 0.7f), Push = Lean, WindShare = ColumnWind, Fades = true, Far = SmokeFar, Soft = true, Ramp = ramp,
             }),
             (until - 2f, until + tail, new Puff("smoulder", Smoke)
             {
-                Every = 0.5f, Size = (2.2f * s, 3f * s), Life = (6f, 8f), Growth = 3.2f, Friction = 0.45f, Spread = 3f * s, Shape = Flat,
+                Every = 0.5f, Size = (2.2f * s, 3f * s), Life = (6f, 8f), Growth = 3.2f, Friction = 0.45f, Spread = 3f * s * wide, Shape = Flat,
                 Offset = new Vector3(0f, 2f * s, 0f), Up = new Vector3(0f, 5f, 0f), Push = Lean * 0.8f, WindShare = ColumnWind, Fades = true,
                 Far = SmokeFar, Soft = true, Ramp = Pale,
             }),
@@ -342,6 +361,17 @@ public static class GeneratedEffects
         }
         return new(name, slots, puffs.ToArray());
     }
+
+    // What a zeppelin's length throws up where it strikes: puffs hurled out at up to reach m/s, pulled down by fall m/s2.
+    private static Effect Thrown(string name, int slots, int puffs, Vector3 reach, float fall, (float Frac, Color Color)[] ramp) => new(name, slots, new[]
+    {
+        (0f, 0.3f, new Puff("thrown", Smoke)
+        {
+            Number = puffs / 3, Every = 0.1f, Size = (8f, 14f), Life = (4f, 7f), Growth = 2.8f, Friction = 1f, Spread = 26f, Shape = Flat,
+            Offset = new Vector3(0f, 4f, 0f), VelMin = new Vector3(-reach.X, reach.Y * 0.25f, -reach.Z), VelMax = reach, Push = new Vector3(0f, fall, 0f),
+            Far = SmokeFar, Fades = true, Soft = true, Ramp = ramp,
+        }),
+    });
 
     private static string[] Frames(string stem, int count) => Enumerable.Range(1, count).Select(k => $"{Tex}{stem}{k}").ToArray();
 

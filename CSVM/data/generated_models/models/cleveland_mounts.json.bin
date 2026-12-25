@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    -47.8,
    0.0,
@@ -34,7 +34,7 @@
  },
  {
   "node": "leng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    -47.8,
    0.0,
@@ -67,7 +67,7 @@
  },
  {
   "node": "leng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    -47.8,
    0.0,
@@ -100,7 +100,7 @@
  },
  {
   "node": "leng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    -47.8,
    0.0,
@@ -133,7 +133,7 @@
  },
  {
   "node": "reng1",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    47.8,
    0.0,
@@ -166,7 +166,7 @@
  },
  {
   "node": "reng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    47.8,
    0.0,
@@ -199,7 +199,7 @@
  },
  {
   "node": "reng3",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    47.8,
    0.0,
@@ -232,7 +232,7 @@
  },
  {
   "node": "reng4",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_shaft_medium_plain",
   "at": [
    47.8,
    0.0,

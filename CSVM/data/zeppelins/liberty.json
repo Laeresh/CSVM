@@ -21,6 +21,7 @@
   },
   "shape": {
     "canvas": "ribbed",
+    "engine": "tandem",
     "beam": 55.5,
     "height": 55.5,
     "bow": 0.18,
