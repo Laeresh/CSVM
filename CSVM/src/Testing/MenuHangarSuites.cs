@@ -63,7 +63,10 @@ internal static class MenuHangarSuites
         + "Value row unwritten and asking the unpriced delete "
         + "question in the query box, its Edit above Delete opens the picked plane in the hub and an "
         + "Export under a new name reads Rename, moves the file and carries the Pilot Plane pick and "
-        + "seat 0 onto it, CANCEL and Back return to the Instant Action screen with "
+        + "seat 0 onto it, Manage Planes left of Import opens that inventory with no name typed, its Rename "
+        + "moves a plane under a new name with its paint and the seat's own fit kept and refuses another "
+        + "plane's name, an Edit's CANCEL comes back to the list and its Done to Instant Action, "
+        + "CANCEL and Back return to the Instant Action screen with "
         + "no residue, the cabin's PLANE CONSTRUCTION draws the cash note on every tab and the totals "
         + "page with every combo row bare and an over-priced one still pickable while the wallet-free "
         + "door draws the same note over its export funds, that door's own inventory keeps Export live "
@@ -128,7 +131,9 @@ internal static class MenuHangarSuites
             OriginalPurchase(ctx, host, seat, shell, fit, hangar, setup, store, scratch, layout);
             OriginalInventory(ctx, host, seat, shell, fit, hangar, setup, store, scratch, layout);
             OriginalEdit(ctx, host, seat, shell, fit, hangar, setup, store);
+            OriginalPlaneList(ctx, host, seat, shell, fit, hangar, setup, store);
             OriginalWallet(ctx, host, seat, shell, fit, hangar, layout);
+            OriginalFlightReturn(ctx, host, setup, store);
             OriginalSwitch(ctx, host, seat, shell, fit, hangar, store);
         }
         finally
@@ -146,7 +151,8 @@ internal static class MenuHangarSuites
         + "follows the open airframe list's focused row, hangs one HE body per opened pylon (two left and "
         + "three right on pylons 1, 2, 5, 6 and 7), swings its camera to the wing the moved pylon hangs on, repaints "
         + "in place on a decal edit without a rebuild, and is freed when the hub "
-        + "is left; under Original the same hub draws its blueprint art and builds no stage")]
+        + "is left; under Original the same hub draws its blueprint art and builds no stage. An Edit off the "
+        + "plane list opens the hub with no name screen ahead of it, and its stage comes up the same way")]
     internal static void MenuOriginalHangarPreview(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -297,6 +303,8 @@ internal static class MenuHangarSuites
             host.Tick(1f / 60f);
             ctx.Check(presentation.PlanePreview == null && presentation.View?.LivePictures.ContainsKey(OriginalHangarScreen.LivePictureName) == false,
                 $"leaving the hub frees the stage ({shell.Screen})");
+
+            HubOffThePlaneList(ctx, host, seat, presentation, shell, store);
         }
         finally
         {
@@ -1022,6 +1030,85 @@ internal static class MenuHangarSuites
         return true;
     }
 
+    // A campaign's EXPORT saves a plane the menu reads on the flight's return, ahead of the one a seat stands on.
+    private static void OriginalFlightReturn(TestContext ctx, MenuHost host, PlayerSetupFeature setup, CustomPlaneStore store)
+    {
+        string mine = "Z " + ScratchName();
+        string exported = "A " + ScratchName();
+        store.Save(new CustomPlaneDef { Name = mine, Airframe = 3, Engine = 1 });
+        host.Show(MenuReturnDestination.TopLevel);
+        bool browsed = setup.Seats.Count > 0 && setup.Browse(setup.Seats[0], OriginalRosters.IndexOfBuild(setup.Roster, mine));
+        store.Save(new CustomPlaneDef { Name = exported, Airframe = 5, Engine = 1 });
+        host.Show(MenuReturnDestination.TopLevel);
+        string? stands = browsed ? setup.Roster[setup.Seats[0].Cursor].Name : null;
+        ctx.Check(stands == mine && Contains(setup.Roster, exported),
+            $"a flight's return offers the plane saved during it and leaves the seat on its own ({stands}, {OriginalRosters.IndexOfBuild(setup.Roster, exported)})");
+        store.Delete(mine);
+        store.Delete(exported);
+        host.Show(MenuReturnDestination.TopLevel);
+    }
+
+    // Manage Planes > Edit reaches the hub without the name screen that otherwise warms the stage. So the
+    // hub's own stage warms every airframe under the cover, as on a first visit, and shows the plane after.
+    private static void HubOffThePlaneList(
+        TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalPresentation presentation, OriginalShell shell, CustomPlaneStore store)
+    {
+        const int Airframe = 3;
+        store.Save(new CustomPlaneDef { Name = ScratchName(), Airframe = Airframe, Engine = 1, LeftHardpoints = 1 });
+        IOriginalScreenHost screens = shell;
+        void Fire(string key)
+        {
+            screens.FocusKey(key);
+            Press(host, seat, Accept);
+        }
+
+        bool Flat() => shell.Compose().Pictures is var pictures && !pictures.Any(p => p.Art.Library == BoardArtLibrary.Live)
+            && pictures.Any(p => p.Art.Name.StartsWith("PX_", StringComparison.Ordinal) && (p.X, p.Y) == (16f, 44f));
+
+        Utils.GraphicsMode.Set(false);
+        screens.OpenPlaneList();
+        host.Tick(1f / 60f);
+        Fire(OriginalHangarScreen.InventoryEditKey);
+        host.Tick(1f / 60f);
+        ctx.Check(shell.Screen == OriginalScreen.HangarAirframe && presentation.PlanePreview == null && !presentation.HangarCovered && Flat(),
+            $"under Original an Edit off the plane list draws the hub's PX_ art and builds no stage ({shell.Screen}, {presentation.PlanePreview != null})");
+        Press(host, seat, Back);
+
+        Utils.GraphicsMode.Set(true);
+        HangarPreviewStage.ForgetWarmed();
+        host.Tick(1f / 60f);
+        Fire(OriginalHangarScreen.InventoryRenameKey);
+        host.Tick(1f / 60f);
+        ctx.Check(shell.Screen == OriginalScreen.PlaneName && presentation.PlanePreview == null && !presentation.HangarCovered,
+            $"under Enhanced the plane list and its rename box raise no stage ({shell.Screen}, {presentation.PlanePreview != null})");
+        Press(host, seat, Back);
+
+        foreach (bool cold in new[] { true, false })
+        {
+            Fire(OriginalHangarScreen.InventoryEditKey);
+            var stage = presentation.PlanePreview;
+            bool raised = shell.Screen == OriginalScreen.HangarAirframe && stage != null && stage.Warming == cold;
+            bool covered = presentation.HangarCovered == cold;
+            int steps = 0;
+            for (; stage != null && (stage.Warming || stage.Model == null) && steps < 2 * StockAirframes.Nodes.Count; steps++)
+            {
+                host.Tick(1f / 60f);
+                covered &= presentation.HangarCovered == stage.Warming;
+            }
+
+            ctx.Check(raised && covered && !presentation.HangarCovered && HangarPreviewStage.WarmedCount == StockAirframes.Nodes.Count,
+                $"the Edit raises the stage, {(cold ? "cold" : "warm")}, covered exactly while it warms ({shell.Screen}, {HangarPreviewStage.WarmedCount} warmed in {steps} step(s))");
+            ctx.Check(stage?.Model?.Name.ToString() == StockAirframes.Node(Airframe) && stage.Rockets.Count == 1
+                && presentation.View?.LivePictures.GetValueOrDefault(OriginalHangarScreen.LivePictureName) == stage.GetTexture()
+                && shell.Compose().Pictures.Any(p => p.Art.Library == BoardArtLibrary.Live),
+                $"and shows the saved plane with its rocket on the board ({stage?.Model?.Name}, {stage?.Rockets.Count})");
+            Press(host, seat, Back);
+            host.Tick(1f / 60f);
+            ctx.Check(shell.Screen == OriginalScreen.HangarInventory && presentation.PlanePreview == null && !presentation.HangarCovered,
+                $"and Back to the plane list frees it ({shell.Screen})");
+        }
+    }
+
     // Edit on the wallet-free inventory opens the picked plane in the hub. Export under a new name
     // reads Rename, moves the file, and carries the Pilot Plane pick and seat 0 onto it.
     private static void OriginalEdit(
@@ -1093,6 +1180,116 @@ internal static class MenuHangarSuites
         ctx.Check(setup.Seats.Count > 0 && setup.Roster[setup.Seats[0].Cursor].Name == renamed,
             $"and so does seat 0 ({(setup.Seats.Count > 0 ? setup.Roster[setup.Seats[0].Cursor].Name : "no seat")})");
         store.Delete(renamed);
+    }
+
+    // Manage Planes on Instant Action opens the inventory with no build behind it, its Rename on
+    // Import's strip. A rename and an edit both come back to the list. Walked by the cursor alone.
+    private static void OriginalPlaneList(
+        TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, HangarFeature hangar, PlayerSetupFeature setup, CustomPlaneStore store)
+    {
+        string name = ScratchName();
+        string other = ScratchName();
+        store.Save(new CustomPlaneDef { Name = name, Airframe = 3, Engine = 1, PaintPattern = 6, NoseDecal = 21 });
+        store.Save(new CustomPlaneDef { Name = other, Airframe = 5, Engine = 1 });
+
+        var import = Row(shell, OriginalInstantActionScreen.ImportKey)!;
+        var manage = Row(shell, OriginalInstantActionScreen.ManageKey);
+        ctx.Check(manage is { Enabled: true, X: >= 0f } && manage.X + manage.Width < import.X && (manage.Y, manage.Art) == (import.Y, import.Art),
+            $"Instant Action stands a live Manage Planes left of Import on the same strip ({manage?.X}, {manage?.Width} before {import.X})");
+        PlaneLabelsFit(ctx, host, import.Width);
+
+        // Import with no save folders still re-reads both rosters, which is all this wants of it.
+        Click(host, seat, Pointer(fit, import.X + 5f, import.Y + 5f, pressed: true, clicked: true));
+        Press(host, seat, Accept);
+        setup.Browse(setup.Seats[0], OriginalRosters.IndexOfBuild(setup.Roster, name));
+        setup.Seats[0].Fit.SetGunAmmo(1, "ap");
+
+        Walk(OriginalInstantActionScreen.ManageKey);
+        ctx.Check(shell.Screen == OriginalScreen.HangarInventory && hangar.IsOpen && hangar.EditingName == null
+            && Row(shell, OriginalHangarScreen.InventoryImportKey) == null
+            && shell.Compose().Lines.Any(l => l.Text == "Edit, Delete or Rename a Plane"),
+            $"it opens the inventory at one press, with no name typed ({shell.Screen})");
+        if (!PickInventory(ctx, host, seat, shell, fit, hangar, IndexOf(hangar.Saved, name)))
+        {
+            return;
+        }
+
+        Walk(OriginalHangarScreen.InventoryRenameKey);
+        ctx.Check(shell.Screen == OriginalScreen.PlaneName && shell.CapturingText && shell.Hangar!.HangarName == name
+            && Row(shell, OriginalHangarScreen.NameDefaultsKey) == null,
+            $"Rename opens the name box on the plane's own name with no default build offered ({shell.Screen}, {shell.Hangar!.HangarName})");
+        Press(host, seat, new MenuCommands { Typed = " II" });
+        Press(host, seat, Accept);
+        string renamed = name + " II";
+        ctx.Check(shell.Screen == OriginalScreen.HangarInventory && store.Load(name) == null
+            && store.Load(renamed) is { Airframe: 3, PaintPattern: 6, NoseDecal: 21 }
+            && Row(shell, OriginalHangarScreen.InventoryPlanesKey)?.Label == renamed,
+            $"OK moves the plane under its new name, paint and all, and lands on it in the list ({shell.Screen}, {Row(shell, OriginalHangarScreen.InventoryPlanesKey)?.Label})");
+        ctx.Check(setup.Roster[setup.Seats[0].Cursor].Name == renamed && setup.Seats[0].Fit.GunAmmoFor(1) == "ap",
+            $"seat 0 follows it with the fit it had picked ({setup.Roster[setup.Seats[0].Cursor].Name}, {setup.Seats[0].Fit.GunAmmoFor(1)})");
+
+        Walk(OriginalHangarScreen.InventoryRenameKey);
+        for (int i = 0; i < renamed.Length; i++)
+        {
+            Press(host, seat, new MenuCommands { Erase = true });
+        }
+
+        Press(host, seat, new MenuCommands { Typed = other });
+        Press(host, seat, Accept);
+        ctx.Check(shell.Dialog?.Message == "NAME TAKEN" && store.Load(renamed) is { Airframe: 3 } && store.Load(other) is { Airframe: 5 },
+            $"another plane's name is refused in the messagebox and both planes stand ({shell.Dialog?.Message})");
+        Press(host, seat, Accept);
+        Press(host, seat, Back);
+        ctx.Check(shell.Screen == OriginalScreen.HangarInventory, $"Back from the box returns to the list ({shell.Screen})");
+
+        Walk(OriginalHangarScreen.InventoryEditKey);
+        ctx.Check(shell.Screen == OriginalScreen.HangarAirframe && hangar.EditingName == renamed, $"Edit opens the hub on the picked plane ({shell.Screen}, {hangar.EditingName})");
+        Walk(OriginalHangarScreen.CancelBuildKey);
+        ctx.Check(shell.Screen == OriginalScreen.HangarInventory && Row(shell, OriginalHangarScreen.InventoryPlanesKey)?.Label == renamed,
+            $"whose CANCEL returns to the list on the same plane ({shell.Screen})");
+
+        Walk(OriginalHangarScreen.InventorySellKey);
+        Press(host, seat, Accept);
+        ctx.Check(shell.Dialog == null && store.Load(renamed) == null && store.Load(other) != null, $"Delete, confirmed, removes the picked plane alone");
+        Walk(OriginalHangarScreen.InventoryDoneKey);
+        ctx.Check(shell.Screen == OriginalScreen.InstantAction && !hangar.IsOpen && shell.FocusedKey == OriginalInstantActionScreen.ManageKey
+            && !Contains(shell.InstantAction.PilotRoster, renamed) && Contains(shell.InstantAction.PilotRoster, other),
+            $"and Done returns to Instant Action on Manage Planes, its Pilot Plane list re-read ({shell.Screen}, {shell.FocusedKey})");
+        setup.Seats[0].Fit.ResetToStock();
+        store.Delete(other);
+
+        void Walk(string key)
+        {
+            OriginalWalk.WalkTo(shell, key, frame => Press(host, seat, frame));
+            Press(host, seat, Accept);
+        }
+    }
+
+    // The plaque words CSVM writes on the two paper strips, in every language it ships, inside the strip
+    // at the plaques' own type size.
+    private static void PlaneLabelsFit(TestContext ctx, MenuHost host, float instantStrip)
+    {
+        const float InventoryStrip = 117f;
+        const int PlaqueFont = 13;
+        var font = (host.Active as OriginalPresentation)?.View?.GetThemeDefaultFont();
+        string language = Utils.Lines.Language;
+        try
+        {
+            foreach (string each in new[] { "en", "de", "ja" })
+            {
+                Utils.Lines.Use(each);
+                foreach (var (key, strip) in new[] { ("instant.manage_planes", instantStrip), ("instant.import_planes", instantStrip), ("hangar.rename", InventoryStrip) })
+                {
+                    string label = Utils.Lines.Text(key);
+                    float wide = font?.GetStringSize(label, Godot.HorizontalAlignment.Left, -1f, PlaqueFont).X ?? 0f;
+                    ctx.Check(wide > 0f && wide < strip, $"{each}: '{label}' stands inside its strip ({wide} of {strip})");
+                }
+            }
+        }
+        finally
+        {
+            Utils.Lines.Use(language);
+        }
     }
 
     // The cabin's PLANE CONSTRUCTION over the aid profile's wallet: the cash note on a tab and on

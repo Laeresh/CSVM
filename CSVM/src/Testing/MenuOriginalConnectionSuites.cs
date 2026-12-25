@@ -39,6 +39,10 @@ internal static class MenuOriginalConnectionSuites
     // The suite whose scratch store holds the plane the games list builds.
     private const string BuildSuite = "menu-original-connection-build";
 
+    // The rockets the second seats pick, rows 3 and 5 of the stock ordnance table as a wire fit counts them.
+    private const string HostRocket = "wep_07";
+    private const string GuestRocket = "wep_09";
+
     // The suite whose scratch store holds the planes the lobby's second seats fly.
     private const string SeatCustomsSuite = "menu-original-lobby-seat-customs";
 
@@ -262,8 +266,8 @@ internal static class MenuOriginalConnectionSuites
         "The Multiplayer Lobby with two seats at each machine, over the loopback: a host and a guest, "
         + "each with a second seat signed on, list four rows on both ends, each further seat by its "
         + "machine's callsign and pane number, and the advert counts four players. Each end's Ready walks its second seat through "
-        + "the per-seat aircraft screen, whose last confirm is the Ready, the host's seat taking a fit "
-        + "of its own. LAUNCH! hands out the host's two seats, the host's field builds four aircraft "
+        + "the per-seat aircraft screen, whose last confirm is the Ready, each seat picking a shell "
+        + "and a rocket through its WEAPON LOADOUT. LAUNCH! hands out the host's two seats, the host's field builds four aircraft "
         + "with the guest's two on their own picks, and the guest launches two seats behind the host's "
         + "opener, whose join names it both")]
     internal static void TheLobbysSeats(TestContext ctx)
@@ -329,8 +333,8 @@ internal static class MenuOriginalConnectionSuites
             }
 
             ListEverySeat(ctx, host, guest, mesh[1].LocalPeer);
-            int guestPlane = WalkTheSecondSeat(ctx, guest, guestSecond, ends, rows: 2, ammo: "dumdum");
-            int hostPlane = WalkTheSecondSeat(ctx, host, hostSecond, ends, rows: 7, ammo: "ap");
+            int guestPlane = WalkTheSecondSeat(ctx, guest, guestSecond, ends, rows: 2, ("dumdum", GuestRocket));
+            int hostPlane = WalkTheSecondSeat(ctx, host, hostSecond, ends, rows: 7, ("ap", HostRocket));
             var listed = host.Door.Dogfight!.Players;
             ctx.Check(Row(host.Shell, OriginalLobbyScreen.LaunchKey) is { Enabled: true } && listed.Count == 4 && listed.All(row => row.Ready)
                       && listed[1].Airframe == hostPlane && listed[3].Airframe == guestPlane,
@@ -345,6 +349,7 @@ internal static class MenuOriginalConnectionSuites
 
             ctx.Check(launch.Seats.Count == 2 && launch.Seats[1].PlaneNode == StockAirframes.Node(hostPlane) && launch.Seats[1].Fit?.GunAmmoFor(1) == "ap",
                 $"LAUNCH! hands out the host's two seats, its second on its plane and the shell it picked ({launch.Seats.Count}, {launch.Seats.LastOrDefault()?.PlaneNode}, {launch.Seats.LastOrDefault()?.Fit?.GunAmmoFor(1)})");
+            RocketCrosses(ctx, "the host's second seat", launch.Seats[1], HostRocket);
             var roster = FourSeatField(ctx, host, launch, wire, mesh[1].LocalPeer, guestPlane);
             GuestFliesBothSeats(ctx, wire, roster, guest, guestExits, guestPlane);
         }
@@ -365,7 +370,9 @@ internal static class MenuOriginalConnectionSuites
     [Suite(SeatCustomsSuite,
         "The Multiplayer Lobby's further seats on custom planes, over the loopback: a host and a guest, "
         + "each with a second seat signed on and planes saved in the hangar, walk each second seat to a "
-        + "saved plane on the per-seat aircraft screen. Both lists name each second seat's custom plane "
+        + "saved plane on the per-seat aircraft screen. The host's second seat picks a rocket through "
+        + "WEAPON LOADOUT over a plane that stores a fit, and the launch carries that pick, while the "
+        + "guest's, picking none, launches on its plane's stored fit. Both lists name each second seat's custom plane "
         + "on its row, LAUNCH! hands the host's second seat its plane's def, the host's field takes "
         + "the guest's second seat's build off its pick, and the guest launches its second seat on its plane")]
     internal static void TheLobbysSeatsOnCustomPlanes(TestContext ctx)
@@ -404,8 +411,14 @@ internal static class MenuOriginalConnectionSuites
 
         // Saved in name order, so the stock rows lead and the two builds follow at 11 and 12.
         var store = MenuSuiteHost.ScratchPlanes(ctx, SeatCustomsSuite);
-        store.Save(NetCustomPlaneSuites.HostPlane());
-        store.Save(NetCustomPlaneSuites.SecondSeatPlane());
+        // Each stores a fit, as a plane the campaign exported does: flak on the left wing's first pylon.
+        foreach (var plane in new[] { NetCustomPlaneSuites.HostPlane(), NetCustomPlaneSuites.SecondSeatPlane() })
+        {
+            plane.Ammo[0] = 1;
+            plane.Ordnance[0] = 3;
+            store.Save(plane);
+        }
+
         int hostRow = OriginalRosters.Airframes.Count;
         var ends = new List<End>();
         string? options = MenuSuiteHost.ScratchOptions(ctx, SeatCustomsSuite);
@@ -436,8 +449,8 @@ internal static class MenuOriginalConnectionSuites
 
             ctx.Check(host.Door.Dogfight!.Rules.AllowCustom && guest.Door.Dogfight!.SeatsFlown == 2,
                 $"the lobby allows custom planes and the guest flies two seats ({host.Door.Dogfight.Rules}, {guest.Door.Dogfight!.SeatsFlown})");
-            WalkTheSecondSeat(ctx, guest, guestSecond, ends, rows: hostRow + 1, ammo: null);
-            WalkTheSecondSeat(ctx, host, hostSecond, ends, rows: hostRow, ammo: null);
+            WalkTheSecondSeat(ctx, guest, guestSecond, ends, rows: hostRow + 1, picks: null);
+            WalkTheSecondSeat(ctx, host, hostSecond, ends, rows: hostRow, ("ap", GuestRocket));
             string[] planes = { "", "Host Wasp", "", "Loopback Moth" };
             ctx.Check(host.Door.Dogfight.Players.Select(row => row.Plane).SequenceEqual(planes)
                       && guest.Door.Dogfight.Players.Select(row => row.Plane).SequenceEqual(planes),
@@ -453,9 +466,12 @@ internal static class MenuOriginalConnectionSuites
 
             ctx.Check(launch.Seats.Count == 2 && launch.Seats[1].Custom?.Name == "Host Wasp" && launch.Seats[0].Custom == null,
                 $"LAUNCH! hands the host's second seat its custom plane's def ({launch.Seats.Count}, {launch.Seats.LastOrDefault()?.Custom?.Name ?? "stock"})");
+            RocketCrosses(ctx, "the host's second seat on a saved plane", launch.Seats[1], GuestRocket);
             var lobby = host.Door.Dogfight;
-            var (roster, _) = CSVM.Launch.SeatFields.VersusLaunchField(wire.Transport, launch.Seats.Select(s => s.PlaneNode).ToList(),
+            var (roster, seatFits) = CSVM.Launch.SeatFields.VersusLaunchField(wire.Transport, launch.Seats.Select(s => s.PlaneNode).ToList(),
                 launch.Seats.Select(s => s.Fit).ToList(), StockLoadouts.Load(), lobby.Rules, lobby.TeamOfPeer, owners: lobby.SeatOwners);
+            ctx.Check(seatFits.Length == 4 && seatFits[1].OrdnanceAt(0) == 5 && seatFits[3].OrdnanceAt(0) == 3,
+                $"the host's field hangs its second seat's picked rocket and the guest's stored one ({(seatFits.Length == 4 ? $"{seatFits[1].OrdnanceAt(0)}, {seatFits[3].OrdnanceAt(0)}" : "no field")})");
             var builds = CSVM.Launch.SeatFields.SeatBuildsFor(roster, launch.Seats.Select(s => s.Custom).ToList(), wire.Transport, lobby.Rules);
             ctx.Check(builds.Select(b => b?.Name ?? "").SequenceEqual(planes),
                 $"the host's field builds each seat's custom plane, the guest's second seat's off its pick ({string.Join(",", builds.Select(b => b?.Name ?? "stock"))})");
@@ -471,6 +487,10 @@ internal static class MenuOriginalConnectionSuites
             ctx.Check(guestLaunch is { Seats.Count: 2 } && guestLaunch.Seats[1].Custom?.Name == "Loopback Moth"
                       && guestLaunch.Seats[1].PlaneNode == StockAirframes.Node(NetCustomPlaneSuites.SecondSeatPlane().Airframe),
                 $"the guest launches its second seat on its custom plane ({guestLaunch?.Seats.Count}, {guestLaunch?.Seats.LastOrDefault()?.Custom?.Name ?? "stock"})");
+            if (guestLaunch is { Seats.Count: 2 })
+            {
+                RocketCrosses(ctx, "the guest's second seat, picking none", guestLaunch.Seats[1], HostRocket);
+            }
         }
         finally
         {
@@ -3002,9 +3022,10 @@ internal static class MenuOriginalConnectionSuites
     }
 
     // One end's Ready walks its second seat through the per-seat aircraft screen. The seat steps down
-    // so many rows and selects, takes the shell WEAPON LOADOUT would store where asked, and confirms.
-    // That confirm is the Ready. Returns the airframe the seat walked to.
-    private static int WalkTheSecondSeat(TestContext ctx, End end, ScriptedSeat second, List<End> ends, int rows, string? ammo)
+    // so many rows and selects, picks a shell and a rocket through WEAPON LOADOUT where asked, and
+    // confirms. That confirm is the Ready. Returns the airframe the seat walked to.
+    private static int WalkTheSecondSeat(
+        TestContext ctx, End end, ScriptedSeat second, List<End> ends, int rows, (string Ammo, string Rocket)? picks)
     {
         var shell = end.Shell;
         var lobby = end.Door.Dogfight!;
@@ -3017,9 +3038,9 @@ internal static class MenuOriginalConnectionSuites
         }
 
         Press(end, second, new MenuCommands { Accept = true });
-        if (ammo != null)
+        if (picks is var (ammo, rocket))
         {
-            end.Host.Features.Get<PlayerSetupFeature>().Seats[1].Fit.SetGunAmmo(1, ammo);
+            PickTheFit(ctx, end, second, ammo, rocket);
         }
 
         Press(end, second, new MenuCommands { Accept = true });
@@ -3032,6 +3053,45 @@ internal static class MenuOriginalConnectionSuites
         ctx.Check(shell.Screen == OriginalScreen.Lobby && lobby.Ready && lobby.SeatPick(1).Airframe == airframe,
             $"the second seat's confirm lands back in the lobby, Ready on its pick ({shell.Screen}, {lobby.Ready}, {lobby.SeatPick(1).Airframe} for {airframe})");
         return airframe;
+    }
+
+    // The selected seat's WEAPON LOADOUT, its first gun and first pylon field stepped to the picks and
+    // accepted. The cursor goes back onto the list field, where the confirm is.
+    private static void PickTheFit(TestContext ctx, End end, ScriptedSeat second, string ammo, string rocket)
+    {
+        var shell = end.Shell;
+        var fit = end.Host.Features.Get<PlayerSetupFeature>().Seats[1].Fit;
+        WalkTo(nameof(CSVM.UI.Boards.BoardButton.ChangeAmmo));
+        Press(end, second, new MenuCommands { Accept = true });
+        bool opened = shell.Screen == OriginalScreen.InstantActionLoadout && shell.InstantAction.LoadoutSeat == 1;
+        StepTo("FIELD:0", () => fit.GunAmmoFor(1) == ammo);
+        StepTo("FIELD:4", () => fit.PylonFor(1) == rocket);
+        WalkTo(nameof(CSVM.UI.Boards.BoardButton.AcceptLoadout));
+        Press(end, second, new MenuCommands { Accept = true });
+        ctx.Check(opened && shell.Screen == OriginalScreen.SeatPlane && fit.GunAmmoFor(1) == ammo && fit.PylonFor(1) == rocket,
+            $"WEAPON LOADOUT takes the second seat's first shell and first rocket ({shell.Screen}, {fit.GunAmmoFor(1)}, {fit.PylonFor(1)})");
+        WalkTo(OriginalShell.SeatPlaneFieldKey);
+
+        void WalkTo(string key) => OriginalWalk.WalkTo(shell, key, frame => Press(end, second, frame));
+
+        void StepTo(string key, Func<bool> stands)
+        {
+            WalkTo(key);
+            for (int i = 0; i < StockLoadouts.Load().Options.PylonOrdnance.Count && !stands(); i++)
+            {
+                Press(end, second, new MenuCommands { MoveX = 1 });
+            }
+        }
+    }
+
+    // A launched seat's fit laid over its own aircraft hangs the rocket on the left wing's first pylon.
+    private static void RocketCrosses(TestContext ctx, string who, MenuSeatChoice seat, string rocket)
+    {
+        var stock = StockLoadouts.Load().ForModel(seat.PlaneNode)!;
+        var flown = (seat.Fit ?? new LoadoutChoice()).ApplyTo(
+            seat.Custom is { } build ? CSVM.Flight.Hangar.CustomPlaneBuild.LoadoutFor(build, stock) : stock);
+        ctx.Check(flown.Hardpoints?.Stock[0] == rocket,
+            $"{who} launches with the rocket it is due on its first pylon ({flown.Hardpoints?.Stock[0]} of {rocket})");
     }
 
     // The host's field off its launch: its two seats, then the guest's two on their own picks. The
@@ -3051,6 +3111,8 @@ internal static class MenuOriginalConnectionSuites
             $"the host's field builds four aircraft named as the lobby's rows, the guest's two on their own picks ({string.Join(", ", roster.Select(s => $"{s.Callsign} {s.PlaneNode}"))})");
         ctx.Check(seatFits.Length == 4 && seatFits[1].AmmoAt(0) == 2 && seatFits[3].AmmoAt(0) == 1,
             $"each second seat flies the shell it picked, the host's armour-piercing and the guest's dumdum ({(seatFits.Length == 4 ? $"{seatFits[1].AmmoAt(0)}, {seatFits[3].AmmoAt(0)}" : "no field")})");
+        ctx.Check(seatFits.Length == 4 && seatFits[1].OrdnanceAt(0) == 3 && seatFits[3].OrdnanceAt(0) == 5,
+            $"and the rocket it picked, the host's flak and the guest's flash ({(seatFits.Length == 4 ? $"{seatFits[1].OrdnanceAt(0)}, {seatFits[3].OrdnanceAt(0)}" : "no field")})");
         var (one, _) = CSVM.Launch.SeatFields.VersusLaunchField(wire.Transport, planes, fits, stock, lobby.Rules, lobby.TeamOfPeer);
         ctx.Check(one.Length == 3, $"ABLE-TO-FAIL CONTROL: without the door's grants the guest takes one seat ({one.Length})");
         return roster;
@@ -3071,6 +3133,11 @@ internal static class MenuOriginalConnectionSuites
         ctx.Check(launch is { Net.IsHost: false, Seats.Count: 2 } && launch.Seats[1].PlaneNode == StockAirframes.Node(guestPlane)
                   && launch.Seats[1].Fit?.GunAmmoFor(1) == "dumdum",
             $"the guest launches both its seats behind the host's opener, its second on its pick ({launch?.Seats.Count}, {launch?.Seats.LastOrDefault()?.PlaneNode}, {launch?.Seats.LastOrDefault()?.Fit?.GunAmmoFor(1)})");
+        if (launch is { Seats.Count: 2 })
+        {
+            RocketCrosses(ctx, "the guest's second seat", launch.Seats[1], GuestRocket);
+        }
+
         if (launch?.Net is not { } guestWire)
         {
             return;

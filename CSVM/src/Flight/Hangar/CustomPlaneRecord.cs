@@ -295,7 +295,7 @@ public static class CustomPlaneRecord
                     return true;
                 }
 
-                if (store.Load(def.Name) is { } stored && CustomPlaneStore.Serialize(stored) == CustomPlaneStore.Serialize(def))
+                if (store.Holds(def.Name, def))
                 {
                     result.AlreadyThere.Add(def.Name);
                     return true;

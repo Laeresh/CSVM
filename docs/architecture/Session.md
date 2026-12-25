@@ -404,7 +404,7 @@ ammunition and ordnance arrays as the `LoadoutChoice` a launch hands the session
 screens' own rather than the original's undecoded per-pylon ordnance id, so an unset pylon is left to
 the base. `PylonRow` is the one decoder of the stored one-based value; a cell travels as a cell, cell n being
 pylon n+1, and one for a pylon the aircraft does not hang is dropped. The same reading serves an exported `CustomPlaneDef`, which is how a campaign
-plane flown from Instant Action carries its fit, and a co-op seat's `Net.CoopFit` (`For`, `FitOf`). [../formats/campaign-screens.md](../formats/campaign-screens.md).
+plane flown from Instant Action carries its fit, and a co-op or lobby seat's `Net.CoopFit` (`For`, `FitOf`). [../formats/campaign-screens.md](../formats/campaign-screens.md).
 
 ## src/Session/Roster/AirframeSwap.cs
 The three `CALLBACK` codes that hand the player a different airframe in mid mission, and what each

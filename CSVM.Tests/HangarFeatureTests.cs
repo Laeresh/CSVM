@@ -180,6 +180,227 @@ public class HangarFeatureTests : IDisposable
         Assert.Equal(other, File.ReadAllText(_store.PathFor("Other")));
     }
 
+    /// <summary>A rename moves the file and changes the name in it alone. The plane needs no engine
+    /// for it, the gate being the purchase's.</summary>
+    [Fact]
+    public void ARenameKeepsEverythingButTheName()
+    {
+        var saved = new CustomPlaneDef
+        {
+            Name = "Kept", Airframe = 3, Engine = CustomPlaneDef.EngineNone, LeftHardpoints = 2, PaintPattern = 6,
+            NoseDecal = 21, ModAirframe = "not-installed", PaintJob = "no-such-job",
+        };
+        saved.Guns[1] = new GunChoice(3, true);
+        saved.PaintColours[0] = 4;
+        saved.CustomDecals[1] = (byte[])DecalPixels.Blank.Clone();
+        _store.Save(saved);
+        string before = File.ReadAllText(_store.PathFor("Kept"));
+        var feature = Feature();
+        feature.Open(_store);
+
+        Assert.True(feature.RenameSaved(feature.Saved[0], " Moved "), feature.Message);
+        Assert.Equal(new[] { "Moved" }, feature.Saved.Select(p => p.Name));
+        Assert.False(File.Exists(_store.PathFor("Kept")));
+        Assert.Equal(before.Replace("\"Kept\"", "\"Moved\"", StringComparison.Ordinal), File.ReadAllText(_store.PathFor("Moved")));
+        Assert.NotEqual(before, File.ReadAllText(_store.PathFor("Moved")));
+
+        // A new spelling in case alone is the same plane, on a disk that folds case and on one that does not.
+        Assert.True(feature.RenameSaved(feature.Saved[0], "moved"), feature.Message);
+        Assert.Equal(new[] { "moved" }, _store.List().Select(p => p.Name));
+        Assert.True(feature.RenameSaved(feature.Saved[0], "moved"), feature.Message);
+        Assert.Equal(new[] { "moved" }, _store.List().Select(p => p.Name));
+    }
+
+    [Fact]
+    public void ARenameRefusesAnEmptyNameATakenOneAndACampaignsAircraft()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        _store.Save(new CustomPlaneDef { Name = "Other", Airframe = 5, Engine = 1 });
+        _store.Save(new CustomPlaneDef { Name = "Waiting", Airframe = 5, Engine = 1, AwaitingExport = true });
+        var feature = Feature();
+        feature.Open(_store);
+
+        Assert.False(feature.RenameSaved(feature.Saved[0], "  "));
+        Assert.Equal("You must enter a name for your new plane.", feature.Message);
+        Assert.False(feature.RenameSaved(feature.Saved[0], "OTHER"));
+        Assert.Equal("NAME TAKEN", feature.Message);
+        Assert.False(feature.RenameSaved(feature.Saved[2], "Free"));
+        Assert.Equal(new[] { "Kept", "Other", "Waiting" }, _store.List().Select(p => p.Name));
+        Assert.Equal(3, _store.Load("Kept")!.Airframe);
+        Assert.Equal(5, _store.Load("Other")!.Airframe);
+    }
+
+    /// <summary>The list leaves out a file it cannot read and does not see one saved since it was read. The
+    /// disk still holds both.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANameHeldByAFileTheListDoesNotShowIsTaken(bool edit)
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        File.WriteAllText(_store.PathFor("Broken"), "{ not a plane");
+        var feature = Feature();
+        feature.Open(_store);
+        var kept = feature.Saved.Single(p => p.Name == "Kept");
+        _store.Save(new CustomPlaneDef { Name = "Later", Airframe = 5, Engine = 1 });
+        var before = Files();
+
+        foreach (string name in new[] { "Broken", "Later" })
+        {
+            Assert.False(Move(feature, kept, name, edit), name);
+            Assert.EndsWith("NAME TAKEN", feature.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(before, Files());
+    }
+
+    /// <summary>A file may change after the list was read. The old name's file goes only while it holds the
+    /// plane that was picked.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnotherBuildUnderTheOldNameIsKept(bool edit)
+    {
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 5, Engine = 1 });
+        var feature = Feature();
+        feature.Open(_store);
+        var listed = feature.Saved[0];
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 7, Engine = 1 });
+        Assert.True(Move(feature, listed, "Cee", edit), feature.Message);
+        Assert.Equal((7, 5), (_store.Load("Bee")!.Airframe, _store.Load("Cee")!.Airframe));
+    }
+
+    /// <summary>The screens ask every frame, and the answer for an unchanged file is kept. A file written
+    /// over between two asks is another build's all the same.</summary>
+    [Fact]
+    public void AFileChangedBetweenTwoAsksIsAskedAgain()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 5, Engine = 1 });
+        var feature = Feature();
+        feature.Open(_store);
+        feature.StartFromSaved(feature.Saved[0]);
+        Assert.False(feature.Overwrites());
+
+        string path = _store.PathFor("Bee");
+        var written = File.GetLastWriteTimeUtc(path);
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 7, Engine = 1 });
+        File.SetLastWriteTimeUtc(path, written.AddSeconds(1));
+
+        Assert.True(feature.Overwrites());
+        Assert.False(feature.Commit());
+        Assert.Equal(7, _store.Load("Bee")!.Airframe);
+    }
+
+    /// <summary>A copy made by hand keeps the first plane's name inside it. It is a plane of its own all the
+    /// same: moved, edited in place or deleted, it leaves the first one alone.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACopyMadeByHandIsAPlaneOfItsOwn(bool edit)
+    {
+        _store.Save(new CustomPlaneDef { Name = "Ace", Airframe = 3, Engine = 2 });
+        string copy = CustomPlaneStore.Serialize(new CustomPlaneDef { Name = "Ace", Airframe = 5, Engine = 1 });
+        File.WriteAllText(_store.PathFor("Ace - Copy"), copy);
+        File.WriteAllText(_store.PathFor("Lone - Copy"), copy);
+        string ace = File.ReadAllText(_store.PathFor("Ace"));
+        var feature = Feature();
+        feature.Open(_store);
+
+        Assert.True(Move(feature, feature.Saved[1], "Bee", edit), feature.Message);
+        Assert.Equal(new[] { ("Ace", 3), ("Bee", 5), ("Lone - Copy", 5) }, _store.List().Select(p => (p.Name, p.Airframe)));
+
+        feature.Open(_store);
+        Assert.True(Move(feature, feature.Saved[2], "Lone - Copy", edit), feature.Message);
+        feature.Open(_store);
+        Assert.True(feature.DeleteSaved(feature.Saved[2].Name), feature.Message);
+        Assert.Equal(new[] { "Ace", "Bee" }, feature.Saved.Select(p => p.Name));
+        Assert.Equal(ace, File.ReadAllText(_store.PathFor("Ace")));
+    }
+
+    /// <summary>A file the disk will not let go is said to stay. A rename then leaves both names, and no build
+    /// is lost.</summary>
+    [Fact]
+    public void AFileTheDiskKeepsIsRefusedInWordsAndNeverLost()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Linux deletes a file another program holds open.
+        }
+
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        var feature = Feature();
+        feature.Open(_store);
+        using (File.Open(_store.PathFor("Kept"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.False(feature.DeleteSaved("Kept"));
+            Assert.Equal("The plane could not be deleted.", feature.Message);
+            Assert.True(feature.RenameSaved(feature.Saved[0], "Moved"), feature.Message);
+        }
+
+        Assert.Equal(new[] { "Kept", "Moved" }, feature.Saved.Select(p => p.Name));
+
+        // One that went by itself is gone, which is all a delete asks.
+        File.Delete(_store.PathFor("Kept"));
+        Assert.True(feature.DeleteSaved("Kept"));
+        Assert.Equal(string.Empty, feature.Message);
+    }
+
+    /// <summary>A name that differs in case alone is the plane's own file only while that file holds the plane.
+    /// A disk that folds case shows the rule through a file changed since the list was read.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANewSpellingNeverSavesOverAnotherBuild(bool edit)
+    {
+        _store.Save(new CustomPlaneDef { Name = "kept", Airframe = 3, Engine = 2 });
+        var feature = Feature();
+        feature.Open(_store);
+        var listed = feature.Saved[0];
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 5, Engine = 1 });
+        var before = Files();
+
+        Assert.False(Move(feature, listed, "Kept", edit));
+        Assert.EndsWith("NAME TAKEN", feature.Message, StringComparison.Ordinal);
+        Assert.Equal(before, Files());
+    }
+
+    [CaseSensitiveFact]
+    public void OnADiskThatTellsCaseApartTwoSpellingsAreTwoPlanes()
+    {
+        foreach (bool edit in new[] { false, true })
+        {
+            var store = new CustomPlaneStore(CaseSensitiveFactAttribute.NewDirectory());
+            store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+            store.Save(new CustomPlaneDef { Name = "kept", Airframe = 5, Engine = 1 });
+            var feature = Feature();
+            feature.Open(store);
+            var upper = feature.Saved.Single(p => p.Name == "Kept");
+
+            Assert.False(Move(feature, upper, "kept", edit));
+            Assert.Equal((3, 5), (store.Load("Kept")!.Airframe, store.Load("kept")!.Airframe));
+
+            // A spelling nobody holds moves the plane and leaves no copy under the old one.
+            Assert.True(Move(feature, upper, "KEPT", edit), feature.Message);
+            Assert.Equal(new[] { "KEPT", "kept" }, store.List().Select(p => p.Name).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWriteThatFailsRefusesInWordsAndKeepsThePlane(bool edit)
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 });
+        var feature = Feature();
+        feature.Open(_store);
+
+        // A folder where the new file is written first, which no disk lets a file replace.
+        Directory.CreateDirectory(_store.PathFor("Moved") + ".tmp");
+        Assert.False(Move(feature, feature.Saved[0], "Moved", edit));
+        Assert.Equal("The plane could not be saved.", feature.Message);
+        Assert.Equal(new[] { "Kept" }, _store.List().Select(p => p.Name));
+    }
+
     [Fact]
     public void AnEditedPlaneMeetsTheSameGateAsANewOne()
     {
@@ -460,6 +681,23 @@ public class HangarFeatureTests : IDisposable
 
     private static HangarFeature Feature() =>
         new(UiStrings.Empty, StockAirframes.Node);
+
+    // Both ways a saved plane changes its name: the plane list's Rename, or an edit exported under a new one.
+    private static bool Move(HangarFeature feature, CustomPlaneDef plane, string name, bool edit)
+    {
+        if (!edit)
+        {
+            return feature.RenameSaved(plane, name);
+        }
+
+        feature.StartFromSaved(plane);
+        feature.Scratch.Name = name;
+        return feature.Commit();
+    }
+
+    // Every file of the store with what it holds.
+    private string[] Files() =>
+        Directory.GetFiles(_dir).Order(StringComparer.Ordinal).Select(f => f + ": " + File.ReadAllText(f)).ToArray();
 
     private sealed class FakeWallet : IHangarWallet
     {

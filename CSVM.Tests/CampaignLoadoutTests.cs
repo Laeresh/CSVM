@@ -196,6 +196,24 @@ public class CampaignLoadoutTests
         Assert.NotEqual(stockFit.Guns.Select(g => g.Ammo), far.Guns.Select(g => g.Ammo));
     }
 
+    /// <summary>A pick off WEAPON LOADOUT is keyed by pylon. It crosses the wire on the pylon's own
+    /// cell and outranks a cell pick for the same pylon, as it does on the aircraft.</summary>
+    [Fact]
+    public void APylonPickCrossesTheWireOnItsOwnCell()
+    {
+        var stockFit = Stock.For("pdevastator")!;
+        var fit = new LoadoutChoice();
+        fit.SetWingCell(0, "wep_08");
+        fit.SetWingCell(1, "wep_08");
+        fit.SetPylon(1, "wep_07");
+        fit.SetPylon(5, LoadoutChoice.None);
+
+        var wire = CampaignLoadout.FitOf(fit, Stock);
+
+        Assert.Equal(new[] { 3, 4, 0, 0, 12, 0, 0, 0 }, Enumerable.Range(0, Net.CoopFit.Cells).Select(wire.OrdnanceAt));
+        Assert.Equal(fit.ApplyTo(stockFit).Hardpoints!.Stock, CampaignLoadout.For(wire, Stock)!.ApplyTo(stockFit).Hardpoints!.Stock);
+    }
+
     [Fact]
     public void AFreshProfileFliesTheWingmanInTheSecondStarter()
     {

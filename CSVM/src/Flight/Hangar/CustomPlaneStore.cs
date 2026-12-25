@@ -17,7 +17,8 @@ namespace CSVM.Flight.Hangar;
 ///
 /// <para>Duplicate names: the name IS the identity, as in the original (its writer runs
 /// <c>sprintf("Planes\%s", name)</c> and overwrites). Saving over an existing name replaces its
-/// file; two names that sanitise to the same filename are the same stored plane.</para>
+/// file; two names that sanitise to the same filename are the same stored plane. A file whose inner
+/// name leads elsewhere, as in a copy made by hand, is the plane its own file name says.</para>
 /// </summary>
 public sealed class CustomPlaneStore
 {
@@ -277,9 +278,9 @@ public sealed class CustomPlaneStore
         }
     }
 
-    /// <summary>Every loadable plane in the directory, sorted by name. A missing directory is an
-    /// empty list (a first run has built nothing); an unreadable or malformed file is skipped,
-    /// never a crash.</summary>
+    /// <summary>Every loadable plane in the directory, sorted by name, no two under one name. A missing
+    /// directory is an empty list (a first run has built nothing). An unreadable or malformed file is
+    /// skipped, never a crash, and so is one whose name has a space at either end.</summary>
     public IReadOnlyList<CustomPlaneDef> List()
     {
         var planes = new List<CustomPlaneDef>();
@@ -301,6 +302,10 @@ public sealed class CustomPlaneStore
 
     /// <summary>The stored plane of that name, or null when its file is absent or malformed.</summary>
     public CustomPlaneDef? Load(string name) => TryRead(PathFor(name));
+
+    /// <summary>Whether the file <paramref name="name"/> leads to holds exactly <paramref name="plane"/>,
+    /// its name included.</summary>
+    public bool Holds(string name, CustomPlaneDef plane) => Load(name) is { } stored && Serialize(stored) == Serialize(plane);
 
     /// <summary>Writes <paramref name="def"/> to its name's file, creating the directory on first
     /// save and replacing any existing plane of the same name (the duplicate-name policy above).
@@ -355,11 +360,25 @@ public sealed class CustomPlaneStore
     /// the original writes the raw name and simply cannot save such a plane, ours can.</summary>
     public string PathFor(string name) => Path.Combine(_dir, FileKey(name) + ".json");
 
+    // A plane goes by its file, so every name is one plane's. Where the name inside does not lead to that
+    // file, as in a copy made by hand, the file's own name stands. Nothing is written here. A file no name
+    // leads to, with a space at either end, reads as nothing.
     private static CustomPlaneDef? TryRead(string path)
     {
         try
         {
-            return File.Exists(path) ? Deserialize(File.ReadAllText(path)) : null;
+            string file = Path.GetFileNameWithoutExtension(path);
+            if (file.Length == 0 || FileKey(file) != file || !File.Exists(path) || Deserialize(File.ReadAllText(path)) is not { } def)
+            {
+                return null;
+            }
+
+            if (!string.Equals(FileKey(def.Name), file, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+            {
+                def.Name = file;
+            }
+
+            return def;
         }
         catch (IOException)
         {

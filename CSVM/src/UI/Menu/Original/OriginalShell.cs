@@ -1038,9 +1038,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // Inside an open list the axis walks its entries rather than the screen's rows.
     private bool MoveCombo(int direction) => CurrentCombo is { } combo && combo.Move(direction);
 
-    // A seat on an edited plane (edit.From) moves to its row under edit.To, since a rename re-sorts
-    // the roster under the seat's index. Every other seat clamps as before.
-    private void RefreshRosterFromStore((string From, string To)? edit = null)
+    // Every seat stays on its own plane, found by name, since a plane built, renamed or deleted re-sorts the
+    // roster under the seat's index. A seat on the edited plane (edit.From) finds it under edit.To. One
+    // whose plane is gone clamps, and drops the fit picked for it. Seat 0 keeps its fit there, since that is
+    // the Pilot Plane's too, which may be another plane.
+    private void RefreshRosterFromStore((string From, string To, bool Refitted)? edit = null)
     {
         if (_planes == null)
         {
@@ -1051,13 +1053,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _setup.SetRoster(OriginalRosters.Roster(_planes.List()));
         foreach (var seat in _setup.Seats)
         {
-            int moved = edit is { } e && seat.Cursor >= 0 && seat.Cursor < before.Count
-                && before[seat.Cursor] is { IsCustom: true } row && row.Name == e.From
-                ? OriginalRosters.IndexOfBuild(_setup.Roster, e.To) : -1;
-            seat.Cursor = moved >= 0 ? moved : Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
-            if (moved >= 0)
+            string? plane = seat.Cursor >= 0 && seat.Cursor < before.Count && before[seat.Cursor] is { IsCustom: true } row ? row.Name : null;
+            bool edited = plane != null && plane == edit?.From;
+            int stands = plane == null ? -1 : OriginalRosters.IndexOfBuild(_setup.Roster, edited ? edit!.Value.To : plane);
+            seat.Cursor = stands >= 0 ? stands : Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
+            bool gone = plane != null && stands < 0;
+            if (gone ? seat.Fit != InstantAction.PilotFit : edited && edit!.Value.Refitted)
             {
-                // The edit may have moved its guns and pylons, so the fit drops back as Browse's does.
+                // The guns and pylons may be other ones now, so the fit drops back as Browse's does.
                 seat.Fit.ResetToStock();
             }
         }
@@ -2195,13 +2198,15 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     void IOriginalScreenHost.RefreshRosterFromStore() => RefreshRosterFromStore();
 
-    void IOriginalScreenHost.FollowEditedPlane(string from, string to)
+    void IOriginalScreenHost.FollowEditedPlane(string from, string to, bool refitted)
     {
-        RefreshRosterFromStore((from, to));
+        RefreshRosterFromStore((from, to, refitted));
         InstantAction.FollowEditedBuild(from, to);
     }
 
     void IOriginalScreenHost.OpenHangar(IHangarWallet? wallet) => OpenHangar(wallet);
+
+    void IOriginalScreenHost.OpenPlaneList() => Hangar?.OpenPlaneList();
 
     void IOriginalScreenHost.ImportOriginalPlanes() => Hangar?.ImportOriginalPlanes();
 

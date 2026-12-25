@@ -56,9 +56,11 @@ internal abstract class OriginalTestHost<TModule> : IOriginalScreenHost
 
     public int RosterRefreshes { get; private set; }
 
-    public (string From, string To)? Followed { get; private set; }
+    public (string From, string To, bool Refitted)? Followed { get; private set; }
 
     public int Imports { get; private set; }
+
+    public int PlaneListOpens { get; private set; }
 
     public bool CanBuildPlane { get; set; }
 
@@ -189,13 +191,15 @@ internal abstract class OriginalTestHost<TModule> : IOriginalScreenHost
 
     public void RefreshRosterFromStore() => RosterRefreshes++;
 
-    public void FollowEditedPlane(string from, string to) => Followed = (from, to);
+    public void FollowEditedPlane(string from, string to, bool refitted) => Followed = (from, to, refitted);
 
     public void OpenHangar(IHangarWallet? wallet)
     {
         HangarWallet = wallet;
         HangarOpens++;
     }
+
+    public void OpenPlaneList() => PlaneListOpens++;
 
     public virtual void ImportOriginalPlanes() => Imports++;
 

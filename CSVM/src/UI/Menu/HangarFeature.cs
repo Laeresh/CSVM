@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
@@ -93,6 +94,12 @@ public sealed class HangarFeature : IMenuFeature
     private StockLoadouts? _fits;
     private bool _fitsRead;
 
+    // The saved plane the build opened to edit, as the list read it.
+    private CustomPlaneDef? _editing;
+
+    // The plane IsTakenFor last found in its own file, the name it asked by and that file's last write.
+    private (CustomPlaneDef? Own, string Name, DateTime Written) _held;
+
     // The build as the screen last opened it, which is what the changed-since test measures
     // against. The original keeps the whole 204-byte record (the copy at 0x006480cc, rewritten by
     // every default-configuration load); only the compared fields are kept here.
@@ -179,7 +186,7 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>The saved plane this build opened to edit, or null for a new build. The commit
     /// writes over that file by design (<see cref="Renames"/> moves it), so it is the one name a
     /// name screen must not warn about overwriting.</summary>
-    public string? EditingName { get; private set; }
+    public string? EditingName => _editing?.Name;
 
     /// <summary>Whether an airframe has been picked outright. A new plane starts false, so nothing
     /// reads as chosen before the pilot chooses: the model still carries airframe 0 underneath, but
@@ -217,8 +224,8 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>The name the commit saved under, once one has; null while the build is open.</summary>
     public string? BuiltPlaneName { get; private set; }
 
-    /// <summary>Whether a commit would rename the plane this build opened to edit. Its old file goes,
-    /// so no copy is left under the old name.</summary>
+    /// <summary>Whether a commit would move the plane this build opened to edit to another name, a new
+    /// spelling in case alone aside. The old name's file goes while it still holds that plane.</summary>
     public bool Renames =>
         EditingName != null && !string.IsNullOrWhiteSpace(Scratch.Name) && !SameFile(Scratch.Name, EditingName);
 
@@ -438,7 +445,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         Scratch = new CustomPlaneDef();
         Scratch.LoadPatternDefaults(CustomPlaneDef.StockPattern);
-        EditingName = null;
+        _editing = null;
         AirframeChosen = false;
         DefaultsWanted = false;
         ClearDefaultsAsk();
@@ -479,7 +486,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         ArgumentNullException.ThrowIfNull(saved);
         Scratch = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(saved)) ?? new CustomPlaneDef();
-        EditingName = saved.Name;
+        _editing = saved;
         AirframeChosen = true;
         ClearDefaultsAsk();
         RememberAsOpened();
@@ -729,10 +736,10 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>One decal slot's texture index, or <see cref="CustomPlaneDef.KeepDecal"/>.</summary>
     public int Decal(int slot) => Decal(Scratch, slot);
 
-    /// <summary>Why a commit would be refused right now, or null when it would save. In order: no
-    /// name (langui 203); an edit renamed onto another saved plane; the economy's verdict (1182 with
-    /// 1227 OVERWEIGHT or 1171 No Engine Selected). Over a wallet only: a full hangar (204), an
-    /// unavailable airframe, an unaffordable total (1226).</summary>
+    /// <summary>Why a commit would be refused right now, or null when it would be written. In order: no
+    /// name (langui 203); an edit over another build (<see cref="Overwrites"/>); the economy's verdict
+    /// (1182 with 1227 OVERWEIGHT or 1171 No Engine Selected). Over a wallet only: a full hangar (204),
+    /// an unavailable airframe, an unaffordable total (1226).</summary>
     public string? Refusal()
     {
         if (string.IsNullOrWhiteSpace(Scratch.Name))
@@ -740,9 +747,9 @@ public sealed class HangarFeature : IMenuFeature
             return Strings.Text(203, "You must enter a name for your new plane.");
         }
 
-        // A rename onto another plane would save over it, then delete the edited one. Two planes
+        // An edit onto another plane would save over it, then delete the edited one. Two planes
         // would become one, and a campaign may read the lost name.
-        if (Renames && Overwrites())
+        if (_editing != null && Overwrites())
         {
             return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " " + Lines.Text("hangar.name_taken");
         }
@@ -786,8 +793,8 @@ public sealed class HangarFeature : IMenuFeature
         "You have reached your hangar limit of planes.  Click Sell Planes, and sell one or more planes.");
 
     /// <summary>Saves the scratch plane and ends the build, or refuses and leaves
-    /// <see cref="Message"/> saying why (<see cref="Refusal"/>). Over a wallet the same commit also
-    /// moves the money and records ownership. Returns whether the plane was saved.</summary>
+    /// <see cref="Message"/> saying why (<see cref="Refusal"/>, or a write that failed). Over a wallet the
+    /// same commit also moves the money and records ownership. Returns whether the plane was saved.</summary>
     public bool Commit()
     {
         if (Store is not { } store)
@@ -803,18 +810,14 @@ public sealed class HangarFeature : IMenuFeature
         }
 
         int cost = Bill.Total.Cost;
-        bool renames = Renames;
 
         // The door decides the crossing: a build funded by a campaign wallet waits for that
         // campaign's EXPORT before any picker lists it, a build from a wallet-free door is already
         // an Instant Action aeroplane and carries no marker at all.
         Scratch.AwaitingExport = Wallet != null;
-        store.Save(Scratch);
-
-        // Saved before the old file goes, so a failed write never leaves the plane under neither name.
-        if (renames)
+        if (!SaveInPlaceOf(store, _editing, Scratch))
         {
-            store.Delete(EditingName!);
+            return false;
         }
 
         BuiltPlaneName = Scratch.Name;
@@ -823,10 +826,51 @@ public sealed class HangarFeature : IMenuFeature
         return true;
     }
 
+    /// <summary>Renames a saved plane where it lies: every field it holds stays, and no economy rule is
+    /// asked. False leaves the store as it was, <see cref="Message"/> saying why for an empty name (langui
+    /// 203), another plane's or a write that failed. A plane <see cref="CanEdit"/> refuses is refused here too.</summary>
+    public bool RenameSaved(CustomPlaneDef saved, string name)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        if (Store is not { } store || !CanEdit(saved))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Message = Strings.Text(203, "You must enter a name for your new plane.");
+            return false;
+        }
+
+        if (IsTakenFor(saved, name))
+        {
+            Message = Lines.Text("hangar.name_taken");
+            return false;
+        }
+
+        Message = string.Empty;
+        var renamed = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(saved))!;
+        renamed.Name = name.Trim();
+        if (renamed.Name == saved.Name)
+        {
+            return true;
+        }
+
+        if (!SaveInPlaceOf(store, saved, renamed))
+        {
+            return false;
+        }
+
+        ReadRoster();
+        return true;
+    }
+
     /// <summary>Removes a saved plane from the store and re-reads <see cref="Saved"/>: the
-    /// original's Sell Plane, free over a wallet-free door; over a wallet it is an actual sale
-    /// crediting the wallet, refused (nothing changed, <see cref="Message"/> says why) for a
-    /// reward aircraft or below the two-plane floor. The scratch plane is untouched either way.</summary>
+    /// original's Sell Plane, free over a wallet-free door. Over a wallet it is an actual sale
+    /// crediting the wallet, refused for a reward aircraft or below the two-plane floor. Without one it is
+    /// refused where the disk keeps the file. A refusal changes nothing and <see cref="Message"/> says why.
+    /// The scratch plane is untouched either way.</summary>
     public bool DeleteSaved(string name)
     {
         if (Store is not { } store)
@@ -853,7 +897,12 @@ public sealed class HangarFeature : IMenuFeature
         }
         else
         {
-            gone = store.Delete(name);
+            gone = store.Delete(name) || !File.Exists(store.PathFor(name));
+            if (!gone)
+            {
+                Message = Lines.Text("hangar.not_deleted");
+                return false;
+            }
         }
 
         Message = string.Empty;
@@ -900,23 +949,18 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>Clears the refusal line, which any navigation does.</summary>
     public void ClearMessage() => Message = string.Empty;
 
-    /// <summary>Whether a commit under this name would land on a plane that already exists: the
-    /// whole build directory, plus a wallet's owned planes that were never built into it. Compared
-    /// on the store's file identity, since two names can sanitise to one file.</summary>
-    public bool IsNameTaken(string name) => _taken.Contains(CustomPlaneStore.FileKey(name));
+    /// <summary>Whether a commit under this name would land on a plane that already exists. It may lie in
+    /// the build directory, or be a wallet's that was never built into it. Compared on the store's file
+    /// identity, since two names can sanitise to one file. The disk is asked too, since the list leaves out
+    /// a file it cannot read and one saved after it was read.</summary>
+    public bool IsNameTaken(string name) =>
+        _taken.Contains(CustomPlaneStore.FileKey(name)) || (Store is { } store && File.Exists(store.PathFor(name)));
 
     /// <summary>Whether saving under the scratch plane's name would overwrite somebody else's
-    /// file. The plane being edited is not somebody else: a build opened from a saved plane is
-    /// meant to write back over it.</summary>
-    public bool Overwrites()
-    {
-        if (string.IsNullOrWhiteSpace(Scratch.Name) || !IsNameTaken(Scratch.Name))
-        {
-            return false;
-        }
-
-        return !SameFile(Scratch.Name, EditingName ?? string.Empty);
-    }
+    /// file. The plane being edited is not somebody else while its file still holds it. A build opened
+    /// from a saved plane is meant to write back over it.</summary>
+    public bool Overwrites() => !string.IsNullOrWhiteSpace(Scratch.Name)
+        && (_editing is { } own ? IsTakenFor(own, Scratch.Name) : IsNameTaken(Scratch.Name));
 
     /// <summary>The reward aircraft's own refusal, langui 704 with both of its arguments filled
     /// (the airframe's short name and the plane's). Read raw the string reaches the pilot with its
@@ -1132,7 +1176,8 @@ public sealed class HangarFeature : IMenuFeature
         StartNewPlane();
     }
 
-    // Two names are one plane when they persist to one file (CustomPlaneStore.FileKey).
+    // Whether two names lead to one file (CustomPlaneStore.FileKey) on a disk that folds case. Linux keeps
+    // two there, which IsTakenFor tells apart.
     private static bool SameFile(string a, string b) =>
         string.Equals(CustomPlaneStore.FileKey(a), CustomPlaneStore.FileKey(b), StringComparison.OrdinalIgnoreCase);
 
@@ -1201,6 +1246,62 @@ public sealed class HangarFeature : IMenuFeature
         var mod = ModOfRow(row);
         plane.Airframe = mod != null ? StockIdOfRow(row) : row;
         plane.ModAirframe = mod?.Id;
+    }
+
+    // Whether the saved plane `own` may not go by `name`. A name of its own leads to its file only while that
+    // file holds `own`. It may have changed since the list was read, and on Linux a name that differs in case
+    // alone is another plane's.
+    private bool IsTakenFor(CustomPlaneDef own, string name)
+    {
+        if (!SameFile(name, own.Name))
+        {
+            return IsNameTaken(name);
+        }
+
+        if (Store is not { } store || !File.Exists(store.PathFor(name)))
+        {
+            return false;
+        }
+
+        // Compared once per write of the file. The totals page asks every frame, and a plane with decals of
+        // its own takes tens of milliseconds to compare.
+        var asked = (own, name, File.GetLastWriteTimeUtc(store.PathFor(name)));
+        if (_held == asked)
+        {
+            return false;
+        }
+
+        if (!store.Holds(name, own))
+        {
+            return true;
+        }
+
+        _held = asked;
+        return false;
+    }
+
+    // Saves `plane`, which takes the place of the saved `old` or is new. The file `old` leaves behind goes
+    // last, so a failed write leaves the plane under its old name, and only while it holds `old`. Where
+    // that delete fails, both names stay listed and no build is lost.
+    private bool SaveInPlaceOf(CustomPlaneStore store, CustomPlaneDef? old, CustomPlaneDef plane)
+    {
+        try
+        {
+            store.Save(plane);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("ui", $"hangar: '{plane.Name}' not saved: {e.Message}");
+            Message = Lines.Text("hangar.not_saved");
+            return false;
+        }
+
+        if (old != null && store.PathFor(old.Name) != store.PathFor(plane.Name) && store.Holds(old.Name, old))
+        {
+            store.Delete(old.Name);
+        }
+
+        return true;
     }
 
     // The roster and the taken-name set together, since a wallet's roster is ownership while the

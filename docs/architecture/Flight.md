@@ -1864,8 +1864,8 @@ identical stored twin as already there. Format: [../formats/paint.md](../formats
 JSON persistence for `CustomPlaneDef`, one file per plane under `user://Planes/`. The store works
 over a plain absolute directory through `System.IO` so it unit-tests without an engine, and
 `UserPlanes()` is the single Godot touch resolving the scheme. The name is the identity, as in the
-original, so saving over an existing name replaces its file. A missing or malformed file reads as
-nothing rather than throwing, since a corrupt save must never break a plane picker. The current
+original, so saving over an existing name replaces its file. A copy made by hand goes by its file name, not by the
+name inside it. A missing or malformed file reads as nothing, since a corrupt save must never break a plane picker. The current
 schema stores paint as the original's index pairs, the first schema still loads and upgrades on
 its next save, and the two optional fields (the exported loadout, the export gate) deliberately did
 not raise the version, both being absent from a file that predates them. A mod build's `modAirframe` beside `airframe` follows the same rule, so a stock build's file is unchanged.
