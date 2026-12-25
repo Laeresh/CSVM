@@ -768,6 +768,22 @@ pose, the identity. CM11's `lookat_pickfordpkup` calls `add_pick` with no operan
 library root at its caller, so the group's authored rest is recorded when it is stood up and the
 seating writes it back.
 
+In co-op the group goes to the episode owner, on every machine. That first `add_pick` seats it on
+player 1's aircraft, and callback 11 then puts the episode owner's aircraft in the node table in
+place of player 1's. Taking an aircraft out of the table leaves the chapter's nodes that hang on it
+their rows (`AnimRuntime.UnstageRebased`), so `trailer_player`'s `add_pick` still finds the group and
+moves it to the one `pass_st` the table holds. Pinned by `campaign-coop-pickup-seat`.
+
+An airframe swap leaves a passenger behind. CM07's `hdchute1` calls `rem_pas` before the swap, but
+its twin `hdchute1b`, picked when `hdrop_direction` is active, does not, so callback 965 comes with
+`p_ilsa` aboard. The swap's `FUN_0047fcb0` takes the old airframe's node out from under `player` and
+hangs the new one there; it moves no passenger, so the new aircraft's rear seat is empty. No later
+definition of that mission seats her again. CSVM deletes the group with the old aircraft and drops
+its rows in the same frame. Pinned by `campaign-hangar-handover`.
+A pilot who flies the drop in a Bloodhawk already is no such case in the original. `FUN_0047fd50`
+returns before the swap where the player's def is the named one, so she stays aboard until
+`hooked_to_klondike` calls `rem_pas`. CSVM rebuilds the aircraft every time and leaves her behind there too.
+
 ## The enhanced presentation's own chase cue (remake-only)
 
 The distance law, its transient, the chase rig, its two eased frames, the FOV constants and the
