@@ -420,7 +420,11 @@ public sealed partial class Puffer : Node3D
     /// it.</summary>
     public override void _Ready() => SetProcess(_active);
 
-    public override void _Process(double delta)
+    public override void _Process(double delta) => Advance(delta, RenderPoses.Fraction);
+
+    /// <summary>One frame, its hosts drawn at <paramref name="drawnTo"/> of the latest simulation step.
+    /// ⚠ A suite passes a fraction of its own. A headless frame's is 0, where every new puff waits.</summary>
+    public void Advance(double delta, float drawnTo)
     {
         using var _ = ProcessSiteCost.Enter(ProcessSite.Puffers);
         if (!_active)
@@ -468,6 +472,8 @@ public sealed partial class Puffer : Node3D
         var fireSum = Vector3.Zero;
         float fireSize = 0f;
         int fires = 0;
+        // Only the latest step's puffs can lie ahead of a drawn host, so each is held against this tick.
+        ulong tick = Engine.GetPhysicsFrames();
         // Enhanced alone lights a fire, read per frame so a live switch reaches a burning emitter.
         var fireColumns = GraphicsMode.Enhanced ? _fireColumns : null;
         for (int i = 0; i < _liveCount; i++)
@@ -513,6 +519,9 @@ public sealed partial class Puffer : Node3D
                     fires++;
                 }
             }
+            // A draw rule too: a puff laid ahead of where its host is drawn waits for the host.
+            if (!RenderPoses.Reached(p.Tick, p.Along, tick, drawnTo))
+                continue;
             float distAlpha = 1f;
             if (fading && !NearestViewerAlpha(world, viewers, farFactor, out distAlpha))
                 continue;
@@ -836,10 +845,12 @@ public sealed partial class Puffer : Node3D
         interval = Mathf.Max(interval, 1e-3f);
         float total = accumulator;
         int batches = (int)(total / interval);
+        ulong tick = Engine.GetPhysicsFrames();
         for (int b = 0; b < batches; b++)
         {
             float frac = (b + 1) * interval / total;
-            SpawnSustained(prev.Lerp(origin, frac), worldBasis, (1f - frac) * dt, sizeScale);
+            // An emitter that homes or stands lays its puff at the step's end pose.
+            SpawnSustained(prev.Lerp(origin, frac), worldBasis, (1f - frac) * dt, sizeScale, tick, prev == origin ? 1f : frac);
         }
         accumulator -= batches * interval;
     }
@@ -950,7 +961,7 @@ public sealed partial class Puffer : Node3D
     // for this batch, already AT_NODE-offset and motion-interpolated (EmitBatches owns both).
     // `ageOffset` is the sub-frame `(1 - frac)·dt` correction, added to the start age even for a
     // puffer with no `START_AGE_RANGE` authored.
-    private void SpawnSustained(Vector3 origin, Basis worldBasis, float ageOffset, float sizeScale)
+    private void SpawnSustained(Vector3 origin, Basis worldBasis, float ageOffset, float sizeScale, ulong tick, float along)
     {
         var min = _state.MinRandomVelocity;
         var max = _state.MaxRandomVelocity;
@@ -998,6 +1009,8 @@ public sealed partial class Puffer : Node3D
                 Age = age,
                 Frame = frame,
                 BirthAlpha = BirthAlpha,
+                Tick = tick,
+                Along = along,
             };
         }
     }
@@ -1085,6 +1098,8 @@ public sealed partial class Puffer : Node3D
         public float BaseSize, Age, Life;
         public float Frame; // static-TEXTURES pool: the randomly picked atlas column
         public float BirthAlpha; // Puffer.BirthAlpha as it stood at spawn
+        public ulong Tick; // the physics tick that laid it, and how far along that tick's motion
+        public float Along;
     }
 
     // One particle's finished draw payload, buffered so the frame can be reordered before it

@@ -37,6 +37,14 @@ public static class RenderPoses
     /// produced.</summary>
     public static int Count => Book.Count;
 
+    /// <summary>Whether a frame that draws tick <paramref name="now"/> at <paramref name="fraction"/>
+    /// has reached a point laid <paramref name="along"/> (0 to 1) the motion of tick
+    /// <paramref name="tick"/>. An emitter lays its puffs up to the simulation pose, ahead of the
+    /// drawn host. ⚠ Do not draw a puff its host has not reached. The host lies up to a step behind,
+    /// so the puff would stand in the open air ahead of it.</summary>
+    public static bool Reached(ulong tick, float along, ulong now, float fraction) =>
+        tick != now || along <= fraction;
+
     /// <summary>Takes the pose <paramref name="node"/> was just given as this tick's simulation
     /// pose. Call it immediately after writing the node, in whichever coordinates the writer used;
     /// the local transform is what is stored, so a node whose parent also moves is carried by that

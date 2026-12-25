@@ -38,14 +38,14 @@ session-scoped and nulled on teardown, where null reads as the raw frame delta. 
 `RenderPoses.cs` for the render half of the same tick and `ShaderTime.cs` for the shaders' view.
 
 ## src/Utils/RenderPoses.cs
-The render half of the fixed-tick simulation, shared by every subsystem that moves something
-visible. A realtime session advances poses on the 60 Hz physics tick while the display redraws at
-its own rate, so a pose drawn raw is held for a frame and then jumps. Two consumption shapes over
-one gate and one fraction: a node writer calls `Record(node)` right after writing the node and
-`Draw()` places it between the last two simulation poses, while a subsystem holding its own
-coordinates (`Projectile`'s rounds) reads `Fraction` and interpolates its own pair. `Restore(tick)`
-opens every physics callback, so nothing the simulation seeds from a node's transform can observe
-a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
+The render half of the fixed-tick simulation, shared by every subsystem that moves something visible. A
+realtime session advances poses on the 60 Hz physics tick while the display redraws at its own rate, so a
+pose drawn raw is held for a frame and then jumps. Two consumption shapes over one gate and one fraction: a
+node writer calls `Record(node)` right after writing the node and `Draw()` places it between the last two
+simulation poses, while a subsystem holding its own coordinates (`Projectile`'s rounds) reads `Fraction` and
+interpolates its own pair. `Reached` holds a `Puffer`'s newest puffs back until the drawn host is there.
+`Restore(tick)` opens every physics callback, so nothing the simulation seeds from a node's transform can
+observe a drawn one. Realtime only; elsewhere `Fraction` is 1 and every path is an identity rewrite.
 
 ## src/Utils/LineBreaks.cs
 Where a line of text may break. A space is always a break; between two characters where either is

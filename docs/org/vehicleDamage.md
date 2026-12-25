@@ -453,6 +453,41 @@ puffer's parent slot `+0x74`. Combined with the global by-name fallback above, a
 the airframe that is playing the anim binds to any node of that name anywhere in the loaded scene
 before it reaches the NULL case. Decoded 2026-08-16 (`BL-385`).
 
+### Where on the wing a panel's smoke starts
+
+A panel stage starts its fire and smoke with `WITH_NODE pdpN` and no position. Each trail's
+`PUFFER_STATE` names `INPUT_NODE`, so `FUN_004e7e40` parents the puffer to the panel node, and the
+puffer tick adds the puffer's own translation in that node's frame ([puffer.md](puffer.md)). The
+trails (`short_firetrail`, `loop_short_firetrail`, `large_firetrail`) author no translation: **their
+smoke starts at the panel node's origin**, not at the middle of its mesh. The opening effects do
+author one. `small_fireball_follow` (`pdpanel2`, `pdpanel3` and `pdpanel5`, 2 s) lies 1.0 m forward of
+the panel, `yellow_sparks_follow` (`pdpanel5`, 0.4 s) 0.5 m and 1.0 m forward.
+
+How far each origin lies aft of the leading edge, in metres, measured on the `planes.zbd` mesh along
+the section at the origin's own span (`analysis/airframe-mesh/leading_edge.py`):
+
+| Airframe | `pdp1` | `pdp2` | `pdp3` | `pdp4` | `pdp5` | `pdp6` |
+|---|---|---|---|---|---|---|
+| Hoplite | 2.13 | 1.03 | 1.53 | 4.74 | 1.06 | 0.40 |
+| Hellhound | 1.61 | 0.21 | 1.80 | 0.79 | 3.54 | 2.46 |
+| Balmoral | 2.72 | 7.05 | 2.20 | 0.90 | 2.04 | 1.75 |
+| Bloodhawk | 0.90 | 0.71 | 1.05 | 0.72 | 0.73 | 1.87 |
+| Brigand | 1.02 | 0.79 | 1.03 | 2.07 | 0.70 | 0.74 |
+| Devastator | 0.75 | 2.08 | 1.12 | 0.68 | 1.24 | 0.72 |
+| Firebrand | 1.35 | 5.76 | 1.48 | 5.96 | 0.39 | 2.80 |
+| Fury | 0.32 | 1.15 | 1.15 | 0.50 | 0.74 | 0.69 |
+| Kestrel | 0.87 | 1.48 | 1.05 | 1.07 | 1.29 | 2.10 |
+| Peacemaker | 0.91 | 2.13 | 1.72 | 1.20 | 2.12 | 1.72 |
+| Warhawk | 2.59 | 3.67 | 1.75 | 1.88 | 0.57 | 1.75 |
+
+A panel over the body, a tail, a nacelle or a boom reads the length of that part, as the Balmoral's
+and the Firebrand's largest values do. No trail starts ahead of a leading edge on any airframe. The
+opening fireball does wherever its panel's value is below its authored metre, by 0.3 m on the
+Bloodhawk's `pdp2` and `pdp5`.
+
+CSVM emits at the same points. `EmitterDirector` moves an emission point off a node's origin only
+where the origin lies more than 1 m outside the node's mesh bounds, which holds for no panel.
+
 ### The first-damage spark shim
 
 The Devastator's four per-part `[0.99, <part>_damage_effects]` entries are the only per-part stage

@@ -389,6 +389,7 @@
     "gun-fit-cadence": 0.127,
     "gun-hit-rate": 7.23,
     "gun-voice-reach": 1.666,
+    "halt-view-carry": 1.57,
     "hangar-door-wake": 5.088,
     "hangar-interior-lamps": 5.41,
     "hd-model-cockpit1": 0.266,

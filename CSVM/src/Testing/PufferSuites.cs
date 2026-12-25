@@ -310,6 +310,7 @@ internal static class PufferSuites
             PufferBurstMode(ctx, burstState);
             PufferSustainMode(ctx, burstState);
             PufferSustainSubFrameEmission(ctx);
+            PufferWaitsForItsDrawnHost(ctx, trailState);
             PufferTrailMode(ctx, trailState);
             PufferTrailOffset(ctx, speedCueState);
             SpeedCueBands(ctx, speedCueState, speedCue2, speedCue3);
@@ -1405,6 +1406,45 @@ internal static class PufferSuites
         }
         finally
         {
+            puffer.Free();
+        }
+    }
+
+    // A realtime frame draws the host short of the simulation pose its emitter was fed. A puff laid
+    // past the drawn host waits for it. Unheld, a damaged wing's smoke starts ahead of the wing.
+    internal static void PufferWaitsForItsDrawnHost(TestContext ctx, PufferState state)
+    {
+        const float Step = 10f; // one simulation step of motion, five of smokepuffer's 2 m intervals
+        var gpu = new RecordingEmitterRenderer();
+        var puffer = Puffer.CreateWith(state, gpu);
+        ctx.Host.AddChild(puffer);
+        try
+        {
+            var from = new Vector3(0f, 1000f, 0f);
+            puffer.Emit(from, Basis.Identity, 0f);
+            puffer.Emit(from + new Vector3(Step, 0f, 0f), Basis.Identity, 1f / 60f);
+            // Driven at a chosen fraction: a headless frame's own is 0, which draws no puff at all.
+            puffer.Advance(0f, 0.5f);
+            var drawn = gpu.LastFrame.Select(p => p.Position.X).OrderBy(x => x).ToArray();
+            ctx.Check(drawn.Length == 2 && Mathf.Abs(drawn[0] - 2f) < 0.01f && Mathf.Abs(drawn[1] - 4f) < 0.01f,
+                $"half way through a {Step:0} m step the puffs laid at 2 and 4 m are drawn, those at 6, 8 and 10 m wait: {drawn.Length} drawn from {drawn.FirstOrDefault():0.00} to {drawn.LastOrDefault():0.00} m");
+            ctx.Check(puffer.LiveCount >= 5, $"the waiting puffs are alive live={puffer.LiveCount}");
+
+            GameClock.Current = new GameClock { Mode = GameClock.RunMode.Realtime };
+            puffer._Process(0f);
+            ctx.Check(gpu.Shown < puffer.LiveCount, $"a realtime frame waits at its own fraction {RenderPoses.Fraction:0.000} shown={gpu.Shown} live={puffer.LiveCount}");
+            GameClock.Current.Halted = true;
+            puffer._Process(0f);
+            ctx.Same(puffer.LiveCount, gpu.Shown, $"a halted frame draws every live puff, its hosts being on their simulation poses");
+            GameClock.Current = null; // every other session clock draws the simulation pose itself
+            puffer._Process(0f);
+            ctx.Same(puffer.LiveCount, gpu.Shown, $"a frame on the simulation pose draws every live puff");
+            ctx.Check(!RenderPoses.Reached(7UL, 0.6f, 7UL, 0.5f) && RenderPoses.Reached(7UL, 0.5f, 7UL, 0.5f)
+                && RenderPoses.Reached(6UL, 1f, 7UL, 0f), $"a puff waits only inside the step that laid it");
+        }
+        finally
+        {
+            GameClock.Current = null;
             puffer.Free();
         }
     }

@@ -24,6 +24,8 @@ decode wins and the disagreement is a note. Where CSVM deliberately differs, tha
 | `FUN_004e7e40` | Event applier, def → live puffer: flag-gated setter calls, and therefore the def-offset → object-offset map |
 | `FUN_00550100` | Puffer object constructor (0xEC bytes), the unauthored defaults |
 | `FUN_00550500` / `FUN_00550550` | The two fade-band setters; each stores the band, then its reciprocal |
+| `FUN_004d0010` | The frame's action walk: seven node lists in ascending priority, once per main tick |
+| `FUN_0054f0d0` | Registers the global tick below on a node of its own, at priority 5 |
 | `FUN_0054ee10` | The global tick: gusting wind, then every emitter, then every particle |
 | `FUN_0054f8b0` | Emitter tick, the emission accumulator, and the particle spawn with its draw order |
 | `FUN_00550970` | Particle teardown (frees the per-particle texture-sequence vector) |
@@ -142,6 +144,15 @@ envelope alike while still moving under velocity, friction and wind.
 Only four puffers in the install author `START_AGE_RANGE` at all, so ~2,900 of them draw nothing
 for it, which is why CSVM gates the extra draw on the key being present rather than always
 drawing and multiplying by zero: a draw nobody needs re-scatters every particle downstream of it.
+
+### The tick runs on the pose the frame draws
+
+`FUN_004a0220`, the main tick, calls `FUN_004d0010` at `0x004a0307` and the drawer `FUN_0049fb00`
+after it. `FUN_004d0010` walks the action lists of the table at `0x0062cf9c` in ascending priority.
+The world tick `FUN_004897c0`, which holds the aircraft integrator, is registered at priority 4
+(`0x004739dd`), and the puffer tick at 5 (`0x0054f0ea`). An emitter with a parent node takes that
+node's world matrix as it stands then (`FUN_004cf410`, called from `FUN_0054f8b0`). The newest puff
+therefore lies at the emission point the same frame draws, and no puff lies ahead of its host.
 
 ### The one global wind the tick derives first
 
@@ -307,6 +318,7 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **The speed cue at 0.7 of its authored size** (`Puffer.SpeedCueSizeScale`) | The user's call at the controls: at full size the wisps ahead of the aircraft fill too much of the view. Every `cuepufferN` state takes it, flown or in a film; the interval, opacity and growth stay as authored |
 | **The still-host synthetic `0.1 s` cadence** on `DISTANCE_INTERVAL` states | The engine has no such fallback: a distance emitter whose host never moves emits nothing. Ours sputters, so a damaged building smokes. ⚠ It rides `PufferState.TimeInterval` but is not that field's default: `StillHostSputterInterval` is ours and `TimeIntervalDefault` is the ctor's 1.0, and merging them would either slow every static sputter tenfold or speed every unauthored state tenfold |
 | **`TrailBurnAt`**, spending *virtual* metres at a held pose | For hosts that cannot move (the damage lab's parked plane). The engine has no equivalent, which is also why the 200 m teleport guard is not applied to it: there is no motion length to test |
+| **A puff can wait part of a simulation step before it is drawn** (`RenderPoses.Reached`) | A realtime session draws a host between its last two simulation poses, while its emitter runs on the simulation step and lays puffs up to that step's end pose. A puff of the latest step is drawn once the drawn pose has reached it, so the newest drawn puff sits at the drawn host, as in the original. Drawn at once, a trail starts up to one step ahead of its host, 2.3 m on a Bloodhawk at 136 m/s. A standing emitter's puff has no path to measure, so it waits out its step. It is a draw rule alone: a waiting puff ages and moves. A halted frame and the fixed-step clock draw every host on its simulation pose, and hold nothing back. The animation lab draws its hosts between steps too and holds nothing back either, so a trail there can start ahead of its host. Nor do the frames between a resume and the next step, since the physics tick counts on through a halt |
 | **The 1-pixel cull** (`FUN_0057c5c0`), skipped | A software-rasteriser fill defence; at modern resolutions it would discard sprites the original drew |
 | **`K = 0.02`** rather than the software `0.01` | This project has no software path |
 | **The rim fade** (alpha eased to zero over the outer 12 % of the quad) | `FUN_0057c5c0` has no rim treatment. Ours hides the border pixels some frames leak (`fire_f01`'s edge reaches 247), which would otherwise draw faint rectangles on large grown quads. On `smoke101`..`103` it changes nothing measurable: their outer band averages alpha 0.03, and the exhaust plume measures the same darkening with it removed |

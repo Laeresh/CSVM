@@ -13,7 +13,7 @@ bit) into an `IEmitterRenderer` (`EmitterRenderer.cs`); this class owns only the
 The authored state picks burst, distance-trail or sustained mode; callers drive it through
 `Emit`/`Stop`, `Burst` and the hard-kill `Clear`, and `CreateWith` reaches all three with no atlas,
 archive or GPU. The bake also says which frames are grey sprites, for a biome's night. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
-an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
+an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. A puff laid past where a realtime frame draws its host waits for the host (`Utils/RenderPoses.cs`). `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
 
 ## src/Effects/WorldWind.cs
 Two types delivering the mission's authored wind to every puffer. `WorldWind` is the gust model, a

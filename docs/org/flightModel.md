@@ -1028,7 +1028,7 @@ the same nine and computes the same curves.) Fallback values shown as authored (
   **50 mph**) it returns `max(yawAuthority, 0.2)`, and **1.0** at or below it
   (`0x48bf16`–`0x48bf58`; the 0.2 is the immediate at `0x6034fc`). Because `yaw_max` is the speed at
   which the yaw curve peaks, it engages across the whole of normal flight: it tracks the declining
-  yaw curve from 1.0 at 50 mph down to the **0.2** floor, which the curve reaches at ≈345 mph. At
+  yaw curve from 1.0 at 50 mph down to the **0.2** floor, which the curve reaches at ≈387 mph. At
   the Bloodhawk's 302 mph cruise it is ≈0.40.
   ⚠ **It is not a force term, and the "softens control forces that oppose the current velocity
   vector" this entry used to carry was a misattribution.** `FUN_0048c470` takes it as an

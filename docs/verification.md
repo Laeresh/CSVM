@@ -819,6 +819,9 @@ covers it.
 - **INSTR-107**, **Read a MultiMesh's instance transforms back only in a windowed process: headless
   answers the identity, so every instance reads at its node's origin.** A headless check of C1's
   ground cover put 3,573 of 102,922 cards inside a hangar, all on one cell's centre, and none windowed.
+- **INSTR-108**, **Drive a drawn pose or a drawn puff at a fraction of your own: a headless frame's
+  interpolation fraction is 0.** No puff of the latest step is drawn at 0, so a check that none stands
+  ahead of its host passed on an empty frame.
 
 ## SRC, sources and documents
 

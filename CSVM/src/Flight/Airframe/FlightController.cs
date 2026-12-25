@@ -2311,10 +2311,10 @@ public partial class FlightController : Node3D
         float simDt = clock?.FrameDt ?? (float)delta;
         if (!orbiting)
         {
-            // Draw the plane between its last two sim poses, a wreck still falling included. Skipped
-            // once the crash rig owns the hull: the sim pair is stale from there.
-            // ⚠ The fraction is the session-wide one, never the engine's raw reading.
-            if ((clock == null || !clock.ParentDriven) && (!Crashed || WreckFalling))
+            // Draw the plane between its last two sim poses, a falling wreck included, until the crash rig
+            // owns the hull. ⚠ Take the session-wide fraction, never the engine's raw reading. ⚠ Write a
+            // halted realtime frame too, at its fraction of 1, or the plane's smoke stands ahead of it.
+            if ((clock == null || clock.Mode == GameClock.RunMode.Realtime) && (!Crashed || WreckFalling))
             {
                 _renderPose = _simPrev.InterpolateWith(_simCurr, RenderPoses.Fraction);
                 GlobalTransform = _renderPose;
@@ -2336,9 +2336,10 @@ public partial class FlightController : Node3D
         }
         else if (halted)
         {
-            // ⚠ Never write the camera on a halted frame. A board's menu cursor reads the same
-            // WASD/arrows/left stick the orbit does, so choosing a menu row would swing the view.
-            // Writing nothing leaves the menu over the still frame the board appeared on.
+            // The plane's own move onto its simulation pose takes the view along, once. The board then
+            // stands over the frame it appeared on. ⚠ Read no control here: a menu cursor reads the
+            // same WASD/arrows/left stick the views do, so choosing a menu row would swing the view.
+            _cam.Carry(_renderPose);
         }
         else if (Crashed)
         {
