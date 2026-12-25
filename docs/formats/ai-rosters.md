@@ -354,15 +354,15 @@ timed control program plus a difficulty gate, the library is *data*, not code.
 | 9 | `lag_pursuit_roll` | 3 | |
 | **99** | `high_yo_yo` | **0** | |
 
-- **`steps` is a list of `[duration_s, pitch, yaw, roll]`**, a target attitude in degrees held for a
-  duration. `climb` is one step of `[4.0, 60, 0, 0]`; `dive` mirrors it at `-60`; `rudder_turn` is
-  `[0.0, 0, 50, 0]`; `roll` is `[3.0, 0, 0, 90]`. A `0.0` duration reads as "advance as soon as the
-  attitude is reached" rather than "hold for zero seconds", every multi-step maneuver mixes zero
-  and non-zero durations.
+- **`steps` is a list of `[duration_s, pitch, yaw, roll]`**, a target attitude in degrees and the
+  shortest time the step lasts. A step ends once that time has passed **and** the attitude is reached,
+  with no timeout ([`org/aiControlLaw.md`](../org/aiControlLaw.md#the-maneuver-executor)). `climb` is one step of `[4.0, 60, 0, 0]`; `dive` mirrors it at `-60`; `rudder_turn` is
+  `[0.0, 0, 50, 0]`; `roll` is `[3.0, 0, 0, 90]`. A `0.0` duration means "advance as soon as the
+  attitude is reached"; every multi-step maneuver mixes zero and non-zero durations.
 - ⚠ **Two steps carry 7 elements, not 4**: `barrel_roll`'s single step and `spiral_dive`'s second
   are `[duration, pitch, yaw, roll, 0.5, 0.0, 1.0]`, three extra numbers, identical on both, on
-  exactly the two corkscrew maneuvers. Undecoded (a rotating-input candidate); a reader must
-  accept them and should preserve them raw rather than interpret or drop them.
+  exactly the two corkscrew maneuvers. They are stick values for pitch, yaw and roll. A step with any
+  of them non-zero holds the stick there for its duration and steers toward no attitude.
 - **`relative`**, the step attitudes are relative to the current orientation rather than absolute.
 - **`autogyro_allowed`**, the maneuver is legal for autogyros (5 of 17 are).
 - **`bias`**, a fixed adjustment to the maneuver's selection rating; only `climb`/`dive` carry it,

@@ -5,35 +5,36 @@ using Godot;
 
 namespace CSVM.Flight.Ai;
 
-/// <summary>Plays one library maneuver's timed step program as <see cref="FlightInput"/> values,
-/// <c>Next(model, dt)</c> each sim step until <see cref="Done"/>, consumed the way
-/// <see cref="AiPilot"/> is (docs/architecture.md). Steps are TARGET ATTITUDES in degrees, not
-/// stick deflections or rates, composed onto the entry frame. A positive-duration step is held
-/// for its time; a zero-duration step advances once the attitude is captured, or after
-/// <see cref="ZeroDurationTimeoutS"/>. The tracking law is placeholder/invented, same status as
-/// <see cref="AiPilot"/>'s.</summary>
+/// <summary>Plays one library maneuver's step program as <see cref="FlightInput"/> values,
+/// <c>Next</c> each sim step until <see cref="Done"/>. Steps are TARGET ATTITUDES in degrees
+/// composed onto the entry frame, or fixed stick values for the two corkscrew steps. A step ends
+/// once its time is up AND its attitude is reached. The steering, the lever and the output stage
+/// are the original's (docs/org/aiControlLaw.md, "The maneuver executor").
+/// ⚠ Do not tighten <see cref="GiveUpS"/>. The original has no limit, so a slow airframe flies a
+/// long maneuver.</summary>
 public sealed class ManeuverExecutor
 {
-    /// <summary>"Attitude reached" for a zero-duration step, degrees of total rotation error.</summary>
-    public const float StepToleranceDeg = 15f;
+    /// <summary>"Attitude reached": the HALF angle of the rotation left to the step's target,
+    /// radians, so about 17 degrees of rotation.</summary>
+    public const float CaptureHalfAngleRad = 0.15f;
 
-    /// <summary>Invented safety net: a zero-duration step advances after this long even when
-    /// its attitude was never captured. Not an original value.</summary>
-    public const float ZeroDurationTimeoutS = 6f;
+    /// <summary>Seconds past its duration a step waits for its attitude before the program is dropped.
+    /// ⚠ Not the original's. A slow-rolling airframe can circle a target attitude for good, which
+    /// would leave its pilot out of the fight. The longest wait that ends by itself is 19 s.</summary>
+    // shortcut: ends the autogyro's and Warhawk's jinking early, remove when a recording of the
+    // original shows what those two do there.
+    public const float GiveUpS = 25f;
 
     /// <summary>How far <see cref="PredictedPath"/> carries the aircraft per step, metres, decoded
     /// (<c>FUN_004201a0</c>, the float at <c>0x006036a0</c> and the same value pushed at
     /// <c>0x0042045a</c>): 240 mph in m/s. A selection-time estimate only, never flown.</summary>
     public const float PredictedStepM = 107.2896f;
 
-    /// <summary>Throttle flown for the whole program. Mutable like <see cref="AiPilot"/>'s
-    /// orders; the shipped data carries no per-step throttle.</summary>
-    public float Throttle = 1f;
+    // Below this on both the pitch and the roll part of the error, only the rudder is left to do.
+    private const float RudderOnly = 0.05f;
 
-    // Placeholder tracking gains (AiPilot's style): stick per radian of body-frame attitude
-    // error, with anticipated body rate subtracted so the capture does not overshoot.
-    private const float Gain = 1.5f;
-    private const float RateLead = 0.35f;
+    // The least deflection asked for on the axis with the largest error, before scaling.
+    private const float LeastDeflection = 0.05f;
 
     private Basis _reference = Basis.Identity;
     private bool _begun;
@@ -55,6 +56,11 @@ public sealed class ManeuverExecutor
     /// frame; the owner (D11's state machine) is expected to switch input sources.</summary>
     public bool Done => StepIndex >= Maneuver.Steps.Count;
 
+    /// <summary>Seconds left on the running step's own duration, zero before the first
+    /// <see cref="Next"/>. A program cut short leaves its pilot this wait before the next one.</summary>
+    public float StepRemainingS =>
+        _begun && !Done ? Mathf.Max(0f, Maneuver.Steps[StepIndex].DurationS - _stepElapsed) : 0f;
+
     /// <summary>The program's predicted flight path from <paramref name="pos"/> at
     /// <paramref name="attitude"/>: one <see cref="PredictedStepM"/> segment per step along that
     /// step's own target forward, chained, the last point being the program's predicted end. This
@@ -73,10 +79,10 @@ public sealed class ManeuverExecutor
         return path;
     }
 
-    /// <summary>One sim step's stick and throttle. The first call captures the entry frame:
-    /// the level entry-heading frame, or the full entry attitude when the maneuver is
-    /// <c>relative</c>.</summary>
-    public FlightInput Next(FlightModel model, float dt)
+    /// <summary>One sim step's stick and throttle, off the lever the pilot holds. The first call
+    /// captures the entry frame: the level entry-heading frame, or the full entry attitude when the
+    /// maneuver is <c>relative</c>. At most one step ends per call.</summary>
+    public FlightInput Next(FlightModel model, float dt, float throttle = 1f, float skillFactor = 1f)
     {
         if (!_begun)
         {
@@ -84,35 +90,83 @@ public sealed class ManeuverExecutor
             _reference = ReferenceFrame(Maneuver, model.Attitude);
         }
 
-        var error = Vector3.Zero;
-        while (!Done)
+        float lever = AiControlLaw.Throttle(model, AiControlLaw.StaticAimSpeed, throttle, dt, AiLawParams.Cruise);
+        var step = Done ? default : Maneuver.Steps[StepIndex];
+        float pitch, yaw, roll, halfAngle = 0f;
+        if (step.Extra is { Count: >= 3 } stick && (stick[0] != 0f || stick[1] != 0f || stick[2] != 0f))
         {
-            error = BodyFrameError(model.Attitude, TargetBasis(_reference, Maneuver.Steps[StepIndex]));
-            var step = Maneuver.Steps[StepIndex];
-            // Half a frame of slack so an accumulated float clock advances on the nearest
-            // frame rather than one late (60 × 1/60f sums just under 1.0).
-            bool advance = step.DurationS > 0f
-                ? _stepElapsed + 0.5f * dt >= step.DurationS
-                : Mathf.RadToDeg(error.Length()) <= StepToleranceDeg
-                    || _stepElapsed + 0.5f * dt >= ZeroDurationTimeoutS;
-            if (!advance)
-                break;
+            // A step with stick values of its own flies them for its duration, whatever the attitude.
+            (pitch, yaw, roll) = (stick[0], stick[1], stick[2]);
+        }
+        else
+        {
+            var target = Done ? _reference : TargetBasis(_reference, step);
+            var q = (model.Attitude.Orthonormalized().Inverse() * target).GetRotationQuaternion();
+            if (q.W < 0f)
+                q = -q; // the short way round
+            (pitch, yaw, roll) = Steer(q);
+            halfAngle = Mathf.Atan2(new Vector3(q.X, q.Y, q.Z).Length(), q.W);
+        }
+
+        // Half a frame of slack, so an accumulated float clock ends a step on the nearest frame.
+        // Without it a step ends one frame late, because 60 x 1/60f sums just under 1.0.
+        if (!Done && halfAngle < CaptureHalfAngleRad && _stepElapsed + (0.5f * dt) >= step.DurationS)
+        {
             StepIndex++;
             _stepElapsed = 0f;
         }
-        _stepElapsed += dt;
-
-        if (Done)
-            error = BodyFrameError(model.Attitude, _reference);
-
-        return new FlightInput
+        else if (!Done && _stepElapsed > step.DurationS + GiveUpS)
         {
-            Pitch = Mathf.Clamp((error.X - model.BodyRates.X * RateLead) * Gain, -1f, 1f),
-            Yaw = Mathf.Clamp((error.Y - model.BodyRates.Y * RateLead) * Gain, -1f, 1f),
-            Roll = Mathf.Clamp((error.Z - model.BodyRates.Z * RateLead) * Gain, -1f, 1f),
-            Throttle = Mathf.Clamp(Throttle, 0f, 1f),
-        };
+            StepIndex = Maneuver.Steps.Count;
+        }
+        _stepElapsed += dt;
+        return AiControlLaw.Output(model.Stats, pitch, yaw, roll, lever, skillFactor);
     }
+
+    // The stick for the rotation still to fly, in the body frame. It banks the target nose
+    // direction overhead and pulls once it is there, as the steering law does. Roll alone follows
+    // when only the bank is off, and rudder alone when only the heading is.
+    private static (float Pitch, float Yaw, float Roll) Steer(Quaternion q)
+    {
+        var p = AiLawParams.Cruise;
+        float pitch = 0f, yaw = 0f, roll = 0f;
+        if (Mathf.Abs(q.X) < RudderOnly && Mathf.Abs(q.Z) < RudderOnly)
+        {
+            yaw = q.Y;
+        }
+        else
+        {
+            var nose = q * Vector3.Forward;
+            float bx = nose.X, by = nose.Y;
+            float h = Mathf.Sqrt((bx * bx) + (by * by));
+            if (nose.Z > 0f)
+            {
+                // Behind: a full error, pulled straight over the top when it is dead astern.
+                (bx, by) = h == 0f ? (bx, 1f) : (bx / h, by / h);
+                h = 1f;
+            }
+            if (by < 0f)
+                bx = h < p.FlipSpeed ? -bx : bx < 0f ? -1f : 1f;
+            roll = -bx;
+            if (Mathf.Abs(bx) < p.CrossDeadband)
+            {
+                pitch = by;
+                if (Mathf.Abs(by) < p.LevelDeadband)
+                    roll = q.Z;
+            }
+        }
+
+        float ap = Mathf.Abs(pitch), ay = Mathf.Abs(yaw), ar = Mathf.Abs(roll);
+        if (ay > ap && ay > ar)
+            yaw = AtLeast(yaw);
+        else if (ap > ar && ap > ay)
+            pitch = AtLeast(pitch);
+        else if (ar > ap && ar > ay)
+            roll = AtLeast(roll);
+        return (pitch, yaw, roll);
+    }
+
+    private static float AtLeast(float v) => Mathf.Sign(v) * Mathf.Max(Mathf.Abs(v), LeastDeflection);
 
     // The frame the steps compose onto: the full entry attitude for a `relative` program, the
     // level entry-heading frame otherwise, which is the original's own pair of branches.
@@ -122,19 +176,6 @@ public sealed class ManeuverExecutor
         return maneuver.Relative
             ? att
             : new Basis(Vector3.Up, Mathf.DegToRad(AiPilot.HeadingDegOf(-att.Z)));
-    }
-
-    // The rotation from the current attitude to the target as a body-frame
-    // axis·angle vector (radians), whose components line up with the stick axes.
-    private static Vector3 BodyFrameError(Basis attitude, Basis target)
-    {
-        var q = (attitude.Orthonormalized().Inverse() * target).GetRotationQuaternion();
-        if (q.W < 0f)
-            q = -q; // the short way round
-        float angle = 2f * Mathf.Acos(Mathf.Clamp(q.W, -1f, 1f));
-        var axis = new Vector3(q.X, q.Y, q.Z);
-        float len = axis.Length();
-        return len < 1e-6f ? Vector3.Zero : axis * (angle / len);
     }
 
     // The step's target attitude in the world frame: entry frame · yaw · pitch · roll

@@ -79,6 +79,9 @@ public sealed class AiWeaponsDrive
     private static object? LineTestedTarget(AiGunner gunner) =>
         gunner.FiresInAnyMode || gunner.Target is ProjectilePool.Flyout ? null : gunner.Target;
 
+    // An evading pilot between two maneuvers flies its engagement, guns and all.
+    private static bool Shoots(AiPilot pilot) => pilot.Machine is not { Mode: not (AiMode.Pursue or AiMode.Evade) };
+
     // Whether the rounds at a line-tested target are decided as they are fired, or left to meet its hull.
     private static bool IsJudged(object target) => target switch
     {
@@ -103,9 +106,9 @@ public sealed class AiWeaponsDrive
             return;
         if (!_acquisition.Step(gunner, out var targetPos, out var targetVel, out var targetFwd))
             return;
-        // ⚠ Only Pursue shoots. Lay off holds fire deliberately (the rubber-band assist) even
+        // ⚠ Only an engagement shoots. Lay off holds fire deliberately (the rubber-band assist) even
         // though the target stays acquired in every mode. A race bot's gunner is the one exception.
-        if (pilot.Machine is { } modes && modes.Mode != AiMode.Pursue && !gunner.FiresInAnyMode)
+        if (!Shoots(pilot) && !gunner.FiresInAnyMode)
             return;
         if (shooter.SelectedGun is not { } group || WastedOnGasbag(gunner.Target, group.Weapon))
             return;
@@ -171,9 +174,9 @@ public sealed class AiWeaponsDrive
         if (!TargetPool.TryTargetGeometry(StandingTarget(gunner), out var targetPos, out var targetVel,
                 out var targetFwd, out bool targetLive) || !targetLive)
             return;
-        // ⚠ Only Pursue shoots, the same deliberate hold the guns take. The original restricts
+        // ⚠ Only an engagement shoots, the same deliberate hold the guns take. The original restricts
         // neither, so revisiting this is one change for both classes, not two.
-        if (pilot.Machine is { } modes && modes.Mode != AiMode.Pursue)
+        if (!Shoots(pilot))
             return;
         _pylonViews.Clear();
         for (int i = 0; i < fit.Hardpoints.Count; i++)

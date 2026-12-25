@@ -365,7 +365,9 @@ public partial class FlightController : Node3D
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
     private bool _nitroLoopOn;                   // NitroLoop's backing field, set only by a step that ran the nitro
     private bool[] _gunLoggedFirst = Array.Empty<bool>(); // verification breadcrumb: each group logs its first live round once
-    private int _rocketsLaunched;                // verification breadcrumb: the first few launches log their pylon
+    private int _rocketsLaunched;                // all launches; the first few log their pylon
+    private int _gunRoundsFired;                 // own guns, not a carried gunner's; for the fight line
+    private int _gunHitsTaken;                   // gun rounds landed on it, absorbed ones too; for the fight line
     private int? _team;                          // Team's backing field, null until overridden (B7)
     private int? _localPlayer;                   // LocalPlayer's backing field, null until set
     private bool _held;                          // Held's backing field, the airframe is pinned (weapon lab)
@@ -1634,6 +1636,8 @@ public partial class FlightController : Node3D
     {
         if (!InPlay)
             return;
+        if (weapon.IsCannon)
+            _gunHitsTaken++;
         // An armed rig is built before the first round lands, not on the kill: the damage stages
         // this hit may cross play out of it, and its wreck is what the hull becomes.
         CrashRig.Ensure();
@@ -1704,8 +1708,17 @@ public partial class FlightController : Node3D
         DamageApplied?.Invoke(this, shooter != ProjectilePool.NoShooter ? shooter : null);
         if (!IsHumanPiloted && Pilot?.Machine is { } machine)
         {
-            machine.NotifyDamage((weapon.ArmorDamage ?? 0f) * damageScale,
+            bool evades = machine.NotifyDamage((weapon.ArmorDamage ?? 0f) * damageScale,
                 (weapon.HealthDamage ?? 0f) * damageScale, poolArmorBefore, poolHealthBefore);
+            // The original turns an evading pilot onto the player whose round did it, and onto
+            // nobody else. A bot seat keeps its own objective rule.
+            // shortcut: a carried gunner's round names its pilot too, until a round says which gun fired it.
+            if (evades && !machine.IsBotSeat && Pilot.Gunner is { AutoTarget: true } gunner
+                && Weapons.Projectiles?.RigOfShooter(shooter) is { IsHumanPiloted: true } human
+                && AimAssist.Hostile(Team, human.Team))
+            {
+                gunner.TurnOn(human, GameClock.Current?.Time ?? 0.0);
+            }
         }
         // Only a pilot reads the impact line, so an AI hit builds no string for it.
         if (IsHumanPiloted)
@@ -2245,6 +2258,7 @@ public partial class FlightController : Node3D
                     ? Log.Format($" agl={_pilotHud.AglMeters:0}")
                     : "";
                 Log.Debug("flight", $"telemetry pos=({p.X:0},{p.Y:0},{p.Z:0}) spd={_model.Speed:0.0} m/s thr={_model.Throttle:0.00} rates=({rates.X:0.00},{rates.Y:0.00},{rates.Z:0.00}) path={path:0}° nose={nose:0}° wv={wv:0.00}{agl}");
+                LogFight();
             }
         }
     }
@@ -3007,6 +3021,7 @@ public partial class FlightController : Node3D
             var muzzle = g.Muzzles[mi];
             var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow, out var judged);
             Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team, judged: judged);
+            _gunRoundsFired++;
             // The assisted direction, not the barrel's. Every other machine spawns the round this
             // machine decided on rather than re-running a scan against its own world.
             WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir, judged?.LandsAtM);
@@ -3052,9 +3067,8 @@ public partial class FlightController : Node3D
             // pylon firing, where the original hangs it, not on a round appearing.
             if (IsHumanPiloted)
                 _rumble.Play(PadRumble.Launch(hp.Weapon.Torpedo, hp.Weapon.Rear));
-            if (_rocketsLaunched < 12)
+            if (_rocketsLaunched++ < 12)
             {
-                _rocketsLaunched++;
                 Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(Weapons.InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
             }
         }
@@ -3268,6 +3282,8 @@ public partial class FlightController : Node3D
     // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
     private void ReportDown(int? killer, bool destroyed, WeaponDef? weapon = null)
     {
+        // The original clears the evade flag on whatever a dying aircraft had as its target.
+        (HeldTarget as FlightController)?.Pilot?.Machine?.PursuerDied();
         KillingWeapon = weapon;
         BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
         Downed?.Invoke(PlayerIndex, killer);
@@ -3801,6 +3817,7 @@ public partial class FlightController : Node3D
         {
             // Copied each step, not at spawn, since a suite flips IsBotSeat on a flying controller.
             machine.IsBotSeat = IsBotSeat;
+            machine.FliesAutogyro = _model.Stats.IsAutogyro;
             if (IsInsideTree())
             {
                 machine.ProbeBlocked ??= AvoidCrashBlocksLine;
@@ -4015,6 +4032,19 @@ public partial class FlightController : Node3D
         if (Presentation.Audio?.OnBulletHit() is { } variant && LogsCannonHit())
             Log.Info("weapons", $"bullet hit P{PlayerIndex + 1} snd={variant}");
         return false;
+    }
+
+    // One line per aircraft and second on who fights whom, for a comparison with a recording of the
+    // original. Totals only grow, so a reader takes differences.
+    private void LogFight()
+    {
+        if (!InPlay)
+            return;
+        var at = _model.Position;
+        var nose = -_model.Attitude.Z;
+        var machine = Pilot?.Machine;
+        string state = machine == null ? "-" : AiModeMachine.NameOf(machine.Mode).Replace(' ', '_');
+        Log.Debug("flight", $"fight clock={GameClock.Current?.Time ?? 0.0:0.00} id={PlayerIndex + 1} team={Team} human={(IsHumanPiloted ? 1 : 0)} state={state} evading={(machine?.Evading == true ? 1 : 0)} maneuver={machine?.Executor?.Maneuver.Name ?? "-"} target={(HeldTarget as FlightController)?.PlayerIndex + 1 ?? 0} x={at.X:0.0} y={at.Y:0.0} z={at.Z:0.0} nx={nose.X:0.000} ny={nose.Y:0.000} nz={nose.Z:0.000} speed={_model.Speed:0.0} armor={Damage?.WholeArmor ?? 0f:0.0} health={Damage?.WholeHealth ?? 0f:0.0} hits={_gunHitsTaken} rounds={_gunRoundsFired} rockets={_rocketsLaunched}");
     }
 
     // The first few cannon hits always log. Past that a hit logs only under weapons debug, because a

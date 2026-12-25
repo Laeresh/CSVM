@@ -25,9 +25,9 @@ public enum AiMode
     /// Disabled session-wide by <c>--no-assist</c> (<see cref="AiModeMachine.AssistEnabled"/>).</summary>
     LayOff,
 
-    /// <summary>The evade flag is set and no library maneuver was eligible: the pilot flies its
-    /// standing engagement, marked as evading, until the flag clears. The readout's name for the
-    /// flag on an otherwise steering pilot, not a break-off (docs/org/aiControlLaw.md).</summary>
+    /// <summary>The evade flag is set and no maneuver is playing: the pause between two, or nothing
+    /// eligible. The pilot flies and shoots its standing engagement, marked as evading. The
+    /// readout's name for the flag on a steering pilot, not a break-off (docs/org/aiControlLaw.md).</summary>
     Evade,
 
     /// <summary>Playing one maneuver-library program through <see cref="ManeuverExecutor"/>.</summary>
@@ -66,11 +66,15 @@ public enum AiMode
 /// machine only rolls and stamps (docs/org/aiPilot.md "The danger-zone run").</summary>
 public sealed class AiModeMachine
 {
-    /// <summary>The evade flag's clear threshold, decoded: the flag is dropped once the cosine
-    /// between the pursuer's nose and the line to this aircraft falls under 0.85, about 31.8
-    /// degrees off (<c>FUN_0041d9f0</c>, <c>0x0041deaf</c>). Nothing else times the flag out; the
+    /// <summary>The evade flag's clear threshold, decoded (<c>FUN_0041d9f0</c>, <c>0x0041deaf</c>).
+    /// It is the cosine between a human quarry's nose and the line to this aircraft, about 31.8
+    /// degrees; under it the flag is dropped. Nothing times the flag out; the
     /// 8 s stamp the damage handler writes at <c>+0xbc</c> is read nowhere in the image.</summary>
     public const float EvadeClearAlignment = 0.85f;
+
+    /// <summary>Seconds an evading pilot flies its engagement after one maneuver before the next,
+    /// decoded (<c>FUN_004209b0</c>, <c>0x00421098</c>).</summary>
+    public const float ManeuverRestS = 3.5f;
 
     /// <summary>Obstacle-probe cadence floor, seconds, decoded: the original re-arms its per-plane
     /// timer to the game clock plus 0.5…1.0 s (<c>FUN_0041f810</c>), the fraction drawn as
@@ -316,6 +320,10 @@ public sealed class AiModeMachine
     /// boost its single step is six seconds of wings-level flight.</summary>
     public Func<bool>? NitroUsable;
 
+    /// <summary>The pilot flies an autogyro, so only a maneuver marked for one may be drawn
+    /// (<c>FUN_004201a0</c>, <c>0x00420205</c>). The host copies the airframe's flag.</summary>
+    public bool FliesAutogyro;
+
     /// <summary>A career pilot, a remake-only rule. It may fire the nitro to close on its
     /// quarry (<see cref="NitroClosing"/>). ⚠ Do not set it for campaign or Instant Action AI. The
     /// original fires nitro only in <c>nitro_evade</c>, and three shipped roster blocks carry an
@@ -327,6 +335,7 @@ public sealed class AiModeMachine
     private const double MinSteadyHandChance = 1e-6;
 
     private readonly Random _rng;
+    private readonly List<(Maneuver Maneuver, float Weight)> _eligible = new();
 
     private AiMode _returnMode = AiMode.Patrol;
     private AiMode? _lastTargetMode;
@@ -343,6 +352,7 @@ public sealed class AiModeMachine
     private double _dwellUntil;
     private double _dangerZoneRetryUntil;
     private double _nitroCloseReadyAt;
+    private double _nextManeuverAt;
     private bool _quarryIsVehicle = true;
     private bool _quarryIsPrimary;
 
@@ -383,10 +393,10 @@ public sealed class AiModeMachine
     /// expiry at <c>+0xc0</c> minus the clock.</summary>
     public float StunRemainingS => Mode == AiMode.Stunned ? Mathf.Max(0f, _stunRemaining) : 0f;
 
-    /// <summary>The evade flag (the original's <c>+0xBA</c>): set by a failed steady-hand test and
-    /// held until <see cref="EvadeClearAlignment"/> clears it. While it stands, lay off cannot be
-    /// entered, a finished maneuver chains into another one, and no second steady-hand roll is
-    /// taken. It is not a mode: the pilot keeps flying its engagement.
+    /// <summary>The evade flag (the original's <c>+0xBA</c>), set by a failed steady-hand test. While it
+    /// stands the pilot flies another maneuver <see cref="ManeuverRestS"/> after each one, cannot lay
+    /// off and takes no second steady-hand roll. A human quarry's nose clears it
+    /// (<see cref="EvadeClearAlignment"/>), any other quarry only by dying (<see cref="PursuerDied"/>).
     /// ⚠ Do not set it on entry into a mode. The image's one setter is inside the damage routine,
     /// so an ordered evade must leave the next hit its roll.</summary>
     public bool Evading { get; private set; }
@@ -494,6 +504,7 @@ public sealed class AiModeMachine
         _returnMode = AiMode.Patrol;
         _lastTargetMode = null;
         _dwellUntil = _clock;
+        _nextManeuverAt = _clock;
         _layOffHold = 0f;
         _probeCooldown = 0f;
         ClimbOutAltitude = 0f;
@@ -552,7 +563,7 @@ public sealed class AiModeMachine
             return Mode;
 
         UpdateAvoidCrash(pos, velocity, dt);
-        UpdateEvadeFlag(pos, targetPos, targetNose);
+        UpdateEvade(pos, targetPos, targetNose, targetIsHuman);
         // The deadline moves with the clock, so the dwell starts counting at the launch band's edge.
         if ((IsBotSeat || LeashedToLeader) && !_quarryIsVehicle && _pursuitAnchor is not null && targetPos is { } quarry
             && pos.DistanceSquaredTo(quarry) > Loadout.WingmanMaxRangeM * Loadout.WingmanMaxRangeM)
@@ -597,12 +608,8 @@ public sealed class AiModeMachine
             case AiMode.EvasiveManeuver:
                 if (Executor is not { Done: false })
                 {
-                    Executor = null;
-                    Evading = Evading && PursuerStillOn(pos, targetPos, targetNose);
-                    if (Evading)
-                        StartReaction("program exhausted");
-                    else
-                        ReturnFromReaction(pos, targetPos);
+                    _nextManeuverAt = _clock + ManeuverRestS;
+                    ReturnFromReaction(pos, targetPos);
                 }
                 break;
 
@@ -616,18 +623,18 @@ public sealed class AiModeMachine
     }
 
     /// <summary>The hit path's entry (decoded: <c>FUN_004b9bc0</c>, <c>0x004b9f1e</c> onward). Both
-    /// halves of the hit are taken against the victim's PRE-hit pools, and the steady-hand test is
-    /// rolled here. A FAILED test sets the evade flag and picks a library maneuver whatever mode
-    /// was running. A pilot with nothing eligible does not break off; it keeps its engagement with
-    /// the flag set. Leftover damage re-enters as the wrapper loop's later passes do, so one impact
-    /// can take several rolls against a shrinking pool. No second roll while the flag stands.</summary>
-    public void NotifyDamage(float armorDamage, float healthDamage, float armorPool, float healthPool)
+    /// halves of the hit are taken against the victim's PRE-hit pools. A FAILED steady-hand test sets the
+    /// evade flag and picks a library maneuver whatever mode was running; with nothing eligible the
+    /// engagement goes on, flagged. Leftover damage re-enters as the wrapper loop's later passes do,
+    /// so one impact can take several rolls against a shrinking pool. No second roll while the flag
+    /// stands. Answers whether this hit set the flag.</summary>
+    public bool NotifyDamage(float armorDamage, float healthDamage, float armorPool, float healthPool)
     {
         if (Evading)
         {
             // the original restamps here and rolls nothing
             LogNoRoll(armorDamage + healthDamage, "already evading");
-            return;
+            return false;
         }
         float dmgA = armorDamage, dmgH = healthDamage, poolA = armorPool, poolH = healthPool;
         while (true)
@@ -642,15 +649,26 @@ public sealed class AiModeMachine
                 Evading = true;
                 RememberReturnMode();
                 StartReaction("steady hand test failed");
-                return;
+                return true;
             }
             // The wrapper's own loop condition (FUN_004b9b30): both halves still unspent and the
             // victim alive. The zone's share of the first pass is not modelled here, so this pool
             // is the whole-vehicle pair throughout.
             PlaneDamage.Spend(ref dmgA, ref dmgH, ref poolA, ref poolH);
             if (dmgA <= 0f || dmgH <= 0f || poolH <= 0f)
-                return;
+                return false;
         }
+    }
+
+    /// <summary>An aircraft that held this one as its target has died, which clears the evade flag
+    /// (<c>0x004a5da0</c>). A maneuver already playing runs on to its end.</summary>
+    public void PursuerDied()
+    {
+        // ⚠ Hand back before the flag drops. The shake taunt answers a flag its pilot shook off,
+        // and the original raises none here.
+        if (Evading && Mode == AiMode.Evade)
+            Transition(_returnMode, "its pursuer died");
+        Evading = false;
     }
 
     /// <summary>The position-update entry (decoded vocabulary: "AI has been evaded"): rolls the
@@ -738,9 +756,7 @@ public sealed class AiModeMachine
     }
 
     // One turn of the flag's reaction: a fresh maneuver when the library offers one, and the
-    // marked engagement otherwise. The original re-enters the picker from the combat driver
-    // every frame the flag stands and the step deadline has passed, so a program that ends
-    // while the flag is still set runs straight into the next one.
+    // marked engagement otherwise.
     private void StartReaction(string why)
     {
         if (PickManeuver() is { } maneuver)
@@ -757,23 +773,28 @@ public sealed class AiModeMachine
         }
     }
 
-    // ⚠ Do not test the flag while a maneuver is playing. The clear sits inside the steering
-    // driver's own branch, which a pilot on a program never reaches, so a running program is
-    // never cut short by it; the moment one ends is where the chain re-tests it.
-    private void UpdateEvadeFlag(Vector3 pos, Vector3? targetPos, Vector3? targetNose)
+    // The combat driver's two evade steps (FUN_0041d9f0), in its order: the next maneuver once the
+    // wait is over, then the clear. The driver runs only while the pilot steers an engagement. A
+    // playing maneuver, a climb-out, a stun and the net all leave the flag alone.
+    // ⚠ Only a human quarry's nose clears it. Do not widen the test to a computer pilot's: the
+    // original measures the player's own axis, and only with the player as the target.
+    private void UpdateEvade(Vector3 pos, Vector3? targetPos, Vector3? targetNose, bool targetIsHuman)
     {
-        if (!Evading || Mode == AiMode.EvasiveManeuver
-            || PursuerStillOn(pos, targetPos, targetNose))
+        if (!Evading || targetPos is null || Mode is not (AiMode.Pursue or AiMode.LayOff or AiMode.Evade))
+            return;
+        if (_clock >= _nextManeuverAt)
+        {
+            RememberReturnMode();
+            StartReaction("still evading");
+        }
+        if (!targetIsHuman || PursuerStillOn(pos, targetPos, targetNose))
             return;
         Evading = false;
         if (Mode == AiMode.Evade)
             ReturnFromReaction(pos, targetPos);
     }
 
-    // The flag's hold condition: the pursuer's nose still on this aircraft. The original measures
-    // the human player's forward axis against the line to its own target, which the damage
-    // handler has just pointed at the player. No target means no driver to test it at all, which
-    // the port reads as a clear rather than a latch.
+    // The flag's hold condition: the target's nose still on this aircraft. No target reads false.
     private bool PursuerStillOn(Vector3 pos, Vector3? targetPos, Vector3? targetNose) =>
         targetPos is { } tp && targetNose is { } tn && tn.LengthSquared() > 1e-4f
             && (pos - tp).LengthSquared() > 1e-4f
@@ -793,6 +814,8 @@ public sealed class AiModeMachine
         // A reaction that hands a pursuit back to the net is the task revert, deferred to here.
         if (back == AiMode.Patrol && _pursuitAnchor is not null)
             _dwellUntil = _clock + (targetPos is null ? NotPursuitDwellS : RevertWaitS());
+        if (Evading && back is AiMode.Pursue or AiMode.LayOff)
+            back = AiMode.Evade;
         Transition(back, "reaction complete");
     }
 
@@ -953,7 +976,6 @@ public sealed class AiModeMachine
     private void EnterAvoidCrash(Vector3 pos, string reason)
     {
         RememberReturnMode();
-        Executor = null; // a running maneuver is abandoned to the override
         ClimbOutAltitude = pos.Y + ClimbOutM;
         Transition(AiMode.AvoidCrash, reason);
     }
@@ -968,11 +990,13 @@ public sealed class AiModeMachine
     {
         if (Library is not { Count: > 0 } library)
             return null;
-        var pool = new List<(Maneuver Maneuver, float Weight)>();
+        // One list per pilot: an evading pilot with nothing eligible asks again every step.
+        var pool = _eligible;
+        pool.Clear();
         float total = 0f;
         foreach (var m in library)
         {
-            if (!m.EligibleFor(NaturalTouch))
+            if (!m.EligibleFor(NaturalTouch, FliesAutogyro))
                 continue;
             if (m.Nitro && NitroUsable?.Invoke() != true)
                 continue;
@@ -1051,7 +1075,12 @@ public sealed class AiModeMachine
             ArmChaseDeadline();
         }
         if (to != AiMode.EvasiveManeuver)
+        {
+            // A program cut short keeps its step's deadline, so the next one starts when it passes.
+            if (Executor is { Done: false } cut)
+                _nextManeuverAt = _clock + cut.StepRemainingS;
             Executor = null;
+        }
         if (to != AiMode.Pursue)
             EndNitroClose("left pursuit for " + NameOf(to));
         if (from == AiMode.Stunned)

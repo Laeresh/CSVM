@@ -4,11 +4,11 @@ using System.IO;
 
 namespace CSVM.Mech3;
 
-/// <summary>One step of a maneuver program: a target attitude in degrees held for a duration.
-/// The shipped shape is <c>[duration_s, pitch, yaw, roll]</c>; two entries (barrel_roll,
-/// spiral_dive's second step) append three more numbers, kept verbatim in <see cref="Extra"/>
-/// (undecoded, never interpreted here). A zero duration reads as "advance as soon as the
-/// attitude is reached", not "hold for zero seconds"; see docs/formats/ai-rosters.md.</summary>
+/// <summary>One step of a maneuver program: a target attitude in degrees and the shortest time the
+/// step lasts. Zero is "advance as soon as the attitude is reached".
+/// The shipped shape is <c>[duration_s, pitch, yaw, roll]</c>. Two entries (barrel_roll,
+/// spiral_dive's second step) append <see cref="Extra"/>, the pitch, yaw and roll stick values that
+/// replace the attitude. See docs/formats/ai-rosters.md.</summary>
 public readonly record struct ManeuverStep(
     float DurationS, float PitchDeg, float YawDeg, float RollDeg, IReadOnlyList<float> Extra);
 
@@ -132,7 +132,7 @@ public sealed class Maneuver
     public bool IsStub => Steps.Count == 0;
 
     /// <summary>The selection cull: a pilot may fly this maneuver when its difficulty does not
-    /// exceed the pilot's <c>natural_touch</c> stat, and a stub is never eligible, whatever
-    /// the numbers say.</summary>
-    public bool EligibleFor(int naturalTouch) => !IsStub && Difficulty <= naturalTouch;
+    /// exceed the pilot's <c>natural_touch</c> stat. An autogyro also needs it marked for one. A stub is never eligible, whatever the numbers say.</summary>
+    public bool EligibleFor(int naturalTouch, bool autogyro = false) =>
+        !IsStub && Difficulty <= naturalTouch && (!autogyro || AutogyroAllowed);
 }

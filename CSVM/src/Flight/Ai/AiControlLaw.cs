@@ -260,27 +260,33 @@ public static class AiControlLaw
             lever = p.SpeedCap;
         }
 
-        // ⚠ NEAR-BANG-BANG, not proportional: the shipped scale (3.5) against a limit of 1 means
-        // anything past ~0.29 of body-frame error saturates. Limits above 1 are the original's own
-        // range; FlightModel.Step clamps to ±1, so do not clamp here too.
-        float scaleBonus = engaged ? EngagedScaleBonus : 0f;
-        float limitBonus = engaged ? EngagedLimitBonus : 0f;
-        roll = Limit(roll * (stats.AiInputScaleRoll + scaleBonus), stats.AiInputLimitRoll + limitBonus);
-        pitch = Limit(pitch * (stats.AiInputScalePitch + scaleBonus), stats.AiInputLimitPitch + limitBonus);
-        yaw = Limit(yaw * (stats.AiInputScaleYaw + scaleBonus), stats.AiInputLimitYaw + limitBonus);
-
-        // The skill factor (sixth_sense_factor) eases every channel, and the crash-recovery arm is
-        // the one place it does not apply.
-        if (!emergency)
-        {
-            float s = skillFactor + (engaged ? EngagedSkillBonus : 0f);
-            roll *= s;
-            pitch *= s;
-            yaw *= s;
-        }
-
-        return new FlightInput { Pitch = pitch, Roll = roll, Yaw = yaw, Throttle = lever };
+        return Output(stats, pitch, yaw, roll, lever,
+            emergency ? 1f : skillFactor + (engaged ? EngagedSkillBonus : 0f),
+            engaged ? EngagedScaleBonus : 0f, engaged ? EngagedLimitBonus : 0f);
     }
+
+    /// <summary>The throttle lever one step nearer <paramref name="want"/>, inside the table's own
+    /// floor and ceiling.</summary>
+    internal static float Throttle(FlightModel model, float want, float throttle, float dt,
+        in AiLawParams p)
+    {
+        float lever = throttle + (want <= model.Speed ? -ThrottleRatePerS * dt : ThrottleRatePerS * dt);
+        return lever > p.SpeedCap ? p.SpeedCap : Mathf.Max(lever, p.ThrottleMin);
+    }
+
+    /// <summary>The output stage this law and <see cref="ManeuverExecutor"/> share. Each axis is
+    /// scaled and limited, then eased by the skill factor (<c>sixth_sense_factor</c>). The
+    /// crash-recovery arm alone passes a factor of 1.
+    /// ⚠ NEAR-BANG-BANG: the shipped scale of 3.5 against a limit of 1 saturates past about 0.29 of
+    /// error. Limits above 1 are the original's; <see cref="FlightModel"/> clamps, so do not clamp here.</summary>
+    internal static FlightInput Output(PlaneStats stats, float pitch, float yaw, float roll, float lever,
+        float skill, float scaleBonus = 0f, float limitBonus = 0f) => new()
+        {
+            Pitch = Limit(pitch * (stats.AiInputScalePitch + scaleBonus), stats.AiInputLimitPitch + limitBonus) * skill,
+            Yaw = Limit(yaw * (stats.AiInputScaleYaw + scaleBonus), stats.AiInputLimitYaw + limitBonus) * skill,
+            Roll = Limit(roll * (stats.AiInputScaleRoll + scaleBonus), stats.AiInputLimitRoll + limitBonus) * skill,
+            Throttle = lever,
+        };
 
     private static float DesiredSpeed(PlaneStats stats, Vector3 delta, float rangeSq,
         Vector3 aimVelocity, in AiLawParams p, bool emergency, float noseY, bool stationKeeping)
@@ -335,13 +341,6 @@ public static class AiControlLaw
         return AimAssist.TryIntercept(pos, speed, aimPoint, relative, out var dir, out _)
             ? dir
             : delta.Normalized();
-    }
-
-    private static float Throttle(FlightModel model, float want, float throttle, float dt,
-        in AiLawParams p)
-    {
-        float lever = throttle + (want <= model.Speed ? -ThrottleRatePerS * dt : ThrottleRatePerS * dt);
-        return lever > p.SpeedCap ? p.SpeedCap : Mathf.Max(lever, p.ThrottleMin);
     }
 
     private static float Limit(float v, float limit) => Mathf.Clamp(v, -limit, limit);
