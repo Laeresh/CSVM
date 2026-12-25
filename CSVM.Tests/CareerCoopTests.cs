@@ -150,6 +150,7 @@ public class CareerCoopTests
             Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" })),
             Ironman = true,
             SecondChances = false,
+            ZeppelinName = "Night Heron",
             ZeppelinClass = "stonewall",
             ZeppelinLivery = "british",
             ZeppelinWires = true,
@@ -169,6 +170,7 @@ public class CareerCoopTests
         Assert.Equal((sortie.Ace!.Name, sortie.Ace.Airframe), (got.Ace!.Name, got.Ace.Airframe));
         Assert.Equal(sortie.Ace.Skills, got.Ace.Skills);
         Assert.Equal(sortie.Generated, got.Generated);
+        Assert.Equal("Night Heron", CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute" }), read, 1)!.World.CareerSortie!.Value.ZeppelinName);
         Assert.Equal("stonewall", got.ZeppelinClass);
         Assert.Equal("stonewall", CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute" }), read, 1)!.World.CareerSortie!.Value.ZeppelinClass);
         Assert.Equal("british", got.ZeppelinLivery);

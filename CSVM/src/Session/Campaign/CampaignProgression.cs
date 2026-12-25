@@ -247,16 +247,43 @@ public static class CampaignProgression
         return recorded;
     }
 
-    /// <summary>Saves the aircraft <paramref name="recorded"/> granted into the build store
-    /// <paramref name="planes"/>, each waiting for EXPORT like a campaign-built one. The cabin looks
-    /// a plane's fit up there by name at launch, so a grant missing from it flies as stock.</summary>
-    public static void SaveAwards(MissionRecorded recorded, CustomPlaneStore planes)
+    /// <summary>Saves the aircraft <paramref name="recorded"/> granted (<see cref="SaveAward"/>).
+    /// ⚠ Save the profile after this and never before: the names its awards go by are settled here.</summary>
+    public static void SaveAwards(CampaignProfileDef profile, MissionRecorded recorded, CustomPlaneStore planes)
     {
-        ArgumentNullException.ThrowIfNull(planes);
         foreach (var build in recorded.AwardedBuilds)
         {
-            build.AwaitingExport = true;
-            Utils.Log.Info("core", $"campaign: award '{build.Name}' saved to {planes.Save(build)}");
+            SaveAward(profile, build, planes);
+        }
+    }
+
+    /// <summary>Saves a granted aircraft's build into <paramref name="planes"/>, waiting for EXPORT like a
+    /// campaign-built one. A name another plane of the store or the profile has gives way to the next free
+    /// one. The profile's record takes it too, since a profile finds its planes by name. A build the disk
+    /// refuses still gets a name no file holds, and <see cref="BuildForOwned"/> flies it.</summary>
+    public static void SaveAward(CampaignProfileDef profile, CustomPlaneDef build, CustomPlaneStore planes)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(planes);
+
+        // The last one, which the grant has just added: an older version's purchase could leave another plane marked as an award.
+        var owned = profile.Planes.FindLast(p => p.Special && p.Airframe == build.Airframe);
+        build.AwaitingExport = true;
+        bool saved = CustomPlaneRecord.TrySaveBeside(planes, build, new CustomPlaneImport(), name => profile.Planes.Exists(
+            p => p != owned && CustomPlaneStore.SameFile(p.Name, name)));
+        if (owned != null)
+        {
+            owned.Name = build.Name;
+        }
+
+        if (saved)
+        {
+            Log.Info("core", $"campaign: award '{build.Name}' saved to {planes.PathFor(build.Name)}");
+        }
+        else
+        {
+            Log.Warn("core", $"campaign: award '{build.Name}' not saved to {planes.PathFor(build.Name)}, it flies its template");
         }
     }
 

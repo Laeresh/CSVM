@@ -158,6 +158,14 @@ internal static class NetCustomPlaneSuites
         return def;
     }
 
+    // A decal picture whose every byte is the one given, so a seat's line names it by its first byte.
+    internal static byte[] OwnPicture(byte fill)
+    {
+        var pixels = new byte[Mech3.DecalPixels.Bytes];
+        Array.Fill(pixels, fill);
+        return pixels;
+    }
+
     // The rules alone, over two doors: each option refuses what the original's Ready check refuses.
     private static void FolderFit(TestContext ctx)
     {
@@ -530,14 +538,6 @@ internal static class NetCustomPlaneSuites
             : "no scheme";
         return string.Format(inv, "nitro={0} pylons={1} guns=[{2}] parts=[{3}] paint={4}", plane.Nitro.Installed, pylons, guns,
             parts, paint);
-    }
-
-    // A decal picture whose every byte is the one given, so a seat's line names it by its first byte.
-    private static byte[] OwnPicture(byte fill)
-    {
-        var pixels = new byte[Mech3.DecalPixels.Bytes];
-        Array.Fill(pixels, fill);
-        return pixels;
     }
 
     // The fill bytes of the one-byte decal pictures the model wears, read off each texture's middle

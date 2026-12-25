@@ -24,6 +24,10 @@ namespace CSVM.Testing;
 internal static class HdModelSwapSuites
 {
     private const string Chapter = "C1";
+
+    // The edge in pixels of the pane CheckMarkPixels draws a gunsight's mark into.
+    private const int SightPane = 512;
+
     private const string ReplacedWorld = "probe_shed_body";
     private const string Unrelated = "probe_tank";
     private const string Terrain = "probe_ground";
@@ -425,7 +429,8 @@ internal static class HdModelSwapSuites
         + "does; a rig table moving the glass, and a pack's texture-named glass surface at a new place, each put the reticle in "
         + "the moved glass's plane with the same texel at its centre; a per-plane interior scale sets the mount, leaves the "
         + "interior-unit poses and the reticle as they are, and the seated eye offset adds as on stock. On every player airframe "
-        + "the stock reticles read from the drawn glass equal one overlay per gamez glass polygon in count, plane, pane and bias")]
+        + "the stock gunsight shows one mark on the guns' line, whole over the eye box round the seated eye; drawn for each eye "
+        + "of a moved and turned head it is the seated mark times one strength, never cut")]
     internal static void CockpitInteriorStereo(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -479,8 +484,10 @@ internal static class HdModelSwapSuites
                 return;
             }
 
-            CheckStockReticles(ctx, gamez, textures, none);
+            CheckEyeBoxes(ctx, gamez, textures, none);
             var centre = CockpitTransplant.GlassFrame(glasses)!.Value.Origin;
+            // A moved glass keeps its authored size, so it is held against the gamez polygon.
+            GunsightReticle.Look? authored = headless ? null : GunsightReticle.Look.For(glasses[0].Corners, glasses[0].Uvs);
             CheckStereoRoundTrip(ctx, gamez, textures, plane, root, stock, look, plate.Sum(p => p.VertexIndices.Count - 2));
             var moved = new Vector3(1.5f, -0.75f, 0.5f);
             string rig = $$"""{ "cockpit": { "gauges": { "glass": { "position": [{{Num(centre.X + moved.X)}}, {{Num(centre.Y + moved.Y)}}, {{Num(centre.Z + moved.Z)}}] } } } }""";
@@ -489,16 +496,18 @@ internal static class HdModelSwapSuites
             using (var pack = HdModels.Open(root, "Moved"))
             {
                 var (built, model) = BuildInterior(gamez, textures, plane, pack, xr: true);
-                CheckMovedReticle(ctx, "table", built, look, centre, moved);
+                CheckMovedReticle(ctx, "table", built, authored, centre, moved);
                 model.Free();
             }
 
-            CheckPackGlass(ctx, gamez, textures, plane, root, stock, look, centre);
+            // The pack's file is cut from the stereo stock glass, so that is the one it is held against.
+            CheckPackGlass(ctx, gamez, textures, plane, root, stock, look,
+                headless ? centre : GunsightReticle.Bounds(GunsightReticle.Drawn(stock.CockpitInterior!, stock.InteriorMaterials)[0].Corners).GetCenter());
             // The round trip and the table together, at a per-plane scale.
             File.WriteAllText(Path.Combine(tripFolder, "rig.json"), rig);
             using (var both = HdModels.Open(root, "RoundTrip"))
             {
-                CheckScaledMount(ctx, gamez, textures, plane, both, stock, look, centre, moved);
+                CheckScaledMount(ctx, gamez, textures, plane, both, stock, authored, centre, moved);
             }
         }
         finally
@@ -581,8 +590,7 @@ internal static class HdModelSwapSuites
             ctx.Note($"round trip: {built.ReplacedPlateTriangles} head plate triangles cut, {got} interior triangles drawn against stock's {want}");
             if (look is { } reference && Reticle(ctx, "round trip", built) is { } seen)
             {
-                ctx.Check(SameLook(seen, reference) && ReticleParam(built, "depth_bias").IsEqualApprox(ReticleParam(stock, "depth_bias"))
-                        && ReticleParam(built, "authored_eye").IsEqualApprox(ReticleParam(stock, "authored_eye")),
+                ctx.Check(SameLook(seen, reference) && ReticleParam(built, "aim").IsEqualApprox(ReticleParam(stock, "aim")),
                     $"round trip: the reticle reads the glass as stock's does, plane {seen.N} at {seen.H:0.####} against {reference.N} at {reference.H:0.####}");
             }
         }
@@ -592,68 +600,58 @@ internal static class HdModelSwapSuites
         }
     }
 
-    // Every player airframe's stock stereo reticles, read from the drawn glass, against one overlay per gamez
-    // glass polygon (GunsightReticle.Find). Count, plane, UVs, pane and depth bias must agree.
-    private static void CheckStockReticles(TestContext ctx, GameZ gamez, TextureArchive textures, HdModels none)
+    // Every player airframe's stock gunsight as its seated head sees it. One mark, on the guns' line, in a
+    // glass standing in the gamez polygon's plane and enlarged about its foot. The eye box is read off
+    // GunsightReticle.Sight, and three airframes of different sights are drawn and read back in pixels.
+    private static void CheckEyeBoxes(TestContext ctx, GameZ gamez, TextureArchive textures, HdModels none)
     {
         if (DisplayServer.GetName() == SuiteRender.Headless)
         {
-            ctx.Note($"headless: no reticle overlay is built, so the per-airframe stock reticle check drops out");
+            ctx.Note($"headless: no reticle overlay is built, so the per-airframe gunsight check drops out");
             return;
         }
 
-        var bias = new SceneBuilder(gamez, textures) { DepthBiasScale = 1f / PlaneBuilder.InteriorScale };
-        var stand = new GunsightReticle.Layers(new ImageTexture(), new ImageTexture(), new ImageTexture(), 0.15f, default);
-        var differ = new List<string>();
-        int airframes = 0;
-        foreach (var (model, _) in MarkerRig.PlayerAirframes)
+        var seats = VrCockpits.Load();
+        foreach (var (plane, _) in MarkerRig.PlayerAirframes)
         {
-            var cockpit1 = gamez.FindByName(model)?.Children.Select(c => gamez.Nodes[c])
-                .FirstOrDefault(n => n.Name.Equals("cockpit1", StringComparison.OrdinalIgnoreCase));
-            if (cockpit1 == null)
-            {
-                differ.Add($"{model}: no cockpit1");
-                continue;
-            }
-
-            var (built, root) = BuildInterior(gamez, textures, model, none, xr: true);
+            var seat = seats.For(plane);
+            var (built, root) = BuildInterior(gamez, textures, plane, none, xr: true, factor: seat.InteriorScaleFactor, seat: seat.EyeOffsetInAircraft);
             try
             {
-                airframes++;
-                var overlays = built.CockpitInterior!.FindChildren("gunsight_reticle", "MeshInstance3D", recursive: true, owned: false)
-                    .OfType<MeshInstance3D>().ToList();
-                var want = GunsightReticle.Find(gamez, cockpit1);
-                int matched = 0;
-                foreach (var glass in want)
+                var interior = built.CockpitInterior!;
+                var authored = GunsightReticle.Find(gamez, gamez.FindByName(plane)!.Children.Select(c => gamez.Nodes[c])
+                    .First(n => n.Name.Equals("cockpit1", StringComparison.OrdinalIgnoreCase)))[0];
+                var glass = GunsightReticle.Drawn(interior, built.InteriorMaterials).Single();
+                var was = GunsightReticle.Bounds(authored.Corners);
+                var now = GunsightReticle.Bounds(glass.Corners);
+                float scale = now.Size.X / was.Size.X;
+                float foot = (now.Position.Y - was.Position.Y) * seat.InteriorScale * 1000f;
+                ctx.Check(built.GunsightReticles == 1 && scale is >= 1f and <= GunsightReticle.MaxGlassScale + 1e-4f
+                        && Mathf.IsEqualApprox(now.Size.Y, was.Size.Y * scale, 1e-3f)
+                        && Mathf.Abs(now.GetCenter().X - was.GetCenter().X) < 1e-3f && Mathf.Abs(now.Position.Z - was.Position.Z) < 1e-3f,
+                    $"{plane}: one mark, its glass {scale:0.##} times the authored one about its foot, {foot:0.#} mm from the authored foot");
+
+                var eye = built.InteriorEye + (seat.EyeOffsetInAircraft / seat.InteriorScale);
+                var sight = GunsightReticle.Sight.For(glass, built.InteriorEye)!.Value;
+                float Reach(Vector3 to)
                 {
-                    if (GunsightReticle.Overlay(glass, stand, GunsightReticle.EyeReachM / PlaneBuilder.InteriorScale,
-                        bias.PriorityBias(glass.Priority)) is not { } expected)
+                    int mm = 0;
+                    while (mm < 300 && sight.Margin(eye + (to * (mm + 1) * 0.001f / seat.InteriorScale), seat.InteriorScale) >= GunsightReticle.FadeM - 1e-5f)
                     {
-                        continue;
+                        mm++;
                     }
 
-                    var look = GunsightReticle.Look.For(glass.Corners, glass.Uvs)!.Value;
-                    var pane = expected.Mesh.GetAabb();
-                    float depth = ((ShaderMaterial)expected.MaterialOverride).GetShaderParameter("depth_bias").AsSingle();
-                    expected.Free();
-                    var hit = overlays.FirstOrDefault(o => o.MaterialOverride is ShaderMaterial m
-                        && SameLook(LookOf(m), look) && o.Mesh.GetAabb().Position.DistanceTo(pane.Position) < 1e-3f
-                        && o.Mesh.GetAabb().Size.DistanceTo(pane.Size) < 1e-3f
-                        && Mathf.Abs(m.GetShaderParameter("depth_bias").AsSingle() - depth) < 1e-7f);
-                    if (hit != null)
-                    {
-                        overlays.Remove(hit);
-                        matched++;
-                    }
-                    else
-                    {
-                        differ.Add($"{model}: no overlay matches the {glass.TextureName} polygon at priority {glass.Priority}, pane {pane}");
-                    }
+                    return mm;
                 }
 
-                if (matched == 0 || overlays.Count > 0)
+                var (left, right, up, down) = (Reach(Vector3.Left), Reach(Vector3.Right), Reach(Vector3.Up), Reach(Vector3.Down));
+                ctx.Note($"eye box {plane}: glass x{scale:0.##} foot {foot:0.#} mm, whole mark for left {left:0} right {right:0} up {up:0} down {down:0} mm");
+                ctx.Check(sight.Aim.IsEqualApprox(Vector3.Forward) && Mathf.Min(left, Mathf.Min(right, up)) >= (GunsightReticle.EyeBoxM * 1000f) - 1f,
+                    $"{plane}: the mark stands on the guns' line, whole and at full strength {GunsightReticle.EyeBoxM * 1000f:0} mm to either side and up ({left:0}, {right:0}, {up:0}; down {down:0})");
+                ctx.Check(down >= (GunsightReticle.FadeM * 1000f) - 1f, $"{plane}: a head settling by the fade's length still sees the whole mark ({down:0} mm down)");
+                if (plane is "player_kestrel" or "player_warhawk" or "player_peacemaker")
                 {
-                    differ.Add($"{model}: {matched} overlays match {want.Count} glass polygons, {overlays.Count} left over");
+                    CheckMarkPixels(ctx, plane, interior, root, seat, sight, eye);
                 }
             }
             finally
@@ -661,14 +659,118 @@ internal static class HdModelSwapSuites
                 root.Free();
             }
         }
-
-        ctx.Check(airframes == MarkerRig.PlayerAirframes.Count && differ.Count == 0,
-            $"stock: each of the {airframes} player airframes' stereo reticles equals one overlay per gamez glass polygon; differing: {string.Join("; ", differ)}");
     }
 
-    private static GunsightReticle.Look LookOf(ShaderMaterial m) =>
-        new(m.GetShaderParameter("grad_u").AsVector3(), m.GetShaderParameter("grad_v").AsVector3(),
-            m.GetShaderParameter("uv_origin").AsVector2(), m.GetShaderParameter("plane_n").AsVector3(), m.GetShaderParameter("plane_h").AsSingle());
+    // The mark drawn for each eye as the head moves and turns, against the seated head's picture. Every
+    // picture must be that one times a single factor: no part missing, no shift, and both eyes alike.
+    private static void CheckMarkPixels(TestContext ctx, string plane, Node3D interior, Node3D model, VrCockpit seat,
+        GunsightReticle.Sight sight, Vector3 eye)
+    {
+        const float fov = 10f, halfIpd = 0.032f;
+        var pane = new SubViewport
+        {
+            Size = new Vector2I(SightPane, SightPane),
+            OwnWorld3D = true,
+            World3D = new World3D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            RenderTargetClearMode = SubViewport.ClearMode.Always,
+        };
+        using var black = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black };
+        var camera = new Camera3D { Fov = fov, Near = 0.01f, Current = true, Environment = black };
+        var aircraft = new Node3D { Name = "sight-aircraft" };
+        pane.AddChild(camera);
+        pane.AddChild(aircraft);
+        ctx.Host.AddChild(pane);
+        aircraft.AddChild(model);
+        try
+        {
+            foreach (var mesh in model.FindChildren("*", "GeometryInstance3D", recursive: true, owned: false).OfType<GeometryInstance3D>())
+            {
+                mesh.Transparency = 0f;
+                mesh.Layers = mesh.Name.ToString() == "gunsight_reticle" ? 1u : 0u;
+            }
+
+            interior.Visible = true;
+            var lifted = new XrCockpit(interior, seat.EyeOffsetInAircraft, eye - (seat.EyeOffsetInAircraft / seat.InteriorScale));
+            lifted.Follow(Transform3D.Identity, aircraft);
+
+            // The drawing eye goes in the left global, which a flat pane reads, and its twin in the right.
+            float[] Draw(Vector3 head, float side)
+            {
+                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, head + (camera.Basis.X * side));
+                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, head - (camera.Basis.X * side));
+                var shot = ClutterCardDepthSuites.Shot(pane);
+                var light = new float[SightPane * SightPane];
+                for (int i = 0; i < light.Length && shot.Length > 0; i++)
+                {
+                    light[i] = new Color(shot[i * (shot.Length / light.Length)] / 255f, 0f, 0f).SrgbToLinear().R;
+                }
+
+                return light;
+            }
+
+            var seated = Draw(Vector3.Zero, 0f);
+            var (centre, ring) = RingOf(seated);
+            const float perDeg = SightPane / fov;
+            ctx.Check(centre.Length() < 0.05f * perDeg && Mathf.Abs(ring - (GunsightReticle.RingDeg * perDeg)) < 0.06f * perDeg,
+                $"{plane}: the seated mark is centred on the guns' line, {centre / perDeg} deg off, its ring {ring / perDeg:0.###} deg");
+
+            int whole = 0, faded = 0, gone = 0;
+            float cut = 0f, apart = 0f, wrong = 0f, total = seated.Sum();
+            foreach (var axis in new[] { Vector3.Left, Vector3.Right, Vector3.Up, Vector3.Down, Vector3.Forward, Vector3.Back })
+            {
+                foreach (float m in new[] { 0.03f, 0.05f, 0.06f, 0.1f })
+                {
+                    var head = axis * m;
+                    var shots = new[] { Draw(head, -halfIpd), Draw(head, halfIpd) };
+                    var kept = shots.Select(l => l.Sum() / total).ToArray();
+                    float want = Mathf.SmoothStep(0f, GunsightReticle.FadeM, sight.Margin(eye + (head / seat.InteriorScale), seat.InteriorScale));
+                    for (int e = 0; e < shots.Length; e++)
+                    {
+                        cut = Mathf.Max(cut, shots[e].Select((v, i) => Mathf.Abs(v - (kept[e] * seated[i]))).Max());
+                        wrong = Mathf.Max(wrong, Mathf.Abs(kept[e] - want));
+                    }
+
+                    apart = Mathf.Max(apart, shots[0].Zip(shots[1], (a, b) => Mathf.Abs(a - b)).Max());
+                    (whole, faded, gone) = kept[0] > 0.99f ? (whole + 1, faded, gone) : kept[0] < 0.01f ? (whole, faded, gone + 1) : (whole, faded + 1, gone);
+                }
+            }
+
+            ctx.Check(cut < 0.02f, $"{plane}: at every head place each eye sees the seated mark times one strength, no part cut (worst {cut:0.####})");
+            ctx.Check(apart < 0.01f, $"{plane}: both eyes see one picture (worst {apart:0.####})");
+            ctx.Check(wrong < 0.02f && whole > 0 && gone > 0,
+                $"{plane}: its strength is the eye box's, whole {whole}, fading {faded}, gone {gone} of 24 places (worst {wrong:0.####})");
+
+            camera.RotationDegrees = new Vector3(1f, 2f, 0f);
+            var (turned, turnedRing) = RingOf(Draw(new Vector3(0.03f, 0f, 0f), halfIpd));
+            var line = camera.Basis.Inverse() * Vector3.Forward;
+            var at = new Vector2(line.X, -line.Y) / -line.Z * (SightPane / 2f / Mathf.Tan(Mathf.DegToRad(fov / 2f)));
+            ctx.Check(turned.DistanceTo(at) < 0.06f * perDeg && Mathf.Abs(turnedRing - ring) < 0.06f * perDeg,
+                $"{plane}: a turned head sees the mark on the guns' line still, {(turned - at) / perDeg} deg off");
+        }
+        finally
+        {
+            aircraft.RemoveChild(model);
+            pane.Free();
+            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, Vector3.Zero);
+            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, Vector3.Zero);
+        }
+    }
+
+    // The ring's centre off the pane's, in pixels, and its radius, from its left, right and lowest pixels.
+    // The index mark overhangs its top.
+    private static (Vector2 Centre, float Radius) RingOf(float[] light)
+    {
+        var lit = Enumerable.Range(0, light.Length).Where(i => light[i] > 0.05f).ToList();
+        if (lit.Count == 0)
+        {
+            return (new Vector2(SightPane, SightPane), 0f);
+        }
+
+        float left = lit.Min(i => i % SightPane), right = lit.Max(i => i % SightPane) + 1f;
+        float radius = (right - left) / 2f;
+        return (new Vector2((left + right) / 2f, lit.Max(i => i / SightPane) + 1f - radius) - (Vector2.One * SightPane / 2f), radius);
+    }
 
     // A pack's texture-named glass surface, the stock glass moved, replacing the node that holds it.
     private static void CheckPackGlass(TestContext ctx, GameZ gamez, TextureArchive textures, string plane, string root,
@@ -776,8 +878,7 @@ internal static class HdModelSwapSuites
 
     private static Vector3 ReticleParam(PlaneBuilder built, string name) =>
         built.CockpitInterior!.FindChildren("gunsight_reticle", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>()
-            .Select(mi => ((ShaderMaterial)mi.MaterialOverride).GetShaderParameter(name))
-            .Select(v => v.VariantType == Variant.Type.Float ? new Vector3(v.AsSingle(), 0f, 0f) : v.AsVector3()).First();
+            .Select(mi => ((ShaderMaterial)mi.MaterialOverride).GetShaderParameter(name).AsVector3()).First();
 
     private static bool SameLook(GunsightReticle.Look a, GunsightReticle.Look b) =>
         a.N.IsEqualApprox(b.N) && Mathf.Abs(a.H - b.H) < 1e-3f && a.GradU.DistanceTo(b.GradU) < 1e-4f
@@ -864,13 +965,16 @@ internal static class HdModelSwapSuites
     }
 
     private static (PlaneBuilder Builder, Node3D Model) BuildInterior(GameZ gamez, TextureArchive textures, string plane, HdModels pack,
-        bool xr = false, float factor = 1f)
+        bool xr = false, float factor = 1f, Vector3 seat = default)
     {
         var saved = HdModels.Current;
         HdModels.Current = pack;
         try
         {
-            var builder = new PlaneBuilder(gamez, textures, spinningProps: true, cockpitInterior: true, xrInterior: xr, interiorScaleFactor: factor);
+            var builder = new PlaneBuilder(gamez, textures, spinningProps: true, cockpitInterior: true, xrInterior: xr, interiorScaleFactor: factor)
+            {
+                SeatOffset = seat,
+            };
             return (builder, builder.Build(plane));
         }
         finally

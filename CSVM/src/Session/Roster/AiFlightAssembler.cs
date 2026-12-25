@@ -190,6 +190,7 @@ internal sealed class AiFlightAssembler
                 TouchdownDefs = _world.TouchdownDefs,
                 Projectiles = _world.Projectiles,
                 HumanPositions = PersonPositions,
+                MovingHulls = _world.MovingHulls,
                 PadDevices = Array.Empty<int>(),
                 Inert = spawn.Inert,
                 Team = spawn.Team,
@@ -378,8 +379,8 @@ internal sealed class AiFlightAssembler
     /// docs/org/aiPilot/aiWeapons.md), on a bot seat too. The destroy animation is keyed on the AI def's
     /// own <c>nodename</c>, so its name is the root's: <c>peacemaker</c>, not <c>player_peacemaker</c>.</summary>
     internal static (float RideHeight, Vector3 SphereHalfBox) AiModelBoxesOf(GameZ planes, string planeName) =>
-        EffectCatalogue.DestroyAnimFor(humanPiloted: false, planeName) is { } name && planes.FindByName(name) is { } root
-            ? (root.BoxHalf.Y, planes.ChildrenOf(root).Find(n => n.Name == "healthy")?.BoxHalf ?? Vector3.Zero) : default;
+        EffectCatalogue.DestroyAnimFor(ownShip: false, planeName) is { } name && planes.FindByName(name) is { } root
+            ? (root.BoxHalf.Y, planes.HealthyBoxHalfOf(root)) : default;
 
     /// <summary>What a bound AI loadout needs beside it: the world's structure and vehicle candidates
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>

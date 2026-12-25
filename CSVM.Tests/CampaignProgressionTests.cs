@@ -178,6 +178,52 @@ public class CampaignProgressionTests
         Assert.True(build.Guns[3].IsEmpty);
     }
 
+    /// <summary>An award whose name is a plane the player built leaves that plane alone. The build and the
+    /// profile's record share the next free name. Neither a replay nor a profile that lost the record adds
+    /// a second copy.</summary>
+    [Fact]
+    public void AnAwardUnderAPlanesNameIsSavedAndOwnedUnderTheNextFreeOne()
+    {
+        var planes = new CustomPlaneStore(TestData.TempDir());
+        var built = new CustomPlaneDef { Name = "Blue Streak", Airframe = 5, Engine = 2 };
+        planes.Save(built);
+
+        foreach (string pilot in new[] { "Zachary", "Zachary again" })
+        {
+            var profile = CampaignProfileDef.NewProfile(pilot);
+            for (int flight = 0; flight < 2; flight++)
+            {
+                CampaignProgression.SaveAwards(profile, CampaignProgression.Record(profile, Attempt(6, mask: 3, timeMs: 50000)), planes);
+            }
+
+            Assert.Equal(new[] { "Gypsy Magic", "The Knave", "Blue Streak (2)" }, profile.Planes.Select(p => p.Name));
+            Assert.True(planes.Holds("Blue Streak", built));
+            Assert.Equal(new[] { ("Blue Streak", 5), ("Blue Streak (2)", 3) }, planes.List().Select(p => (p.Name, p.Airframe)));
+            Assert.True(planes.Load("Blue Streak (2)")!.AwaitingExport);
+        }
+    }
+
+    /// <summary>An award the disk refuses still goes by a name no file holds, so the profile never reads the
+    /// player's plane as its award. The template flies it.</summary>
+    [Fact]
+    public void AnAwardTheDiskRefusesNeverTakesThePlayersPlane()
+    {
+        var planes = new CustomPlaneStore(TestData.TempDir());
+        var built = new CustomPlaneDef { Name = "Blue Streak", Airframe = 5, Engine = 2 };
+        planes.Save(built);
+
+        // A folder where the new file is written first, which no disk lets a file replace.
+        System.IO.Directory.CreateDirectory(planes.PathFor("Blue Streak (2)") + ".tmp");
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        CampaignProgression.SaveAwards(profile, CampaignProgression.Record(profile, Attempt(6, mask: 3, timeMs: 50000)), planes);
+
+        var award = profile.Planes.Single(p => p.Special);
+        Assert.Equal("Blue Streak (2)", award.Name);
+        Assert.Null(planes.Load(award.Name));
+        Assert.Equal(4, CampaignProgression.BuildForOwned(award)!.Engine);
+        Assert.True(planes.Holds("Blue Streak", built));
+    }
+
     /// <summary>The nitrous rides on the Blue Streak's own build and on nothing else: the other
     /// four templates carry engine 1, and an airframe the table does not award has no build at
     /// all, so a stock Bloodhawk is unaffected by the grant.</summary>

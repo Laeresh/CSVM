@@ -127,7 +127,7 @@ public class CareerEscortTests
         var lines = CareerBriefing.Lines(spec);
         _out.WriteLine(string.Join("\n", lines));
 
-        Assert.StartsWith("Escort, threat 3 of 5: raiders are after the client's cargozep1 on its route.", lines[0]);
+        Assert.StartsWith($"Escort, threat 3 of 5: raiders are after the client's {spec.ClientName} on its route.", lines[0]);
         Assert.Contains("Primary: keep the client's zeppelin flying for 4:00, or down every raider.", lines);
         Assert.Equal("Escort", CareerBriefing.Title(JobType.Escort));
         Assert.Equal(new MissionObjective(ObjectiveKind.EscortHull, true), CareerBriefing.Primary(JobType.Escort));

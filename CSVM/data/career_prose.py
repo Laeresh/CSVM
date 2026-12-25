@@ -52,27 +52,32 @@ EVENTS = {  # EventSortieKind -> what happens; told by the player's own crew, no
     "Mutiny": "mutineers have made off with some of the gang's planes and must be downed before they escape",
     "Hunters": "bounty hunters attack the gang's zeppelin at its mooring",
 }
+SHIP_JOBS = {"ClientDefence": "your own zeppelin", "Escort": "your own zeppelin", "ZeppelinAssault": "the enemy zeppelin", "CargoRaid": "the enemy zeppelin"}
+SHIP_EVENTS = {"MerchantDefence": "the merchant zeppelin", "MerchantRaid": "the merchant zeppelin", "Hunters": "the gang's own zeppelin"}
+SHIP_SLOT = ("- {{ship}}: the name of {0}, like 'Night Heron'. It is the one slot without an article, so write 'the {{ship}}', "
+             "never right after 'zeppelin' or 'airship'. Use it once, in {1}, and write 'she', 'the zeppelin' or "
+             "'the airship' for the rest.\n")
 NO_FLAG = ("{raiders}: always the plural phrase 'raiders under no flag' (takes 'have', 'are', 'their'); "
            "it is the only name the attackers have")
 DEFENCES = {  # DefenceKind -> (what happens, what {raiders} is, the slots every variant uses); told by the crew chief.
     "Ambush": (
         "raiders attack the gang's own zeppelin at its mooring at {port}; the gang's fighters launch to save the hull",
-        NO_FLAG, ("raiders", "port", "place")),
+        NO_FLAG, ("raiders", "port", "place", "ship")),
     "Crossing": (
         "raiders jump the gang's fighters out over the open sea, far from any coast, on the crossing to {port}; "
         "the zeppelin is not in this fight, so the fighters meet them alone", NO_FLAG, ("raiders", "port")),
     "Overland": (
         "raiders jump the gang's fighters {place} on the trip to {port}; the zeppelin is not in this fight, "
-        "so the fighters meet them alone", NO_FLAG, ("raiders", "port", "place")),
+        "so the fighters meet them alone", NO_FLAG, ("raiders", "port", "place", "ship")),
     "Collectors": (
         "the gang has missed a second debt instalment, so its moneylender has hired {raiders}, a private security "
         "firm, to collect by force at the mooring at {port}; lose the zeppelin to them and the gang is finished",
         "{raiders}: the firm, a singular noun phrase like 'the Sacred Trust company' (takes 'has', 'is', 'its')",
-        ("raiders", "port")),
+        ("raiders", "port", "ship")),
     "Hunt": (
         "the gang is wanted, and the law, {raiders}, comes for its zeppelin at the mooring at {port} with fighters "
         "and a navy hull", "{raiders}: the nation, a singular noun phrase like 'the Empire State' (takes 'has', 'is', 'its')",
-        ("raiders", "port")),
+        ("raiders", "port", "ship")),
 }
 VOICES = {  # faction kind -> how its envoy talks
     "PirateGang": "an air-pirate gang's boss: brash, greedy, swaggering, slang",
@@ -99,7 +104,7 @@ FACT_RULE = (
 BOARD_SLOTS = {"employer", "target", "target_epithet", "place", "port", "fee"}
 TAIL_SLOTS = {"direction", "ace", "target", "place"}  # no {port}: the sortie starts there
 EVENT_SLOTS = {"port", "place", "crew", "rival"}
-DEFENCE_SLOTS = {"raiders", "port", "place", "crew"}
+DEFENCE_SLOTS = {"raiders", "port", "place", "crew", "ship"}
 
 
 def load(name):
@@ -113,6 +118,8 @@ def cells(factions, ports):
     out = []
     for job, kind in ((j, k) for j in sorted(JOBS) for k in kinds):
         ace = job in ("Bounty", "Duel")
+        owner = SHIP_JOBS.get(job)
+        ship = {"ship"} if owner else set()
         out.append((
             f"jobs.{job}.{kind}",
             f"{SETTING}\n\nWrite contract pitches for a mercenary fighter-pilot gang. The speaker is "
@@ -136,6 +143,7 @@ def cells(factions, ports):
             "'enter').\n"
             "- {port}: the town's name, like 'Manhattan'.\n"
             "- {fee}: the money, like '$2,500'.\n"
+            f"{SHIP_SLOT.format(owner, 'every variant') if owner else ''}"
             "Every variant uses {target} and {place}; {fee} only in some variants, at most once.\n\n"
             f"`tail`: 6 variants, each 1 or 2 sentences the speaker adds at the briefing: where to go, "
             f"using {{direction}}, a bare compass point in lowercase ('northeast', 'south'), so write "
@@ -143,22 +151,25 @@ def cells(factions, ports):
             f"{'; and name the ace by {ace}, never by he or she, since an ace may be either' if ace else ''}. "
             "May use {target} and {place}.\n\n" + FACT_RULE,
             {"story": 10, "tail": 6},
-            (BOARD_SLOTS, TAIL_SLOTS | ({"ace"} if ace else set())),
+            (BOARD_SLOTS | ship, TAIL_SLOTS | ({"ace"} if ace else set()), ship),
         ))
     for kind, what in EVENTS.items():
+        ship = {"ship"} if kind in SHIP_EVENTS else set()
         out.append((
             f"events.{kind}",
             f"{SETTING}\n\nWrite short briefings told by the gang's own crew chief to the captain "
             f"('you'). What happens: {what}.\n\n`story`: 8 variants, each 3 to 5 sentences. Slots: "
             "{port} (the town), {place} (the area), {crew} (a crew member's name), {rival} (a rival "
-            "pilot's name). Use each slot only where it fits.\n\n" + FACT_RULE,
+            "pilot's name). Use each slot only where it fits.\n"
+            f"{SHIP_SLOT.format(SHIP_EVENTS[kind], 'every variant') if ship else ''}\n" + FACT_RULE,
             {"story": 8},
-            (EVENT_SLOTS, None),
+            (EVENT_SLOTS | ship, None, ship),
         ))
     for kind, (what, raiders, need) in DEFENCES.items():
         place = ("{place}: where it happens, carrying its own preposition (like 'above the harbour', 'over "
                  "the Texas Panhandle'); write it where a place adverbial fits.\n" if "place" in need else
                  "No {place}: name the sea in your own words, never a named sea or coast.\n")
+        ship = SHIP_SLOT.format("the gang's own zeppelin", "every variant" if "ship" in need else "some variants")
         out.append((
             f"defences.{kind}",
             f"{SETTING}\n\nWrite short briefings told by the gang's own crew chief to the captain ('you'). "
@@ -167,6 +178,7 @@ def cells(factions, ports):
             "each a ready phrase that carries its own article, so never put 'the' before one:\n"
             f"- {raiders}.\n- {{port}}: the town's name, like 'Manhattan'.\n- {place}"
             "- {crew}: a crew member's name, in some variants only.\n"
+            f"{ship}"
             f"Every variant uses {', '.join('{' + s + '}' for s in need)}, each at least once.\n\n" + FACT_RULE,
             {"story": 8},
             (DEFENCE_SLOTS if "place" in need else DEFENCE_SLOTS - {"place"}, None, set(need)),
@@ -229,7 +241,7 @@ def validate(value, counts, slots, names):
     kept, dropped = {}, []
     for field, n in counts.items():
         allowed = slots[0 if field != "tail" else 1] if slots else set()
-        need = slots[2] if slots and len(slots) > 2 else set()
+        need = slots[2] if slots and field != "tail" else set()
         kept[field] = []
         for line in value.get(field) or []:
             why = problem(line, allowed, slots, names) or next((f"no {{{s}}}" for s in sorted(need) if f"{{{s}}}" not in line), None)
@@ -365,6 +377,7 @@ def review(pool, factions, ports, path, n=4):
                     "target_epithet": pool["factions"][tgt["id"]]["epithets"],
                     "place": pool.get("ports", {}).get(port["id"], {}).get("areas") or [port["name"]],
                     "port": port["name"],
+                    "ship": rng.choice(["Night Heron", "Winter Lapwing"]),
                     "fee": f"${rng.randrange(8, 60) * 250:,}",
                     "direction": rng.choice(["northeast", "west", "south", "east", "southwest"]),
                     "ace": rng.choice(["Kid Malone", "Ruby Vance"]),

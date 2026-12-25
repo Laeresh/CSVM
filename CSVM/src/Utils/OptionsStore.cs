@@ -274,6 +274,10 @@ public sealed class OptionsDef
     /// keeping or deleting it, so it is asked once (<c>UI.Screens.SourceFlow</c>).</summary>
     public bool? ExtractedPromptAnswered { get; set; }
 
+    /// <summary>Whether the photosensitivity warning was shown, so it stands before one boot sequence
+    /// only (<c>UI.Screens.SourceFlow</c>).</summary>
+    public bool? FlashWarningShown { get; set; }
+
     /// <summary>The modding folder of unzbd output a launch reads (<c>Spec.ModdingFolder</c>), fully
     /// qualified; null reads none. Game Options' Modding Folder row sets it and
     /// <c>--mod-folder=</c> beats it. Never read under <c>--det</c>.</summary>
@@ -449,6 +453,7 @@ public sealed class OptionsStore
             WriteFlag(w, "hitConfirm", def.HitConfirm);
             Write(w, "installPath", def.InstallPath);
             WriteFlag(w, "extractedPromptAnswered", def.ExtractedPromptAnswered);
+            WriteFlag(w, "flashWarningShown", def.FlashWarningShown);
             Write(w, "modFolder", def.ModFolder);
             Write(w, "netCallsign", def.NetCallsign);
             WriteNumber(w, "netVoice", def.NetVoice);
@@ -533,6 +538,7 @@ public sealed class OptionsStore
                 HitConfirm = ReadFlag(root, "hitConfirm"),
                 InstallPath = ReadShaped(root, "installPath", Path.IsPathFullyQualified),
                 ExtractedPromptAnswered = ReadFlag(root, "extractedPromptAnswered"),
+                FlashWarningShown = ReadFlag(root, "flashWarningShown"),
                 ModFolder = ReadShaped(root, "modFolder", Path.IsPathFullyQualified),
                 NetCallsign = ReadShaped(root, "netCallsign", static v => v.Length <= NameLimit),
                 NetVoice = root.TryGetProperty("netVoice", out var voice) && voice.ValueKind == JsonValueKind.Number

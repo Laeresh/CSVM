@@ -68,8 +68,7 @@ internal sealed class Mooring
     // The node the launched plane rides, a child of the hull posed by the two scripts.
     private const string LaunchCarriage = "career_trapeze";
 
-    // A class hull's trapeze kind and its first hangar bay's launch mark (ZeppelinRigger.Bays).
-    private const string TrapezeKind = "trapeze";
+    // A class hull's first hangar bay's launch mark (ZeppelinRigger.Bays).
     private const string ClassBayOrigin = "hangar0_origin";
 
     // The seconds between two wingmen's drops, ind_period + wave_period on five of the original's nine campaign zeppelins
@@ -236,7 +235,7 @@ internal sealed class Mooring
         }
 
         _hooks = ZeppelinHooks.Of(hull, _world!);
-        _hook = _hooks?.All.FirstOrDefault(h => h.Kind == TrapezeKind) ?? _hooks?.All.FirstOrDefault();
+        _hook = _hooks?.All.FirstOrDefault(h => h.Kind == ZeppelinRules.TrapezeCrane) ?? _hooks?.All.FirstOrDefault();
         CargoBay = _world!.FindNodes(ClassBayOrigin, hull).FirstOrDefault();
         if (_hook == null)
         {

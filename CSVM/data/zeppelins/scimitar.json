@@ -15,6 +15,8 @@
     ]
   },
   "shape": {
+    "canvas": "patched",
+    "engine": "tandem",
     "beam": 55,
     "height": 55,
     "bow": 0.22,

@@ -10,6 +10,7 @@ page pairs its field schema with the engine behavior that reads each key.
 - [Field table](#field-table)
 - [Runtime behavior](#runtime-behavior)
 - [Weapons](#weapons)
+- [The machine-gun nest](#the-machine-gun-nest)
 - [Value census](#value-census)
 - [Scope limit](#scope-limit)
 ## Turret families
@@ -508,6 +509,30 @@ of a ballistics record and is a different thing.
 
 `WEAPON.AMMO` is only ever `9999` or `12000`, effectively unlimited, but it is real state: it
 persists across save/restore.
+
+## The machine-gun nest
+
+Appalachia's `mg_nest` is a model of ours, so no `TURRET` entry names its site (`GeneratedModels.NestSite`), and
+`TurretDefs.AddNest` adds one to a generated world's table. The original's ground guns:
+
+| Gun | Source | Weapon | Refire | Range |
+|---|---|---|---|---|
+| AA gun | `ai.zrd` `aagun**` | `wep_27`, a rocket | 1-1.8 s | 500 m |
+| light AA gun | `ai.zrd` `maagun**` | `wep_30`, the 30-cal slug | 1-1.8 s | 500 m |
+| turret truck, emplaced | `ai.zrd` `t_truck**` | `wep_29` | 1-1.8 s | 750 m |
+| turret truck, driven | `vehicle.zrd` `t_truck` `weapons` | `wep_29` | 0.3 s | 500 m |
+
+Only the driven truck fires at a machine gun's rate, and its `wep_29` does 0.25 damage a round, too little to matter to
+an aeroplane. The nest therefore fires a plane's .30, as a zeppelin class's .30 turret does: the turret round `wep_130`
+(1.5 damage, 600 m/s) every 0.1 s, the refire the player's catalogue in `vehicle.zrd` gives `wep_30`. It does not follow
+the Zeppelin Guns option. The tracer, the muzzle flash and the loop `snd_30cal` are the weapon's. Title, rounds and the
+500 m are the light AA gun's row's, which it stands in for. The turret truck's `ai.zrd` row gives the rest: elevation
+-10 to 60 degrees, free traverse, 5 degrees of scatter, 2 to 4 s of fire and 3 to 5 s of pause. At -10 degrees the
+barrel clears the model's sandbags, which stand 10.4 degrees below it. The slew is the one rate every turret has. The
+`maagun**` row stays as shipped.
+
+An aeroplane held still 300 m away loses 0.70 health a second to the nest, 0.10 to `maagun**` and 3.2 to `aagun**`
+(`turret-nest-gun`). If every round of a firing spell lands, the nest deals 15 a second, against 2.1 and 7.1.
 
 ## Value census
 

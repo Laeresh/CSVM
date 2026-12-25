@@ -13,6 +13,8 @@
     ]
   },
   "shape": {
+    "canvas": "patched",
+    "engine": "shaft",
     "beam": 47,
     "height": 47,
     "bow": 0.08,

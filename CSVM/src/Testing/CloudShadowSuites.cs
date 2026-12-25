@@ -241,6 +241,7 @@ internal static class CloudShadowSuites
         finally
         {
             GraphicsMode.Set(enhanced);
+            WeatherRig.ResetProcessState();
             root.Free();
             sun.Free();
         }

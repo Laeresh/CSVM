@@ -20,6 +20,8 @@
     "aircraft": 9
   },
   "shape": {
+    "canvas": "ribbed",
+    "engine": "barrel",
     "beam": 48,
     "height": 46,
     "bow": 0.22,

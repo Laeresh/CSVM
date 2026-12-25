@@ -190,6 +190,9 @@ public sealed class NameResolver<TNode>
         }
     }
 
+    /// <summary>Whether a row names <paramref name="node"/>. ⚠ Never hand it a freed node, which it would hash.</summary>
+    public bool Holds(TNode node) => _parentOf.ContainsKey(node);
+
     /// <summary>Drops every row naming a node the liveness test now rejects, with the ancestry
     /// entries and cached answers keyed on one. Nothing tells this index a node has gone, and the
     /// identity comparer dereferences whatever it is handed. A dead key therefore throws for the

@@ -275,12 +275,24 @@ internal sealed class OppositionStage
                 projectiles.WorldDamageGate = zeppelins.GateWeaponDamage;
                 if (projectiles.ShooterDamageSink is { } spend)
                     projectiles.ShooterDamageSink = (body, damage, shooter) => !zeppelins.IsOwnTurretRound(body, shooter) && spend(body, damage, shooter);
+
+                // What a hit looks and sounds like. A story mission keeps the original's hits. The zeppelins own it, so it goes with them.
+                if (_in.Campaign == null)
+                {
+                    var hits = new HullHits(zeppelins, new GodotWorldQuery(_in.WorldRoot), zepRuntime.Sounds);
+                    zeppelins.AddChild(hits);
+                    projectiles.StrikeSink = hits.Strike;
+                }
             }
         }
 
         // zeppelin-travel decision 26, living-sky B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
         zeppelins.OwnTeamRefused = held.Count > 0;
         zeppelins.BroadsideSparesAircraft = held.Count > 0;
+
+        // A killed hull of our own crashes on the world it flies over.
+        if (held.Count > 0)
+            KeelClearance.Ground(zeppelins);
 
         // Only traffic flies neutral. A player's fire turns that one hull to the enemy team.
         foreach (var traffic in held.Where(h => h.Team == AimAssist.NeutralTeam))

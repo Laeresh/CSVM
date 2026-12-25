@@ -271,6 +271,13 @@ public sealed record MissionSpec
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 
+    /// <summary>The name of <see cref="Client"/>'s ship, its scenario's or one of its owner's (<see cref="ShipNames.Of"/>). Null
+    /// with no client's hull.</summary>
+    public string? ClientName { get; init; }
+
+    /// <summary>The name of <see cref="EnemyZeppelin"/>'s ship, as <see cref="ClientName"/> is had. Null with no enemy hull.</summary>
+    public string? EnemyZeppelinName { get; init; }
+
     /// <summary>The contract's ace on a bounty or a duel, null on every other job: a rival's roster ace (B12) or one rolled
     /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }

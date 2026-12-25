@@ -86,15 +86,18 @@ public sealed class PathFollower
     /// its approach faster.</summary>
     public float LegSpeed { get; set; } = TaxiSpeed;
 
-    /// <summary>The direction the vehicle moves in, from <see cref="Heading"/> and <see cref="Pitch"/>.
-    /// ⚠ Never level this: <see cref="HandoffVelocity"/> is built from it and would lose the climb.
-    /// The original's drawn nose does stay level. Decode: docs/org/flightModel.md, "The scripted-path
-    /// follower".</summary>
-    public Vector3 Nose => new(-Mathf.Sin(Heading) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), -Mathf.Cos(Heading) * Mathf.Cos(Pitch));
+    /// <summary>The pitch the aircraft is drawn at for the whole run, radians. A generator launch
+    /// holds its first leg's; 0 is level.</summary>
+    public float DrawnPitch { get; init; }
 
-    /// <summary>The velocity the handoff gives the flight model: the run's speed along <see cref="Nose"/> and the
+    /// <summary>The direction the aircraft's nose points in: <see cref="Heading"/> at the constant
+    /// <see cref="DrawnPitch"/>. Only the motion climbs. Decode: docs/org/flightModel.md, "The
+    /// scripted-path follower".</summary>
+    public Vector3 DrawnNose => Along(Heading, DrawnPitch);
+
+    /// <summary>The velocity the handoff gives the flight model: the run's speed along its motion and the
     /// <see cref="HandoffUpwardSpeed"/> kick.</summary>
-    public Vector3 HandoffVelocity => (Nose * Speed) + (Vector3.Up * HandoffUpwardSpeed);
+    public Vector3 HandoffVelocity => (MotionDirection * Speed) + (Vector3.Up * HandoffUpwardSpeed);
 
     /// <summary>The velocity <see cref="Position"/> is integrated by, m/s, which is the engine's
     /// own object velocity field and not <see cref="Speed"/>: it carries the turn scaling below,
@@ -153,6 +156,10 @@ public sealed class PathFollower
         }
     }
 
+    // ⚠ Never level this: HandoffVelocity is built from it and would lose the climb. The aircraft is
+    // drawn along DrawnNose.
+    private Vector3 MotionDirection => Along(Heading, Pitch);
+
     /// <summary>One tick. A frozen or finished follower does nothing at all, which is what leaves a
     /// placed vehicle sitting on its first waypoint until a goal releases it.</summary>
     public void Step(float dt)
@@ -174,9 +181,7 @@ public sealed class PathFollower
         // what keeps a taxiing aeroplane on the tarmac through a corner. The motion is pitched at
         // the target's height over the horizontal distance to it, the yaw being the heading.
         Pitch = Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length());
-        float flat = Mathf.Cos(Pitch);
-        var direction = new Vector3(-Mathf.Sin(Heading) * flat, Mathf.Sin(Pitch), -Mathf.Cos(Heading) * flat);
-        Velocity = direction * (Speed * (1f - Mathf.Abs(turn)));
+        Velocity = MotionDirection * (Speed * (1f - Mathf.Abs(turn)));
         Position += Velocity * dt;
 
         // The finish is measured to the steering target along the leg, so a final leg ends at its
@@ -195,6 +200,9 @@ public sealed class PathFollower
             Leg++;
         }
     }
+
+    private static Vector3 Along(float heading, float pitch) =>
+        new(-Mathf.Sin(heading) * Mathf.Cos(pitch), Mathf.Sin(pitch), -Mathf.Cos(heading) * Mathf.Cos(pitch));
 
     private static Vector3 Direction(Vector3 from, Vector3 to)
     {

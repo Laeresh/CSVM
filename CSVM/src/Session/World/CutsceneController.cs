@@ -1420,10 +1420,11 @@ public sealed partial class CutsceneController : Node
         }
 
         // A networked owner flying on another machine. This end's copy of that seat is in no pane.
-        // The film is about that aeroplane on every end, so it rides the marker here too.
+        // The film is about that aeroplane on every end, so it rides the marker here too. Every
+        // pane's camera is the film's by now, so the first one is where its engine is heard from.
         if (!ownerIsPane)
         {
-            owner?.StageAt(pose);
+            owner?.StageAt(pose, _rigs.Count > 0 ? _rigs[0].Camera.GlobalPosition : null);
         }
     }
 

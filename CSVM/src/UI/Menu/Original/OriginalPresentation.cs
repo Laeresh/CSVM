@@ -584,14 +584,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             _parent.AddChild(_layer);
         }
 
-        // Re-read on every show, so a plane saved in the hangar is
-        // offered without a restart; cursors past a shrunk roster come back onto it.
-        setup.SetRoster(Roster(PlaneStore.List()));
-        foreach (var seat in setup.Seats)
-        {
-            seat.Cursor = Math.Clamp(seat.Cursor, 0, Math.Max(0, setup.Roster.Count - 1));
-        }
-
+        // Re-reads the roster on every show as well. A plane saved in the hangar or exported by a campaign is
+        // offered without a restart, and every seat stays on its own plane.
         _shell.ReturnToTopLevel();
         StopNarration();
         // The pause leaf may have registered these player numbers during a flight. Before the aids,
@@ -1385,9 +1379,10 @@ public sealed class OriginalPresentation : IMenuPresentation
         var hangar = _shell?.Hangar;
         var pose = hangar?.Preview;
         var area = hangar?.PreviewArea;
-        // Every hangar door opens on the name screen, which raises the stage under Enhanced too. The
-        // warm-up runs there, and the hub opens on a warm stage with its skins decoded.
-        bool naming = _shell?.Screen == OriginalScreen.PlaneName && GraphicsMode.Enhanced;
+        // A new build opens on the name screen, which raises the stage under Enhanced too. The warm-up
+        // runs there, and the hub opens on a warm stage with its skins decoded. An edit off the plane list
+        // opens the hub at once, which raises the stage and warms it there. A rename opens no hub.
+        bool naming = _shell?.Screen == OriginalScreen.PlaneName && hangar?.Renaming != true && GraphicsMode.Enhanced;
         if ((pose == null || area == null) && !naming || _view == null || _layer == null)
         {
             ClosePlanePreview();
@@ -1898,7 +1893,7 @@ public sealed class OriginalPresentation : IMenuPresentation
     private bool PoseCareerGuestLog(OriginalLogbookScreen book, string tab)
     {
         // The hangar pose's career is the host's, packed and sent to a guest door as its last save.
-        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed() is not { } saved)
+        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed()?.Text is not { } saved)
         {
             return false;
         }
@@ -1923,7 +1918,7 @@ public sealed class OriginalPresentation : IMenuPresentation
     {
         // The debrief pose's word, told once its chart's marks are placed, and the career saved after it, the word's second
         // plane marked as this guest's. The pose's draft stays the guest's briefed chart.
-        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed() is not { } saved)
+        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed()?.Text is not { } saved)
         {
             return false;
         }

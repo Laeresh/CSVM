@@ -77,7 +77,8 @@ internal static class SurfaceVehicleGunSuites
         + "itself; the ranking runs on the hull's own 400 m ATTACK radius, the def record default "
         + "both surface defs take, not their 2500 m activation, so the boat refuses an aeroplane "
         + "464 m off its beam that the def's 500 m weapon window would still admit and takes the "
-        + "same aeroplane back inside that radius, firing; and it holds fire against an aeroplane "
+        + "same aeroplane back inside that radius, firing; every hull carries its healthy node's box, the "
+        + "sphere a computer pilot's rounds land on; and it holds fire against an aeroplane "
         + "on its own team and against one 60 degrees overhead where the mount's elevation guard "
         + "costs more aim quality than the gun's gate allows")]
     internal static void SurfaceVehicleGuns(TestContext ctx)
@@ -148,6 +149,10 @@ internal static class SurfaceVehicleGunSuites
                 {
                     return;
                 }
+                float sphere = Mathf.Sqrt(AiGunner.SphereRadiusSquared(boat.SphereHalfBox, Basis.Identity));
+                ctx.Check(boats.All(b => b.SphereHalfBox == boat.SphereHalfBox) && Mathf.Abs(sphere - 9.34f) < 0.05f
+                    && world.Runtime.Destructibles.Resolve(TargetPool.BodyOf(boat)) is { } own && own.Anchor == boat.Body && Mathf.IsEqualApprox(own.Health, boat.Health ?? 0f),
+                    $"a computer pilot's rounds land on a {sphere:0.00} m sphere round it and on its own ledger");
                 ctx.Same(9000, gun.Ammo, $"the magazine is the def's authored round count, not a default");
                 float muzzleOffset = gun.MuzzlePosition.DistanceTo(boat.Position);
                 ctx.Check(muzzleOffset > 0.5f,
@@ -332,6 +337,8 @@ internal static class SurfaceVehicleGunSuites
                 {
                     return;
                 }
+                float sphere = Mathf.Sqrt(AiGunner.SphereRadiusSquared(truck.SphereHalfBox, Basis.Identity));
+                ctx.Check(Mathf.Abs(sphere - 4.56f) < 0.05f, $"a computer pilot's rounds land on a {sphere:0.00} m sphere round a truck");
                 ctx.Check(hulls.All(h => h.Gunner?.Voice != null),
                     $"every hull's gun builds a voice ({hulls.Count(h => h.Gunner?.Voice != null)} of {hulls.Count})");
 

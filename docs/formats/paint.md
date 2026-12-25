@@ -98,6 +98,26 @@ are both `alpha=Full`, so the swap does not disturb a renderer's alpha classific
 `fir_taillogo` / `fir_winglogo`), and keying the remake's aircraft
 detection on the nose slot alone left the Firebrand unpainted. Detect on any of the three.
 
+**The Firebrand's right rudder turns through its own tail logo, in the original too.** The logo is
+two polygons on each fin. The left fin's aft half belongs to the rudder's mesh and turns with it. The
+right fin's aft half belongs to the fixed fin (`g600`, polygon 41), over the outer face of
+`r_rudder1`. At rest it lies flush on the rudder's skin. The rudder turns about its node's origin at
+(2.789, -1.615, 3.656), and yaw to the right swings its trailing edge outboard, through the logo:
+
+| Rudder angle | Share of the logo's aft half hidden | Deepest |
+|---|---|---|
+| 0.5° | 98 % | 5 mm |
+| 7° (full pedal at 387 mph and above) | 99 % | 66 mm |
+| 14° (full pedal at 300 mph) | 100 % | 135 mm |
+| 35° (full pedal at 50 mph and below) | 100 % | 369 mm |
+
+Yaw to the left leaves the half standing clear of the rudder, by up to 136 mm at 14° and 379 mm at
+35°. `analysis/airframe-mesh/logo_occlusion.py` measures both sides. The angle at full pedal
+is 35° times the original's
+[reverse-authority factor](../org/flightModel.md#control-authority-vs-speed). CSVM draws the same
+polygons, hinge and angle
+([The original's control-surface animation](../org/flightModel.md#the-originals-control-surface-animation)).
+
 Index → texture is unambiguous: in both C1 and C5 exactly 50 textures match "two digits
 followed by a non-digit, not an `_1` LOD twin", one per index 00–49, with no collisions
 anywhere else in the archive (verified).
@@ -399,6 +419,16 @@ every pattern folder really ships `DEV_FUSALAGE1.BM`, so renaming either side br
 consumer. `dev_fusalagetop` appears in no pair and no pattern ships a `.BM` for it, so the
 fuselage spine keeping its shipped ZBD skin is the original's behaviour; it is also a separate
 64x64 texture whose UVs tile to about U = 4.45, so the side atlas would not fit it.
+
+**The cockpit interior is painted by the same walk, and by the same names.** `FUN_004650d0` visits
+every node under the aircraft, `cockpit1` included, and swaps a material only where its texture's name
+equals a pair's (the callbacks at `0x00464c60` and `0x00464e80`). An interior surface that wears one
+of the airframe's own skins therefore takes the pattern, and one that wears another texture keeps it.
+The Peacemaker is the one airframe whose interior tail wears another texture. Its interior elevators and rudders
+(`l/r_elevator2`, `l/r_rudder2`) and 32 polygons of its `outside` mesh wear `pm_winglet`, a plain grey.
+Its six pairs (`0x00603234`) are all `pea_*`, `crimson.exe` holds no `pm_` texture name, and none of the 14
+pattern folders ships a `PM*.BM`. Those surfaces stay grey under every pattern in the original and in
+CSVM, while the interior's `pea_wing`, `pea_cowling` and `pea_fuslage` polygons take the pattern.
 
 ### Surfaces
 

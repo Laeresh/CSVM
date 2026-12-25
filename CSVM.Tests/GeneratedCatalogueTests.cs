@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -98,17 +99,35 @@ public class GeneratedCatalogueTests
     /// <summary>Whether <paramref name="model"/>'s standing picture is a baked atlas.</summary>
     internal static bool Baked(string model) => Materials(model, n => n == "near0" || n == "unlit").Any(s => Exists(s + ".jpg.bin"));
 
+    /// <summary>The box round the nodes of <paramref name="model"/>'s file that <paramref name="nodes"/> takes, in the model's frame.</summary>
+    internal static Aabb Box(string model, Func<string, bool> nodes)
+    {
+        using var doc = Gltf(model);
+        var root = doc.RootElement;
+        Vector3 Corner(JsonElement accessor, string end) =>
+            new(accessor.GetProperty(end)[0].GetSingle(), accessor.GetProperty(end)[1].GetSingle(), accessor.GetProperty(end)[2].GetSingle());
+        return root.GetProperty("nodes").EnumerateArray().Where(n => n.TryGetProperty("mesh", out _) && nodes(n.GetProperty("name").GetString()!))
+            .SelectMany(n => root.GetProperty("meshes")[n.GetProperty("mesh").GetInt32()].GetProperty("primitives").EnumerateArray())
+            .Select(p => root.GetProperty("accessors")[p.GetProperty("attributes").GetProperty("POSITION").GetInt32()])
+            .Select(a => new Aabb(Corner(a, "min"), Corner(a, "max") - Corner(a, "min"))).Aggregate((a, b) => a.Merge(b));
+    }
+
     private static bool Exists(string file) => File.Exists(Path.Combine(GeneratedModels.Folder, file));
 
     // The picture stems the file's nodes of these names draw, hulls aside.
     private static string[] Materials(string model, Func<string, bool> nodes)
     {
-        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, model + ".glb.bin"));
-        using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
+        using var doc = Gltf(model);
         var root = doc.RootElement;
         return root.GetProperty("nodes").EnumerateArray().Where(n => n.TryGetProperty("mesh", out _) && nodes(n.GetProperty("name").GetString()!))
             .SelectMany(n => root.GetProperty("meshes")[n.GetProperty("mesh").GetInt32()].GetProperty("primitives").EnumerateArray())
             .Select(p => root.GetProperty("materials")[p.GetProperty("material").GetInt32()].GetProperty("name").GetString()!.Split('.')[0])
             .Where(m => m != "collision").Distinct().ToArray();
+    }
+
+    private static JsonDocument Gltf(string model)
+    {
+        byte[] bytes = File.ReadAllBytes(Path.Combine(GeneratedModels.Folder, model + ".glb.bin"));
+        return JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, BitConverter.ToInt32(bytes, 12)));
     }
 }

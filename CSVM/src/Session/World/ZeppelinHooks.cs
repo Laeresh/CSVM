@@ -80,7 +80,7 @@ public sealed class ZeppelinHooks
     {
         var hooks = ZeppelinRigger.Hooks(hull).Where(h => h.Crane!.Visible).ToList();
         if (hooks.Count == 0 && world.FindNodes(OriginalPoint, hull).FirstOrDefault() is { } point)
-            hooks.Add(new HullHook("side", point, ZeppelinCatalogue.Shipped.Rules.Hooks["side"], null));
+            hooks.Add(new HullHook(ZeppelinRules.SideCrane, point, ZeppelinCatalogue.Shipped.Rules.Hooks[ZeppelinRules.SideCrane], null));
         return hooks.Count > 0 ? new ZeppelinHooks(hull, hooks, zeppelins) : null;
     }
 

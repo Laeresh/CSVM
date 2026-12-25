@@ -1239,7 +1239,7 @@ public sealed class ClutterBuilder
     private static string ShaderCode(bool lit, bool fogged, bool clampUv, bool spherical, bool blend, bool rich = false, bool veg = false)
     {
         // A listed vegetation card takes the zone's light under Enhanced at either Vegetation Quality.
-        string vegLight = (rich || veg) && GraphicsMode.Enhanced ? "    ALBEDO *= csky_vegetation_light;\n" : "";
+        string vegLight = (rich || veg) && GraphicsMode.Enhanced ? "    ALBEDO *= csky_vegetation_light;\n" + VegetationBeams.Lines("col.rgb") : "";
         // Enhanced only: a blended card draws after the fog volume's body, so it greys itself.
         bool volumeFog = blend && fogged && GraphicsMode.Enhanced;
         string volumeDecls = volumeFog ? "#include \"res://shaders/csky_fog_volume.gdshaderinc\"\nvarying flat float v_fog_row;" : "";
@@ -1261,7 +1261,7 @@ public sealed class ClutterBuilder
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"
-        {{(spherical ? FacadeInclude : "")}}
+        {{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
 
         // ⚠ Never declare an instance uniform below this include. Godot indexes them by declaration
         // order and merges the mapping across one GeometryInstance3D's materials, so two shaders

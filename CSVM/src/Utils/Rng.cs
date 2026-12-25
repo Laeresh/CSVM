@@ -105,6 +105,8 @@ public static class Rng
     public const string Bail = "bail";
     // A career gang plane's part-break rolls (GangFlight), read through IntSeedFor, one System.Random per plane.
     public const string PartDamage = "partdamage";
+    // A zeppelin hit's pitch and choice of rip (HullHitSounds), read through IntSeedFor. Its own stream, since what a machine hears may not shift what it flies.
+    public const string HullHits = "hullhits";
 
     private static readonly Dictionary<string, RandomNumberGenerator> Streams = new(StringComparer.Ordinal);
 

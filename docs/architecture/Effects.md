@@ -12,8 +12,8 @@ The engine's billboard-particle emitter, read from `PUFFER_STATE` blocks by `Puf
 bit) into an `IEmitterRenderer` (`EmitterRenderer.cs`); this class owns only the CPU integration.
 The authored state picks burst, distance-trail or sustained mode; callers drive it through
 `Emit`/`Stop`, `Burst` and the hard-kill `Clear`, and `CreateWith` reaches all three with no atlas,
-archive or GPU. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
-an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
+archive or GPU. The bake also says which frames are grey sprites, for a biome's night. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
+an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. A puff laid past where a realtime frame draws its host waits for the host (`Utils/RenderPoses.cs`). `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
 
 ## src/Effects/WorldWind.cs
 Two types delivering the mission's authored wind to every puffer. `WorldWind` is the gust model, a
@@ -37,7 +37,7 @@ hand the factory in through `WorldSession.Options`. A texture-less state is a st
 re-sizes it, `Write` per particle, `Show` publishes the frame), reaching the three emitter modes
 without a GPU via `RecordingEmitterRenderer`. `MultiMeshEmitterRenderer` draws them as MultiMeshes of camera-billboarded quads, over one
 process-wide unit quad and one compiled shader per blend and soft pair, with a twin per graphics mode that a live switch moves the layers onto (`SceneBuilder.RegenerableShader`) while the per-column gain and grade are read per particle, and owns that shader: quad-rim fade, flipbook column from
-per-instance custom data, the soft-particle depth fade, `csky_srgb_to_linear` on the `COLORS` ramp, the two per-column marks Enhanced Graphics grades by (`IsFireSprite`, an ALBEDO gain over the glow threshold that the mixed alpha's clamp carries through; `IsSmokeSprite`, a `csky_sun_dir` gradient across the quad in the mix variant alone, clamped under that threshold: the faithful text carries neither term), the
+per-instance custom data, the soft-particle depth fade, `csky_srgb_to_linear` on the `COLORS` ramp, the two per-column marks Enhanced Graphics grades by (`IsFireSprite`, an ALBEDO gain over the glow threshold that the mixed alpha's clamp carries through; `IsSmokeSprite`, a `csky_sun_dir` gradient across the quad in the mix variant alone, clamped under that threshold: the faithful text carries neither term), the world light a biome's night lays on smoke under Original (`NightLit`, `NightShare`, a mix text of its own), the
 mission's distance fog off the sky's globals, and a mixed alpha that lands on DX7's byte-space mix. Blend arrives per atlas column from `Puffer.Create`,
 keeping this seam free of `TextureArchive`; a column set spanning both draws one MultiMesh per
 blend, each in write order and depth-sorted on its cloud's AABB centre. Under the stereo path the quad and the smoke grade take `Mech3/StereoFacing.cs`'s basis instead. While the volumetric slab stands, `DrawPriority` puts every layer after it, with the weapon sprites (`Flight/Weapons/Projectile.cs`), and the Enhanced text dims each particle's alpha by the slab's transmittance from the eye to it (`csky_pc_veil_at`, exactly 1 with no slab), through `VeilDecl` and `VeilSet`, which the weapon twins share. A mix layer then wears a text of its own (`SlabMixComposite`), which composites against the cloud rebuilt from the march's trace (`csky_pc_trace*`, published by `Session/World/VolumetricClouds.cs`), since the screen copy holds no cloud. Read `Puffer.cs` next.
@@ -277,6 +277,20 @@ by the fireball's own liveness, and writes it back with no gain, so it lifts no 
 bar. That copy is taken before the transparent pass and holds no fire or smoke, which is why the
 quad stands clear above the flame. `Spawn` recycles the oldest slot at the cap, `Step` retires a
 quad the frame its liveness goes false, and every size, lift, decay and amplitude constant is TUNE. Under the stereo path the quad stands in `Mech3/StereoFacing.cs`'s basis rather than the view's.
+
+## src/Effects/HullMarks.cs
+Remake-only marks on a zeppelin's hull, in both graphics modes: a tear in canvas, a hole in a solid part, larger for a shell. Each struck part carries
+one `MultiMesh` under its own node, at most `MarksPerPart` marks on at most `MaxParts` parts, the oldest reused. So a mark flies, burns, falls and hides with its
+part. A hull nobody has struck carries no list; a struck part costs one draw. A mark is a box whose shader reads the depth buffer and lays the shape on the surface it finds inside: the drawn canvas
+stands up to 5 m outside a class hull's collision shape. It multiplies the lit picture, since a `Decal` reaches lit materials alone and Original's hulls are
+unlit. The shapes are procedural, filtered to the pixel for the far view. The list sorts at `MultiMeshEmitterRenderer.DrawPriority` half a metre nearer than its part, after a logo on the
+same canvas and before nearer smoke. A hit inside a standing mark widens it. `Session/World/HullHits.cs` decides what is marked. Every size and brightness is TUNE.
+
+## src/Effects/HullHitSounds.cs
+The sound of a hit on a zeppelin, over the original's own `snd_grnd_bullet` thud: a rip on canvas, a clank on a solid part, a dull knock where the hit cost
+nothing, at most one of each per `Spacing` of sim time, on `Voices` players that take turns through `Mech3/WorldSounds.cs`'s `PlayOn`, a hit out of earshot taking none. The clank is
+`snd_metalbang` from its loud half, pitched up. The rip and the knock are synthesised once: the original ships no cloth sound, and its thud lies under
+a hull's engines ([../formats/sounds.md](../formats/sounds.md#hits-on-a-zeppelin)).
 
 ## src/Effects/ScorchField.cs
 Remake-only scorch marks, a layer OVER the crater carve (`Mech3/CraterField.cs`) and never instead

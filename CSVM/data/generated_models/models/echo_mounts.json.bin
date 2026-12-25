@@ -1,7 +1,7 @@
 [
  {
   "node": "leng1",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    -39.7408,
    -9.108,
@@ -27,14 +27,17 @@
   "names": {
    "shell": "leng1",
    "prop": "leng1_prop",
-   "wreck": "leng1_wreck",
-   "hub": "leng1_hub"
+   "wreck": "leng1_pod_wreck",
+   "hub": "leng1_hub",
+   "loose0": "leng1_loose0",
+   "loose1": "leng1_loose1",
+   "loose2": "leng1_loose2"
   },
   "clear": null
  },
  {
   "node": "leng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    -39.5449,
    -9.108,
@@ -60,14 +63,17 @@
   "names": {
    "shell": "leng2",
    "prop": "leng2_prop",
-   "wreck": "leng2_wreck",
-   "hub": "leng2_hub"
+   "wreck": "leng2_pod_wreck",
+   "hub": "leng2_hub",
+   "loose0": "leng2_loose0",
+   "loose1": "leng2_loose1",
+   "loose2": "leng2_loose2"
   },
   "clear": null
  },
  {
   "node": "reng1",
-  "part": "nacelle_medium_seated",
+  "part": "nacelle_barrel_medium_seated",
   "at": [
    39.7408,
    -9.108,
@@ -93,14 +99,17 @@
   "names": {
    "shell": "reng1",
    "prop": "reng1_prop",
-   "wreck": "reng1_wreck",
-   "hub": "reng1_hub"
+   "wreck": "reng1_pod_wreck",
+   "hub": "reng1_hub",
+   "loose0": "reng1_loose0",
+   "loose1": "reng1_loose1",
+   "loose2": "reng1_loose2"
   },
   "clear": null
  },
  {
   "node": "reng2",
-  "part": "nacelle_medium_plain",
+  "part": "nacelle_barrel_medium_plain",
   "at": [
    39.5449,
    -9.108,
@@ -126,8 +135,11 @@
   "names": {
    "shell": "reng2",
    "prop": "reng2_prop",
-   "wreck": "reng2_wreck",
-   "hub": "reng2_hub"
+   "wreck": "reng2_pod_wreck",
+   "hub": "reng2_hub",
+   "loose0": "reng2_loose0",
+   "loose1": "reng2_loose1",
+   "loose2": "reng2_loose2"
   },
   "clear": null
  },

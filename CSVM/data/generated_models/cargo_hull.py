@@ -9,7 +9,9 @@ origin at the envelope's middle. The hull is the size and outline class of C2's 
 - envelope0..4: the five canvas sections, bow first, split at z = -194, -64, 64, 194. One gas bag each.
 - frame0..4: the rib frame under each section, which is what a burnt section leaves.
 - leng1..4 and reng1..4: the nacelles, port and starboard, bow first, each with <name>_prop (the propeller,
-  which turns about Z through the empty <name>_hub) and <name>_wreck (the burnt nacelle that replaces both).
+  which turns about Z through the empty <name>_hub), <name>_pod_wreck and <name>_wreck (the torn
+  nacelle and its burnt struts, which replace both) and <name>_loose0..2 (the propeller and the torn
+  plates that fly off as it dies).
 - turret0..3 and gun0..3: each turret's traversing flak drum and its elevating rocket rack, along -Z, with the
   burnt drum turret0_wreck a dead one leaves and the
   empties turret0_at (traverse pivot), gun0_at (trunnions) and firepoint0. 0 and 1 are dorsal, 2 and 3 ventral.
@@ -70,7 +72,7 @@ def prof(z):
     return 1 - 0.93 * ((t - 0.55) / 0.45) ** 1.8
 
 
-H = Z.Hull(L, RX, RY, SECT, prof, SIDES)
+H = Z.Hull(L, RX, RY, SECT, prof, SIDES, canvas="patched")
 hull, under, envelope, frame = H.hull, H.under, H.envelope, H.frame
 
 
@@ -327,7 +329,9 @@ def propeller(side, n):
 
 
 def nacelle_wreck(side, n):
-    return Z.nacelle_wreck(H, engine_at(side, n), side, seeded("wreck%d%d" % (side, n)))
+    """The torn nacelle, which sags, and its scorched struts, which stay."""
+    rng = seeded("wreck%d%d" % (side, n))
+    return Z.shell_wreck(engine_at(side, n), rng), Z.scorched(Z.struts(H, engine_at(side, n), side, "large"), rng)
 
 
 # ---- the turrets: a seat in near0, a flak drum that traverses about the vertical, a rocket rack that elevates
@@ -598,7 +602,7 @@ def build():
     for side in (-1, 1):
         for n in range(4):
             name = engine_name(side, n)
-            fit[name], fit[name + "_prop"], fit[name + "_wreck"] = nacelle(side, n), propeller(side, n), nacelle_wreck(side, n)
+            fit[name], fit[name + "_prop"], (fit[name + "_pod_wreck"], fit[name + "_wreck"]) = nacelle(side, n), propeller(side, n), nacelle_wreck(side, n)
             marks[name + "_hub"] = Z.hub(engine_at(side, n))
     for i in range(4):
         fit["turret%d" % i], fit["gun%d" % i], fit["turret%d_wreck" % i] = turret_parts(i)
@@ -646,6 +650,8 @@ def main():
     B, mats, col_mat, logo_mat = Z.scene(args)
 
     hull_set, fit, logos, cols, marks, door = build()
+    pods = [(engine_name(side, n), engine_at(side, n)) for side in (-1, 1) for n in range(len(ENG_Z))]
+    trim = Z.trimmed(fit, [name + "_pod_wreck" for name, _ in pods])
     obj = Z.objects(B, list(hull_set.items()) + list(fit.items()), logos, cols, mats, col_mat, logo_mat)
     everything = list(bpy.context.scene.objects)
 
@@ -661,7 +667,12 @@ def main():
     wrecks = [obj[n] for n in fit if n.endswith("_wreck")]
     loose = [obj[n] for n in fit if n.startswith("debris")]
     B.bake(NAME + "_fit", [live, wrecks, loose, [obj["mid_deck"]]], args.fit_size, args.out, everything, Z.look, shrink=[obj["mid_deck"]])
-    Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in fit[n].faces] for n in fit}, os.path.join(args.out, NAME + "_fit_mask.jpg.bin"), everything)
+    Z.soot(B, [(obj[name + "_pod_wreck"], at, "large", "barrel") for name, at in pods], obj["swatches"], os.path.join(args.out, NAME + "_fit.jpg.bin"), everything, args.fit_size)
+    Z.bake_plate_mask(B, live + wrecks, {n: [k == FP for _, _, k in fit[n].faces] for n in fit}, os.path.join(args.out, NAME + "_fit_mask.jpg.bin"), everything)
+    Z.lay_trim(B, obj, fit, trim)
+    for name, at in pods:
+        for i, (piece, faces) in enumerate(Z.loose_parts(at, False, "large", "barrel")):
+            Z.loosen(obj, "%s_loose%d" % (name, i), obj[name + {"prop": "_prop", "shell": ""}[piece]], faces)
 
     for name, (_, arm, pivot, _, hoist) in CRANES.items():
         Z.swing(obj, name, name[len("crane_"):], arm, pivot, hoist=hoist)

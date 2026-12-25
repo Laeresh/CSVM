@@ -58,7 +58,7 @@ public class CareerZeppelinClassTests
         Assert.Equal("Not enough cash", state.Zeppelin.ClassRefusal("imperial"));
         // Legacy's own price puts it under the Large Stonewall, though it is Extra Large.
         Assert.Equal(120_000, state.Zeppelin.ClassPrice("legacy"));
-        Assert.Equal(new[] { "echo", "ridgerunner", "san_jacinto", "sealth", "legacy", "chicago", "kyritz", "paladin", "stonewall", "imperial" }, Zeppelin.ClassesForSale);
+        Assert.Equal(new[] { "echo", "ridgerunner", "san_jacinto", "sealth", "legacy", "chicago", "kyritz", "paladin", "river", "stonewall", "zephir", "zodiac", "imperial" }, Zeppelin.ClassesForSale);
     }
 
     [Fact]

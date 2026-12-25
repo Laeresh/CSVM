@@ -25,6 +25,9 @@ internal sealed class CareerCoopPage
     /// <summary>A guest machine's switch for its leave to act, ahead of its place among <see cref="GuestMachines"/>.</summary>
     public const string GuestsKey = "LB_GUESTS_ACT_";
 
+    /// <summary>The switch that lets the guests have the pictures the gang flies.</summary>
+    public const string DecalsKey = "LB_COOP_DECALS";
+
     // The player list's line pitch, the switches' top under the longest list, and their pitch and height.
     private const float LinePitch = 24f;
     private const float SwitchTop = 44f + (4f * LinePitch) + 18f;
@@ -78,18 +81,24 @@ internal sealed class CareerCoopPage
         return lines;
     }
 
-    /// <summary>One switch per guest machine on the sheet, then HOST CO-OP or CLOSE NETWORK and CHART under the board.</summary>
+    /// <summary>On a host's sheet the switch for custom decals, then one per guest machine; HOST CO-OP or CLOSE NETWORK and CHART stand under the board.</summary>
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var door = _net();
         var guests = GuestMachines(door);
+        void Switch(string key, string label, int at) => rows.Add(new OriginalRow(key, label, OriginalRowKind.TextButton, CareerClipboard<CoopSheet>.WritingX,
+            CareerClipboard<CoopSheet>.Sheet.Y + SwitchTop + (at * SwitchPitch), CareerClipboard<CoopSheet>.WritingWidth, SwitchHeight, true, 0, null));
+        if (door is { IsCoopHost: true })
+        {
+            Switch(DecalsKey, Utils.Lines.Text(door.HostFlow.AllowDecals ? "career.decals_on" : "career.decals_off"), 0);
+        }
+
         for (int i = 0; i < guests.Count; i++)
         {
             string who = string.IsNullOrWhiteSpace(guests[i].Name) ? Utils.Lines.Text("career.guest_caps") : guests[i].Name.Trim().ToUpperInvariant();
             string label = Utils.Lines.Format(door!.HostFlow.GuestActs(guests[i].Peer) ? "career.acts_on" : "career.acts_off", who);
-            rows.Add(new OriginalRow(GuestKey(i), label, OriginalRowKind.TextButton, CareerClipboard<CoopSheet>.WritingX,
-                CareerClipboard<CoopSheet>.Sheet.Y + SwitchTop + (i * SwitchPitch), CareerClipboard<CoopSheet>.WritingWidth, SwitchHeight, true, 0, null));
+            Switch(GuestKey(i), label, i + 1);
         }
 
         // A door the games list opened stays its own, greyed here as the cabin greys its HOST CO-OP.
@@ -98,12 +107,16 @@ internal sealed class CareerCoopPage
         rows.Add(CareerClipboard<CoopSheet>.Plaque(ChartKey, Utils.Lines.Text("career.chart"), 1, 2, true));
     }
 
-    /// <summary>A guest's switch turns its leave on or off.</summary>
+    /// <summary>A guest's switch turns its leave on or off, and the decals' whether the guests are sent any.</summary>
     public void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
         var door = _net();
-        if (OriginalWidgets.Indexed(row.Key, GuestsKey) is { } guest && guest < GuestMachines(door).Count)
+        if (row.Key == DecalsKey && door is { IsCoopHost: true })
+        {
+            door.HostFlow.AllowDecals = !door.HostFlow.AllowDecals;
+        }
+        else if (OriginalWidgets.Indexed(row.Key, GuestsKey) is { } guest && guest < GuestMachines(door).Count)
         {
             int peer = GuestMachines(door)[guest].Peer;
             door!.HostFlow.SetGuestActs(peer, !door.HostFlow.GuestActs(peer));

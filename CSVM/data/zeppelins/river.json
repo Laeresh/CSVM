@@ -1,0 +1,100 @@
+{
+  "journal": {
+    "nation": "russian",
+    "maker": "Kern Heavy Industries",
+    "role": "Carrier",
+    "size": "Large",
+    "length_ft": 1580,
+    "engines": 10,
+    "engine_note": "400 hp each",
+    "mph": 60,
+    "lift_tons": 264,
+    "armor": "Yes",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".50", "barrels": 2 },
+      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".50", "barrels": 2, "mount": "ball" },
+      { "count": 3, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 },
+      { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
+      { "count": 2, "kind": "gun", "place": "pod", "calibre": ".70" }
+    ],
+    "siege_guns": { "sets": 2, "calibre": "5in" },
+    "aircraft": 18
+  },
+  "shape": {
+    "canvas": "ribbed",
+    "engine": "egg",
+    "beam": 77,
+    "height": 75,
+    "bow": 0.15,
+    "nose": "fair",
+    "stern": 0.32,
+    "stern_power": 1.6,
+    "stern_tip": 0,
+    "fins": "fins_vane",
+    "gondolas": [
+      { "from": 0.125, "to": 0.265, "width": 15, "height": 7.5, "form": "streamlined" },
+      { "from": 0.67, "to": 0.79, "width": 12, "height": 7, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.135, "to": 0.135, "count": 1, "height": 0.5, "size": "medium" },
+      { "from": 0.524, "to": 0.72, "count": 2, "height": 0.5, "size": "medium" },
+      { "from": 0.213, "to": 0.604, "count": 2, "height": -0.5, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.241, 0.329, 0.442], "height": -0.17 },
+      { "at": [0.532, 0.643, 0.728], "height": -0.17 }
+    ],
+    "hangars": [
+      { "at": 0.188 },
+      { "at": 0.724 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.724 }
+    ],
+    "logo": { "at": 0.17, "half": 26, "above": 2 },
+    "masks": {
+      "nation": [
+        {
+          "name": "volga", "label": "Bright Fins, Edged", "owners": ["russian"],
+          "base": 1, "fins": 2, "fin_edge": 3,
+          "fin_areas": [
+            { "colour": 3, "reach": [0.94, 1.0] }
+          ],
+          "areas": []
+        },
+        {
+          "name": "amur", "label": "Belly and Fins",
+          "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 1.0], "above": [-90, -90], "below": [-35, -35] },
+            { "colour": 3, "stations": [0.0, 1.0], "above": [-35, -35], "below": [-31, -31] }
+          ]
+        }
+      ],
+      "corporation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.24, 0.36] },
+          { "colour": 2, "stations": [0.64, 0.76] }
+        ]
+      },
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.08] },
+          { "colour": 1, "stations": [0.46, 0.54] },
+          { "colour": 2, "stations": [0.45, 0.46] },
+          { "colour": 2, "stations": [0.54, 0.55] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 2, "stations": [0.05, 0.42], "above": [-90, 10], "below": [-30, 90] },
+          { "colour": 3, "stations": [0.52, 0.88], "above": [-90, 10], "below": [-30, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": { "gas_bags": 5 }
+}

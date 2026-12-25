@@ -36,6 +36,7 @@ internal sealed class NetWorldLink
 
     private readonly NetSession _net;
     private readonly NetWorldSeats _seats;
+    private readonly NetOrdnanceLink? _ordnance;
     private readonly AnimRuntime? _world;
     private readonly List<FlightController> _admitted = new();
     private readonly List<ushort> _sequence = new();
@@ -51,13 +52,15 @@ internal sealed class NetWorldLink
     private int _steps;
 
     /// <summary>Wires one session's end. A host hears the guests' hit claims and publishes its
-    /// world pools' stage changes. A guest hands its pools over and applies what arrives.</summary>
-    internal NetWorldLink(NetSession net, NetWorldSeats seats, AnimRuntime? world)
+    /// world pools' stage changes. A guest hands its pools over and applies what arrives. An AI's
+    /// ordnance goes out through <paramref name="ordnance"/>.</summary>
+    internal NetWorldLink(NetSession net, NetWorldSeats seats, AnimRuntime? world, NetOrdnanceLink? ordnance = null)
     {
         ArgumentNullException.ThrowIfNull(net);
         ArgumentNullException.ThrowIfNull(seats);
         _net = net;
         _seats = seats;
+        _ordnance = ordnance;
         _world = world;
         if (net.IsHost)
         {
@@ -276,7 +279,17 @@ internal sealed class NetWorldLink
             _sequence.Add(0);
             if (_net.IsHost)
             {
-                ai.WeaponFired += (weapon, origin, direction, landsAt) => SendAiFire(ordinal, weapon, origin, direction, landsAt);
+                ai.WeaponFired += (weapon, origin, direction, landsAt) =>
+                {
+                    if (weapon.IsGun)
+                    {
+                        SendAiFire(ordinal, weapon, origin, direction, landsAt);
+                    }
+                    else
+                    {
+                        _ordnance?.Send(ai: true, ordinal, ai, weapon, origin, direction);
+                    }
+                };
                 ai.Downed += (_, killer) => SendAiDowned(ordinal, killer);
                 ai.InertChanged += changed => SendAiPresence(ordinal, changed);
                 ai.HitRouter = HostRoutes;
@@ -411,7 +424,8 @@ internal sealed class NetWorldLink
         var pose = new Transform3D(hit.Victim.Attitude, hit.Victim.WorldPosition);
         _net.Send(_net.HostPeer,
             new AiHitMessage((ushort)ordinal, (byte)seat, (ushort)Math.Max(0, _seats.WeaponIndex(hit.Weapon)),
-                hit.DamageScale, (short)hit.ShapeIndex, pose.AffineInverse() * hit.Impact),
+                hit.DamageScale, (short)hit.ShapeIndex, pose.AffineInverse() * hit.Impact,
+                _ordnance?.StrikingShot ?? 0),
             NetChannels.Events);
         return true;
     }
@@ -421,7 +435,7 @@ internal sealed class NetWorldLink
     private void TakeAiHit(in AiHitMessage hit)
     {
         if (AiAt(hit.Ai) is not { } ai || _seats.WeaponAt(hit.Weapon) is not { } weapon
-            || !GodotObject.IsInstanceValid(ai))
+            || !GodotObject.IsInstanceValid(ai) || _ordnance?.Counts(hit.ShooterSeat, hit.Shot) == false)
         {
             return;
         }
@@ -750,19 +764,13 @@ internal sealed class NetWorldLink
         }
     }
 
-    // A round the host's AI fired, spawned here from the event. The host alone decides what it
+    // A gun round the host's AI fired, spawned here from the event. The host alone decides what it
     // hits, so the guest's copy is drawn and routed but spends nothing.
     private void TakeAiFire(in AiFireMessage fire)
     {
         if (AiAt(fire.Ai) is not { } ai || !GodotObject.IsInstanceValid(ai)
-            || _seats.WeaponAt(fire.Weapon) is not { } weapon || _seats.Projectiles is not { } pool)
+            || _seats.WeaponAt(fire.Weapon) is not { IsGun: true } weapon || _seats.Projectiles is not { } pool)
         {
-            return;
-        }
-
-        if (weapon.SmokeScreenTime is { } screenTime)
-        {
-            ai.Weapons.SmokeScreens?.Lay(ai, screenTime);
             return;
         }
 
@@ -913,8 +921,8 @@ internal sealed class NetWorldLink
     }
 }
 
-/// <summary>What <see cref="NetWorldLink"/> reads of the session's seats and catalogue, as
-/// lookups, so the link holds no reference to the session itself.</summary>
+/// <summary>What <see cref="NetWorldLink"/> and <see cref="NetOrdnanceLink"/> read of the session's
+/// seats and catalogue, as lookups, so neither holds a reference to the session itself.</summary>
 internal sealed class NetWorldSeats
 {
     /// <summary>The seat that fired a shooter id, or -1 for a round no seat owns.</summary>

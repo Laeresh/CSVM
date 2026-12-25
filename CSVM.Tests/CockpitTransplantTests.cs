@@ -102,7 +102,7 @@ public class CockpitTransplantTests
     {
         var corners = new List<Vector3> { new(-1f, 1f, -10f), new(1f, 1f, -10f), new(1f, 3f, -10f), new(-1f, 3f, -10f) };
         var uvs = new List<Vector2> { Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down };
-        var frame = CockpitTransplant.GlassFrame(new[] { new GunsightReticle.Glass(corners, uvs, 3, "cockpit6") });
+        var frame = CockpitTransplant.GlassFrame(new[] { new GunsightReticle.Glass(corners, uvs, "cockpit6") });
         Assert.NotNull(frame);
         Assert.True(frame!.Value.Origin.IsEqualApprox(new Vector3(0f, 2f, -10f)));
         Assert.Equal(Basis.Identity, frame.Value.Basis);

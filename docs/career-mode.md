@@ -341,12 +341,20 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
 | Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | 2 / 4 / 8 captives |
 
+**The ship is called the Pandora** until the player gives it another name, at any port and free. A
+press opens the name box on the Zeppelin tab's heading line to typing, a second press or leaving the
+box keeps what stands in it, and Back restores the name it had. The save keeps it as
+`zeppelin.name`, a save without one reads as the Pandora, and a change of class keeps it. An emptied
+box is the Pandora again. A name is at most 20 characters (`ShipNames.MaxLength`), letters and digits
+of any script, blanks, and `-`, `'`, `.` and `&`. `ShipNames.Clean` strips the rest and a leading
+"The" wherever a name is typed, loaded or received. In flight the way home's marker reads the name,
+"Night Heron Docking Hook".
 **The hull is a zeppelin class.** A career starts on Echo, and the save keeps the class beside the
 module levels (`zeppelin.class`); a save without one, or naming a class the game no longer ships,
 reads as Echo. The class scales three module rows against Echo, rounded half away from zero:
 the hangar deck by its plane reserve, the cargo hold by its lift, and the engines' travel days by
-Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
-names the hull; picking it lists what the port's shipyard sells that week on the right page: three
+Echo's speed over its own. Echo keeps the table above at every level. The row under the Zeppelin tab's
+table names the hull; picking it lists what the port's shipyard sells that week on the right page: three
 classes (`CareerTunes.ShipyardClasses`), drawn from the port's seed and the week among those with a
 plane reserve and never the gang's own. They are priced by size class
 (`CareerTunes.ZeppelinClassPrices`), and buying one replaces the hull. A port without a shipyard
@@ -356,7 +364,7 @@ which a shipyard strings around the hull at once and which stay through a change
 keeps them as `zeppelin.wires`, written only once bought; a save without it has none. A menu sortie
 carries them to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinWires`); the hull
 stands with them where its model holds wire nodes ([zeppelin-classes.md](formats/zeppelin-classes.md#strafe-wires)).
-The row beside it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
+The row under it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
 of `career_factions.json` on the right page, and a press paints the hull in it, free and at any
 port. A livery brings its faction's kind of pattern mask, its colours and its logo. The save keeps
 it as the faction's id (`zeppelin.livery`, `gang` for the Fortune Hunters); a save without one, or
@@ -367,15 +375,27 @@ carries it to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinPa
 pick the hull wears its owner's paint job, else its kind's first
 ([zeppelin-classes.md](formats/zeppelin-classes.md#shape), "Which paint job a hull wears").
 
+**The hull's logo** is a choice of its own, free and at any port. The Logo row at the hull row's end
+shows the worn one; picking it lists the livery's own, the fifty stock decals and the pictures of
+`Mods/Decals` on the right page. A stock decal or a picture is the gang's own mark, so it stays
+through a change of class and of livery, and the livery's own is worn again only when it is picked.
+The save keeps a stock decal as `zeppelin.logo` and a picture as `zeppelin.logoPicture`; a save with
+neither wears the livery's. A picture's 256 texels span 16 m on the smallest class's flank and 36 m on
+the largest's (6 and 14 cm each): lettering a tenth of the picture high reads from 30 m on both, with
+soft edges on the largest, and from 300 m the logo's shapes and figures read.
+
 | Class | Size | Price | Hangar deck | Cargo hold | Trip days |
 |---|---|---|---|---|---|
 | Echo | Small | start | 3 / 5 / 8 | 4 / 8 / 14 | x1 / x0.85 / x0.7 |
 | Ridgerunner | Small | $40,000 | 6 / 10 / 16 | 3 / 7 / 12 | x1 / x0.85 / x0.7 |
-| San Jacinto | Average | $80,000 | 6 / 10 / 16 | 8 / 16 / 28 | x1.69 / x1.44 / x1.18 |
+| San Jacinto | Average | $80,000 | 6 / 10 / 16 | 8 / 16 / 28 | x1.12 / x0.95 / x0.78 |
 | Sealth | Average | $80,000 | 6 / 10 / 16 | 5 / 10 / 18 | x1.26 / x1.07 / x0.88 |
 | Chicago, Stonewall | Large | $150,000 | 16 / 27 / 43 | 7 / 14 / 24 | x1.89 / x1.61 / x1.32 |
 | Kyritz | Large | $150,000 | 6 / 10 / 16 | 8 / 17 / 29 | x1.26 / x1.07 / x0.88 |
 | Paladin | Large | $150,000 | 18 / 30 / 48 | 7 / 15 / 26 | x1.19 / x1.01 / x0.83 |
+| River | Large | $150,000 | 6 / 10 / 16 | 8 / 15 / 26 | x1.27 / x1.08 / x0.89 |
+| Zephir | Large | $150,000 | 18 / 30 / 48 | 8 / 17 / 29 | x1.09 / x0.92 / x0.76 |
+| Zodiac | Large | $150,000 | 18 / 30 / 48 | 8 / 16 / 28 | x1.10 / x0.94 / x0.77 |
 | Imperial | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.26 / x1.07 / x0.88 |
 | Legacy | Extra Large | $250,000 | 24 / 40 / 64 | 12 / 24 / 42 | x1.89 / x1.61 / x1.32 |
 
@@ -455,6 +475,17 @@ the air; each plane keeps its own decals, and a plane whose airframe cannot wear
 the colours alone. No gang livery is stored: a bought plane arrives in stock paint and a salvaged
 one in its enemy's paint, until the gang paints it. Rival gangs wear paint of their own, so a third
 party in a sortie is told apart at a glance.
+
+**The player's own decals.** The paint sheet's nose, tail and wing boxes list the fifty stock decals
+and then the pictures of `Mods/Decals`, as the hangar of Instant Action does. The save holds each
+picture itself, once however many planes and hulls wear it: `pictures` at its root maps the SHA-256
+of a picture's deflated pixels to those bytes, and a plane's `customDecals` and the hull's
+`logoPicture` name the key. A file removed from the folder therefore changes nothing. A save is
+untrusted: a text's length is checked before it is decoded, a picture must inflate to exactly
+256x256 RGBA8, and at most 256 different ones are read. One that fails leaves the stock decal, never a
+refused career. The save's version is unchanged, so a build that does not know the pictures opens the
+career with stock decals and the livery's logo. Its next save drops the pictures, and the
+`.json.bak` keeps the file before it.
 
 ## The crew
 
@@ -648,7 +679,7 @@ offer expires.
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull stands on the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else on `multiplayer1zep`'s, and is a Cargo or Passenger class or that world's own hull ([Hulls in job slots](#hulls-in-job-slots)), in the employer's colours. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
 | **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
-| **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5, or of a biome some course was laid over, become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two), and a biome port's from the courses over its biome's worlds (`GeneratedRaceCourses`), flown at a rolled time ([Time of day](#time-of-day)). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
+| **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5, or of a biome some course was laid over, become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two), and a biome port's from the courses over its biome's worlds (`GeneratedRaceCourses`), flown at a rolled time ([Time of day](#time-of-day)). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. `--career-job=air-race` ([cli.md](cli.md)) flies the same race from the command line, for the fresh gang, over any chapter or generated world with a course. It has no stake and no debrief, so the captain's crash does not end it: the plane respawns and races on. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 | **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in any order, all of them one primary, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. A zone counts once one person has flown through both its gates; the gang's people share the zones flown, an AI wingman flies none, and a down drops a half-flown zone but no flown one. Offered only as a unique contract, a stunt preset's or a scenario's | Instant Action's `stunt_flying` zones, the camera plane's escort |
 
@@ -667,6 +698,21 @@ world's own record and every assault target. C3's cargo raid always keeps `cargo
 the slot keeps the borrowed hull. A scenario's zeppelin `type` names the class outright. A class
 hull is painted in the owner's colours and boards at its crane hook; its hangar bays launch nothing
 in a job. The bands and the fallback are provisional tunes.
+
+**Every contract's hull has a name of its own** (`ShipNames`), rolled from the contract's seed on the
+`ship-name` dice stream, so a replay and every machine of a co-op sortie name it alike and no other
+draw moves. The pool is the slot owner's in `CSVM/data/career_ship_names.json`: a nation's, or the
+faction kind's (corporations, security companies, militias, pirate gangs), 24 names each, written for
+the remake. A client and an enemy that share a pool never share a name. A scenario's `name` on the
+zeppelin beats the roll, so a story can use one ship again. The board's story, the briefing, the
+HUD's lines in flight, a prize's marker, its rows on the debrief and the Zeppelin tab, and its sale in
+the ledger all name the ship. The class stays where the class is what matters: the shipyard's list
+and the Hull row. A recorded voice line names no ship, nor does its subtitle.
+
+A story names the ship once, through the pool's `{ship}` slot ("the {ship}"): the client's or the
+enemy's hull on a contract about one, the merchant's in an event, and the gang's own ship in a base
+defence, an ambush or the bounty hunters' raid. With no names file it reads "the zeppelin", as the
+HUD's lines do. An ambush at sea is fought without the zeppelin, and some of its stories name none.
 
 ### Traffic
 
@@ -909,13 +955,12 @@ per contract skull for crew and $2,000 for a pilot, and a full brig never blocks
 
 Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
 own plane. Until it strikes, the prize is marked for the captain with "Disable Engines" under its
-class's name, or under the campaign's "Enemy Zeppelin" or "Cargo Zeppelin" on a cargo hull and a
-world's own zeppelin. A prize whose engines are all dead, or whose
+ship's name alone, which holds the marker to the width of the campaign's own labels. A prize whose engines are all dead, or whose
 escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
 route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
 An engine the hull's record gives no damage pool (every one of C2's `cargozep2` and C5's
 `cargozep3`) cannot die and is not counted, so such a transport strikes on its escort alone and is
-marked "Cargo Zeppelin" with no action. The marker reads the built hull's pooled engines. The briefing, written before the world
+marked by its name with no action. The marker reads the built hull's pooled engines. The briefing, written before the world
 is built, reads a table of the hulls that pool none, which the `career-raid-engines` suite checks
 against every world's built raid transport, so the sortie page and the log match the marker.
 
@@ -1225,6 +1270,15 @@ past the flight check's four planes takes the next formation slot out along the 
 authored wingmen and three guests fly seven planes. A duel scenario seats its guests right after
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
+
+The planes' and the hull's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
+switch on its CO-OP page while the network is open. It starts off, as Allow Custom Decals does in the
+Multiplayer Lobby, and ends when the host closes the network. The host sends each picture once to each
+guest, ahead of the saved career, draft or launch that first names it, so a guest that joins later has
+them before the logbook opens. Off, or where a guest has Hide Others' Decals on, that guest sees the
+stock decal under each picture and the livery's logo. A guest's refit offers the stock decals alone, so no picture goes
+from a guest to the host's career, and a picture the guest's machine does not show stays on the host's
+plane unless the guest picks another decal there.
 
 The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
 flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order

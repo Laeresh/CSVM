@@ -148,11 +148,12 @@ fork down to the cone it cannot fire into. A dead one leaves the whole ball burn
 (`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
 part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
 `gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
-stands in (`socket_base`; bracket is the default), and `nacelle_<size>_<plain or seated>` is an engine's body, propeller and wreck. A class
+stands in (`socket_base`; bracket is the default), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body, propeller, wreck
+and loose pieces. A class
 model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
 mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
 `GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
-`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_wreck`, `leng<n>_hub`), so a nacelle's body joins its struts and a
+`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_pod_wreck`, `leng<n>_loose<i>`, `leng<n>_hub`), so a nacelle's body joins its struts and a
 dead part shows its kit wreck. The class default is the kind's design, and a mount line's `part` names another.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
@@ -184,7 +185,8 @@ of its own (`shape.batteries`' `at` as a list), each in a casemate of one gun. A
 torpedo. The generator refuses a class file that puts more of a flank's guns under one gas bag than spreading them
 evenly over the bags needs. Stonewall stands each flank's three guns at stations 0.13, 0.47 and 0.80, one to a gas
 bag, 177 m and more apart, and Kyritz its three at 0.3, 0.5 and 0.7, one to each of its middle bags. San Jacinto's
-six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Sealth's two guns
+six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728, and Zodiac, Zephir and
+River, whose pictures draw the same six, carry theirs there too. Sealth's two guns
 stand at 0.225 and 0.565, under its first two bags and clear of its engines and its wire rings, and Legacy's three at
 three of its picture's four ports, 0.346, 0.499 and 0.653. Paladin's six stand between its engines, 0.135 to
 0.785, at most two to a bag. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
@@ -240,11 +242,26 @@ except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 | `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
-| `tapes` | 4, 6, 8, 12, 18, 24 or 36 | how many lines run along the canvas from bow to stern, spaced evenly round it from the waist, as the journal's side views draw them; default 18 |
-| `seams` | `true` or `false` | a line also runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
+| `canvas` | `strips`, `taped`, `patched` or `ribbed` | how the canvas looks, below |
+| `engine` | `barrel`, `egg`, `radial`, `tandem` or `shaft` | the design of the class's engines, below |
+| `seams` | `true` or `false` | a line runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
 
 Gas bags, the engine count and the length come from the resolved class, not from `shape`: one section per
 gas bag, cut evenly along the hull, and one pod per engine, split evenly port and starboard.
+
+**Engine designs.** Every engine of a class takes the class's one `engine` design (`ENGINES` in the kit), and a class of one
+maker takes that maker's:
+
+| Design | After | Look |
+|---|---|---|
+| `barrel` | the original's nacelle | a round cowl with exhaust stubs along its back and a radiator under it |
+| `egg` | the Hindenburg's cars | a smooth egg of plate, its intake shuttered in the nose, a row of ports along each side |
+| `radial` | an aeroplane's engine | a radial's cylinders bare in a ring cowl, a slim steel body behind |
+| `tandem` | the R100's cars | a boat-shaped car with a flat roof and a propeller at each end |
+| `shaft` | the USS Akron's | the engine is inside the hull and the propeller turns at the end of an outrigger, under a column of condenser panels on the flank |
+
+A `barrel`, `egg` or `radial` nacelle has a deck a turret's seat can stand in. A tandem's two propellers are one node,
+`<engine>_prop`, and `ZeppelinRigger` gives a propeller part deeper than `TandemDepth` a blur disc at each end.
 
 **Engine sizes.** A row's `size` scales its nacelles, propellers, outriggers, wrecks and collision hulls, and a turret
 in a nacelle's deck with its nacelle (`ENGINE_SIZES` in the kit). The original's nacelles run from 13.0 m by 3.8 m, on
@@ -252,8 +269,15 @@ most hulls, to 15.5 m by 7.4 m on the Pandora.
 
 **An engine's death.** A dead engine takes the turret in its nacelle's deck, top or ball, with it half a second
 later, as a dead gas bag takes its section. A turret on an outrigger platform beside the nacelle stays. The wreck
-`<engine>_wreck` is the nacelle scorched: its metal a dark burnt steel that keeps the plates' grain, three faces in ten
-char, its glass and openings as they were (`scorched` in the kit).
+`<engine>_pod_wreck` is the nacelle with its cowling torn open where `TEARS` in the kit puts the blast: ribs, stringers and
+the engine show, the edges stand out in tongues and the windows are broken. Soot baked into the atlas and its paint mask
+blackens it round the fire and thins with the distance (`soot`), so the far end keeps the owner's paint. Its struts,
+`<engine>_wreck`, are scorched face by face (`scorched`) and stay on the hull. The fire burns at the opening.
+
+The pieces `<engine>_loose<n>`, hidden until then, fly off as it dies: each propeller, still turning, and each torn
+plate, cut from the live nacelle on the same texels (`loose_parts`). They fall under gravity and come to rest on the
+ground (`ZeppelinDebris`). The second explosion of its sounds shows as well, 5 s after the first, and the torn
+nacelle then drops its nose 9° about its middle.
 
 **What is solid.** An engine, a gondola, a gun pod, a mast and each outrigger's and the tail's gangway are solid as they are drawn, struts up to
 the envelope included and windows and trim left out. A freight deck is its deck, its control car, its loads and its
@@ -268,7 +292,8 @@ crane's jib as a closed girder. A hangar bay's hull stands 0.5 m under its floor
 
 **A battery on the model.** Each battery is a mark `lbattery<i>` or `rbattery<i>` at its guns' middle. Each gun has its
 own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it lined in light girder steel inside a
-steel frame, so a gun run out reads against it, 9 m apart along the hull so they join
+steel frame, so a gun run out reads against it. The game darkens the casemate to a dark plate as it loads (`CasemateTint` in `CargoHull`),
+since the journal draws every port dark, and leaves the lining as baked. The guns stand 9 m apart along the hull so they join
 into one, or one at each of the battery's stations. A dead gas bag takes the guns standing on it, each with its casemate
 and door. Behind each port is a gun `lbroad<n>` with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out. A door's
@@ -370,7 +395,7 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (Liberty) |
-| `fins_vane` | a level top at the envelope's radius from the stern's shoulder on, the trailing edge raked out to a tip past the stern (San Jacinto) |
+| `fins_vane` | a level top at the envelope's radius from the stern's shoulder on, the trailing edge raked out to a tip past the stern (San Jacinto, Zodiac, Zephir, River) |
 | `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
 | `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain, Cleveland, Scimitar) |
 | `fins_round` | an upright leading edge and a flat top, the trailing edge one round curve past the stern (Sentinel) |
@@ -401,13 +426,34 @@ a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<c
 **A hull's paint files.** A hull has three atlases: its skin `<class>` (envelope, fins and stand-ins), its fixed parts
 `<class>_near` (gondolas, turret seats, door leaves) and its frames `<class>_frame`. The frames are thousands of small pieces seen
 only through a burnt section, so on the skin's sheet they would crowd it out. The skin and the fixed parts hold clean new canvas with its
-shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`,
-`seams`) and the cloth panels' slight tones as a brightness from black to white, on the skin alone; the paint job's mask, whose
+shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas's look
+(`canvas`, `seams`) as a brightness from black to white, on the skin alone; the paint job's mask, whose
 red, green and blue are how much of each texel takes the owner's colours 1 to 3; and the wear map, below. The fixed parts' mask is
 `<class>_near_mask_<kind>`. `<class>_canvas.jpg.bin` and `<class>_near_canvas.jpg.bin` mark in white which texels are canvas; the generator reads them, the game does not. `-PaintOnly`
-([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, the masks and the wear maps again off the written model, so a
-change to `tapes`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
+([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, their relief, the masks and the wear maps again off the written model, so a
+change to `canvas`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
 fit the next.
+
+**The canvas.** The cloth is stretched over girders that run from bow to stern (`canvas()` in the kit), so each strip between
+two girders is one flat face and takes the light as one tone, with a step at each girder. Photographs of the rigid airships
+show those steps on every ship, while how far the seams show differs. `canvas` picks one of four looks, each after such a photograph:
+
+| `canvas` | After | Look | Classes |
+|---|---|---|---|
+| `strips` | the Hindenburg, the USS Akron | 36 clean strips, almost no seams | Chicago, Hercules, Paladin, Sealth, Sentinel, Stratoliner, Zodiac |
+| `taped` | the Graf Zeppelin | 24 strips, thin dark tape over the girders and main frames with some runs faint, dope brushed on along the hull | Kyritz, Zephir |
+| `patched` | the USS Los Angeles | 24 strips, panels of newer and older cloth, ragged strips of fresh dope along some girders | Cleveland, Lorain, Machiavellie, Ridgerunner, Scimitar, Stonewall, the cargo zeppelin |
+| `ribbed` | the R100 | 18 strips, the cloth drawn in deeply between the girders, so each strip is dark under its upper girder and pale over its lower one | Altsoba, Echo, Imperial, Legacy, Liberty, River, San Jacinto |
+
+One maker's hulls share a look. Which look a maker has is this project's choice, not something the journal states. A main frame stands at each ring girder a burnt section shows. The seams fade out where the girders draw
+together at the bow and the stern. A fin has ribs along the hull every 4.5 m of its reach and posts across them every 9 m.
+The strips' faces and dips are also the skin's normal map, `<class>_n.jpg.bin`, which the paint step writes over the bake's
+flat one, so Enhanced graphics lights each strip.
+
+**The hull's shade.** The game bakes a light into each corner of the skin and the fixed parts as the hull loads
+(`CargoHull.KeelLight`), by how far the surface faces down: full to 30° under the waist, 175 of 255 at 60° and 71 at the keel, the values of the
+original's Vostok (`vostokzep`, C1B). A fin's underside keeps at least 114, as that ship's does. Engines and
+turrets carry none, since they may turn. Both graphics modes draw it, as they do the original's hulls.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -418,6 +464,7 @@ fit the next.
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
 | `fin_edge` | 0 to 3 | the colour of a band 3.5 m deep along each fin's leading edge; without it the edge takes `fins` |
+| `fin_areas` | list of `{colour, reach, stations}` | each painted over `fins` and over the ones before it, under `fin_edge`: the part of every fin between two shares of its reach, 0 at the hull's axis and 1 at the tip, and between two stations; either pair left out takes the whole |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
 | `areas` | list of `{colour, stations, above, below}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
 
@@ -440,7 +487,8 @@ class, 1 or 2 for a corporation's other classes, 2 or 3 for a pirate gang. The p
 names, else the first that lists the owner among its `owners`, else one drawn from the owner's id and the hull's node
 name, so every co-op peer and every load of a save paints a hull alike. The gang's own hull wears the job its save names
 (`paint`, picked on the zeppelin page by pressing the worn livery's row again), else its owner's, else its kind's first,
-and the sortie carries the name to a co-op guest. A job whose mask is missing falls back to the kind's first with one
+and the sortie carries the name to a co-op guest. The logo is the livery's, or the stock decal or picture the gang chose for its own hull
+(`Zeppelin.LogoOf`), which `CargoHull.Build` takes as its `logo` whatever the job. A job whose mask is missing falls back to the kind's first with one
 warning, and the build logs the job it wears on its `painted as` line.
 
 | Class | Kind | Paint jobs after the first | Picture | Always worn by |
@@ -467,6 +515,10 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `scimitar` | pirate | `cutlass`: the same two sweeps | none | |
 | `sentinel` | nation | `lookout`: the bare canvas, the nose in colour 1, two bowed bands in colours 2 and 1, fins 1 | none | |
 | `liberty` | nation | `appalachia`: colour 1, colour 2 under 20° below the waist, fins 2 | none; Appalachia flies six Libertys | |
+| `zodiac` | corporation | `leo`: colour 1, the nose under 60° above the waist and the fins in colour 2, a waistband of ±3° in colour 3 | none | |
+| `zephir` | nation | `keelline`: colour 1, colour 2 over 38° above the waist with a line of colour 3 under it, fins 2 | none | |
+| `zephir` | pirate | `darkderby`: two sweeps in colours 2 and 3 over colour 1, fins 3 | none | |
+| `river` | nation | `amur`: colour 1, the flanks under 35° below the waist in colour 2 with a line of colour 3 over them, fins 2 | none | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
 
@@ -478,6 +530,12 @@ the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks un
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
 canvas with three pointed stripes, the keel over the decks and the fins in colour 1, their leading edges bare, and the nose in colour 2 (British). Its `redline` job, for nations and corporations, draws the same stripes with
 colour 1 fixed to red (168, 36, 30).
+
+Zodiac's, Zephir's and River's first jobs follow their pictures too and are always worn by their makers' sides: `gemini`, the whole
+hull in colour 1 and the fins 3 with a stripe of colour 2 along them (Hughes Aviation); `beowulf`, colour 1 with a band of colour 2 from 0.142 to
+0.179 under the logo, two lines of colour 3 on it, and the fins 3 with the same band across them (German); and `volga`, colour 1 with the fins
+2 edged in colour 3 (Russian). `beowulf` fixes its three colours to grey, red and pale grey, since the German livery's own are
+all near black.
 Paladin's first corporation job, colour 1 with the fins 2, is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
 colour 2 over colour 1, by the Nation of Hollywood.
 
@@ -576,7 +634,19 @@ meets the drawn cable or post. A plane's contact sweep runs every second 1/60 s 
 wire where it stands then, and a wire moves with its hull up to 1.52 m along it between sweeps (Liberty at 37.6 m/s,
 turning and pitching at full rate). The player's airframe is metres deep along that motion, so a moving wire cannot
 pass through it unseen. An AI plane sweeps a single ray, which strikes only a face it enters, so a wire coming
-head-on can pass it between two sweeps however thick the wire's hull is; a still wire it always strikes.
+head-on would pass it between two sweeps however thick the wire's hull is. Its ray is therefore swept against the
+hull's motion too ("Probes against a moving hull" below), and it strikes a wire it flies into on every sweep phase.
+
+**Probes against a moving hull.** Where an AI plane's ray strikes nothing, a second ray asks about each hull that moved
+since the plane's last sweep. It runs from where the plane then stood on the hull, carried to where that point of the
+hull is now, to where the plane is now, and it meets that hull's bodies alone. So two sweeps join on the hull, turning
+or sinking, and everything on it is covered: wires, turrets, gondolas, pods. A crane's arm swings on its hull and is
+followed on its own. A battery's guns run out 3.6 m in 3 s, 4 cm a sweep, which is not followed, nor are the gas bags an
+original hull drops as it breaks up. The poses are those the physics server holds, which the rays meet. A hull that has
+not moved, one whose box, 4 m wider all round (`MovingHull.NearM`), the plane's path misses, and one that was put down
+elsewhere add no ray: a step over 7.45 m (`TurretController.MaxPlatformSpeed` over 1/60 s) counts as put down. The first
+sweep after a ram's grace spans the whole grace and is not swept this way. The decoded severity reads the plane's own
+velocity alone, so a wire that comes on from beside or behind destroys the AI plane and stands unharmed itself.
 
 **Where a ring stands.** The generator measures each ring against the hull's parts and strings it only where
 every run stands at least 2 m clear of each: the fins (grown 3 m), each engine pod and its propeller disc (3 m), each
@@ -596,6 +666,9 @@ has none, and the three nearest parts.
 | `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 16 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_shell`, 2.4 m; `leng4_shell`, 2.5 m; `leng5_shell`, 2.6 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.9 m |
 | `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m and 0.6 slid 10 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.6 m; the first siege guns' line of fire, 12.7 m; `leng4_shell`, 2.2 m |
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.3 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
+| `zodiac` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m forward and 0.6 slid 15 m aft, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.7 m; `lbroad3`'s line of fire, 12.9 m; `leng4_prop`, 2.2 m |
+| `zephir` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.6 slid 10 m forward, clear of an engine pod (0.2 meets a logo and an engine pod, and 0.8 the fins, within their reach) | `lbroad3`'s line of fire, 12.6 m; `leng4_shell`, 2.2 m |
+| `river` | 0.2, 0.4, 0.6, 0.8 | as Zephir's | `lbroad3`'s line of fire, 12.5 m; `leng4_shell`, 2.3 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 17.3 m; `leng5_prop`, 15.9 m |
 | `legacy` | six | the first three slid 5 to 13 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1_shell`, 2.1 m; `leng3_prop`, 2.6 m; `leng5_prop`, 3.0 m; `leng7_prop`, 4.3 m; `leng9_prop`, 11.6 m |
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.5 m and 7.8 m |
@@ -616,7 +689,7 @@ the caller asks for them, as the career does for the gang's own hull when the sa
 the node is hidden, and a hidden subtree's colliders are disabled, so the wires neither draw nor stop a plane. The owner's draw is per owner and hull, on the career dice
 (`CargoHull.Strung`): a pirate's, nation's or security company's hull strings them seven times in ten, a corporation's
 or any liner's two in ten, and a hull with no owner always. Asked for on a model without the nodes, the build logs one line and strings nothing. A plane that strikes a wire collides
-as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they sink with the hull.
+as it does with the hull's own colliders. The wires carry no pool and no damage rule, and they fall with the hull until its back breaks, which hides them.
 
 The original's only wired hull is the Pandora (`piratezep`), whose nodes `battlement1`, `battlement2`, `battlement3`
 and `battlement5` hang under its gas bags and are polygon-tested like any hull part; no script, record or pool names
@@ -634,9 +707,11 @@ the sound archive closes.
 | Engine running | `snd_zepengine`, looped, from the hull's build as the original's `OnStartup` propeller definitions start it | each engine's `<engine>_prop`, at its hub; the death that hides the propeller silences it |
 | Engine shot dead | `zep_engine_boom`'s sounds twice, at the death and 5 s later: `air_mixed_exp_sg` at once and 0.15 s later, one of `snd_metalbend1` to `4` at 1 s | the engine's effect origin |
 | Turret shot dead | a nose gun's death: `air_mixed_exp_sg` at 0.1 s and 0.35 s | the turret's wreck |
+| Part struck by a round | a rip on a gas bag and a clank on any other part, or a dull knock where the round cost it nothing, over the round's own thud ([sounds.md](sounds.md#hits-on-a-zeppelin)) | where the round struck |
 | Gas bag shot dead | one of `snd_gasbagexp1` to `4`, and `snd_fire1` looped until the bag's death definition ends with its burn | the bag's effect origin |
-| Hull sinking | `snd_zepfall1`, repeated until the fall ends: the keel meets the ground, or the wreck is switched off | the hull's node |
-| Hull grounding | once, at the frame the keel first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |
+| Hull falling | `snd_zepfall1`, repeated until the fall ends: the hull meets the ground, or the wreck is switched off | the hull's node |
+| Back breaking | one of `snd_metalbend1` to `4` | the joint that breaks |
+| Hull grounding | once, at the frame the hull first meets the surface: `zeppelin_crash` on land, `snd_exp_water_a` on water; the fall's loop stops in the same frame | the hull's node at that frame |
 
 The deaths' sounds are `SOUND` and `SOUND_NODE` events in the parts' generated definitions, picked from a
 list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs from the original:
@@ -651,10 +726,26 @@ list through the original's ladder of equal `RANDOM_WEIGHT`s. Where this differs
 - A battery gun and a hangar bay play no sound at their deaths.
 - The original has no sound for a hull meeting the ground. `zeppelin_crash` is the one sound the repository ships:
   a Creative Commons 0 recording at `CSVM/data/sounds/zeppelin_crash.mp3.bin`, credited in the `credits.txt`
-  beside it, decoded as MP3 and played on `snd_zepfall1`'s definition (bus, range, level). A hull that sinks onto
+  beside it, decoded as MP3 and played on `snd_zepfall1`'s definition (bus, range, level). A hull that falls into
   the sea plays `snd_exp_water_a`, the original's sound for a plane's water crash; the keel probe's hit answers
-  water by the surface id a crash reads. A hull with no ground probe sinks for 45 s, is switched off and plays
+  water by the surface id a crash reads. A hull with no ground probe falls for 45 s, is switched off and plays
   neither.
+
+### A hull's death
+
+A class hull dies in a fall of our own (`ZeppelinWreck`, and `ZeppelinRuntime.Ignite`); an original hull keeps its
+decoded one. Every number is a TUNE by eye.
+
+1. The fire runs from the gas bag that killed the hull to both ends, one bag every 1.8 s. Each bag dies as one shot dead
+   does, with its fireballs, its section's engines and guns and the turrets under the gallery. Its canvas burns off from
+   the side the fire comes from, a logo painted on it too, and leaves the girders glowing until they cool, 14 s later.
+2. The hull tips toward the end that lost its gas bags, 0.5 rad at the steepest, and falls up to 22 m/s.
+3. After 7 s, or as it strikes, the back breaks at the joint between two sections nearest the middle, drawn toward the
+   last bag shot. What runs the hull's whole length is cut there and both halves droop.
+4. The first end to meet the surface sets off five explosions along the hull, with dust and lasting fires on land, or
+   spray and steam on water. The halves then lie down along the ground, and the burning wreck stays.
+
+The fall comes from the hull and the clock alone, so every peer of a session sees the same one.
 
 ### `route_motion`
 
@@ -667,14 +758,12 @@ class's own replace them. Any other value is refused.
 
 Any resolved number, keyed by the record's field name in snake case: `length_m`, `max_speed`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
-`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`, `keel_m`
+`battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`
 and `price`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
 hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
 journal classes only Imperial sets one: its `gas_bags` 9, the original hull's count, where its 420 tons
 derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
-five are burnt instead of four. `keel_m` has no derivation and is set only here: how far
-under the hull's node its lowest part lies, in metres, where a killed hull comes to rest on the
-ground. A class without it rests with its node on the ground. `price` has no derivation either: the shipyard's price
+five are burnt instead of four. `price` has no derivation: the shipyard's price
 in dollars, before the career's cost scale, where it is not the size class's. Legacy sets 120000, under the Large
 Stonewall's 150000, since an Extra Large hull at 250000 would cost more than the stronger Stonewall.
 
@@ -743,10 +832,10 @@ file's `armor` sets it, so that key is not always the journal's print.
 |---|---|---|
 | `none` | civilian, printed "NA" | Chicago, Imperial |
 | `light` | freighters and liners | the cargo zeppelin, Hercules, Lorain, Stratoliner |
-| `average` | patrol ships, frigates and destroyers; freighters armed as warships or printed as armored | Altsoba, Echo, Ridgerunner, Scimitar, Sentinel, San Jacinto, Sealth, Kyritz, Liberty, Cleveland |
-| `heavy` | battleships and the heavy carrier | Legacy, Machiavellie, Stonewall, Paladin |
+| `average` | patrol ships, frigates and destroyers; freighters armed as warships or printed as armored; a carrier printed "Yes" | Altsoba, Echo, Ridgerunner, Scimitar, Sentinel, San Jacinto, Sealth, Zodiac, Kyritz, Liberty, Cleveland, River |
+| `heavy` | battleships and the heavy carrier | Legacy, Machiavellie, Stonewall, Zephir, Paladin |
 
-The journal prints no armor for Liberty, Scimitar, Sentinel and Paladin, and "Yes" for Legacy.
+The journal prints no armor for Liberty, Scimitar, Sentinel, Paladin, Zodiac and Zephir, and "Yes" for Legacy.
 
 ### The cargo zeppelin
 
@@ -758,7 +847,7 @@ jobs and nothing more, since `cargo_hull.py` draws each in code (`LAYOUTS`, a la
 cranes its own script builds, of which a seed shows one: a starboard side crane at 0.5695, the trapeze at
 0.5 and the stern crane at 1.0631. A seed never draws the stern crane with the `fins_long` tail, whose upper fin would
 stand in the crane's doorway. Its role
-sets its armor, light. Its `overrides` set its length and `keel_m` to 62. Under the envelope hangs a freight deck (above) with goods
+sets its armor, light. Its `overrides` set its length. Under the envelope hangs a freight deck (above) with goods
 on it (`LOTS`: crates, pipes, tarpaulins, lorries, goods vans, timber, drums) and a closed room aft, which holds the side crane behind its door. The control car hangs ahead of the deck, on a walkway. Its turrets fire the chapter's AA gun
 (`MSG_TUR_AAA`'s `wep_27`) at that entry's rate, since its build asks the rigger for chapter guns, so
 their calibre and barrels are recorded only. Since they fire flak, the model draws them as flak turrets under their gun
@@ -779,7 +868,6 @@ turret nodes `turret0` to `turret3`.
 | reserve | `aircraft` + `squadrons` × `squadron_aircraft` |
 | turn, acceleration | the size class's `max_rate_yaw_deg` and `max_accel` |
 | climb | the role's lift band's `max_rate_pitch_deg` |
-| keel | none, unless `overrides` sets `keel_m` |
 
 Then each `overrides` entry replaces its number.
 
@@ -851,10 +939,15 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   nose and on the spine, and six broadside guns a flank, two to a gas bag, with the outriggers' guns as ball turrets
   at their platforms' tips, the user's choice, so they fire down as well as up. A light ball turret on a gangway past the stern, which the Pandora lacks, stands
   off the picture's pointed tail, which ends 2.9 m round (`stern_tip` 0.08).
-  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) splits
+  Zodiac's, Zephir's and River's pictures draw the San Jacinto's hull, ports, engine rows and cars, so their shapes are that one
+  at the length and the diameter each entry prints. No entry prints a calibre: their light turrets and siege guns are the San Jacinto's and
+  a "heavy" turret is .70, as on Kyritz and Sealth. River's two quarter turrets stand on gun pods. Zephir's
+  "two to four squadrons" count as three and River's "at least one" as one. River's 264 tons count four gas bags, and an
+  override gives it the five of the original's ship of its class (`vostokzep`).
+  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, River, San Jacinto, Sealth, Stonewall, Zephir and Zodiac) splits
   its engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
   tips of outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
-  and 2, San Jacinto 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
+  and 2, San Jacinto, River, Zephir and Zodiac 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
   attack angle from below.
   Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. Lorain's trapeze hangs under its freight
   house, under cover, where the picture shows none. The journal's length for Altsoba
@@ -909,7 +1002,7 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Stonewall mounts every subsystem and its run costs about 4 s; the other classes run in the release tier.
 - The strafe wires are covered by `ZeppelinModelTests`, which checks that every class model holds `wires` and
   `col_wire0`, and by the release-tier suite `zeppelin-strafe-wires`, which builds Echo's model with
-  its own ring twice: asked for, the node shows, its hulls span no more than a post's side along the hull; in each of 24 phases spread over one sweep's closing distance, the player's hulls strike a drawn cable of the ring moving head-on at the fleet's longest wire travel a sweep and never 0.3 m clear over the post's top, and the AI's ray strikes a still ring's spine and flank cables and nothing 0.3 m outside the drawn ring; the player's own hulls swept along the spine through the ring's
+  its own ring twice: asked for, the node shows, its hulls span no more than a post's side along the hull; in each of 24 phases spread over one sweep, the player's hulls and the AI's contact test strike a drawn cable of the ring moving head-on and across at the fleet's longest wire travel a sweep, and turning at the fastest yaw and pitch of any class; the AI's own ray alone strikes it in 19, 2 and 23, so the check fails without the hull's motion; the AI strikes a still ring's spine and flank cables with no ray more than its own, and 0.3 m clear of the ring nothing its own ray does not; the player's own hulls swept along the spine through the ring's
   top post strike it and swept 12 m over the post pass clear; not asked, the node is hidden and neither sweep
   strikes. It also builds Imperial for the Russian nation with its wires asked for, its slid rings shown and solid,
   wearing the `worker` paint job. No suite checks that an AI plane's attack run keeps clear of them. The rings' sizes and the 2 m

@@ -356,8 +356,9 @@ internal static class WorldFidelitySuites
         "eag31_aip point in order at the taxi law's speeds, up at its ride height with its wheels on " +
         "the strip by the third point, and at the final leg's decoded " +
         "300 m overshoot point, well past the last point and climbing, is released into the " +
-        "flight model well above the taxi speed with the lever open, nose up, its patrol net " +
-        "reseated where it arrived")]
+        "flight model well above the taxi speed with the lever open, its nose at the first leg's " +
+        "pitch the whole way and only its motion climbing, its patrol net reseated where it arrived; " +
+        "with the first point dropped 1 m the launch holds that leg's climbing pitch the same way")]
     internal static void GeneratorTakeOffRun(TestContext ctx)
     {
         WithGeneratorLaunch(ctx, collision: false, (points, generators, rig) =>
@@ -369,6 +370,7 @@ internal static class WorldFidelitySuites
             int reachedInOrder = 0;
             float peak = 0f, held = 0f;
             float drawn = LowestDrawn(rig);
+            float legPitch = (points[1] - points[0]).Normalized().Y, tilt = 0f;
             var over = new List<float>();
             for (int i = 0; i < 60 * 120 && rig.Held; i++)
             {
@@ -381,6 +383,7 @@ internal static class WorldFidelitySuites
                 rig.SimStep(dt);
                 var now = rig.WorldPosition;
                 peak = Mathf.Max(peak, was.DistanceTo(now) / dt);
+                tilt = Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch));
                 held += dt;
                 for (int p = 0; p < points.Count; p++)
                 {
@@ -426,10 +429,27 @@ internal static class WorldFidelitySuites
                 $"…with the decoded open lever: {rig.Throttle:0.##}");
             ctx.Check(rig.Pilot?.Patrol is { CurrentIndex: -1 },
                 $"…and its patrol net reseated at the release point");
-            ctx.Check(rig.NoseDirection.Y > 0.05f && new Vector2(rig.NoseDirection.X, rig.NoseDirection.Z).Normalized()
+            ctx.Check(Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch)) < 0.001f
+                    && new Vector2(rig.NoseDirection.X, rig.NoseDirection.Z).Normalized()
                     .Dot(new Vector2(lastLeg.X, lastLeg.Z).Normalized()) > 0.9f,
-                $"…nose up along the final leg: {rig.NoseDirection}");
+                $"…its nose along the final leg at the first leg's pitch ({legPitch:0.000}), {tilt:0.0000} off it at most: {rig.NoseDirection}");
+            ctx.Check(rig.WorldVelocity.Y > PathFollower.HandoffUpwardSpeed + 1f,
+                $"…while its motion climbs at {rig.WorldVelocity.Y:0.0} m/s");
         });
+
+        // eag31's own first leg is level, which a nose held at 0 would match too.
+        WithGeneratorLaunch(ctx, collision: false, (points, generators, rig) =>
+        {
+            float legPitch = (points[1] - points[0]).Normalized().Y, tilt = Mathf.Abs(rig.NoseDirection.Y - legPitch);
+            for (int i = 0; i < 60 * 120 && rig.Held; i++)
+            {
+                generators.SimStep(1f / 60f);
+                tilt = Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch));
+            }
+
+            ctx.Check(!rig.Held && legPitch > 0.05f && tilt < 0.001f,
+                $"off a first leg climbing at {legPitch:0.000} the nose holds that pitch to the release, {tilt:0.0000} off it at most: {rig.NoseDirection}");
+        }, firstPointDrop: 1f);
     }
 
     // The same launch on the real airfield with the world's colliders up, flown on for thirty
@@ -824,6 +844,27 @@ internal static class WorldFidelitySuites
         });
     }
 
+    // The lowest vertex the rig draws, in its own frame: negative is below the origin.
+    internal static float LowestDrawn(FlightController rig)
+    {
+        float lowest = float.MaxValue;
+        foreach (var node in rig.FindChildren("*", nameof(MeshInstance3D), true, false))
+        {
+            if (node is not MeshInstance3D { Mesh: { } mesh } mi || !mi.IsVisibleInTree())
+            {
+                continue;
+            }
+
+            var toRig = rig.GlobalTransform.AffineInverse() * mi.GlobalTransform;
+            foreach (var v in mesh.GetFaces())
+            {
+                lowest = Mathf.Min(lowest, (toRig * v).Y);
+            }
+        }
+
+        return lowest;
+    }
+
     private static Node3D? First(IReadOnlyList<Node3D> found) => found.Count > 0 ? found[0] : null;
 
     // The turret and its authored variant child as gamez indices, plus the world root they hang
@@ -912,32 +953,11 @@ internal static class WorldFidelitySuites
         return travel;
     }
 
-    // The lowest vertex the rig draws, in its own frame: negative is below the origin.
-    private static float LowestDrawn(FlightController rig)
-    {
-        float lowest = float.MaxValue;
-        foreach (var node in rig.FindChildren("*", nameof(MeshInstance3D), true, false))
-        {
-            if (node is not MeshInstance3D { Mesh: { } mesh } mi || !mi.IsVisibleInTree())
-            {
-                continue;
-            }
-
-            var toRig = rig.GlobalTransform.AffineInverse() * mi.GlobalTransform;
-            foreach (var v in mesh.GetFaces())
-            {
-                lowest = Mathf.Min(lowest, (toRig * v).Y);
-            }
-        }
-
-        return lowest;
-    }
-
-    // The surface launch rig both suites share: C1/M02 with eairg31 alone on a real FlightRoster,
-    // stepped at the sim rate until the uncredited cycle launches, then handed to the body held
-    // at the decoded launch pose on its run.
+    // The surface launch rig both suites share: C1/M02 with eairg31 alone on a real FlightRoster.
+    // It is stepped at the sim rate until the uncredited cycle launches. The body gets the aircraft
+    // held at the decoded launch pose on its run. A firstPointDrop lowers the path's first point, metres.
     private static void WithGeneratorLaunch(TestContext ctx, bool collision,
-        Action<List<Vector3>, AiGeneratorRuntime, FlightController> body)
+        Action<List<Vector3>, AiGeneratorRuntime, FlightController> body, float firstPointDrop = 0f)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -970,6 +990,8 @@ internal static class WorldFidelitySuites
                 {
                     break;
                 }
+
+                point.GlobalPosition += Vector3.Down * (i == 0 ? firstPointDrop : 0f);
                 points.Add(point.GlobalPosition);
             }
             ctx.Same(5, points.Count, $"points on '{RunGenerator}'s take-off run");

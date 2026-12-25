@@ -80,7 +80,7 @@ public class NetPaintShareTests
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(5));
         var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
-        host.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        Keep(host, new ReceivedPaint(TestData.TempDir()));
         var old = new Script(mesh[1]);
         string hash = host.Paint.Store.Own(Job(1), Plane);
         host.Paint.Wear(0, hash);
@@ -235,7 +235,7 @@ public class NetPaintShareTests
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(6));
         var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
-        host.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        Keep(host, new ReceivedPaint(TestData.TempDir()));
         var deaf = new Script(mesh[1]) { Silent = true };
         var good = new Script(mesh[2]);
         byte[] zip = PaintJobFile.ToZip(PaintJobFile.Flown(Job(3), Plane));
@@ -274,13 +274,13 @@ public class NetPaintShareTests
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
         var late = new LateCarrier(mesh[0]);
         var host = new NetLobby(late) { HostRules = Rules(true) };
-        host.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        Keep(host, new ReceivedPaint(TestData.TempDir()));
         string hash = host.Paint.Store.Own(Job(1, side: 256), Plane);
         host.Paint.Wear(0, hash);
         host.Bind(new Deaf());
         host.Paint.InFlight = true;
         var guest = new NetLobby(mesh[1]);
-        guest.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        Keep(guest, new ReceivedPaint(TestData.TempDir()));
         late.Arrive(1);
         Assert.Empty(host.Peers);
 
@@ -308,7 +308,8 @@ public class NetPaintShareTests
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(7));
         var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
         var guest = new NetLobby(mesh[1]);
-        (host.Paint.Store, guest.Paint.Store) = (new ReceivedPaint(TestData.TempDir()), new ReceivedPaint(TestData.TempDir()));
+        Keep(host, new ReceivedPaint(TestData.TempDir()));
+        Keep(guest, new ReceivedPaint(TestData.TempDir()));
         host.Tell(1, Rules(true));
         string hash = host.Paint.Store.Own(Job(1, side: 256), Plane);
         host.Paint.Wear(0, hash);
@@ -334,7 +335,7 @@ public class NetPaintShareTests
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(6));
         var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
-        host.Paint.Store = new ReceivedPaint(TestData.TempDir());
+        Keep(host, new ReceivedPaint(TestData.TempDir()));
         var sender = new Script(mesh[1]) { Silent = true };
         byte[] zip = PaintJobFile.ToZip(PaintJobFile.Flown(Job(3), Plane));
         string hash = PaintJobFile.HashOf(PaintJobFile.Flown(Job(3), Plane), Plane);
@@ -558,6 +559,9 @@ public class NetPaintShareTests
     // Waits for what the machines read, pack or check on other threads, so a step count means the same anywhere.
     private static void Settle(params NetLobby[] lobbies) => SpinWait.SpinUntil(() => !lobbies.Any(l => l.Paint.Working), 10000);
 
+    // A lobby over its own cache. Its jobs cross unshrunk, since PaintWire.Shrink needs an engine; the net-paint-jobs suite covers that step.
+    private static void Keep(NetLobby lobby, ReceivedPaint store) => (lobby.Paint.Store, lobby.Paint.Shrink) = (store, zip => zip);
+
     private static LobbyPlaneRulesMessage Rules(bool allow) => new(1, new NetPlaneRules(true, false, 0) { AllowPaint = allow });
 
     private static int PartsOf(Field field, int machine, string hash) =>
@@ -584,7 +588,7 @@ public class NetPaintShareTests
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(9));
         var host = new NetLobby(mesh[0]) { HostRules = Rules(true) };
-        host.Paint.Store = new ReceivedPaint(Path.Combine(TestData.TempDir(), "cache"));
+        Keep(host, new ReceivedPaint(Path.Combine(TestData.TempDir(), "cache")));
         var sender = new Script(mesh[1]);
         return (host, sender, until =>
         {
@@ -606,7 +610,7 @@ public class NetPaintShareTests
             Stores = Lobbies.Select((_, i) => new ReceivedPaint(i == machines - 1 && cacheOfLast != null ? cacheOfLast : TestData.TempDir())).ToList();
             for (int i = 0; i < machines; i++)
             {
-                Lobbies[i].Paint.Store = Stores[i];
+                Keep(Lobbies[i], Stores[i]);
             }
 
             Rule(allow);

@@ -188,9 +188,9 @@ public sealed class WorldEffectsFactory
     /// per-plane).</summary>
     public static IReadOnlyList<string> CrashStageRootNames(AnimProgram program, GameZ gamez,
         Node3D rigScope, SurfaceDefTable? crashDefs = null, string? destroyAnim = null,
-        GameZ? planesGamez = null, bool humanPiloted = false) =>
+        GameZ? planesGamez = null, bool ownShip = false) =>
         EffectCatalogue.CrashStageRoots(program, StageRootResolver(gamez, rigScope, planesGamez),
-            crashDefs ?? EffectCatalogue.CrashDefTable(program), destroyAnim, humanPiloted);
+            crashDefs ?? EffectCatalogue.CrashDefTable(program), destroyAnim, ownShip);
 
     /// <summary>Stages the crash rig's pooled effect-template copies under
     /// <paramref name="crashRoot"/>, one <c>poolN</c> container per depth level, every copy hidden.
@@ -322,6 +322,7 @@ public sealed class WorldEffectsFactory
                 RegisterBurstLight(worldRuntime.Lights, name, pt, stillBurning);
                 RegisterHeatShimmer(name, pt, stillBurning);
             };
+            projectiles.EffectStop = name => effects.Stop(name);
             // The one callee a burst may re-base, and only when the pool hands a basis in, which is
             // the enhanced presentation alone (ProjectilePool.UpperRingOrient).
             effects.OrientedCallAnimNames = new HashSet<string>(
@@ -333,8 +334,8 @@ public sealed class WorldEffectsFactory
         return effects;
     }
 
-    /// <summary>Builds the per-plane crash runtime: <c>player_crash_*</c> for a human rig,
-    /// <c>ai_crash_*</c> for an AI plane (<see cref="EffectCatalogue.CrashDefTableFor"/>). Builds
+    /// <summary>Builds the per-plane crash runtime: <c>player_crash_*</c> for the own ship,
+    /// <c>ai_crash_*</c> for every other plane (<see cref="EffectCatalogue.CrashDefTableFor"/>). Builds
     /// the effect-template roots and the plane's wreck under a <c>player</c> crash root. Then binds
     /// a non-auto-start <see cref="AnimRuntime"/> to the controller, scoped so every anchor is unique.
     /// ⚠ <c>spinprops</c>/<c>stopprops</c> never resolve on any airframe, so callers pass the plane
@@ -419,14 +420,14 @@ public sealed class WorldEffectsFactory
         FlightController controller, string planeName, GameZ? altGamez)
     {
         var both = new List<string>();
-        foreach (bool human in new[] { true, false })
+        foreach (bool ownShip in new[] { true, false })
         {
-            var defs = EffectCatalogue.CrashDefTableFor(program, human, planeName);
-            var destroy = EffectCatalogue.DestroyAnimFor(human, planeName);
+            var defs = EffectCatalogue.CrashDefTableFor(program, ownShip, planeName);
+            var destroy = EffectCatalogue.DestroyAnimFor(ownShip, planeName);
             if (destroy != null && program.ByAnimName(destroy).Count == 0)
                 destroy = null;
             foreach (var r in CrashStageRootNames(program, gamez, controller, defs, destroy, altGamez,
-                         humanPiloted: human))
+                         ownShip: ownShip))
                 if (!both.Contains(r))
                     both.Add(r);
         }
@@ -801,6 +802,11 @@ public sealed class WorldEffectsFactory
         /// <summary>Whether the rig is bound and pre-warmed, i.e. nothing is left to step.</summary>
         public bool Done => _phase == Phase.Complete;
 
+        // The original's vehicle named `player`: a person's aeroplane on the machine that flies it.
+        // Everyone else's, another person's included, dies by its airframe's own defs and is heard
+        // from them (docs/org/vehicleDamage.md "A remote player's aircraft").
+        private bool OwnShip => _controller.IsHumanPiloted && !_controller.RemoteOwned;
+
         /// <summary>Carries out the next step and answers <see cref="Done"/>. Idempotent once
         /// complete, so a forcing caller racing a pump cannot build the rig twice.</summary>
         public bool Step()
@@ -867,15 +873,14 @@ public sealed class WorldEffectsFactory
                 crashRoot.Transform = _controller.PlaneModel.Transform;
             _crashRoot = crashRoot;
 
-            // The family this plane's crash indexes: player_crash_* for a human rig, ai_crash_* for
-            // an AI plane, the original's own vehicle split (EffectCatalogue.CrashDefTableFor).
+            // The family this plane's crash indexes: player_crash_* for an own ship, ai_crash_* for
+            // every other plane, the original's own vehicle split (EffectCatalogue.CrashDefTableFor).
             // Built before the stage derivation, because the root closure is over THIS family's defs.
-            _crashDefs = EffectCatalogue.CrashDefTableFor(_crashProgram, _controller.IsHumanPiloted,
-                _planeName);
+            _crashDefs = EffectCatalogue.CrashDefTableFor(_crashProgram, OwnShip, _planeName);
 
             // The other slot on the death path (org/vehicleDamage.md): the self-named destroy def,
             // played when health reaches zero while the *_crash_* family waits for ground contact.
-            _destroyAnim = EffectCatalogue.DestroyAnimFor(_controller.IsHumanPiloted, _planeName);
+            _destroyAnim = EffectCatalogue.DestroyAnimFor(OwnShip, _planeName);
             if (_destroyAnim != null && _crashProgram.ByAnimName(_destroyAnim).Count == 0)
             {
                 Log.Warn("anim", $"crash rig '{_planeName}': no destroy def '{_destroyAnim}' in this chapter's program, a kill will leave no wreck");
@@ -896,7 +901,7 @@ public sealed class WorldEffectsFactory
             // this subtree once. A proxy added later would leave the overlay at the world origin.
             _controller.EnsureViewCameraProxy();
             _rootNames = CrashStageRootNames(_crashProgram, _gamez, _controller, _crashDefs,
-                _destroyAnim, altGamez, _controller.IsHumanPiloted);
+                _destroyAnim, altGamez, OwnShip);
             // ⚠ Both kinds' roots, resolved HERE and not at the check below: once the templates are
             // staged, a staged root answers InScope instead of Stage and drops out of the derivation.
             _bothKindsRoots = BothRigKindsStageRoots(_crashProgram, _gamez, _controller, _planeName,
@@ -956,11 +961,11 @@ public sealed class WorldEffectsFactory
                 new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience),
                 _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
-            // ⚠ Deliberately asymmetric, do not "fix" into one branch: an AI kill's boom is its crash
-            // def's own authored Sound events, played positionally, while own-ship crash audio has one
-            // owner in FlightAudio.Crash(). Letting a human rig play here would double it.
-            crashRuntime.SoundHandledElsewhere = _controller.IsHumanPiloted;
-            crashRuntime.Sounds = _controller.IsHumanPiloted ? null : _worldSounds;
+            // ⚠ Deliberately asymmetric, do not "fix" into one branch. Every other plane's boom is its
+            // def's own authored Sound events, played positionally. Own-ship crash audio has one owner
+            // in FlightAudio.OnCrash, and letting that rig play here would double it.
+            crashRuntime.SoundHandledElsewhere = OwnShip;
+            crashRuntime.Sounds = OwnShip ? null : _worldSounds;
             // Surface-hugging sub-effects (water-splash rings/spray, dirt-burst dust) level to world
             // axes instead of inheriting impact attitude. Set once; these defs only ever play from a
             // crash sequence, so no per-crash toggle is needed.
@@ -996,7 +1001,7 @@ public sealed class WorldEffectsFactory
             // full ~800-def world program, its ~150 generic-named defs would mis-anchor onto this
             // plane's parts and run their reset states on it.
             var bound = _crashProgram.Subset(EffectCatalogue.CrashRigAnimNames(_crashDefs!, _destroyAnim,
-                _controller.IsHumanPiloted, propAnims));
+                OwnShip, propAnims));
             crashRuntime.Bind(_controller, bound);
             _controller.AddChild(crashRuntime);
             _controller.CrashRig.DestroyDef = _destroyAnim;

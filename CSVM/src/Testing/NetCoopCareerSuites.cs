@@ -62,6 +62,9 @@ internal static class NetCoopCareerSuites
     // The spare aboard: a stock airframe no starter flies, so the relaunch's swap shows.
     private const int SpareAirframe = 0;
 
+    // The stock decal a host with no leave to give pictures puts on its hull.
+    private const int StockLogo = 12;
+
     // The trapeze's whole hang and drop with room to spare, in fixed steps.
     private const int DropSteps = 60 * 20;
 
@@ -529,6 +532,20 @@ internal static class NetCoopCareerSuites
     internal static void ECoopCareerClasses(TestContext ctx) =>
         FlyPair(ctx, ClassAssaultSeed, 2418, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => ClassFollowed(ctx, host, guest, hostEnd, guestEnd, ends, doors));
 
+    [Suite("net-coop-career-decals",
+        "the C3 patrol (--career-seed=14136) flown as a co-op career by a host and one guest over a lossy loopback, a decal picture of the host's "
+        + "own on the captain's plane, on the guest's and on the gang's hull: where the host allows custom decals the guest paints all three")]
+    internal static void ECoopCareerDecals(TestContext ctx) => FlyDecals(ctx, allowed: true, hidden: false);
+
+    [Suite("net-coop-career-decals-stock",
+        "net-coop-career-decals' flight where the host does not allow custom decals, its hull in a stock one, then where the guest hides "
+        + "others': the guest paints no picture, its hull in the host's stock decal, then in the livery's logo, and the host paints its own")]
+    internal static void ECoopCareerDecalsStock(TestContext ctx)
+    {
+        FlyDecals(ctx, allowed: false, hidden: false);
+        FlyDecals(ctx, allowed: true, hidden: true);
+    }
+
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
         + "on either end: the guest's door hears the host's mission and seats, loads and pauses on the host's mission sheets, and flies the host's pick among the gang's spares, "
@@ -863,11 +880,46 @@ internal static class NetCoopCareerSuites
             $"after {film} every plane in play on the guest flies on ({planes.Count - still.Count} of {planes.Count}, still: {string.Join(", ", still)}), its own at {speed:0} m/s");
     }
 
+    // A co-op patrol with a picture on two planes and the hull. The guest paints them only where the host allows it and it hides none.
+    // A refused host's hull wears a stock decal, which needs no leave.
+    private static void FlyDecals(TestContext ctx, bool allowed, bool hidden)
+    {
+        byte[] picture = NetCustomPlaneSuites.OwnPicture(64), logo = NetCustomPlaneSuites.OwnPicture(144);
+        CareerSortieSpec Dress(CareerSortieSpec sortie)
+        {
+            sortie.Seats![0].Build.CustomDecals[0] = picture;
+            sortie.Seats[1].Build.CustomDecals[2] = picture;
+            return sortie with { ZeppelinClass = "altsoba", ZeppelinPicture = allowed ? logo : null, ZeppelinDecal = allowed ? null : StockLogo };
+        }
+
+        var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
+        string how = !allowed ? "refused" : hidden ? "hidden" : "allowed";
+        OthersDecalsSetting.Lookup.ResolveFrom(hidden ? OthersDecalsSetting.Hide : null, null, context);
+        try
+        {
+            FlyPair(ctx, PatrolSeed, 2421, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
+            {
+                int[] Planes(Ends end) => end.Session.SeatRigs.Take(2).Select(r => CareerSuites.OwnTextures(r.Controller?.PlaneModel, picture).Count).ToArray();
+                int Hull(Ends end, CareerDirector career) => CareerSuites.LogoShown(end.Session, career) is { Panels: > 0 } shown
+                    ? shown.Pictures.Count(p => CareerSuites.Near(p, allowed ? CareerSuites.PictureOf(logo) : CareerSuites.StockPicture(end.Session, StockLogo))) : -1;
+                ctx.Check(Planes(hostEnd) is [1, 1] && Hull(hostEnd, host) == 1,
+                    $"{how}: the host paints its own pictures on both seats' planes and its pick on the hull ({string.Join("/", Planes(hostEnd))}, hull {Hull(hostEnd, host)})");
+                int want = allowed && !hidden ? 1 : 0;
+                ctx.Check(Planes(guestEnd) is [var captain, var own] && captain == want && own == want && Hull(guestEnd, guest) == (hidden ? 0 : 1),
+                    $"{how}: the guest paints {(want == 1 ? "the same pictures" : "no picture")} and {(hidden ? "not " : string.Empty)}the host's logo ({string.Join("/", Planes(guestEnd))}, hull {Hull(guestEnd, guest)})");
+            }, keepFilm: true, dress: Dress, share: allowed);
+        }
+        finally
+        {
+            OthersDecalsSetting.Lookup.ResolveFrom(null, null, context);
+        }
+    }
+
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
         Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null,
-        int wingmen = 1, CareerDefenceSpec? defence = null)
+        int wingmen = 1, CareerDefenceSpec? defence = null, Func<CareerSortieSpec, CareerSortieSpec>? dress = null, bool share = false)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -908,6 +960,7 @@ internal static class NetCoopCareerSuites
             }
 
             var gang = fresh.World.CareerSortie!.Value;
+            gang = dress?.Invoke(gang) ?? gang;
             var spareBuild = CareerState.Starter(SpareAirframe, gang.Seats!.Count, stock.ForModel(StockAirframes.Node(SpareAirframe)));
             spareBuild.Name = "Spare Plane";
             var sortie = !spare ? gang : gang with
@@ -919,7 +972,11 @@ internal static class NetCoopCareerSuites
                 new[] { captain.Fit }, stock);
             var (roster, seated) = SeatFields.CareerGuestField(field, sortie, null);
             var hostSpec = fresh.WithCareerSortie(seated);
-            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
+            host.HostFlow.AllowDecals = share;
+            var pictures = new Dictionary<string, byte[]>();
+            string told = CareerCoop.Write(CareerCoop.Of(hostSpec)!, host.HostFlow.DecalText(pictures));
+            ctx.Check(dress == null || pictures.Count == (share ? 2 : 0), $"the launch word of {told.Length} characters sends {pictures.Count} picture(s) ahead");
+            host.TellCoopCareer(told, pictures);
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
                 seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
             for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)

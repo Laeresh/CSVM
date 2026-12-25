@@ -102,8 +102,8 @@ public static class CanopyClumps
     public static readonly string[] CrownModelNames = { CrownModel, "canopytree2", "canopytree3" };
 
     /// <summary>The fragment line that scales ALBEDO's saturation by <see cref="CrownSaturation"/>.</summary>
-    public static readonly string SaturationLine = FormattableString.Invariant(
-        $"    ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, {CrownSaturation:0.###}), vec3(0.0));\n");
+    public static readonly string SaturationLine =
+        "    ALBEDO = " + Saturated("ALBEDO", CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) + ";\n";
 
     // How far a tree at the back of a tile stands above the front row, in metres. That is a row 16 m
     // deeper, seen from about 30 degrees above. The back rows are drawn first.
@@ -129,7 +129,7 @@ public static class CanopyClumps
     // Crown model slots along a mask cell's side. Each slot holds one crown at its share of CrownsPerCell.
     private const int CrownSlots = 4;
 
-    private static Shader? _shader;
+    private static ModeShader? _shader;
 
     /// <summary>The crown models' band: alone inside its near edge, dithered over to the clumps out to its far one.
     /// A far 3D Scenery word pushes it out by <see cref="VegetationModels.Reach"/>.</summary>
@@ -389,7 +389,7 @@ public static class CanopyClumps
         var clumps = placed.Where(c => !hangars.Covers(c.Base, c.Width / 2f)).ToList();
         var band = Band(painted);
 
-        var material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = ShaderCode() } };
+        var material = ShaderTwins.Follow(new ShaderMaterial(), _shader ??= ShaderTwins.Make(ShaderCode, "canopy-clumps", "canopy-clumps"));
         material.SetShaderParameter("albedo_tex", TextureUpload.CreateColor(atlas));
         material.SetShaderParameter("side_tex", TextureUpload.CreateColor(side));
         material.SetShaderParameter("variants", (float)Variants);
@@ -430,6 +430,10 @@ public static class CanopyClumps
     /// <summary>The clumps' fade-in band: the cards' handover band, or over painted canopy its own.</summary>
     public static Vector2 Band(bool painted) =>
         painted ? new Vector2(PaintedNearM, PaintedFarM) : HandoverBand;
+
+    /// <summary>The shader expression scaling a linear <paramref name="colour"/>'s saturation by <paramref name="saturation"/>.</summary>
+    internal static string Saturated(string colour, string saturation) =>
+        $"max(mix(vec3(dot({colour}, vec3(0.2126, 0.7152, 0.0722))), {colour}, {saturation}), vec3(0.0))";
 
     /// <summary>The crowns that stand clear of <paramref name="hangars"/>: a crown's reach, its scale times its shape's
     /// in <paramref name="reaches"/>, meets no floor.</summary>
@@ -698,7 +702,7 @@ public static class CanopyClumps
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
-        #include "res://shaders/csky_mip_bias.gdshaderinc"
+        #include "res://shaders/csky_mip_bias.gdshaderinc"{{VegetationBeams.Include}}
         #include "res://shaders/csky_instance_uniforms.gdshaderinc"
         {{ClutterBuilder.TerrainShadowDecl}}
         varying flat float v_alpha;
@@ -731,8 +735,8 @@ public static class CanopyClumps
             ALBEDO = col.rgb * grade * csky_vegetation_light;
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
             float v_side = (v_sun >= 0.0 ? halves.x : -halves.y) / 3.0;
-            ALBEDO = max(mix(vec3(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722))), ALBEDO, saturation), vec3(0.0));
-        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
+            ALBEDO = {{Saturated("ALBEDO", "saturation")}};
+        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
             ALPHA = col.a * v_alpha;
         }
         """;
@@ -780,7 +784,7 @@ public static class CanopyClumps
             _clumps = clumps;
             _material = material;
             _margin = margin;
-            _edgeMaterial = (ShaderMaterial)material.Duplicate();
+            _edgeMaterial = ShaderTwins.Copy(material);
         }
 
         /// <summary>The node drawing the clumps over the map, one MultiMesh per chunk.</summary>

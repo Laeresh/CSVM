@@ -20,8 +20,14 @@ public static class ZeppelinRigger
     /// <summary>The model's strafe wires: one drawn part, solid through the <c>col_wire0..n</c> hulls <see cref="HullOf"/> gives it.</summary>
     public const string WiresPart = "wires";
 
+    /// <summary>The model's one part that never moves: the gallery, the cars and the fittings along the whole hull.</summary>
+    internal const string FixedPart = "near0";
+
     // The original's cannon_health hp, 200 on every one of its 144 entries.
     internal const float CannonHp = 200f;
+
+    /// <summary>The original's four groans of bending metal.</summary>
+    internal static readonly string[] MetalBends = { "snd_metalbend1", "snd_metalbend2", "snd_metalbend3", "snd_metalbend4" };
 
     // Past these ranges a hull draws its mid and its far stand-in.
     private const float MidRange = 4000f;
@@ -40,7 +46,7 @@ public static class ZeppelinRigger
 
     // The canvas sinks toward the axis between two longitudinal girders and two main frames, and holds still on both. Each
     // flat panel's normal leans toward the sunk middle by the slope the dip gives it, so the light shows the groove.
-    private const string SagUniforms = "uniform float csky_sag = 0.0;\nuniform vec4 csky_sag_axis = vec4(0.0, 0.0, 0.0, 1.0);\nuniform vec2 csky_sag_shape = vec2(1.0, 1.0);\n";
+    private const string SagUniforms = "uniform float csky_sag = 0.0;\nuniform vec4 csky_sag_axis = vec4(0.0, 0.0, 0.0, 1.0);\nuniform vec2 csky_sag_shape = vec2(1.0, 1.0);\nuniform float csky_burn_from = 0.0;\n";
     private const string SagVertex = """
             if (csky_sag > 0.0) {
                 vec2 csky_off = VERTEX.xy - csky_sag_axis.xy;
@@ -58,28 +64,42 @@ public static class ZeppelinRigger
     // A flak turret's nodes are a gun turret's under this prefix: flak_turret<n>, flak_gun<n>, flak_firepoint<n>.
     private const string FlakPrefix = "flak_";
 
-    // How late a point P of the canvas, in the hull's frame, burns: 0 on the back, 1 on the belly, ragged along the hull.
-    private const string BurnAt = "(clamp(0.5 - P.y / 90.0, 0.0, 1.0) * 0.8 + 0.15 + 0.06 * sin(P.z * 0.09) + 0.045 * sin(P.z * 0.23 + 1.3) + 0.02 * sin(P.z * 0.71 + P.x * 0.3) + 0.012 * sin(P.z * 1.9))";
+    // Where a section's fire comes from (Kindle): 1 from the section on its bow side, -1 from its stern side, 0 from its own back.
+    private const string BurnFromParam = "csky_burn_from";
+
+    // How late a point P of the canvas, in the hull's frame, burns: 0 on the back, 1 on the belly, ragged along the hull. A fire
+    // that spreads from the section beside it runs along this one too.
+    private const string BurnAt = "(mix(clamp(0.5 - P.y / 90.0, 0.0, 1.0), 0.5 + csky_burn_from * (clamp((P.z - csky_sag_axis.z) / (csky_sag_axis.w - csky_sag_axis.z), 0.0, 1.0) - 0.5), 0.65 * abs(csky_burn_from)) * 0.8 + 0.15 + 0.06 * sin(P.z * 0.09) + 0.045 * sin(P.z * 0.23 + 1.3) + 0.02 * sin(P.z * 0.71 + P.x * 0.3) + 0.012 * sin(P.z * 1.9))";
 
     // How long a dead gas bag's canvas takes to burn off its frame.
     private const float BurnSeconds = 5f;
 
+    // A burnt section's girders cool from a red heat over this long. The tint's alpha is the heat, and a red of HeatRed, which no
+    // other tint reaches, tells the frame's shader to glow by it.
+    private const float GlowSeconds = 14f;
+    private const float HeatRed = 2f;
+
     // A borrowed route that authors no broadside keys lends a battery the original's multiplayer zeppelins' cadence and reach.
     private const float BatteryFireDelay = 10f;
     private const float BatteryFireRange = 3000f;
+
+    // A propeller part deeper than this holds two propellers.
+    private const float TandemDepth = 5f;
 
     // A hangar bay's launches: one plane at a time, 10 s apart, held below the original's lowest launch gate. TUNE.
     private const float BayIndPeriod = 2f;
     private const float BayWavePeriod = 8f;
     private const float BayMinAltitude = 100f;
 
+    // A dead engine blows up again after this long. Its wreck then drops its nose this far (rad, m), to the last metal bend. TUNE.
+    private const float SecondBlast = 5f, SagSeconds = 1.6f, SagRad = 0.16f, SagDrop = 0.4f;
+
     // The original's zeppelin sounds, by its sound ids (docs/formats/zeppelin-classes.md). An engine's death plays
     // zep_engine_boom's sounds twice, 5 s apart. A turret's plays a nose gun's two explosions, a gas bag's one of its
     // ignitions and its fire's loop.
     private const string EngineSound = "snd_zepengine", FireSound = "snd_fire1", Boom = "air_mixed_exp_sg";
-    private static readonly string[] MetalBends = { "snd_metalbend1", "snd_metalbend2", "snd_metalbend3", "snd_metalbend4" };
     private static readonly string[] Ignitions = { "snd_gasbagexp1", "snd_gasbagexp2", "snd_gasbagexp3", "snd_gasbagexp4" };
-    private static readonly (float At, string[] OneOf)[] EngineDeath = new[] { 0f, 5f }
+    private static readonly (float At, string[] OneOf)[] EngineDeath = new[] { 0f, SecondBlast }
         .SelectMany(t => new[] { (t, new[] { Boom }), (t + 0.15f, new[] { Boom }), (t + 1f, MetalBends) }).ToArray();
     private static readonly (float At, string[] OneOf)[] TurretDeath = { (0.1f, new[] { Boom }), (0.35f, new[] { Boom }) };
     private static readonly (float At, string[] OneOf)[] BagDeath = { (0f, Ignitions) };
@@ -89,6 +109,9 @@ public static class ZeppelinRigger
 
     private static readonly Regex EngineNode = new(@"^[lr]eng\d+$", RegexOptions.CultureInvariant);
     private static readonly Regex EnginePart = new(@"^([lr]eng\d+)_", RegexOptions.CultureInvariant);
+
+    // What flies off an engine as it dies, <engine>_loose<n>: its propellers and the plates torn from its cowling.
+    private static readonly Regex LoosePart = new(@"^[lr]eng\d+_loose\d+$", RegexOptions.CultureInvariant);
 
     // A hook's crane, crane_<kind><n>, whose arm crane_<kind><n>_arm carries its mark hookpoint_<kind><n>.
     private static readonly Regex HookPart = new(@"^crane_(trapeze|side|stern)(\d*)$", RegexOptions.CultureInvariant);
@@ -135,9 +158,7 @@ public static class ZeppelinRigger
                 ? new[] { "l", "r" }.SelectMany(side => Enumerable.Range(1, cls.Engines / 2).Select(n => $"{side}eng{n}")).ToArray()
                 : throw new InvalidDataException($"class {cls.Name}: {cls.Engines} engines do not pair port and starboard"),
             EngineHp = cls.EngineHp,
-
-            // shortcut: a class file without keel_m sinks its dead hull until the node meets the ground. Give each class its model's keel.
-            SinkKeel = cls.KeelM ?? 0f,
+            Burns = true,
             LeftCannons = Flank("l"),
             RightCannons = Flank("r"),
 
@@ -199,7 +220,7 @@ public static class ZeppelinRigger
     /// <summary>Whether the model reader builds a part shown, or switched off for a later swap. A burnt part, a
     /// frame and debris are off.</summary>
     public static bool Shown(string part) =>
-        !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal);
+        !part.StartsWith("debris", StringComparison.Ordinal) && !part.StartsWith("frame", StringComparison.Ordinal) && !part.EndsWith("_wreck", StringComparison.Ordinal) && !LoosePart.IsMatch(part);
 
     /// <summary>The collision hull a part takes: hull i is gas bag i's section, so a hit on the canvas reaches that
     /// gas bag's pool. The wires take the <c>col_wire</c> run. An engine is solid as it is drawn, so its struts are.</summary>
@@ -224,6 +245,23 @@ public static class ZeppelinRigger
             ? new HullHook(c.Match.Groups[1].Value, point, ZeppelinCatalogue.Shipped.Rules.Hooks[c.Match.Groups[1].Value], c.Crane)
             : null)
         .OfType<HullHook>().ToList();
+
+    /// <summary>The hull's drawn extent in its own frame, y up. Hidden parts are a destroyed state's or a story's pods.</summary>
+    public static Aabb HullBox(Node3D host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var to = host.GlobalTransform.AffineInverse();
+        Aabb box = default;
+        bool any = false;
+        foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
+        {
+            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            box = any ? box.Merge(local) : local;
+            any = true;
+        }
+
+        return box;
+    }
 
     /// <summary>Rigs <paramref name="hull"/>, built from <paramref name="cls"/>'s model, adds it under
     /// <paramref name="parent"/> and indexes its names, so the zeppelin runtime finds it. False, with a warning and
@@ -279,26 +317,87 @@ public static class ZeppelinRigger
         shown[bag] = (stage, canvas);
     }
 
+    /// <summary>Makes the fire that will take <paramref name="bag"/> run in from the section beside it. That is its bow side for
+    /// <paramref name="from"/> 1 and its stern side for -1. <paramref name="shown"/> is <see cref="Sag"/>'s.</summary>
+    public static void Kindle(DestructibleRegistry.Instance bag, Dictionary<DestructibleRegistry.Instance, (int Stage, List<ShaderMaterial> Canvas)> shown, float from)
+    {
+        Sag(bag, shown);
+        foreach (var material in shown[bag].Canvas)
+            material.SetShaderParameter(BurnFromParam, from);
+    }
+
+    /// <summary>Glows a burnt gas bag's bare girders, which cool over <see cref="GlowSeconds"/>. Call it every step for each
+    /// bag; <paramref name="hot"/> keeps each burnt bag's seconds and its frame's meshes.</summary>
+    public static void Cool(DestructibleRegistry.Instance bag, Dictionary<DestructibleRegistry.Instance, (float Seconds, List<MeshInstance3D> Frame)> hot, float dt)
+    {
+        if (bag.Status != DestructibleRegistry.State.Destroyed)
+        {
+            hot.Remove(bag);
+            return;
+        }
+
+        if (!hot.TryGetValue(bag, out var was))
+        {
+            string name = bag.DamageNode.Name.ToString();
+            var frame = name.StartsWith("envelope", StringComparison.Ordinal) ? Part(bag.DamageNode, "frame" + name["envelope".Length..]) : null;
+            was = (0f, frame == null ? new List<MeshInstance3D>() : frame.FindChildren("*", nameof(MeshInstance3D), true, false).Append(frame).OfType<MeshInstance3D>().ToList());
+        }
+
+        if (was.Seconds > GlowSeconds)
+            return;
+        hot[bag] = (was.Seconds + dt, was.Frame);
+        float left = 1f - Mathf.Clamp(was.Seconds / GlowSeconds, 0f, 1f);
+        foreach (var mesh in was.Frame)
+            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(HeatRed, 0.5f, 0.1f, left * left));
+    }
+
+    /// <summary>Each section of <paramref name="hull"/> from bow to stern, with where it starts and ends along the hull. The
+    /// ends are where two sections' frames meet.</summary>
+    internal static List<(Node3D Section, float From, float To)> Sections(Node3D hull)
+    {
+        var frames = hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("envelope", StringComparison.Ordinal))
+            .Select(n => (Section: n, Frame: n.FindChild("frame" + n.Name.ToString()["envelope".Length..], recursive: false, owned: false) as Node3D))
+            .Where(f => f.Frame != null).Select(f => (f.Section, Box: Box(f.Frame!, hull))).OrderBy(f => f.Box.Position.Z).ToList();
+
+        // A frame's girders stand 0.7 m either side of its main frames; a bow or stern section lacks its thinnest frames.
+        var joints = frames.Zip(frames.Skip(1), (a, b) => (a.Box.End.Z + b.Box.Position.Z) / 2f).ToList();
+        float length = joints.Count > 1 ? joints[1] - joints[0] : frames.Count > 0 ? frames.Max(f => f.Box.Size.Z) - 1.4f : 0f;
+        return frames.Select((f, at) =>
+        {
+            float from = at > 0 ? joints[at - 1] : joints.Count > 0 ? joints[0] - length : f.Box.Position.Z + 0.7f;
+            return (f.Section, from, at < joints.Count ? joints[at] : from + length);
+        }).ToList();
+    }
+
+    /// <summary>What flies off a dead engine: each piece, its middle and its way out from the nacelle's axis in the hull's frame.
+    /// A propeller is a piece far wider than it is deep, and its middle is its hub.</summary>
+    internal static List<(Node3D Piece, Vector3 At, Vector3 Off, bool Propeller)> Loose(Node3D nacelle, Node3D hull)
+    {
+        if (nacelle.FindChild(nacelle.Name + "_hub", recursive: false, owned: false) is not Node3D mark)
+            return new();
+        var hub = Within(mark, hull).Origin;
+        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(AnimRuntime.NameOf(n))).Select(piece =>
+        {
+            var box = Box(piece, hull);
+            var at = box.GetCenter();
+            if (box.Size.Z < 0.5f * MathF.Max(box.Size.X, box.Size.Y))
+                return (piece, new Vector3(hub.X, hub.Y, at.Z), new Vector3(0f, 0f, at.Z > hub.Z - TandemDepth ? 1f : -1f), true);
+            return (piece, at, new Vector3(at.X - hub.X, at.Y - hub.Y, 0f).Normalized(), false);
+        }).ToList();
+    }
+
+    /// <summary>The box of <paramref name="part"/>'s meshes in <paramref name="hull"/>'s frame, hidden ones too. It must hold one.</summary>
+    internal static Aabb Box(Node3D part, Node3D hull) => part.FindChildren("*", nameof(MeshInstance3D), true, false).Append(part).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
+        .Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
+
     // A bag's own copies of its canvas materials, so the dip shows on it alone: the built hulls of one class share their meshes.
     // Each copy holds the section's axis and ends in its mesh's frame. The ends are where the sections' frames meet.
     private static List<ShaderMaterial> OwnCanvas(Node3D section, Node3D body, Node3D hull, List<MeshInstance3D> meshes)
     {
-        Aabb Box(Node3D part) => part.FindChildren("*", nameof(MeshInstance3D), true, false).Append(part).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
-            .Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
-        var frames = hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("envelope", StringComparison.Ordinal))
-            .Select(n => (Section: n, Frame: n.FindChild("frame" + n.Name.ToString()["envelope".Length..], recursive: false, owned: false) as Node3D))
-            .Where(f => f.Frame != null).Select(f => (f.Section, Box: Box(f.Frame!))).OrderBy(f => f.Box.Position.Z).ToList();
-        int at = frames.FindIndex(f => f.Section == section);
         var own = new List<ShaderMaterial>();
-        if (at < 0)
+        if (Sections(hull).Where(s => s.Section == section).Select(s => ((float From, float To)?)(s.From, s.To)).FirstOrDefault() is not (var z0, var z1))
             return own;
-
-        // A frame's girders stand 0.7 m either side of its main frames; a bow or stern section lacks its thinnest frames.
-        var joints = frames.Zip(frames.Skip(1), (a, b) => (a.Box.End.Z + b.Box.Position.Z) / 2f).ToList();
-        float length = joints.Count > 1 ? joints[1] - joints[0] : frames.Max(f => f.Box.Size.Z) - 1.4f;
-        float z0 = at > 0 ? joints[at - 1] : joints.Count > 0 ? joints[0] - length : frames[at].Box.Position.Z + 0.7f;
-        float z1 = at < joints.Count ? joints[at] : z0 + length;
-        var canvas = Box(body);
+        var canvas = Box(body, hull);
         var axis = canvas.GetCenter();
         foreach (var mesh in meshes)
         {
@@ -312,6 +411,15 @@ public static class ZeppelinRigger
                 copy.SetShaderParameter(SagAxisParam, new Vector4(front.X, front.Y, front.Z, back.Z));
                 copy.SetShaderParameter(SagShapeParam, new Vector2(canvas.Size.X / canvas.Size.Y, 1f));
                 mesh.SetSurfaceOverrideMaterial(surface, copy);
+                own.Add(copy);
+            }
+
+            // The weave burns off with the canvas under it.
+            if (mesh.MaterialOverlay is ShaderMaterial weave)
+            {
+                var copy = (ShaderMaterial)weave.Duplicate();
+                copy.SetShaderParameter(SagAxisParam, new Vector4(front.X, front.Y, front.Z, back.Z));
+                mesh.MaterialOverlay = copy;
                 own.Add(copy);
             }
         }
@@ -449,14 +557,16 @@ public static class ZeppelinRigger
                 var nacelle = Part(hull, engine)!;
                 var hub = (nacelle.FindChild(engine + "_hub", recursive: false, owned: false) as Node3D)?.Position ?? Vector3.Zero;
 
-                // Shots and fires go to the middle of the nacelle's solid body. Its drawn box takes in the pylon, and the hub is its tip.
+                // Shots go to the middle of the nacelle's solid body, and its fires burn there, level with the plates the blast tears off. Its drawn box takes in the pylon, and the hub is its tip.
                 var mid = hub;
                 if (nacelle.FindChild("pm_collision_col_" + engine, recursive: true, owned: false)?.GetChildren().OfType<MeshInstance3D>().FirstOrDefault() is { Mesh: not null } solid)
                     mid = (Within(solid, nacelle) * solid.Mesh.GetAabb()).GetCenter();
                 if (nacelle.FindChild(Origin, recursive: false, owned: false) is Node3D seat)
-                    seat.Position = mid;
+                    seat.Position = Loose(nacelle, hull).Where(l => !l.Propeller).Select(l => (Within(nacelle, hull).AffineInverse() * l.At).Z).ToList() is { Count: > 0 } torn ? mid with { Z = torn.Average() } : mid;
                 world.Destructibles.Register(
-                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_wreck" }, origin: Origin, sounds: EngineDeath), nacelle, cls.EngineHp).CentreOn(mid);
+                    GeneratedModels.PartDefinition(engine, cls.EngineHp, new[] { Vector3.Zero }, new[] { "body", engine + "_prop" }, new[] { engine + "_pod_wreck", engine + "_wreck" }, origin: Origin, sounds: EngineDeath,
+                        again: SecondBlast, sag: nacelle.FindChild(engine + "_pod_wreck", recursive: false, owned: false) is Node3D wreck ? (wreck.Transform, Sagged(mid) * wreck.Transform, SagSeconds) : null),
+                    nacelle, cls.EngineHp).CentreOn(mid);
                 if (nacelle.FindChild(engine + "_prop", recursive: false, owned: false) is not Node3D prop)
                     continue;
                 Spin(prop, hub);
@@ -469,6 +579,13 @@ public static class ZeppelinRigger
                 }
             }
         };
+    }
+
+    // A torn nacelle's sag, nose down about its middle, where its struts and the walkway to a turret beside it hold it.
+    private static Transform3D Sagged(Vector3 mid)
+    {
+        var turn = new Basis(Vector3.Right, -SagRad);
+        return new Transform3D(turn, mid - (turn * mid) + (Vector3.Down * SagDrop));
     }
 
     // Each gun of a battery is a cannon pool on the gun's node, where the record's cannon_health finds it. A dead gun
@@ -524,8 +641,26 @@ public static class ZeppelinRigger
     // The fires sit on the section's frame at the cargo hull's proportions.
     private static Action<AnimRuntime> GasBags(ZeppelinClass cls, Node3D hull, List<string> bags)
     {
+        // A logo painted on the canvas burns off with the section it stands on.
+        var logos = hull.GetChildren().OfType<Node3D>().Where(p => p.Visible && p.Name.ToString() is "logo_l" or "logo_r").ToLookup(p =>
+        {
+            float along = Box(p, hull).GetCenter().Z;
+            return bags.MinBy(b => Mathf.Abs(Box(Part(hull, b)!, hull).GetCenter().Z - along))!;
+        });
         foreach (string bag in bags)
-            AddOrigin(Part(hull, bag)!);
+        {
+            var section = Part(hull, bag)!;
+            AddOrigin(section);
+            var body = Part(section, "body");
+            foreach (var logo in body == null ? Enumerable.Empty<Node3D>() : logos[bag])
+            {
+                var within = Within(body!, hull).AffineInverse() * logo.Transform;
+                hull.RemoveChild(logo);
+                body!.AddChild(logo);
+                logo.Transform = within;
+            }
+        }
+
         return world =>
         {
             foreach (string bag in bags)
@@ -574,6 +709,8 @@ public static class ZeppelinRigger
                     shader_type spatial;
                     render_mode blend_mul, unshaded, depth_draw_never, shadows_disabled;
                     instance uniform float csky_opacity = 1.0;
+                    uniform vec4 csky_sag_axis = vec4(0.0, 0.0, 0.0, 1.0);
+                    uniform float csky_burn_from = 0.0;
                     varying vec3 at;
                     void vertex() {
                         at = VERTEX;
@@ -616,8 +753,9 @@ public static class ZeppelinRigger
             """;
         foreach (var section in hull.GetChildren().Where(p => p.Name.ToString().StartsWith("envelope", StringComparison.Ordinal)))
         {
+            Heated(section.FindChild("frame" + section.Name.ToString()["envelope".Length..], recursive: false, owned: false));
             var body = section.FindChild("body", recursive: false, owned: false);
-            foreach (var mesh in body?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>())
+            foreach (var mesh in body?.FindChildren("*", nameof(MeshInstance3D), true, false).Append(body).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>())
             {
                 for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
                 {
@@ -640,15 +778,37 @@ public static class ZeppelinRigger
         }
     }
 
+    // A burnt section's girders glow by the heat Cool tints them with.
+    private static void Heated(Node? frame)
+    {
+        foreach (var mesh in frame?.FindChildren("*", nameof(MeshInstance3D), true, false).Append(frame).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>())
+        {
+            for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
+            {
+                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(SceneBuilder.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
+                    continue;
+                var glowing = (ShaderMaterial)iron.Duplicate();
+                glowing.Shader = new Shader
+                {
+                    Code = code.Replace(SceneBuilder.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + SceneBuilder.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
+                };
+                mesh.Mesh.SurfaceSetMaterial(surface, glowing);
+            }
+        }
+    }
+
     // A running engine shows a blur disc on its hub in place of its blades, as a plane's propeller does. The disc
     // hangs under the propeller's node, so the engine's death hides it with the blades. One blade points straight up, so
-    // the blades' box gives their reach.
+    // the blades' box gives their reach. A tandem engine's part holds a second propeller ahead of the nacelle, which its
+    // depth tells, and takes a second disc there.
     private static void Spin(Node3D prop, Vector3 hub)
     {
-        float reach = 0f;
+        float reach = 0f, bow = hub.Z, stern = hub.Z;
         foreach (var blades in prop.GetChildren().OfType<MeshInstance3D>())
         {
-            reach = Mathf.Max(reach, (blades.Transform * blades.GetAabb()).End.Y - hub.Y);
+            var box = blades.Transform * blades.GetAabb();
+            reach = Mathf.Max(reach, box.End.Y - hub.Y);
+            (bow, stern) = (Mathf.Min(bow, box.Position.Z), Mathf.Max(stern, box.End.Z));
             blades.Visible = false;
         }
 
@@ -669,13 +829,16 @@ public static class ZeppelinRigger
                     """,
             },
         };
-        prop.AddChild(new MeshInstance3D
+        void Disc(string name, Vector3 at) => prop.AddChild(new MeshInstance3D
         {
-            Name = "blur",
+            Name = name,
             Mesh = new QuadMesh { Size = new Vector2(reach * 2f, reach * 2f) },
             MaterialOverride = _disc,
-            Position = hub,
+            Position = at,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
+        Disc("blur", hub);
+        if (stern - bow > TandemDepth)
+            Disc("blur_front", hub with { Z = bow + (stern - hub.Z) });
     }
 }

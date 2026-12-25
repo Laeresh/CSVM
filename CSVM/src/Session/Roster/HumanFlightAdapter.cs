@@ -240,6 +240,7 @@ internal sealed class HumanFlightAdapter
             raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
         {
             ReserveCopies = paintOwed,
+            SeatOffset = vrCockpit.EyeOffsetInAircraft,
         };
         var planeModel = planeBuilder.Build(planeName);
         var bodyCockpit = planeBuilder.Cockpit;
@@ -361,6 +362,7 @@ internal sealed class HumanFlightAdapter
             TouchdownDefs = _world.TouchdownDefs,
             Projectiles = _world.Projectiles,
             HumanPositions = botPilot != null ? _botPilots.PersonPositions : _world.HumanPositions,
+            MovingHulls = _world.MovingHulls,
             // ⚠ Pass the null through. Null and empty are DIFFERENT bindings to Pads.For: null
             // reads every connected pad (what AssignPads returns for one player), empty reads none.
             // Coalescing flew a single player pad-dead; a remote seat takes empty, it reads none.
@@ -638,8 +640,8 @@ internal sealed class HumanFlightAdapter
         // states resolve valid global transforms.
         if (_world.CrashProgram != null && _world.WorldScene != null)
         {
-            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for a human
-            // one, so that asymmetry is stated once, there. The planes gamez goes in on every rig
+            // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for the own
+            // ship, so that asymmetry is stated once, there. The planes gamez goes in on every rig
             // too, or a kill would drop a parachute for one spawner and not the other.
             _worldEffects.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
                 _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose,
@@ -671,7 +673,7 @@ internal sealed class HumanFlightAdapter
         _starts = state.Starts;
     }
 
-    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie only the
+    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie or air race only the
     /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
     internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
 

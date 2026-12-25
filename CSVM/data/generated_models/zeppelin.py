@@ -5,8 +5,8 @@ Y up, the bow toward -Z, starboard +X, the origin at the envelope's middle), wit
 
 - envelope0..n-1 and frame0..n-1: one canvas section and its rib frame per gas bag, bow first, cut evenly along
   the hull. n is the class's gas bags as the rules resolve them.
-- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_wreck and
-  the empty <name>_hub. 2m is the class's engines.
+- leng1..m and reng1..m: the engine pods, port and starboard, bow first, each with <name>_prop, <name>_pod_wreck (the
+  torn nacelle), <name>_wreck (its struts), <name>_loose<k> (what flies off as it dies) and the empty <name>_hub. 2m is the class's engines.
 - turret0..t-1, one per gun turret in the class file's order, each with gun<i> (its barrels), turret<i>_wreck and
   the empties turret<i>_at (traverse pivot), gun<i>_at (trunnions) and firepoint<i>; the flak turrets are the same
   nodes under flak_ (flak_turret0, flak_gun0: a rocket rack). Mounts are placed by the class's turret places
@@ -44,8 +44,9 @@ Two atlases, <class> (envelope, fins, frame, near0, stand-ins) and <class>_fit (
 normal map, and <class>_fit_mask for the pods' painted plate. <class>_mask_<kind>.jpg.bin holds, on the <class>
 atlas's UV, how much of each canvas texel takes the owner's colour 1 (red), 2 (green) and 3 (blue), one mask per
 owner kind, and <class>_mask_<kind>_<name>.jpg.bin one for each further paint job a kind lists; the class file's
-shape.masks draws them. <class>_lines.jpg.bin holds the canvas lines as a brightness on the same UV, and <class>_canvas.jpg.bin
-which of its texels are canvas. -PaintOnly draws the lines and masks again off the model file, with no bake.
+shape.masks draws them. <class>_lines.jpg.bin holds the canvas's strips, seams and dope (shape.canvas) as a brightness on the
+same UV, <class>_n.jpg.bin their relief, and <class>_canvas.jpg.bin which of its texels are canvas. -PaintOnly draws the lines,
+the relief, the masks and the wear again off the model file, with no bake.
 docs/formats/zeppelin-classes.md has the shape block.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>
@@ -72,10 +73,11 @@ KINDS = ("nation", "corporation", "security", "pirate")
 SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_power": float, "stern_tip": float, "fins": str,
          "gondolas": ("from", "to", "width", "height"), "engine_rows": ("from", "to", "count", "height"),
          "logo": {"at": float, "half": float, "above": float}, "masks": None, "hooks": ("kind", "at", "flank"), "bay_doors": None,
-         "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list}
+         "wires": bool, "nose": str, "canvas": str, "engine": str, "seams": bool, "masts": ("at", "on"), "dorsal": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
-MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
+MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "fin_areas": ("colour", "reach", "stations"),
+        "areas": ("colour", "blocks", "stations", "above", "below")}
 FIN_EDGE = 3.5        # how far in from a fin's leading edge a mask's fin_edge colour reaches, m
 # A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
 BLOCKS = ("colours", "count", "length", "height")
@@ -83,7 +85,7 @@ BLOCKS = ("colours", "count", "length", "height")
 # a height (a share of the half-height above the waist).
 SHAPE_OPTIONAL = {"batteries": ("at", "height"), "hangars": ("at",)}
 OPTIONAL = {"above", "below"}
-OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "tapes", "seams", "masts", "dorsal"}
+OPTIONAL_SHAPE = {"hooks", "bay_doors", "wires", "nose", "seams", "masts", "dorsal"}
 MASTS = {"spine": 1, "keel": -1}
 # The bow's form, the shape's nose: the exponent e of (1 - u^2)^e, u the way from the bow's shoulder to its tip. Round is an
 # ellipse; pointed is a parabola, whose sides meet at an angle; fair lies between, a small round tip on a lean bow.
@@ -230,13 +232,20 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape.masks." + kind, "a mask or a list of masks with names of their own expected")
         for j, spec in enumerate(listed if isinstance(listed, list) else [listed]):
             at = "shape.masks.%s%s" % (kind, "[%d]" % j if isinstance(listed, list) else "")
-            keys(file, at, spec, MASK, {"fin_edge", "gallery", "owners", "label", "colours"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
+            keys(file, at, spec, MASK, {"fin_edge", "fin_areas", "gallery", "owners", "label", "colours"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
             if "name" in spec and not (isinstance(spec["name"], str) and spec["name"].isascii() and spec["name"].isalnum() and spec["name"].islower()):
                 refuse(file, at + ".name", "one lower case word expected")
             if not (isinstance(spec.get("owners", []), list) and all(isinstance(o, str) for o in spec.get("owners", []))):
                 refuse(file, at + ".owners", "a list of faction ids expected")
             for f in [f for f in ("base", "fins", "fin_edge", "gallery") if f in spec]:
                 colour("%s.%s" % (at, f), spec[f])
+            for i, area in enumerate(spec.get("fin_areas", [])):
+                a = "%s.fin_areas[%d]" % (at, i)
+                keys(file, a, area, MASK["fin_areas"], {"reach", "stations"})
+                colour(a + ".colour", area["colour"])
+                for f in ("reach", "stations"):
+                    if f in area:
+                        pair(file, "%s.%s" % (a, f), area[f])
             for i, area in enumerate(spec["areas"]):
                 a = "%s.areas[%d]" % (at, i)
                 keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks"})
@@ -277,8 +286,14 @@ def check_shape(file, shape, resolved, rules):
         refuse(file, "shape.wires", "true or false expected")
     if not isinstance(shape.get("seams", False), bool):
         refuse(file, "shape.seams", "true or false expected")
-    if shape.get("tapes", 18) not in (4, 6, 8, 12, 18, 24, 36):
-        refuse(file, "shape.tapes", "4, 6, 8, 12, 18, 24 or 36 expected, so each tape lies on the envelope's own points")
+    if shape["canvas"] not in Z.CANVAS:
+        refuse(file, "shape.canvas", "%s expected" % " or ".join(Z.CANVAS))
+    if shape["engine"] not in Z.ENGINES:
+        refuse(file, "shape.engine", "%s expected" % " or ".join(Z.ENGINES))
+    if shape["engine"] not in Z.DECKED and any(t["place"] == "engine" for t in resolved["turrets"]):
+        refuse(file, "shape.engine", "a class with engine turrets takes a design with a deck (%s)" % ", ".join(Z.DECKED))
+    if shape["engine"] == "shaft" and any(t["place"] == "outrigger" for t in resolved["turrets"]):
+        refuse(file, "shape.engine", "an outrigger's gangway leaves a nacelle, and a shaft-driven propeller has none")
     # A gallery houses the journal's gondolas as its decks.
     journal_gondolas, built = resolved["gondolas"], sum(len(g.get("decks", [0])) for g in shape["gondolas"])
     if journal_gondolas is not None and journal_gondolas != built:
@@ -353,7 +368,7 @@ class Ship:
         # three times the rings so the curve stays round.
         rings = [36 if min(self.prof(a), self.prof(b)) < 0.9 else 12 for a, b in zip(sect, sect[1:])]
         self.H = Z.Hull(L, shape["beam"] / 2, shape["height"] / 2, sect, self.prof, rings=rings,
-                        tapes=shape.get("tapes", 18), seams=shape.get("seams", False))
+                        canvas=shape["canvas"], seams=shape.get("seams", False))
         # The fin forms are drawn for the cargo zeppelin's 333 m half-length and 49 m half-height.
         self.sz, self.sr = L / 333.0, self.H.RY / 49.0
 
@@ -379,6 +394,13 @@ class Ship:
 
     def engine_size(self, n):
         return self.pods()[n][1]
+
+    def condenser_top(self, at):
+        """How far up the flank a shaft-driven engine's condensers climb, in degrees: 50, or to 2 m under a logo they would cross."""
+        lg = self.shape["logo"]
+        if abs(at[2] - self.z(lg["at"])) > lg["half"] + 6.0:
+            return 50.0
+        return lg["above"] - math.degrees((lg["half"] + 2.0) / (self.H.RY * self.prof(at[2])))
 
     def nose_seat(self):
         """Where a nose turret stands: NOSE_FROM of the length back, or on to where the bow's back has flattened to NOSE_SLOPE,
@@ -880,7 +902,7 @@ def build(ship):
         Z.mast(near, H, z, up)
     for side in (-1, 1):
         for n in range(pods):
-            Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side, ship.engine_size(n))
+            Z.nacelle_stand_in(mid, H, ship.engine_at(side, n), side, ship.engine_size(n), shape["engine"])
     hull_set.update(mid=mid, far=far)
     for si in range(len(H.sect) - 1):
         hull_set["envelope%d" % si] = H.envelope(si)
@@ -891,9 +913,10 @@ def build(ship):
     for side in (-1, 1):
         for n in range(pods):
             name, at, seat, size = Z.engine_name(side, n), ship.engine_at(side, n), (side, n) in seats, ship.engine_size(n)
-            fit[name] = Z.struts(H, at, side, size)
-            fit[name + "_wreck"] = Z.scorched(Z.struts(H, at, side, size), Z.seeded(ship.name, "wreck%d%d" % (side, n)))
-            placed.append((name, "nacelle_%s_%s" % (size, "seated" if seat else "plain"), np.eye(3), V(at), None))
+            legs = Z.struts(H, at, side, size, shape["engine"], ship.condenser_top(at))
+            fit[name] = legs
+            fit[name + "_wreck"] = Z.scorched(legs, Z.seeded(ship.name, "wreck%d%d" % (side, n)))
+            placed.append((name, "nacelle_%s_%s_%s" % (shape["engine"], size, "seated" if seat else "plain"), np.eye(3), V(at), None))
     # The gun pods are fixed structure, built into near0 with the seats.
     for at, side in gun_pods(ship):
         Z.gun_pod(near, H, at, side)
@@ -1017,7 +1040,7 @@ def build(ship):
         cols["collision%d" % len(cols)] = Z.tail_collision(door, zp, reach)
     for side in (-1, 1):
         for n in range(pods):
-            cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n), ship.engine_size(n))
+            cols["col_" + Z.engine_name(side, n)] = Z.nacelle_collision(ship.engine_at(side, n), ship.engine_size(n), shape["engine"])
     cols.update(turret_cols)
     cols.update(battery_cols)
     for i, spec in enumerate(Z.fin_specs(form, ship.sz, ship.sr)):
@@ -1047,14 +1070,22 @@ def kit(args):
             (cols if piece == "col" else meshes)[node] = K.moved(m, np.eye(3), off)
             apart[node] = off
         marks.update(("%s__%s" % (pid, n), tuple(float(v) for v in p)) for n, p in points.items())
+    engines = {pid: pid.split("_")[1:] for pid in pids if pid.startswith("nacelle_")}
+    trim = Z.trimmed(meshes, [pid + "__wreck" for pid in engines])
     obj = Z.objects(B, list(meshes.items()), {}, cols, mats, col_mat, logo_mat)
     everything = list(bpy.context.scene.objects)
     live = [obj[n] for n in meshes if not n.endswith("__wreck")]
     B.bake(Z.PARTS + "_fit", [live, [obj[n] for n in meshes if n.endswith("__wreck")]], args.fit_size, args.out, everything, Z.look)
-    Z.bake_plate_mask(B, live, {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.soot(B, [(obj[pid + "__wreck"], apart[pid + "__wreck"], size, design) for pid, (design, size, _) in engines.items()], obj["swatches"], os.path.join(args.out, Z.PARTS + "_fit.jpg.bin"), everything, args.fit_size)
+    # An engine's wreck keeps its paint where the fire left it.
+    Z.bake_plate_mask(B, [obj[n] for n in meshes], {n: [k == FP for _, _, k in meshes[n].faces] for n in meshes}, os.path.join(args.out, Z.PARTS + "_fit_mask.jpg.bin"), everything)
+    Z.lay_trim(B, obj, meshes, trim)
     from mathutils import Matrix
     for node, off in apart.items():
         obj[node].data.transform(Matrix.Translation((-off[0], off[2], -off[1])))
+    for pid, (design, size, kind) in engines.items():
+        for i, (piece, faces) in enumerate(Z.loose_parts(V((0.0, 0.0, 0.0)), kind == "seated", size, design)):
+            Z.loosen(obj, "%s__loose%d" % (pid, i), obj["%s__%s" % (pid, piece)], faces)
     path = Z.export(obj, marks, args.out, Z.PARTS)
     print("ZEPPELIN %s: %d parts (%s), %d pieces; %s (%d bytes)" % (Z.PARTS, len(pids), ", ".join(pids), len(obj), path, os.path.getsize(path)))
 
@@ -1160,7 +1191,8 @@ def blocks(area, rng):
 
 def layout(spec, L, seed):
     """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then gallery on a gallery's
-    body where the spec names one, then fins on the fins and fin_edge, where named, on their leading edges. An area
+    body where the spec names one, then fins on the fins with each of fin_areas in turn over it, and fin_edge, where named,
+    on their leading edges. A fin area spans stations along the hull and reach outward, shares from the axis to the tip. An area
     spans stations along the hull and, between its above and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
     value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station."""
 
@@ -1179,7 +1211,11 @@ def layout(spec, L, seed):
             out = np.where(inside, area["colour"], out)
         if car is not None and "gallery" in spec:
             out = np.where(car, spec["gallery"], out)
-        return np.where(fin, np.where(fin == 2, spec.get("fin_edge", spec["fins"]), spec["fins"]), out)
+        tail = np.full(z.shape, spec["fins"])
+        for area in spec.get("fin_areas", []):
+            (s0, s1), (r0, r1) = area.get("stations", (-9.0, 9.0)), area.get("reach", (0.0, 1.0))
+            tail = np.where((s >= s0) & (s < s1) & (fin % 1.0 >= r0) & (fin % 1.0 < r1), area["colour"], tail)
+        return np.where(fin, np.where((fin >= 2) & ("fin_edge" in spec), spec.get("fin_edge", 0), tail), out)
     return fn
 
 
@@ -1197,16 +1233,18 @@ def paint(ship, out):
         return (y < under - 0.3) & np.any([(z >= z0) & (z <= z1) & (np.abs(x) < w) for z0, z1, w in spans], axis=0)
 
     def is_fin(x, y, z):
-        """1 on a fin, 2 on its leading edge, else 0. A fin stands clear of the envelope's own radius, aft, off any
-        gallery."""
+        """1 on a fin, 2 on its leading edge, else 0, and on both the share of its reach outward added. A fin stands clear of
+        the envelope's own radius, aft, off any gallery."""
         fin = (z > 0.5 * H.L) & (np.sqrt((x / H.RX) ** 2 + (y / H.RY) ** 2) > prof(z) * 1.04 + 0.02)
         if spans:
             fin = fin & ~is_car(x, y, z)
-        edge = np.zeros(fin.shape, bool)
+        edge, share = np.zeros(fin.shape, bool), np.zeros(fin.shape)
         for o, d, p, st in Z.fin_specs(shape["fins"], ship.sz, ship.sr):
             out, off = ((x - o[0]) * v[0] + (y - o[1]) * v[1] for v in (d, p))
-            edge |= (np.abs(off) < st[0][3]) & (Z.edge_distance(out, z, st) < FIN_EDGE)
-        return np.where(fin & edge, 2, fin)
+            here = (np.abs(off) < st[0][3]) & (out > 0)
+            edge |= here & (Z.edge_distance(out, z, st) < FIN_EDGE)
+            share = np.where(here, np.clip(out / st[-1][0], 0.0, 0.999), share)
+        return np.where(fin, np.where(edge, 2, 1) + share, 0.0)
 
     layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix)) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
     Z.paint(H, name, out, layouts, is_fin, [ship.engine_at(s, n) for s in (-1, 1) for n in range(len(ship.pods()))], is_car=is_car if spans else None)
@@ -1217,6 +1255,7 @@ def main():
     p.add_argument("--kit", action="store_true", help="bake the part kit every shipped class places, models/%s.glb.bin, in place of a class" % Z.PARTS)
     p.add_argument("--class", dest="cls", help="the class file's name, chicago for zeppelins/chicago.json, or the "
                    "path of a class file elsewhere, for a look; that model goes to .scratch/zeppelin_scratch/")
+    p.add_argument("--mounts-only", action="store_true", help="write the class's mounts file alone, where only its placed parts change")
     p.add_argument("--fins", help="another fin form, for a look; the model goes to .scratch/zeppelin_fins/")
     p.add_argument("--flak", action="store_true", help="every turret a flak turret, for a look; the model goes to .scratch/zeppelin_flak/")
     args = p.parse_args(Z.argv())
@@ -1239,6 +1278,10 @@ def main():
         args.out = os.path.join(scratch, "zeppelin_fins")
     name = os.path.splitext(os.path.basename(args.cls))[0]
     ship = Ship(name, resolved, shape)
+    if args.mounts_only:
+        write_mounts(os.path.join(args.out, name + "_mounts.json.bin"), build(ship)[8])
+        print("ZEPPELIN %s: mounts written" % name)
+        return
     if args.paint_only:
         paint(ship, args.out)
         print("ZEPPELIN %s: lines and masks drawn" % name)

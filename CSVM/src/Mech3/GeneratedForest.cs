@@ -63,6 +63,8 @@ public sealed partial class GeneratedForest : Node3D
     private static readonly Color[] TierColours =
         { new(1f, 0.3f, 0.3f), new(0.35f, 1f, 0.35f), new(1f, 0.6f, 0.15f), new(1f, 1f, 0.2f), new(0.4f, 0.55f, 1f), new(0.3f, 0.9f, 1f), new(1f, 0.4f, 1f), new(1f, 1f, 0.3f), new(1f, 1f, 1f) };
 
+    private static ModeShader? _surfaceShader;
+
     // A worker thread's instance lists, kept between its cell builds.
     [ThreadStatic]
     private static Dictionary<(int S, int V), List<float>>? t_bins;
@@ -289,6 +291,65 @@ public sealed partial class GeneratedForest : Node3D
     // Which tier bands a word draws, logged with the rule that chose it. Rich off draws the canopy surface alone.
     private static ForestCover.Bands BandsOf(BiomeProfile.ForestTune t, string word, bool rich) =>
         rich ? ForestCover.BandsFor(t, word, true) : ForestCover.BandsFor(t, VegetationModelsSetting.Off, true) with { Hero = Vector2.Zero, Mid = Vector2.Zero, Stand = 0f, Crest = 0f };
+
+    // The canopy surface: the baked tile's leaves under the tree-tint field, lit by the trees' own vegetation sun term on the
+    // tile's height normal. Over the middle band it dithers in crown by crown as the middle trees go.
+    private static string SurfaceCode()
+    {
+        bool shade = ShadowQualitySetting.TerrainShadows;
+        return "shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled;\n"
+            + "uniform sampler2D forest_tile : source_color, filter_linear_mipmap_anisotropic, repeat_enable;\n"
+            + "uniform float forest_tile_m = 96.0;\nuniform float forest_tile_bump = 1.0;\nuniform float forest_tile_gain = 1.0;\n"
+            + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform float forest_alone = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
+            + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"" + VegetationBeams.Include + "\n"
+            + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
+            + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
+            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nvarying float v_edge;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
+            + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
+            + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
+            // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
+            + "void vertex() {\n    float sd = distance(VERTEX, CAMERA_POSITION_WORLD);\n"
+            + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd)) + max(UV2.x - 1.5, 0.0) * forest_alone * UV.y;\n    VERTEX.y -= sunk;\n"
+            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n    v_edge = step(0.01, UV2.x);\n"
+            + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
+            + "}\n"
+            // The forest's edge: the surface keeps where the mask's density beats a crown-scale noise, so it frays as the
+            // trees do. Near it reads where trees stand, far the canopy closed over narrow creeks. The map edge's copies read
+            // their vertices' density instead.
+            + "void fragment() {\n    float fray = 0.6 * vnoise(v_world.xz / (forest_crown * 2.0)) + 0.4 * vnoise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_world.xz / 41.0 + 3.7);\n"
+            + "    vec2 mask_uv = (v_world.xz - forest_mask_rect.xy) * forest_mask_rect.zw;\n"
+            + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ? mix(texture(forest_mask, mask_uv).r, texture(forest_mask, mask_uv).g, smoothstep(500.0, 800.0, distance(v_world, CAMERA_POSITION_WORLD))) : v_density;\n"
+            // A triangle down to an unlifted vertex stands as a wall at the forest's edge: its lower half frays away.
+            + "    density *= smoothstep(0.5, 1.0, v_edge);\n"
+            + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
+            + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
+            + "    if (d < surface_band.y) {\n"
+            + "        float w = (surface_band.y - surface_band.x) * forest_dither.y + 1.0;\n"
+            + "        float share = clamp((d - mix(surface_band.x, surface_band.y - w, vnoise(v_world.xz / forest_crown))) / w, 0.0, 1.0);\n"
+            + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, share)) {\n            discard;\n        }\n    }\n"
+            + CanopyMistLines
+            // No crown cells: colour comes in soft patches a few crowns across, and the crowns only from the tile.
+            // The tile is sampled twice at turned scales, so neither its repeat nor a lattice shows.
+            + "    vec2 q = v_world.xz / forest_tile_m;\n    mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));\n"
+            + "    float t1 = dot(texture(forest_tile, q).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "    float t2 = dot(texture(forest_tile, r * q * 0.73 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "    float tl = mix(t1, t2, vnoise(v_world.xz / 37.0));\n"
+            + "    float n1 = vnoise(v_world.xz / (forest_crown * 2.2)) * 0.65 + vnoise(v_world.xz / (forest_crown * 0.9) + 5.3) * 0.35;\n"
+            + "    float n2 = vnoise(v_world.xz / (forest_crown * 1.7) + 11.0);\n"
+            + "    float turned = smoothstep(-0.12, 0.12, COLOR.a - n1);\n"
+            + "    vec3 warm = mix(mix(forest_bronze, forest_gold, smoothstep(0.4, 0.6, n2 * (1.0 - forest_gold_share) + forest_gold_share * 0.5)), forest_red, smoothstep(-0.1, 0.1, UV2.y - n2));\n"
+            + "    vec3 base = mix(COLOR.rgb, warm, turned);\n"
+            + "    vec3 n = normalize(v_n);\n"
+            + "    float jitter = 1.0 + (vnoise(v_world.xz / forest_crown + 3.1) - 0.5) * 0.3;\n"
+            + "    ALBEDO = forest_graded(csky_srgb_to_linear(base)) * mix(1.0, tl / forest_tile_lum, forest_tile_bump) * forest_tile_gain * forest_surface_tint * jitter * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);\n"
+            + "    vec2 sun_pair = csky_vegetation_sun;\n"
+            + "    float lit = csky_vegetation_vertex_light_at(n, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n"
+            // MSAA shades a distant sliver at the pixel centre outside it, where v_shade extrapolates below zero: a black dot.
+            + "    ALBEDO *= forest_sun(lit) * mix(1.0, lit, forest_sheen) * max(v_shade, vec3(0.0));\n"
+            + VegetationBeams.Lines("forest_graded(csky_srgb_to_linear(base)) * mix(1.0, tl / forest_tile_lum, forest_tile_bump) * forest_tile_gain * forest_surface_tint * jitter")
+            + "    ALBEDO = forest_finish(ALBEDO);\n"
+            + CanopyFogLines + "}\n";
+    }
 
     private static Rect2 Rect((int Tier, int X, int Z) key) => new(key.X * CellM[key.Tier], key.Z * CellM[key.Tier], CellM[key.Tier], CellM[key.Tier]);
 
@@ -981,62 +1042,8 @@ public sealed partial class GeneratedForest : Node3D
     }
 
 
-    // The canopy surface: the baked tile's leaves under the tree-tint field, lit by the trees' own vegetation sun term on the
-    // tile's height normal. Over the middle band it dithers in crown by crown as the middle trees go.
     private ShaderMaterial SurfaceMaterial()
     {
-        bool shade = ShadowQualitySetting.TerrainShadows;
-        string code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled;\n"
-            + "uniform sampler2D forest_tile : source_color, filter_linear_mipmap_anisotropic, repeat_enable;\n"
-            + "uniform float forest_tile_m = 96.0;\nuniform float forest_tile_bump = 1.0;\nuniform float forest_tile_gain = 1.0;\n"
-            + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform float forest_alone = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
-            + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"\n"
-            + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
-            + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
-            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nvarying float v_edge;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
-            + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
-            + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
-            // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
-            + "void vertex() {\n    float sd = distance(VERTEX, CAMERA_POSITION_WORLD);\n"
-            + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd)) + max(UV2.x - 1.5, 0.0) * forest_alone * UV.y;\n    VERTEX.y -= sunk;\n"
-            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n    v_edge = step(0.01, UV2.x);\n"
-            + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
-            + "}\n"
-            // The forest's edge: the surface keeps where the mask's density beats a crown-scale noise, so it frays as the
-            // trees do. Near it reads where trees stand, far the canopy closed over narrow creeks. The map edge's copies read
-            // their vertices' density instead.
-            + "void fragment() {\n    float fray = 0.6 * vnoise(v_world.xz / (forest_crown * 2.0)) + 0.4 * vnoise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_world.xz / 41.0 + 3.7);\n"
-            + "    vec2 mask_uv = (v_world.xz - forest_mask_rect.xy) * forest_mask_rect.zw;\n"
-            + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ? mix(texture(forest_mask, mask_uv).r, texture(forest_mask, mask_uv).g, smoothstep(500.0, 800.0, distance(v_world, CAMERA_POSITION_WORLD))) : v_density;\n"
-            // A triangle down to an unlifted vertex stands as a wall at the forest's edge: its lower half frays away.
-            + "    density *= smoothstep(0.5, 1.0, v_edge);\n"
-            + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
-            + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
-            + "    if (d < surface_band.y) {\n"
-            + "        float w = (surface_band.y - surface_band.x) * forest_dither.y + 1.0;\n"
-            + "        float share = clamp((d - mix(surface_band.x, surface_band.y - w, vnoise(v_world.xz / forest_crown))) / w, 0.0, 1.0);\n"
-            + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, share)) {\n            discard;\n        }\n    }\n"
-            + CanopyMistLines
-            // No crown cells: colour comes in soft patches a few crowns across, and the crowns only from the tile.
-            // The tile is sampled twice at turned scales, so neither its repeat nor a lattice shows.
-            + "    vec2 q = v_world.xz / forest_tile_m;\n    mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));\n"
-            + "    float t1 = dot(texture(forest_tile, q).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
-            + "    float t2 = dot(texture(forest_tile, r * q * 0.73 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
-            + "    float tl = mix(t1, t2, vnoise(v_world.xz / 37.0));\n"
-            + "    float n1 = vnoise(v_world.xz / (forest_crown * 2.2)) * 0.65 + vnoise(v_world.xz / (forest_crown * 0.9) + 5.3) * 0.35;\n"
-            + "    float n2 = vnoise(v_world.xz / (forest_crown * 1.7) + 11.0);\n"
-            + "    float turned = smoothstep(-0.12, 0.12, COLOR.a - n1);\n"
-            + "    vec3 warm = mix(mix(forest_bronze, forest_gold, smoothstep(0.4, 0.6, n2 * (1.0 - forest_gold_share) + forest_gold_share * 0.5)), forest_red, smoothstep(-0.1, 0.1, UV2.y - n2));\n"
-            + "    vec3 base = mix(COLOR.rgb, warm, turned);\n"
-            + "    vec3 n = normalize(v_n);\n"
-            + "    float jitter = 1.0 + (vnoise(v_world.xz / forest_crown + 3.1) - 0.5) * 0.3;\n"
-            + "    ALBEDO = forest_graded(csky_srgb_to_linear(base)) * mix(1.0, tl / forest_tile_lum, forest_tile_bump) * forest_tile_gain * forest_surface_tint * jitter * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);\n"
-            + "    vec2 sun_pair = csky_vegetation_sun;\n"
-            + "    float lit = csky_vegetation_vertex_light_at(n, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n"
-            // MSAA shades a distant sliver at the pixel centre outside it, where v_shade extrapolates below zero: a black dot.
-            + "    ALBEDO *= forest_sun(lit) * mix(1.0, lit, forest_sheen) * max(v_shade, vec3(0.0));\n"
-            + "    ALBEDO = forest_finish(ALBEDO);\n"
-            + CanopyFogLines + "}\n";
         var image = new Image();
         image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{ForestCover.ModelsFolder}/{_t.Models}/canopy_tile.png.bin"));
         image.Convert(Image.Format.Rgba8);
@@ -1052,7 +1059,7 @@ public sealed partial class GeneratedForest : Node3D
             }
         }
         image.GenerateMipmaps();
-        var material = new ShaderMaterial { Shader = new Shader { Code = code } };
+        var material = ShaderTwins.Follow(new ShaderMaterial(), _surfaceShader ??= ShaderTwins.Make(SurfaceCode, "forest-surface", "forest-surface"));
         material.SetShaderParameter("forest_tile", TextureUpload.CreateColor(image));
         long baked = Stopwatch.GetTimestamp();
         int side = (int)MathF.Ceiling(2f * _grid.HalfExtent / MaskCell);

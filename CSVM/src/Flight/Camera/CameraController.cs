@@ -193,6 +193,10 @@ public sealed class CameraController
     private Basis _heldHeading = Basis.Identity;
     private int _heldPlacements = -1;
 
+    // The pilot's own pose the view was last placed from. Null in a view that does not ride it: a
+    // static camera, the orbit, another aircraft's chase, or an eye another owner drove.
+    private Transform3D? _riddenPose;
+
     // What the last camera write asks of the headset's origin, until XrRig takes it.
     private XrAnchor? _xrWrite;
     private XrChase? _headset;
@@ -447,6 +451,7 @@ public sealed class CameraController
     /// never re-seeds the lag (docs/org/cameraViews.md, "The chase rig").</summary>
     public void BackView(float dt, in Transform3D renderPose)
     {
+        _riddenPose = renderPose;
         StepFrames(dt, renderPose.Basis, 1f);
         float r = Mathf.Clamp(_radius, _camParams.BackDistMin, _camParams.BackDistMax);
         var dir = new Vector3(0f, 0f, -1f);     // ahead of the nose, plane frame
@@ -541,9 +546,29 @@ public sealed class CameraController
         var (_, basis) = FirstPersonPose(position, StepHeadFrame(renderPose.Basis, dt, level && looks),
             Vector3.Zero, looks ? Head.Elevation : 0f, looks ? Head.Azimuth : 0f);
         _framesSeeded = false;
+        _riddenPose = renderPose;
         _camera.Position = position;
         _camera.Basis = basis;
         _xrWrite = XrAnchor.Seat;
+    }
+
+    /// <summary>Takes a view that rides the pilot's aircraft along to <paramref name="pose"/>, rigidly
+    /// and once, so the aircraft keeps its place in the view. A halt calls it: the aircraft goes to its
+    /// simulation pose there, and no view is stepped. It reads no control. The eased frames stay, so a
+    /// resumed frame goes on from its own pose. ⚠ Never turn the headset's level chase, whose horizon
+    /// would tilt for the whole halt.</summary>
+    public void Carry(in Transform3D pose)
+    {
+        var ridden = _riddenPose;
+        _riddenPose = null;
+        if (ridden is not { } from || from == pose)
+        {
+            return;
+        }
+
+        var turn = _headset == XrChase.Level && !FirstPerson ? Basis.Identity : pose.Basis * from.Basis.Inverse();
+        _camera.Position = pose.Origin + (turn * (_camera.Position - from.Origin));
+        _camera.Basis = turn * _camera.Basis;
     }
 
     // Kept beside the instance method that calls it, for the same SA1204 reason as
@@ -775,6 +800,7 @@ public sealed class CameraController
     /// ⚠ Takes SIM dt but the DRAWN pose; a sim/render gap then shows as plane jitter, which a world lerp would mask.</summary>
     public void Chase(float dt, Vector3 planePos, Basis attitude, float stickX = 0f, float stickY = 0f, bool level = false)
     {
+        _riddenPose = new Transform3D(attitude, planePos);
         if (_headset is { } frame)
         {
             // The VR chase: no eased frames, no swing, no zoom and no speed in the distance.
@@ -849,6 +875,7 @@ public sealed class CameraController
             _framesSeeded = false;
         }
         Chase(dt, pose.Origin, pose.Basis, level: _level);
+        _riddenPose = null;
     }
 
     /// <summary>Place the camera at its settled pose immediately, spawn, respawn and the weapon
@@ -903,6 +930,8 @@ public sealed class CameraController
     /// camera left off (no jump).</summary>
     public void SeedOrbit(Vector3 planePos)
     {
+        // A camera handed back under a halt was placed by its other owner, so a carry must not move it.
+        _riddenPose = null;
         var v = _camera.Position - planePos;
         _orbitDist = Mathf.Clamp(v.Length(), OrbitMinDist, OrbitMaxDist);
         _orbitYaw = Mathf.Atan2(v.X, v.Z);
@@ -926,6 +955,7 @@ public sealed class CameraController
         float cp = Mathf.Cos(_orbitPitch);
         var dir = new Vector3(cp * Mathf.Sin(_orbitYaw), Mathf.Sin(_orbitPitch), cp * Mathf.Cos(_orbitYaw));
         _framesSeeded = false;
+        _riddenPose = null;
         _camera.Position = focus + (dir * _orbitDist);
         _camera.LookAt(focus, Vector3.Up);
         _xrWrite = XrAnchor.Level;
@@ -978,6 +1008,7 @@ public sealed class CameraController
     private void AimStatic(Vector3 eye, Vector3 target, bool cut, Vector3 track = default)
     {
         _framesSeeded = false;
+        _riddenPose = null;
         _xrWrite = XrAnchor.Camera;
         _camera.Position = eye;
         var toTarget = target - eye;

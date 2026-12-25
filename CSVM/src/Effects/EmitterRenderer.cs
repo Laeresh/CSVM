@@ -38,18 +38,16 @@ public interface IEmitterRenderer
     void Show(int liveCount);
 }
 
-/// <summary>
-/// The real renderer: billboarded quads in a <see cref="MultiMesh"/> (one draw call), whose shared
-/// shader billboards each instance toward the camera, picks its flipbook column from per-instance
-/// custom data, and composites additively or mixed.
+/// <summary>The real renderer: camera-facing quads in a <see cref="MultiMesh"/> (one draw call), each showing the
+/// flipbook column its custom data names, additive or mixed.
 /// ⚠ Blend belongs to the TEXTURE, not to the emitter, so this type takes one verdict per atlas
 /// column rather than one per emitter. A column set that disagrees draws as two MultiMeshes, one
 /// per blend, and each particle goes to the one its current column names. The verdict itself is
 /// read off the texture header in <c>Puffer.Create</c>, which is what keeps this seam free of
 /// <c>TextureArchive</c>. Enhanced Graphics adds one per-column ALBEDO gain so the fire flipbook
-/// blooms (<see cref="IsFireSprite"/>) and one per-column mark so the smoke sprites take a sun
-/// grade (<see cref="IsSmokeSprite"/>); the faithful path compiles the shader text it always did.
-/// </summary>
+/// blooms (<see cref="IsFireSprite"/>), and one mark for the smoke sprites' sun grade
+/// (<see cref="IsSmokeSprite"/>). The faithful text carries neither, and reads the world light
+/// at a generated biome's night alone (<see cref="NightLit"/>).</summary>
 public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
 {
     // The original's DX7 device mixes framebuffer bytes, and this alpha makes Godot's linear mix land
@@ -294,11 +292,11 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         "thickblksmoke01", "thickblksmoke02", "thickblksmoke03",
     };
 
-    // One compiled Shader per code variant (blend × soft × stereo × over the slab), shared by every renderer. A Shader per
+    // One compiled Shader per code variant (blend × soft × stereo × over the slab × night), shared by every renderer. A Shader per
     // emitter cost about 6 ms to compile, on every live miss and on each emitter a crash rig builds
     // ahead. ⚠ Keep the graphics mode out of the key. Each variant holds one shader per mode
     // (ShaderTwins), and a live switch moves the materials between them.
-    private static readonly Dictionary<(bool Mix, bool Soft, bool Stereo, bool OverSlab), Mech3.ModeShader> ShaderVariants = new();
+    private static readonly Dictionary<(bool Mix, bool Soft, bool Stereo, bool OverSlab, bool Night), Mech3.ModeShader> ShaderVariants = new();
 
     // One quad for every layer in the process: the mesh is a unit billboard and the per-instance
     // scale lives in the MultiMesh transforms, so nothing about it is per emitter. The material
@@ -318,6 +316,9 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     // One sun-grade amplitude per atlas column under Enhanced, 0 on every column the smoke set does
     // not name. Read per particle beside the gain, for the same reason.
     private readonly float[] _columnShade;
+    // Which atlas columns are grey sprites and how bright the ramp ends, for NightShare. Null columns keep every particle unlit.
+    private readonly IReadOnlyList<bool>? _greyFrames;
+    private readonly float _rampEnd;
     private readonly bool _softParticles;
 
     // The mixed list and the additive one. Only the blends the column set actually uses are built,
@@ -340,16 +341,19 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     private float? _midpoint;
 
     /// <summary>Builds the renderer for an already-packed <paramref name="atlas"/> of
-    /// <paramref name="frameCount"/> side-by-side frames. <paramref name="additiveFrames"/> flags
-    /// each atlas column whose texture carries the additive bit (<c>docs/org/textures.md</c>) and
-    /// <paramref name="softParticles"/> enables the depth fade. <paramref name="fireFrames"/> and
-    /// <paramref name="smokeFrames"/> flag the columns <see cref="IsFireSprite"/> and
-    /// <see cref="IsSmokeSprite"/> named, null when the caller has no names.</summary>
+    /// <paramref name="frameCount"/> side-by-side frames. <paramref name="additiveFrames"/> flags each
+    /// column whose texture carries the additive bit, and <paramref name="softParticles"/> enables the depth fade.
+    /// The columns <see cref="IsFireSprite"/> and <see cref="IsSmokeSprite"/> named come in <paramref name="fireFrames"/>
+    /// and <paramref name="smokeFrames"/>, the colourless sprites in <paramref name="greyFrames"/> with their
+    /// <paramref name="rampEnd"/> (<see cref="NightShare"/>). Null columns leave their treatment out.</summary>
     public MultiMeshEmitterRenderer(ImageTexture atlas, int frameCount,
         IReadOnlyList<bool> additiveFrames, bool softParticles,
-        IReadOnlyList<bool>? fireFrames = null, IReadOnlyList<bool>? smokeFrames = null)
+        IReadOnlyList<bool>? fireFrames = null, IReadOnlyList<bool>? smokeFrames = null,
+        IReadOnlyList<bool>? greyFrames = null, float rampEnd = 1f)
     {
         _atlas = atlas;
+        _greyFrames = greyFrames;
+        _rampEnd = rampEnd;
         _frameCount = frameCount;
         _additiveFrames = new bool[Mathf.Max(1, frameCount)];
         for (int i = 0; i < _additiveFrames.Length && i < additiveFrames.Count; i++)
@@ -383,6 +387,11 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     /// one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth alone, so drawn later
     /// it would paint its cloud over a puffer in front of it. Each layer takes a change, and a mix layer its slab text, on its next publish.</summary>
     internal static int DrawPriority { get; set; }
+
+    /// <summary>Gets or sets whether the zone in force is a generated biome's night, whose world light Original's mixed
+    /// sprites then take by <see cref="NightShare"/> (<c>WeatherRig.ApplyZone</c>). ⚠ Never set it for a chapter's own
+    /// night. The original draws its sprites unlit there and dims the data instead (docs/org/puffer.md).</summary>
+    internal static bool NightLit { get; set; }
 
     private bool AnyAdditive
     {
@@ -457,7 +466,8 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             : additive ? _add : _mix;
         bool enhanced = GraphicsMode.Enhanced;
         layer?.Write(position, size, frame, alpha, color, enhanced ? _columnGain[col] : 1f,
-            enhanced ? _columnShade[col] : 0f);
+            enhanced ? _columnShade[col]
+            : NightLit && _greyFrames != null ? NightShare(_greyFrames[col], color, _rampEnd) : 0f);
     }
 
     public void Show(int liveCount)
@@ -474,11 +484,25 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     /// transmittance from <paramref name="eye"/> along <c>sun_dir</c>, one value per quad.</summary>
     internal static string SunVeilSet(string eye) => $"v_veil = csky_pc_veil_at({eye}, {eye} + sun_dir * csky_pc_trace_look.z);";
 
-    // One variant's text under a graphics mode, a pure function of its five arguments. The stereo
-    // text is the flat one with its pose and sun projection swapped, so the flat text never moves.
-    internal static string VariantCode(bool mix, bool soft, bool enhanced, bool stereo, bool overSlab = false)
+    /// <summary>How much of the night's world light a particle takes, 0 to 1, read off its sprite and its ramp's colour
+    /// now. A coloured sprite is its own light, unless its ramp has gone dark. A grey one is smoke, dust or spray, unless
+    /// it glows. It glows under a flame-coloured ramp, and under one that dies down: a colour stronger than all the
+    /// brightness the ramp ends at (<paramref name="rampEnd"/>). The measured gaps are in docs/org/puffer.md.</summary>
+    internal static float NightShare(bool grey, Color ramp, float rampEnd)
     {
-        string code = VariantCode(mix, soft, enhanced, overSlab);
+        float most = Mathf.Max(ramp.R, Mathf.Max(ramp.G, ramp.B)), least = Mathf.Min(ramp.R, Mathf.Min(ramp.G, ramp.B));
+        if (!grey)
+            return 1f - Mathf.Clamp((most - 0.1f) / 0.4f, 0f, 1f);
+        float flame = (Mathf.Max(ramp.R, ramp.G) + ramp.R - ramp.B - 1.05f) / 0.27f;
+        float dying = (((most - least) / Mathf.Max(rampEnd, 0.08f)) - 0.75f) / 0.25f;
+        return 1f - Mathf.Clamp(Mathf.Max(flame, dying), 0f, 1f);
+    }
+
+    // One variant's text under a graphics mode, a pure function of its six arguments. The stereo
+    // text is the flat one with its pose and sun projection swapped, so the flat text never moves.
+    internal static string VariantCode(bool mix, bool soft, bool enhanced, bool stereo, bool overSlab = false, bool night = false)
+    {
+        string code = FlatCode(mix, soft, enhanced, overSlab, night);
         if (!stereo)
             return code;
         bool shaded = enhanced && mix;
@@ -502,17 +526,18 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         bool stereo = Mech3.StereoFacing.Live;
         // Only the mix text changes over the slab, so an additive layer keeps one key.
         bool overSlab = mix && DrawPriority != 0;
-        if (!ShaderVariants.TryGetValue((mix, soft, stereo, overSlab), out var twins))
+        bool night = mix && NightLit;
+        if (!ShaderVariants.TryGetValue((mix, soft, stereo, overSlab, night), out var twins))
         {
-            ShaderVariants[(mix, soft, stereo, overSlab)] = twins = Mech3.ShaderTwins.Make(
-                () => VariantCode(mix, soft, GraphicsMode.Enhanced, stereo, overSlab), "emitter",
-                $"emitter:{(mix ? "mix" : "add")}{(soft ? "-soft" : "")}{(stereo ? "-stereo" : "")}{(overSlab ? "-slab" : "")}");
+            ShaderVariants[(mix, soft, stereo, overSlab, night)] = twins = Mech3.ShaderTwins.Make(
+                () => VariantCode(mix, soft, GraphicsMode.Enhanced, stereo, overSlab, night), "emitter",
+                $"emitter:{(mix ? "mix" : "add")}{(soft ? "-soft" : "")}{(stereo ? "-stereo" : "")}{(overSlab ? "-slab" : "")}{(night ? "-night" : "")}");
         }
         return twins;
     }
 
-    // One variant's flat text under a graphics mode, a pure function of its four arguments.
-    private static string VariantCode(bool mix, bool soft, bool enhanced, bool overSlab)
+    // One variant's flat text under a graphics mode, a pure function of its five arguments.
+    private static string FlatCode(bool mix, bool soft, bool enhanced, bool overSlab, bool night)
     {
         // The sun grade is the mix variant's alone, since the smoke sprites all alpha-mix. An
         // additive quad only brightens what is behind it: darkening its far side would subtract
@@ -520,6 +545,8 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         bool shaded = enhanced && mix;
         // The faithful text and every text drawn with no slab standing stay byte for byte.
         bool traced = shaded && overSlab;
+        // Original at a biome's night. The light multiplies ahead of the fog, as the ground takes it.
+        bool lit = night && mix && !enhanced;
         // A mixed quad stands in for the background, so full fog leaves the sky's fog colour,
         // the world's own answer. An additive one only brightens a background that already
         // carries that colour, so full fog leaves nothing to add.
@@ -530,17 +557,17 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             .Replace("COMPOSITE", !mix ? "" : traced ? SlabMixComposite : enhanced ? EnhancedMixComposite : GammaMixComposite)
             .Replace("FOG_TARGET", mix ? "csky_fog_color_at(CAMERA_POSITION_WORLD)" : "vec3(0.0)")
             .Replace("SOFT_EXPR", soft ? "clamp((VERTEX.z - scene_z) / 1.5, 0.0, 1.0)" : "1.0")
-            // The faithful text carries no gain at all, not a gain of one: the presentation
-            // this project delivers must compile the shader it always compiled. GAIN_MUL sits
-            // before the fog mix, so a fogged fireball dims instead of blooming through the wall.
+            // ⚠ Off a biome's night the faithful text carries no factor at all, not a factor of one.
+            // A chapter must compile the same text with and without this feature. GAIN_MUL sits before
+            // the fog mix, so a fogged fireball dims instead of blooming through the wall.
             .Replace("GAIN_DECL", enhanced
                 ? "varying flat float v_gain;" + (shaded ? "\nvarying flat float v_shade;" : "") + "\n" + VeilDecl
                     + (traced ? "\n" + SlabTraceDecl : "")
-                : "")
+                : lit ? "varying flat float v_lit;" : "")
             .Replace("GAIN_SET", enhanced
                 ? "v_gain = INSTANCE_CUSTOM.z;" + (shaded ? "\n    v_shade = INSTANCE_CUSTOM.w;" : "") + "\n    " + VeilSet
-                : "")
-            .Replace("GAIN_MUL", enhanced ? " * v_gain" : "")
+                : lit ? "v_lit = mix(1.0, csky_world_light_at(CAMERA_POSITION_WORLD), INSTANCE_CUSTOM.w);" : "")
+            .Replace("GAIN_MUL", enhanced ? " * v_gain" : lit ? " * v_lit" : "")
             .Replace("VEIL_MUL", enhanced ? " * v_veil" : "")
             // The hole is empty AND at end of line on every other variant, so their text stays
             // byte for byte. The sun direction it reads is csky_atmosphere's, in every variant.
@@ -570,8 +597,9 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         private ShaderMaterial _material = null!;
         private int _written;
 
-        // The priority the material last took, kept so a frame asks the engine nothing.
+        // The priority and the night the material last took, kept so a frame asks the engine nothing.
         private int _priority;
+        private bool _night;
 
         // Whether this list mixes, and whether its particles fade softly into the scene: the key its text answers to.
         private bool _mixes;
@@ -604,7 +632,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             mat.SetShaderParameter("atlas", owner._atlas);
             mat.SetShaderParameter("frame_count", (float)owner._frameCount);
             mat.RenderPriority = DrawPriority;
-            var layer = new Layer { _material = mat, _priority = DrawPriority, _mixes = !additive, _soft = owner._softParticles };
+            var layer = new Layer { _material = mat, _priority = DrawPriority, _night = NightLit, _mixes = !additive, _soft = owner._softParticles };
             layer._mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -650,7 +678,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         }
 
         public void Write(Vector3 position, float size, float frame, float alpha, Color color,
-            float gain, float shade)
+            float gain, float mark)
         {
             if (_mm == null || _written >= _capacity)
                 return;
@@ -676,16 +704,16 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             b[at + 16] = frame;
             b[at + 17] = alpha;
             b[at + 18] = gain;
-            b[at + 19] = shade;
+            b[at + 19] = mark;
         }
 
         public void Publish(uint layers)
         {
-            if (_priority != DrawPriority)
+            if (_priority != DrawPriority || _night != NightLit)
             {
-                _priority = DrawPriority;
+                (_priority, _night) = (DrawPriority, NightLit);
                 _material.RenderPriority = _priority;
-                // The mix text answers whether a slab stands (ShaderFor).
+                // The mix text answers whether a slab stands and whether it is a biome's night (ShaderFor).
                 if (_mixes)
                     Mech3.ShaderTwins.Follow(_material, ShaderFor(true, _soft));
             }

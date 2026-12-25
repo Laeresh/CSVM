@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Utils;
@@ -86,7 +87,7 @@ public static class VegetationModels
         $"    vec2 sun_pair = csky_vegetation_sun;\n    ALBEDO *= mix(1.0, csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3), {CanopyClumps.CrownSunShare:0.###});\n")
         + CanopyClumps.SaturationLine;
 
-    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
+    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), ModeShader> Shaders = new();
 
     // shortcut: held until HdModels.Current changes, so a chapter's models stay in memory after it; clear per session if that matters.
     private static readonly Dictionary<(string, string, Vector3?, float), Model?> Imported = new();
@@ -94,7 +95,7 @@ public static class VegetationModels
 
     // ponytail: the map edge's model copies cast none, and no option or live switch reaches it.
 
-    private static Shader? _forestShader;
+    private static ModeShader? _forestShader;
 
     /// <summary>Gets or sets whether the models cast the sun's shadow, <c>--vegetation-shadows=on</c>. A
     /// prototype, off by default. The launcher sets it once from the spec, before the first model is built.</summary>
@@ -207,18 +208,15 @@ public static class VegetationModels
     public static ShaderMaterial Material(Model model, bool lit, bool fogged, float cardWidth, bool canopy = false, bool far = false, bool gain = false,
         bool scaled = false)
     {
+        ShaderTwins.EnsureCurrent();
         if (!Shaders.TryGetValue((lit, fogged, canopy, gain, scaled), out var shader))
         {
-            // A shadow pass draws from the light, so a casting model's vertex stage fades by the pane's own
-            // eye. The fragment stage has no such built-in, and its colour draws in no shadow pass.
-            string code = ShaderCode(lit, fogged, canopy, gain, scaled);
-            int fragment = code.IndexOf("void fragment()", StringComparison.Ordinal);
-            if (CastShadows)
-                code = code[..fragment].Replace("CAMERA_POSITION_WORLD", "MAIN_CAM_INV_VIEW_MATRIX[3].xyz", StringComparison.Ordinal) + code[fragment..];
-            Shaders[(lit, fogged, canopy, gain, scaled)] = shader = new Shader { Code = code };
+            Shaders[(lit, fogged, canopy, gain, scaled)] = shader = ShaderTwins.Make(
+                () => CastingCode(ShaderCode(lit, fogged, canopy, gain, scaled)), "vegetation-model",
+                $"vegetation-model:{(lit ? "l" : "")}{(fogged ? "f" : "")}{(canopy ? "c" : "")}{(gain ? "g" : "")}{(scaled ? "s" : "")}");
         }
         // A coverage cutout sorting with the blends paints over a truss in front of it (SceneBuilder.CutoutRenderPriority).
-        var material = new ShaderMaterial { Shader = shader, RenderPriority = SceneBuilder.CutoutRenderPriority };
+        var material = ShaderTwins.Follow(new ShaderMaterial { RenderPriority = SceneBuilder.CutoutRenderPriority }, shader);
         material.SetShaderParameter("albedo_tex", model.Albedo);
         material.SetShaderParameter("grade", model.Grade);
         material.SetShaderParameter("half_width", Math.Max(cardWidth / 2f, 0.1f));
@@ -235,7 +233,7 @@ public static class VegetationModels
     public static ShaderMaterial ForestMaterial(Model model, float cardWidth, int tier, Vector4 bands, Vector2 end, Vector4 woodUv, Vector3 thin)
     {
         var material = Material(model, lit: true, fogged: true, cardWidth: cardWidth, scaled: true);
-        material.Shader = _forestShader ??= new Shader { Code = ForestShaderCode() };
+        ShaderTwins.Follow(material, _forestShader ??= ShaderTwins.Make(ForestShaderCode, "forest-tree", "forest-tree"));
         material.SetShaderParameter(ReachParam, 1f);
         material.SetShaderParameter(ForestTierParam, tier);
         material.SetShaderParameter(ForestBandsParam, bands);
@@ -312,12 +310,7 @@ public static class VegetationModels
         // Terrain-facing softened: the canopy takes its own normals, so the ground's nearest-texel N.L only shades it in part.
         code = code.Replace("csky_terrain_facing_at(MODEL_MATRIX", "forest_facing_at(MODEL_MATRIX", StringComparison.Ordinal)
             .Replace("v_cloud = csky_terrain_unlit(", "v_cloud = forest_unlit(", StringComparison.Ordinal);
-        if (CastShadows)
-        {
-            int fragment = code.IndexOf("void fragment()", StringComparison.Ordinal);
-            code = code[..fragment].Replace("CAMERA_POSITION_WORLD", "MAIN_CAM_INV_VIEW_MATRIX[3].xyz", StringComparison.Ordinal) + code[fragment..];
-        }
-        return code;
+        return CastingCode(code);
     }
 
     /// <summary>The gain putting the model's mean linear colour on the card's. It is the luminance ratio, each
@@ -402,6 +395,16 @@ public static class VegetationModels
         }
 
         return weight > 0 ? sum / (float)weight : null;
+    }
+
+    // A shadow pass draws from the light, so a casting model's vertex stage fades by the pane's own
+    // eye. The fragment stage has no such built-in, and its colour draws in no shadow pass.
+    private static string CastingCode(string code)
+    {
+        int fragment = code.IndexOf("void fragment()", StringComparison.Ordinal);
+        return CastShadows
+            ? code[..fragment].Replace("CAMERA_POSITION_WORLD", "MAIN_CAM_INV_VIEW_MATRIX[3].xyz", StringComparison.Ordinal) + code[fragment..]
+            : code;
     }
 
     // Rec. 709 luminance of a linear colour.
@@ -492,7 +495,7 @@ public static class VegetationModels
     // The card's look on a mesh, under the card's own far fade and clump handover (neither on a canopy model). Over
     // the band the model keeps the dither cells the card or the crowns give up, so a stamp never draws both or neither. It turns by
     // a hash of its stamp's origin, mirrors as its card does, leans in the card's breeze and gains on its sun half.
-    // ⚠ Never light a card's model with the scene's lights: the card is unlit, and a lit model shows at the band.
+    // ⚠ Never light a card's model with the scene's lights: the card takes the headlights alone (VegetationBeams), and a lit model shows at the band.
     // Every model takes the sun term on its normals about its mean (SunLitLines), so the graded brightness holds.
     // ⚠ Never give it an instance uniform: each model cell would take 16 slots of Godot's global buffer.
     private static string ShaderCode(bool lit, bool fogged, bool canopy, bool gain, bool scaled) => $$"""
@@ -508,7 +511,7 @@ public static class VegetationModels
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
-        #include "res://shaders/csky_mip_bias.gdshaderinc"
+        #include "res://shaders/csky_mip_bias.gdshaderinc"{{VegetationBeams.Include}}
         #include "res://shaders/csky_time.gdshaderinc"
         {{ClutterBuilder.TerrainShadowDecl}}
         const float csky_fog_on = 1.0;
@@ -548,7 +551,7 @@ public static class VegetationModels
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{(fogged ? ClutterBuilder.FogLines : "")}}
+        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{VegetationBeams.Lines(canopy ? CanopyClumps.Saturated("col.rgb * grade", CanopyClumps.CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) : "col.rgb * grade")}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;
             ALPHA_SCISSOR_THRESHOLD = 0.5;
         {{SceneBuilder.CoverageLines}}

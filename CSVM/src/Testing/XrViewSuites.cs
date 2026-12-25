@@ -226,6 +226,46 @@ internal static class XrViewSuites
         ctx.WriteArtifact("test-xr-view-head-look.txt", report.ToString());
     }
 
+    /// <summary>A pause at speed in every view that rides the aircraft. The halt takes the aircraft on
+    /// to its simulation pose. The view keeps its place by it, with a step in the halting frame and
+    /// without one. A camera another owner placed stays where it stood.</summary>
+    [Suite("halt-view-carry",
+        "a pause in a banked climbing turn keeps the camera's place by the aircraft to 2 mm and 0.01 degree while the aircraft goes on to its simulation pose, in the flat cockpit, chase and look-behind views and on the headset's origin in the cockpit and the rigid chase, with a step in the halting frame and without one; the headset's level chase keeps its offset and its level horizon; the resumed frame takes the pose it held before the halt; and the flyby, crash, death and orbit cameras, another aircraft's chase and photo mode's camera are not moved")]
+    internal static void HaltViewCarry(TestContext ctx)
+    {
+        var report = new StringBuilder();
+        foreach (var (mode, headset, back) in new (PilotViewMode, XrChase?, bool)[]
+        {
+            (PilotViewMode.Cockpit, null, false), (PilotViewMode.Chase, null, false), (PilotViewMode.Chase, null, true),
+            (PilotViewMode.Cockpit, XrChase.Rigid, false), (PilotViewMode.Chase, XrChase.Rigid, false), (PilotViewMode.Chase, XrChase.Level, false),
+        })
+        {
+            string arm = $"{(headset is { } frame ? $"headset {frame}" : "flat")} {(back ? "look-behind" : PilotView.Name(mode))}";
+            bool flown = WithHeadsetFlight(ctx, mode, TurnHold, headset, (clock, plane, rig, _) =>
+            {
+                plane.HoldActionForTest(InputAction.LookBack, back);
+                try
+                {
+                    Settle(clock, plane, rig);
+                    HaltSortie(ctx, clock, plane, rig, headset, arm, stepInHaltingFrame: false, report);
+                    Settle(clock, plane, rig);
+                    HaltSortie(ctx, clock, plane, rig, headset, arm, stepInHaltingFrame: true, report);
+                    if (mode == PilotViewMode.Chase && headset == null && !back)
+                    {
+                        OwnersSortie(ctx, clock, plane, rig, report);
+                    }
+                }
+                finally
+                {
+                    plane.HoldActionForTest(InputAction.LookBack, false);
+                }
+            });
+            ctx.Check(flown, $"{arm}: the view builds an aircraft to fly");
+        }
+
+        ctx.WriteArtifact("test-halt-view-carry.txt", report.ToString());
+    }
+
     /// <summary>The cameras outside the three views under a headset. The flyby and the static cuts
     /// hold a level heading from their cut, and a camera another owner drives is taken by its
     /// heading. A headset death returns to the opening view.</summary>
@@ -431,6 +471,100 @@ internal static class XrViewSuites
         {
             rig.Cut -= OnCut;
         }
+    }
+
+    // One pause and its resume. A headless frame draws the aircraft at the older pose of its pair.
+    // The halt therefore moves it by one step, and by two with a step in the halting frame.
+    private static void HaltSortie(TestContext ctx, GameClock clock, FlightController plane, XrRig rig,
+        XrChase? headset, string arm, bool stepInHaltingFrame, StringBuilder report)
+    {
+        Transform3D View() => headset == null ? ctx.Camera.GlobalTransform : rig.Origin.GlobalTransform;
+        string halt = stepInHaltingFrame ? "a step in the halting frame" : "no step in the halting frame";
+        var (view, place, at) = (View(), InPlane(View(), plane), plane.GlobalPosition);
+        Halt(clock, plane, rig, stepInHaltingFrame);
+        float moved = plane.GlobalPosition.DistanceTo(at);
+        var worst = Worse(default, InPlane(View(), plane), place);
+        Frame(clock, plane, rig);
+        worst = Worse(worst, InPlane(View(), plane), place);
+        report.AppendLine($"{arm}, {halt}: the aircraft went on {moved:0.000} m, the view's place by it moved {worst.Metres * 1000f:0.###} mm {worst.Degrees:0.####} deg");
+        ctx.Check(moved > 0.5f, $"{arm}, {halt}: the halt takes the aircraft on {moved:0.00} m, so a view left behind would show");
+        if (headset == XrChase.Level)
+        {
+            float slip = (View().Origin - plane.GlobalPosition).DistanceTo(view.Origin - at);
+            float tilt = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(Mathf.Abs(View().Basis.X.Y), 0f, 1f)));
+            ctx.Check(slip < PoseTolM && tilt < PoseTolDeg,
+                $"{arm}, {halt}: the origin keeps its offset from the aircraft ({slip * 1000f:0.###} mm) and a level horizon ({tilt:0.####}°)");
+        }
+        else
+        {
+            ctx.Check(worst.Metres < PoseTolM && worst.Degrees < PoseTolDeg,
+                $"{arm}, {halt}: the view keeps its place by the aircraft ({worst.Metres:0.000} m, {worst.Degrees:0.###}° off)");
+        }
+
+        // The frame that clears the pause spends no time. Without a step it redraws the pose before the halt.
+        plane.Seat.PauseState!.ForceResume();
+        Frame(clock, plane, rig);
+        if (!stepInHaltingFrame)
+        {
+            var back = Worse(default, View(), view);
+            ctx.Check(back.Metres < PoseTolM && back.Degrees < PoseTolDeg,
+                $"{arm}: the resumed frame goes on from the live pose with nothing left of the carry ({back.Metres * 1000f:0.###} mm, {back.Degrees:0.####}°)");
+        }
+    }
+
+    // Every camera that does not ride the pilot's aircraft: a pause with a step in it moves none.
+    private static void OwnersSortie(TestContext ctx, GameClock clock, FlightController plane, XrRig rig,
+        StringBuilder report)
+    {
+        var cam = plane.CameraControl!;
+        var there = new Transform3D(new Basis(Vector3.Up, 0.9f), plane.GlobalPosition + new Vector3(40f, 15f, -30f));
+        var owners = new (string Name, Action Take, Action Release)[]
+        {
+            ("the flyby camera", () => { cam.EnterFlyby(); Step(clock, plane, rig); }, cam.SelectChase),
+            ("the crash camera", () => cam.CrashView(plane.GlobalPosition, Vector3.Forward), () => { }),
+            ("the death camera", () => { cam.EnterDeathView(); cam.DeathView(plane.GlobalTransform, 90f, null, null); }, () => { }),
+            ("the held orbit", () => cam.Orbit(StepDt, plane.GlobalPosition, 0f, 0f, 0f), () => { }),
+            ("another aircraft's chase", () => cam.Watch(StepDt, there, fresh: true), () => { }),
+            ("photo mode", () => { plane.CameraOwned = true; ctx.Camera.GlobalTransform = there; }, () => plane.CameraOwned = false),
+        };
+        foreach (var (name, take, release) in owners)
+        {
+            Settle(clock, plane, rig);
+            take();
+            var stood = ctx.Camera.GlobalTransform;
+            Halt(clock, plane, rig, stepInHaltingFrame: true);
+            var held = Worse(default, ctx.Camera.GlobalTransform, stood);
+            // The camera comes back under the pause, as photo mode's does onto the board.
+            release();
+            Frame(clock, plane, rig);
+            held = Worse(held, ctx.Camera.GlobalTransform, stood);
+            report.AppendLine($"{name}: moved {held.Metres * 1000f:0.###} mm {held.Degrees:0.####} deg over the halt");
+            ctx.Check(held.Metres == 0f && held.Degrees < PoseTolDeg, $"{name} is not moved by a halt, nor by the hand-back under it ({held.Metres:0.000} m)");
+            plane.Seat.PauseState!.ForceResume();
+            Frame(clock, plane, rig);
+        }
+    }
+
+    // The frame the pause key lands on. It had begun as a live one, so a step may have run in it.
+    private static void Halt(GameClock clock, FlightController plane, XrRig rig, bool stepInHaltingFrame)
+    {
+        clock.BeginFrame(StepDt);
+        if (stepInHaltingFrame)
+        {
+            plane.SimStep(StepDt);
+        }
+
+        plane.Seat.PauseState!.TryToggle(plane.PlayerIndex);
+        plane._Process(StepDt);
+        rig.Place();
+    }
+
+    // A frame with no simulation step in it.
+    private static void Frame(GameClock clock, FlightController plane, XrRig rig)
+    {
+        clock.BeginFrame(StepDt);
+        plane._Process(StepDt);
+        rig.Place();
     }
 
     // A camera another owner drives (the spectator, photo mode) is taken by its heading alone.

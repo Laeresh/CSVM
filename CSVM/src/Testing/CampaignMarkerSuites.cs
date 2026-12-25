@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Hud;
@@ -105,6 +106,7 @@ internal static class CampaignMarkerSuites
         "the campaign's objective markers over the first story mission's BUILT world: every "
         + "site its targets.zrd flags carries a marker with the original's category line over "
         + "the site name, in the decoded blue, sitting on the world node the mission named, "
+        + "each at the centre of its own box where one objective adds several, "
         + "and flying one site's own TRAVELERS approach retires that marker alone")]
     internal static void CampaignObjectiveMarkers(TestContext ctx)
     {
@@ -862,9 +864,9 @@ internal static class CampaignMarkerSuites
             $"and none of them landed on the Non-Aircraft cycle instead");
         CheckSelection(ctx, pilot, report);
         CheckCycle(ctx, pilot, report);
-        CheckPointSite(ctx, world, script, pilot, report);
-        CheckMovingSite(ctx, world, script, pilot, report);
+        CheckMovingSite(ctx, world, pilot, report);
         RetireOneSite(ctx, script, graph, pilot, listener, report);
+        CheckPointSites(ctx, world, script, graph, pilot, listener, report);
     }
 
     // The one selected site: the head of the cycle, drawn with the original's category line over
@@ -914,37 +916,51 @@ internal static class CampaignMarkerSuites
             $"and a rebuild holds it, so the selection survives a frame");
     }
 
-    // A site the mission names by a bare TRAVELERS point: it belongs on that point, not on the
-    // world node of the same name, which this mission parks at the origin.
-    private static void CheckPointSite(TestContext ctx, TestWorld world, ObjectiveScript script,
-        Pilot pilot, StringBuilder report)
+    // A site an objective edits while it tests a bare TRAVELERS point: C3/M01's grass hut, and its four convoy trucks,
+    // which one objective adds together. Each belongs on its own box, never on that point.
+    private static void CheckPointSites(TestContext ctx, TestWorld world, ObjectiveScript script, ObjectiveGraph graph,
+        Pilot pilot, Vector3[] listener, StringBuilder report)
     {
-        foreach (var target in pilot.Selection.Pool.Enemy)
+        int checkedSites = 0;
+        foreach (var def in script.Objectives)
         {
-            if (!target.Objective || ObjectiveSites.PointFor(script, target.Name) is not { } point)
-            {
+            if (def.Travelers is not { WherePoint: { } where })
                 continue;
+            var point = new Vector3(where[0], where[1], where[2]);
+            if (def.AddObjectiveTarget.Count > 0)
+            {
+                listener[0] = point;
+                graph.Wake(def.Number);
+                for (int i = 0; i < 10; i++)
+                    graph.Step(0.1f);
             }
 
-            var found = ObjectiveSites.ResolveTarget(world.Runtime, ObjectiveTarget.Parse(target.Name));
-            report.AppendLine($"'{target.Name}' point {point} vs node " +
-                $"{(found != null ? found.GlobalPosition.ToString() : "unresolved")}");
-            ctx.Check(target.Position.IsEqualApprox(point),
-                $"'{target.Name}' sits at the point its objective tests, not at its node");
-            ctx.Check(found == null || !found.GlobalPosition.IsEqualApprox(point),
-                $"and that point is somewhere the node itself is not, so the choice matters");
-            return;
+            pilot.Fly(pilot.Position);
+            foreach (var target in def.AddObjectiveTarget.Concat(def.RemoveObjectiveTarget))
+            {
+                if (Find(pilot.Selection.Pool.Enemy, target.Key) is not { } site
+                    || ObjectiveSites.ResolveTarget(world.Runtime, target) is not { } node)
+                {
+                    ctx.Check(false, $"'{target.Key}' of OBJECTIVE{def.Number} is offered and stands on a node");
+                    continue;
+                }
+
+                var box = world.Runtime.Destructibles.Resolve(node)?.Centre ?? ObjectiveSites.SiteAnchor(node);
+                float off = site.Position.DistanceTo(box);
+                report.AppendLine($"'{target.Key}' at {site.Position}, box centre {box}, the objective's point {point.DistanceTo(box):0.0} m from it");
+                ctx.Check(off < 0.5f, $"'{target.Key}' is marked at the centre of its own box, not at the point its objective tests ({off:0.0} m off)");
+                checkedSites++;
+            }
         }
 
-        report.AppendLine("no offered site is named by a bare TRAVELERS point");
+        ctx.Check(checkedSites > 1, $"the mission's point objectives name several sites ({checkedSites})");
     }
 
     // The frozen-marker check: a site standing on a world node is rebuilt from that node every
     // frame, so moving the node (or its parent) moves the candidate with it.
-    private static void CheckMovingSite(TestContext ctx, TestWorld world, ObjectiveScript script,
-        Pilot pilot, StringBuilder report)
+    private static void CheckMovingSite(TestContext ctx, TestWorld world, Pilot pilot, StringBuilder report)
     {
-        if (NodeSite(world, script, pilot) is not { } pick)
+        if (NodeSite(world, pilot) is not { } pick)
         {
             report.AppendLine("no offered site stands on a resolvable world node");
             return;
@@ -1015,15 +1031,13 @@ internal static class CampaignMarkerSuites
         return null;
     }
 
-    // The first offered site that stands on a world node rather than a bare point, with the node
-    // to move: its PARENT where that parent is itself parented, which is the under-a-moving-hull
-    // case, and the site's own node where the parent is the chapter world's own root.
-    private static (TargetRef Target, Node3D Mover)? NodeSite(TestWorld world,
-        ObjectiveScript script, Pilot pilot)
+    // The first offered site whose world node resolves, with the node to move. That is its PARENT where the
+    // parent is itself parented, the under-a-moving-hull case. Under the chapter world's root it is the site's own node.
+    private static (TargetRef Target, Node3D Mover)? NodeSite(TestWorld world, Pilot pilot)
     {
         foreach (var target in pilot.Selection.Pool.Enemy)
         {
-            if (!target.Objective || ObjectiveSites.PointFor(script, target.Name) != null)
+            if (!target.Objective)
             {
                 continue;
             }

@@ -79,6 +79,8 @@ internal sealed class SessionNet
     // wire index, so both ends resolve the same round from one byte and no name crosses.
     private WeaponDefs? _weaponDefs;
     private ProjectilePool? _projectiles;
+    private NetWorldSeats? _lookups;
+    private NetOrdnanceLink? _ordnance;
     private VersusDirector? _dogfight;
     private AiVoiceRuntime? _voice;
     // Whether this guest has reported itself loaded, so it answers the host's hold word only from then on.
@@ -470,6 +472,21 @@ internal sealed class SessionNet
             _weaponWire[weaponDefs.All[i].Id] = i;
         }
 
+        _lookups = new NetWorldSeats
+        {
+            SeatOfShooter = SeatOfShooter,
+            IsLocal = seat => seat >= 0 && seat < Seats.Count && Seats[seat].FlownHere,
+            ShooterOfSeat = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller?.PlayerIndex : null,
+            WeaponIndex = weapon => _weaponWire.TryGetValue(weapon.Id, out int index) ? index : -1,
+            WeaponAt = index => index >= 0 && index < weaponDefs.All.Count ? weaponDefs.All[index] : null,
+            Projectiles = projectiles,
+            SeatLeft = TakeSeatLeft,
+            SeatPresence = TakeSeatPresence,
+        };
+        _ordnance = new NetOrdnanceLink(net, _lookups, projectiles, round => round.Ai
+            ? World?.AiAt(round.Shooter)
+            : round.Shooter < _seatRigs.Count ? _seatRigs[round.Shooter].Controller : null);
+
         net.On<Net.FireMessage>((_, fire) => TakeFire(fire));
         net.On<Net.HitMessage>((_, hit) => TakeHit(hit));
         net.On<Net.DamageMessage>((_, damage) => TakeDamage(damage));
@@ -487,7 +504,8 @@ internal sealed class SessionNet
             net.RelayToOthers<Net.FireMessage>();
             net.RelayToOthers<Net.DamageMessage>();
             net.RelayToOthers<Net.DeathMessage>();
-            net.RelayToSeatOwner<Net.HitMessage>(hit => hit.VictimSeat);
+            net.RelayToSeatOwner<Net.HitMessage>(hit =>
+                _ordnance.Counts(hit.ShooterSeat, hit.Shot) ? hit.VictimSeat : Net.NetMessage.NoSeat);
         }
         else
         {
@@ -624,23 +642,13 @@ internal sealed class SessionNet
     /// long after this runs.</summary>
     public void WireWorld(AnimRuntime? world, WorldLinkInputs inputs)
     {
-        if (Link is not { } net || Seats.Count == 0)
+        if (Link is not { } net || _lookups is not { } lookups)
         {
             return;
         }
 
         _voice = inputs.Voice;
-        World = new NetWorldLink(net, new NetWorldSeats
-        {
-            SeatOfShooter = SeatOfShooter,
-            IsLocal = seat => seat >= 0 && seat < Seats.Count && Seats[seat].FlownHere,
-            ShooterOfSeat = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller?.PlayerIndex : null,
-            WeaponIndex = weapon => _weaponWire.TryGetValue(weapon.Id, out int index) ? index : -1,
-            WeaponAt = index => _weaponDefs is { } defs && index >= 0 && index < defs.All.Count ? defs.All[index] : null,
-            Projectiles = _projectiles,
-            SeatLeft = TakeSeatLeft,
-            SeatPresence = TakeSeatPresence,
-        }, world);
+        World = new NetWorldLink(net, lookups, world, _ordnance);
         if (net.IsHost)
         {
             net.PeerLeft += OnPeerLeft;
@@ -917,7 +925,17 @@ internal sealed class SessionNet
             return;
         }
 
-        rig.WeaponFired += (weapon, origin, direction, landsAt) => SendFire(seat, weapon, origin, direction, landsAt);
+        rig.WeaponFired += (weapon, origin, direction, landsAt) =>
+        {
+            if (weapon.IsGun)
+            {
+                SendFire(seat, weapon, origin, direction, landsAt);
+            }
+            else
+            {
+                _ordnance?.Send(ai: false, seat, rig, weapon, origin, direction);
+            }
+        };
         // A match reports from its own Downed handler, which also keeps the last killer. Any
         // other mission reports here. A campaign's human field on the host counts a guest
         // down only when this report plays the wreck there.
@@ -992,7 +1010,7 @@ internal sealed class SessionNet
         };
     }
 
-    // One round this machine fired, told to the field so every other copy of the aeroplane
+    // One gun round this machine fired, told to the field so every other copy of the aeroplane
     // shoots too. The direction is the one the shooter's own assist chose, never re-derived
     // elsewhere. ⚠ Keep it off the seat's state channel: a sequenced carrier would discard a
     // burst behind a newer pose sample there.
@@ -1009,29 +1027,21 @@ internal sealed class SessionNet
             Net.NetChannels.ForFire(seat));
     }
 
-    // A round somebody else's aeroplane fired, spawned here from the event. ⚠ Only onto a seat
+    // A gun round somebody else's aeroplane fired, spawned here from the event. ⚠ Only onto a seat
     // flown elsewhere. An aeroplane flown here already put that round in the world, and a
     // second one would double every burst.
     private void TakeFire(in Net.FireMessage fire)
     {
         if (_projectiles is not { } pool || _weaponDefs is not { } defs
             || fire.Seat >= _seatRigs.Count || fire.Weapon >= defs.All.Count
+            || defs.All[fire.Weapon] is not { IsGun: true } weapon
             || _seatRigs[fire.Seat].Controller is not { RemoteOwned: true } rig)
         {
             return;
         }
 
-        var weapon = defs.All[fire.Weapon];
-        // A smoke launch lays the screen behind this copy and spawns nothing, as at the launch.
-        if (weapon.SmokeScreenTime is { } screenTime)
-        {
-            rig.Weapons.SmokeScreens?.Lay(rig, screenTime);
-            return;
-        }
-
         // The muzzle basis is only a fallback for a missing aim vector, and the event always
-        // carries one. A lock-on round steers after nothing here: the target is the shooter's
-        // own pick and no seat is named on the wire.
+        // carries one.
         pool.Spawn(weapon, new Transform3D(rig.Attitude, fire.Origin),
             rig.WorldVelocity, rig.PlayerIndex, null, fire.Direction, rig.Team,
             judged: JudgedRound.Replayed(fire.LandsAtM));
@@ -1074,7 +1084,8 @@ internal sealed class SessionNet
             new Net.HitMessage((byte)victimSeat,
                 shooterSeat >= 0 ? (byte)shooterSeat : Net.NetMessage.NoSeat, (ushort)weapon,
                 hit.DamageScale, (short)hit.ShapeIndex, pose.AffineInverse() * hit.Impact,
-                hull is >= 0 and < Net.NetMessage.NoSeat ? (byte)hull : Net.NetMessage.NoSeat),
+                hull is >= 0 and < Net.NetMessage.NoSeat ? (byte)hull : Net.NetMessage.NoSeat,
+                _ordnance?.StrikingShot ?? 0),
             Net.NetChannels.Events);
         return true;
     }
@@ -1086,7 +1097,8 @@ internal sealed class SessionNet
     {
         if (_weaponDefs is not { } defs || hit.VictimSeat >= _seatRigs.Count
             || hit.Weapon >= defs.All.Count || !Seats[hit.VictimSeat].FlownHere
-            || _seatRigs[hit.VictimSeat].Controller is not { } victim)
+            || _seatRigs[hit.VictimSeat].Controller is not { } victim
+            || _ordnance?.Counts(hit.ShooterSeat, hit.Shot) == false)
         {
             return;
         }

@@ -282,8 +282,44 @@ public class CampaignPlaneSelectionPageTests
         Assert.Equal((int)DialogIcon.Warning, DialogIconTests.IconFrame(CampaignBoards.Dialog(flow.Modal)));
     }
 
-    /// <summary>A starter or a granted aircraft has no record at all, so exporting creates one on
-    /// its own airframe rather than refusing.</summary>
+    /// <summary>A build file that does not read is not a missing one. EXPORT leaves it byte for byte, damaged
+    /// or from a newer version, and the box names the plane.</summary>
+    [Theory]
+    [InlineData("{ \"version\": 2, \"na")]
+    [InlineData("{ \"version\": 99, \"name\": \"Gypsy Magic\" }")]
+    public void ExportLeavesAnUnreadableBuildAloneAndSaysSo(string text)
+    {
+        var page = NewPage(out var flow, out var planes, wingman: false);
+        string path = planes.PathFor("Gypsy Magic");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+
+        Assert.True(page.Accept(1));
+
+        Assert.Equal("Unreadable or not saved: Gypsy Magic.", flow.Modal!.Message);
+        Assert.Equal(text, File.ReadAllText(path));
+    }
+
+    /// <summary>A write the disk refuses is said too, and the stored build stays as it was.</summary>
+    [Fact]
+    public void AnExportTheDiskRefusesSaysSoAndKeepsTheBuild()
+    {
+        var page = NewPage(out var flow, out var planes, wingman: false);
+        planes.Save(new CustomPlaneDef { Name = "Gypsy Magic", Airframe = 5, Engine = 3 });
+        string path = planes.PathFor("Gypsy Magic");
+        string before = File.ReadAllText(path);
+
+        // A folder where the new file is written first, which no disk lets a file replace.
+        Directory.CreateDirectory(path + ".tmp");
+
+        Assert.True(page.Accept(1));
+
+        Assert.Equal("The plane could not be saved.", flow.Modal!.Message);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    /// <summary>A starter has no build file, so exporting creates one on its own airframe rather than
+    /// refusing.</summary>
     [Fact]
     public void ExportingAPlaneWithNoBuildCreatesOneOnItsAirframe()
     {

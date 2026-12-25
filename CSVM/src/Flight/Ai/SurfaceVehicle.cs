@@ -128,6 +128,11 @@ public sealed class SurfaceVehicle
     /// ⚠ Never aim at <see cref="Position"/>. It lies on the water or the road, so a sight line to it ends in that surface.</summary>
     public Vector3 Centre => Body.GlobalPosition + (Vector3.Up * _centreY);
 
+    /// <summary>Half the stored box of the model's <c>healthy</c> node, from which a computer pilot's rounds take
+    /// the sphere they are judged on (<see cref="AiGunner.SphereRadiusSquared"/>). Zero with no such node, and
+    /// the 15 m sphere of a structure then stands (<c>0x004a5dc0</c>).</summary>
+    public Vector3 SphereHalfBox { get; init; }
+
     /// <summary>Yaw in radians, Godot's convention (forward is -Z at 0).</summary>
     public float Heading { get; private set; }
 

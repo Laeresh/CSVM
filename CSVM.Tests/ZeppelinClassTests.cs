@@ -153,6 +153,26 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { "nose", "tail", "gondola" }, legacy.Turrets.Skip(18).Select(t => t.Place));
     }
 
+    /// <summary>Zodiac, Zephir and River print the San Jacinto's hull and engines at their own sizes. River's 264 tons count
+    /// four gas bags, and an override gives it the five of the original's Vostok. Each prints its nose and tail apart.</summary>
+    [Fact]
+    public void ZodiacZephirAndRiverResolveTheirJournalFigures()
+    {
+        static (int, int, int, ArmorGrade, int, int, int, float, int, string) Of(string name)
+        {
+            var c = Shipped(name);
+            return ((int)Math.Round(c.LengthM), c.GasBags, c.Engines, c.ArmorGrade, c.Turrets.Count, c.BatteriesPerFlank, c.BatteryGuns, c.BatteryDamageFactor, c.Reserve, c.Nation);
+        }
+
+        Assert.Equal((612, 5, 10, ArmorGrade.Average, 13, 2, 3, 1.25f, 54, "hughes-aviation"), Of("zodiac"));
+        Assert.Equal((612, 5, 10, ArmorGrade.Heavy, 14, 2, 3, 1.25f, 54, "german"), Of("zephir"));
+        Assert.Equal((636, 5, 10, ArmorGrade.Average, 14, 2, 3, 1.25f, 18, "russian"), Of("river"));
+        Assert.Equal(new[] { 69f, 70f, 60f }, new[] { "zodiac", "zephir", "river" }.Select(n => MathF.Round(Shipped(n).MaxSpeed / 0.44704f)));
+        Assert.Equal(new (string, string, string?)[] { ("nose", "flak", null), ("tail", "flak", null) }, Shipped("zodiac").Turrets.Skip(11).Select(t => (t.Place, t.Kind, t.Calibre)));
+        Assert.Equal(new (string, string?)[] { ("nose", ".70"), ("tail", ".70") }, Shipped("zephir").Turrets.Skip(12).Select(t => (t.Place, t.Calibre)));
+        Assert.Equal(new (string, string?)[] { ("nose", ".70"), ("pod", ".70"), ("pod", ".70") }, Shipped("river").Turrets.Skip(11).Select(t => (t.Place, t.Calibre)));
+    }
+
     /// <summary>Liberty prints 84 mph, faster than any band. It prints no armor or aircraft. Its class file
     /// arms it as a warship, and it keeps no reserve. Its weapons are the Pandora's: fifteen light guns, two flak and six a
     /// flank. A ball turret sits at each outrigger platform's tip and one at the stern. Its trapeze lowers through its bay doors.</summary>
@@ -172,7 +192,7 @@ public sealed class ZeppelinClassTests
     [Fact]
     public void WarshipsSplitTheirEngineTurretsWithOutriggers()
     {
-        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "san_jacinto", "sealth", "stonewall" }, name =>
+        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "river", "san_jacinto", "sealth", "stonewall", "zephir", "zodiac" }, name =>
         {
             var engines = Shipped(name).Turrets.Where(t => t.Place is "engine" or "outrigger").ToList();
             Assert.All(engines, t => Assert.Equal(t.Place == "outrigger", t.Ball));
@@ -216,8 +236,8 @@ public sealed class ZeppelinClassTests
         static string Of(ArmorGrade grade) => string.Join(" ", CSVM.Session.World.ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.ArmorGrade == grade).Select(c => c.Name).Order(StringComparer.Ordinal));
         Assert.Equal("chicago imperial", Of(ArmorGrade.None));
         Assert.Equal("cargo_hull hercules lorain stratoliner", Of(ArmorGrade.Light));
-        Assert.Equal("altsoba cleveland echo kyritz liberty ridgerunner san_jacinto scimitar sealth sentinel", Of(ArmorGrade.Average));
-        Assert.Equal("legacy machiavellie paladin stonewall", Of(ArmorGrade.Heavy));
+        Assert.Equal("altsoba cleveland echo kyritz liberty ridgerunner river san_jacinto scimitar sealth sentinel zodiac", Of(ArmorGrade.Average));
+        Assert.Equal("legacy machiavellie paladin stonewall zephir", Of(ArmorGrade.Heavy));
     }
 
     [Fact]
@@ -261,12 +281,12 @@ public sealed class ZeppelinClassTests
     public void TheCargoHullFliesItsRoutesMotionOnItsOwnParts()
     {
         var cargo = Shipped("cargo_hull");
-        Assert.Equal((true, 62f, ArmorGrade.Light, 5, 8, 4), (cargo.RouteMotion, cargo.KeelM, cargo.ArmorGrade, cargo.GasBags, cargo.Engines, cargo.Turrets.Count));
+        Assert.Equal((true, ArmorGrade.Light, 5, 8, 4), (cargo.RouteMotion, cargo.ArmorGrade, cargo.GasBags, cargo.Engines, cargo.Turrets.Count));
         Assert.Equal((150f, 87.5f, 75f), (cargo.BagHp, cargo.EngineHp, cargo.TurretHp));
     }
 
     [Fact]
-    public void AJournalClassFliesItsOwnMotionAndNamesNoKeel() => Assert.Equal((false, (float?)null), (Shipped("echo").RouteMotion, Shipped("echo").KeelM));
+    public void AJournalClassFliesItsOwnMotion() => Assert.False(Shipped("echo").RouteMotion);
 
     [Fact]
     public void RouteMotionIsTrueOrFalse()
