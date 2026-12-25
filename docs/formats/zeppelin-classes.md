@@ -184,7 +184,8 @@ of its own (`shape.batteries`' `at` as a list), each in a casemate of one gun. A
 torpedo. The generator refuses a class file that puts more of a flank's guns under one gas bag than spreading them
 evenly over the bags needs. Stonewall stands each flank's three guns at stations 0.13, 0.47 and 0.80, one to a gas
 bag, 177 m and more apart, and Kyritz its three at 0.3, 0.5 and 0.7, one to each of its middle bags. San Jacinto's
-six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728. Sealth's two guns
+six guns a flank over five bags stand two to a bag at the six ports of its picture, 0.241 to 0.728, and Zodiac, Zephir and
+River, whose pictures draw the same six, carry theirs there too. Sealth's two guns
 stand at 0.225 and 0.565, under its first two bags and clear of its engines and its wire rings, and Legacy's three at
 three of its picture's four ports, 0.346, 0.499 and 0.653. Paladin's six stand between its engines, 0.135 to
 0.785, at most two to a bag. Each gun keeps its own door, its own pool and its place in the broadside's order, battery
@@ -268,7 +269,8 @@ crane's jib as a closed girder. A hangar bay's hull stands 0.5 m under its floor
 
 **A battery on the model.** Each battery is a mark `lbattery<i>` or `rbattery<i>` at its guns' middle. Each gun has its
 own plated casemate `lbroad<n>_case` standing proud of the flank, with a port in it lined in light girder steel inside a
-steel frame, so a gun run out reads against it, 9 m apart along the hull so they join
+steel frame, so a gun run out reads against it. The game darkens the casemate to a dark plate as it loads (`CasemateTint` in `CargoHull`),
+since the journal draws every port dark, and leaves the lining as baked. The guns stand 9 m apart along the hull so they join
 into one, or one at each of the battery's stations. A dead gas bag takes the guns standing on it, each with its casemate
 and door. Behind each port is a gun `lbroad<n>` with its hull `col_lbroad<n>`, and over it a door `lbroad<n>_door` hinged along its top. A gun's origin is
 its muzzle, where its rounds leave; the deploy swings each door 100° up and out and runs each gun 3.6 m out. A door's
@@ -370,7 +372,7 @@ half-height. Each but `fins_h` and `fins_tri_y` is a cross of four fins.
 | `fins_raked` | large, raked hard, its tip trailing past the stern (Chicago) |
 | `fins_low` | long and low, nearly rectangular, ending ahead of a pointed tail (Stonewall) |
 | `fins_fish` | a fish tail: crescent lobes reaching out past the envelope, swept back to tips past the stern (Liberty) |
-| `fins_vane` | a level top at the envelope's radius from the stern's shoulder on, the trailing edge raked out to a tip past the stern (San Jacinto) |
+| `fins_vane` | a level top at the envelope's radius from the stern's shoulder on, the trailing edge raked out to a tip past the stern (San Jacinto, Zodiac, Zephir, River) |
 | `fins_notch` | a trailing edge notched to two points past the stern (Altsoba) |
 | `fins_box` | square slabs reaching far past the stern, the leading corner cut (Lorain, Cleveland, Scimitar) |
 | `fins_round` | an upright leading edge and a flat top, the trailing edge one round curve past the stern (Sentinel) |
@@ -402,12 +404,24 @@ a kind's first mask to `<class>_mask_<kind>.jpg.bin` and each further one to `<c
 `<class>_near` (gondolas, turret seats, door leaves) and its frames `<class>_frame`. The frames are thousands of small pieces seen
 only through a burnt section, so on the skin's sheet they would crowd it out. The skin and the fixed parts hold clean new canvas with its
 shadows. The game lays pictures on the same UV over them as the hull is built: `<class>_lines.jpg.bin`, the canvas lines (`tapes`,
-`seams`) and the cloth panels' slight tones as a brightness from black to white, on the skin alone; the paint job's mask, whose
+`seams`) and the framework under the cloth as a brightness from black to white, on the skin alone; the paint job's mask, whose
 red, green and blue are how much of each texel takes the owner's colours 1 to 3; and the wear map, below. The fixed parts' mask is
 `<class>_near_mask_<kind>`. `<class>_canvas.jpg.bin` and `<class>_near_canvas.jpg.bin` mark in white which texels are canvas; the generator reads them, the game does not. `-PaintOnly`
-([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, the masks and the wear maps again off the written model, so a
+([tooling.md](../tooling.md), "Zeppelin classes") draws the lines, their relief, the masks and the wear maps again off the written model, so a
 change to `tapes`, `seams` or `masks` needs no bake. A bake lays the UV out anew, so a picture painted for one bake does not
 fit the next.
+
+The framework is what the cloth is stretched over (`canvas()` in the kit): a main frame at each ring girder a burnt section
+shows, laced on both sides, lighter frames about 5 m apart between them, and about 36 girders from bow to stern with the lines
+among them. Each panel between them darkens a little toward its edges and has a slight tone of its own, and the
+framework fades out where the girders draw together at the bow and the stern. A fin has ribs along the hull every 4.5 m of its reach and
+posts across them every 9 m. The panels sag between the girders, and that relief is the skin's normal map, `<class>_n.jpg.bin`,
+which the paint step writes over the bake's flat one, so Enhanced graphics lights each panel.
+
+**The hull's shade.** The game bakes a light into each corner of the skin and the fixed parts as the hull loads
+(`CargoHull.KeelLight`), by how far the surface faces down: full to 30° under the waist, 175 of 255 at 60° and 71 at the keel, the values of the
+original's Vostok (`vostokzep`, C1B). A fin's underside keeps at least 114, as that ship's does. Engines and
+turrets carry none, since they may turn. Both graphics modes draw it, as they do the original's hulls.
 
 | Key | Form | Meaning |
 |---|---|---|
@@ -418,6 +432,7 @@ fit the next.
 | `base` | 0 to 3 | the colour under every area |
 | `fins` | 0 to 3 | the fins' colour, over every area |
 | `fin_edge` | 0 to 3 | the colour of a band 3.5 m deep along each fin's leading edge; without it the edge takes `fins` |
+| `fin_areas` | list of `{colour, reach, stations}` | each painted over `fins` and over the ones before it, under `fin_edge`: the part of every fin between two shares of its reach, 0 at the hull's axis and 1 at the tip, and between two stations; either pair left out takes the whole |
 | `gallery` | 0 to 3 | a gallery's body's colour, over every area; without it the body takes the areas like the envelope |
 | `areas` | list of `{colour, stations, above, below}` or `{blocks, stations, above, below}` | each painted over the ones before it: the stretch from `stations[0]` to `stations[1]` between a lower edge `above` and an upper edge `below`, in degrees above the waist (−90 the keel, 90 the spine, the same on both flanks); each edge is a `[first, last]` pair running straight along the stretch, and defaults to the keel and the spine |
 
@@ -467,6 +482,10 @@ warning, and the build logs the job it wears on its `painted as` line.
 | `scimitar` | pirate | `cutlass`: the same two sweeps | none | |
 | `sentinel` | nation | `lookout`: the bare canvas, the nose in colour 1, two bowed bands in colours 2 and 1, fins 1 | none | |
 | `liberty` | nation | `appalachia`: colour 1, colour 2 under 20° below the waist, fins 2 | none; Appalachia flies six Libertys | |
+| `zodiac` | corporation | `leo`: colour 1, the nose under 60° above the waist and the fins in colour 2, a waistband of ±3° in colour 3 | none | |
+| `zephir` | nation | `keelline`: colour 1, colour 2 over 38° above the waist with a line of colour 3 under it, fins 2 | none | |
+| `zephir` | pirate | `darkderby`: two sweeps in colours 2 and 3 over colour 1, fins 3 | none | |
+| `river` | nation | `amur`: colour 1, the flanks under 35° below the waist in colour 2 with a line of colour 3 over them, fins 2 | none | |
 | `cargo_hull` | corporation | `lorain`: colour 1, a band of colour 2 from 5° to 32° over the waist crossed by two bands of colour 1, three pinstripes of colour 3 | Lorain | |
 | `cargo_hull` | pirate | `phoenix`: colour 1 over the waist, colour 3 under it, a line of colour 1 at the waist with a row of colour 1 teeth hanging from it every 48 m | Phoenix | |
 
@@ -478,6 +497,12 @@ the edge clean, the fins 2 (Pacifica); `bluebonnet`, colour 2 with the flanks un
 fins 3 (Republic of Texas); `liberty`, the bare canvas with a waistband of ±16° in colour 1, the fins bare (Empire State); and `stratoliner`, the bare
 canvas with three pointed stripes, the keel over the decks and the fins in colour 1, their leading edges bare, and the nose in colour 2 (British). Its `redline` job, for nations and corporations, draws the same stripes with
 colour 1 fixed to red (168, 36, 30).
+
+Zodiac's, Zephir's and River's first jobs follow their pictures too and are always worn by their makers' sides: `gemini`, the whole
+hull in colour 1 and the fins 3 with a stripe of colour 2 along them (Hughes Aviation); `beowulf`, colour 1 with a band of colour 2 from 0.142 to
+0.179 under the logo, two lines of colour 3 on it, and the fins 3 with the same band across them (German); and `volga`, colour 1 with the fins
+2 edged in colour 3 (Russian). `beowulf` fixes its three colours to grey, red and pale grey, since the German livery's own are
+all near black.
 Paladin's first corporation job, colour 1 with the fins 2, is always worn by Blake Aviation, and Sentinel's first nation job, three bowed bands in
 colour 2 over colour 1, by the Nation of Hollywood.
 
@@ -596,6 +621,9 @@ has none, and the three nearest parts.
 | `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 16 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_shell`, 2.4 m; `leng4_shell`, 2.5 m; `leng5_shell`, 2.6 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.9 m |
 | `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m and 0.6 slid 10 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.6 m; the first siege guns' line of fire, 12.7 m; `leng4_shell`, 2.2 m |
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.3 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
+| `zodiac` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m forward and 0.6 slid 15 m aft, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.7 m; `lbroad3`'s line of fire, 12.9 m; `leng4_prop`, 2.2 m |
+| `zephir` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.6 slid 10 m forward, clear of an engine pod (0.2 meets a logo and an engine pod, and 0.8 the fins, within their reach) | `lbroad3`'s line of fire, 12.6 m; `leng4_shell`, 2.2 m |
+| `river` | 0.2, 0.4, 0.6, 0.8 | as Zephir's | `lbroad3`'s line of fire, 12.5 m; `leng4_shell`, 2.3 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 17.3 m; `leng5_prop`, 15.9 m |
 | `legacy` | six | the first three slid 5 to 13 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1_shell`, 2.1 m; `leng3_prop`, 2.6 m; `leng5_prop`, 3.0 m; `leng7_prop`, 4.3 m; `leng9_prop`, 11.6 m |
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.5 m and 7.8 m |
@@ -743,10 +771,10 @@ file's `armor` sets it, so that key is not always the journal's print.
 |---|---|---|
 | `none` | civilian, printed "NA" | Chicago, Imperial |
 | `light` | freighters and liners | the cargo zeppelin, Hercules, Lorain, Stratoliner |
-| `average` | patrol ships, frigates and destroyers; freighters armed as warships or printed as armored | Altsoba, Echo, Ridgerunner, Scimitar, Sentinel, San Jacinto, Sealth, Kyritz, Liberty, Cleveland |
-| `heavy` | battleships and the heavy carrier | Legacy, Machiavellie, Stonewall, Paladin |
+| `average` | patrol ships, frigates and destroyers; freighters armed as warships or printed as armored; a carrier printed "Yes" | Altsoba, Echo, Ridgerunner, Scimitar, Sentinel, San Jacinto, Sealth, Zodiac, Kyritz, Liberty, Cleveland, River |
+| `heavy` | battleships and the heavy carrier | Legacy, Machiavellie, Stonewall, Zephir, Paladin |
 
-The journal prints no armor for Liberty, Scimitar, Sentinel and Paladin, and "Yes" for Legacy.
+The journal prints no armor for Liberty, Scimitar, Sentinel, Paladin, Zodiac and Zephir, and "Yes" for Legacy.
 
 ### The cargo zeppelin
 
@@ -851,10 +879,15 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   nose and on the spine, and six broadside guns a flank, two to a gas bag, with the outriggers' guns as ball turrets
   at their platforms' tips, the user's choice, so they fire down as well as up. A light ball turret on a gangway past the stern, which the Pandora lacks, stands
   off the picture's pointed tail, which ends 2.9 m round (`stern_tip` 0.08).
-  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, San Jacinto, Sealth and Stonewall) splits
+  Zodiac's, Zephir's and River's pictures draw the San Jacinto's hull, ports, engine rows and cars, so their shapes are that one
+  at the length and the diameter each entry prints. No entry prints a calibre: their light turrets and siege guns are the San Jacinto's and
+  a "heavy" turret is .70, as on Kyritz and Sealth. River's two quarter turrets stand on gun pods. Zephir's
+  "two to four squadrons" count as three and River's "at least one" as one. River's 264 tons count four gas bags, and an
+  override gives it the five of the original's ship of its class (`vostokzep`).
+  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, River, San Jacinto, Sealth, Stonewall, Zephir and Zodiac) splits
   its engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
   tips of outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
-  and 2, San Jacinto 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
+  and 2, San Jacinto, River, Zephir and Zodiac 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
   attack angle from below.
   Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. Lorain's trapeze hangs under its freight
   house, under cover, where the picture shows none. The journal's length for Altsoba

@@ -87,6 +87,9 @@ public class ModelAnimationFileTests
     [InlineData("legacy")]
     [InlineData("paladin")]
     [InlineData("san_jacinto")]
+    [InlineData("river")]
+    [InlineData("zephir")]
+    [InlineData("zodiac")]
     public void ATrapezeInAHangarBayShutsItsLeaves(string model)
     {
         using var doc = Json(model);

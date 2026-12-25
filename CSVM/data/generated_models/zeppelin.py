@@ -44,8 +44,9 @@ Two atlases, <class> (envelope, fins, frame, near0, stand-ins) and <class>_fit (
 normal map, and <class>_fit_mask for the pods' painted plate. <class>_mask_<kind>.jpg.bin holds, on the <class>
 atlas's UV, how much of each canvas texel takes the owner's colour 1 (red), 2 (green) and 3 (blue), one mask per
 owner kind, and <class>_mask_<kind>_<name>.jpg.bin one for each further paint job a kind lists; the class file's
-shape.masks draws them. <class>_lines.jpg.bin holds the canvas lines as a brightness on the same UV, and <class>_canvas.jpg.bin
-which of its texels are canvas. -PaintOnly draws the lines and masks again off the model file, with no bake.
+shape.masks draws them. <class>_lines.jpg.bin holds the canvas lines and the framework under the cloth as a brightness on the
+same UV, <class>_n.jpg.bin their relief, and <class>_canvas.jpg.bin which of its texels are canvas. -PaintOnly draws the lines,
+the relief, the masks and the wear again off the model file, with no bake.
 docs/formats/zeppelin-classes.md has the shape block.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder generated_models -Species zeppelin -Class <class>
@@ -75,7 +76,8 @@ SHAPE = {"beam": float, "height": float, "bow": float, "stern": float, "stern_po
          "wires": bool, "nose": str, "tapes": int, "seams": bool, "masts": ("at", "on"), "dorsal": list}
 FLANKS = {"starboard": 1, "port": -1}
 NOSE_FROM, NOSE_SLOPE = 0.04, 0.36
-MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "areas": ("colour", "blocks", "stations", "above", "below")}
+MASK = {"name": str, "label": str, "colours": dict, "owners": list, "base": int, "fins": int, "fin_edge": int, "gallery": int, "fin_areas": ("colour", "reach", "stations"),
+        "areas": ("colour", "blocks", "stations", "above", "below")}
 FIN_EDGE = 3.5        # how far in from a fin's leading edge a mask's fin_edge colour reaches, m
 # A blocks area's rectangles: their two colours in turn, how many, and each one's length (stations) and height (degrees).
 BLOCKS = ("colours", "count", "length", "height")
@@ -230,13 +232,20 @@ def check_shape(file, shape, resolved, rules):
             refuse(file, "shape.masks." + kind, "a mask or a list of masks with names of their own expected")
         for j, spec in enumerate(listed if isinstance(listed, list) else [listed]):
             at = "shape.masks.%s%s" % (kind, "[%d]" % j if isinstance(listed, list) else "")
-            keys(file, at, spec, MASK, {"fin_edge", "gallery", "owners", "label", "colours"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
+            keys(file, at, spec, MASK, {"fin_edge", "fin_areas", "gallery", "owners", "label", "colours"} | ({"name"} if isinstance(spec, dict) and not isinstance(listed, list) else set()))
             if "name" in spec and not (isinstance(spec["name"], str) and spec["name"].isascii() and spec["name"].isalnum() and spec["name"].islower()):
                 refuse(file, at + ".name", "one lower case word expected")
             if not (isinstance(spec.get("owners", []), list) and all(isinstance(o, str) for o in spec.get("owners", []))):
                 refuse(file, at + ".owners", "a list of faction ids expected")
             for f in [f for f in ("base", "fins", "fin_edge", "gallery") if f in spec]:
                 colour("%s.%s" % (at, f), spec[f])
+            for i, area in enumerate(spec.get("fin_areas", [])):
+                a = "%s.fin_areas[%d]" % (at, i)
+                keys(file, a, area, MASK["fin_areas"], {"reach", "stations"})
+                colour(a + ".colour", area["colour"])
+                for f in ("reach", "stations"):
+                    if f in area:
+                        pair(file, "%s.%s" % (a, f), area[f])
             for i, area in enumerate(spec["areas"]):
                 a = "%s.areas[%d]" % (at, i)
                 keys(file, a, area, MASK["areas"], OPTIONAL | {"colour", "blocks"})
@@ -1160,7 +1169,8 @@ def blocks(area, rng):
 
 def layout(spec, L, seed):
     """A mask's colour (0 to 3) for each canvas texel: base, then each area in turn over it, then gallery on a gallery's
-    body where the spec names one, then fins on the fins and fin_edge, where named, on their leading edges. An area
+    body where the spec names one, then fins on the fins with each of fin_areas in turn over it, and fin_edge, where named,
+    on their leading edges. A fin area spans stations along the hull and reach outward, shares from the axis to the tip. An area
     spans stations along the hull and, between its above and below edges, degrees above the waist; each edge runs straight from its value at the area's first station to its
     value at the last. A blocks area draws its seeded rectangles instead (blocks), its edges taken at its first station."""
 
@@ -1179,7 +1189,11 @@ def layout(spec, L, seed):
             out = np.where(inside, area["colour"], out)
         if car is not None and "gallery" in spec:
             out = np.where(car, spec["gallery"], out)
-        return np.where(fin, np.where(fin == 2, spec.get("fin_edge", spec["fins"]), spec["fins"]), out)
+        tail = np.full(z.shape, spec["fins"])
+        for area in spec.get("fin_areas", []):
+            (s0, s1), (r0, r1) = area.get("stations", (-9.0, 9.0)), area.get("reach", (0.0, 1.0))
+            tail = np.where((s >= s0) & (s < s1) & (fin % 1.0 >= r0) & (fin % 1.0 < r1), area["colour"], tail)
+        return np.where(fin, np.where((fin >= 2) & ("fin_edge" in spec), spec.get("fin_edge", 0), tail), out)
     return fn
 
 
@@ -1197,16 +1211,18 @@ def paint(ship, out):
         return (y < under - 0.3) & np.any([(z >= z0) & (z <= z1) & (np.abs(x) < w) for z0, z1, w in spans], axis=0)
 
     def is_fin(x, y, z):
-        """1 on a fin, 2 on its leading edge, else 0. A fin stands clear of the envelope's own radius, aft, off any
-        gallery."""
+        """1 on a fin, 2 on its leading edge, else 0, and on both the share of its reach outward added. A fin stands clear of
+        the envelope's own radius, aft, off any gallery."""
         fin = (z > 0.5 * H.L) & (np.sqrt((x / H.RX) ** 2 + (y / H.RY) ** 2) > prof(z) * 1.04 + 0.02)
         if spans:
             fin = fin & ~is_car(x, y, z)
-        edge = np.zeros(fin.shape, bool)
+        edge, share = np.zeros(fin.shape, bool), np.zeros(fin.shape)
         for o, d, p, st in Z.fin_specs(shape["fins"], ship.sz, ship.sr):
             out, off = ((x - o[0]) * v[0] + (y - o[1]) * v[1] for v in (d, p))
-            edge |= (np.abs(off) < st[0][3]) & (Z.edge_distance(out, z, st) < FIN_EDGE)
-        return np.where(fin & edge, 2, fin)
+            here = (np.abs(off) < st[0][3]) & (out > 0)
+            edge |= here & (Z.edge_distance(out, z, st) < FIN_EDGE)
+            share = np.where(here, np.clip(out / st[-1][0], 0.0, 0.999), share)
+        return np.where(fin, np.where(edge, 2, 1) + share, 0.0)
 
     layouts = {suffix: layout(spec, H.L, "%s %s" % (name, suffix)) for kind in KINDS for suffix, spec in paint_jobs(shape["masks"], kind)}
     Z.paint(H, name, out, layouts, is_fin, [ship.engine_at(s, n) for s in (-1, 1) for n in range(len(ship.pods()))], is_car=is_car if spans else None)

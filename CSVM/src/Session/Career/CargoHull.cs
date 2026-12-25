@@ -42,6 +42,9 @@ internal static class CargoHull
     // How far under its hook a crane lets a plane go, the least.
     private const float HangDrop = 3f;
 
+    // TUNE by eye. What a gun port's casemate keeps of its baked plate, as dark as the journal's pictures draw every port.
+    private static readonly Color CasemateTint = new(0.36f, 0.37f, 0.33f);
+
     // A skin-only faction's hangar paint pattern, by its livery (hangar_patterns.json's names).
     private static readonly Dictionary<string, string> Patterns = new()
     {
@@ -292,6 +295,14 @@ internal static class CargoHull
         return CareerDice.For(0, $"wires {owner.Id} {node}").Unit(0) < (armed ? 0.7 : 0.2);
     }
 
+    /// <summary>The light baked into a hull's corner whose normal rises by <paramref name="up"/>, as the original's Vostok holds it
+    /// (C1B). It is full down to 30 degrees under the waist, 175 of 255 at 60 degrees and 71 at the keel.</summary>
+    internal static float KeelLight(float up)
+    {
+        float under = Mathf.RadToDeg(MathF.Asin(Math.Clamp(-up, -1f, 1f)));
+        return (under <= 60f ? Mathf.Lerp(255f, 175f, Math.Max(under - 30f, 0f) / 30f) : Mathf.Lerp(175f, 71f, (under - 60f) / 30f)) / 255f;
+    }
+
     // The mask kind an owner wears: a gang the pirate's, a nation or militia the nation's.
     internal static string KindOf(Faction owner) => owner.Kind switch
     {
@@ -436,6 +447,38 @@ internal static class CargoHull
         return Image.CreateFromData(width, atlas.GetHeight(), false, Image.Format.Rgb8, pixels);
     }
 
+    // Bakes KeelLight into every corner of the hull's skin and its fixed parts, as the original's hulls carry it. A fin's
+    // underside keeps the 114 of 255 the Vostok's has. An engine or a turret keeps none, since it may turn. A gun port's
+    // casemate takes CasemateTint, its lit lining left as baked, so a gun run out still reads against it.
+    private static void Shade(GameZ gamez, string model)
+    {
+        var worn = new HashSet<int>(Enumerable.Range(0, gamez.Materials.Count)
+            .Where(i => gamez.Materials[i].TextureName is { } name && (name == GeneratedModels.TextureOf(model) + ".tif" || name == GeneratedModels.TextureOf(model + "_near") + ".tif")));
+        foreach (var node in gamez.Nodes.Where(n => n.MeshIndex >= 0))
+        {
+            var mesh = gamez.Meshes[node.MeshIndex];
+            float least = node.Name.StartsWith("fins", StringComparison.Ordinal) ? 114f / 255f : 0f;
+            bool casemate = node.Name.EndsWith("_case", StringComparison.Ordinal);
+            var tint = casemate ? CasemateTint : Colors.White;
+            foreach (var poly in mesh.Polygons.Where(p => p.NormalIndices != null && (casemate ? !Lining(mesh, p) : worn.Contains(p.MaterialIndex))))
+            {
+                poly.VertexColors = new List<Color>(poly.NormalIndices!.Count);
+                foreach (int n in poly.NormalIndices)
+                {
+                    float light = Math.Max(KeelLight(mesh.Normals[n].Y), least);
+                    poly.VertexColors.Add(new Color(light * tint.R, light * tint.G, light * tint.B));
+                }
+            }
+        }
+    }
+
+    // A face of a port's lining or frame, under 4 m high on a casemate 8.4 m high.
+    private static bool Lining(GameZMesh mesh, GameZPolygon poly)
+    {
+        var heights = poly.VertexIndices.Select(i => mesh.Vertices[i].Y).ToList();
+        return heights.Max() - heights.Min() is > 0.1f and < 4f;
+    }
+
     private static SupplyDump.Kit? Own(string model, Faction? owner, (string Mask, string? Name)? job, int wear, Image? logo, Func<string, bool?> shown, Func<string, string?> hullOf)
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -443,6 +486,7 @@ internal static class CargoHull
         var builder = new GeneratedModels.Builder(gamez);
         if (builder.AddNamed(model, model, shown, hullOf, ZeppelinRigger.ParentOf) is not { } root)
             return null;
+        Shade(gamez, model);
         var textures = new TextureArchive(TextureSet.Empty);
         int loaded = GeneratedModels.AddTextures(textures, builder.Stems.Where(s => s != LogoStem), (stem, image) =>
         {
